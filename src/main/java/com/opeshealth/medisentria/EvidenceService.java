@@ -22,6 +22,7 @@ class EvidenceService {
     private static final org.springframework.jdbc.core.RowMapper<Evidence> MAP=(rs,i)->new Evidence(rs.getObject("episode_id",UUID.class),new Command(rs.getObject("event_id",UUID.class),rs.getInt("revision"),rs.getString("code_system"),rs.getString("code_version"),rs.getString("disease_code"),rs.getString("recorded_classification"),rs.getObject("evidence_ref",UUID.class),rs.getBoolean("retracted")),rs.getString("actor"));
     @Transactional
     public Evidence append(Scope scope,UUID episode,Command command){
+        DatabaseScope.bind(db,scope);
         db.update("insert into episode(tenant_id,facility_id,episode_id) values (?,?,?) on conflict do nothing",scope.tenantId(),scope.facilityId(),episode);
         db.queryForObject("select episode_id from episode where tenant_id=? and facility_id=? and episode_id=? for update",UUID.class,scope.tenantId(),scope.facilityId(),episode);
         var replay=db.query("select "+COLUMNS+" from episode_evidence where tenant_id=? and facility_id=? and event_id=?",MAP,scope.tenantId(),scope.facilityId(),command.eventId());
@@ -35,12 +36,14 @@ class EvidenceService {
     }
     @Transactional(readOnly=true)
     public List<Evidence> history(Scope s,UUID episode){
+        DatabaseScope.bind(db,s);
         var history=db.query("select "+COLUMNS+" from episode_evidence where tenant_id=? and facility_id=? and episode_id=? order by revision",MAP,s.tenantId(),s.facilityId(),episode);
         if(history.isEmpty()) throw new ApiErrors.Missing(); return List.copyOf(history);
     }
     // Adapted HealthCore recorded-row counts: a recorded classification is NOT verified laboratory evidence.
     @Transactional(readOnly=true)
     public Snapshot snapshot(Scope s){
+        DatabaseScope.bind(db,s);
         var rows=db.query("""
             select code_system,code_version,disease_code,count(*) as n,count(*) filter (where recorded_classification='CONFIRMED') as confirmed
             from (select distinct on (episode_id) * from episode_evidence where tenant_id=? and facility_id=? order by episode_id,revision desc) latest

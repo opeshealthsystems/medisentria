@@ -1,0 +1,92 @@
+package com.opeshealth.medisentria;
+
+import java.sql.*;
+import java.util.UUID;
+import javax.sql.DataSource;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+class DatabaseScopeIntegrationTest {
+    @Autowired JdbcTemplate db;
+    @Autowired DataSource dataSource;
+    @Autowired PlatformTransactionManager transactions;
+    @Autowired EvidenceService service;
+
+    private Scope scope(){ return new Scope(UUID.randomUUID(),UUID.randomUUID(),"synthetic-actor"); }
+    private EvidenceService.Command command(){return new EvidenceService.Command(UUID.randomUUID(),1,"urn:synthetic:codes","1","A","SUSPECTED",UUID.randomUUID(),false);}
+    private static void sql(Connection c,String statement) throws SQLException {
+        try(Statement s=c.createStatement()){s.execute(statement);}
+    }
+    private static long count(Connection c,String table) throws SQLException {
+        try(Statement s=c.createStatement();ResultSet rs=s.executeQuery("select count(*) from "+table)){rs.next();return rs.getLong(1);}
+    }
+    private static void bind(Connection c,Scope s) throws SQLException {
+        try(PreparedStatement p=c.prepareStatement("select set_config('medisentria.tenant_id',?,true),set_config('medisentria.facility_id',?,true)")){
+            p.setString(1,s.tenantId().toString());p.setString(2,s.facilityId().toString());p.execute();
+        }
+    }
+    @Test void directSqlCannotCrossScopeAndLocalSettingsClearOnCommitAndRollback() throws Exception {
+        // Explicitly use a non-owner NOBYPASSRLS role; CI's database owner is a superuser.
+        String role="ms_rls_test_"+UUID.randomUUID().toString().replace("-","");
+        db.execute("create role "+role+" nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls");
+        try {
+            db.execute("grant usage on schema public to "+role);
+            db.execute("grant select,insert on episode,episode_evidence to "+role);
+            db.execute("grant update(episode_id) on episode to "+role);
+            Scope a=scope(), b=new Scope(a.tenantId(),UUID.randomUUID(),a.actor()), c=scope();
+            UUID ea=UUID.randomUUID(), eb=UUID.randomUUID(), ec=UUID.randomUUID();
+            TransactionTemplate tx=new TransactionTemplate(transactions);
+            // Exercise the actual service path while RLS is effective, not just a SQL fixture.
+            for(var pair:java.util.Map.of(a,ea,b,eb,c,ec).entrySet()){
+                tx.executeWithoutResult(status->{
+                    db.execute("set local role "+role);
+                    assertEquals(pair.getValue(),service.append(pair.getKey(),pair.getValue(),command()).episodeId());
+                    assertEquals(1,service.history(pair.getKey(),pair.getValue()).size());
+                    assertThrows(AccessDeniedException.class,()->DatabaseScope.bind(db,scope()));
+                });
+            }
+            try(Connection conn=dataSource.getConnection()){
+                conn.setAutoCommit(false);
+                try {
+                    sql(conn,"set local role "+role);
+                    assertEquals(0,count(conn,"episode"));assertEquals(0,count(conn,"episode_evidence"));
+                    bind(conn,a);
+                    assertEquals(1,count(conn,"episode"));assertEquals(1,count(conn,"episode_evidence"));
+                    conn.commit();
+                    // Same physical connection, no scope from the preceding transaction.
+                    sql(conn,"set local role "+role);
+                    assertEquals(0,count(conn,"episode_evidence"));
+                    bind(conn,b);assertEquals(1,count(conn,"episode_evidence"));
+                    try(PreparedStatement p=conn.prepareStatement("select count(*) from episode_evidence where episode_id=?")){
+                        p.setObject(1,ea);try(ResultSet rs=p.executeQuery()){rs.next();assertEquals(0,rs.getLong(1));}
+                    }
+                    try(PreparedStatement p=conn.prepareStatement("insert into episode(tenant_id,facility_id,episode_id) values(?,?,?)")){
+                        p.setObject(1,c.tenantId());p.setObject(2,c.facilityId());p.setObject(3,UUID.randomUUID());
+                        SQLException ex=assertThrows(SQLException.class,p::executeUpdate);assertEquals("42501",ex.getSQLState());
+                    }
+                    conn.rollback();
+                    sql(conn,"set local role "+role);
+                    assertEquals(0,count(conn,"episode"));assertEquals(0,count(conn,"episode_evidence"));
+                    bind(conn,c);assertEquals(1,count(conn,"episode_evidence"));
+                    conn.rollback();
+                } finally {conn.rollback();conn.setAutoCommit(true);}
+            }
+        } finally {
+            db.execute("revoke update(episode_id) on episode from "+role);
+            db.execute("revoke select,insert on episode,episode_evidence from "+role);
+            db.execute("revoke usage on schema public from "+role);
+            db.execute("drop role "+role);
+        }
+    }
+
+    @Test void bindingWithoutTransactionFailsClosed(){
+        assertThrows(AccessDeniedException.class,()->DatabaseScope.bind(db,scope()));
+    }
+}

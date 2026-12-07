@@ -1,13 +1,11 @@
 package com.opeshealth.medisentria;
 
 import org.springframework.beans.factory.InitializingBean;
-import org.springframework.context.annotation.DependsOn;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /** Fail closed on accidental privileged runtime connections or missing forced RLS. */
 @Component
-@DependsOn("flywayInitializer")
 class RuntimeDatabaseGuard implements InitializingBean {
     private final JdbcTemplate db;
     RuntimeDatabaseGuard(JdbcTemplate db) { this.db=db; }

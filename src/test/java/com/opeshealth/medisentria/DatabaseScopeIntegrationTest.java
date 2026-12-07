@@ -21,9 +21,9 @@ class DatabaseScopeIntegrationTest {
     @Autowired DataSource dataSource;
     @Autowired PlatformTransactionManager transactions;
     @Autowired EvidenceService service;
-    @Value("${spring.flyway.url}") String migrationUrl;
-    @Value("${spring.flyway.user}") String migrationUser;
-    @Value("${spring.flyway.password}") String migrationPassword;
+    @Value("${APP_DB_URL}") String migrationUrl;
+    @Value("${TEST_MIGRATION_DB_USER}") String migrationUser;
+    @Value("${TEST_MIGRATION_DB_PASSWORD}") String migrationPassword;
 
     private Scope scope(){ return new Scope(UUID.randomUUID(),UUID.randomUUID(),"synthetic-actor"); }
     private EvidenceService.Command command(){return new EvidenceService.Command(UUID.randomUUID(),1,"urn:synthetic:codes","1","A","SUSPECTED",UUID.randomUUID(),false);}
@@ -108,6 +108,12 @@ class DatabaseScopeIntegrationTest {
     @Test void migrationOwnerConnectionIsRejectedByStartupGuard(){
         var migrationDataSource=new DriverManagerDataSource(migrationUrl,migrationUser,migrationPassword);
         assertThrows(IllegalStateException.class,()->RuntimeDatabaseGuard.verify(new JdbcTemplate(migrationDataSource)));
+    }
+
+    @Test void applicationClasspathHasNoMigrationTooling() {
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("org.flywaydb.core.Flyway"));
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("com.opeshealth.medisentria.migration.SchemaMigration"));
+        RuntimeDatabaseGuard.verify(db);
     }
 
     @Test void bindingWithoutTransactionFailsClosed(){

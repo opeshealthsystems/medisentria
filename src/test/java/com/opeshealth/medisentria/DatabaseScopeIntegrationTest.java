@@ -87,6 +87,24 @@ class DatabaseScopeIntegrationTest {
         assertThrows(DataAccessException.class,()->db.execute("create table public.forbidden_runtime_ddl(id int)"));
     }
 
+    // Preserve the previous privileged immutability-trigger proof separately from the
+    // stronger runtime-role privilege denial. Synthetic migration connection only.
+    @Test void immutableEvidenceTriggerStillRejectsMigrationOwnerMutation(){
+        Scope scope=scope(); UUID episode=UUID.randomUUID();
+        service.append(scope,episode,command());
+        var ds=new DriverManagerDataSource(migrationUrl,migrationUser,migrationPassword);
+        var admin=new JdbcTemplate(ds);
+        var tx=new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(ds));
+        var error=assertThrows(DataAccessException.class,()->tx.executeWithoutResult(status->{
+            DatabaseScope.bind(admin,scope);
+            admin.update("delete from public.episode_evidence where tenant_id=? and facility_id=? and episode_id=?",
+                scope.tenantId(),scope.facilityId(),episode);
+        }));
+        assertInstanceOf(SQLException.class,error.getMostSpecificCause());
+        assertEquals("P0001",((SQLException)error.getMostSpecificCause()).getSQLState());
+        assertEquals(1,service.history(scope,episode).size());
+    }
+
     @Test void migrationOwnerConnectionIsRejectedByStartupGuard(){
         var migrationDataSource=new DriverManagerDataSource(migrationUrl,migrationUser,migrationPassword);
         assertThrows(IllegalStateException.class,()->RuntimeDatabaseGuard.verify(new JdbcTemplate(migrationDataSource)));

@@ -1,0 +1,40 @@
+name: First product slice
+on:
+  pull_request:
+  push:
+    branches: ['build/**']
+permissions:
+  contents: read
+jobs:
+  postgres-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: product_ci
+          POSTGRES_USER: product_ci
+          POSTGRES_PASSWORD: synthetic-ci-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U product_ci -d product_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      APP_DB_URL: jdbc:postgresql://localhost:5432/product_ci
+      APP_DB_USER: product_ci
+      APP_DB_PASSWORD: synthetic-ci-only
+      APP_AUTH_ISSUER: http://localhost:9999/synthetic
+      APP_AUTH_JWKS_URI: http://localhost:9999/synthetic/jwks
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - run: gradle --no-daemon clean check bootJar

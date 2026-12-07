@@ -5,6 +5,9 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -18,6 +21,9 @@ class DatabaseScopeIntegrationTest {
     @Autowired DataSource dataSource;
     @Autowired PlatformTransactionManager transactions;
     @Autowired EvidenceService service;
+    @Value("${spring.flyway.url}") String migrationUrl;
+    @Value("${spring.flyway.user}") String migrationUser;
+    @Value("${spring.flyway.password}") String migrationPassword;
 
     private Scope scope(){ return new Scope(UUID.randomUUID(),UUID.randomUUID(),"synthetic-actor"); }
     private EvidenceService.Command command(){return new EvidenceService.Command(UUID.randomUUID(),1,"urn:synthetic:codes","1","A","SUSPECTED",UUID.randomUUID(),false);}
@@ -33,20 +39,16 @@ class DatabaseScopeIntegrationTest {
         }
     }
     @Test void directSqlCannotCrossScopeAndLocalSettingsClearOnCommitAndRollback() throws Exception {
-        // Explicitly use a non-owner NOBYPASSRLS role; CI's database owner is a superuser.
-        String role="ms_rls_test_"+UUID.randomUUID().toString().replace("-","");
-        db.execute("create role "+role+" nologin nosuperuser nocreatedb nocreaterole noinherit nobypassrls");
-        try {
-            db.execute("grant usage on schema public to "+role);
-            db.execute("grant select,insert on episode,episode_evidence to "+role);
-            db.execute("grant update(episode_id) on episode to "+role);
+        // The real application connection is now a non-owner NOBYPASSRLS login.
+        RuntimeDatabaseGuard.verify(db);
+        assertEquals("medisentria_runtime",db.queryForObject("select session_user",String.class));
+        {
             Scope a=scope(), b=new Scope(a.tenantId(),UUID.randomUUID(),a.actor()), c=scope();
             UUID ea=UUID.randomUUID(), eb=UUID.randomUUID(), ec=UUID.randomUUID();
             TransactionTemplate tx=new TransactionTemplate(transactions);
             // Exercise the actual service path while RLS is effective, not just a SQL fixture.
             for(var pair:java.util.Map.of(a,ea,b,eb,c,ec).entrySet()){
                 tx.executeWithoutResult(status->{
-                    db.execute("set local role "+role);
                     assertEquals(pair.getValue(),service.append(pair.getKey(),pair.getValue(),command()).episodeId());
                     assertEquals(1,service.history(pair.getKey(),pair.getValue()).size());
                     assertThrows(AccessDeniedException.class,()->DatabaseScope.bind(db,scope()));
@@ -55,13 +57,11 @@ class DatabaseScopeIntegrationTest {
             try(Connection conn=dataSource.getConnection()){
                 conn.setAutoCommit(false);
                 try {
-                    sql(conn,"set local role "+role);
                     assertEquals(0,count(conn,"episode"));assertEquals(0,count(conn,"episode_evidence"));
                     bind(conn,a);
                     assertEquals(1,count(conn,"episode"));assertEquals(1,count(conn,"episode_evidence"));
                     conn.commit();
                     // Same physical connection, no scope from the preceding transaction.
-                    sql(conn,"set local role "+role);
                     assertEquals(0,count(conn,"episode_evidence"));
                     bind(conn,b);assertEquals(1,count(conn,"episode_evidence"));
                     try(PreparedStatement p=conn.prepareStatement("select count(*) from episode_evidence where episode_id=?")){
@@ -72,18 +72,24 @@ class DatabaseScopeIntegrationTest {
                         SQLException ex=assertThrows(SQLException.class,p::executeUpdate);assertEquals("42501",ex.getSQLState());
                     }
                     conn.rollback();
-                    sql(conn,"set local role "+role);
                     assertEquals(0,count(conn,"episode"));assertEquals(0,count(conn,"episode_evidence"));
                     bind(conn,c);assertEquals(1,count(conn,"episode_evidence"));
                     conn.rollback();
                 } finally {conn.rollback();conn.setAutoCommit(true);}
             }
-        } finally {
-            db.execute("revoke update(episode_id) on episode from "+role);
-            db.execute("revoke select,insert on episode,episode_evidence from "+role);
-            db.execute("revoke usage on schema public from "+role);
-            db.execute("drop role "+role);
         }
+    }
+
+    @Test void runtimeRoleCannotDisableRlsOrModifyMigrationHistory(){
+        assertThrows(DataAccessException.class,()->db.execute("alter table public.episode disable row level security"));
+        assertThrows(DataAccessException.class,()->db.execute("delete from public.flyway_schema_history"));
+        assertThrows(DataAccessException.class,()->db.execute("truncate public.episode_evidence"));
+        assertThrows(DataAccessException.class,()->db.execute("create table public.forbidden_runtime_ddl(id int)"));
+    }
+
+    @Test void migrationOwnerConnectionIsRejectedByStartupGuard(){
+        var migrationDataSource=new DriverManagerDataSource(migrationUrl,migrationUser,migrationPassword);
+        assertThrows(IllegalStateException.class,()->RuntimeDatabaseGuard.verify(new JdbcTemplate(migrationDataSource)));
     }
 
     @Test void bindingWithoutTransactionFailsClosed(){

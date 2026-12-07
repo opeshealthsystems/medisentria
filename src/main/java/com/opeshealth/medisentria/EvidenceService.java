@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
 class EvidenceService {
     record Command(UUID eventId,int revision,String codeSystem,String codeVersion,String diseaseCode,String recordedClassification,UUID evidenceRef,boolean retracted) {
         Command {

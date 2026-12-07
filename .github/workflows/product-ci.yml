@@ -22,8 +22,10 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 12
     env:
       APP_DB_URL: jdbc:postgresql://localhost:5432/product_ci
-      APP_DB_USER: product_ci
-      APP_DB_PASSWORD: synthetic-ci-only
+      APP_DB_USER: medisentria_runtime
+      APP_DB_PASSWORD: synthetic-runtime-ci-only
+      APP_MIGRATION_DB_USER: product_ci
+      APP_MIGRATION_DB_PASSWORD: synthetic-ci-only
       APP_AUTH_ISSUER: http://localhost:9999/synthetic
       APP_AUTH_JWKS_URI: http://localhost:9999/synthetic/jwks
     steps:
@@ -37,4 +39,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.2.1'
+      - name: Provision isolated synthetic runtime login
+        run: |
+          docker exec "${{ job.services.postgres.id }}" psql -U product_ci -d product_ci -v ON_ERROR_STOP=1 -c "CREATE ROLE medisentria_runtime LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT PASSWORD 'synthetic-runtime-ci-only';"
       - run: gradle --no-daemon clean check bootJar

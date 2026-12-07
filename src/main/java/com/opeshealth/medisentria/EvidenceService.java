@@ -9,7 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 class EvidenceService {
     record Command(UUID eventId,int revision,String codeSystem,String codeVersion,String diseaseCode,String recordedClassification,UUID evidenceRef,boolean retracted) {
         Command {
-            if(eventId==null || evidenceRef==null || revision<1 || !bounded(codeSystem,160)||!bounded(codeVersion,80)||!bounded(diseaseCode,80)||!Set.of("SUSPECTED","PROBABLE","CONFIRMED").contains(recordedClassification)) throw new IllegalArgumentException("Invalid recorded evidence");
+            if(eventId==null || evidenceRef==null || revision<1 || !bounded(codeSystem,160)||!bounded(codeVersion,80)||!bounded(diseaseCode,80)||recordedClassification==null||!Set.of("SUSPECTED","PROBABLE","CONFIRMED").contains(recordedClassification)) throw new IllegalArgumentException("Invalid recorded evidence");
         }
         private static boolean bounded(String value,int max) { return value!=null&&!value.isBlank()&&value.length()<=max; }
     }

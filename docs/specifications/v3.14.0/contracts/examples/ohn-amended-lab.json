@@ -1,0 +1,45 @@
+{
+  "event_id": "00000000-0000-4000-8000-000000000001",
+  "event_type": "lab.result.amended.v1",
+  "schema_version": "1.0",
+  "source_namespace": "urn:synthetic:ohn-mock",
+  "source_record_ref": "urn:synthetic:lab:record-001",
+  "source_version": 2,
+  "aggregate_ref": "urn:synthetic:episode:001",
+  "aggregate_version": 2,
+  "tenant_ref": "urn:synthetic:tenant:001",
+  "facility_ref_if_applicable": "urn:synthetic:facility:001",
+  "purpose": "public_health_reporting",
+  "classification": "SYNTHETIC",
+  "occurred_at": "2026-12-01T09:00:00+01:00",
+  "recorded_at": "2026-12-01T09:05:00+01:00",
+  "correlation_id": "00000000-0000-4000-8000-000000000002",
+  "causation_id": null,
+  "payload_hash": "4410e3d67341fac931656b7310bfe3308539de2b023f7be350e703e1264867a8",
+  "authority_epoch": 1,
+  "synthetic": true,
+  "payload": {
+    "evidence_ref": "urn:synthetic:lab:observation-002",
+    "subject_ref": "urn:synthetic:patient:0001",
+    "evidence_kind": "AMENDED_LAB",
+    "coded_observation": {
+      "system": "urn:synthetic:lab-codes",
+      "version": "1",
+      "code": "SYN-MAL-TEST"
+    },
+    "method": {
+      "system": "urn:synthetic:methods",
+      "version": "1",
+      "code": "SYN-METHOD"
+    },
+    "specimen": {
+      "system": "urn:synthetic:specimens",
+      "version": "1",
+      "code": "SYN-SPECIMEN"
+    },
+    "result": "NEGATIVE",
+    "verification_status": "AMENDED",
+    "supersedes_source_version": 1,
+    "amendment_reason": "SYNTHETIC_CORRECTION"
+  }
+}

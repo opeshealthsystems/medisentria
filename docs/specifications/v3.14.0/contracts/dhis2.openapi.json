@@ -1,0 +1,604 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "DHIS2 facility reporting adapter",
+    "version": "0.1.0-draft",
+    "description": "Proposed synthetic MS-34 adapter contract, not a DHIS2 government endpoint or official acknowledgement."
+  },
+  "servers": [
+    {
+      "url": "https://medisentria-mock.invalid",
+      "description": "Reserved non-resolving synthetic example, not an endpoint"
+    }
+  ],
+  "paths": {
+    "/api/integration/v1/dhis2/reports": {
+      "post": {
+        "operationId": "submit",
+        "security": [
+          {
+            "partnerOAuth": [
+              "medisentria:report:submit"
+            ],
+            "mutualTLS": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "description": "Scoped to verified tenant + client + operation. Same canonical request returns original receipt; conflicts rejected."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Command"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Durable intake receipt; not official acceptance or diagnosis",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid identity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden or authority not approved",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or concealed scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting key, source revision or authority epoch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid or incomplete evidence",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Unavailable or unconfigured authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/integration/v1/dhis2/reports/receipts/{receipt_id}": {
+      "get": {
+        "operationId": "getReceipt",
+        "security": [
+          {
+            "partnerOAuth": [
+              "medisentria:report:receipt:read"
+            ],
+            "mutualTLS": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "receipt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped durable receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid identity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden or authority not approved",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or concealed scope",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting key, source revision or authority epoch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid or incomplete evidence",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Unavailable or unconfigured authority",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "partnerOAuth": {
+        "type": "oauth2",
+        "flows": {
+          "clientCredentials": {
+            "tokenUrl": "https://issuer.synthetic.invalid/token",
+            "scopes": {
+              "medisentria:report:submit": "Proposed scoped submission",
+              "medisentria:report:receipt:read": "Proposed scoped receipt read"
+            }
+          }
+        }
+      },
+      "mutualTLS": {
+        "type": "mutualTLS"
+      }
+    },
+    "schemas": {
+      "Command": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "report_ref",
+          "obligation_ref",
+          "revision",
+          "supersedes_revision",
+          "tenant_ref",
+          "facility_ref",
+          "period",
+          "mapping_version",
+          "policy_version",
+          "authority_epoch",
+          "route",
+          "complete",
+          "synthetic",
+          "correlation_id",
+          "data_values"
+        ],
+        "properties": {
+          "report_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "obligation_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "supersedes_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tenant_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "facility_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "period": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "start",
+              "end_exclusive",
+              "timezone"
+            ],
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date"
+              },
+              "end_exclusive": {
+                "type": "string",
+                "format": "date"
+              },
+              "timezone": {
+                "const": "Africa/Douala"
+              }
+            }
+          },
+          "mapping_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "policy_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "authority_epoch": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "route": {
+            "const": "SYNTHETIC_DHIS2_MOCK"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "synthetic": {
+            "const": true
+          },
+          "correlation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "data_values": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1000,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "data_element_ref",
+                "org_unit_ref",
+                "value",
+                "quality",
+                "evidence_refs"
+              ],
+              "properties": {
+                "data_element_ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "org_unit_ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "value": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "quality": {
+                  "enum": [
+                    "VERIFIED",
+                    "MISSING",
+                    "UNVERIFIED"
+                  ]
+                },
+                "evidence_refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "quality": {
+                        "const": "VERIFIED"
+                      }
+                    },
+                    "required": [
+                      "quality"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "value": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "evidence_refs": {
+                        "minItems": 1
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "value": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "receipt_id",
+          "correlation_id",
+          "status",
+          "synthetic",
+          "official_acceptance",
+          "recorded_at",
+          "report_ref",
+          "revision",
+          "transport_status"
+        ],
+        "properties": {
+          "receipt_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "correlation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "enum": [
+              "RECEIVED",
+              "VALIDATED",
+              "REJECTED",
+              "QUARANTINED",
+              "MOCK_ACCEPTED",
+              "RECONCILED"
+            ]
+          },
+          "synthetic": {
+            "const": true
+          },
+          "official_acceptance": {
+            "const": false
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "external_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "report_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "transport_status": {
+            "enum": [
+              "NOT_SENT",
+              "SENT_TO_MOCK",
+              "MOCK_RESPONSE_RECEIVED"
+            ]
+          },
+          "import_summary": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "imported",
+              "updated",
+              "ignored",
+              "errors"
+            ],
+            "properties": {
+              "imported": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "updated": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "ignored": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              }
+            }
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "title",
+          "status",
+          "correlation_id"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "format": "uri"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "status": {
+            "type": "integer",
+            "minimum": 400,
+            "maximum": 599
+          },
+          "correlation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "detail": {
+            "type": "string",
+            "description": "Redacted detail only"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,849 @@
+{
+  "baseline": {
+    "id": "OPES-CMR-NATIONAL-SAAS-001",
+    "version": "3.14.0",
+    "sha256": "28077a0156bbcd30738975c31fff6b5e410495337d7614fd40ca87b4d952fd30"
+  },
+  "current_phase": "P0 closeout (not accepted); P1 Increment 1 is next",
+  "increments": [
+    {
+      "id": 1,
+      "phase": "P1",
+      "modules": [
+        {
+          "module_id": "CORE-01",
+          "name": "National administrative geography",
+          "top_level_scenarios": [
+            {
+              "id": "CORE-01-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "CORE-01-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "CORE-01-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [],
+          "legacy_page_test_ids": []
+        },
+        {
+          "module_id": "CORE-03",
+          "name": "Facility registration and verification",
+          "top_level_scenarios": [
+            {
+              "id": "CORE-03-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "CORE-03-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "CORE-03-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "G20-T01",
+              "type": "architecture_negative_or_resilience",
+              "related_modules": [
+                "CORE-03",
+                "CORE-08",
+                "CORE-15",
+                "MF-06",
+                "MS-35"
+              ],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [
+            "X-F-P01"
+          ],
+          "legacy_page_test_ids": [
+            "X-F-P01-T1",
+            "X-F-P01-T2",
+            "X-F-P01-T3"
+          ]
+        },
+        {
+          "module_id": "CORE-06",
+          "name": "Authentication and identity",
+          "top_level_scenarios": [
+            {
+              "id": "CORE-06-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "CORE-06-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "CORE-06-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "G22-T01",
+              "type": "architecture_negative_or_resilience",
+              "related_modules": [
+                "CORE-06",
+                "CORE-07",
+                "CORE-17",
+                "CORE-21",
+                "CORE-22"
+              ],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [],
+          "legacy_page_test_ids": []
+        },
+        {
+          "module_id": "CORE-07",
+          "name": "RBAC ABAC and delegation",
+          "top_level_scenarios": [
+            {
+              "id": "CORE-07-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "CORE-07-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "CORE-07-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [],
+          "legacy_page_test_ids": []
+        },
+        {
+          "module_id": "CORE-09",
+          "name": "Terminology and institutional data",
+          "top_level_scenarios": [
+            {
+              "id": "CORE-09-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "CORE-09-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "CORE-09-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "G14-T01",
+              "type": "architecture_negative_or_resilience",
+              "related_modules": [
+                "CORE-09",
+                "CORE-10",
+                "CORE-11",
+                "MS-35",
+                "MF-08",
+                "MF-15"
+              ],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [
+            "X-F-P03"
+          ],
+          "legacy_page_test_ids": [
+            "X-F-P03-T1",
+            "X-F-P03-T2",
+            "X-F-P03-T3"
+          ]
+        },
+        {
+          "module_id": "CORE-17",
+          "name": "Audit and provenance",
+          "top_level_scenarios": [
+            {
+              "id": "CORE-17-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "CORE-17-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "CORE-17-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [
+            "X-N-P08"
+          ],
+          "legacy_page_test_ids": [
+            "X-N-P08-T1",
+            "X-N-P08-T2",
+            "X-N-P08-T3"
+          ]
+        }
+      ],
+      "top_level_scenario_count": 21
+    },
+    {
+      "id": 2,
+      "phase": "P2",
+      "modules": [
+        {
+          "module_id": "MS-03",
+          "name": "Disease surveillance engine",
+          "top_level_scenarios": [
+            {
+              "id": "MS-03-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-03-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-03-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "G15-T01",
+              "type": "architecture_negative_or_resilience",
+              "related_modules": [
+                "MS-03",
+                "MS-05",
+                "MS-09",
+                "MS-33",
+                "MF-18",
+                "MF-36"
+              ],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [
+            "SUR-F-P02"
+          ],
+          "legacy_page_test_ids": [
+            "SUR-F-P02-T1",
+            "SUR-F-P02-T2",
+            "SUR-F-P02-T3"
+          ]
+        },
+        {
+          "module_id": "MS-04",
+          "name": "Notifiable disease management",
+          "top_level_scenarios": [
+            {
+              "id": "MS-04-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-04-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-04-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [
+            "SUR-F-P03",
+            "SUR-N-P03"
+          ],
+          "legacy_page_test_ids": [
+            "SUR-F-P03-T1",
+            "SUR-F-P03-T2",
+            "SUR-F-P03-T3",
+            "SUR-N-P03-T1",
+            "SUR-N-P03-T2",
+            "SUR-N-P03-T3"
+          ]
+        },
+        {
+          "module_id": "MS-05",
+          "name": "Disease case and episode registry",
+          "top_level_scenarios": [
+            {
+              "id": "MS-05-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-05-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-05-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [
+            "MAL-F-P05",
+            "MAL-F-P06",
+            "MAL-N-P03",
+            "SUR-F-P04",
+            "SUR-N-P04"
+          ],
+          "legacy_page_test_ids": [
+            "MAL-F-P05-T1",
+            "MAL-F-P05-T2",
+            "MAL-F-P05-T3",
+            "MAL-F-P06-T1",
+            "MAL-F-P06-T2",
+            "MAL-F-P06-T3",
+            "MAL-N-P03-T1",
+            "MAL-N-P03-T2",
+            "MAL-N-P03-T3",
+            "SUR-F-P04-T1",
+            "SUR-F-P04-T2",
+            "SUR-F-P04-T3",
+            "SUR-N-P04-T1",
+            "SUR-N-P04-T2",
+            "SUR-N-P04-T3"
+          ]
+        },
+        {
+          "module_id": "MS-10",
+          "name": "Malaria programme",
+          "top_level_scenarios": [
+            {
+              "id": "MS-10-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-10-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-10-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [
+            "MAL-F-P01",
+            "MAL-F-P02",
+            "MAL-F-P07",
+            "MAL-F-P08",
+            "MAL-F-P09",
+            "MAL-N-P01",
+            "MAL-N-P09",
+            "MAL-N-P10"
+          ],
+          "legacy_page_test_ids": [
+            "MAL-F-P01-T1",
+            "MAL-F-P01-T2",
+            "MAL-F-P01-T3",
+            "MAL-F-P02-T1",
+            "MAL-F-P02-T2",
+            "MAL-F-P02-T3",
+            "MAL-F-P07-T1",
+            "MAL-F-P07-T2",
+            "MAL-F-P07-T3",
+            "MAL-F-P08-T1",
+            "MAL-F-P08-T2",
+            "MAL-F-P08-T3",
+            "MAL-F-P09-T1",
+            "MAL-F-P09-T2",
+            "MAL-F-P09-T3",
+            "MAL-N-P01-T1",
+            "MAL-N-P01-T2",
+            "MAL-N-P01-T3",
+            "MAL-N-P09-T1",
+            "MAL-N-P09-T2",
+            "MAL-N-P09-T3",
+            "MAL-N-P10-T1",
+            "MAL-N-P10-T2",
+            "MAL-N-P10-T3"
+          ]
+        },
+        {
+          "module_id": "MS-11",
+          "name": "Immunisation and vaccination",
+          "top_level_scenarios": [
+            {
+              "id": "MS-11-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-11-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-11-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [
+            "MAL-F-P11"
+          ],
+          "legacy_page_test_ids": [
+            "MAL-F-P11-T1",
+            "MAL-F-P11-T2",
+            "MAL-F-P11-T3"
+          ]
+        },
+        {
+          "module_id": "MS-01",
+          "name": "National public health dashboard",
+          "top_level_scenarios": [
+            {
+              "id": "MS-01-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-01-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-01-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [
+            "SUR-F-P01",
+            "SUR-N-P01"
+          ],
+          "legacy_page_test_ids": [
+            "SUR-F-P01-T1",
+            "SUR-F-P01-T2",
+            "SUR-F-P01-T3",
+            "SUR-N-P01-T1",
+            "SUR-N-P01-T2",
+            "SUR-N-P01-T3"
+          ]
+        },
+        {
+          "module_id": "MS-34",
+          "name": "DHIS2 and government reporting",
+          "top_level_scenarios": [
+            {
+              "id": "MS-34-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-34-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-34-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [
+            "MAL-F-P14",
+            "MAL-N-P11",
+            "SUR-F-P10",
+            "SUR-N-P12"
+          ],
+          "legacy_page_test_ids": [
+            "MAL-F-P14-T1",
+            "MAL-F-P14-T2",
+            "MAL-F-P14-T3",
+            "MAL-N-P11-T1",
+            "MAL-N-P11-T2",
+            "MAL-N-P11-T3",
+            "SUR-F-P10-T1",
+            "SUR-F-P10-T2",
+            "SUR-F-P10-T3",
+            "SUR-N-P12-T1",
+            "SUR-N-P12-T2",
+            "SUR-N-P12-T3"
+          ]
+        },
+        {
+          "module_id": "MS-36",
+          "name": "Facility surveillance performance",
+          "top_level_scenarios": [
+            {
+              "id": "MS-36-T01",
+              "type": "functional",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-36-T02",
+              "type": "invariant_negative",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            },
+            {
+              "id": "MS-36-T03",
+              "type": "authorization_replay",
+              "related_modules": [],
+              "status": "OPEN_NOT_FULLY_VERIFIED"
+            }
+          ],
+          "legacy_page_ids": [
+            "MAL-N-P12",
+            "SUR-F-P11",
+            "SUR-N-P05",
+            "SUR-N-P13"
+          ],
+          "legacy_page_test_ids": [
+            "MAL-N-P12-T1",
+            "MAL-N-P12-T2",
+            "MAL-N-P12-T3",
+            "SUR-F-P11-T1",
+            "SUR-F-P11-T2",
+            "SUR-F-P11-T3",
+            "SUR-N-P05-T1",
+            "SUR-N-P05-T2",
+            "SUR-N-P05-T3",
+            "SUR-N-P13-T1",
+            "SUR-N-P13-T2",
+            "SUR-N-P13-T3"
+          ]
+        }
+      ],
+      "top_level_scenario_count": 25,
+      "reporting_scope": "MS-34 synthetic facility reporting only; MS-36 facility performance; no live reporting"
+    }
+  ],
+  "deferred": {
+    "shared_module_ids": [
+      "CORE-02",
+      "CORE-04",
+      "CORE-05",
+      "CORE-08",
+      "CORE-10",
+      "CORE-11",
+      "CORE-12",
+      "CORE-13",
+      "CORE-14",
+      "CORE-15",
+      "CORE-16",
+      "CORE-18",
+      "CORE-19",
+      "CORE-20",
+      "CORE-21",
+      "CORE-22",
+      "CORE-23",
+      "CORE-24"
+    ],
+    "medisentria_module_ids": [
+      "MS-02",
+      "MS-06",
+      "MS-07",
+      "MS-08",
+      "MS-09",
+      "MS-12",
+      "MS-13",
+      "MS-14",
+      "MS-15",
+      "MS-16",
+      "MS-17",
+      "MS-18",
+      "MS-19",
+      "MS-20",
+      "MS-21",
+      "MS-22",
+      "MS-23",
+      "MS-24",
+      "MS-25",
+      "MS-26",
+      "MS-27",
+      "MS-28",
+      "MS-29",
+      "MS-30",
+      "MS-31",
+      "MS-32",
+      "MS-33",
+      "MS-35"
+    ],
+    "medifinia_only_module_ids": [
+      "MF-01",
+      "MF-02",
+      "MF-03",
+      "MF-04",
+      "MF-05",
+      "MF-06",
+      "MF-07",
+      "MF-08",
+      "MF-09",
+      "MF-10",
+      "MF-11",
+      "MF-12",
+      "MF-13",
+      "MF-14",
+      "MF-15",
+      "MF-16",
+      "MF-17",
+      "MF-18",
+      "MF-19",
+      "MF-20",
+      "MF-21",
+      "MF-22",
+      "MF-23",
+      "MF-24",
+      "MF-25",
+      "MF-26",
+      "MF-27",
+      "MF-28",
+      "MF-29",
+      "MF-30",
+      "MF-31",
+      "MF-32",
+      "MF-33",
+      "MF-34",
+      "MF-35",
+      "MF-36",
+      "MF-37",
+      "MF-38",
+      "MF-39",
+      "MF-40"
+    ],
+    "applicable_deferred_scenarios": 157,
+    "other_product_scenarios": 122
+  },
+  "legacy_cross_workflows": [
+    {
+      "id": "W-M01",
+      "test_id": "W-M01-T",
+      "page_sequence": [
+        "MAL-F-P02",
+        "MAL-F-P03",
+        "MAL-F-P04",
+        "MAL-F-P06",
+        "MAL-F-P07",
+        "MAL-F-P09",
+        "SUR-F-P03",
+        "X-F-P04",
+        "SUR-N-P03",
+        "MAL-N-P01"
+      ],
+      "unscoped_pages": [
+        "MAL-F-P03",
+        "MAL-F-P04",
+        "X-F-P04"
+      ],
+      "status": "OPEN"
+    },
+    {
+      "id": "W-M02",
+      "test_id": "W-M02-T",
+      "page_sequence": [
+        "MAL-F-P04",
+        "MAL-F-P06",
+        "SUR-F-P04",
+        "X-F-P04",
+        "SUR-N-P04",
+        "MAL-N-P11"
+      ],
+      "unscoped_pages": [
+        "MAL-F-P04",
+        "X-F-P04"
+      ],
+      "status": "OPEN"
+    },
+    {
+      "id": "W-M03",
+      "test_id": "W-M03-T",
+      "page_sequence": [
+        "MAL-F-P02",
+        "MAL-F-P08",
+        "MAL-F-P09",
+        "SUR-F-P09"
+      ],
+      "unscoped_pages": [
+        "SUR-F-P09"
+      ],
+      "status": "OPEN"
+    },
+    {
+      "id": "W-M05",
+      "test_id": "W-M05-T",
+      "page_sequence": [
+        "MAL-F-P10",
+        "MAL-F-P11",
+        "MAL-F-P14",
+        "MAL-N-P11"
+      ],
+      "unscoped_pages": [
+        "MAL-F-P10"
+      ],
+      "status": "OPEN"
+    },
+    {
+      "id": "W-M06",
+      "test_id": "W-M06-T",
+      "page_sequence": [
+        "MAL-N-P09",
+        "MAL-N-P10",
+        "FIN-N-P04",
+        "FIN-N-P13"
+      ],
+      "unscoped_pages": [
+        "FIN-N-P04",
+        "FIN-N-P13"
+      ],
+      "status": "OPEN"
+    },
+    {
+      "id": "W-S01",
+      "test_id": "W-S01-T",
+      "page_sequence": [
+        "SUR-F-P02",
+        "SUR-F-P03",
+        "X-F-P04",
+        "SUR-N-P03",
+        "SUR-N-P06"
+      ],
+      "unscoped_pages": [
+        "X-F-P04",
+        "SUR-N-P06"
+      ],
+      "status": "OPEN"
+    },
+    {
+      "id": "W-S02",
+      "test_id": "W-S02-T",
+      "page_sequence": [
+        "SUR-N-P06",
+        "SUR-N-P07",
+        "SUR-N-P08",
+        "SUR-F-P07",
+        "SUR-N-P11",
+        "SUR-N-P13"
+      ],
+      "unscoped_pages": [
+        "SUR-N-P06",
+        "SUR-N-P07",
+        "SUR-N-P08",
+        "SUR-F-P07",
+        "SUR-N-P11"
+      ],
+      "status": "OPEN"
+    },
+    {
+      "id": "W-S04",
+      "test_id": "W-S04-T",
+      "page_sequence": [
+        "SUR-N-P05",
+        "SUR-F-P10",
+        "SUR-N-P12",
+        "SUR-N-P13",
+        "SUR-F-P11"
+      ],
+      "unscoped_pages": [],
+      "status": "OPEN"
+    },
+    {
+      "id": "W-X01",
+      "test_id": "W-X01-T",
+      "page_sequence": [
+        "X-N-P01",
+        "X-N-P02",
+        "X-N-P03",
+        "X-F-P01",
+        "X-F-P02",
+        "X-F-P03"
+      ],
+      "unscoped_pages": [
+        "X-N-P01",
+        "X-N-P02",
+        "X-N-P03",
+        "X-F-P02"
+      ],
+      "status": "OPEN"
+    },
+    {
+      "id": "W-X04",
+      "test_id": "W-X04-T",
+      "page_sequence": [
+        "X-F-P02",
+        "X-N-P08",
+        "X-F-P05",
+        "X-N-P07"
+      ],
+      "unscoped_pages": [
+        "X-F-P02",
+        "X-F-P05",
+        "X-N-P07"
+      ],
+      "status": "OPEN"
+    }
+  ],
+  "notes": [
+    "Cross-module scenarios remain open if deferred requirements cannot be executed in full. Mock evidence is not full acceptance.",
+    "Legacy mapped tests are additional obligations, not part of 325 top-level scenarios. Preserve existing functionality and tests."
+  ]
+}

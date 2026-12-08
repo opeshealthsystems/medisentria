@@ -358,7 +358,7 @@ test.describe('language, codes and layout', () => {
     await page.goto(`/facilities/records/${ID}`);
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
-    expect(await page.locator('h1').count()).toBe(1);
+    await expect(page.locator('h1')).toHaveCount(1);
     await expect(sidebar(page).locator('[aria-current="page"]')).toHaveCount(1);
     await expect(sidebar(page).getByRole('link', { name: 'Health facilities' })).toHaveAttribute('aria-current', 'page');
   });

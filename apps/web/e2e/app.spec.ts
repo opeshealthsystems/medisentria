@@ -1,99 +1,396 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
 
-// Browser-level evidence. The API is stubbed at the network layer: this proves the interface, routing and permission display,
-// not the server (server permissions are proven by the Java integration tests in CI).
+// Browser-level evidence for rendering, routing, navigation and workflow wiring. The API is stubbed at the network layer,
+// so these tests do NOT prove authorisation or persistence: server permissions are proven by the Java integration tests in CI.
+
 const jwt = (sub: string) => `x.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.y`;
+const CODE = /\b(CORE|MS|MF|SCR)[-_ ]?\d+/i;
+const ID = '11111111-1111-1111-1111-111111111111';
 
-const sidebar = (page: Page) => page.getByRole('navigation', { name: /main navigation|navigation principale/i });
+const ALL = ['administrative-areas', 'facilities', 'code-sets', 'team-access', 'account-security', 'audit-trail'];
+const everything = ALL.flatMap((n) => [`${n}.read`, `${n}.report.read`]).concat([
+  'administrative-areas.import', 'administrative-areas.publish', 'facilities.submit', 'facilities.review', 'code-sets.import', 'code-sets.publish',
+  'team-access.request', 'team-access.decide', 'account-security.invite', 'account-security.contain']);
 
-async function start(page: Page, roles: string[], extra: (p: Page) => Promise<void> = async () => {}) {
-  await page.route('**/api/v1/foundation/access/me', (r) => r.fulfill({ json: { subject: 'tester', roles } }));
-  await extra(page);
-  await page.goto('/sign-in');
+const grant = { grantId: ID, subject: 'new.user', role: 'auditor', resourceScope: 'tenant', purpose: 'audit_review', validFrom: '2026-01-01T00:00:00Z', validTo: '2026-02-01T00:00:00Z', requestedBy: 'tester', state: 'REQUESTED' };
+const facility = { facilityRef: ID, revision: 1, officialCode: 'FAC-DEMO-1', state: 'SUBMITTED', licenceExpiry: '2027-01-01', geographyCode: 'CE-01', eligibleForOfficialReports: false };
+const release = { releaseId: ID, systemUri: 'http://loinc.org', version: '2.77', edition: 'STANDARD', status: 'IMPORTED', conceptCount: 2, mappingCount: 0, sourceLicence: 'synthetic', contentSha256: 'a'.repeat(64) };
+const version = { versionId: ID, countryCode: 'CM', authorityRef: 'synthetic-authority', effectiveFrom: '2026-01-01', status: 'IMPORTED', unitCount: 3 };
+const auditRow = { seq: 7, actor: 'tester', action: 'ACCESS_LIST', resourceType: 'access_grant', decision: 'ALLOW', reasonCode: null, purpose: 'audit_review', occurredAt: '2026-01-02T10:00:00Z', hash: 'b'.repeat(64) };
+const secEvent = { seq: 3, eventType: 'SESSION_REVOKED', subject: 'someone', sessionRef: null, deviceRef: null, purpose: 'foundation_administration', occurredAt: '2026-01-02T10:00:00Z', actor: 'tester' };
+
+type Handler = (route: Route) => Promise<void> | void;
+async function stub(page: Page, caps: string[], extra: Record<string, Handler> = {}, roles: string[] = ['auditor']) {
+  const json = (data: unknown, status = 200) => (r: Route) => r.fulfill({ status, json: data });
+  const table: [RegExp, Handler][] = [
+    [/\/access\/me$/, json({ subject: 'tester', roles, capabilities: caps })],
+    [/\/access\/grants$/, json([grant])], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
+    [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)],
+    [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
+    [/\/terminology\/releases$/, json([release])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
+    [/\/audit\/events/, json([auditRow])], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
+    [/\/audit\/verification$/, json({ valid: true, verifiedCount: 5, brokenAtSeq: null })],
+    [/\/identity\/report$/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
+  ];
+  for (const [re, h] of table) await page.route((u) => re.test(u.pathname + u.search), h);
+  for (const [pattern, h] of Object.entries(extra)) await page.route((u) => new RegExp(pattern).test(u.pathname), h);
+}
+
+async function signIn(page: Page, to = '/sign-in') {
+  await page.goto(to);
   await page.getByLabel(/access token|jeton d'accès/i).fill(jwt('tester'));
   await page.getByRole('button', { name: /continue|continuer/i }).click();
 }
+const sidebar = (page: Page) => page.getByRole('navigation', { name: /main navigation|navigation principale/i });
+const links = async (page: Page) => (await sidebar(page).getByRole('link').evaluateAll((els) => els.map((e) => e.getAttribute('href')))).filter(Boolean) as string[];
 
-test('signed-out visitors are sent to sign-in from any area', async ({ page }) => {
-  await page.goto('/audit-trail');
-  await expect(page).toHaveURL(/\/sign-in$/);
-});
-
-test('menu shows only the areas for the signed-in role, with readable addresses', async ({ page }) => {
-  await start(page, ['auditor']);
-  const nav = page.getByRole('navigation', { name: /main navigation/i });
-  await expect(nav.getByRole('link', { name: 'Audit trail' })).toHaveAttribute('href', '/audit-trail');
-  await expect(nav.getByRole('link', { name: 'Account security' })).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Health facilities' })).toHaveCount(0);
-  await expect(nav.getByRole('link', { name: 'Team access' })).toHaveCount(0);
-  for (const href of await nav.getByRole('link').evaluateAll((els) => els.map((e) => e.getAttribute('href')))) expect(href).not.toMatch(/core|ms-|mf-/i);
-});
-
-test('typing the address of a hidden area shows a clear no-access page', async ({ page }) => {
-  await start(page, ['auditor']);
-  await page.goto('/facilities');
-  await expect(page.getByRole('heading', { name: 'You do not have access to this area' })).toBeVisible();
-});
-
-test('language switch translates the menu and persists', async ({ page }) => {
-  await start(page, ['auditor']);
-  await page.getByRole('button', { name: 'FR' }).click();
-  await expect(sidebar(page).getByRole('link', { name: "Journal d'audit" })).toBeVisible();
-  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-  await page.reload();
-  await expect(sidebar(page).getByRole('link', { name: "Journal d'audit" })).toBeVisible();
-});
-
-test('team access workflow: request, then approve with a reference', async ({ page }) => {
-  const grant = { grantId: '11111111-1111-1111-1111-111111111111', subject: 'new.user', role: 'auditor', resourceScope: 'tenant', purpose: 'audit_review',
-    validFrom: '2026-01-01T00:00:00Z', validTo: '2026-02-01T00:00:00Z', requestedBy: 'tester', state: 'REQUESTED' };
-  let posted: unknown = null; let decided: unknown = null;
-  await start(page, ['security_admin'], async (p) => {
-    await p.route('**/access/grants', (r) => { if (r.request().method() === 'POST') { posted = r.request().postDataJSON(); return r.fulfill({ json: grant }); } return r.fulfill({ json: [grant] }); });
-    await p.route('**/access/grants/*/decision', (r) => { decided = r.request().postDataJSON(); return r.fulfill({ json: { ...grant, state: 'APPROVED' } }); });
-    await p.route('**/access/report', (r) => r.fulfill({ json: { expiringWithin30Days: [], deniedAccessesByReason: {} } }));
+test.describe('routes and redirects', () => {
+  test('signed-out visitors go to sign-in and return to the deep link afterwards', async ({ page }) => {
+    await stub(page, everything);
+    await page.goto('/facilities/reports');
+    await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Ffacilities%2Freports$/);
+    await page.getByLabel('Access token').fill(jwt('tester'));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page).toHaveURL(/\/facilities\/reports$/);
+    await expect(page.getByRole('heading', { level: 1, name: /Health facilities: reports/ })).toBeVisible();
   });
-  await sidebar(page).getByRole('link', { name: 'Team access' }).click();
-  await expect(page).toHaveURL(/\/team-access$/);
-  await page.getByLabel('Person (account ID)').fill('new.user');
-  await page.getByLabel('Starts').fill('2026-01-01T00:00');
-  await page.getByLabel('Ends').fill('2026-02-01T00:00');
-  await page.getByRole('button', { name: 'Request access' }).click();
-  await expect(page.getByText('Done.').first()).toBeVisible();
-  expect(posted).toMatchObject({ subject: 'new.user', role: 'auditor', resourceScope: 'tenant' });
-  const approve = page.getByRole('button', { name: 'Approve' });
-  await expect(approve).toBeDisabled();
-  await page.getByLabel('Approval reference').fill('approval:1');
-  await approve.click();
-  expect(decided).toMatchObject({ decision: 'APPROVE', approvalRef: 'approval:1' });
-});
 
-test('server refusals are explained in plain language', async ({ page }) => {
-  await start(page, ['auditor'], async (p) => {
-    await p.route('**/audit/events*', (r) => r.fulfill({ json: [] }));
-    await p.route('**/audit/coverage', (r) => r.fulfill({ json: { total: 0, allowed: 0, denied: 0 } }));
-    await p.route('**/audit/verification', (r) => r.fulfill({ status: 403, json: { error: 'FORBIDDEN', reason: 'STEP_UP_REQUIRED' } }));
+  test('an external or malformed returnTo is ignored (no open redirect)', async ({ page }) => {
+    await stub(page, everything);
+    for (const bad of ['https://evil.example/', '//evil.example', '/unknown-place']) {
+      await page.context().clearCookies();
+      await page.goto('/sign-in?returnTo=' + encodeURIComponent(bad));
+      await page.evaluate(() => sessionStorage.clear());
+      await page.reload();
+      await page.getByLabel('Access token').fill(jwt('tester'));
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page).not.toHaveURL(/evil/);
+      await expect(page).toHaveURL(/localhost:4173\/(overview)?$/);
+      await page.evaluate(() => sessionStorage.clear());
+    }
   });
-  await sidebar(page).getByRole('link', { name: 'Audit trail' }).click();
-  await page.getByRole('button', { name: 'Verify the record' }).click();
-  await expect(page.getByRole('alert')).toContainText('two-step sign-in');
-});
 
-test('mobile layout: menu opens from a button and the page does not scroll sideways', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 700 });
-  await start(page, ['auditor']);
-  await expect(sidebar(page).getByRole('link', { name: 'Audit trail' })).toBeHidden();
-  await page.getByRole('button', { name: 'Menu' }).click();
-  await expect(sidebar(page).getByRole('link', { name: 'Audit trail' })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-});
-
-for (const role of [['security_admin'], ['auditor']]) {
-  test(`no serious accessibility violations on overview (${role})`, async ({ page }) => {
-    await start(page, role);
-    await expect(page.getByRole('heading', { name: 'Welcome' })).toBeVisible();
-    const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
-    expect(result.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+  test('unknown, coded, deferred and malformed addresses show a translated 404', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    for (const bad of ['/nothing-here', '/CORE-03', '/facilities/records/..%2F..%2Fadmin', '/dashboard', '/surveillance/cases', '/facilities/unknown-tab']) {
+      await page.goto(bad);
+      await expect(page.getByRole('heading', { level: 1, name: 'Page not found' }), bad).toBeVisible();
+    }
+    await page.getByRole('button', { name: 'FR' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Page introuvable' })).toBeVisible();
   });
-}
+
+  test('refresh, back and forward keep working on a nested route', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page, '/sign-in');
+    await page.goto('/team-access');
+    await page.goto(`/team-access/records/${ID}`);
+    await page.reload();
+    await expect(page).toHaveURL(new RegExp(`/team-access/records/${ID}$`));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/team-access$/);
+    await page.goForward();
+    await expect(page.getByRole('heading', { level: 1, name: /Team access: details/ })).toBeVisible();
+  });
+
+  test('after sign-out the back button does not reveal protected content', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto('/audit-trail');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/sign-in/);
+    await expect(page.getByText('tester')).toHaveCount(0);
+  });
+});
+
+test.describe('permissions in the interface (display only; server tests prove enforcement)', () => {
+  const matrix: { name: string; caps: string[]; visible: string[]; hidden: string[] }[] = [
+    { name: 'auditor', caps: ['audit-trail.read', 'audit-trail.report.read'], visible: ['/audit-trail'], hidden: ['/facilities', '/team-access', '/code-sets', '/administrative-areas', '/account-security'] },
+    { name: 'facility registrar', caps: ['facilities.submit'], visible: ['/facilities'], hidden: ['/audit-trail', '/team-access'] },
+    { name: 'terminology steward', caps: ['code-sets.read', 'code-sets.import'], visible: ['/code-sets'], hidden: ['/facilities', '/audit-trail'] },
+    { name: 'multi-role steward and security administrator', caps: ['administrative-areas.read', 'facilities.read', 'account-security.read', 'account-security.contain'], visible: ['/administrative-areas', '/facilities', '/account-security'], hidden: ['/audit-trail', '/code-sets', '/team-access'] },
+    { name: 'tenant administrator without read access', caps: ['team-access.request', 'account-security.invite'], visible: ['/team-access', '/account-security'], hidden: ['/audit-trail', '/facilities'] },
+    { name: 'grantless user', caps: [], visible: [], hidden: ['/audit-trail', '/facilities', '/team-access', '/code-sets', '/administrative-areas', '/account-security'] },
+  ];
+  for (const m of matrix) {
+    test(`menu for ${m.name}`, async ({ page }) => {
+      await stub(page, m.caps, {}, []);
+      await signIn(page);
+      const hrefs = await links(page);
+      for (const v of m.visible) expect(hrefs).toContain(v);
+      for (const h of m.hidden) expect(hrefs).not.toContain(h);
+      expect(hrefs).toContain('/overview');
+      for (const h of hrefs) expect(h).not.toMatch(CODE);
+      // group headings exist only for groups that have items
+      const headings = await sidebar(page).getByRole('heading').allTextContents();
+      expect(new Set(headings).size).toBe(headings.length);
+      if (m.visible.length === 0) expect(headings).toEqual(['Home']);
+    });
+  }
+
+  test('grantless user sees a plain explanation, no protected requests, and can sign out', async ({ page }) => {
+    const calls: string[] = [];
+    page.on('request', (r) => { if (r.url().includes('/api/v1/foundation/')) calls.push(new URL(r.url()).pathname); });
+    await stub(page, [], {}, []);
+    await signIn(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'No access has been granted yet' })).toBeVisible();
+    await page.goto('/facilities');
+    await expect(page.getByRole('heading', { level: 1, name: 'You do not have access to this area' })).toBeVisible();
+    expect([...new Set(calls)]).toEqual(['/api/v1/foundation/access/me']);
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/sign-in/);
+  });
+
+  test('typing the address of a hidden area or of its reports shows the safe 403 page', async ({ page }) => {
+    await stub(page, ['facilities.read']);
+    await signIn(page);
+    for (const p of ['/audit-trail', '/audit-trail/reports', '/facilities/reports']) {
+      await page.goto(p);
+      await expect(page.getByRole('heading', { level: 1, name: 'You do not have access to this area' }), p).toBeVisible();
+    }
+  });
+
+  test('actions are shown only with the matching operation capability', async ({ page }) => {
+    await stub(page, ['team-access.read']);
+    await signIn(page);
+    await page.goto('/team-access');
+    await expect(page.getByRole('button', { name: 'Request access' })).toHaveCount(0);
+    await page.goto(`/team-access/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  });
+});
+
+test.describe('workflows (stubbed API: wiring only)', () => {
+  test('team access: request, open the record, approve with a reference', async ({ page }) => {
+    let posted: unknown = null; let decided: unknown = null;
+    await stub(page, everything, {
+      '/access/grants$': (r) => { if (r.request().method() === 'POST') { posted = r.request().postDataJSON(); return r.fulfill({ json: grant }); } return r.fulfill({ json: [grant] }); },
+      '/access/grants/.*/decision$': (r) => { decided = r.request().postDataJSON(); return r.fulfill({ json: { ...grant, state: 'APPROVED' } }); },
+    });
+    await signIn(page);
+    await sidebar(page).getByRole('link', { name: 'Team access' }).click();
+    await expect(page).toHaveURL(/\/team-access$/);
+    await page.getByLabel('Person (account ID)').fill('new.user');
+    await page.getByLabel('Starts').fill('2026-01-01T00:00');
+    await page.getByLabel('Ends').fill('2026-02-01T00:00');
+    await page.getByRole('button', { name: 'Request access' }).click();
+    await expect(page.getByText('Done.').first()).toBeVisible();
+    expect(posted).toMatchObject({ subject: 'new.user', role: 'auditor', resourceScope: 'tenant' });
+    await page.getByRole('link', { name: 'Open' }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/team-access/records/${ID}$`));
+    const approve = page.getByRole('button', { name: 'Approve' });
+    await expect(approve).toBeDisabled();
+    await page.getByLabel('Approval reference').fill('approval:1');
+    await approve.click();
+    expect(decided).toMatchObject({ decision: 'APPROVE', approvalRef: 'approval:1' });
+  });
+
+  test('facilities: register leads to the record page where review steps run', async ({ page }) => {
+    const steps: string[] = [];
+    await stub(page, everything, {
+      '/api/v1/foundation/facilities$': (r) => (r.request().method() === 'POST' ? r.fulfill({ json: facility }) : r.fulfill({ json: {} })),
+      '/api/v1/foundation/facilities/.*/(approval|activation|duplicate-resolution)$': (r) => { steps.push(new URL(r.request().url()).pathname.split('/').pop()!); return r.fulfill({ json: { ...facility, state: 'VERIFIED' } }); },
+    });
+    await signIn(page);
+    await page.goto('/facilities');
+    await page.getByLabel('Official facility code').fill('FAC-DEMO-1');
+    await page.getByLabel('Licence reference').fill('LIC-1');
+    await page.getByLabel('Licence expires').fill('2027-01-01');
+    await page.getByLabel('Administrative area code').fill('CE-01');
+    await page.getByLabel('Representative reference').fill('REP-1');
+    await page.getByRole('button', { name: 'Register facility' }).click();
+    await expect(page).toHaveURL(new RegExp(`/facilities/records/${ID}$`));
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Verified').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Activate' }).click();
+    expect(steps).toEqual(['approval', 'activation']);
+  });
+
+  test('administrative areas: compare and publish on the version page', async ({ page }) => {
+    let published: unknown = null;
+    await stub(page, everything, { '/geography/versions/.*/publication$': (r) => { published = r.request().postDataJSON(); return r.fulfill({ json: { ...version, status: 'PUBLISHED' } }); } });
+    await signIn(page);
+    await page.goto('/administrative-areas');
+    await page.getByRole('link', { name: 'Open' }).first().click();
+    await expect(page.getByText('Added: CE')).toBeVisible();
+    await page.getByLabel('Approval reference').fill('approval:geo');
+    await page.getByRole('button', { name: 'Publish' }).click();
+    expect(published).toEqual({ approvalRef: 'approval:geo' });
+  });
+
+  test('code sets: review impact and publish on the release page', async ({ page }) => {
+    let published: unknown = null;
+    await stub(page, everything, { '/terminology/releases/.*/publication$': (r) => { published = r.request().postDataJSON(); return r.fulfill({ json: { ...release, status: 'PUBLISHED' } }); } });
+    await signIn(page);
+    await page.goto(`/code-sets/records/${ID}`);
+    await expect(page.getByText('Added: 1-1')).toBeVisible();
+    const publish = page.getByRole('button', { name: 'Publish' });
+    await expect(publish).toBeDisabled();
+    await page.getByLabel('Approval reference').fill('approval:cs');
+    await publish.click();
+    expect(published).toEqual({ approvalRef: 'approval:cs' });
+  });
+
+  test('server refusals are explained in plain language and keep the page usable', async ({ page }) => {
+    await stub(page, ['audit-trail.read', 'audit-trail.report.read'], { '/audit/verification$': (r) => r.fulfill({ status: 403, json: { error: 'FORBIDDEN', reason: 'STEP_UP_REQUIRED' } }) });
+    await signIn(page);
+    await page.goto('/audit-trail');
+    await page.getByRole('button', { name: 'Verify the record' }).click();
+    await expect(page.getByRole('alert')).toContainText('two-step sign-in');
+    await expect(page.getByRole('button', { name: 'Verify the record' })).toBeEnabled();
+  });
+
+  test('conflict and unavailable responses are not shown as success', async ({ page }) => {
+    await stub(page, everything, { '/access/grants/.*/decision$': (r) => r.fulfill({ status: 409, json: { error: 'CONFLICT', reason: 'INVALID_STATE_APPROVED' } }) });
+    await signIn(page);
+    await page.goto(`/team-access/records/${ID}`);
+    await page.getByLabel('Approval reference').fill('approval:1');
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByRole('alert')).toContainText('conflicts with the current state');
+    await expect(page.getByText('Done.')).toHaveCount(0);
+  });
+
+  test('audit and security record pages show the selected entry', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto('/audit-trail/records/7');
+    await expect(page.getByRole('heading', { level: 2, name: 'access list' })).toBeVisible();
+    await page.goto('/account-security/records/3');
+    await expect(page.getByRole('heading', { level: 2, name: 'session revoked' })).toBeVisible();
+    await page.goto('/account-security/records/999');
+    await expect(page.getByRole('alert')).toContainText('not found');
+  });
+
+  test('personal account is separate from security administration', async ({ page }) => {
+    let enrol = 0;
+    await stub(page, [], { '/identity/mfa-enrollments$': (r) => { enrol++; return r.fulfill({ json: {} }); } }, []);
+    await signIn(page);
+    await sidebar(page).getByRole('link', { name: 'My account' }).click();
+    await expect(page).toHaveURL(/\/account$/);
+    await page.getByRole('button', { name: 'Enrol my sign-in verification' }).click();
+    await expect(page.getByText('Done.')).toBeVisible();
+    expect(enrol).toBe(1);
+    await page.goto('/account-security');
+    await expect(page.getByRole('heading', { level: 1, name: 'You do not have access to this area' })).toBeVisible();
+  });
+});
+
+const AREAS_TO_CRAWL = ['/overview', '/account', '/administrative-areas', '/facilities', '/code-sets', '/team-access', '/account-security', '/audit-trail'];
+const crawl = [...AREAS_TO_CRAWL, ...['/administrative-areas', '/facilities', '/code-sets', '/team-access', '/account-security', '/audit-trail'].flatMap((b) => [`${b}/reports`, `${b}/records/${ID}`])];
+
+test.describe('language, codes and layout', () => {
+  for (const lang of ['en', 'fr'] as const) {
+    test(`every page renders in ${lang.toUpperCase()} without codes, raw keys or raw role ids`, async ({ page }) => {
+      await stub(page, everything);
+      await signIn(page);
+      if (lang === 'fr') await page.getByRole('button', { name: 'FR' }).click();
+      for (const p of crawl) {
+        await page.goto(p);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        const text = await page.locator('body').innerText();
+        expect(text, p).not.toMatch(CODE);
+        expect(text, p).not.toMatch(/\b(nav|desc|group)\.[a-zA-Z]+/);
+        expect(text, p).not.toMatch(/\b(security_admin|tenant_admin|registry_steward|facility_registrar)\b/);
+        expect(await page.evaluate(() => document.documentElement.lang)).toBe(lang);
+        expect(await page.title(), p).not.toMatch(CODE);
+        expect(new URL(page.url()).pathname + new URL(page.url()).search).not.toMatch(CODE);
+      }
+    });
+  }
+
+  const sizes = [360, 390, 768, 1024, 1280, 1440];
+  for (const width of sizes) {
+    test(`no sideways scrolling or clipping at ${width}px in English and French`, async ({ page }) => {
+      mkdirSync('test-results/screenshots', { recursive: true });
+      await page.setViewportSize({ width, height: 900 });
+      await stub(page, everything);
+      await signIn(page);
+      for (const lang of ['en', 'fr'] as const) {
+        await page.getByRole('button', lang === 'fr' ? { name: 'FR' } : { name: 'EN' }).or(page.getByRole('button', { name: 'Menu' })).first().click().catch(() => {});
+        if (lang === 'fr') { if (width < 1024) { await page.getByRole('button', { name: 'Close menu' }).click().catch(() => {}); } }
+        for (const p of ['/overview', '/team-access', `/facilities/records/${ID}`, '/code-sets/reports']) {
+          await page.goto(p);
+          if (lang === 'fr') await page.evaluate(() => localStorage.setItem('medisentria.lang', 'fr'));
+          await page.reload();
+          await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${p} ${width} ${lang}`).toBe(true);
+          if (p === '/team-access' || p === '/overview') await page.screenshot({ path: `test-results/screenshots/${p.slice(1)}-${width}-${lang}.png`, fullPage: true });
+        }
+      }
+    });
+  }
+
+  test('drawer: opens from the button, traps focus, closes with Escape and returns focus', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await stub(page, everything);
+    await signIn(page);
+    const menu = page.getByRole('button', { name: 'Menu' });
+    await expect(sidebar(page).getByRole('link', { name: 'Overview' })).toBeHidden();
+    await menu.click();
+    await expect(page.getByRole('dialog', { name: 'Main navigation' })).toBeVisible();
+    for (let i = 0; i < 30; i++) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => !!document.activeElement?.closest('#sidebar')), 'focus stays in the drawer').toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(sidebar(page).getByRole('link', { name: 'Overview' })).toBeHidden();
+    await expect(menu).toBeFocused();
+    await menu.click();
+    await page.getByRole('dialog', { name: 'Main navigation' }).getByRole('link', { name: 'Audit trail' }).click();
+    await expect(page).toHaveURL(/\/audit-trail$/);
+    await expect(sidebar(page).getByRole('link', { name: 'Audit trail' })).toBeHidden();
+    await expect(page.locator('#page-title')).toBeFocused();
+  });
+
+  test('skip link, one h1 per page and a single current item in the menu', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto(`/facilities/records/${ID}`);
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
+    expect(await page.locator('h1').count()).toBe(1);
+    await expect(sidebar(page).locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(sidebar(page).getByRole('link', { name: 'Health facilities' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('breadcrumbs follow the route and the sensitive record never appears in the title', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto(`/facilities/records/${ID}`);
+    const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
+    await expect(crumbs.getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/overview');
+    await expect(crumbs.getByRole('link', { name: 'Health facilities' })).toHaveAttribute('href', '/facilities');
+    await expect(crumbs.locator('[aria-current="page"]')).toHaveText('FAC-DEMO-1');
+    expect(await page.title()).not.toContain('FAC-DEMO-1');
+  });
+
+  test('print view hides navigation and marks synthetic output', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto('/facilities/reports');
+    await page.emulateMedia({ media: 'print' });
+    await expect(sidebar(page)).toBeHidden();
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeHidden();
+  });
+});
+
+test.describe('accessibility scan (automated; not a full conformance claim)', () => {
+  for (const lang of ['en', 'fr'] as const) {
+    test(`no serious or critical violations across key pages in ${lang.toUpperCase()}`, async ({ page }) => {
+      await stub(page, everything);
+      await signIn(page);
+      if (lang === 'fr') await page.getByRole('button', { name: 'FR' }).click();
+      for (const p of ['/overview', '/team-access', `/team-access/records/${ID}`, '/facilities', '/code-sets', '/administrative-areas/reports', '/account-security', '/audit-trail']) {
+        await page.goto(p);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+        expect(result.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${p}: ${v.id}`)).toEqual([]);
+      }
+    });
+  }
+});

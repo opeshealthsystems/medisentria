@@ -1,22 +1,24 @@
 import { Link } from 'react-router-dom';
-import { PageHeader } from '../components/ui';
-import { visibleRoutes } from '../routes';
+import { Notice } from '../components/ui';
+import { Page } from '../components/Page';
+import { Icon } from '../components/icons';
+import { paths, sidebar } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
 
 export function Overview() {
-  const { t, roles } = useSession();
-  const areas = visibleRoutes(roles).filter((r) => r.key !== 'overview');
+  const { t, capabilities } = useSession();
+  const areas = sidebar(capabilities).flatMap((g) => g.items).filter((a) => a.key !== 'overview');
   return (
-    <>
-      <PageHeader title={t('overviewTitle')} description={t('overviewBody')} />
+    <Page areaKey="overview" kind="workspace" title={areas.length ? t('overviewTitle') : t('noAccessTitle')} description={areas.length ? t('overviewBody') : undefined}>
+      {areas.length === 0 && <Notice kind="info">{t('noAccessBody')}</Notice>}
       <div className="grid">
-        {areas.map((r) => (
-          <Link key={r.key} to={r.path} className="card tile">
-            <h2>{t(`nav.${r.key}` as Key)}</h2><p className="muted">{t(`desc.${r.key}` as Key)}</p>
+        {areas.map((a) => (
+          <Link key={a.key} to={paths.area(a.key)} className="card tile">
+            <h2><Icon name={a.icon} /> {t(`nav.${a.key}` as Key)}</h2><p className="muted">{t(`desc.${a.key}` as Key)}</p>
           </Link>
         ))}
       </div>
-    </>
+    </Page>
   );
 }

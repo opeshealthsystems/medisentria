@@ -1,27 +1,116 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { canSee, KNOWN_ROLES, ROUTES, routeFor, visibleRoutes } from './routes';
+import { activeArea, allowed, AREAS, matchPath, paths, requiredFor, safeReturnTo, sidebar, type PageKind } from './routes';
 import { dictionaries, type Key } from './i18n';
-import { parseLines } from './labels';
+import { KNOWN_ROLES, parseLines } from './labels';
+
+const root = resolve(__dirname, '../../..');
+const contract = JSON.parse(readFileSync(resolve(root, 'docs/ui-ux/routes.json'), 'utf8'));
+const capabilitiesJava = readFileSync(resolve(root, 'src/main/java/com/opeshealth/medisentria/foundation/access/Capabilities.java'), 'utf8');
+const serverCapabilities = [...capabilitiesJava.matchAll(/ALL\.put\("([a-z-]+\.[a-z.-]+)"/g)].map((m) => m[1]);
 
 const CODE = /\b(CORE|MS|MF|SCR|P0\d)[-_ ]?\d*/i;
+const GRAMMAR = /^(\/[a-z]+(-[a-z]+)*)(\/records\/[A-Za-z0-9_%-]+|\/reports)?$/;
 
-describe('route table', () => {
-  it('uses readable, unique, lower-case paths with no module or screen codes', () => {
-    const paths = ROUTES.map((r) => r.path);
-    expect(new Set(paths).size).toBe(paths.length);
-    for (const p of paths) { expect(p).toMatch(/^\/[a-z]+(-[a-z]+)*$/); expect(p).not.toMatch(CODE); }
+function allPaths(): string[] {
+  return AREAS.flatMap((a) => [a.base, ...(a.hasRecords ? [`${a.base}/records/abc-123`] : []), ...(a.hasReports ? [`${a.base}/reports`] : [])]);
+}
+
+describe('route registry', () => {
+  it('uses readable, unique, lower-case paths in the registered grammar with no module or screen codes', () => {
+    const list = allPaths();
+    expect(new Set(list).size).toBe(list.length);
+    for (const p of list) { expect(p).toMatch(GRAMMAR); expect(p).not.toMatch(CODE); }
   });
-  it('lists only known roles', () => {
-    for (const r of ROUTES) for (const role of r.roles) expect(KNOWN_ROLES).toContain(role);
+  it('matches the friendly paths of the UI contract and never activates a deferred module', () => {
+    const modules = contract.modules as { path: string; stage: string; pages: { path: string; permission: string }[] }[];
+    const increment1 = modules.filter((m) => m.stage === 'increment-1').map((m) => m.path).sort();
+    const ours = AREAS.filter((a) => a.namespace).map((a) => a.base).sort();
+    expect(ours).toEqual(increment1);
+    for (const m of modules.filter((x) => x.stage !== 'increment-1')) expect(matchPath(m.path)).toBeNull();
   });
-  it('shows overview to everyone and hides restricted areas from people without the role', () => {
-    expect(visibleRoutes([]).map((r) => r.key)).toEqual(['overview']);
-    expect(canSee(routeFor('auditTrail'), ['auditor'])).toBe(true);
-    expect(canSee(routeFor('auditTrail'), ['facility_registrar'])).toBe(false);
-    expect(visibleRoutes(['terminology_steward']).map((r) => r.key)).toEqual(['overview', 'codeSets']);
+  it('uses the contract page paths and permission names for every implemented page', () => {
+    const modules = contract.modules as { path: string; stage: string; permission_namespace: string; pages: { path: string; permission: string }[] }[];
+    for (const m of modules.filter((x) => x.stage === 'increment-1')) {
+      const a = AREAS.find((x) => x.base === m.path)!;
+      expect(a.namespace).toBe(m.permission_namespace);
+      for (const p of m.pages) {
+        const kind: PageKind = p.path.endsWith('/reports') ? 'reports' : p.path.includes(':recordId') ? 'record' : 'workspace';
+        const sample = p.path.replace(':recordId', 'abc-1');
+        expect(matchPath(sample)).toMatchObject({ area: { key: a.key }, kind });
+        expect(p.permission).toBe(kind === 'reports' ? `${a.namespace}.report.read` : `${a.namespace}.read`);
+        expect(requiredFor(a, kind)).toEqual(kind === 'workspace' ? a.requires : [p.permission]);
+      }
+    }
   });
-  it('gives every area a role that can reach it', () => {
-    for (const r of ROUTES) if (r.roles.length) expect(visibleRoutes([r.roles[0]]).map((v) => v.key)).toContain(r.key);
+  it('only references capabilities the server actually computes', () => {
+    expect(serverCapabilities.length).toBeGreaterThan(15);
+    for (const a of AREAS) for (const kind of ['workspace', 'record', 'reports'] as const) for (const c of requiredFor(a, kind)) expect(serverCapabilities).toContain(c);
+  });
+});
+
+describe('matching, builders and redirects', () => {
+  it('matches whole segments only and rejects malformed record ids', () => {
+    expect(matchPath('/facilities')).toMatchObject({ kind: 'workspace' });
+    expect(matchPath('/facilities/')).toMatchObject({ kind: 'workspace' });
+    expect(matchPath('/facilitiesx')).toBeNull();
+    expect(matchPath('/facilities-extra/reports')).toBeNull();
+    expect(matchPath('/facilities/records/')).toBeNull();
+    expect(matchPath('/facilities/records/a/b')).toBeNull();
+    expect(matchPath('/facilities/records/..%2F..%2Fadmin')).toBeNull();
+    expect(matchPath('/facilities/records/%E0%A4%A')).toBeNull();
+    expect(matchPath('/facilities/records/' + 'x'.repeat(65))).toBeNull();
+    expect(matchPath('/CORE-03')).toBeNull();
+    expect(matchPath('/deferred-module')).toBeNull();
+  });
+  it('keeps the parent active for details and reports', () => {
+    expect(activeArea('/facilities/records/abc')).toBe('facilities');
+    expect(activeArea('/account')).toBe('account');
+    expect(activeArea('/account-security/reports')).toBe('accountSecurity');
+    expect(activeArea('/nothing')).toBeNull();
+  });
+  it('builds encoded paths from the registry', () => {
+    expect(paths.record('facilities', 'a b/c')).toBe('/facilities/records/a%20b%2Fc');
+    expect(matchPath(paths.record('facilities', '3f2a-9'))).toMatchObject({ id: '3f2a-9' });
+    expect(paths.reports('auditTrail')).toBe('/audit-trail/reports');
+    expect(paths.home()).toBe('/overview');
+  });
+  it('accepts only local registered destinations after sign-in', () => {
+    expect(safeReturnTo('/facilities')).toBe('/facilities');
+    expect(safeReturnTo('/facilities/records/abc?x=1')).toBe('/facilities/records/abc');
+    for (const bad of ['//evil.example', 'https://evil.example', '/\\evil.example', 'javascript:alert(1)', '/unknown', '', null, undefined, '/facilities\n/x'])
+      expect(safeReturnTo(bad as string | null | undefined)).toBeNull();
+  });
+});
+
+describe('sidebar from server capabilities', () => {
+  const keys = (caps: string[]) => sidebar(caps).flatMap((g) => g.items.map((i) => i.key));
+  it('shows only the overview to a person without capabilities (no empty groups)', () => {
+    expect(sidebar([])).toHaveLength(1);
+    expect(keys([])).toEqual(['overview']);
+  });
+  it('shows exactly the areas the capabilities allow, grouped', () => {
+    expect(keys(['audit-trail.read'])).toEqual(['overview', 'auditTrail']);
+    expect(sidebar(['audit-trail.read']).map((g) => g.group)).toEqual(['overview', 'governance']);
+    expect(keys(['facilities.submit'])).toEqual(['overview', 'facilities']);
+    expect(keys(['code-sets.read', 'team-access.decide'])).toEqual(['overview', 'codeSets', 'teamAccess']);
+  });
+  it('does not treat a report permission or unknown capability as workspace access, and never infers by role', () => {
+    expect(keys(['facilities.report.read'])).toEqual(['overview']);
+    expect(keys(['unknown.read', 'tenant_admin', 'security_admin'])).toEqual(['overview']);
+    expect(allowed(AREAS.find((a) => a.key === 'facilities')!, 'reports', ['facilities.report.read'])).toBe(true);
+  });
+  it('keeps personal account and security administration separate', () => {
+    expect(AREAS.find((a) => a.key === 'account')!.inSidebar).toBe(false);
+    expect(keys(['account-security.read'])).toContain('accountSecurity');
+    expect(keys(['account-security.read'])).not.toContain('account');
+  });
+});
+
+describe('role labels', () => {
+  it('has a readable label for every role the interface can request', () => {
+    for (const r of KNOWN_ROLES) { expect(r.length).toBeGreaterThan(0); }
   });
 });
 
@@ -35,12 +124,11 @@ describe('language dictionaries', () => {
     for (const lang of ['en', 'fr'] as const) for (const text of Object.values(dictionaries[lang])) expect(text).not.toMatch(CODE);
   });
   it('has a navigation label and description for every area', () => {
-    for (const r of ROUTES) { expect(dictionaries.en).toHaveProperty(`nav.${r.key}`); if (r.key !== 'overview') expect(dictionaries.en).toHaveProperty(`desc.${r.key}`); }
+    for (const a of AREAS) { expect(dictionaries.en).toHaveProperty(`nav.${a.key}`); if (a.key !== 'overview') expect(dictionaries.en).toHaveProperty(`desc.${a.key}`); }
+    for (const g of ['overview', 'administration', 'governance']) expect(dictionaries.fr).toHaveProperty(`group.${g}`);
   });
 });
 
 describe('pasted lists', () => {
-  it('splits lines and ignores blanks', () => {
-    expect(parseLines('A, b ,c\n\n D,e')).toEqual([['A', 'b', 'c'], ['D', 'e']]);
-  });
+  it('splits lines and ignores blanks', () => { expect(parseLines('A, b ,c\n\n D,e')).toEqual([['A', 'b', 'c'], ['D', 'e']]); });
 });

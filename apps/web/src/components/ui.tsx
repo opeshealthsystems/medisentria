@@ -55,3 +55,12 @@ export function Table({ caption, head, rows }: { caption: string; head: string[]
 
 export const uuid = (): string => crypto.randomUUID();
 export const when = (iso: string | undefined, lang: string) => (iso ? new Date(iso).toLocaleString(lang) : '');
+
+export function StatusBadge({ text, tone }: { text: string; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger' }) {
+  const mark = { neutral: '○', info: '◔', warning: '!', success: '✓', danger: '✕' }[tone];
+  return <span className={`badge ${tone}`}><span aria-hidden="true">{mark}</span> {text}</span>;
+}
+
+export const toneOf = (state: string): 'neutral' | 'info' | 'warning' | 'success' | 'danger' =>
+  ['APPROVED', 'ACTIVE', 'VERIFIED', 'PUBLISHED'].includes(state) ? 'success' : ['REJECTED', 'REVOKED', 'EXPIRED'].includes(state) ? 'danger'
+    : ['REQUESTED', 'SUBMITTED', 'IMPORTED'].includes(state) ? 'info' : 'neutral';

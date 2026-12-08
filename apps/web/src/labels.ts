@@ -34,3 +34,8 @@ export function label(map: Record<string, { en: string; fr: string }>, value: st
 export function parseLines(text: string): string[][] {
   return text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => l.split(',').map((c) => c.trim()));
 }
+
+export const KNOWN_ROLES = [
+  'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
+  'auditor', 'terminology_steward', 'clinical_reviewer',
+] as const;

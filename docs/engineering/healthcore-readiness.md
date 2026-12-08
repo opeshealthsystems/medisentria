@@ -1,7 +1,13 @@
 # HC-READY: HealthCore readiness gate
 
 Gate defined in `CLAUDE_PLATFORM_GOAL.md`. Branch `build/claude-platform-integration`, evidence SHA `3fc5138` (code and tests; later commits only change documents).
-**Overall status: NOT PASSED (BLOCKED on one owner decision, listed at the end).** Nothing below claims more than the evidence shows.
+**HC-READY-FOUNDATION: PASS** for the capabilities the foundation exercises (candidate rows 1-3 and the exclusions 6-11, conditions 1-3 and 5-10) on the evidence below.
+**HC-REUSE-LATER: approved, integration pending** (owner decision 2026-12-08). Nothing below claims more than the evidence shows.
+
+| Approved reuse, not yet integrated | Consumer | Mandatory in the same tested change | Required tests |
+|---|---|---|---|
+| Person matching (`FellegiSunterMatcher`) | Vaccination deduplication (MS-11) | Yes; MS-11 is incomplete until this passes | False matches, ambiguous candidates sent to review, duplicate submissions, tenant isolation |
+| Offline ordering clock (`HybridLogicalClock`) | Offline synchronisation (CORE-19) | Yes; CORE-19 is incomplete until this passes | Clock skew, concurrent records, retries, replay, conflict handling (ordering is not conflict resolution) |
 
 ## Evidence links (SHA 3fc5138)
 | Check | Result | Run |
@@ -17,7 +23,7 @@ Gate defined in `CLAUDE_PLATFORM_GOAL.md`. Branch `build/claude-platform-integra
 | 1 | Inspect the actual checkout; record commit; compare with the pinned revision; check upstream fixes | **PASS** | Checkout `exerateanalytical/resuseable-emr-ehr-hie-features` at `399ab037…` (2026-11-21). Pinned reuse commit `3261fcca…`. Exactly one upstream commit lies between them (CI/agent workflow). The copied `PhiRedactionConverter` blob is identical at both. The one commit also touches 11 files in `public-health`, `offline-sync`, `mpi` and `terminology-cdss`; none are in the reused set. |
 | 2 | Map every candidate for the first slice to REUSE / ADAPT / EXCLUDE with path, destination, reason, caller, provenance, test | **PASS** | Table below and `healthcore-reuse-inventory.md`. |
 | 3 | Extend the inventory and integration notes | **PASS** | This commit. |
-| 4 | Every selected REUSE/ADAPT item is wired into a real service/API workflow; no unused dependency or demo call | **BLOCKED** | Foundation items are wired (rows 1–3 below). Items whose only caller is a not-yet-built module (rows 4–6) are not wired. See the decision needed. |
+| 4 | Every selected REUSE/ADAPT item is wired into a real service/API workflow; no unused dependency or demo call | **PASS for foundation**; rows 4-5 are HC-REUSE-LATER (integration pending, not claimed) | Foundation items are wired (rows 1-3 below). Rows 4-5 have no consumer yet and are deliberately not wired. |
 | 5 | Flyway sole migration owner; JDBC, forced RLS, existing tests preserved; facility id is not authorisation | **PASS** | No Liquibase or JPA is imported. The real-stack run applies V1–V10 with the dedicated migrator; the runtime login cannot migrate (packaging check in `First product slice`). |
 | 6 | Code-system identity, version and edition preserved; ICD-10 vs ICD-10-CM distinct; no default-to-LOINC; no hash called a signature | **PASS** for what exists | `CodeSystems` and `TerminologyServiceIntegrationTest`. The upstream ValueSet importer is **not** used (EXCLUDE, row 7), so its LOINC default and dropped metadata cannot enter. |
 | 7 | Upstream component tests AND MEDISENTRIA tests; real HTTP against the application and PostgreSQL; runtime use, isolation, denial, redaction, validation, failure handling | **PASS (partial scope)** | Upstream tests: run 48090642134. Real HTTP: real-stack run (sign-in through OIDC, write, self-approval refused by the server, no-grant user denied, audit chain verified by the server). Tenant isolation, redaction and failure handling are covered by the Java integration tests in the backend run, not by the browser run. |
@@ -42,12 +48,8 @@ Real-stack database evidence (from the run): `ACCESS_REQUEST / ALLOW / REQUESTED
 | 10 | `healthcore-starter-disease-surveillance` (IDSR workflow JSON, outbreak maths over JPA repositories) | ADAPT definitions only, later | MS-03/04/06 use governed configuration, not copied code | JPA-bound; the workflow JSON is a reference for states and roles, not executable. |
 | 11 | `healthcore-starter-workflow-engine`, `tenant-governance`, `consent` (`ConsentAndAbacService`), FHIR/HL7 mapping | EXCLUDE for the slice | CORE-10/02/08 and MS-34 decide later | JPA/Liquibase-bound; consent authority must not be duplicated (OHN owns it). |
 
-## Decision needed from the owner (the single blocker)
-Rows 4 and 5 are genuine reuse candidates (patient/vaccination deduplication and offline ordering), but their only callers are modules the goal says must not start until this gate passes. Wiring them now would be a demonstration-only call, which the gate forbids.
-
-**Proposed reading (not applied without your confirmation):** HC-READY covers every capability the *foundation* exercises (candidate rows 1–3 and 7–9), and rows 4–5 are pre-approved ADAPT items that must be wired, with tests, in the same commit that introduces their first real caller (MS-11 and CORE-19). Under that reading HC-READY passes and delivery moves to group B.
-
-**Alternative:** exclude rows 4–5 and build vaccination deduplication from scratch. This costs more and duplicates reusable work, against the goal's intent.
+## Owner decision (2026-12-08)
+Approved: split the gate as above. Rows 4 and 5 stay ADAPT, integration pending, mandatory with their first consumers. They are not marked integrated.
 
 ## Not claimed
 No module beyond Increment 1 is started. Sign-in uses a synthetic provider for test and local use; the real organisation identity provider (for example Keycloak) is still to be configured. All eight release gates remain OPEN.

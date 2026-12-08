@@ -143,3 +143,13 @@ Use original scenario texts from master.json and mapped legacy tests from scope.
 | MS-34 | DHIS2 and government reporting | MS-34-T01, MS-34-T02, MS-34-T03 |
 | MS-35 | Programme configuration and case definitions | MS-35-T01, MS-35-T02, MS-35-T03 |
 | MS-36 | Facility surveillance performance | MS-36-T01, MS-36-T02, MS-36-T03 |
+
+## Amendment 2026-12-08 (owner decision): foundation readiness vs reuse required by later modules
+HC-READY is split in two. Recorded in `healthcore-readiness.md`.
+1. **HC-READY-FOUNDATION** covers every HealthCore capability the foundation exercises. It is PASS only where the recorded integration evidence supports it. It permits starting group B.
+2. **HC-REUSE-LATER** lists capabilities that are approved for reuse but whose only real consumer is a later module. They are **approved, integration pending**; none may be marked integrated until it passes in the consumer's tested change.
+   - HealthCore person matching (`FellegiSunterMatcher` phonetic key and scoring) -> consumer: vaccination record deduplication (MS-11).
+   - HealthCore offline ordering clock (`HybridLogicalClock`) -> consumer: offline synchronisation (CORE-19).
+3. Integration is mandatory in the **same tested change** as the first real consumer. The consuming capability is not complete until its HealthCore integration passes. Do not rebuild these from scratch; do not add demonstration-only calls.
+4. Required tests. Vaccination matching: false matches, ambiguous candidates (routed to review, never auto-merged), duplicate submissions, tenant isolation. Offline ordering: clock skew, concurrent records, retries, replay, conflict handling. Ordering alone is not conflict resolution: concurrent edits to the same record must be detected and routed to an explicit resolution rule or review.
+5. The synthetic identity provider is test infrastructure only. Production identity configuration, real DHIS2 conformance and all eight national release gates remain open.

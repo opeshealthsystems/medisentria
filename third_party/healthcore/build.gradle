@@ -1,0 +1,13 @@
+plugins { id 'java-library' }
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+repositories { mavenCentral() }
+dependencies {
+    api platform('org.springframework.boot:spring-boot-dependencies:4.0.0')
+    // Provided by the host application's logging stack; not bundled by this module.
+    compileOnly 'ch.qos.logback:logback-classic'
+    testImplementation platform('org.springframework.boot:spring-boot-dependencies:4.0.0')
+    testImplementation 'ch.qos.logback:logback-classic'
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.named('test') { useJUnitPlatform() }

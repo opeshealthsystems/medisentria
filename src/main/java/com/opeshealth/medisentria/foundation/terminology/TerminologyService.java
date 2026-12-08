@@ -1,0 +1,189 @@
+package com.opeshealth.medisentria.foundation.terminology;
+
+import com.opeshealth.medisentria.DatabaseScope;
+import com.opeshealth.medisentria.Scope;
+import com.opeshealth.medisentria.foundation.*;
+import com.opeshealth.medisentria.foundation.audit.AuditService;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * CORE-09 terminology and institutional data. Import a licensed version, validate code-system identifiers and mappings,
+ * review impact, publish with a rollback pointer. Releases are immutable, so history is always retained.
+ * The content digest is an integrity attestation only; an asymmetric release signature needs key custody (REL-05).
+ * Mappings are never inferred: every mapping must carry source evidence.
+ */
+@Service
+@org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
+public class TerminologyService {
+    static final Gate.Requirement STEWARD = Gate.Requirement.of(Set.of("terminology_steward"), Set.of("terminology_management"), false);
+    static final Gate.Requirement PUBLISHER = Gate.Requirement.of(Set.of("clinical_reviewer"), Set.of("terminology_management"), true);
+    static final Gate.Requirement READ = Gate.Requirement.of(Set.of("terminology_steward", "clinical_reviewer", "registry_steward", "government_reviewer"),
+        Set.of("terminology_management", "registry_management"), false);
+
+    public record Concept(String code, String display, String language) {}
+    public record Mapping(String fromCode, String toSystem, String toCode, String evidenceRef) {}
+    public record ImportCommand(UUID releaseId, String systemUri, String version, String edition, String sourceLicence, List<Concept> concepts, List<Mapping> mappings) {}
+    public record ReleaseView(UUID releaseId, String systemUri, String version, String edition, String sourceLicence, String contentSha256,
+                              int conceptCount, int mappingCount, String status, String importedBy, String integrity) {}
+    public record Impact(UUID releaseId, UUID activeReleaseId, List<String> added, List<String> removed, List<String> displayChanged, List<String> unmappedCodes) {}
+    public record ConceptView(String systemUri, String version, String code, String display, String language, UUID releaseId) {}
+
+    private final JdbcTemplate db;
+    private final Gate gate;
+    private final AuditService audit;
+    public TerminologyService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+
+    @Transactional
+    public ReleaseView importRelease(Principal p, ImportCommand c) {
+        gate.require(p, "TERMINOLOGY_IMPORT", STEWARD);
+        Check.required(c, "command"); Check.required(c.releaseId(), "releaseId");
+        String res = c.releaseId().toString();
+        Check.text(c.version(), 80, "version"); Check.text(c.sourceLicence(), 200, "sourceLicence");
+        if (c.concepts() == null || c.concepts().isEmpty() || c.concepts().size() > 20000) throw new IllegalArgumentException("Invalid concepts");
+        List<Mapping> mappings = c.mappings() == null ? List.of() : c.mappings();
+        if (mappings.size() > 20000) throw new IllegalArgumentException("Invalid mappings");
+        if (!CodeSystems.known(c.systemUri())) throw gate.reject(p, "TERMINOLOGY_IMPORT", "terminology_release", res, "terminology_management", "MISSING_OR_UNKNOWN_CODE_SYSTEM");
+        Set<String> seen = new HashSet<>();
+        for (Concept k : c.concepts()) {
+            Check.required(k, "concept"); Check.text(k.display(), 500, "display"); Check.in(k.language(), Set.of("en", "fr"), "language");
+            String problem = CodeSystems.problem(c.systemUri(), c.edition(), k.code());
+            if (problem != null) throw gate.reject(p, "TERMINOLOGY_IMPORT", "terminology_release", res, "terminology_management", problem);
+            if (!seen.add(k.code() + "|" + k.language())) throw gate.reject(p, "TERMINOLOGY_IMPORT", "terminology_release", res, "terminology_management", "DUPLICATE_CONCEPT");
+        }
+        Set<String> codes = new HashSet<>();
+        c.concepts().forEach(k -> codes.add(k.code()));
+        for (Mapping m : mappings) {
+            Check.required(m, "mapping");
+            if (!codes.contains(m.fromCode()) || !CodeSystems.known(m.toSystem())) throw gate.reject(p, "TERMINOLOGY_IMPORT", "terminology_release", res, "terminology_management", "INVALID_MAPPING");
+            if (m.evidenceRef() == null || !Check.REF.matcher(m.evidenceRef()).matches()) throw gate.reject(p, "TERMINOLOGY_IMPORT", "terminology_release", res, "terminology_management", "MAPPING_EVIDENCE_REQUIRED");
+            if (m.toCode() == null || !CodeSystems.PATTERNS.get(m.toSystem()).matcher(m.toCode()).matches()) throw gate.reject(p, "TERMINOLOGY_IMPORT", "terminology_release", res, "terminology_management", "INVALID_MAPPING");
+        }
+        String digest = digest(c);
+        var byId = db.query("select content_sha256 from terminology_release where tenant_id=? and release_id=?", (rs, i) -> rs.getString(1), p.scope().tenantId(), c.releaseId());
+        if (!byId.isEmpty()) {
+            if (byId.getFirst().equals(digest)) return release(p.scope(), c.releaseId());
+            throw new FoundationExceptions.Conflict("RELEASE_ID_REUSED");
+        }
+        var byVersion = db.query("select content_sha256 from terminology_release where tenant_id=? and system_uri=? and version=?", (rs, i) -> rs.getString(1), p.scope().tenantId(), c.systemUri(), c.version());
+        if (!byVersion.isEmpty()) throw new FoundationExceptions.Conflict("VERSION_ALREADY_IMPORTED");
+        db.update("insert into terminology_release(tenant_id,release_id,system_uri,version,edition,source_licence,content_sha256,imported_by) values (?,?,?,?,?,?,?,?)",
+            p.scope().tenantId(), c.releaseId(), c.systemUri(), c.version(), c.edition(), c.sourceLicence(), digest, p.actor());
+        db.batchUpdate("insert into terminology_code(tenant_id,release_id,code,language,display) values (?,?,?,?,?)",
+            c.concepts().stream().map(k -> new Object[]{p.scope().tenantId(), c.releaseId(), k.code(), k.language(), k.display().trim()}).toList());
+        if (!mappings.isEmpty()) db.batchUpdate("insert into terminology_mapping(tenant_id,release_id,from_code,to_system,to_code,evidence_ref) values (?,?,?,?,?,?)",
+            mappings.stream().map(m -> new Object[]{p.scope().tenantId(), c.releaseId(), m.fromCode(), m.toSystem(), m.toCode(), m.evidenceRef()}).toList());
+        audit.record(p, "TERMINOLOGY_IMPORT", "terminology_release", res, "terminology_management", "IMPORTED");
+        return release(p.scope(), c.releaseId());
+    }
+
+    /** Review the impact of a release against the one currently active for the same system. */
+    @Transactional(readOnly = true)
+    public Impact impact(Principal p, UUID releaseId) {
+        gate.require(p, "TERMINOLOGY_IMPACT", READ);
+        ReleaseView r = release(p.scope(), releaseId);
+        UUID active = activeRelease(p.scope(), r.systemUri());
+        Map<String, String> now = display(p.scope(), releaseId);
+        Map<String, String> before = active == null ? Map.of() : display(p.scope(), active);
+        List<String> added = new ArrayList<>(), removed = new ArrayList<>(), changed = new ArrayList<>();
+        now.forEach((k, v) -> { if (!before.containsKey(k)) added.add(k); else if (!before.get(k).equals(v)) changed.add(k); });
+        before.keySet().forEach(k -> { if (!now.containsKey(k)) removed.add(k); });
+        var unmapped = db.queryForList("select distinct c.code from terminology_code c where c.tenant_id=? and c.release_id=? and not exists(select 1 from terminology_mapping m where m.tenant_id=c.tenant_id and m.release_id=c.release_id and m.from_code=c.code) order by c.code",
+            String.class, p.scope().tenantId(), releaseId);
+        Collections.sort(added); Collections.sort(removed); Collections.sort(changed);
+        return new Impact(releaseId, active, added, removed, changed, unmapped);
+    }
+
+    @Transactional
+    public ReleaseView publish(Principal p, UUID releaseId, String approvalRef) {
+        gate.require(p, "TERMINOLOGY_PUBLISH", PUBLISHER);
+        Check.match(approvalRef, Check.REF, "approvalRef");
+        ReleaseView r = release(p.scope(), releaseId);
+        UUID active = activeRelease(p.scope(), r.systemUri());
+        if (releaseId.equals(active)) return r;
+        if (r.importedBy().equals(p.actor())) throw gate.reject(p, "TERMINOLOGY_PUBLISH", "terminology_release", releaseId.toString(), "terminology_management", "SELF_APPROVAL");
+        db.update("insert into terminology_active(tenant_id,system_uri,release_id,action,previous_release_id,approval_ref,content_sha256,actor) values (?,?,?,?,?,?,?,?)",
+            p.scope().tenantId(), r.systemUri(), releaseId, "PUBLISH", active, approvalRef, r.contentSha256(), p.actor());
+        audit.record(p, "TERMINOLOGY_PUBLISH", "terminology_release", releaseId.toString(), "terminology_management", "PUBLISHED");
+        return release(p.scope(), releaseId);
+    }
+
+    /** Re-activate the release that was active before the current one. Nothing is deleted. */
+    @Transactional
+    public ReleaseView rollback(Principal p, String systemUri, String approvalRef) {
+        gate.require(p, "TERMINOLOGY_ROLLBACK", PUBLISHER);
+        Check.match(approvalRef, Check.REF, "approvalRef");
+        if (!CodeSystems.known(systemUri)) throw gate.reject(p, "TERMINOLOGY_ROLLBACK", "terminology_release", String.valueOf(systemUri), "terminology_management", "MISSING_OR_UNKNOWN_CODE_SYSTEM");
+        var head = db.query("select release_id,previous_release_id,content_sha256 from terminology_active where tenant_id=? and system_uri=? order by seq desc limit 1",
+            (rs, i) -> new UUID[]{rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)}, p.scope().tenantId(), systemUri);
+        if (head.isEmpty() || head.getFirst()[1] == null) throw gate.reject(p, "TERMINOLOGY_ROLLBACK", "terminology_release", systemUri, "terminology_management", "NO_ROLLBACK_TARGET");
+        UUID target = head.getFirst()[1];
+        ReleaseView t = release(p.scope(), target);
+        db.update("insert into terminology_active(tenant_id,system_uri,release_id,action,previous_release_id,approval_ref,content_sha256,actor) values (?,?,?,?,?,?,?,?)",
+            p.scope().tenantId(), systemUri, target, "ROLLBACK", head.getFirst()[0], approvalRef, t.contentSha256(), p.actor());
+        audit.record(p, "TERMINOLOGY_ROLLBACK", "terminology_release", target.toString(), "terminology_management", "ROLLED_BACK");
+        return release(p.scope(), target);
+    }
+
+    /** Resolve a code in the release active for the system (or in a named historic release). */
+    @Transactional(readOnly = true)
+    public List<ConceptView> lookup(Principal p, String systemUri, String code, UUID releaseId) {
+        gate.require(p, "TERMINOLOGY_LOOKUP", READ);
+        Check.match(code, Check.CODE, "code");
+        UUID use = releaseId != null ? releaseId : activeRelease(p.scope(), systemUri);
+        if (use == null) return List.of();
+        ReleaseView r = release(p.scope(), use);
+        if (!r.systemUri().equals(systemUri)) throw new FoundationExceptions.Missing();
+        return db.query("select code,display,language from terminology_code where tenant_id=? and release_id=? and code=? order by language",
+            (rs, i) -> new ConceptView(systemUri, r.version(), rs.getString(1), rs.getString(2), rs.getString(3), use), p.scope().tenantId(), use, code);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReleaseView> releases(Principal p) {
+        gate.require(p, "TERMINOLOGY_LIST", READ);
+        return db.query("select release_id from terminology_release where tenant_id=? order by imported_at desc limit 200", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId())
+            .stream().map(id -> release(p.scope(), id)).toList();
+    }
+
+    private UUID activeRelease(Scope scope, String systemUri) {
+        var rows = db.query("select release_id from terminology_active where tenant_id=? and system_uri=? order by seq desc limit 1", (rs, i) -> rs.getObject(1, UUID.class), scope.tenantId(), systemUri);
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+    private Map<String, String> display(Scope scope, UUID releaseId) {
+        Map<String, String> out = new TreeMap<>();
+        db.query("select code,language,display from terminology_code where tenant_id=? and release_id=?",
+            (org.springframework.jdbc.core.RowCallbackHandler) rs -> out.put(rs.getString(1) + "|" + rs.getString(2), rs.getString(3)), scope.tenantId(), releaseId);
+        return out;
+    }
+    private ReleaseView release(Scope scope, UUID id) {
+        DatabaseScope.bind(db, scope);
+        var rows = db.query("select r.release_id,r.system_uri,r.version,r.edition,r.source_licence,r.content_sha256,r.imported_by,"
+            + "(select count(*) from terminology_code c where c.tenant_id=r.tenant_id and c.release_id=r.release_id),"
+            + "(select count(*) from terminology_mapping m where m.tenant_id=r.tenant_id and m.release_id=r.release_id),"
+            + "(select a.release_id from terminology_active a where a.tenant_id=r.tenant_id and a.system_uri=r.system_uri order by a.seq desc limit 1),"
+            + "exists(select 1 from terminology_active a where a.tenant_id=r.tenant_id and a.release_id=r.release_id)"
+            + " from terminology_release r where r.tenant_id=? and r.release_id=?",
+            (rs, i) -> {
+                UUID active = rs.getObject(10, UUID.class);
+                String status = id.equals(active) ? "ACTIVE" : rs.getBoolean(11) ? "SUPERSEDED" : "IMPORTED";
+                return new ReleaseView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
+                    rs.getInt(8), rs.getInt(9), status, rs.getString(7), "DIGEST_ONLY_NO_ASYMMETRIC_SIGNATURE");
+            }, scope.tenantId(), id);
+        if (rows.isEmpty()) throw new FoundationExceptions.Missing();
+        return rows.getFirst();
+    }
+    static String digest(ImportCommand c) {
+        List<String> lines = new ArrayList<>();
+        lines.add(c.systemUri() + "|" + c.version() + "|" + c.edition());
+        c.concepts().forEach(k -> lines.add("C|" + k.code() + "|" + k.language() + "|" + k.display().trim()));
+        if (c.mappings() != null) c.mappings().forEach(m -> lines.add("M|" + m.fromCode() + "|" + m.toSystem() + "|" + m.toCode() + "|" + m.evidenceRef()));
+        Collections.sort(lines);
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(String.join("\n", lines).getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException ex) { throw new IllegalStateException(ex); }
+    }
+}

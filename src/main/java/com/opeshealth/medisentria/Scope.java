@@ -5,8 +5,8 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /** All request scope comes from the authenticated token, never the request body or headers. */
-record Scope(UUID tenantId, UUID facilityId, String actor) {
-    static Scope from(Jwt token) {
+public record Scope(UUID tenantId, UUID facilityId, String actor) {
+    public static Scope from(Jwt token) {
         if (token == null) throw new AccessDeniedException("Authenticated scope required");
         try {
             String subject = token.getSubject();

@@ -1,0 +1,155 @@
+package com.opeshealth.medisentria.foundation.facility;
+
+import com.opeshealth.medisentria.DatabaseScope;
+import com.opeshealth.medisentria.foundation.*;
+import com.opeshealth.medisentria.foundation.audit.AuditService;
+import com.opeshealth.medisentria.foundation.geography.GeographyService;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.regex.Pattern;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * CORE-03 facility registration and verification. Search the authority registry, submit licence and representative,
+ * resolve duplicates or corrections, approve the link, activate. No parallel official registry and no invented
+ * identifiers. An unverified or expired facility is never eligible to send official reports.
+ */
+@Service
+@org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
+public class FacilityService {
+    static final Pattern GEO_CODE = Pattern.compile("[A-Z0-9][A-Z0-9_.-]{1,39}");
+    static final Pattern OFFICIAL_CODE = Pattern.compile("[A-Z0-9][A-Z0-9_.-]{2,49}");
+    static final Gate.Requirement REGISTRAR = Gate.Requirement.of(Set.of("facility_registrar"), Set.of("registry_management"), false);
+    static final Gate.Requirement STEWARD = Gate.Requirement.of(Set.of("registry_steward", "government_reviewer"), Set.of("registry_management"), true);
+    static final Gate.Requirement READ = Gate.Requirement.of(Set.of("facility_registrar", "registry_steward", "government_reviewer"), Set.of("registry_management"), false);
+
+    public record SubmitCommand(UUID facilityRef, int revision, String officialCode, String licenceRef, LocalDate licenceExpiry, String geographyCode, String representativeRef) {}
+    public record FacilityView(UUID facilityRef, int revision, String officialCode, String state, String registryBasis, LocalDate licenceExpiry,
+                               long daysToLicenceExpiry, String geographyCode, boolean eligibleForOfficialReports, String submittedBy) {}
+    public record Report(List<FacilityView> verified, List<FacilityView> licenceExpiringWithin60Days) {}
+
+    private final JdbcTemplate db;
+    private final Gate gate;
+    private final AuditService audit;
+    private final FacilityRegistryPort registry;
+    private final GeographyService geography;
+    public FacilityService(JdbcTemplate db, Gate gate, AuditService audit, FacilityRegistryPort registry, GeographyService geography) {
+        this.db = db; this.gate = gate; this.audit = audit; this.registry = registry; this.geography = geography;
+    }
+
+    private static final String VIEW = "select s.facility_ref,s.revision,s.official_code,s.registry_basis,s.licence_expiry,s.geography_code,s.submitted_by,"
+        + " (select e.state from facility_event e where e.tenant_id=s.tenant_id and e.facility_ref=s.facility_ref order by e.seq desc limit 1) as state"
+        + " from facility_submission s where s.tenant_id=? and s.revision=(select max(x.revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref)";
+    private static final org.springframework.jdbc.core.RowMapper<FacilityView> MAP = (rs, i) -> {
+        LocalDate expiry = rs.getDate("licence_expiry").toLocalDate();
+        long days = ChronoUnit.DAYS.between(LocalDate.now(ZoneOffset.UTC), expiry);
+        String state = rs.getString("state");
+        return new FacilityView(rs.getObject("facility_ref", UUID.class), rs.getInt("revision"), rs.getString("official_code"), state,
+            rs.getString("registry_basis"), expiry, days, rs.getString("geography_code"), "ACTIVATED".equals(state) && days >= 0, rs.getString("submitted_by"));
+    };
+
+    @Transactional
+    public FacilityView submit(Principal p, SubmitCommand c) {
+        gate.require(p, "FACILITY_SUBMIT", REGISTRAR);
+        Check.required(c, "command"); Check.required(c.facilityRef(), "facilityRef"); Check.required(c.licenceExpiry(), "licenceExpiry");
+        Check.match(c.officialCode(), OFFICIAL_CODE, "officialCode"); Check.match(c.licenceRef(), Check.REF, "licenceRef");
+        Check.match(c.representativeRef(), Check.REF, "representativeRef"); Check.match(c.geographyCode(), GEO_CODE, "geographyCode");
+        if (c.revision() < 1) throw new IllegalArgumentException("Invalid revision");
+        String res = c.facilityRef().toString();
+        var existing = db.query("select official_code,licence_ref,licence_expiry,geography_code,representative_ref from facility_submission where tenant_id=? and facility_ref=? and revision=?",
+            (rs, i) -> new String[]{rs.getString(1), rs.getString(2), rs.getDate(3).toLocalDate().toString(), rs.getString(4), rs.getString(5)}, p.scope().tenantId(), c.facilityRef(), c.revision());
+        if (!existing.isEmpty()) {
+            String[] old = existing.getFirst();
+            if (old[0].equals(c.officialCode()) && old[1].equals(c.licenceRef()) && old[2].equals(c.licenceExpiry().toString()) && old[3].equals(c.geographyCode()) && old[4].equals(c.representativeRef())) return view(p, c.facilityRef());
+            throw new FoundationExceptions.Conflict("REVISION_ALREADY_EXISTS");
+        }
+        var current = db.query("select max(revision) from facility_submission where tenant_id=? and facility_ref=?", (rs, i) -> rs.getInt(1), p.scope().tenantId(), c.facilityRef());
+        int latest = current.isEmpty() ? 0 : current.getFirst();
+        if (c.revision() != latest + 1) throw new FoundationExceptions.Conflict("REVISION_OUT_OF_SEQUENCE");
+        if (latest > 0 && "ACTIVATED".equals(state(p, c.facilityRef()))) throw gate.reject(p, "FACILITY_SUBMIT", "facility", res, "registry_management", "SUSPEND_BEFORE_CORRECTION");
+        var record = registry.lookup(c.officialCode());
+        if (record.isEmpty()) throw gate.reject(p, "FACILITY_SUBMIT", "facility", res, "registry_management", "UNKNOWN_OFFICIAL_CODE");
+        if (c.licenceExpiry().isBefore(LocalDate.now(ZoneOffset.UTC))) throw gate.reject(p, "FACILITY_SUBMIT", "facility", res, "registry_management", "LICENCE_EXPIRED");
+        if (!geography.isCodeEffective(p.scope(), c.geographyCode(), LocalDate.now(ZoneOffset.UTC))) throw gate.reject(p, "FACILITY_SUBMIT", "facility", res, "registry_management", "GEOGRAPHY_NOT_EFFECTIVE");
+        db.update("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,?,?,?,?,?,?,?,?,?)",
+            p.scope().tenantId(), c.facilityRef(), c.revision(), c.officialCode(), record.get().authorityRef(), record.get().basis(), c.licenceRef(),
+            java.sql.Date.valueOf(c.licenceExpiry()), c.geographyCode(), c.representativeRef(), p.actor());
+        var duplicate = db.query("select s.facility_ref from facility_submission s where s.tenant_id=? and s.official_code=? and s.facility_ref<>?"
+            + " and (select e.state from facility_event e where e.tenant_id=s.tenant_id and e.facility_ref=s.facility_ref order by e.seq desc limit 1)<>'REJECTED' limit 1",
+            (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), c.officialCode(), c.facilityRef());
+        db.update("insert into facility_event(tenant_id,facility_ref,revision,state,related_ref,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), c.facilityRef(), c.revision(),
+            duplicate.isEmpty() ? "SUBMITTED" : "DUPLICATE_FLAGGED", duplicate.isEmpty() ? null : duplicate.getFirst(), p.actor());
+        audit.record(p, "FACILITY_SUBMIT", "facility", res, "registry_management", duplicate.isEmpty() ? "SUBMITTED" : "DUPLICATE_FLAGGED");
+        return view(p, c.facilityRef());
+    }
+
+    /** A flagged duplicate can only be rejected (optionally pointing at the facility it duplicates); it can never be kept. */
+    @Transactional
+    public FacilityView resolveDuplicate(Principal p, UUID facilityRef) {
+        gate.require(p, "FACILITY_RESOLVE_DUPLICATE", STEWARD);
+        FacilityView f = view(p, facilityRef);
+        if ("REJECTED".equals(f.state())) return f;
+        if (!"DUPLICATE_FLAGGED".equals(f.state())) throw new FoundationExceptions.Conflict("INVALID_STATE_" + f.state());
+        UUID related = db.queryForObject("select related_ref from facility_event where tenant_id=? and facility_ref=? and state='DUPLICATE_FLAGGED' order by seq desc limit 1", UUID.class, p.scope().tenantId(), facilityRef);
+        db.update("insert into facility_event(tenant_id,facility_ref,revision,state,related_ref,reason_code,actor) values (?,?,?,?,?,?,?)", p.scope().tenantId(), facilityRef, f.revision(), "REJECTED", related, "DUPLICATE_OFFICIAL_CODE", p.actor());
+        audit.record(p, "FACILITY_RESOLVE_DUPLICATE", "facility", facilityRef.toString(), "registry_management", "REJECTED_DUPLICATE");
+        return view(p, facilityRef);
+    }
+
+    @Transactional
+    public FacilityView approve(Principal p, UUID facilityRef) {
+        gate.require(p, "FACILITY_APPROVE", STEWARD);
+        FacilityView f = view(p, facilityRef);
+        if ("APPROVED".equals(f.state()) || "ACTIVATED".equals(f.state())) return f;
+        String res = facilityRef.toString();
+        if (f.submittedBy().equals(p.actor())) throw gate.reject(p, "FACILITY_APPROVE", "facility", res, "registry_management", "SELF_APPROVAL");
+        if ("DUPLICATE_FLAGGED".equals(f.state())) throw gate.reject(p, "FACILITY_APPROVE", "facility", res, "registry_management", "UNRESOLVED_DUPLICATE");
+        if (!"SUBMITTED".equals(f.state())) throw new FoundationExceptions.Conflict("INVALID_STATE_" + f.state());
+        if (f.daysToLicenceExpiry() < 0) throw gate.reject(p, "FACILITY_APPROVE", "facility", res, "registry_management", "LICENCE_EXPIRED");
+        if (!geography.isCodeEffective(p.scope(), f.geographyCode(), LocalDate.now(ZoneOffset.UTC))) throw gate.reject(p, "FACILITY_APPROVE", "facility", res, "registry_management", "GEOGRAPHY_NOT_EFFECTIVE");
+        db.update("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,?,?,?)", p.scope().tenantId(), facilityRef, f.revision(), "APPROVED", p.actor());
+        audit.record(p, "FACILITY_APPROVE", "facility", res, "registry_management", "APPROVED");
+        return view(p, facilityRef);
+    }
+
+    @Transactional
+    public FacilityView activate(Principal p, UUID facilityRef) {
+        gate.require(p, "FACILITY_ACTIVATE", STEWARD);
+        FacilityView f = view(p, facilityRef);
+        if ("ACTIVATED".equals(f.state())) return f;
+        if (!"APPROVED".equals(f.state())) throw gate.reject(p, "FACILITY_ACTIVATE", "facility", facilityRef.toString(), "registry_management", "NOT_APPROVED");
+        db.update("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,?,?,?)", p.scope().tenantId(), facilityRef, f.revision(), "ACTIVATED", p.actor());
+        audit.record(p, "FACILITY_ACTIVATE", "facility", facilityRef.toString(), "registry_management", "ACTIVATED");
+        return view(p, facilityRef);
+    }
+
+    @Transactional(readOnly = true)
+    public FacilityView get(Principal p, UUID facilityRef) {
+        gate.require(p, "FACILITY_READ", READ);
+        return view(p, facilityRef);
+    }
+
+    /** Report: verified facilities and licence expiry. */
+    @Transactional(readOnly = true)
+    public Report report(Principal p) {
+        gate.require(p, "FACILITY_REPORT", READ);
+        var all = db.query(VIEW + " order by s.official_code limit 1000", MAP, p.scope().tenantId());
+        return new Report(all.stream().filter(FacilityView::eligibleForOfficialReports).toList(),
+            all.stream().filter(f -> "ACTIVATED".equals(f.state()) && f.daysToLicenceExpiry() <= 60).toList());
+    }
+
+    private String state(Principal p, UUID ref) {
+        var rows = db.queryForList("select state from facility_event where tenant_id=? and facility_ref=? order by seq desc limit 1", String.class, p.scope().tenantId(), ref);
+        return rows.isEmpty() ? null : rows.getFirst();
+    }
+    private FacilityView view(Principal p, UUID ref) {
+        DatabaseScope.bind(db, p.scope());
+        var rows = db.query(VIEW + " and s.facility_ref=?", MAP, p.scope().tenantId(), ref);
+        if (rows.isEmpty()) throw new FoundationExceptions.Missing();
+        return rows.getFirst();
+    }
+}

@@ -1,0 +1,145 @@
+package com.opeshealth.medisentria.foundation.access;
+
+import com.opeshealth.medisentria.DatabaseScope;
+import com.opeshealth.medisentria.foundation.*;
+import com.opeshealth.medisentria.foundation.audit.AuditService;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.*;
+import java.util.regex.Pattern;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * CORE-07 RBAC/ABAC and delegation. Request, check separation of duties, approve, expire or revoke, and audit.
+ * Deny by default; a role or scope never implies another; nobody approves their own grant.
+ */
+@Service
+@org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
+public class AccessService {
+    public static final Set<String> ROLES = Set.of("registry_steward", "government_reviewer", "facility_registrar", "security_admin",
+        "tenant_admin", "privacy_officer", "terminology_steward", "clinical_reviewer", "auditor");
+    public static final Set<String> PURPOSES = Set.of("foundation_administration", "registry_management", "terminology_management", "audit_review");
+    /** Separation of duties: a subject may not hold both roles of a pair at the same time. */
+    static final Map<String, Set<String>> CONFLICTS = Map.of(
+        "registry_steward", Set.of("government_reviewer"),
+        "government_reviewer", Set.of("registry_steward", "facility_registrar"),
+        "facility_registrar", Set.of("government_reviewer"),
+        "security_admin", Set.of("auditor"),
+        "auditor", Set.of("security_admin"),
+        "terminology_steward", Set.of("clinical_reviewer"),
+        "clinical_reviewer", Set.of("terminology_steward"));
+    private static final Pattern SCOPE = Pattern.compile("tenant|facility:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    static final Duration MAX_DURATION = Duration.ofDays(366);
+    static final Gate.Requirement ADMIN = Gate.Requirement.of(Set.of("security_admin", "tenant_admin"), Set.of("foundation_administration"), false);
+    static final Gate.Requirement DECIDE = Gate.Requirement.of(Set.of("security_admin"), Set.of("foundation_administration"), true);
+    static final Gate.Requirement REVIEW = Gate.Requirement.of(Set.of("security_admin", "privacy_officer", "government_reviewer"), Set.of("foundation_administration", "audit_review"), false);
+
+    public record RequestCommand(UUID requestId, String subject, String role, String resourceScope, String purpose, Instant validFrom, Instant validTo) {}
+    public record GrantView(UUID grantId, String subject, String role, String resourceScope, String purpose, Instant validFrom,
+                            Instant validTo, String requestedBy, String state) {}
+    public record ExpiryReport(List<GrantView> expiringWithin30Days, Map<String, Long> deniedAccessesByReason) {}
+
+    private final JdbcTemplate db;
+    private final Gate gate;
+    private final AuditService audit;
+    public AccessService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+
+    private static final String STATE = "case when exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='REVOKED') then 'REVOKED'"
+        + " when exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='REJECTED') then 'REJECTED'"
+        + " when exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED') then (case when g.valid_to<=clock_timestamp() then 'EXPIRED' else 'APPROVED' end)"
+        + " else 'REQUESTED' end";
+    private static final org.springframework.jdbc.core.RowMapper<GrantView> MAP = (rs, i) -> new GrantView(rs.getObject("grant_id", UUID.class),
+        rs.getString("subject"), rs.getString("role"), rs.getString("resource_scope"), rs.getString("purpose"),
+        rs.getObject("valid_from", java.time.OffsetDateTime.class).toInstant(), rs.getObject("valid_to", java.time.OffsetDateTime.class).toInstant(),
+        rs.getString("requested_by"), rs.getString("state"));
+    private static final String SELECT = "select g.grant_id,g.subject,g.role,g.resource_scope,g.purpose,g.valid_from,g.valid_to,g.requested_by," + STATE + " as state from access_grant g ";
+
+    @Transactional
+    public GrantView request(Principal p, RequestCommand c) {
+        gate.require(p, "ACCESS_REQUEST", ADMIN);
+        Check.required(c, "command"); Check.required(c.requestId(), "requestId");
+        Check.match(c.subject(), Check.OPAQUE, "subject");
+        Check.in(c.role(), ROLES, "role"); Check.in(c.purpose(), PURPOSES, "purpose");
+        Check.match(c.resourceScope(), SCOPE, "resourceScope");
+        Check.required(c.validFrom(), "validFrom"); Check.required(c.validTo(), "validTo");
+        if (!c.validTo().isAfter(c.validFrom())) throw new IllegalArgumentException("Invalid validity");
+        if (Duration.between(c.validFrom(), c.validTo()).compareTo(MAX_DURATION) > 0) {
+            throw gate.reject(p, "ACCESS_REQUEST", "access_grant", c.requestId().toString(), "foundation_administration", "GRANT_TOO_LONG");
+        }
+        var existing = db.query(SELECT + "where g.tenant_id=? and g.grant_id=?", MAP, p.scope().tenantId(), c.requestId());
+        if (!existing.isEmpty()) {
+            GrantView old = existing.getFirst();
+            boolean same = old.subject().equals(c.subject()) && old.role().equals(c.role()) && old.resourceScope().equals(c.resourceScope())
+                && old.purpose().equals(c.purpose()) && old.validFrom().equals(micro(c.validFrom())) && old.validTo().equals(micro(c.validTo()));
+            if (same) return old;
+            throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
+        }
+        db.update("insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by) values (?,?,?,?,?,?,?,?,?)",
+            p.scope().tenantId(), c.requestId(), c.subject(), c.role(), c.resourceScope(), c.purpose(),
+            java.sql.Timestamp.from(c.validFrom()), java.sql.Timestamp.from(c.validTo()), p.actor());
+        audit.record(p, "ACCESS_REQUEST", "access_grant", c.requestId().toString(), "foundation_administration", "REQUESTED");
+        return view(p, c.requestId());
+    }
+
+    @Transactional
+    public GrantView decide(Principal p, UUID grantId, String decision, String approvalRef) {
+        Check.required(grantId, "grantId"); Check.in(decision, Set.of("APPROVE", "REJECT", "REVOKE"), "decision");
+        Check.match(approvalRef, Check.REF, "approvalRef");
+        gate.require(p, "ACCESS_" + decision, DECIDE);
+        GrantView grant = view(p, grantId);
+        String target = switch (decision) { case "APPROVE" -> "APPROVED"; case "REJECT" -> "REJECTED"; default -> "REVOKED"; };
+        if (grant.state().equals(target)) return grant; // idempotent replay
+        if (!decision.equals("REVOKE") && (grant.requestedBy().equals(p.actor()) || grant.subject().equals(p.actor()))) {
+            throw gate.reject(p, "ACCESS_" + decision, "access_grant", grantId.toString(), "foundation_administration", "SELF_APPROVAL");
+        }
+        if (decision.equals("REVOKE") ? !grant.state().equals("APPROVED") : !grant.state().equals("REQUESTED")) {
+            throw new FoundationExceptions.Conflict("INVALID_STATE_" + grant.state());
+        }
+        if (decision.equals("APPROVE")) {
+            if (!grant.validTo().isAfter(Instant.now())) {
+                throw gate.reject(p, "ACCESS_APPROVE", "access_grant", grantId.toString(), "foundation_administration", "GRANT_ALREADY_EXPIRED");
+            }
+            for (String conflicting : CONFLICTS.getOrDefault(grant.role(), Set.of())) {
+                Long held = db.queryForObject("select count(*) from access_grant g where g.tenant_id=? and g.subject=? and g.role=? and g.valid_to>clock_timestamp()"
+                    + " and exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED')"
+                    + " and not exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state in ('REVOKED','REJECTED'))",
+                    Long.class, p.scope().tenantId(), grant.subject(), conflicting);
+                if (held != null && held > 0) {
+                    throw gate.reject(p, "ACCESS_APPROVE", "access_grant", grantId.toString(), "foundation_administration", "SEPARATION_OF_DUTIES");
+                }
+            }
+        }
+        db.update("insert into access_grant_event(tenant_id,grant_id,state,actor,approval_ref) values (?,?,?,?,?)",
+            p.scope().tenantId(), grantId, target, p.actor(), approvalRef);
+        audit.record(p, "ACCESS_" + decision, "access_grant", grantId.toString(), "foundation_administration", target);
+        return view(p, grantId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<GrantView> list(Principal p, String subject) {
+        gate.require(p, "ACCESS_LIST", REVIEW);
+        if (subject != null && !subject.isBlank()) {
+            return db.query(SELECT + "where g.tenant_id=? and g.subject=? order by g.requested_at desc limit 200", MAP, p.scope().tenantId(), Check.match(subject, Check.OPAQUE, "subject"));
+        }
+        return db.query(SELECT + "where g.tenant_id=? order by g.requested_at desc limit 200", MAP, p.scope().tenantId());
+    }
+
+    /** Report: grant expiry and denied accesses. */
+    @Transactional(readOnly = true)
+    public ExpiryReport report(Principal p) {
+        gate.require(p, "ACCESS_REPORT", REVIEW);
+        var expiring = db.query("select * from (" + SELECT + "where g.tenant_id=?) x where x.state='APPROVED' and x.valid_to<=clock_timestamp()+interval '30 days' order by x.valid_to limit 200",
+            MAP, p.scope().tenantId());
+        return new ExpiryReport(expiring, audit.deniedByReason(p.scope()));
+    }
+
+    private GrantView view(Principal p, UUID grantId) {
+        DatabaseScope.bind(db, p.scope());
+        var rows = db.query(SELECT + "where g.tenant_id=? and g.grant_id=?", MAP, p.scope().tenantId(), grantId);
+        if (rows.isEmpty()) throw new FoundationExceptions.Missing();
+        return rows.getFirst();
+    }
+    private static Instant micro(Instant i) { return i.truncatedTo(java.time.temporal.ChronoUnit.MICROS); }
+}

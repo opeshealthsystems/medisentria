@@ -32,9 +32,9 @@ public class AccessService {
         "clinical_reviewer", Set.of("terminology_steward"));
     private static final Pattern SCOPE = Pattern.compile("tenant|facility:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     static final Duration MAX_DURATION = Duration.ofDays(366);
-    static final Gate.Requirement ADMIN = Gate.Requirement.of(Set.of("security_admin", "tenant_admin"), Set.of("foundation_administration"), false);
-    static final Gate.Requirement DECIDE = Gate.Requirement.of(Set.of("security_admin"), Set.of("foundation_administration"), true);
-    static final Gate.Requirement REVIEW = Gate.Requirement.of(Set.of("security_admin", "privacy_officer", "government_reviewer"), Set.of("foundation_administration", "audit_review"), false);
+    public static final Gate.Requirement ADMIN = Gate.Requirement.of(Set.of("security_admin", "tenant_admin"), Set.of("foundation_administration"), false);
+    public static final Gate.Requirement DECIDE = Gate.Requirement.of(Set.of("security_admin"), Set.of("foundation_administration"), true);
+    public static final Gate.Requirement REVIEW = Gate.Requirement.of(Set.of("security_admin", "privacy_officer", "government_reviewer"), Set.of("foundation_administration", "audit_review"), false);
 
     public record RequestCommand(UUID requestId, String subject, String role, String resourceScope, String purpose, Instant validFrom, Instant validTo) {}
     public record GrantView(UUID grantId, String subject, String role, String resourceScope, String purpose, Instant validFrom,
@@ -128,7 +128,7 @@ public class AccessService {
         return db.query(SELECT + "where g.tenant_id=? order by g.requested_at desc limit 200", MAP, p.scope().tenantId());
     }
 
-    public record MyAccess(String subject, List<String> roles) {}
+    public record MyAccess(String subject, List<String> roles, List<String> capabilities) {}
 
     /** The caller's own currently effective roles, so the interface can show only the areas the caller may use. Authorisation is still enforced server-side per request. */
     @Transactional(readOnly = true)
@@ -138,7 +138,7 @@ public class AccessService {
             + " and exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED')"
             + " and not exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state in ('REVOKED','REJECTED')) order by 1",
             String.class, p.scope().tenantId(), p.actor());
-        return new MyAccess(p.actor(), roles);
+        return new MyAccess(p.actor(), roles, Capabilities.effective(gate, p));
     }
 
     /** Report: grant expiry and denied accesses. */

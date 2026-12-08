@@ -1,0 +1,54 @@
+package com.opeshealth.medisentria.foundation.access;
+
+import com.opeshealth.medisentria.foundation.Gate;
+import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.foundation.audit.AuditReviewService;
+import com.opeshealth.medisentria.foundation.facility.FacilityService;
+import com.opeshealth.medisentria.foundation.geography.GeographyService;
+import com.opeshealth.medisentria.foundation.identity.IdentityService;
+import com.opeshealth.medisentria.foundation.terminology.TerminologyService;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Operation keys shown to the interface, each bound to the very same requirement the server enforces on the matching endpoint.
+ * The keys use the permission names of the UI contract (docs/ui-ux/permissions.md). They only drive what is displayed;
+ * every request is still authorised on its own.
+ */
+public final class Capabilities {
+    private Capabilities() {}
+
+    public static final Map<String, Gate.Requirement> ALL = new LinkedHashMap<>();
+    static {
+        ALL.put("administrative-areas.read", GeographyService.READ);
+        ALL.put("administrative-areas.report.read", GeographyService.READ);
+        ALL.put("administrative-areas.import", GeographyService.STEWARD);
+        ALL.put("administrative-areas.publish", GeographyService.REVIEWER);
+        ALL.put("facilities.read", FacilityService.READ);
+        ALL.put("facilities.report.read", FacilityService.READ);
+        ALL.put("facilities.submit", FacilityService.REGISTRAR);
+        ALL.put("facilities.review", FacilityService.STEWARD);
+        ALL.put("team-access.read", AccessService.REVIEW);
+        ALL.put("team-access.report.read", AccessService.REVIEW);
+        ALL.put("team-access.request", AccessService.ADMIN);
+        ALL.put("team-access.decide", AccessService.DECIDE);
+        ALL.put("account-security.read", IdentityService.REVIEW);
+        ALL.put("account-security.report.read", IdentityService.REVIEW);
+        ALL.put("account-security.invite", IdentityService.ADMIN);
+        ALL.put("account-security.contain", IdentityService.CONTAIN);
+        ALL.put("code-sets.read", TerminologyService.READ);
+        ALL.put("code-sets.report.read", TerminologyService.READ);
+        ALL.put("code-sets.import", TerminologyService.STEWARD);
+        ALL.put("code-sets.publish", TerminologyService.PUBLISHER);
+        ALL.put("audit-trail.read", AuditReviewService.REVIEW);
+        ALL.put("audit-trail.report.read", AuditReviewService.REVIEW);
+    }
+
+    public static List<String> effective(Gate gate, Principal p) {
+        List<String> keys = new ArrayList<>();
+        ALL.forEach((key, requirement) -> { if (gate.can(p, requirement)) keys.add(key); });
+        return keys;
+    }
+}

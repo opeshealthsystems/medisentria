@@ -20,9 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
 public class TerminologyService {
-    static final Gate.Requirement STEWARD = Gate.Requirement.of(Set.of("terminology_steward"), Set.of("terminology_management"), false);
-    static final Gate.Requirement PUBLISHER = Gate.Requirement.of(Set.of("clinical_reviewer"), Set.of("terminology_management"), true);
-    static final Gate.Requirement READ = Gate.Requirement.of(Set.of("terminology_steward", "clinical_reviewer", "registry_steward", "government_reviewer"),
+    public static final Gate.Requirement STEWARD = Gate.Requirement.of(Set.of("terminology_steward"), Set.of("terminology_management"), false);
+    public static final Gate.Requirement PUBLISHER = Gate.Requirement.of(Set.of("clinical_reviewer"), Set.of("terminology_management"), true);
+    public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("terminology_steward", "clinical_reviewer", "registry_steward", "government_reviewer"),
         Set.of("terminology_management", "registry_management"), false);
 
     public record Concept(String code, String display, String language) {}

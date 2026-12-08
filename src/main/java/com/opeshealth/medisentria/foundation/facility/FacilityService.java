@@ -23,9 +23,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class FacilityService {
     static final Pattern GEO_CODE = Pattern.compile("[A-Z0-9][A-Z0-9_.-]{1,39}");
     static final Pattern OFFICIAL_CODE = Pattern.compile("[A-Z0-9][A-Z0-9_.-]{2,49}");
-    static final Gate.Requirement REGISTRAR = Gate.Requirement.of(Set.of("facility_registrar"), Set.of("registry_management"), false);
-    static final Gate.Requirement STEWARD = Gate.Requirement.of(Set.of("registry_steward", "government_reviewer"), Set.of("registry_management"), true);
-    static final Gate.Requirement READ = Gate.Requirement.of(Set.of("facility_registrar", "registry_steward", "government_reviewer"), Set.of("registry_management"), false);
+    public static final Gate.Requirement REGISTRAR = Gate.Requirement.of(Set.of("facility_registrar"), Set.of("registry_management"), false);
+    public static final Gate.Requirement STEWARD = Gate.Requirement.of(Set.of("registry_steward", "government_reviewer"), Set.of("registry_management"), true);
+    public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("facility_registrar", "registry_steward", "government_reviewer"), Set.of("registry_management"), false);
 
     public record SubmitCommand(UUID facilityRef, int revision, String officialCode, String licenceRef, LocalDate licenceExpiry, String geographyCode, String representativeRef) {}
     public record FacilityView(UUID facilityRef, int revision, String officialCode, String state, String registryBasis, LocalDate licenceExpiry,

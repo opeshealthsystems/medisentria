@@ -22,9 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class GeographyService {
     static final Pattern GEO_CODE = Pattern.compile("[A-Z0-9][A-Z0-9_.-]{1,39}");
     static final Map<String, String> PARENT_LEVEL = Map.of("REGION", "", "DISTRICT", "REGION", "HEALTH_AREA", "DISTRICT");
-    static final Gate.Requirement STEWARD = Gate.Requirement.of(Set.of("registry_steward"), Set.of("registry_management"), false);
-    static final Gate.Requirement REVIEWER = Gate.Requirement.of(Set.of("government_reviewer"), Set.of("registry_management"), true);
-    static final Gate.Requirement READ = Gate.Requirement.of(Set.of("registry_steward", "government_reviewer", "facility_registrar", "tenant_admin"), Set.of("registry_management", "foundation_administration"), false);
+    public static final Gate.Requirement STEWARD = Gate.Requirement.of(Set.of("registry_steward"), Set.of("registry_management"), false);
+    public static final Gate.Requirement REVIEWER = Gate.Requirement.of(Set.of("government_reviewer"), Set.of("registry_management"), true);
+    public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("registry_steward", "government_reviewer", "facility_registrar", "tenant_admin"), Set.of("registry_management", "foundation_administration"), false);
 
     public record UnitInput(String level, String code, String name, String parentCode, LocalDate validFrom, LocalDate validTo) {}
     public record ImportCommand(UUID versionId, String countryCode, String authorityRef, LocalDate effectiveFrom, List<UnitInput> units) {}

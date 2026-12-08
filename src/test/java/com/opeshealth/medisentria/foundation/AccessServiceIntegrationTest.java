@@ -106,6 +106,22 @@ class AccessServiceIntegrationTest extends FoundationTestBase {
         assertTrue(access.myAccess(principal(UUID.randomUUID(), me)).roles().isEmpty(), "no roles in another tenant");
     }
 
+    @Test void capabilitiesFollowGrantsExactlyAndNeverImplyOthers() { // UI contract: server-provided effective capabilities
+        UUID tenant = UUID.randomUUID(); String auditor = subject("aud"), steward = subject("stw"), nobody = subject("non");
+        grant(tenant, auditor, "auditor", "audit_review");
+        grant(tenant, steward, "registry_steward", "registry_management");
+        var a = access.myAccess(principal(tenant, auditor)).capabilities();
+        assertTrue(a.contains("audit-trail.read") && a.contains("audit-trail.report.read"));
+        assertFalse(a.contains("facilities.read") || a.contains("team-access.decide") || a.contains("administrative-areas.import"));
+        var s = access.myAccess(principal(tenant, steward)).capabilities();
+        assertTrue(s.contains("administrative-areas.import") && s.contains("facilities.review") && s.contains("code-sets.read"));
+        assertFalse(s.contains("administrative-areas.publish"), "steward cannot publish (maker/checker)");
+        assertFalse(s.contains("audit-trail.read"));
+        assertTrue(access.myAccess(principal(tenant, nobody)).capabilities().isEmpty(), "no grant, no capability");
+        // Each advertised capability corresponds to a requirement the endpoint enforces: a grantless caller is denied the matching call.
+        assertThrows(FoundationExceptions.Denied.class, () -> access.list(principal(tenant, nobody), null));
+    }
+
     @Test void reportShowsExpiringGrantsAndDeniedAccessesByReason() {
         UUID tenant = UUID.randomUUID(); String admin = subject("adm"), stranger = subject("str");
         grant(tenant, admin, "security_admin", "foundation_administration");

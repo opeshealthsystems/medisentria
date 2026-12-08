@@ -31,6 +31,12 @@ public class Gate {
         if (reason != null) deny(p, action, "session", reason, "foundation_administration");
     }
 
+    /** Whether the caller currently holds a grant for the requirement, for capability display. Not an authorisation decision and not audited; step-up is still enforced per request. */
+    public boolean can(Principal p, Requirement r) {
+        DatabaseScope.bind(db, p.scope());
+        return sessionProblem(p) == null && hasGrant(p, r);
+    }
+
     public void require(Principal p, String action, Requirement r) {
         DatabaseScope.bind(db, p.scope());
         String reason = sessionProblem(p);

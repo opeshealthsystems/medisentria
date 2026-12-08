@@ -18,9 +18,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
 public class IdentityService {
-    static final Gate.Requirement ADMIN = Gate.Requirement.of(Set.of("security_admin", "tenant_admin"), Set.of("foundation_administration"), false);
-    static final Gate.Requirement CONTAIN = Gate.Requirement.of(Set.of("security_admin"), Set.of("foundation_administration"), true);
-    static final Gate.Requirement REVIEW = Gate.Requirement.of(Set.of("security_admin", "auditor"), Set.of("foundation_administration", "audit_review"), false);
+    public static final Gate.Requirement ADMIN = Gate.Requirement.of(Set.of("security_admin", "tenant_admin"), Set.of("foundation_administration"), false);
+    public static final Gate.Requirement CONTAIN = Gate.Requirement.of(Set.of("security_admin"), Set.of("foundation_administration"), true);
+    public static final Gate.Requirement REVIEW = Gate.Requirement.of(Set.of("security_admin", "auditor"), Set.of("foundation_administration", "audit_review"), false);
 
     public record EventView(long seq, String eventType, String subject, String sessionRef, String deviceRef, String purpose, String actor, Instant occurredAt) {}
     public record Report(List<EventView> revocationsAndSuspensions, Map<String, Long> deniedByReason, long registeredSessions) {}

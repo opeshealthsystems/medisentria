@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** Scoped evidence export, integrity verification and coverage report (CORE-17), behind deny-by-default grants. */
 @Service
 public class AuditReviewService {
-    static final Gate.Requirement REVIEW = Gate.Requirement.of(Set.of("auditor", "privacy_officer"), Set.of("audit_review"), false);
+    public static final Gate.Requirement REVIEW = Gate.Requirement.of(Set.of("auditor", "privacy_officer"), Set.of("audit_review"), false);
     private final AuditService audit;
     private final Gate gate;
     public AuditReviewService(AuditService audit, Gate gate) { this.audit = audit; this.gate = gate; }

@@ -11,4 +11,4 @@ Source: `exerateanalytical/resuseable-emr-ehr-hie-features`, pinned commit `3261
 
 Upstream component tests: run by `.github/workflows/healthcore-upstream-tests.yml` (separate workflow; result recorded in the PR, not assumed).
 
-Open item: upstream has no licence file. Reuse proceeds on the owner's instruction; written confirmation is required before release (REL-01).
+Licence: upstream has no licence file. OPES Health Systems, owner of both HealthCore and MEDISENTRIA, has given permission to reuse it here (stated by the owner, 2026-12-08). A signed notice file is still recommended for the REL-01 release record.

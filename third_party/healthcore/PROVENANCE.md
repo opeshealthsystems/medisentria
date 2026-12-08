@@ -7,7 +7,7 @@ Pinned commit: 3261fcca05fa1f0053f595788e1d7caf7a70b1e4 (identical blob at inspe
 |---|---|---|---|
 | healthcore-security-audit/src/main/java/com/opeshealth/healthcore/security/audit/PhiRedactionConverter.java | third_party/healthcore/src/main/java/com/opeshealth/healthcore/security/audit/PhiRedactionConverter.java | Verbatim, unmodified, header and author notice retained | 936b82ca66893ffbb4b5c13a2f9e4c60ad8f299823dff1267f959a7bd4817a82 |
 
-Licence: the pinned tree contains no LICENSE or NOTICE file. Upstream headers name "Opes Health Systems" as author/architect. Reuse is performed on the repository owner's explicit instruction to reuse HealthCore in MEDISENTRIA; this is not a substitute for a written licence grant. The owner must confirm rights and supply a licence/notice (gate REL-01). Do not redistribute outside the private product repository until confirmed.
+Licence: the pinned tree contains no LICENSE or NOTICE file. Upstream headers name "Opes Health Systems" as author/architect. **Permission: OPES Health Systems, the owner of both HealthCore and MEDISENTRIA, has given permission to reuse HealthCore in MEDISENTRIA (stated by the owner in the build session, 2026-12-08).** A signed licence/notice file is still recommended for the release record (gate REL-01); until then do not redistribute outside the OPES private repositories.
 
 Compatibility: pure Java (regex) plus a Logback `MessageConverter`; no JPA, Liquibase, Spring or persistence dependency. Built with Java 25 and the Spring Boot 4.0.0 dependency BOM (Logback is `compileOnly`; the application provides it).
 

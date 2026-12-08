@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { PageHeader, Notice } from './components/ui';
@@ -61,14 +61,16 @@ function Landing() {
   return <Navigate to={m && allowed(m.area, m.kind, capabilities) ? last! : paths.home()} replace />;
 }
 
+function AfterSignIn({ requested }: { requested: string | null }) {
+  // Read once per mount so a re-render cannot lose the destination saved before the identity-provider round trip.
+  const [saved] = useState(() => { const v = sessionStorage.getItem(RETURN_KEY); sessionStorage.removeItem(RETURN_KEY); return v; });
+  return <Navigate to={safeReturnTo(requested ?? saved) ?? '/'} replace />;
+}
+
 function SignInRoute() {
   const { token } = useSession();
   const [params] = useSearchParams();
-  if (token) {
-    const saved = sessionStorage.getItem(RETURN_KEY);
-    sessionStorage.removeItem(RETURN_KEY);
-    return <Navigate to={safeReturnTo(params.get('returnTo') ?? saved) ?? '/'} replace />;
-  }
+  if (token) return <AfterSignIn requested={params.get('returnTo')} />;
   return <SignIn />;
 }
 

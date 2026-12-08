@@ -21,5 +21,6 @@ class AccessController {
     @GetMapping("/grants") List<AccessService.GrantView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String subject) {
         return service.list(Principal.from(jwt), subject);
     }
+    @GetMapping("/me") AccessService.MyAccess me(@AuthenticationPrincipal Jwt jwt) { return service.myAccess(Principal.from(jwt)); }
     @GetMapping("/report") AccessService.ExpiryReport report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
 }

@@ -98,6 +98,14 @@ class AccessServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> access.list(principal(UUID.randomUUID(), adminB), null));
     }
 
+    @Test void myAccessListsOnlyTheCallersEffectiveRoles() {
+        UUID tenant = UUID.randomUUID(); String me = subject("me"), other = subject("other");
+        grant(tenant, me, "auditor", "audit_review");
+        grant(tenant, other, "security_admin", "foundation_administration");
+        assertEquals(java.util.List.of("auditor"), access.myAccess(principal(tenant, me)).roles());
+        assertTrue(access.myAccess(principal(UUID.randomUUID(), me)).roles().isEmpty(), "no roles in another tenant");
+    }
+
     @Test void reportShowsExpiringGrantsAndDeniedAccessesByReason() {
         UUID tenant = UUID.randomUUID(); String admin = subject("adm"), stranger = subject("str");
         grant(tenant, admin, "security_admin", "foundation_administration");

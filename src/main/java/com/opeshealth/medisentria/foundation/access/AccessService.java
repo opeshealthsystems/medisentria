@@ -128,6 +128,19 @@ public class AccessService {
         return db.query(SELECT + "where g.tenant_id=? order by g.requested_at desc limit 200", MAP, p.scope().tenantId());
     }
 
+    public record MyAccess(String subject, List<String> roles) {}
+
+    /** The caller's own currently effective roles, so the interface can show only the areas the caller may use. Authorisation is still enforced server-side per request. */
+    @Transactional(readOnly = true)
+    public MyAccess myAccess(Principal p) {
+        gate.requireAuthenticated(p, "ACCESS_SELF");
+        var roles = db.queryForList("select distinct g.role from access_grant g where g.tenant_id=? and g.subject=? and g.valid_from<=clock_timestamp() and g.valid_to>clock_timestamp()"
+            + " and exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED')"
+            + " and not exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state in ('REVOKED','REJECTED')) order by 1",
+            String.class, p.scope().tenantId(), p.actor());
+        return new MyAccess(p.actor(), roles);
+    }
+
     /** Report: grant expiry and denied accesses. */
     @Transactional(readOnly = true)
     public ExpiryReport report(Principal p) {

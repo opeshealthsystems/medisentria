@@ -160,3 +160,79 @@ test.describe.serial('surveillance journey on the real stack', () => {
     await expect(nobody.getByRole('heading', { level: 1 })).not.toHaveText('Case signals');
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Malaria programme on the real stack: definition on an approved rule -> confirmed episode -> record -> evidence -> reports.
+test.describe.serial('malaria programme on the real stack', () => {
+  test('a programme definition rests on an approved rule and needs a second person', async ({ browser }) => {
+    test.setTimeout(90_000);
+    const proposer = await asUser(browser, 'policy.synthetic', '/surveillance/cases');
+    await proposer.getByLabel('Condition code covered').fill('B50');
+    await proposer.getByLabel('Legal basis').fill('Public health act (synthetic)');
+    await proposer.getByRole('button', { name: 'Propose a rule' }).click();
+    await expect(proposer.getByRole('row', { name: /B50/ })).toBeVisible();
+    const approver = await asUser(browser, 'reviewer.synthetic', '/surveillance/cases');
+    await approver.getByLabel('Approval reference').fill('CHG-REAL-B50');
+    await approver.getByRole('button', { name: 'Approve' }).click();
+    await expect(approver.getByRole('row', { name: /B50/ }).getByText('Approved')).toBeVisible();
+    await proposer.goto('/programmes/malaria');
+    await proposer.getByLabel('Approved surveillance rule').selectOption({ label: 'B50 · ICD-10-WHO 2019' });
+    await proposer.getByRole('button', { name: 'Propose definition' }).click();
+    await expect(proposer.getByRole('row', { name: /B50/ })).toBeVisible();
+    await proposer.getByLabel('Approval reference').fill('CHG-SELF');
+    await proposer.getByRole('button', { name: 'Approve' }).click();
+    await expect(proposer.getByText('you cannot approve your own request')).toBeVisible();
+    await approver.goto('/programmes/malaria');
+    await approver.getByLabel('Approval reference').fill('CHG-REAL-MAL');
+    await approver.getByRole('button', { name: 'Approve' }).click();
+    await expect(approver.getByRole('row', { name: /B50/ }).getByText('Approved')).toBeVisible();
+    await approver.screenshot({ path: `${SHOTS}/malaria-definition-en-desktop.png`, fullPage: true });
+  });
+
+  test('a confirmed episode is linked, evidence is attached, and the programme figures come from the episode record', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const officer = await asUser(browser, 'officer.synthetic', '/surveillance/cases');
+    await officer.getByLabel('Evidence reference').fill('evidence:real-malaria-1');
+    await officer.getByLabel('Person link (reference only)').fill('link:synthetic-malaria-1');
+    await officer.getByLabel('Condition code', { exact: true }).fill('B50');
+    await officer.getByLabel('Event date and time').fill(localStamp(-0.1));
+    await officer.getByRole('button', { name: 'Report a case signal' }).click();
+    await expect(officer.getByText('Awaiting classification').first()).toBeVisible();
+    const district = await asUser(browser, 'district.synthetic', '/surveillance/cases');
+    await district.getByRole('row').filter({ hasText: 'B50' }).filter({ has: district.getByRole('link', { name: 'Open' }) }).getByRole('link', { name: 'Open' }).click();
+    await district.getByLabel('Classification').selectOption('CONFIRMED');
+    await district.getByRole('button', { name: 'Classify' }).click();
+    await expect(district.getByText('Classified').first()).toBeVisible();
+    await district.getByRole('button', { name: 'Link to an episode' }).click();
+    await expect(district.getByText('Signals in this episode')).toBeVisible();
+
+    const mal = await asUser(browser, 'malaria.synthetic', '/programmes/malaria');
+    await mal.getByLabel('Confirmed episode').selectOption({ label: 'B50 · link:synthetic-malaria-1' });
+    await mal.getByRole('button', { name: 'Link a confirmed episode' }).click();
+    await expect(mal.getByText('No treatment dose is stored')).toBeVisible();
+    await mal.getByLabel('Evidence reference').fill('evidence:rdt-real-1');
+    await mal.getByLabel('Result').selectOption('POSITIVE');
+    await mal.getByLabel('Date').fill(localStamp(-0.05));
+    await mal.getByRole('button', { name: 'Add evidence' }).click();
+    await expect(mal.getByRole('cell', { name: 'evidence:rdt-real-1' })).toBeVisible();
+    await mal.getByLabel('Type of evidence').selectOption('OUTCOME');
+    await mal.getByLabel('Evidence reference').fill('evidence:outcome-real-1');
+    await mal.getByLabel('Result').selectOption('RECOVERED');
+    await mal.getByLabel('Date').fill(localStamp(-0.04));
+    await mal.getByRole('button', { name: 'Add evidence' }).click();
+    await expect(mal.getByRole('cell', { name: 'evidence:outcome-real-1' })).toBeVisible();
+    await mal.screenshot({ path: `${SHOTS}/malaria-record-en-desktop.png`, fullPage: true });
+
+    const clinician = await asUser(browser, 'clinician.synthetic', '/programmes/malaria/reports');
+    await expect(clinician.getByRole('row', { name: /^Confirmed cases 1$/ })).toBeVisible();
+    await expect(clinician.getByRole('row', { name: /^Tested positive 1$/ })).toBeVisible();
+    await clinician.screenshot({ path: `${SHOTS}/malaria-reports-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'clinician.synthetic', '/programmes/malaria', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('heading', { level: 1, name: 'Programme paludisme' })).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/malaria-fr-mobile.png`, fullPage: true });
+    await expect(clinician.getByRole('button', { name: 'Add evidence' })).toHaveCount(0);
+    const nobody = await asUser(browser, 'nobody.synthetic', '/programmes/malaria');
+    await expect(nobody.getByRole('heading', { level: 1 })).not.toHaveText('Malaria programme');
+  });
+});

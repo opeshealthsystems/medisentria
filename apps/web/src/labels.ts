@@ -12,6 +12,8 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   clinical_reviewer: { en: 'Clinical reviewer', fr: 'Réviseur clinique' },
   surveillance_officer: { en: 'Surveillance officer', fr: 'Agent de surveillance' },
   district_officer: { en: 'District officer', fr: 'Agent de district' },
+  malaria_officer: { en: 'Malaria officer', fr: 'Agent du programme paludisme' },
+  facility_surveillance_officer: { en: 'Facility surveillance officer', fr: 'Agent de surveillance de la formation sanitaire' },
 };
 
 export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
@@ -20,6 +22,7 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   terminology_management: { en: 'Code set management', fr: 'Gestion des jeux de codes' },
   audit_review: { en: 'Audit review', fr: 'Revue d’audit' },
   disease_surveillance: { en: 'Disease surveillance', fr: 'Surveillance des maladies' },
+  malaria_programme: { en: 'Malaria programme', fr: 'Programme paludisme' },
 };
 
 export const STATE_LABELS: Record<string, { en: string; fr: string }> = {
@@ -32,6 +35,10 @@ export const STATE_LABELS: Record<string, { en: string; fr: string }> = {
   RETRACTED: { en: 'Retracted', fr: 'Retiré' }, SENT: { en: 'Sent, awaiting receipt', fr: 'Envoyée, accusé en attente' },
   ACKNOWLEDGED: { en: 'Receipt recorded', fr: 'Accusé enregistré' }, ESCALATED: { en: 'Escalated', fr: 'Escaladée' }, WITHDRAWN: { en: 'Withdrawn', fr: 'Retirée' },
   SUSPECTED: { en: 'Suspected', fr: 'Suspect' }, PROBABLE: { en: 'Probable', fr: 'Probable' }, CONFIRMED: { en: 'Confirmed', fr: 'Confirmé' },
+  TEST: { en: 'Test', fr: 'Test' }, TREATMENT: { en: 'Treatment', fr: 'Traitement' }, PREVENTION: { en: 'Prevention', fr: 'Prévention' }, OUTCOME: { en: 'Outcome', fr: 'Issue' },
+  FOLLOW_UP: { en: 'Follow-up', fr: 'Suivi' }, POSITIVE: { en: 'Positive', fr: 'Positif' }, NEGATIVE: { en: 'Negative', fr: 'Négatif' }, INCONCLUSIVE: { en: 'Inconclusive', fr: 'Non concluant' },
+  RECOVERED: { en: 'Recovered', fr: 'Guéri' }, DIED: { en: 'Died', fr: 'Décédé' }, REFERRED: { en: 'Referred', fr: 'Référé' }, LOST_TO_FOLLOW_UP: { en: 'Lost to follow-up', fr: 'Perdu de vue' }, UNKNOWN: { en: 'Unknown', fr: 'Inconnu' },
+  RECURRENCE: { en: 'Recurrence of the earlier illness', fr: 'Récidive de la maladie antérieure' }, NEW_ILLNESS: { en: 'New illness', fr: 'Nouvelle maladie' }, FOLLOW_UP_DONE: { en: 'Follow-up complete', fr: 'Suivi terminé' },
   FACILITY: { en: 'Through the facility', fr: 'Par la formation sanitaire' }, OHN: { en: 'Through the health network (OHN)', fr: 'Par le réseau de santé (OHN)' },
 };
 
@@ -46,5 +53,5 @@ export function parseLines(text: string): string[][] {
 
 export const KNOWN_ROLES = [
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
-  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer',
+  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer',
 ] as const;

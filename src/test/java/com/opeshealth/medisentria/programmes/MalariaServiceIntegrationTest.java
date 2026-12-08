@@ -68,8 +68,12 @@ class MalariaServiceIntegrationTest extends FoundationTestBase {
         assertEquals(1, adminCount("select count(*) from malaria_record where tenant_id=?", c.tenant()));
         assertThrows(FoundationExceptions.Conflict.class, () -> malaria.link(c.as(c.malariaOfficer()), UUID.randomUUID(), confirmed, c.definition()), "one record per episode");
         assertThrows(FoundationExceptions.Conflict.class, () -> malaria.link(c.as(c.malariaOfficer()), rec, UUID.randomUUID(), c.definition()), "request id reuse with other content");
+        assertTrue(malaria.eligible(c.as(c.malariaOfficer())).stream().noneMatch(e -> e.episodeId().equals(confirmed)), "a linked episode is no longer offered");
         // Unsafe links are refused and audited.
         UUID suspected = episode(c, "link:p2", "SUSPECTED", CODE);
+        UUID offered = episode(c, "link:p4", "CONFIRMED", CODE);
+        var el = malaria.eligible(c.as(c.malariaOfficer()));
+        assertEquals(1, el.size()); assertEquals(offered, el.getFirst().episodeId());
         assertThrows(FoundationExceptions.Rejected.class, () -> malaria.link(c.as(c.malariaOfficer()), UUID.randomUUID(), suspected, c.definition()));
         assertEquals(1, denials(c.tenant(), "EPISODE_NOT_CONFIRMED"));
         UUID other = episode(c, "link:p3", "CONFIRMED", "B54"); // approved but a different exact code than the definition
@@ -119,7 +123,7 @@ class MalariaServiceIntegrationTest extends FoundationTestBase {
         String both = subject("both"); grant(c.tenant(), both, "clinical_reviewer", "malaria_programme"); grant(c.tenant(), both, "malaria_officer", "malaria_programme");
         UUID r4 = UUID.randomUUID(); UUID eFour = episode(c, "link:p10", "CONFIRMED", CODE); malaria.link(c.as(both), r4, eFour, c.definition());
         assertThrows(FoundationExceptions.Rejected.class, () -> malaria.reconcile(c.as(both), UUID.randomUUID(), r4, "FOLLOW_UP_DONE", null, "FOLLOWED"));
-        assertEquals(1, denials(c.tenant(), "SELF_REVIEW"));
+        assertEquals(1, denials(c.tenant(), "SELF_RECONCILE"));
     }
 
     @Test void reportsComeFromTheEpisodeEngineAndTenantsAreIsolated() { // MS-10-T03

@@ -123,6 +123,7 @@ test.describe('permissions in the interface (display only; server tests prove en
     { name: 'surveillance officer', caps: ['surveillance.cases.read', 'surveillance.cases.ingest', 'surveillance.notifications.read', 'surveillance.notifications.send'], visible: ['/surveillance/cases', '/surveillance/notifications'], hidden: ['/audit-trail', '/facilities', '/team-access'] },
     { name: 'district officer without sending rights', caps: ['surveillance.cases.read', 'surveillance.cases.review', 'surveillance.notifications.read', 'surveillance.notifications.receipt'], visible: ['/surveillance/cases', '/surveillance/notifications'], hidden: ['/code-sets', '/account-security'] },
     { name: 'reviewer who only proposes reporting rules', caps: ['surveillance.cases.policies.propose'], visible: ['/surveillance/cases'], hidden: ['/surveillance/notifications', '/facilities'] },
+    { name: 'malaria officer', caps: ['programmes.malaria.read', 'programmes.malaria.link', 'programmes.malaria.report.read'], visible: ['/programmes/malaria'], hidden: ['/surveillance/cases', '/audit-trail', '/facilities'] },
     { name: 'grantless user', caps: [], visible: [], hidden: ['/audit-trail', '/facilities', '/team-access', '/code-sets', '/administrative-areas', '/account-security'] },
   ];
   for (const m of matrix) {
@@ -559,5 +560,39 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await page.goto('/surveillance/cases');
     await expect(page.getByRole('heading', { level: 1, name: 'Signaux de cas' })).toBeVisible();
     await expect(page.getByText('Awaiting classification')).toHaveCount(0);
+  });
+});
+
+test.describe('malaria programme pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rec = { recordId: ID, episodeId: ID, definitionId: ID, policyVersion: '2019', caseClassification: 'CONFIRMED', stillConfirmed: false, patientLink: 'link:1', latestOutcome: null,
+    evidence: [], reconciliations: [], possibleRecurrences: [], linkedBy: 'officer' };
+  const handlers = {
+    '/api/v1/programmes/malaria/records$': (r: Route) => r.fulfill({ json: [rec] }),
+    '/api/v1/programmes/malaria/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/programmes/malaria/definitions$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/malaria/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/malaria/report$': (r: Route) => r.fulfill({ json: { confirmedCases: 0, linkedNoLongerConfirmed: 1, tested: 0, testedPositive: 0, treatmentRecorded: 0, deaths: 0, withoutOutcome: 0, preventionRecorded: 0, interventionCoveragePercent: null, recurrenceNotReconciled: 0 } }),
+  };
+  test('friendly address, no dose field, a no-longer-confirmed case and missing coverage are shown plainly', async ({ page }) => {
+    await stub(page, ['programmes.malaria.read', 'programmes.malaria.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/malaria');
+    await expect(page.getByRole('heading', { level: 1, name: 'Malaria programme' })).toBeVisible();
+    await expect(page.getByText('No longer confirmed').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Link a confirmed episode' })).toHaveCount(0); // read-only person
+    await page.goto(`/programmes/malaria/records/${ID}`);
+    await expect(page.getByText('No treatment dose is stored')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add evidence' })).toHaveCount(0);
+    await expect(page.getByLabel(/dose/i)).toHaveCount(0);
+    await page.goto('/programmes/malaria/reports');
+    await expect(page.getByText('No data yet')).toBeVisible(); // coverage with no confirmed cases is never shown as zero
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['programmes.malaria.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/programmes/malaria');
+    await expect(page.getByRole('heading', { level: 1, name: 'Programme paludisme' })).toBeVisible();
   });
 });

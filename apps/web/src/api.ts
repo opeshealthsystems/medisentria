@@ -14,7 +14,7 @@ const BASE = '/api/v1/foundation';
 export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
-    response = await fetch((path.startsWith('/surveillance/') ? '/api/v1' : BASE) + path, {
+    response = await fetch(((path.startsWith('/surveillance/') || path.startsWith('/programmes/')) ? '/api/v1' : BASE) + path, {
       method,
       headers: { Authorization: `Bearer ${getToken() ?? ''}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),

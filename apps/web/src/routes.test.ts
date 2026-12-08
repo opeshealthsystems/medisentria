@@ -13,7 +13,7 @@ const capabilitiesJava = readFileSync(resolve(root, 'src/main/java/com/opeshealt
 const serverCapabilities = [...capabilitiesJava.matchAll(/ALL\.put\("([a-z-]+\.[a-z.-]+)"/g)].map((m) => m[1]);
 
 /** Later-stage contract modules that are implemented and enabled; every other later-stage module must stay unreachable. */
-const DELIVERED = ['/surveillance/cases', '/surveillance/notifications'];
+const DELIVERED = ['/surveillance/cases', '/surveillance/notifications', '/programmes/malaria'];
 const CODE = /\b(CORE|MS|MF|SCR|P0\d)[-_ ]?\d*/i;
 const GRAMMAR = /^(\/[a-z]+(-[a-z]+)*){1,2}(\/records\/[A-Za-z0-9_%-]+|\/reports)?$/;
 
@@ -129,7 +129,7 @@ describe('language dictionaries', () => {
   });
   it('has a navigation label and description for every area', () => {
     for (const a of AREAS) { expect(dictionaries.en).toHaveProperty(`nav.${a.key}`); if (a.key !== 'overview') expect(dictionaries.en).toHaveProperty(`desc.${a.key}`); }
-    for (const g of ['overview', 'surveillance', 'administration', 'governance']) expect(dictionaries.fr).toHaveProperty(`group.${g}`);
+    for (const g of ['overview', 'surveillance', 'programmes', 'administration', 'governance']) expect(dictionaries.fr).toHaveProperty(`group.${g}`);
   });
 });
 
@@ -140,7 +140,7 @@ describe('pasted lists', () => {
 function javaFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => { const f = resolve(dir, n); return statSync(f).isDirectory() ? javaFiles(f) : f.endsWith('.java') ? [f] : []; });
 }
-const javaSources = [...javaFiles(resolve(root, 'src/main/java/com/opeshealth/medisentria/foundation')), ...javaFiles(resolve(root, 'src/main/java/com/opeshealth/medisentria/surveillance'))].map((f) => readFileSync(f, 'utf8')).join('\n');
+const javaSources = [...javaFiles(resolve(root, 'src/main/java/com/opeshealth/medisentria/foundation')), ...javaFiles(resolve(root, 'src/main/java/com/opeshealth/medisentria/surveillance')), ...javaFiles(resolve(root, 'src/main/java/com/opeshealth/medisentria/programmes'))].map((f) => readFileSync(f, 'utf8')).join('\n');
 
 describe('plain-language codes', () => {
   it('translates every refusal reason the server can return, in both languages', () => {

@@ -35,6 +35,7 @@ public class MalariaService {
     public record ReconciliationView(UUID reconciliationId, String decision, UUID relatedRecordId, String reasonCode, String actor) {}
     public record RecordView(UUID recordId, UUID episodeId, UUID definitionId, String policyVersion, String caseClassification, boolean stillConfirmed, String patientLink,
                              String latestOutcome, List<EvidenceView> evidence, List<ReconciliationView> reconciliations, List<UUID> possibleRecurrences, String linkedBy) {}
+    public record Eligible(UUID episodeId, UUID definitionId, String conditionCode, String patientLink) {}
     public record Report(long confirmedCases, long linkedNoLongerConfirmed, long tested, long testedPositive, long treatmentRecorded, long deaths, long withoutOutcome,
                          long preventionRecorded, String interventionCoveragePercent, long recurrenceNotReconciled) {}
 
@@ -148,7 +149,7 @@ public class MalariaService {
             if (o[0].equals(recordId) && o[1].equals(decision) && Objects.equals(o[2], relatedRecordId) && o[3].equals(reasonCode)) return v;
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
-        if (v.linkedBy().equals(p.actor())) throw gate.reject(p, "MALARIA_RECONCILE", "malaria_record", recordId.toString(), "malaria_programme", "SELF_REVIEW");
+        if (v.linkedBy().equals(p.actor())) throw gate.reject(p, "MALARIA_RECONCILE", "malaria_record", recordId.toString(), "malaria_programme", "SELF_RECONCILE");
         if (decision.equals("RECURRENCE")) {
             if (relatedRecordId == null || relatedRecordId.equals(recordId) || !v.possibleRecurrences().contains(relatedRecordId))
                 throw gate.reject(p, "MALARIA_RECONCILE", "malaria_record", recordId.toString(), "malaria_programme", "RECURRENCE_NOT_SAME_PERSON");
@@ -159,6 +160,24 @@ public class MalariaService {
             p.scope().tenantId(), reconciliationId, recordId, decision, relatedRecordId, reasonCode, p.actor());
         audit.record(p, "MALARIA_RECONCILE", "malaria_record", recordId.toString(), "malaria_programme", decision);
         return record(p, recordId);
+    }
+
+    /** Confirmed episodes (per the shared episode engine) that match an approved definition and are not yet linked: what a malaria officer may link. */
+    @Transactional(readOnly = true)
+    public List<Eligible> eligible(Principal p) {
+        gate.require(p, "MALARIA_ELIGIBLE", LINK);
+        List<Eligible> out = new ArrayList<>();
+        for (UUID defId : db.queryForList("select definition_id from malaria_definition where tenant_id=?", UUID.class, p.scope().tenantId())) {
+            DefinitionView d = definition(p, defId);
+            if (!d.state().equals("APPROVED")) continue;
+            for (UUID id : db.queryForList("select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+                + " and not exists (select 1 from malaria_record r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc limit 200",
+                UUID.class, p.scope().tenantId(), d.codeSystem(), d.codeVersion(), d.conditionCode())) {
+                var e = episodes.episodeFor(p, id);
+                if ("CONFIRMED".equals(e.effectiveClassification())) out.add(new Eligible(id, defId, e.conditionCode(), e.patientLink()));
+            }
+        }
+        return out;
     }
 
     @Transactional(readOnly = true)

@@ -207,18 +207,18 @@ test.describe.serial('malaria programme on the real stack', () => {
     await expect(district.getByText('Signals in this episode')).toBeVisible();
 
     const mal = await asUser(browser, 'malaria.synthetic', '/programmes/malaria');
-    await mal.getByLabel('Confirmed episode').selectOption({ label: 'B50 · link:synthetic-malaria-1' });
+    await mal.getByLabel('Confirmed episode', { exact: true }).selectOption({ label: 'B50 · link:synthetic-malaria-1' });
     await mal.getByRole('button', { name: 'Link a confirmed episode' }).click();
     await expect(mal.getByText('No treatment dose is stored')).toBeVisible();
-    await mal.getByLabel('Evidence reference').fill('evidence:rdt-real-1');
-    await mal.getByLabel('Result').selectOption('POSITIVE');
-    await mal.getByLabel('Date').fill(localStamp(-0.05));
+    await mal.getByLabel('Evidence reference', { exact: true }).fill('evidence:rdt-real-1');
+    await mal.getByLabel('Result', { exact: true }).selectOption('POSITIVE');
+    await mal.getByLabel('Date', { exact: true }).fill(localStamp(-0.05));
     await mal.getByRole('button', { name: 'Add evidence' }).click();
     await expect(mal.getByRole('cell', { name: 'evidence:rdt-real-1' })).toBeVisible();
-    await mal.getByLabel('Type of evidence').selectOption('OUTCOME');
-    await mal.getByLabel('Evidence reference').fill('evidence:outcome-real-1');
-    await mal.getByLabel('Result').selectOption('RECOVERED');
-    await mal.getByLabel('Date').fill(localStamp(-0.04));
+    await mal.getByLabel('Type of evidence', { exact: true }).selectOption('OUTCOME');
+    await mal.getByLabel('Evidence reference', { exact: true }).fill('evidence:outcome-real-1');
+    await mal.getByLabel('Result', { exact: true }).selectOption('RECOVERED');
+    await mal.getByLabel('Date', { exact: true }).fill(localStamp(-0.04));
     await mal.getByRole('button', { name: 'Add evidence' }).click();
     await expect(mal.getByRole('cell', { name: 'evidence:outcome-real-1' })).toBeVisible();
     await mal.screenshot({ path: `${SHOTS}/malaria-record-en-desktop.png`, fullPage: true });

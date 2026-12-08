@@ -140,6 +140,9 @@ public class EpisodeService {
 
     private static final RowMapper<String[]> HEAD = (rs, i) -> new String[] { rs.getString("patient_link"), rs.getString("code_system"), rs.getString("code_version"), rs.getString("condition_code"), rs.getString("opened_by") };
 
+    /** For other programme modules in this service: reads the shared episode without re-checking surveillance roles (the caller enforces its own). */
+    public EpisodeView episodeFor(Principal p, UUID id) { return episode(p, id); }
+
     private EpisodeView episode(Principal p, UUID id) {
         var head = db.query("select patient_link,code_system,code_version,condition_code,opened_by from disease_episode where tenant_id=? and episode_id=?", HEAD, p.scope().tenantId(), id);
         if (head.isEmpty()) throw new FoundationExceptions.Missing();

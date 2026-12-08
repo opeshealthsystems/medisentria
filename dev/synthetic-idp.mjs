@@ -17,6 +17,8 @@ const USERS = {
   'auditor.synthetic': 'Synthetic auditor',
   'officer.synthetic': 'Synthetic surveillance officer',
   'district.synthetic': 'Synthetic district officer',
+  'malaria.synthetic': 'Synthetic malaria officer',
+  'clinician.synthetic': 'Synthetic clinical reviewer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };

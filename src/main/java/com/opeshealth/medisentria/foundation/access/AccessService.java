@@ -19,8 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
 public class AccessService {
     public static final Set<String> ROLES = Set.of("registry_steward", "government_reviewer", "facility_registrar", "security_admin",
-        "tenant_admin", "privacy_officer", "terminology_steward", "clinical_reviewer", "auditor", "surveillance_officer", "district_officer");
-    public static final Set<String> PURPOSES = Set.of("foundation_administration", "registry_management", "terminology_management", "audit_review", "disease_surveillance");
+        "tenant_admin", "privacy_officer", "terminology_steward", "clinical_reviewer", "auditor", "surveillance_officer", "district_officer",
+        "malaria_officer", "facility_surveillance_officer");
+    public static final Set<String> PURPOSES = Set.of("foundation_administration", "registry_management", "terminology_management", "audit_review", "disease_surveillance", "malaria_programme");
     /** Separation of duties: a subject may not hold both roles of a pair at the same time. */
     static final Map<String, Set<String>> CONFLICTS = Map.of(
         "registry_steward", Set.of("government_reviewer"),

@@ -92,6 +92,8 @@ public class SurveillanceService {
         gate.require(p, "POLICY_LIST", READ);
         return db.query(POLICY_SELECT + "where c.tenant_id=? order by c.proposed_at desc limit 200", POLICY_MAP, p.scope().tenantId());
     }
+    /** For other programme modules: the approved policy an item is anchored to (caller enforces its own authorisation). */
+    public PolicyView policyFor(Principal p, UUID id) { return policy(p, id); }
     PolicyView policy(Principal p, UUID id) {
         var rows = db.query(POLICY_SELECT + "where c.tenant_id=? and c.policy_id=?", POLICY_MAP, p.scope().tenantId(), id);
         if (rows.isEmpty()) throw new FoundationExceptions.Missing();

@@ -48,3 +48,12 @@ Original workflows and fields from the earlier pages are all retained (same form
 | UI-18 | see CI | Existing backend tests unchanged; frontend typecheck, unit and browser jobs | CI links below |
 
 Unresolved items: scope selector, governed export, state coverage above, zoom/reflow checks, manual screen-reader check, real-backend browser run (needs a local identity provider), and the real identity provider itself (development token paste remains).
+
+## CI evidence (code commit `4f57a53`, docs commit `3b4e551`)
+| Job | Run | Result |
+|---|---|---|
+| Backend: existing Gradle `check`, including the new capabilities test | [48087514729](https://github.com/opeshealthsystems/medisentria/actions/runs/48087514729) and [48087531182](https://github.com/opeshealthsystems/medisentria/actions/runs/48087531182) | success |
+| Web: typecheck, 17 unit tests, 36 Playwright tests, screenshot artifact `web-screenshots` | [48087514959](https://github.com/opeshealthsystems/medisentria/actions/runs/48087514959) and [48087530597](https://github.com/opeshealthsystems/medisentria/actions/runs/48087530597) | success |
+| Upstream HealthCore component tests | [48087530673](https://github.com/opeshealthsystems/medisentria/actions/runs/48087530673) | success |
+
+Local run before pushing: 17 unit tests passed; Playwright 36 tests passed after fixing four failures found on the first run (two were test-stub mistakes, one a test limitation of the preview server, and one a real bug: signed-out deep links lost their return address, now fixed and covered by a test).

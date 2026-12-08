@@ -64,6 +64,8 @@ public class AccessService {
         Check.in(c.role(), ROLES, "role"); Check.in(c.purpose(), PURPOSES, "purpose");
         Check.match(c.resourceScope(), SCOPE, "resourceScope");
         Check.required(c.validFrom(), "validFrom"); Check.required(c.validTo(), "validTo");
+        // Normalise to the database's microsecond precision so replay comparison and storage agree (the driver rounds, not truncates).
+        c = new RequestCommand(c.requestId(), c.subject(), c.role(), c.resourceScope(), c.purpose(), micro(c.validFrom()), micro(c.validTo()));
         if (!c.validTo().isAfter(c.validFrom())) throw new IllegalArgumentException("Invalid validity");
         if (Duration.between(c.validFrom(), c.validTo()).compareTo(MAX_DURATION) > 0) {
             throw gate.reject(p, "ACCESS_REQUEST", "access_grant", c.requestId().toString(), "foundation_administration", "GRANT_TOO_LONG");

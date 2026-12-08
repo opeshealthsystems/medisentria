@@ -5,6 +5,7 @@ import { PageHeader, Notice } from './components/ui';
 import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, RECORD_ID, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
 import { useSession } from './session';
 import { SignIn } from './pages/SignIn';
+import { RETURN_KEY } from './oidc';
 import { Overview } from './pages/Overview';
 import { Account } from './pages/Account';
 import { RegionsWorkspace, RegionsRecord, RegionsReports } from './pages/regions';
@@ -63,7 +64,11 @@ function Landing() {
 function SignInRoute() {
   const { token } = useSession();
   const [params] = useSearchParams();
-  if (token) return <Navigate to={safeReturnTo(params.get('returnTo')) ?? '/'} replace />;
+  if (token) {
+    const saved = sessionStorage.getItem(RETURN_KEY);
+    sessionStorage.removeItem(RETURN_KEY);
+    return <Navigate to={safeReturnTo(params.get('returnTo') ?? saved) ?? '/'} replace />;
+  }
   return <SignIn />;
 }
 

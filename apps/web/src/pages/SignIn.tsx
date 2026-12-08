@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Field, Form, Notice } from '../components/ui';
 import { useSession } from '../session';
-import { beginSignIn, completeSignIn, oidcConfigured } from '../oidc';
+import { RETURN_KEY, beginSignIn, completeSignIn, oidcConfigured } from '../oidc';
 
 export function SignIn() {
   const { t, lang, setLang, signIn } = useSession();
@@ -31,7 +31,7 @@ export function SignIn() {
         <h2>{t('signInTitle')}</h2>
         <p className="muted">{oidc ? t('signInOrgHelp') : t('signInHelp')}</p>
         {oidc ? (
-          <button className="btn primary" disabled={busy} onClick={() => { setFailed(false); setBusy(true); beginSignIn().catch(() => { setFailed(true); setBusy(false); }); }}>{busy ? t('signingIn') : t('signInOrg')}</button>
+          <button className="btn primary" disabled={busy} onClick={() => { setFailed(false); setBusy(true); const back = new URLSearchParams(window.location.search).get('returnTo'); if (back) sessionStorage.setItem(RETURN_KEY, back); beginSignIn().catch(() => { setFailed(true); setBusy(false); }); }}>{busy ? t('signingIn') : t('signInOrg')}</button>
         ) : (
           <Form busy={false} submitLabel={t('signIn')} onSubmit={() => setBad(!signIn(token))}>
             <Field label={t('token')}>{(id) => <textarea id={id} rows={4} value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} required />}</Field>

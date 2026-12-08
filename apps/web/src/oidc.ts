@@ -2,6 +2,8 @@
 const ISSUER = import.meta.env.VITE_OIDC_ISSUER as string | undefined;
 const CLIENT = (import.meta.env.VITE_OIDC_CLIENT_ID as string | undefined) ?? 'medisentria-web';
 const KEY = 'medisentria.oidc';
+/** The page the person was trying to reach; kept across the round trip to the identity provider and re-validated by safeReturnTo. */
+export const RETURN_KEY = 'medisentria.returnTo';
 
 export const oidcConfigured = (): boolean => Boolean(ISSUER);
 const b64url = (bytes: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');

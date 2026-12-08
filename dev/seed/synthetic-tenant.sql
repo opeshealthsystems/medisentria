@@ -1,0 +1,23 @@
+-- Synthetic tenant for the real-stack smoke test. Disposable database only; never run against a real environment.
+-- Tenant provisioning (CORE-02) is not implemented yet, so the first grants are created here by the privileged connection,
+-- exactly as the integration tests do: the runtime login cannot create the first grant by design.
+\set ON_ERROR_STOP on
+\set tenant '11111111-1111-4111-8111-111111111111'
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111'; g uuid; r record;
+begin
+  for r in select * from (values
+    ('admin.synthetic','security_admin','foundation_administration'),
+    ('admin.synthetic','tenant_admin','foundation_administration'),
+    ('registrar.synthetic','facility_registrar','registry_management'),
+    ('reviewer.synthetic','government_reviewer','registry_management'),
+    ('steward.synthetic','registry_steward','registry_management'),
+    ('steward.synthetic','terminology_steward','terminology_management'),
+    ('auditor.synthetic','auditor','audit_review')) as v(subject,role,purpose)
+  loop
+    g := gen_random_uuid();
+    insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)
+      values (t,g,r.subject,r.role,'tenant',r.purpose,now()-interval '1 hour',now()+interval '30 days','seed');
+    insert into access_grant_event(tenant_id,grant_id,state,actor,approval_ref) values (t,g,'APPROVED','seed','seed:synthetic-approval');
+  end loop;
+end $$;

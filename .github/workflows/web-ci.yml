@@ -3,7 +3,7 @@ on:
   pull_request:
     paths: ['apps/web/**', 'docs/ui-ux/**', '.github/workflows/web-ci.yml']
   push:
-    branches: ['build/claude-increment-1']
+    branches: ['build/claude-increment-1', 'build/claude-platform-integration']
     paths: ['apps/web/**', 'docs/ui-ux/**']
 permissions:
   contents: read

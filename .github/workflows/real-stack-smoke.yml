@@ -1,0 +1,69 @@
+name: real-stack-smoke
+# Browser -> real web build -> real Spring application -> real PostgreSQL 18, signing in through a synthetic OIDC provider. Nothing stubbed.
+on:
+  pull_request:
+    paths: ['apps/web/**', 'src/**', 'dev/**', 'build.gradle', '.github/workflows/real-stack-smoke.yml']
+  push:
+    branches: ['build/claude-platform-integration']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_DB: smoke, POSTGRES_USER: smoke_admin, POSTGRES_PASSWORD: synthetic-ci-only }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U smoke_admin -d smoke" --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      APP_DB_URL: jdbc:postgresql://localhost:5432/smoke
+      APP_DB_USER: medisentria_runtime
+      APP_DB_PASSWORD: synthetic-runtime-ci-only
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.2.1' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - name: Provision restricted runtime login
+        run: docker exec "${{ job.services.postgres.id }}" psql -U smoke_admin -d smoke -v ON_ERROR_STOP=1 -c "CREATE ROLE medisentria_runtime LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT PASSWORD 'synthetic-runtime-ci-only';"
+      - name: Apply migrations (Flyway is the only migration owner)
+        env: { APP_MIGRATION_DB_USER: smoke_admin, APP_MIGRATION_DB_PASSWORD: synthetic-ci-only }
+        run: gradle --no-daemon clean migrateSchema bootJar -x test
+      - name: Seed the synthetic tenant (privileged connection, as tenant provisioning would)
+        run: docker exec -i "${{ job.services.postgres.id }}" psql -U smoke_admin -d smoke -v ON_ERROR_STOP=1 < dev/seed/synthetic-tenant.sql
+      - name: Build the web app against the synthetic provider
+        working-directory: apps/web
+        env: { VITE_OIDC_ISSUER: 'http://127.0.0.1:9999/synthetic' }
+        run: npm ci && npm run build
+      - name: Start identity provider, application and web preview
+        run: |
+          dev/real-stack.sh start
+          (cd apps/web && nohup npm run preview > "$RUNNER_TEMP/preview.log" 2>&1 &)
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: Real-stack browser run (includes an application restart and read-back)
+        working-directory: apps/web
+        env:
+          RESTART_APP: ${{ github.workspace }}/dev/real-stack.sh restart
+          SHOT_DIR: test-results/real
+        run: npx playwright test -c playwright.real.config.ts --trace off
+      - name: Database evidence
+        if: always()
+        run: |
+          docker exec "${{ job.services.postgres.id }}" psql -U smoke_admin -d smoke -c "select action, decision, reason_code, count(*) from audit_event group by 1,2,3 order by 1,2,3;"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-stack-evidence
+          path: |
+            apps/web/test-results/real
+            ${{ runner.temp }}/medisentria-real-stack/*.log
+          if-no-files-found: ignore

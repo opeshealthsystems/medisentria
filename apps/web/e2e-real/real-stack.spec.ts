@@ -48,7 +48,10 @@ test.describe.serial('real stack', () => {
     execSync(process.env.RESTART_APP ?? 'true', { stdio: 'inherit' });
     await signInAs(page, 'auditor.synthetic', 'en', '/audit-trail');
     await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
-    await expect(page.getByText(/Access requested|ACCESS_REQUEST/).first()).toBeVisible();
+    await expect(page.getByText('Requested access').first()).toBeVisible();
+    await expect(page.getByText('Approved access').first()).toBeVisible(); // the refused self-approval attempt is recorded too
+    await page.getByRole('button', { name: 'Verify the record' }).click();
+    await expect(page.getByText('The record is intact.')).toBeVisible(); // server re-computes the whole hash chain
     await page.screenshot({ path: `${SHOTS}/audit-trail-en-desktop.png`, fullPage: true });
   });
 

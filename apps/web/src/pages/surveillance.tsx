@@ -189,7 +189,7 @@ function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Sign
   if (signal.state !== 'CLASSIFIED' && !signal.episodeId) return null;
   return (
     <Section title={t('epTitle')}>
-      {!signal.episodeId ? <p className="muted">{t('epNone')}</p> : <Async load={ep}>{(e) => (
+      {!signal.episodeId ? <p className="muted">{t('epNone')}</p> : <Async load={ep}>{(e) => !e.signalIds ? <p className="muted">…</p> : (
         <dl className="facts">
           <dt>{t('epSignals')}</dt><dd>{e.signalIds.length}</dd>
           <dt>{t('epDerived')}</dt><dd>{e.derivedClassification ? label(STATE_LABELS, e.derivedClassification, lang) : '—'}</dd>

@@ -1,0 +1,11 @@
+# MEDISENTRIA — v3.14.0 implementation baseline
+
+The exact original OPES-CMR-NATIONAL-SAAS-001 v3.14.0 is [master.json](master.json). SHA-256: 28077a0156bbcd30738975c31fff6b5e410495337d7614fd40ca87b4d952fd30. This is a historical requirements baseline, not current CI status. [product-index.json](product-index.json) maps 60 applicable modules and 203 top-level acceptance scenarios. Shared modules are included; other-product modules are reference context only.
+
+## Claude Code implementation instructions
+
+1. Begin on the existing application branch `build/first-product-slice` or a new isolated branch based on its current head, not the README-only main. Review existing code, tests, migrations and CI; coordinate file ownership with the hourly engineering programme. Do not overwrite concurrent work.
+2. Read master.json in sections: architecture, tenant isolation, role catalog, product/shared module catalog, pages, forms, workflows, reports, legacy mappings, contracts, UI design, acceptance scenarios and release gates. Preserve all requirements. Resolve conflicts by ADR. Maintain traceability by module ID.
+3. Extend the current Java 25/Spring Boot 4/PostgreSQL 18 implementation. Preserve separate Flyway migration tooling, restricted runtime roles, RLS, authentication and regression tests. Read docs/reuse.md and docs/database-scope.md. Prioritize complete disease registry, malaria, vaccination, surveillance workflows and responsive EN/FR UI as specified. Do not regenerate from scratch.
+4. Reuse verified HealthCore libraries or reviewed selected modules with provenance, licensing, compatible dependencies and tests. OHN remains a separately secured external service; integrate via authorized APIs and contracts. Never copy or expose OHN private source, credentials, identifiable patient data or live financial data. Coordinate terminology with the Institutional Data Engine programme.
+5. Do not merge, deploy to production, rewrite history, weaken tests or scans, rotate credentials or assume institutional approval. Synthetic data only. All eight national release gates remain OPEN until independently supported. Report exact commits and test evidence; distinguish component proofs from product acceptance.

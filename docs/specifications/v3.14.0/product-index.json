@@ -1,0 +1,2491 @@
+{
+  "document": {
+    "id": "OPES-CMR-NATIONAL-SAAS-001",
+    "version": "3.14.0",
+    "product": "MEDISENTRIA",
+    "master": "master.json",
+    "master_sha256": "28077a0156bbcd30738975c31fff6b5e410495337d7614fd40ca87b4d952fd30",
+    "scope": "Cameroon only",
+    "purpose": "Product navigation index. Full requirements are retained in master.json."
+  },
+  "module_count": 60,
+  "acceptance_scenario_count": 203,
+  "modules": [
+    {
+      "id": "CORE-01",
+      "product": "shared",
+      "name": "National administrative geography",
+      "service_group": "identity",
+      "acceptance_scenarios": [
+        "CORE-01-T01",
+        "CORE-01-T02",
+        "CORE-01-T03"
+      ]
+    },
+    {
+      "id": "CORE-02",
+      "product": "shared",
+      "name": "Organisation and tenant lifecycle",
+      "service_group": "identity",
+      "acceptance_scenarios": [
+        "CORE-02-T01",
+        "CORE-02-T02",
+        "CORE-02-T03"
+      ]
+    },
+    {
+      "id": "CORE-03",
+      "product": "shared",
+      "name": "Facility registration and verification",
+      "service_group": "identity",
+      "acceptance_scenarios": [
+        "CORE-03-T01",
+        "CORE-03-T02",
+        "CORE-03-T03"
+      ]
+    },
+    {
+      "id": "CORE-04",
+      "product": "shared",
+      "name": "Health worker registry",
+      "service_group": "identity",
+      "acceptance_scenarios": [
+        "CORE-04-T01",
+        "CORE-04-T02",
+        "CORE-04-T03"
+      ]
+    },
+    {
+      "id": "CORE-05",
+      "product": "shared",
+      "name": "Patient identity and MPI",
+      "service_group": "identity",
+      "acceptance_scenarios": [
+        "CORE-05-T01",
+        "CORE-05-T02",
+        "CORE-05-T03"
+      ]
+    },
+    {
+      "id": "CORE-06",
+      "product": "shared",
+      "name": "Authentication and identity",
+      "service_group": "identity",
+      "acceptance_scenarios": [
+        "CORE-06-T01",
+        "CORE-06-T02",
+        "CORE-06-T03"
+      ]
+    },
+    {
+      "id": "CORE-07",
+      "product": "shared",
+      "name": "RBAC ABAC and delegation",
+      "service_group": "identity",
+      "acceptance_scenarios": [
+        "CORE-07-T01",
+        "CORE-07-T02",
+        "CORE-07-T03"
+      ]
+    },
+    {
+      "id": "CORE-08",
+      "product": "shared",
+      "name": "Consent and information governance",
+      "service_group": "identity",
+      "acceptance_scenarios": [
+        "CORE-08-T01",
+        "CORE-08-T02",
+        "CORE-08-T03"
+      ]
+    },
+    {
+      "id": "CORE-09",
+      "product": "shared",
+      "name": "Terminology and institutional data",
+      "service_group": "terminology",
+      "acceptance_scenarios": [
+        "CORE-09-T01",
+        "CORE-09-T02",
+        "CORE-09-T03"
+      ]
+    },
+    {
+      "id": "CORE-10",
+      "product": "shared",
+      "name": "Workflow engine",
+      "service_group": "operations",
+      "acceptance_scenarios": [
+        "CORE-10-T01",
+        "CORE-10-T02",
+        "CORE-10-T03"
+      ]
+    },
+    {
+      "id": "CORE-11",
+      "product": "shared",
+      "name": "Forms and questionnaire engine",
+      "service_group": "operations",
+      "acceptance_scenarios": [
+        "CORE-11-T01",
+        "CORE-11-T02",
+        "CORE-11-T03"
+      ]
+    },
+    {
+      "id": "CORE-12",
+      "product": "shared",
+      "name": "Notifications and communication",
+      "service_group": "integration",
+      "acceptance_scenarios": [
+        "CORE-12-T01",
+        "CORE-12-T02",
+        "CORE-12-T03"
+      ]
+    },
+    {
+      "id": "CORE-13",
+      "product": "shared",
+      "name": "Subscription licensing and entitlements",
+      "service_group": "operations",
+      "acceptance_scenarios": [
+        "CORE-13-T01",
+        "CORE-13-T02",
+        "CORE-13-T03"
+      ]
+    },
+    {
+      "id": "CORE-14",
+      "product": "shared",
+      "name": "Document management",
+      "service_group": "operations",
+      "acceptance_scenarios": [
+        "CORE-14-T01",
+        "CORE-14-T02",
+        "CORE-14-T03"
+      ]
+    },
+    {
+      "id": "CORE-15",
+      "product": "shared",
+      "name": "API and developer portal",
+      "service_group": "integration",
+      "acceptance_scenarios": [
+        "CORE-15-T01",
+        "CORE-15-T02",
+        "CORE-15-T03"
+      ]
+    },
+    {
+      "id": "CORE-16",
+      "product": "shared",
+      "name": "Integration and synchronisation",
+      "service_group": "integration",
+      "acceptance_scenarios": [
+        "CORE-16-T01",
+        "CORE-16-T02",
+        "CORE-16-T03"
+      ]
+    },
+    {
+      "id": "CORE-17",
+      "product": "shared",
+      "name": "Audit and provenance",
+      "service_group": "security",
+      "acceptance_scenarios": [
+        "CORE-17-T01",
+        "CORE-17-T02",
+        "CORE-17-T03"
+      ]
+    },
+    {
+      "id": "CORE-18",
+      "product": "shared",
+      "name": "Reporting and export engine",
+      "service_group": "analytics",
+      "acceptance_scenarios": [
+        "CORE-18-T01",
+        "CORE-18-T02",
+        "CORE-18-T03"
+      ]
+    },
+    {
+      "id": "CORE-19",
+      "product": "shared",
+      "name": "Offline operations",
+      "service_group": "integration",
+      "acceptance_scenarios": [
+        "CORE-19-T01",
+        "CORE-19-T02",
+        "CORE-19-T03"
+      ]
+    },
+    {
+      "id": "CORE-20",
+      "product": "shared",
+      "name": "Data quality management",
+      "service_group": "analytics",
+      "acceptance_scenarios": [
+        "CORE-20-T01",
+        "CORE-20-T02",
+        "CORE-20-T03"
+      ]
+    },
+    {
+      "id": "CORE-21",
+      "product": "shared",
+      "name": "System monitoring and administration",
+      "service_group": "operations",
+      "acceptance_scenarios": [
+        "CORE-21-T01",
+        "CORE-21-T02",
+        "CORE-21-T03"
+      ]
+    },
+    {
+      "id": "CORE-22",
+      "product": "shared",
+      "name": "Support and incident management",
+      "service_group": "operations",
+      "acceptance_scenarios": [
+        "CORE-22-T01",
+        "CORE-22-T02",
+        "CORE-22-T03"
+      ]
+    },
+    {
+      "id": "CORE-23",
+      "product": "shared",
+      "name": "Backup and disaster recovery",
+      "service_group": "operations",
+      "acceptance_scenarios": [
+        "CORE-23-T01",
+        "CORE-23-T02",
+        "CORE-23-T03"
+      ]
+    },
+    {
+      "id": "CORE-24",
+      "product": "shared",
+      "name": "Bilingual Cameroon configuration",
+      "service_group": "operations",
+      "acceptance_scenarios": [
+        "CORE-24-T01",
+        "CORE-24-T02",
+        "CORE-24-T03"
+      ]
+    },
+    {
+      "id": "MS-01",
+      "product": "MEDISENTRIA",
+      "name": "National public health dashboard",
+      "service_group": "ph-analytics",
+      "acceptance_scenarios": [
+        "MS-01-T01",
+        "MS-01-T02",
+        "MS-01-T03"
+      ]
+    },
+    {
+      "id": "MS-02",
+      "product": "MEDISENTRIA",
+      "name": "Population and demographic intelligence",
+      "service_group": "ph-analytics",
+      "acceptance_scenarios": [
+        "MS-02-T01",
+        "MS-02-T02",
+        "MS-02-T03"
+      ]
+    },
+    {
+      "id": "MS-03",
+      "product": "MEDISENTRIA",
+      "name": "Disease surveillance engine",
+      "service_group": "ph-surveillance",
+      "acceptance_scenarios": [
+        "MS-03-T01",
+        "MS-03-T02",
+        "MS-03-T03"
+      ]
+    },
+    {
+      "id": "MS-04",
+      "product": "MEDISENTRIA",
+      "name": "Notifiable disease management",
+      "service_group": "ph-surveillance",
+      "acceptance_scenarios": [
+        "MS-04-T01",
+        "MS-04-T02",
+        "MS-04-T03"
+      ]
+    },
+    {
+      "id": "MS-05",
+      "product": "MEDISENTRIA",
+      "name": "Disease case and episode registry",
+      "service_group": "ph-surveillance",
+      "acceptance_scenarios": [
+        "MS-05-T01",
+        "MS-05-T02",
+        "MS-05-T03"
+      ]
+    },
+    {
+      "id": "MS-06",
+      "product": "MEDISENTRIA",
+      "name": "Outbreak detection",
+      "service_group": "ph-outbreak",
+      "acceptance_scenarios": [
+        "MS-06-T01",
+        "MS-06-T02",
+        "MS-06-T03"
+      ]
+    },
+    {
+      "id": "MS-07",
+      "product": "MEDISENTRIA",
+      "name": "Outbreak investigation and response",
+      "service_group": "ph-outbreak",
+      "acceptance_scenarios": [
+        "MS-07-T01",
+        "MS-07-T02",
+        "MS-07-T03"
+      ]
+    },
+    {
+      "id": "MS-08",
+      "product": "MEDISENTRIA",
+      "name": "Contact tracing",
+      "service_group": "ph-outbreak",
+      "acceptance_scenarios": [
+        "MS-08-T01",
+        "MS-08-T02",
+        "MS-08-T03"
+      ]
+    },
+    {
+      "id": "MS-09",
+      "product": "MEDISENTRIA",
+      "name": "Laboratory surveillance",
+      "service_group": "ph-surveillance",
+      "acceptance_scenarios": [
+        "MS-09-T01",
+        "MS-09-T02",
+        "MS-09-T03"
+      ]
+    },
+    {
+      "id": "MS-10",
+      "product": "MEDISENTRIA",
+      "name": "Malaria programme",
+      "service_group": "ph-programmes",
+      "acceptance_scenarios": [
+        "MS-10-T01",
+        "MS-10-T02",
+        "MS-10-T03"
+      ]
+    },
+    {
+      "id": "MS-11",
+      "product": "MEDISENTRIA",
+      "name": "Immunisation and vaccination",
+      "service_group": "ph-programmes",
+      "acceptance_scenarios": [
+        "MS-11-T01",
+        "MS-11-T02",
+        "MS-11-T03"
+      ]
+    },
+    {
+      "id": "MS-12",
+      "product": "MEDISENTRIA",
+      "name": "Vaccination campaigns",
+      "service_group": "ph-community",
+      "acceptance_scenarios": [
+        "MS-12-T01",
+        "MS-12-T02",
+        "MS-12-T03"
+      ]
+    },
+    {
+      "id": "MS-13",
+      "product": "MEDISENTRIA",
+      "name": "Vaccine safety and adverse events",
+      "service_group": "ph-surveillance",
+      "acceptance_scenarios": [
+        "MS-13-T01",
+        "MS-13-T02",
+        "MS-13-T03"
+      ]
+    },
+    {
+      "id": "MS-14",
+      "product": "MEDISENTRIA",
+      "name": "Cold chain monitoring",
+      "service_group": "ph-community",
+      "acceptance_scenarios": [
+        "MS-14-T01",
+        "MS-14-T02",
+        "MS-14-T03"
+      ]
+    },
+    {
+      "id": "MS-15",
+      "product": "MEDISENTRIA",
+      "name": "HIV/AIDS programme",
+      "service_group": "ph-programmes",
+      "acceptance_scenarios": [
+        "MS-15-T01",
+        "MS-15-T02",
+        "MS-15-T03"
+      ]
+    },
+    {
+      "id": "MS-16",
+      "product": "MEDISENTRIA",
+      "name": "Tuberculosis programme",
+      "service_group": "ph-programmes",
+      "acceptance_scenarios": [
+        "MS-16-T01",
+        "MS-16-T02",
+        "MS-16-T03"
+      ]
+    },
+    {
+      "id": "MS-17",
+      "product": "MEDISENTRIA",
+      "name": "Neglected tropical diseases",
+      "service_group": "ph-programmes",
+      "acceptance_scenarios": [
+        "MS-17-T01",
+        "MS-17-T02",
+        "MS-17-T03"
+      ]
+    },
+    {
+      "id": "MS-18",
+      "product": "MEDISENTRIA",
+      "name": "Noncommunicable diseases",
+      "service_group": "ph-programmes",
+      "acceptance_scenarios": [
+        "MS-18-T01",
+        "MS-18-T02",
+        "MS-18-T03"
+      ]
+    },
+    {
+      "id": "MS-19",
+      "product": "MEDISENTRIA",
+      "name": "Maternal and neonatal health",
+      "service_group": "ph-programmes",
+      "acceptance_scenarios": [
+        "MS-19-T01",
+        "MS-19-T02",
+        "MS-19-T03"
+      ]
+    },
+    {
+      "id": "MS-20",
+      "product": "MEDISENTRIA",
+      "name": "Child health and nutrition",
+      "service_group": "ph-programmes",
+      "acceptance_scenarios": [
+        "MS-20-T01",
+        "MS-20-T02",
+        "MS-20-T03"
+      ]
+    },
+    {
+      "id": "MS-21",
+      "product": "MEDISENTRIA",
+      "name": "Community health workers",
+      "service_group": "ph-community",
+      "acceptance_scenarios": [
+        "MS-21-T01",
+        "MS-21-T02",
+        "MS-21-T03"
+      ]
+    },
+    {
+      "id": "MS-22",
+      "product": "MEDISENTRIA",
+      "name": "Antimicrobial resistance",
+      "service_group": "ph-surveillance",
+      "acceptance_scenarios": [
+        "MS-22-T01",
+        "MS-22-T02",
+        "MS-22-T03"
+      ]
+    },
+    {
+      "id": "MS-23",
+      "product": "MEDISENTRIA",
+      "name": "Pharmacovigilance",
+      "service_group": "ph-surveillance",
+      "acceptance_scenarios": [
+        "MS-23-T01",
+        "MS-23-T02",
+        "MS-23-T03"
+      ]
+    },
+    {
+      "id": "MS-24",
+      "product": "MEDISENTRIA",
+      "name": "Mortality and morbidity surveillance",
+      "service_group": "ph-surveillance",
+      "acceptance_scenarios": [
+        "MS-24-T01",
+        "MS-24-T02",
+        "MS-24-T03"
+      ]
+    },
+    {
+      "id": "MS-25",
+      "product": "MEDISENTRIA",
+      "name": "Civil registration integration",
+      "service_group": "ph-surveillance",
+      "acceptance_scenarios": [
+        "MS-25-T01",
+        "MS-25-T02",
+        "MS-25-T03"
+      ]
+    },
+    {
+      "id": "MS-26",
+      "product": "MEDISENTRIA",
+      "name": "Environmental and One Health surveillance",
+      "service_group": "ph-community",
+      "acceptance_scenarios": [
+        "MS-26-T01",
+        "MS-26-T02",
+        "MS-26-T03"
+      ]
+    },
+    {
+      "id": "MS-27",
+      "product": "MEDISENTRIA",
+      "name": "Medical commodity monitoring",
+      "service_group": "ph-community",
+      "acceptance_scenarios": [
+        "MS-27-T01",
+        "MS-27-T02",
+        "MS-27-T03"
+      ]
+    },
+    {
+      "id": "MS-28",
+      "product": "MEDISENTRIA",
+      "name": "Disease prevention campaigns",
+      "service_group": "ph-community",
+      "acceptance_scenarios": [
+        "MS-28-T01",
+        "MS-28-T02",
+        "MS-28-T03"
+      ]
+    },
+    {
+      "id": "MS-29",
+      "product": "MEDISENTRIA",
+      "name": "Geospatial epidemiology",
+      "service_group": "ph-analytics",
+      "acceptance_scenarios": [
+        "MS-29-T01",
+        "MS-29-T02",
+        "MS-29-T03"
+      ]
+    },
+    {
+      "id": "MS-30",
+      "product": "MEDISENTRIA",
+      "name": "Epidemiological modelling and forecasting",
+      "service_group": "ph-analytics",
+      "acceptance_scenarios": [
+        "MS-30-T01",
+        "MS-30-T02",
+        "MS-30-T03"
+      ]
+    },
+    {
+      "id": "MS-31",
+      "product": "MEDISENTRIA",
+      "name": "Public health emergency coordination",
+      "service_group": "ph-outbreak",
+      "acceptance_scenarios": [
+        "MS-31-T01",
+        "MS-31-T02",
+        "MS-31-T03"
+      ]
+    },
+    {
+      "id": "MS-32",
+      "product": "MEDISENTRIA",
+      "name": "Research and programme evaluation",
+      "service_group": "ph-analytics",
+      "acceptance_scenarios": [
+        "MS-32-T01",
+        "MS-32-T02",
+        "MS-32-T03"
+      ]
+    },
+    {
+      "id": "MS-33",
+      "product": "MEDISENTRIA",
+      "name": "National health indicators",
+      "service_group": "ph-analytics",
+      "acceptance_scenarios": [
+        "MS-33-T01",
+        "MS-33-T02",
+        "MS-33-T03"
+      ]
+    },
+    {
+      "id": "MS-34",
+      "product": "MEDISENTRIA",
+      "name": "DHIS2 and government reporting",
+      "service_group": "ph-analytics",
+      "acceptance_scenarios": [
+        "MS-34-T01",
+        "MS-34-T02",
+        "MS-34-T03"
+      ]
+    },
+    {
+      "id": "MS-35",
+      "product": "MEDISENTRIA",
+      "name": "Programme configuration and case definitions",
+      "service_group": "ph-programmes",
+      "acceptance_scenarios": [
+        "MS-35-T01",
+        "MS-35-T02",
+        "MS-35-T03"
+      ]
+    },
+    {
+      "id": "MS-36",
+      "product": "MEDISENTRIA",
+      "name": "Facility surveillance performance",
+      "service_group": "ph-analytics",
+      "acceptance_scenarios": [
+        "MS-36-T01",
+        "MS-36-T02",
+        "MS-36-T03"
+      ]
+    }
+  ],
+  "top_level_acceptance_scenarios": [
+    {
+      "id": "CORE-01-T01",
+      "module": "CORE-01",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Import approved region district health-area registry → Compare codes and boundaries → Review effective dates and publish version",
+      "then": "Correct GeographyVersion outcome, scoped report Unmapped facilities and boundary revisions, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-01-T02",
+      "module": "CORE-01",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Reject orphaned parents and overlapping effective versions; no country switching; retain previous boundaries for historical reporting",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-01-T03",
+      "module": "CORE-01",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-02-T01",
+      "module": "CORE-02",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Request organisation tenancy → Verify authority and legal entity → Approve provisioning and product scopes → Suspend or offboard through export and revocation",
+      "then": "Correct Tenant outcome, scoped report Onboarding pipeline and tenant health, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-02-T02",
+      "module": "CORE-02",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No self-approval or cross-tenant membership; suspended writes rejected except approved continuity path; data retention preserved",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-02-T03",
+      "module": "CORE-02",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-03-T01",
+      "module": "CORE-03",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Search authoritative facility → Submit licence and authorised representative → Resolve duplicate or correction → Approve link and activate workspace",
+      "then": "Correct FacilityLink outcome, scoped report Verified facilities and licence expiry, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-03-T02",
+      "module": "CORE-03",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No invented national ID or parallel official registry; unverified facility cannot send official reports",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-03-T03",
+      "module": "CORE-03",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-04-T01",
+      "module": "CORE-04",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Invite worker → Verify professional registration and facility appointment → Grant scoped permissions → Revoke assignment on departure",
+      "then": "Correct PractitionerLink outcome, scoped report Credential exceptions and expiring assignments, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-04-T02",
+      "module": "CORE-04",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Expired or revoked licence blocks restricted signatures, not essential emergency escalation; invitation is not professional verification",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-04-T03",
+      "module": "CORE-04",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-05-T01",
+      "module": "CORE-05",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Search exact issuer identifiers → Review possible duplicates → Link confirmed identity → Approve merge or unmerge with downstream corrections",
+      "then": "Correct PatientLink outcome, scoped report Duplicate candidates and unmatched sources, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-05-T02",
+      "module": "CORE-05",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No automatic uncertain merge; pseudonymous national link only where permitted; versioned split repairs",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-05-T03",
+      "module": "CORE-05",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-06-T01",
+      "module": "CORE-06",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Register invited account → Enroll MFA → Issue purpose-scoped session → Revoke sessions and devices",
+      "then": "Correct IdentitySessionPolicy outcome, scoped report Authentication anomalies and revoked sessions, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-06-T02",
+      "module": "CORE-06",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Verify issuer audience signature and expiry; no trusted client-supplied scope; step-up for high risk",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-06-T03",
+      "module": "CORE-06",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-07-T01",
+      "module": "CORE-07",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Request role and scope → Check membership separation of duties and purpose → Approve grant → Expire or revoke and audit",
+      "then": "Correct AccessGrant outcome, scoped report Grant expiry and denied accesses, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-07-T02",
+      "module": "CORE-07",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Deny by default; hierarchy is not access grant; no self-approval or implicit national PHI access",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-07-T03",
+      "module": "CORE-07",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-08-T01",
+      "module": "CORE-08",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Register lawful purpose and controller → Record applicable consent or legal mandate → Review and activate policy → Handle withdrawal rights and exceptions",
+      "then": "Correct ProcessingPolicy outcome, scoped report Policy inventory and rights cases, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-08-T02",
+      "module": "CORE-08",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Consent not blanket substitute for statutory basis; revocation propagated; no retroactive deletion of lawful evidence",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-08-T03",
+      "module": "CORE-08",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-09-T01",
+      "module": "CORE-09",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Import licensed version → Validate code system identifiers and mappings → Review impact → Publish signed release and rollback pointer",
+      "then": "Correct TerminologyRelease outcome, scoped report Unmapped codes and release impact, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-09-T02",
+      "module": "CORE-09",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Reject missing code system or WHO ICD-10 conflation with ICD-10-CM; no inferred LOINC; historic version retained",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-09-T03",
+      "module": "CORE-09",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-10-T01",
+      "module": "CORE-10",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Draft state machine → Check transitions permissions and timers → Simulate negative paths → Approve and activate version",
+      "then": "Correct WorkflowDefinition outcome, scoped report Stuck workflow and SLA exceptions, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-10-T02",
+      "module": "CORE-10",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No arbitrary executable expressions; in-flight cases pinned to version; invalid transition rejected",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-10-T03",
+      "module": "CORE-10",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-11-T01",
+      "module": "CORE-11",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Draft bilingual typed fields → Validate required fields and branching → Review clinical or finance policy → Publish and retire version",
+      "then": "Correct FormVersion outcome, scoped report Incomplete forms and version use, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-11-T02",
+      "module": "CORE-11",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Historical response references exact version; forbid collecting unnecessary identifiers",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-11-T03",
+      "module": "CORE-11",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-12-T01",
+      "module": "CORE-12",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Select approved template → Resolve recipients and channel consent → Queue delivery → Track receipt retry and escalation",
+      "then": "Correct Notification outcome, scoped report Delivery failure and acknowledgement SLA, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-12-T02",
+      "module": "CORE-12",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No sensitive diagnosis or claim detail in public SMS; delivery not acknowledgement",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-12-T03",
+      "module": "CORE-12",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-13-T01",
+      "module": "CORE-13",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Select sponsored or contracted plan → Approve contract and features → Activate scope → Renew change or expire without disrupting statutory reporting",
+      "then": "Correct ProductEntitlement outcome, scoped report Active tenants and sponsored seats, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-13-T02",
+      "module": "CORE-13",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Commercial entitlement is distinct from clinical benefits; no blocking urgent/statutory channels due to unpaid SaaS fees; fallback defined",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-13-T03",
+      "module": "CORE-13",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-14-T01",
+      "module": "CORE-14",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Upload authorised evidence → Quarantine and scan → Attach to scoped case → Version retain or legally dispose",
+      "then": "Correct DocumentVersion outcome, scoped report Quarantine and retention exceptions, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-14-T02",
+      "module": "CORE-14",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No public bucket; reject malicious uploads and unauthorized signed URLs; legal hold prevails",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-14-T03",
+      "module": "CORE-14",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-15-T01",
+      "module": "CORE-15",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Register integration client → Assign minimal scopes and rate limits → Test sandbox conformance → Approve rotate or revoke credentials",
+      "then": "Correct ClientRegistration outcome, scoped report Partner readiness and API usage, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-15-T02",
+      "module": "CORE-15",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No live credential from self-signup; synthetic sandbox separated; secret never displayed again",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-15-T03",
+      "module": "CORE-15",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-16-T01",
+      "module": "CORE-16",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Map source fields → Commit outbox with business transaction → Validate and commit inbox → Return receipt and reconcile or redrive",
+      "then": "Correct ExchangeMessage outcome, scoped report Queue lag rejected messages and source completeness, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-16-T02",
+      "module": "CORE-16",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Replay has no duplicate effects; gaps quarantined; ACK distinct from clinical approval and settlement",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-16-T03",
+      "module": "CORE-16",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-17-T01",
+      "module": "CORE-17",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Capture material action and access decision → Link actor purpose source and version → Verify integrity → Provide scoped evidence export",
+      "then": "Correct AuditReceipt outcome, scoped report Audit coverage and integrity failures, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-17-T02",
+      "module": "CORE-17",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Append-only and independently retained; no raw PHI in general logs; audit unavailability fails restricted operations safely",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-17-T03",
+      "module": "CORE-17",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-18-T01",
+      "module": "CORE-18",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Select indicator version and period → Compute reproducible snapshot → Apply suppression and review → Approve submit and reconcile receipt",
+      "then": "Correct ReportSnapshot outcome, scoped report Reporting completeness and rejection rate, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-18-T02",
+      "module": "CORE-18",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Missing is not zero; no patient-level bulk export by default; corrections new revisions",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-18-T03",
+      "module": "CORE-18",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-19-T01",
+      "module": "CORE-19",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Enroll device and key → Download minimum signed reference data → Capture encrypted local transactions → Reconnect validate and resolve conflicts",
+      "then": "Correct OfflineDevice outcome, scoped report Offline backlog age and rejected devices, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-19-T02",
+      "module": "CORE-19",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No offline final capped entitlement or settlement; revocation and secure wipe; queued records retain source timestamps",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-19-T03",
+      "module": "CORE-19",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-20-T01",
+      "module": "CORE-20",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Detect validity completeness duplication and timeliness issue → Assign owner → Correct at source → Verify corrected projection",
+      "then": "Correct QualityIssue outcome, scoped report Quality trends and unresolved issues, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-20-T02",
+      "module": "CORE-20",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No silent overwrite of source evidence; issue resolved only after recalculation and receipt",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-20-T03",
+      "module": "CORE-20",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-21-T01",
+      "module": "CORE-21",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Detect SLO breach → Triage blast radius → Apply authorised mitigation → Verify recovery and publish internal incident review",
+      "then": "Correct ServiceIncident outcome, scoped report SLO burn rate availability and resource usage, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-21-T02",
+      "module": "CORE-21",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No broad patient data in telemetry; technical admins cannot browse clinical/financial records",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-21-T03",
+      "module": "CORE-21",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-22-T01",
+      "module": "CORE-22",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Tenant opens issue → Classify and route → Obtain time-limited support access if necessary → Resolve and revoke access",
+      "then": "Correct SupportCase outcome, scoped report Response SLA and recurring incidents, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-22-T02",
+      "module": "CORE-22",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No unrestricted impersonation; redact attached data; security incidents route to response plan",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-22-T03",
+      "module": "CORE-22",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-23-T01",
+      "module": "CORE-23",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Schedule encrypted backup → Validate inventory and checksum → Restore isolated environment → Run integrity and failover exercise",
+      "then": "Correct RecoveryExercise outcome, scoped report RPO RTO and restore success, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-23-T02",
+      "module": "CORE-23",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Cameroon-approved storage; test restore not overwrite production; verify ledger/event replay consistency",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-23-T03",
+      "module": "CORE-23",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "CORE-24-T01",
+      "module": "CORE-24",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Draft EN FR labels and national calendars → Validate official geography currency and reporting mappings → Review and activate release",
+      "then": "Correct NationalPolicyRelease outcome, scoped report Missing translations and policy drift, traceable evidence, no source override."
+    },
+    {
+      "id": "CORE-24-T02",
+      "module": "CORE-24",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Africa/Douala display; UTC instants; XAF integer posting; no unsupported international jurisdiction switch",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "CORE-24-T03",
+      "module": "CORE-24",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-01-T01",
+      "module": "MS-01",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Select authorised geography and period → Compare incidence trends and reporting completeness → Drill into permitted indicators → Export reviewed snapshot",
+      "then": "Correct PublicHealthProjection outcome, scoped report National burden trends and reporting completeness, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-01-T02",
+      "module": "MS-01",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Aggregate by default; small-cell and differencing controls; stale incomplete feeds visible",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-01-T03",
+      "module": "MS-01",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-02-T01",
+      "module": "MS-02",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Import official demographic denominators → Map geographic boundaries and reference year → Review uncertainty → Publish version and recalculate affected rates",
+      "then": "Correct DenominatorVersion outcome, scoped report Population by geography and data vintage, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-02-T02",
+      "module": "MS-02",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No guessed denominators; distinct residence versus facility attribution; zero denominator yields undefined",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-02-T03",
+      "module": "MS-02",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-03-T01",
+      "module": "MS-03",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Ingest verified source evidence → Evaluate approved case policy → Open candidate or quarantine → Assign classification review and emit receipt",
+      "then": "Correct CaseSignal outcome, scoped report Signals pending classification and ingestion latency, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-03-T02",
+      "module": "MS-03",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No broad positive lab match; no autonomous diagnosis; retractions recalculate projections",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-03-T03",
+      "module": "MS-03",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-04-T01",
+      "module": "MS-04",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Resolve reporting mandate and deadline → Prepare minimum notification → Send via assigned route → Track acknowledgement or escalation",
+      "then": "Correct NotificationRecord outcome, scoped report Notifications on time and overdue, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-04-T02",
+      "module": "MS-04",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Urgent fallback when offline; no double submission through facility and OHN; missing receipt is not success",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-04-T03",
+      "module": "MS-04",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-05-T01",
+      "module": "MS-05",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Review case evidence → Resolve person and episode linkage → Classify according to version → Correct or split with audit",
+      "then": "Correct DiseaseEpisode outcome, scoped report Episode counts by effective classification, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-05-T02",
+      "module": "MS-05",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Episode not simply patient-week; uncertain matches reviewed; correction never overwrites evidence",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-05-T03",
+      "module": "MS-05",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-06-T01",
+      "module": "MS-06",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Compute approved threshold using effective cases and completeness → Deduplicate signals → Review anomaly → Open investigation or dismiss with reason",
+      "then": "Correct OutbreakSignal outcome, scoped report Alert latency and false signals, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-06-T02",
+      "module": "MS-06",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Low completeness never implies absence; threshold signal is not confirmed outbreak",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-06-T03",
+      "module": "MS-06",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-07-T01",
+      "module": "MS-07",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Assign incident commander → Investigate case links and samples → Confirm or rule out under approved protocol → Assign response tasks and close with review",
+      "then": "Correct OutbreakIncident outcome, scoped report Open incidents and response SLA, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-07-T02",
+      "module": "MS-07",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Never publish outbreak confirmation without authority; transfer incident ownership with receipt",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-07-T03",
+      "module": "MS-07",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-08-T01",
+      "module": "MS-08",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Create exposure linkage under approved purpose → Assign contact follow-up → Record outcome and escalation → Close or restrict access after retention period",
+      "then": "Correct ExposureFollowup outcome, scoped report Contacts reached and follow-up completeness, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-08-T02",
+      "module": "MS-08",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Only authorised tracing actors see contacts; no indiscriminate social graph exports",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-08-T03",
+      "module": "MS-08",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-09-T01",
+      "module": "MS-09",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Receive final or amended result → Validate analyte method specimen and interpretation → Link to episode → Recompute on correction",
+      "then": "Correct LabEvidenceLink outcome, scoped report Test positivity by approved denominator and corrected results, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-09-T02",
+      "module": "MS-09",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Unverified result cannot confirm case; amended negative invalidates prior effective positive as applicable",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-09-T03",
+      "module": "MS-09",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-10-T01",
+      "module": "MS-10",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Link approved episode → Attach treatment prevention and outcome evidence → Reconcile recurrence and follow-up → Review intervention coverage and reports",
+      "then": "Correct MalariaProgrammeProjection outcome, scoped report Confirmed cases mortality testing and intervention coverage, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-10-T02",
+      "module": "MS-10",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No treatment dose defaults or invented case definitions; confirmed counts sourced from shared episode engine",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-10-T03",
+      "module": "MS-10",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-11-T01",
+      "module": "MS-11",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Resolve patient and existing doses → Load approved Cameroon schedule → Record verified administration or source evidence → Reconcile duplicates missed doses and corrections",
+      "then": "Correct ImmunisationProjection outcome, scoped report Dose coverage dropout and overdue follow-up, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-11-T02",
+      "module": "MS-11",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Never invent schedule or count duplicate dose; unknown history explicit",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-11-T03",
+      "module": "MS-11",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-12-T01",
+      "module": "MS-12",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Plan target population and round → Assign sites stock and teams → Record administration evidence → Reconcile wastage and coverage and approve close",
+      "then": "Correct CampaignRound outcome, scoped report Campaign coverage and stock reconciliation, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-12-T02",
+      "module": "MS-12",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Campaign totals do not automatically become individual records; approved denominator and lot reconciliation",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-12-T03",
+      "module": "MS-12",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-13-T01",
+      "module": "MS-13",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Submit adverse event and vaccine exposure → Triage urgency and report → Assign independent assessment → Update official outcome",
+      "then": "Correct AEFIReport outcome, scoped report AEFI reporting and review turnaround, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-13-T02",
+      "module": "MS-13",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Temporal association not proof of causality; clinician handles immediate care; reviewers cannot assess own report",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-13-T03",
+      "module": "MS-13",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-14-T01",
+      "module": "MS-14",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Ingest calibrated sensor reading → Detect approved product-specific excursion → Quarantine affected lot through source owner → Review disposition and reconcile",
+      "then": "Correct TemperatureExcursion outcome, scoped report Excursions and unresolved quarantines, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-14-T02",
+      "module": "MS-14",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No automatic release or universal temperature rule; unknown sensor state alerts",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-14-T03",
+      "module": "MS-14",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-15-T01",
+      "module": "MS-15",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Link authorised enrolment → Track care milestones and verified treatment/lab evidence → Assign overdue follow-up → Review protected aggregates",
+      "then": "Correct ProgrammeEnrollment outcome, scoped report Approved HIV cascade indicators with suppression, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-15-T02",
+      "module": "MS-15",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Strict programme segmentation; no HIV status on general dashboard/SMS; no automatic diagnosis",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-15-T03",
+      "module": "MS-15",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-16-T01",
+      "module": "MS-16",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Link approved TB episode → Track diagnostic and treatment milestones → Manage transfer and follow-up → Reconcile treatment outcome",
+      "then": "Correct ProgrammeEnrollment outcome, scoped report Approved TB outcome and follow-up indicators, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-16-T02",
+      "module": "MS-16",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No treatment regimen invented; transfer acknowledgement prevents double counting",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-16-T03",
+      "module": "MS-16",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-17-T01",
+      "module": "MS-17",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Activate approved condition package → Register cases or intervention cohorts → Record programme events → Review coverage and elimination indicators",
+      "then": "Correct DiseaseProgramme outcome, scoped report Programme coverage and verified progress, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-17-T02",
+      "module": "MS-17",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Condition-specific rules; programme coverage distinct from confirmed disease count",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-17-T03",
+      "module": "MS-17",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-18-T01",
+      "module": "MS-18",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Identify authorised cohort → Link clinician-enrolled care plan → Track visits and monitoring → Review follow-up and outcomes",
+      "then": "Correct ProgrammeEnrollment outcome, scoped report Active cohorts and follow-up adherence, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-18-T02",
+      "module": "MS-18",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No inferred diagnosis from screening alone; restricted access to longitudinal case detail",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-18-T03",
+      "module": "MS-18",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-19-T01",
+      "module": "MS-19",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Link approved maternal episode and newborn identity → Track verified ANC delivery and postnatal events → Review exceptions and referral → Compile indicators",
+      "then": "Correct MaternalProgrammeEpisode outcome, scoped report Maternal and neonatal service coverage and outcomes, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-19-T02",
+      "module": "MS-19",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Do not assume mother-child identity or pregnancy dates; protect sensitive information",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-19-T03",
+      "module": "MS-19",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-20-T01",
+      "module": "MS-20",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Record verified growth or screening evidence → Evaluate approved age-specific programme criteria → Assign referral follow-up → Review outcome",
+      "then": "Correct ChildHealthMilestone outcome, scoped report Child screening coverage and referral completion, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-20-T02",
+      "module": "MS-20",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No unvalidated nutritional classification; measurement provenance and units required",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-20-T03",
+      "module": "MS-20",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-21-T01",
+      "module": "MS-21",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Assign catchment and household visit → Capture minimum data offline → Refer urgent case using fallback → Sync and supervisor review",
+      "then": "Correct CommunityTask outcome, scoped report Visits completed referral acknowledgement and sync lag, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-21-T02",
+      "module": "MS-21",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No unnecessary household member details; local encrypted device; never delay urgent referral",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-21-T03",
+      "module": "MS-21",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-22-T01",
+      "module": "MS-22",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Receive verified organism susceptibility result → Validate method breakpoint version and isolate → Deduplicate under approved surveillance definition → Submit scoped aggregate",
+      "then": "Correct AMRObservation outcome, scoped report Approved resistance rates and testing completeness, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-22-T02",
+      "module": "MS-22",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Missing method or breakpoint quarantined; no autonomous treatment recommendation",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-22-T03",
+      "module": "MS-22",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-23-T01",
+      "module": "MS-23",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Capture suspected reaction and drug exposure → Validate product/batch reference → Triage and review → Report authorised signal or correction",
+      "then": "Correct ADRReport outcome, scoped report ADR signals and review turnaround, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-23-T02",
+      "module": "MS-23",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Association not causality; protected patient data; no automatic recall decision",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-23-T03",
+      "module": "MS-23",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-24-T01",
+      "module": "MS-24",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Receive verified discharge/death evidence → Link disease episode and cause codes → Review discrepancies → Recalculate morbidity and mortality indicators",
+      "then": "Correct OutcomeEvidence outcome, scoped report Outcome completeness and cause-coded mortality, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-24-T02",
+      "module": "MS-24",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Death not assumed from loss to follow-up; cause-of-death restricted to qualified evidence",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-24-T03",
+      "module": "MS-24",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-25-T01",
+      "module": "MS-25",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Prepare authorised birth/death notification → Validate issuer and evidence → Send designated civil registry → Track returned registration reference",
+      "then": "Correct CivilNotification outcome, scoped report Pending registration and rejected notices, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-25-T02",
+      "module": "MS-25",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Notification not official registration; no parallel registry authority",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-25-T03",
+      "module": "MS-25",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-26-T01",
+      "module": "MS-26",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Capture approved human animal environmental signal → Validate source and confidence → Refer cross-sector authority → Link incident and review feedback",
+      "then": "Correct EnvironmentalSignal outcome, scoped report Cross-sector signals and investigations, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-26-T02",
+      "module": "MS-26",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No automatic attribution to human case; minimum location precision",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-26-T03",
+      "module": "MS-26",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-27-T01",
+      "module": "MS-27",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Receive authoritative stock and lot data → Normalize approved units → Flag stale stockout or expiry → Request redistribution and reconcile source receipt",
+      "then": "Correct StockSnapshot outcome, scoped report Stockouts days of stock and expiry risk, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-27-T02",
+      "module": "MS-27",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No shadow stock ledger; approved unit conversions; missing is not zero",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-27-T03",
+      "module": "MS-27",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-28-T01",
+      "module": "MS-28",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Approve target population and intervention → Allocate resources → Record delivery evidence → Reconcile coverage and unused stock",
+      "then": "Correct InterventionDelivery outcome, scoped report Intervention coverage and delivery variance, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-28-T02",
+      "module": "MS-28",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Avoid duplicate delivery; track aggregate versus individual evidence; no fabricated coverage",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-28-T03",
+      "module": "MS-28",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-29-T01",
+      "module": "MS-29",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Select approved geography and time → Compute authorised rates → Apply geographic disclosure rules → Export aggregated map snapshot",
+      "then": "Correct SpatialProjection outcome, scoped report Incidence and completeness maps, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-29-T02",
+      "module": "MS-29",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No precise residential pins for general users; boundary history retained",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-29-T03",
+      "module": "MS-29",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-30-T01",
+      "module": "MS-30",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Select reproducible historical dataset → Run versioned model and validation → Review uncertainty and bias → Publish labelled scenario",
+      "then": "Correct ForecastRun outcome, scoped report Forecast accuracy and model limitations, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-30-T02",
+      "module": "MS-30",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Forecast never confirmed outbreak; no extrapolation concealed; monitor drift",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-30-T03",
+      "module": "MS-30",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-31-T01",
+      "module": "MS-31",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Declare authorised response level → Assign action owners and resource requests → Track escalation and official communications → Close and review",
+      "then": "Correct ResponsePlan outcome, scoped report Open response tasks and SLA, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-31-T02",
+      "module": "MS-31",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No automated official emergency declaration; approved communications only",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-31-T03",
+      "module": "MS-31",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-32-T01",
+      "module": "MS-32",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Submit protocol and data needs → Approve legal and ethics scope → Prepare controlled dataset and disclosure review → Record output and revoke access",
+      "then": "Correct ResearchRequest outcome, scoped report Approved studies and data-use audit, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-32-T02",
+      "module": "MS-32",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No sale or export of identifiable clinical records by default; approved de-identification risk review",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-32-T03",
+      "module": "MS-32",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-33-T01",
+      "module": "MS-33",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Define numerator denominator exclusions and provenance → Test against reference fixtures → Review and publish → Generate versioned snapshots",
+      "then": "Correct IndicatorDefinition outcome, scoped report Indicator coverage and revision history, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-33-T02",
+      "module": "MS-33",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No unversioned formulas; missing denominator undefined; approved suppression",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-33-T03",
+      "module": "MS-33",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-34-T01",
+      "module": "MS-34",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Map official data elements and org units → Validate and review report → Send authorised revision → Reconcile import summary and correction",
+      "then": "Correct GovernmentReport outcome, scoped report On-time acceptance and reconciliation errors, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-34-T02",
+      "module": "MS-34",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: HTTP 2xx alone not acceptance; single reporting route; reject incomplete official totals",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-34-T03",
+      "module": "MS-34",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-35-T01",
+      "module": "MS-35",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Draft disease pack case rules indicators and task workflow → Run reviewed fixtures → Approve independent clinical/authority signoff → Activate effective version",
+      "then": "Correct ProgrammePolicyVersion outcome, scoped report Policy approvals and active packs, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-35-T02",
+      "module": "MS-35",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: No synthetic pack in production; old cases retain classification version; approved reclassification only",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-35-T03",
+      "module": "MS-35",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "MS-36-T01",
+      "module": "MS-36",
+      "type": "functional",
+      "given": "Synthetic authorised actor, configured approved policy and valid source references",
+      "when": "Register expected reporting obligations → Compare actual completeness timeliness and quality → Assign corrective tasks → Verify remediation",
+      "then": "Correct FacilityReportingScore outcome, scoped report Completeness and timeliness by facility, traceable evidence, no source override."
+    },
+    {
+      "id": "MS-36-T02",
+      "module": "MS-36",
+      "type": "invariant_negative",
+      "given": "Synthetic fixture at boundary or conflict case",
+      "when": "Attempt the prohibited or ambiguous action described in invariant: Do not confuse no report with zero cases; compare eligible reporters only",
+      "then": "Reject or quarantine unsafe action; retain prior effective state, clear reason and scoped audit evidence; no prohibited side effect."
+    },
+    {
+      "id": "MS-36-T03",
+      "module": "MS-36",
+      "type": "authorization_replay",
+      "given": "Second synthetic tenant, unauthorised actor and replayed identical request",
+      "when": "Attempt direct object reference, spoofed scope, repeat request or conflicting revision",
+      "then": "No cross-scope disclosure; reads scoped; authorised command effects idempotent; conflicting request rejected; denial audit recorded."
+    },
+    {
+      "id": "G01-T01",
+      "module": "CORE-02",
+      "related_modules": [
+        "CORE-02",
+        "CORE-03",
+        "CORE-13",
+        "CORE-23"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Suspend and revoke a synthetic tenant during queued writes; deny new writes except approved statutory fallback, preserve records and verify no leakage on reactivation.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G02-T01",
+      "module": "CORE-05",
+      "related_modules": [
+        "CORE-05",
+        "CORE-06",
+        "CORE-07",
+        "CORE-17"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Two tenants sharing same local patient ID, guessed resource ID, search cursor, export URL and forged header: no data leakage in every path including background jobs.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G03-T01",
+      "module": "CORE-08",
+      "related_modules": [
+        "CORE-08",
+        "CORE-14",
+        "CORE-23",
+        "CORE-24"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Attempt export to unapproved endpoint and foreign-region backup; policy denies and audits; approved recipient receives minimum fields only.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G04-T01",
+      "module": "CORE-21",
+      "related_modules": [
+        "CORE-21",
+        "CORE-23",
+        "CORE-16",
+        "MF-30",
+        "MF-33"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Simulate primary loss and restore in approved secondary site; measure RPO/RTO and verify no split brain or duplicate settlement; reconcile missing external receipts.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G05-T01",
+      "module": "CORE-02",
+      "related_modules": [
+        "CORE-02",
+        "CORE-17",
+        "MS-05",
+        "MF-30"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Load skewed facility traffic, measure plan and partition pruning, migrate synthetic hot tenant using fencing and compare row and journal totals.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G06-T01",
+      "module": "CORE-05",
+      "related_modules": [
+        "CORE-05",
+        "CORE-16",
+        "CORE-20",
+        "MS-09",
+        "MF-18"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Replay same import twice; identical effective records and totals; invalid mappings quarantined; live throughput remains within budget.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G07-T01",
+      "module": "CORE-16",
+      "related_modules": [
+        "CORE-16",
+        "CORE-17",
+        "CORE-23"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Load 20M synthetic events/day equivalent with replay, lag, archive restore and retention/legal hold verification.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G08-T01",
+      "module": "CORE-05",
+      "related_modules": [
+        "CORE-05",
+        "MF-02",
+        "MS-05"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Duplicate demographics across facilities with differing source IDs; uncertain match stays unresolved; verified merge then unmerge restores effective counts and coverage links.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G09-T01",
+      "module": "CORE-19",
+      "related_modules": [
+        "CORE-19",
+        "CORE-16",
+        "MF-09",
+        "MS-21"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Capture while disconnected, expire grant, attempt capped benefit redemption, reconnect and replay; local clinical capture survives, financial authorisation blocked, conflicting update quarantined.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G10-T01",
+      "module": "CORE-16",
+      "related_modules": [
+        "CORE-16",
+        "CORE-21",
+        "MF-05",
+        "MS-04"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Disconnect OHN, DHIS2 and payer; facility records care, queues reports, displays unknown eligibility, avoids duplicate sends and reconciles on recovery.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G13-T01",
+      "module": "CORE-16",
+      "related_modules": [
+        "CORE-16",
+        "MF-09",
+        "MF-19",
+        "MF-21",
+        "MF-27"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Crash after commit before publish and after remote commit before ACK; replay converges once, compensation tracked and no negative budget or entitlement.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G14-T01",
+      "module": "CORE-09",
+      "related_modules": [
+        "CORE-09",
+        "CORE-10",
+        "CORE-11",
+        "MS-35",
+        "MF-08",
+        "MF-15"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Activate a new tariff and malaria definition; old decisions unchanged, new decisions use new effective version; synthetic activation denied.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G15-T01",
+      "module": "MS-03",
+      "related_modules": [
+        "MS-03",
+        "MS-05",
+        "MS-09",
+        "MS-33",
+        "MF-18",
+        "MF-36"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Positive malaria test amended negative and claim invoice corrected: original evidence retained, effective counts/amount revised once, official correction receipt visible.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G16-T01",
+      "module": "CORE-08",
+      "related_modules": [
+        "CORE-08",
+        "CORE-18",
+        "MS-29",
+        "MS-32",
+        "MF-37"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Two overlapping filtered aggregates cannot expose a suppressed cell; disallowed patient-level export denied; reports reproducible under same policy.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G17-T01",
+      "module": "CORE-21",
+      "related_modules": [
+        "CORE-21",
+        "CORE-23"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Deploy new consumer alongside old producer, roll back application without data loss and verify pending events and migration checksums.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G18-T01",
+      "module": "CORE-02",
+      "related_modules": [
+        "CORE-02",
+        "CORE-15",
+        "CORE-21"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "One tenant floods export/import; others retain approved SLO, fair retries and urgent notification channel; no silent data loss.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G19-T01",
+      "module": "CORE-16",
+      "related_modules": [
+        "CORE-16",
+        "CORE-18",
+        "MS-34",
+        "MF-40"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Government mock returns HTTP 200 with rejected data element; report stays rejected, corrected revision submitted once; duplicate reporting route blocked.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G20-T01",
+      "module": "CORE-03",
+      "related_modules": [
+        "CORE-03",
+        "CORE-08",
+        "CORE-15",
+        "MF-06",
+        "MS-35"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Unverified facility/expired agreement cannot publish official data; urgent lawful fallback outside unapproved integration remains documented.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G21-T01",
+      "module": "CORE-21",
+      "related_modules": [
+        "CORE-21",
+        "CORE-23"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Run pilot and scale load models; show measured service cost and bottleneck, test throttling and expand resources before saturation; no invented hosting quote.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G22-T01",
+      "module": "CORE-06",
+      "related_modules": [
+        "CORE-06",
+        "CORE-07",
+        "CORE-17",
+        "CORE-21",
+        "CORE-22"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Simulate stolen device/token and compromised partner credential; revoke and contain tenant scope, preserve forensic evidence and validate recovery.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G23-T01",
+      "module": "CORE-21",
+      "related_modules": [
+        "CORE-21",
+        "CORE-23",
+        "CORE-09"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Inject vulnerable or unsigned dependency; gate rejects unless valid scoped exception; expired exception fails; verify rollback signed artifact.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G24-T01",
+      "module": "CORE-08",
+      "related_modules": [
+        "CORE-08",
+        "CORE-14",
+        "CORE-17",
+        "CORE-23"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Apply erasure request under legal hold; hold prevents destruction, restrict access; release and approved purge propagates to eligible replicas and prevents resurrection on restore.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    },
+    {
+      "id": "G25-T01",
+      "module": "CORE-21",
+      "related_modules": [
+        "CORE-21",
+        "CORE-23",
+        "MS-34",
+        "MF-33"
+      ],
+      "type": "architecture_negative_or_resilience",
+      "given": "Approved synthetic national workload and isolated test environment",
+      "when": "Sustain defined peak and burst, fail broker/database/site and recover; verify data integrity, p95/p99, lag, errors, RPO/RTO and resource headroom.",
+      "then": "Meet stated invariant and capture exact environment, version, logs, metrics and test result."
+    }
+  ],
+  "release_gates": [
+    {
+      "id": "REL-01",
+      "name": "Architecture and source evidence",
+      "evidence": "Actual repository revisions, permission and data-owner map, compatibility checks and reviewed ADRs.",
+      "status": "open"
+    },
+    {
+      "id": "REL-02",
+      "name": "Clinical and public health governance",
+      "evidence": "Approved case definitions, programme rules, vaccine schedule, reporting calendar and clinical validation; synthetic packs barred.",
+      "status": "open"
+    },
+    {
+      "id": "REL-03",
+      "name": "Finance and coverage governance",
+      "evidence": "Authorised CSU/payer scheme rules, contracts/tariffs, ledger posting matrix, audited controls and operator/treasury agreements.",
+      "status": "open"
+    },
+    {
+      "id": "REL-04",
+      "name": "Privacy and legal",
+      "evidence": "Cameroon-specific legal review, controller/processor roles, lawful purpose, disclosure, data retention and signed agreements.",
+      "status": "open"
+    },
+    {
+      "id": "REL-05",
+      "name": "Security",
+      "evidence": "Tenant isolation, threat model, penetration test, supply chain, incident response, key custody and signed release evidence.",
+      "status": "open"
+    },
+    {
+      "id": "REL-06",
+      "name": "Interoperability",
+      "evidence": "Authorised endpoint details, mapping, credentials, conformance and verified government receipt/correction handling.",
+      "status": "open"
+    },
+    {
+      "id": "REL-07",
+      "name": "Reliability",
+      "evidence": "Measured national load, cost and headroom, DR failover, restore, network interruption and source continuity evidence.",
+      "status": "open"
+    },
+    {
+      "id": "REL-08",
+      "name": "Implementation completeness",
+      "evidence": "All module/page/API/form/RBAC/schema/event requirements mapped to actual code and executed tests; all P0 closed, P1 risk acceptance documented.",
+      "status": "open"
+    }
+  ]
+}

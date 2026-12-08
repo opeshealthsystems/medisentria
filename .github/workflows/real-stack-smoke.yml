@@ -42,11 +42,8 @@ jobs:
         working-directory: apps/web
         env: { VITE_OIDC_ISSUER: 'http://127.0.0.1:9999/synthetic' }
         run: npm ci && npm run build
-      - name: Start identity provider, application and web preview
-        run: |
-          dev/real-stack.sh start
-          (cd apps/web && nohup npm run preview > "$RUNNER_TEMP/preview.log" 2>&1 &)
-          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+      - name: Start identity provider and application (web preview is started by the browser run)
+        run: dev/real-stack.sh start
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
       - name: Real-stack browser run (includes an application restart and read-back)

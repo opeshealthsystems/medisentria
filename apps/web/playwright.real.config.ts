@@ -5,5 +5,6 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e-real',
   workers: 1,
+  webServer: { command: 'npm run preview', url: 'http://127.0.0.1:4173', reuseExistingServer: true, timeout: 60000 },
   use: { baseURL: 'http://127.0.0.1:4173', trace: 'off', launchOptions: process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM, args: ['--no-sandbox'] } : {} },
 });

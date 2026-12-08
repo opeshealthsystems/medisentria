@@ -1,0 +1,243 @@
+{
+  "document_id": "OPES-CMR-NATIONAL-SAAS-ENGINEERING-REGISTER",
+  "version": "3.61",
+  "format": "linked cumulative history",
+  "history": {
+    "base_version": "3.60",
+    "base_run_count": 60,
+    "base_commit": "468268a5dea8b61b2acbb200baf0e75007736cea",
+    "base_json": "../v3.60/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.60.json",
+    "base_md": "../v3.60/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.60.md",
+    "total_runs": 61,
+    "assembly_rule": "Recursively load prior pinned registers and append 61; preserve historical evidence."
+  },
+  "runs": [
+    {
+      "run_id": "61",
+      "increment": 61,
+      "date": "2026-12-08",
+      "master_version": "3.14.0",
+      "scope": "HealthCore EMR discharge service tenant and signing authorization, scoped admission and assigned bed linkage",
+      "github": {
+        "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+        "pr": 44,
+        "commit": "99cdbcd3a5fef0db2651bca3d0b09d6eec63cbb9",
+        "parent": "c0440dd40918033260955fbb5a1a2ef31599957d",
+        "branch": "fix/national-saas-20261204-mpi-ci"
+      },
+      "change": {
+        "files": [
+          "EmrClinicalWorkflowService.java",
+          "EmrClinicalSafetyTest.java",
+          "ReferenceHospitalWorkflowsTest.java"
+        ],
+        "other_files_preserved": 951,
+        "new_regression_methods": 4,
+        "details": [
+          "Require active facility and authenticated encounter signing authority before repository access.",
+          "Use explicit scoped admission and bed lookups and validate returned identity/ownership, active admission linkage and occupied bed before writes.",
+          "Reject already discharged admission; preserve original status and prevent sequential duplicate care plan/outbox creation.",
+          "Adapt existing end-to-end fixture to scoped methods; do not alter readiness policy."
+        ]
+      },
+      "tests": {
+        "preceding": [
+          {
+            "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+            "pr": 44,
+            "head": "c0440dd40918033260955fbb5a1a2ef31599957d",
+            "run": 48158691583,
+            "job": 147805000421,
+            "status": "failed",
+            "tests": 260,
+            "passed": 231,
+            "failures": 16,
+            "errors": 13,
+            "skipped": 0
+          },
+          {
+            "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+            "pr": 44,
+            "run": 48158691718,
+            "job": 147804998681,
+            "status": "passed",
+            "scope": "22 module suites; eight fixture packs also passed in run"
+          },
+          {
+            "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+            "pr": 44,
+            "run": 48158691583,
+            "job": 147805000656,
+            "status": "passed",
+            "scope": "security guardrails"
+          },
+          {
+            "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+            "pr": 44,
+            "run": 48158691583,
+            "job": 147807340844,
+            "status": "skipped",
+            "scope": "multi-DB integration"
+          },
+          {
+            "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+            "pr": 44,
+            "run": 48158691583,
+            "job": 147807339871,
+            "status": "skipped",
+            "scope": "container"
+          },
+          {
+            "repo": "Opesware-Technologies/ohn",
+            "pr": 217,
+            "head": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+            "run": 47297819123,
+            "job": 144921619901,
+            "status": "passed",
+            "scope": "postgres component proof"
+          },
+          {
+            "repo": "Opesware-Technologies/ohn",
+            "pr": 217,
+            "run": 47297819091,
+            "status": "failed",
+            "scope": "full CI"
+          },
+          {
+            "repo": "Opesware-Technologies/ohn",
+            "pr": 218,
+            "head": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+            "run": 47301174930,
+            "status": "failed",
+            "failed_jobs": [
+              144932806660,
+              144932807113,
+              144932895336
+            ],
+            "skipped_jobs": [
+              144933535395,
+              144933536157
+            ],
+            "scope": "secret scan, dependency audit, typecheck; unit/container skipped"
+          },
+          {
+            "repo": "opeshealthsystems/medisentria",
+            "pr": 1,
+            "head": "dd13d0e3e228e831fd02ee57eb7ff081826d1c67",
+            "run": 48069396896,
+            "job": 147487888709,
+            "status": "passed",
+            "scope": "PostgreSQL component proof"
+          },
+          {
+            "repo": "opeshealthsystems/medifinia",
+            "pr": 1,
+            "head": "2b16c6e62dd8bdb7e0f611eae73d07b242965689",
+            "run": 48069489846,
+            "job": 147488211824,
+            "status": "passed",
+            "scope": "PostgreSQL component proof"
+          }
+        ],
+        "new_revision_runs": [
+          {
+            "run_id": 48169882122,
+            "status": "in_progress",
+            "conclusion": null,
+            "jobs": [
+              {
+                "id": 147844658066,
+                "name": "Run All 22 Module Test Suites & JaCoCo Coverage (JDK 25)",
+                "status": "in_progress",
+                "conclusion": null
+              }
+            ]
+          },
+          {
+            "run_id": 48169882049,
+            "status": "in_progress",
+            "conclusion": null,
+            "jobs": [
+              {
+                "id": 147844657549,
+                "name": "Security, Migration, Secret & Assurance Doc Guardrails",
+                "status": "completed",
+                "conclusion": "success"
+              },
+              {
+                "id": 147844658008,
+                "name": "Build & Unit Tests (JDK 25)",
+                "status": "in_progress",
+                "conclusion": null
+              },
+              {
+                "id": 147844658098,
+                "name": "Kotlin Multiplatform Mobile Build Check",
+                "status": "completed",
+                "conclusion": "success"
+              },
+              {
+                "id": 147844658138,
+                "name": "Run 22 Module Test Suites & JaCoCo Coverage (JDK 25)",
+                "status": "in_progress",
+                "conclusion": null
+              }
+            ]
+          }
+        ],
+        "new_revision_execution_status": "See individual jobs; do not infer full acceptance",
+        "review": "Static source/diff and tree review; no local compile or executed new regression proof"
+      },
+      "blockers": [
+        "Clinical discharge readiness authority/policy integration still absent; do not impose unapproved billing-clearance as a clinical discharge condition.",
+        "DB-level concurrency/locking and HTTP/transaction/audit integration evidence remain outstanding; repeated sequential discharge rejected only.",
+        "FHIR R4 schema resource missing; tenant context regressions; blood bank compatibility; Java 25 ArchUnit compatibility; settlement signed-payload binding/concurrency remain open.",
+        "OHN historical credential findings owner-led review/rotation; dependency audit and typecheck failures; no secret values retrieved in this run.",
+        "Complete applications, national load, disaster recovery, institutional approvals remain unverified."
+      ],
+      "constraints": "No merge, deploy, force push, weakened tests, terminology changes, private-source transfer, real data or financial transaction."
+    }
+  ],
+  "release_gates": [
+    {
+      "id": "REL-01",
+      "name": "Architecture and source evidence",
+      "status": "open"
+    },
+    {
+      "id": "REL-02",
+      "name": "Clinical and public health governance",
+      "status": "open"
+    },
+    {
+      "id": "REL-03",
+      "name": "Finance and coverage governance",
+      "status": "open"
+    },
+    {
+      "id": "REL-04",
+      "name": "Privacy and legal",
+      "status": "open"
+    },
+    {
+      "id": "REL-05",
+      "name": "Security",
+      "status": "open"
+    },
+    {
+      "id": "REL-06",
+      "name": "Interoperability",
+      "status": "open"
+    },
+    {
+      "id": "REL-07",
+      "name": "Reliability",
+      "status": "open"
+    },
+    {
+      "id": "REL-08",
+      "name": "Implementation completeness",
+      "status": "open"
+    }
+  ]
+}

@@ -69,4 +69,6 @@ Local run before pushing: 17 unit tests passed; Playwright 36 tests passed after
 | Duplicate HTML field ids | Real, fixed | Generated unique ids. Test: `field identifiers are unique on every page` (crawls every page, including repeated labels) |
 | Translation incomplete | Real, fixed | Table headers translated; audited actions, refusal reasons and security events shown in plain EN/FR through one dictionary. A unit test scans the Java sources and fails if any reason, action or event the server can produce is missing in either language. Tests: `plain-language codes` (3), `French workflow shows translated…`, `server refusal reasons are explained in the chosen language` |
 
-Local run: 20 unit tests and 45 Playwright tests pass; CI links for this commit are added below once available.
+Local run: 20 unit tests and 45 Playwright tests pass.
+
+CI for commit `0efe796`: backend [48090627624](https://github.com/opeshealthsystems/medisentria/actions/runs/48090627624) and [48090642046](https://github.com/opeshealthsystems/medisentria/actions/runs/48090642046); web (typecheck, 20 unit, 45 browser) [48090627743](https://github.com/opeshealthsystems/medisentria/actions/runs/48090627743) and [48090642039](https://github.com/opeshealthsystems/medisentria/actions/runs/48090642039); upstream HealthCore [48090642134](https://github.com/opeshealthsystems/medisentria/actions/runs/48090642134). All success.

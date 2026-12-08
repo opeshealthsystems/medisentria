@@ -20,4 +20,4 @@ jobs:
           git clone "https://x-access-token:${HEALTHCORE_TOKEN}@github.com/exerateanalytical/resuseable-emr-ehr-hie-features.git" upstream
           git -C upstream checkout "$SHA"
       - name: Upstream component tests
-        run: cd upstream && mvn -B -q -pl security-audit,terminology-cdss -am test
+        run: cd upstream && mvn -B -q -pl healthcore-security-audit,healthcore-starter-terminology-cdss -am test

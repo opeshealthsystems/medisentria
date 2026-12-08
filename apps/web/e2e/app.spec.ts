@@ -41,7 +41,12 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
 async function signIn(page: Page, to = '/sign-in') {
   await page.goto(to);
   await page.getByLabel(/access token|jeton d'accès/i).fill(jwt('tester'));
-  await page.getByRole('button', { name: /continue|continuer/i }).click();
+  // Wait until the server-provided capabilities have arrived, so assertions never read a half-loaded menu.
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/access/me')),
+    page.getByRole('button', { name: /continue|continuer/i }).click(),
+  ]);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 }
 const sidebar = (page: Page) => page.getByRole('navigation', { name: /main navigation|navigation principale/i });
 const links = async (page: Page) => (await sidebar(page).getByRole('link').evaluateAll((els) => els.map((e) => e.getAttribute('href')))).filter(Boolean) as string[];

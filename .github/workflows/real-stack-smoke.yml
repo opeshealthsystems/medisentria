@@ -56,14 +56,14 @@ jobs:
         if: always()
         env: { TEST_MIGRATION_DB_USER: smoke_admin, TEST_MIGRATION_DB_PASSWORD: synthetic-ci-only, APP_AUTH_ISSUER: 'http://127.0.0.1:9999/synthetic', APP_AUTH_JWKS_URI: 'http://127.0.0.1:9999/synthetic/jwks' }
         run: |
-          gradle --no-daemon :test --tests 'com.opeshealth.medisentria.surveillance.*' -x bootJar
+          gradle --no-daemon :test --tests 'com.opeshealth.medisentria.surveillance.*' --tests 'com.opeshealth.medisentria.programmes.*' -x bootJar
           python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
           t=f=e=s=0
           for p in glob.glob('build/test-results/test/*Surveillance*.xml'):
               r=ET.parse(p).getroot(); t+=int(r.get('tests')); f+=int(r.get('failures')); e+=int(r.get('errors')); s+=int(r.get('skipped'))
               print(p.split('/')[-1], r.get('tests'), 'tests')
-          print(f'surveillance tests: {t} run, {f} failed, {e} errors, {s} skipped')
+          print(f'surveillance and programme tests: {t} run, {f} failed, {e} errors, {s} skipped')
           assert t>0 and f==0 and e==0
           PY
       - name: Database evidence

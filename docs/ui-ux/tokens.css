@@ -1,0 +1,36 @@
+/* Reference tokens for Claude to adopt in apps/web/src/styles.css. No runtime import in this documentation commit. */
+:root {
+  --color-page: #f5f7f9;
+  --color-surface: #ffffff;
+  --color-text: #1b2733;
+  --color-muted: #52606d;
+  --color-border: #d9e0e6;
+  --color-control-border: #52606d;
+  --color-primary: #14507f;
+  --color-primary-hover: #0b2a4a;
+  --color-on-primary: #ffffff;
+  --color-selected-bg: #e6f0f8;
+  --color-selected-text: #14507f;
+  --color-focus: #1a67a3;
+  --color-focus-on-dark: #ffffff;
+  --color-success-text: #1b6b3a;
+  --color-success-bg: #e7f4ec;
+  --color-warning-text: #854d0e;
+  --color-warning-bg: #fef3c7;
+  --color-danger-text: #a4262c;
+  --color-danger-bg: #fbeaea;
+  --color-info-text: #14507f;
+  --color-info-bg: #e6f0f8;
+  --color-disabled-text: #52606d;
+  --color-disabled-bg: #edf0f3;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px;
+  --space-4: 16px; --space-6: 24px; --space-8: 32px; --space-12: 48px;
+  --radius-control: 8px; --radius-card: 12px;
+  --sidebar-width: 272px; --sidebar-compact-width: 72px;
+  --header-min-height: 64px; --target-min: 44px;
+  --icon-inline: 16px; --icon-navigation: 20px; --icon-feature: 24px;
+  --content-max: 1440px; --form-max: 960px;
+  --font-body: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-size-body: 16px; --line-height-body: 1.5;
+  --z-sticky: 10; --z-dropdown: 20; --z-overlay: 40; --z-dialog: 50; --z-toast: 60;
+}

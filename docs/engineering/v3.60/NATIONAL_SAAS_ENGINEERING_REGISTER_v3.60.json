@@ -1,0 +1,407 @@
+{
+  "document_id": "OPES-CMR-NATIONAL-SAAS-ENGINEERING-REGISTER",
+  "version": "3.60",
+  "format": "linked cumulative engineering register",
+  "history": {
+    "base_version": "3.58",
+    "base_run_count": 58,
+    "base_commit": "dd3a6e345d6c5c21b28da1af0733f2b47bbdb512",
+    "base_json": "../v3.58/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.58.json",
+    "base_md": "../v3.58/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.58.md",
+    "total_runs": 60,
+    "assembly_rule": "Recursively load prior pinned registers and append 59 and 60; preserve historical evidence."
+  },
+  "runs": [
+    {
+      "run_id": "CM-NATIONAL-SAAS-59",
+      "increment": 59,
+      "date": "2026-12-08",
+      "master_version": "3.14.0",
+      "recovered": true,
+      "scope": "Audit remediation and clinical concurrency regression fixtures",
+      "github": {
+        "repository": "exerateanalytical/resuseable-emr-ehr-hie-features",
+        "pr": 44,
+        "commit": "394db8f04161134c8c4611c7d7abe725bbe08571"
+      },
+      "tests": [
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "394db8f04161134c8c4611c7d7abe725bbe08571",
+          "run_id": 48147698627,
+          "job_id": 147766055255,
+          "name": "Full reactor",
+          "status": "failed",
+          "evidence": "260 tests, 16 failures, 14 errors, 0 skipped; 230 passed. Compiled; nursing missing actor; architecture bytecode major 69 unsupported; 8 schema-resource failures.",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48147698627/job/147766055255"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "394db8f04161134c8c4611c7d7abe725bbe08571",
+          "run_id": 48147698751,
+          "job_id": 147766054986,
+          "name": "Independent 22 module suites",
+          "status": "passed",
+          "evidence": "Eight isolated fixture jobs and coverage summary also passed in run.",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48147698751/job/147766054986"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "394db8f04161134c8c4611c7d7abe725bbe08571",
+          "run_id": 48147698627,
+          "job_id": 147766055325,
+          "name": "Security guardrails",
+          "status": "passed",
+          "evidence": "Completed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48147698627/job/147766055325"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "394db8f04161134c8c4611c7d7abe725bbe08571",
+          "run_id": 48147698627,
+          "job_id": 147766055346,
+          "name": "Kotlin build",
+          "status": "passed",
+          "evidence": "Completed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48147698627/job/147766055346"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "394db8f04161134c8c4611c7d7abe725bbe08571",
+          "run_id": 48147698627,
+          "job_id": 147768927530,
+          "name": "Multi DB integration",
+          "status": "skipped",
+          "evidence": "Upstream failure",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48147698627/job/147768927530"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "394db8f04161134c8c4611c7d7abe725bbe08571",
+          "run_id": 48147698627,
+          "job_id": 147768926237,
+          "name": "Hardened container",
+          "status": "skipped",
+          "evidence": "Upstream failure",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48147698627/job/147768926237"
+        }
+      ],
+      "note": "Recovered previous report with now verified final CI; 230/260 passed versus 228/260 on increment 58."
+    },
+    {
+      "run_id": "CM-NATIONAL-SAAS-60",
+      "increment": 60,
+      "date": "2026-12-08",
+      "master_version": "3.14.0",
+      "scope": "Inpatient nursing audit actor and facility context regression",
+      "github": {
+        "repository": "exerateanalytical/resuseable-emr-ehr-hie-features",
+        "pr": 44,
+        "branch": "fix/national-saas-20261204-mpi-ci",
+        "parent_commit": "394db8f04161134c8c4611c7d7abe725bbe08571",
+        "commit": "c0440dd40918033260955fbb5a1a2ef31599957d",
+        "head_verified": true
+      },
+      "heads": [
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "sha": "c0440dd40918033260955fbb5a1a2ef31599957d"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "pr": 217,
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "pr": 218,
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16"
+        },
+        {
+          "repo": "opeshealthsystems/medisentria",
+          "pr": 1,
+          "sha": "dd13d0e3e228e831fd02ee57eb7ff081826d1c67"
+        },
+        {
+          "repo": "opeshealthsystems/medifinia",
+          "pr": 1,
+          "sha": "2b16c6e62dd8bdb7e0f611eae73d07b242965689"
+        }
+      ],
+      "change": {
+        "paths": [
+          "healthcore-quickstart-host/src/test/java/com/opeshealth/healthcore/quickstart/ReferenceHospitalWorkflowsTest.java"
+        ],
+        "unchanged_files": 953,
+        "net_lines_added": 60,
+        "source_review": "Read exact CI failure, reference workflow, EmergencyNursingService and its unit tests, EMR discharge and eMAR source. Authenticate synthetic staff with distinct audit subjects; test no authentication and no facility before repository calls; verify scoped assignment and NEWS2 audit, incomplete and complete discharge checklist with exact audit and write counts.",
+        "classification": "Sequential mocked service regression; does not prove Spring HTTP authorization, actual clinical policy, persistence, discharge enforcement or concurrency."
+      },
+      "tests": [
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "394db8f04161134c8c4611c7d7abe725bbe08571",
+          "run_id": 48147698627,
+          "job_id": 147766055255,
+          "name": "Full reactor",
+          "status": "failed",
+          "evidence": "260 tests, 16 failures, 14 errors, 0 skipped; 230 passed. Compiled; nursing missing actor; architecture bytecode major 69 unsupported; 8 schema-resource failures.",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48147698627/job/147766055255"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "394db8f04161134c8c4611c7d7abe725bbe08571",
+          "run_id": 48147698751,
+          "job_id": 147766054986,
+          "name": "Independent 22 module suites",
+          "status": "passed",
+          "evidence": "Eight isolated fixture jobs and coverage summary also passed in run.",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48147698751/job/147766054986"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "394db8f04161134c8c4611c7d7abe725bbe08571",
+          "run_id": 48147698627,
+          "job_id": 147766055325,
+          "name": "Security guardrails",
+          "status": "passed",
+          "evidence": "Completed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48147698627/job/147766055325"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "394db8f04161134c8c4611c7d7abe725bbe08571",
+          "run_id": 48147698627,
+          "job_id": 147766055346,
+          "name": "Kotlin build",
+          "status": "passed",
+          "evidence": "Completed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48147698627/job/147766055346"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "394db8f04161134c8c4611c7d7abe725bbe08571",
+          "run_id": 48147698627,
+          "job_id": 147768927530,
+          "name": "Multi DB integration",
+          "status": "skipped",
+          "evidence": "Upstream failure",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48147698627/job/147768927530"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "394db8f04161134c8c4611c7d7abe725bbe08571",
+          "run_id": 48147698627,
+          "job_id": 147768926237,
+          "name": "Hardened container",
+          "status": "skipped",
+          "evidence": "Upstream failure",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48147698627/job/147768926237"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "c0440dd40918033260955fbb5a1a2ef31599957d",
+          "run_id": 48158691583,
+          "job_id": 147805000421,
+          "name": "New full reactor",
+          "status": "queued",
+          "evidence": "Not yet executed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48158691583/job/147805000421"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "c0440dd40918033260955fbb5a1a2ef31599957d",
+          "run_id": 48158691583,
+          "job_id": 147805000431,
+          "name": "New module suites",
+          "status": "queued",
+          "evidence": "Not yet executed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48158691583/job/147805000431"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "c0440dd40918033260955fbb5a1a2ef31599957d",
+          "run_id": 48158691583,
+          "job_id": 147805000656,
+          "name": "New security guardrails",
+          "status": "queued",
+          "evidence": "Not yet executed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48158691583/job/147805000656"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "c0440dd40918033260955fbb5a1a2ef31599957d",
+          "run_id": 48158691583,
+          "job_id": 147805000125,
+          "name": "New Kotlin",
+          "status": "queued",
+          "evidence": "Not yet executed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48158691583/job/147805000125"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "run_id": 47297819123,
+          "job_id": 144921619901,
+          "name": "Postgres persistence component",
+          "status": "passed",
+          "evidence": "Separate full CI failed",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819123/job/144921619901"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "run_id": 47297819091,
+          "job_id": 144921683199,
+          "name": "Secret scan",
+          "status": "failed",
+          "evidence": "No secret values collected",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683199"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "run_id": 47297819091,
+          "job_id": 144921683820,
+          "name": "Dependency audit",
+          "status": "failed",
+          "evidence": "Unresolved",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683820"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "run_id": 47297819091,
+          "job_id": 144921776797,
+          "name": "Typecheck",
+          "status": "failed",
+          "evidence": "Unresolved",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921776797"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "run_id": 47301174930,
+          "job_id": 144932806660,
+          "name": "Secret scan",
+          "status": "failed",
+          "evidence": "Owner-led credential review",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932806660"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "run_id": 47301174930,
+          "job_id": 144932807113,
+          "name": "Dependency audit",
+          "status": "failed",
+          "evidence": "Unresolved",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932807113"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "run_id": 47301174930,
+          "job_id": 144932895336,
+          "name": "Typecheck",
+          "status": "failed",
+          "evidence": "Unresolved",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932895336"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "run_id": 47301174930,
+          "job_id": 144933535395,
+          "name": "Unit tests",
+          "status": "skipped",
+          "evidence": "Upstream failure",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144933535395"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "run_id": 47301174930,
+          "job_id": 144933536157,
+          "name": "Container scan",
+          "status": "skipped",
+          "evidence": "Upstream failure",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144933536157"
+        },
+        {
+          "repo": "opeshealthsystems/medisentria",
+          "sha": "dd13d0e3e228e831fd02ee57eb7ff081826d1c67",
+          "run_id": 48069396896,
+          "job_id": 147487888709,
+          "name": "MEDISENTRIA PostgreSQL component",
+          "status": "passed",
+          "evidence": "Not full application",
+          "url": "https://github.com/opeshealthsystems/medisentria/actions/runs/48069396896/job/147487888709"
+        },
+        {
+          "repo": "opeshealthsystems/medifinia",
+          "sha": "2b16c6e62dd8bdb7e0f611eae73d07b242965689",
+          "run_id": 48069489846,
+          "job_id": 147488211824,
+          "name": "MEDIFINIA PostgreSQL component",
+          "status": "passed",
+          "evidence": "Not full application",
+          "url": "https://github.com/opeshealthsystems/medifinia/actions/runs/48069489846/job/147488211824"
+        }
+      ],
+      "blockers": [
+        "Full reactor remains failing at previous head; new CI queued.",
+        "ArchUnit importer fails on Java 25 classfile major 69; no allow-empty or downgrade. Compatible dependency update requires reproducible reviewed resolution and passing CI.",
+        "Missing FHIR R4 fhir-single.xsd affects eight tests; version-matched resource resolution required without disabling validation.",
+        "Source review identifies EMR dischargePatient uses unscoped findById and does not enforce nursing readiness directly; separate remediation and regression required. No clinical approval inferred.",
+        "Other tenant, FHIR bundle, blood-bank, MPI, OIDC and financial integrity blockers remain.",
+        "OHN secret scan, npm audit and typecheck failed; unit/container skipped. Owner-led review/rotation of potentially live credentials. No raw findings collected.",
+        "Full applications, national scale, disaster recovery and institutional authorization remain open."
+      ],
+      "constraints": "No merge/deploy/history rewrite, no production change or terminology change, no archive deletion or secret disclosure."
+    }
+  ],
+  "release_gates": [
+    {
+      "id": "REL-01",
+      "name": "Architecture and source evidence",
+      "status": "open"
+    },
+    {
+      "id": "REL-02",
+      "name": "Clinical and public health governance",
+      "status": "open"
+    },
+    {
+      "id": "REL-03",
+      "name": "Finance and coverage governance",
+      "status": "open"
+    },
+    {
+      "id": "REL-04",
+      "name": "Privacy and legal",
+      "status": "open"
+    },
+    {
+      "id": "REL-05",
+      "name": "Security",
+      "status": "open"
+    },
+    {
+      "id": "REL-06",
+      "name": "Interoperability",
+      "status": "open"
+    },
+    {
+      "id": "REL-07",
+      "name": "Reliability",
+      "status": "open"
+    },
+    {
+      "id": "REL-08",
+      "name": "Implementation completeness",
+      "status": "open"
+    }
+  ]
+}

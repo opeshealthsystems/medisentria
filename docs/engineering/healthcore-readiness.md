@@ -6,7 +6,7 @@ Gate defined in `CLAUDE_PLATFORM_GOAL.md`. Branch `build/claude-platform-integra
 ## Evidence links (SHA 3fc5138)
 | Check | Result | Run |
 |---|---|---|
-| Backend: Flyway migrations, 100+ integration tests against PostgreSQL 18 (`First product slice`) | success | [48161476500](https://github.com/opeshealthsystems/medisentria/actions/runs/48161476500) |
+| Backend: Flyway migrations and the integration test suite against PostgreSQL 18 (`First product slice`) | success | [48161476500](https://github.com/opeshealthsystems/medisentria/actions/runs/48161476500) |
 | Web: typecheck, 20 unit tests, 45 stubbed browser tests, accessibility scan (`web-ci`) | success | [48161476670](https://github.com/opeshealthsystems/medisentria/actions/runs/48161476670) |
 | **Real stack**: browser, built web app, real Spring application, real PostgreSQL 18, synthetic OIDC provider, 5 browser tests, application restart and read-back (`real-stack-smoke`) | success | [48161476870](https://github.com/opeshealthsystems/medisentria/actions/runs/48161476870) |
 | Upstream HealthCore component tests (`healthcore-upstream-tests`, last run on the pinned modules) | success, not re-run on this SHA | [48090642134](https://github.com/opeshealthsystems/medisentria/actions/runs/48090642134) |
@@ -45,7 +45,7 @@ Real-stack database evidence (from the run): `ACCESS_REQUEST / ALLOW / REQUESTED
 ## Decision needed from the owner (the single blocker)
 Rows 4 and 5 are genuine reuse candidates (patient/vaccination deduplication and offline ordering), but their only callers are modules the goal says must not start until this gate passes. Wiring them now would be a demonstration-only call, which the gate forbids.
 
-**Proposed reading (not applied without your confirmation):** HC-READY covers every capability the *foundation* exercises (rows 1–3, 5 and 7–9 of the conditions), and rows 4–5 are pre-approved ADAPT items that must be wired, with tests, in the same commit that introduces their first real caller (MS-11 and CORE-19). Under that reading HC-READY passes and delivery moves to group B.
+**Proposed reading (not applied without your confirmation):** HC-READY covers every capability the *foundation* exercises (candidate rows 1–3 and 7–9), and rows 4–5 are pre-approved ADAPT items that must be wired, with tests, in the same commit that introduces their first real caller (MS-11 and CORE-19). Under that reading HC-READY passes and delivery moves to group B.
 
 **Alternative:** exclude rows 4–5 and build vaccination deduplication from scratch. This costs more and duplicates reusable work, against the goal's intent.
 

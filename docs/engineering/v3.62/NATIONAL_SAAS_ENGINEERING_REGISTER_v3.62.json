@@ -1,0 +1,254 @@
+{
+  "document_id": "OPES-CMR-NATIONAL-SAAS-ENGINEERING-REGISTER",
+  "version": "3.62",
+  "format": "linked cumulative history",
+  "history": {
+    "base_version": "3.61",
+    "base_run_count": 61,
+    "base_commit": "052f65ce2388edd38530dcfcaf6a8fd423f0a404",
+    "base_json": "../v3.61/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.61.json",
+    "base_md": "../v3.61/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.61.md",
+    "total_runs": 62,
+    "assembly_rule": "Recursively load prior pinned registers and append 62; preserve historical evidence."
+  },
+  "runs": [
+    {
+      "run_id": "62",
+      "increment": 62,
+      "date": "2026-12-08",
+      "master_version": "3.14.0",
+      "scope": "HealthCore portable MPI fuzzy search fixture and defensive scope regression",
+      "github": {
+        "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+        "pr": 44,
+        "branch": "fix/national-saas-20261204-mpi-ci",
+        "parent": "99cdbcd3a5fef0db2651bca3d0b09d6eec63cbb9",
+        "commit": "0f89ba63291191608fd85c87280f9b87ecd3096d"
+      },
+      "change": {
+        "files": [
+          "healthcore-quickstart-host/src/test/java/com/opeshealth/healthcore/quickstart/HealthCoreDomainSafetyTest.java"
+        ],
+        "additions": 43,
+        "deletions": 20,
+        "details": [
+          "Correct List-returning scoped repository fixture; previous proxy returned Optional for scoped query causing ClassCastException.",
+          "Synthetic foreign facility, inactive, merged, and valid records; strict scoped repository method and facility argument assertions.",
+          "Case-insensitive trimmed name and MRN search, result limit, no match, null and blank query no repository access. No matching threshold or production behavior change."
+        ]
+      },
+      "tests": [
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "head": "99cdbcd3a5fef0db2651bca3d0b09d6eec63cbb9",
+          "run": 48169882049,
+          "job": 147844658008,
+          "status": "failed",
+          "scope": "quickstart reactor",
+          "tests": 260,
+          "passed": 231,
+          "failures": 16,
+          "errors": 13,
+          "skipped": 0
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "head": "99cdbcd3a5fef0db2651bca3d0b09d6eec63cbb9",
+          "run": 48169882122,
+          "job": 147844658066,
+          "status": "passed",
+          "scope": "22 independent module suites; all eight fixture pack jobs passed"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "head": "99cdbcd3a5fef0db2651bca3d0b09d6eec63cbb9",
+          "run": 48169882049,
+          "job": 147844657549,
+          "status": "passed",
+          "scope": "security guardrails"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "head": "99cdbcd3a5fef0db2651bca3d0b09d6eec63cbb9",
+          "run": 48169882049,
+          "job": 147847658695,
+          "status": "skipped",
+          "scope": "multi-DB integration"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "head": "99cdbcd3a5fef0db2651bca3d0b09d6eec63cbb9",
+          "run": 48169882049,
+          "job": 147847657467,
+          "status": "skipped",
+          "scope": "hardened container"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "head": "0f89ba63291191608fd85c87280f9b87ecd3096d",
+          "run": 48180756549,
+          "job": 147882753266,
+          "status": "passed",
+          "scope": "security guardrails"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "head": "0f89ba63291191608fd85c87280f9b87ecd3096d",
+          "run": 48180756549,
+          "job": 147882753981,
+          "status": "passed",
+          "scope": "Kotlin build"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "head": "0f89ba63291191608fd85c87280f9b87ecd3096d",
+          "run": 48180756549,
+          "job": 147882753732,
+          "status": "in_progress",
+          "scope": "full reactor"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "head": "0f89ba63291191608fd85c87280f9b87ecd3096d",
+          "run": 48180756781,
+          "job": 147882754123,
+          "status": "in_progress",
+          "scope": "22 module suites"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "head": "0f89ba63291191608fd85c87280f9b87ecd3096d",
+          "run": 48180756549,
+          "job": 147882753822,
+          "status": "in_progress",
+          "scope": "assurance CI module suites"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "pr": 217,
+          "head": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "run": 47297819123,
+          "job": 144921619901,
+          "status": "passed",
+          "scope": "synthetic PostgreSQL component proof"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "pr": 217,
+          "head": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "run": 47297819091,
+          "job": null,
+          "status": "failed",
+          "scope": "full CI",
+          "failed_jobs": [
+            144921683199,
+            144921683820,
+            144921776797
+          ],
+          "skipped_jobs": [
+            144922662927,
+            144922663267
+          ]
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "pr": 218,
+          "head": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "run": 47301174930,
+          "job": null,
+          "status": "failed",
+          "scope": "full CI",
+          "failed_jobs": [
+            144932806660,
+            144932807113,
+            144932895336
+          ],
+          "skipped_jobs": [
+            144933535395,
+            144933536157
+          ]
+        },
+        {
+          "repo": "opeshealthsystems/medisentria",
+          "pr": 1,
+          "head": "dd13d0e3e228e831fd02ee57eb7ff081826d1c67",
+          "run": 48069396896,
+          "job": 147487888709,
+          "status": "passed",
+          "scope": "PostgreSQL component proof",
+          "evidence_age": "prior register; PR head rechecked unchanged, job not rerun"
+        },
+        {
+          "repo": "opeshealthsystems/medifinia",
+          "pr": 1,
+          "head": "2b16c6e62dd8bdb7e0f611eae73d07b242965689",
+          "run": 48069489846,
+          "job": 147488211824,
+          "status": "passed",
+          "scope": "PostgreSQL component proof",
+          "evidence_age": "prior register; PR head rechecked unchanged, job not rerun"
+        }
+      ],
+      "review": "Reviewed source, failed CI logs and commit compare; new full reactor pending. Test-only; no actual database, HTTP authorization or national readiness proof.",
+      "blockers": [
+        "Confirmed source review: PostgreSQL fuzzy-search hydration uses findByIdIn without rechecking facility, active or golden status after SQL selection; separately investigate scoped hydration and concurrent changes. MPI merge/unmerge lookup authorization also needs separate review.",
+        "29 previous quickstart failures/errors remain; missing FHIR R4 schema, blood bank, architecture Java 25 compatibility, tenant-context errors; clinical discharge readiness and DB concurrency; signed settlement binding and database concurrency.",
+        "OHN full CI both PRs failed; historical credentials require owner-led review and rotation; no secret logs retrieved; dependency audit and typecheck unresolved.",
+        "Product complete application, national load, disaster recovery and institutional authorization remain unverified."
+      ],
+      "constraints": "No merge, deployment, rewrite, credential rotation, real transactions/data, weakened checks, terminology changes, or product branch writes."
+    }
+  ],
+  "release_gates": [
+    {
+      "id": "REL-01",
+      "name": "Architecture and source evidence",
+      "status": "open"
+    },
+    {
+      "id": "REL-02",
+      "name": "Clinical and public health governance",
+      "status": "open"
+    },
+    {
+      "id": "REL-03",
+      "name": "Finance and coverage governance",
+      "status": "open"
+    },
+    {
+      "id": "REL-04",
+      "name": "Privacy and legal",
+      "status": "open"
+    },
+    {
+      "id": "REL-05",
+      "name": "Security",
+      "status": "open"
+    },
+    {
+      "id": "REL-06",
+      "name": "Interoperability",
+      "status": "open"
+    },
+    {
+      "id": "REL-07",
+      "name": "Reliability",
+      "status": "open"
+    },
+    {
+      "id": "REL-08",
+      "name": "Implementation completeness",
+      "status": "open"
+    }
+  ]
+}

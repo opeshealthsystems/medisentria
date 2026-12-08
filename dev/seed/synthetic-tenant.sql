@@ -13,7 +13,11 @@ begin
     ('reviewer.synthetic','government_reviewer','registry_management'),
     ('steward.synthetic','registry_steward','registry_management'),
     ('steward.synthetic','terminology_steward','terminology_management'),
-    ('auditor.synthetic','auditor','audit_review')) as v(subject,role,purpose)
+    ('auditor.synthetic','auditor','audit_review'),
+    ('officer.synthetic','surveillance_officer','disease_surveillance'),
+    ('district.synthetic','district_officer','disease_surveillance'),
+    ('policy.synthetic','government_reviewer','disease_surveillance'),
+    ('reviewer.synthetic','government_reviewer','disease_surveillance')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

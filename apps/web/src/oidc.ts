@@ -21,7 +21,7 @@ export async function beginSignIn(): Promise<void> {
   const verifier = random(); const state = random();
   sessionStorage.setItem(KEY, JSON.stringify({ verifier, state }));
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  const q = new URLSearchParams({ response_type: 'code', client_id: CLIENT, redirect_uri: redirectUri(), scope: 'openid foundation:read foundation:write', state, code_challenge: challenge, code_challenge_method: 'S256' });
+  const q = new URLSearchParams({ response_type: 'code', client_id: CLIENT, redirect_uri: redirectUri(), scope: 'openid foundation:read foundation:write surveillance:read surveillance:write', state, code_challenge: challenge, code_challenge_method: 'S256' });
   window.location.assign(`${config.authorization_endpoint}?${q}`);
 }
 

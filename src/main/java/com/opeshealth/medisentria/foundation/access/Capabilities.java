@@ -7,6 +7,7 @@ import com.opeshealth.medisentria.foundation.facility.FacilityService;
 import com.opeshealth.medisentria.foundation.geography.GeographyService;
 import com.opeshealth.medisentria.foundation.identity.IdentityService;
 import com.opeshealth.medisentria.foundation.terminology.TerminologyService;
+import com.opeshealth.medisentria.surveillance.SurveillanceService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,6 +45,16 @@ public final class Capabilities {
         ALL.put("code-sets.publish", TerminologyService.PUBLISHER);
         ALL.put("audit-trail.read", AuditReviewService.REVIEW);
         ALL.put("audit-trail.report.read", AuditReviewService.REVIEW);
+        ALL.put("surveillance.cases.read", SurveillanceService.READ);
+        ALL.put("surveillance.cases.report.read", SurveillanceService.READ);
+        ALL.put("surveillance.cases.ingest", SurveillanceService.INGEST);
+        ALL.put("surveillance.cases.review", SurveillanceService.REVIEW);
+        ALL.put("surveillance.cases.policies.propose", SurveillanceService.POLICY_PROPOSE);
+        ALL.put("surveillance.cases.policies.decide", SurveillanceService.POLICY_DECIDE);
+        ALL.put("surveillance.notifications.read", SurveillanceService.READ);
+        ALL.put("surveillance.notifications.report.read", SurveillanceService.READ);
+        ALL.put("surveillance.notifications.send", SurveillanceService.INGEST);
+        ALL.put("surveillance.notifications.receipt", SurveillanceService.RECEIPT);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

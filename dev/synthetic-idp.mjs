@@ -15,6 +15,9 @@ const USERS = {
   'reviewer.synthetic': 'Synthetic government reviewer',
   'steward.synthetic': 'Synthetic registry steward',
   'auditor.synthetic': 'Synthetic auditor',
+  'officer.synthetic': 'Synthetic surveillance officer',
+  'district.synthetic': 'Synthetic district officer',
+  'policy.synthetic': 'Synthetic government reviewer (policy)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -70,7 +73,7 @@ http.createServer(async (req, res) => {
       && b64(crypto.createHash('sha256').update(verifier).digest()) === entry.challenge;
     if (!ok) return send(res, 400, { error: 'invalid_grant' });
     const now = Math.floor(Date.now() / 1000);
-    const claims = { iss: ISSUER, aud: ['medisentria'], sub: entry.user, tenant_id: TENANT, facility_id: FACILITY, scope: 'foundation:read foundation:write',
+    const claims = { iss: ISSUER, aud: ['medisentria'], sub: entry.user, tenant_id: TENANT, facility_id: FACILITY, scope: 'foundation:read foundation:write surveillance:read surveillance:write',
       iat: now, exp: now + 1800, auth_time: now, amr: ['pwd', 'mfa'], jti: crypto.randomUUID() };
     return send(res, 200, { access_token: sign(claims), token_type: 'Bearer', expires_in: 1800 });
   }

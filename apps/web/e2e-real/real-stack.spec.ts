@@ -116,7 +116,10 @@ test.describe.serial('surveillance journey on the real stack', () => {
     await district.getByRole('button', { name: 'Classify' }).click();
     await expect(district.getByText('Classified').first()).toBeVisible();
     await district.getByRole('button', { name: 'Link to an episode' }).click();
-    await expect(district.getByText('Signals in this episode')).toBeVisible();
+    await expect(district.getByText('Signals in this episode')).toBeVisible({ timeout: 8000 }).catch(async (e) => {
+      console.log('EPISODE-STEP-PAGE-TEXT:', (await district.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
+      throw e;
+    });
     await district.getByLabel('Correct the classification to').selectOption('PROBABLE');
     await district.getByRole('button', { name: 'Correct episode' }).click();
     await expect(district.getByText('(corrected)')).toBeVisible();

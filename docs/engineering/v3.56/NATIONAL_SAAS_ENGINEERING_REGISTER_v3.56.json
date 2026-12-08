@@ -1,0 +1,535 @@
+{
+  "document_id": "OPES-CMR-NATIONAL-SAAS-ENGINEERING-REGISTER",
+  "version": "3.56",
+  "format": "linked cumulative engineering register",
+  "history": {
+    "base_version": "3.54",
+    "base_run_count": 54,
+    "base_commit": "8ff249985849e38913b62d805ab9eed111c0ac86",
+    "base_json": "../v3.54/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.54.json",
+    "base_md": "../v3.54/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.54.md",
+    "total_runs": 56,
+    "assembly_rule": "Recursively load v3.54 and its v3.52 base, then append increments 55 and 56. Keep historical classifications unchanged."
+  },
+  "runs": [
+    {
+      "date": "2026-12-08",
+      "constraints": "Synthetic only; no merge, deploy, force update, history rewrite, private source transfer, shared terminology edits, live transactions, credential rotation, archive deletion or weakened tests/scans.",
+      "release_gates": [
+        {
+          "id": "REL-01",
+          "name": "Architecture and source evidence",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-02",
+          "name": "Clinical and public health governance",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-03",
+          "name": "Finance and coverage governance",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-04",
+          "name": "Privacy and legal",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-05",
+          "name": "Security",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-06",
+          "name": "Interoperability",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-07",
+          "name": "Reliability",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-08",
+          "name": "Implementation completeness",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        }
+      ],
+      "run_id": "CM-NATIONAL-SAAS-55",
+      "increment": 55,
+      "parent": "3.54",
+      "scope": "Recovered previous reported FHIR bulk export test remediation, final CI observed during increment 56.",
+      "github": {
+        "repository": "exerateanalytical/resuseable-emr-ehr-hie-features",
+        "pr": 44,
+        "commit": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e"
+      },
+      "tests": [
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898827,
+          "job_id": 147596051991,
+          "name": "Full Maven reactor: two compile errors",
+          "status": "failed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898827/job/147596051991"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898827,
+          "job_id": 147596051191,
+          "name": "Security guardrails",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898827/job/147596051191"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898827,
+          "job_id": 147596051829,
+          "name": "Kotlin mobile",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898827/job/147596051829"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898827,
+          "job_id": 147599046074,
+          "name": "Multi-DB integration",
+          "status": "skipped",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898827/job/147599046074"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898827,
+          "job_id": 147599046061,
+          "name": "Hardened container",
+          "status": "skipped",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898827/job/147599046061"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898826,
+          "job_id": 147596050788,
+          "name": "22 module suites",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898826/job/147596050788"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898826,
+          "job_id": 147597406943,
+          "name": "Isolated pack EHR",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898826/job/147597406943"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898826,
+          "job_id": 147597407067,
+          "name": "Isolated pack HIS",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898826/job/147597407067"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898826,
+          "job_id": 147597407068,
+          "name": "Isolated pack EMR",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898826/job/147597407068"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898826,
+          "job_id": 147597407112,
+          "name": "Isolated pack pharma manufacturing",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898826/job/147597407112"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898826,
+          "job_id": 147597407206,
+          "name": "Isolated pack diagnostics",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898826/job/147597407206"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898826,
+          "job_id": 147597407270,
+          "name": "Isolated pack pharmacy",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898826/job/147597407270"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898826,
+          "job_id": 147597407289,
+          "name": "Isolated pack HIE",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898826/job/147597407289"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "run_id": 48099898826,
+          "job_id": 147597407836,
+          "name": "Isolated pack life sciences",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48099898826/job/147597407836"
+        }
+      ],
+      "limitations": [
+        "Full reactor failed with exactly two testCompile errors in CoreModulesDataDrivenTestFixture.java. Independent suites passed; downstream multi-DB/container skipped."
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "constraints": "Synthetic only; no merge, deploy, force update, history rewrite, private source transfer, shared terminology edits, live transactions, credential rotation, archive deletion or weakened tests/scans.",
+      "release_gates": [
+        {
+          "id": "REL-01",
+          "name": "Architecture and source evidence",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-02",
+          "name": "Clinical and public health governance",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-03",
+          "name": "Finance and coverage governance",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-04",
+          "name": "Privacy and legal",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-05",
+          "name": "Security",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-06",
+          "name": "Interoperability",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-07",
+          "name": "Reliability",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        },
+        {
+          "id": "REL-08",
+          "name": "Implementation completeness",
+          "status": "open",
+          "closure_evidence": "Not established; component tests are not product release acceptance."
+        }
+      ],
+      "run_id": "CM-NATIONAL-SAAS-56",
+      "increment": 56,
+      "parent": "3.55",
+      "scope": "Bounded quickstart synthetic fixture repair targeting the final two confirmed compiler errors.",
+      "baseline": {
+        "master_version": "3.14.0",
+        "master_blob": "1255c99bf1ac8ed09ccd74a2be25a378179d25bb"
+      },
+      "github": {
+        "healthcore": {
+          "repository": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "parent": "536ce983b1d7bcf4c0e16b6daef68eef702cfc3e",
+          "commit": "726949e07aa64d54aa07b6ffb1816ffc1d882e43",
+          "files": [
+            "CoreModulesDataDrivenTestFixture.java",
+            "CoreModulesDataDrivenTestFixtureTest.java"
+          ],
+          "additions": 79,
+          "deletions": 6
+        },
+        "ohn": [
+          {
+            "pr": 217,
+            "head": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e"
+          },
+          {
+            "pr": 218,
+            "head": "20cfbeff78d8a9857641acaa3ea63af374f80d16"
+          }
+        ],
+        "medisentria": {
+          "pr": 1,
+          "head": "dd13d0e3e228e831fd02ee57eb7ff081826d1c67"
+        },
+        "medifinia": {
+          "pr": 1,
+          "head": "2b16c6e62dd8bdb7e0f611eae73d07b242965689"
+        }
+      },
+      "tests": [
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "726949e07aa64d54aa07b6ffb1816ffc1d882e43",
+          "run_id": 48112127546,
+          "job_id": 147639719384,
+          "name": "Full Maven reactor",
+          "status": "running",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48112127546/job/147639719384"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "726949e07aa64d54aa07b6ffb1816ffc1d882e43",
+          "run_id": 48112127546,
+          "job_id": 147639719864,
+          "name": "Kotlin mobile",
+          "status": "running",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48112127546/job/147639719864"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "726949e07aa64d54aa07b6ffb1816ffc1d882e43",
+          "run_id": 48112127546,
+          "job_id": 147639719932,
+          "name": "Security guardrails",
+          "status": "running",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48112127546/job/147639719932"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "726949e07aa64d54aa07b6ffb1816ffc1d882e43",
+          "run_id": 48112127546,
+          "job_id": 147639720426,
+          "name": "22 module suites",
+          "status": "running",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48112127546/job/147639720426"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "sha": "726949e07aa64d54aa07b6ffb1816ffc1d882e43",
+          "run_id": 48112127227,
+          "job_id": 147639718202,
+          "name": "Independent 22 module suites",
+          "status": "running",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48112127227/job/147639718202"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "run_id": 47297819123,
+          "job_id": 144921619901,
+          "name": "Persistence proof",
+          "status": "passed",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819123/job/144921619901"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "run_id": 47297819091,
+          "job_id": 144921683199,
+          "name": "Secret scan",
+          "status": "failed",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683199"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "run_id": 47297819091,
+          "job_id": 144921683820,
+          "name": "Production audit",
+          "status": "failed",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683820"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "run_id": 47297819091,
+          "job_id": 144921776797,
+          "name": "Backend typecheck",
+          "status": "failed",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921776797"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "run_id": 47297819091,
+          "job_id": 144922662927,
+          "name": "Container",
+          "status": "skipped",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144922662927"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "run_id": 47297819091,
+          "job_id": 144922663267,
+          "name": "Unit tests",
+          "status": "skipped",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144922663267"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "run_id": 47301174930,
+          "job_id": 144932806660,
+          "name": "Secret scan",
+          "status": "failed",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932806660"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "run_id": 47301174930,
+          "job_id": 144932807113,
+          "name": "Production audit",
+          "status": "failed",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932807113"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "run_id": 47301174930,
+          "job_id": 144932895336,
+          "name": "Backend typecheck",
+          "status": "failed",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932895336"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "run_id": 47301174930,
+          "job_id": 144933535395,
+          "name": "Unit tests",
+          "status": "skipped",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144933535395"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "run_id": 47301174930,
+          "job_id": 144933536157,
+          "name": "Container",
+          "status": "skipped",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144933536157"
+        },
+        {
+          "repo": "opeshealthsystems/medisentria",
+          "sha": "dd13d0e3e228e831fd02ee57eb7ff081826d1c67",
+          "run_id": 48069396896,
+          "job_id": 147487888709,
+          "name": "PostgreSQL component",
+          "status": "passed",
+          "url": "https://github.com/opeshealthsystems/medisentria/actions/runs/48069396896/job/147487888709"
+        },
+        {
+          "repo": "opeshealthsystems/medifinia",
+          "sha": "2b16c6e62dd8bdb7e0f611eae73d07b242965689",
+          "run_id": 48069489846,
+          "job_id": 147488211824,
+          "name": "PostgreSQL component",
+          "status": "passed",
+          "url": "https://github.com/opeshealthsystems/medifinia/actions/runs/48069489846/job/147488211824"
+        }
+      ],
+      "review": {
+        "confirmed_errors": 2,
+        "targeted": 2,
+        "projected_remaining": 0,
+        "verified": false,
+        "assertions": [
+          "Separate laboratory panel order retains patient/facility and LOINC code; specimen links to exact order ID, not prior verified analyte.",
+          "Radiology preserves patient/encounter/procedure/indication and contrast note; no false STAT urgency or custom DICOM UID."
+        ]
+      },
+      "limitations": [
+        "New CI pending; runtime failures may emerge. Test-only change, no production behavior changed.",
+        "Contrast remains a synthetic text note; current RIS has no structured contrast or requested-time input. Panel linkage is fixture-level, not complete LIS integration or clinical acceptance.",
+        "OHN historical secret scan, dependency audit and backend typecheck unresolved; credential review/rotation owner-led only; no private source or secret values exported.",
+        "All eight gates open: full applications, national scale, DR and external authorization outstanding. Both product branches and IDE terminology unchanged."
+      ],
+      "next": "Review actual new CI; remediate confirmed next blocker or distinct safe work; no blind rerun."
+    }
+  ],
+  "release_gates": [
+    {
+      "id": "REL-01",
+      "name": "Architecture and source evidence",
+      "status": "open",
+      "closure_evidence": "Not established; component tests are not product release acceptance."
+    },
+    {
+      "id": "REL-02",
+      "name": "Clinical and public health governance",
+      "status": "open",
+      "closure_evidence": "Not established; component tests are not product release acceptance."
+    },
+    {
+      "id": "REL-03",
+      "name": "Finance and coverage governance",
+      "status": "open",
+      "closure_evidence": "Not established; component tests are not product release acceptance."
+    },
+    {
+      "id": "REL-04",
+      "name": "Privacy and legal",
+      "status": "open",
+      "closure_evidence": "Not established; component tests are not product release acceptance."
+    },
+    {
+      "id": "REL-05",
+      "name": "Security",
+      "status": "open",
+      "closure_evidence": "Not established; component tests are not product release acceptance."
+    },
+    {
+      "id": "REL-06",
+      "name": "Interoperability",
+      "status": "open",
+      "closure_evidence": "Not established; component tests are not product release acceptance."
+    },
+    {
+      "id": "REL-07",
+      "name": "Reliability",
+      "status": "open",
+      "closure_evidence": "Not established; component tests are not product release acceptance."
+    },
+    {
+      "id": "REL-08",
+      "name": "Implementation completeness",
+      "status": "open",
+      "closure_evidence": "Not established; component tests are not product release acceptance."
+    }
+  ]
+}

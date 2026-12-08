@@ -110,6 +110,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
   });
 
   test('district classifies, officer notifies, district records the receipt; a sent notice is not done until then', async ({ browser }) => {
+    test.setTimeout(90_000); // a long multi-person journey against the real stack
     const district = await asUser(browser, 'district.synthetic', '/surveillance/cases');
     await district.getByRole('row').filter({ hasText: 'A00' }).filter({ has: district.getByRole('link', { name: 'Open' }) }).getByRole('link', { name: 'Open' }).click();
     await district.getByLabel('Classification').selectOption('CONFIRMED');
@@ -117,7 +118,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
     await expect(district.getByText('Classified').first()).toBeVisible();
     await district.getByRole('button', { name: 'Link to an episode' }).click();
     await expect(district.getByText('Signals in this episode')).toBeVisible({ timeout: 8000 }).catch(async (e) => {
-      console.log('EPISODE-STEP-PAGE-TEXT:', (await district.locator('main').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
+      console.log('EPISODE-STEP-PAGE-TEXT:', (await district.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1500));
       throw e;
     });
     await district.getByLabel('Correct the classification to').selectOption('PROBABLE');

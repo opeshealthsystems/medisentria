@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, ApiError } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -9,8 +9,10 @@ import { paths } from '../routes';
 import { useSession } from '../session';
 
 interface Signal { signalId: string; evidenceRef: string; sourceVersion: string; patientLink: string; codeSystem: string; codeVersion: string; conditionCode: string; eventTime: string;
-  state: string; classification: string | null; reasonCode: string | null; ingestedBy: string; ingestedAt: string; notificationId: string | null; notificationState: string | null }
-interface Policy { policyId: string; codeSystem: string; codeVersion: string; diseaseCode: string; notifyWithinHours: number; legalBasis: string; proposedBy: string; state: string }
+  state: string; classification: string | null; reasonCode: string | null; ingestedBy: string; ingestedAt: string; notificationId: string | null; notificationState: string | null; episodeId: string | null }
+interface Episode { episodeId: string; patientLink: string; conditionCode: string; signalIds: string[]; derivedClassification: string | null; correctedClassification: string | null; correctionReason: string | null; effectiveClassification: string | null }
+interface EpisodeReport { episodesByEffectiveClassification: Record<string, number>; episodesWithoutActiveSignals: number; corrected: number }
+interface Policy { policyId: string; episodeWindowDays: number; codeSystem: string; codeVersion: string; diseaseCode: string; notifyWithinHours: number; legalBasis: string; proposedBy: string; state: string }
 interface Notification { notificationId: string; signalId: string; recipientRef: string; legalBasis: string; deadline: string; version: number; state: string; route: string | null; receiptRef: string | null; overdue: boolean }
 interface Report { signalsPendingClassification: number; quarantined: number; classified: number; averageIngestionLatencyMinutes: number | null;
   notificationsAcknowledgedOnTime: number; notificationsAwaitingReceipt: number; notificationsOverdue: number; notificationsEscalated: number }
@@ -78,12 +80,12 @@ function PolicySection({ policies }: { policies: ReturnType<typeof useLoad<Polic
   const propose = useAction();
   const decide = useAction();
   const key = useRequestKey();
-  const [f, setF] = useState({ codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: '', notifyWithinHours: '24', legalBasis: '' });
+  const [f, setF] = useState({ codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: '', notifyWithinHours: '24', legalBasis: '', episodeWindowDays: '21' });
   const [approval, setApproval] = useState('');
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
     const policyId = key.forContent(f);
-    const v = await propose.run(() => api<Policy>('POST', `${S}/policies`, { ...f, policyId, notifyWithinHours: Number(f.notifyWithinHours) }));
+    const v = await propose.run(() => api<Policy>('POST', `${S}/policies`, { ...f, policyId, notifyWithinHours: Number(f.notifyWithinHours), episodeWindowDays: Number(f.episodeWindowDays) }));
     if (v) { key.done(); policies.reload(); }
   };
   const act = async (id: string, decision: 'APPROVE' | 'REJECT') => { const r = await decide.run(() => api<Policy>('POST', `${S}/policies/${id}/decision`, { decision, approvalRef: approval })); if (r) policies.reload(); };
@@ -97,6 +99,7 @@ function PolicySection({ policies }: { policies: ReturnType<typeof useLoad<Polic
           <Field label={t('polCondition')}>{(id) => <input id={id} value={f.diseaseCode} onChange={set('diseaseCode')} required />}</Field>
           <Field label={t('polHours')}>{(id) => <input id={id} type="number" min={1} max={720} value={f.notifyWithinHours} onChange={set('notifyWithinHours')} required />}</Field>
           <Field label={t('polLegal')}>{(id) => <input id={id} value={f.legalBasis} onChange={set('legalBasis')} required />}</Field>
+          <Field label={t('polWindow')}>{(id) => <input id={id} type="number" min={1} max={365} value={f.episodeWindowDays} onChange={set('episodeWindowDays')} required />}</Field>
         </Form>
       )}
       {propose.status}
@@ -152,6 +155,7 @@ export function CasesRecord({ id }: { id?: string }) {
               <Field label={t('sigReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
               <button className="btn small" disabled={step.busy || !reason} onClick={() => run('retraction', { reasonCode: reason })}>{t('sigRetract')}</button></>}
           </div>
+          <EpisodePanel signal={v} onChange={setCurrent} />
           {v.state === 'CLASSIFIED' && !v.notificationId && can('surveillance.notifications.send') && (
             <Form busy={step.busy} submitLabel={t('notPrepare')} onSubmit={prepare}>
               <Field label={t('notRecipient')}>{(fid) => <input id={fid} value={recipient} onChange={(e) => setRecipient(e.target.value)} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
@@ -164,14 +168,57 @@ export function CasesRecord({ id }: { id?: string }) {
   );
 }
 
+function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Signal) => void }) {
+  const { t, lang, can } = useSession();
+  const act = useAction();
+  const key = useRequestKey();
+  const ep = useLoad(() => (signal.episodeId ? api<Episode>('GET', `${S}/episodes/${signal.episodeId}`) : Promise.resolve({} as Episode)), [signal.episodeId]);
+  const [choices, setChoices] = useState<string[]>([]);
+  const [target, setTarget] = useState('');
+  const [reason, setReason] = useState('LAB_REVIEW');
+  const [cls, setCls] = useState('PROBABLE');
+  const refresh = async () => { const s = await api<Signal>('GET', `${S}/signals/${signal.signalId}`); onChange(s); ep.reload(); };
+  const link = async () => {
+    const episodeId = key.forContent({ s: signal.signalId, target });
+    const r = await act.run(async () => { try { return await api<Episode>('POST', `${S}/episodes`, { episodeId, signalId: signal.signalId, targetEpisodeId: target || null }); }
+      catch (e) { if (e instanceof ApiError && e.reason === 'AMBIGUOUS_EPISODES') setChoices(await api<string[]>('GET', `${S}/signals/${signal.signalId}/episode-candidates`)); throw e; } });
+    if (r) { key.done(); setChoices([]); await refresh(); }
+  };
+  const split = async () => { const r = await act.run(() => api<Episode>('POST', `${S}/signals/${signal.signalId}/split`, { episodeId: key.forContent({ split: signal.signalId }), reasonCode: reason })); if (r) { key.done(); await refresh(); } };
+  const correct = async () => { const r = await act.run(() => api<Episode>('POST', `${S}/episodes/${signal.episodeId}/correction`, { classification: cls, reasonCode: reason })); if (r) ep.reload(); };
+  if (signal.state !== 'CLASSIFIED' && !signal.episodeId) return null;
+  return (
+    <Section title={t('epTitle')}>
+      {!signal.episodeId ? <p className="muted">{t('epNone')}</p> : <Async load={ep}>{(e) => (
+        <dl className="facts">
+          <dt>{t('epSignals')}</dt><dd>{e.signalIds.length}</dd>
+          <dt>{t('epDerived')}</dt><dd>{e.derivedClassification ? label(STATE_LABELS, e.derivedClassification, lang) : '—'}</dd>
+          <dt>{t('epEffective')}</dt><dd>{e.effectiveClassification ? label(STATE_LABELS, e.effectiveClassification, lang) : t('repNoData')}{e.correctedClassification ? ` (${t('epCorrected')})` : ''}</dd>
+        </dl>)}</Async>}
+      {can('surveillance.cases.review') && <div className="row-actions" aria-live="polite">
+        {!signal.episodeId && signal.state === 'CLASSIFIED' && <>
+          {choices.length > 0 && <Field label={t('epChoose')}>{(fid) => <select id={fid} value={target} onChange={(e) => setTarget(e.target.value)}><option value="">—</option>{choices.map((c) => <option key={c} value={c}>{c.slice(0, 8)}</option>)}</select>}</Field>}
+          <button className="btn small" disabled={act.busy} onClick={link}>{t('epLink')}</button></>}
+        {signal.episodeId && <>
+          <Field label={t('sigReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
+          <button className="btn small" disabled={act.busy || !reason} onClick={split}>{t('epSplit')}</button>
+          <Field label={t('epCorrectTo')}>{(fid) => <select id={fid} value={cls} onChange={(e) => setCls(e.target.value)}>{CLASSES.map((c) => <option key={c} value={c}>{label(STATE_LABELS, c, lang)}</option>)}</select>}</Field>
+          <button className="btn small" disabled={act.busy || !reason} onClick={correct}>{t('epCorrect')}</button></>}
+      </div>}
+      {act.status}
+    </Section>
+  );
+}
+
 function Counts({ keys }: { keys: { label: string; value: number | string }[] }) {
   const { t } = useSession();
   return <Table caption={t('reportCounts')} head={[t('what'), '#']} rows={keys.map((k) => [k.label, String(k.value)])} />;
 }
 
 export function CasesReports() {
-  const { t } = useSession();
+  const { t, lang } = useSession();
   const report = useLoad(() => api<Report>('GET', `${S}/report`));
+  const episodes = useLoad(() => api<EpisodeReport>('GET', `${S}/episode-report`));
   return (
     <Page areaKey="surveillanceCases" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceCases') })}>
       <p className="muted">{t('sourceNote')}</p>
@@ -180,6 +227,11 @@ export function CasesReports() {
           <Counts keys={[
             { label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined }, { label: t('repClassified'), value: r.classified },
             { label: t('repLatency'), value: r.averageIngestionLatencyMinutes ?? t('repNoData') }]} />
+        </Section>)}</Async>
+      <Async load={episodes}>{(r) => (
+        <Section title={t('epReport')}>
+          <Counts keys={[...Object.entries(r.episodesByEffectiveClassification).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
+            { label: t('epNoActive'), value: r.episodesWithoutActiveSignals }, { label: t('epCorrected'), value: r.corrected }]} />
         </Section>)}</Async>
     </Page>
   );

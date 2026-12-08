@@ -29,12 +29,12 @@ public class SurveillanceService {
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("surveillance_officer", "district_officer", "government_reviewer"), PURPOSE, false);
     public static final Gate.Requirement RECEIPT = Gate.Requirement.of(Set.of("district_officer", "government_reviewer"), PURPOSE, false);
 
-    public record PolicyCommand(UUID policyId, String codeSystem, String codeVersion, String diseaseCode, int notifyWithinHours, String legalBasis) {}
-    public record PolicyView(UUID policyId, String codeSystem, String codeVersion, String diseaseCode, int notifyWithinHours, String legalBasis, String proposedBy, String state) {}
+    public record PolicyCommand(UUID policyId, String codeSystem, String codeVersion, String diseaseCode, int notifyWithinHours, String legalBasis, int episodeWindowDays) {}
+    public record PolicyView(UUID policyId, String codeSystem, String codeVersion, String diseaseCode, int notifyWithinHours, String legalBasis, int episodeWindowDays, String proposedBy, String state) {}
     public record IngestCommand(UUID signalId, String evidenceRef, String sourceVersion, String patientLink, String codeSystem, String codeVersion, String conditionCode, Instant eventTime) {}
     public record SignalView(UUID signalId, String evidenceRef, String sourceVersion, String patientLink, String codeSystem, String codeVersion, String conditionCode,
                              Instant eventTime, UUID policyId, String state, String classification, String reasonCode, String ingestedBy, Instant ingestedAt,
-                             UUID notificationId, String notificationState) {}
+                             UUID notificationId, String notificationState, UUID episodeId) {}
     public record PrepareCommand(UUID notificationId, UUID signalId, String recipientRef) {}
     public record NotificationView(UUID notificationId, UUID signalId, String recipientRef, String legalBasis, Instant deadline, int version, String state,
                                    String route, String receiptRef, boolean overdue, String createdBy) {}
@@ -50,8 +50,8 @@ public class SurveillanceService {
     private static final String POLICY_STATE = "(case when exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='REJECTED') then 'REJECTED'"
         + " when exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='APPROVED') then 'APPROVED' else 'PROPOSED' end)";
     private static final RowMapper<PolicyView> POLICY_MAP = (rs, i) -> new PolicyView(rs.getObject("policy_id", UUID.class), rs.getString("code_system"), rs.getString("code_version"),
-        rs.getString("condition_code"), rs.getInt("notify_within_hours"), rs.getString("legal_basis"), rs.getString("proposed_by"), rs.getString("state"));
-    private static final String POLICY_SELECT = "select c.policy_id,c.code_system,c.code_version,c.disease_code as condition_code,c.notify_within_hours,c.legal_basis,c.proposed_by," + POLICY_STATE + " as state from case_policy c ";
+        rs.getString("condition_code"), rs.getInt("notify_within_hours"), rs.getString("legal_basis"), rs.getInt("episode_window_days"), rs.getString("proposed_by"), rs.getString("state"));
+    private static final String POLICY_SELECT = "select c.policy_id,c.code_system,c.code_version,c.disease_code as condition_code,c.notify_within_hours,c.legal_basis,c.episode_window_days,c.proposed_by," + POLICY_STATE + " as state from case_policy c ";
 
     @Transactional
     public PolicyView proposePolicy(Principal p, PolicyCommand c) {
@@ -59,15 +59,16 @@ public class SurveillanceService {
         Check.required(c, "command"); Check.required(c.policyId(), "policyId");
         Check.text(c.codeSystem(), 160, "codeSystem"); Check.text(c.codeVersion(), 80, "codeVersion"); Check.text(c.diseaseCode(), 80, "diseaseCode"); Check.text(c.legalBasis(), 200, "legalBasis");
         if (c.notifyWithinHours() < 1 || c.notifyWithinHours() > 720) throw new IllegalArgumentException("Invalid notifyWithinHours");
+        if (c.episodeWindowDays() < 1 || c.episodeWindowDays() > 365) throw new IllegalArgumentException("Invalid episodeWindowDays");
         var existing = db.query(POLICY_SELECT + "where c.tenant_id=? and c.policy_id=?", POLICY_MAP, p.scope().tenantId(), c.policyId());
         if (!existing.isEmpty()) {
             PolicyView o = existing.getFirst();
             if (o.codeSystem().equals(c.codeSystem()) && o.codeVersion().equals(c.codeVersion()) && o.diseaseCode().equals(c.diseaseCode())
-                && o.notifyWithinHours() == c.notifyWithinHours() && o.legalBasis().equals(c.legalBasis())) return o;
+                && o.notifyWithinHours() == c.notifyWithinHours() && o.legalBasis().equals(c.legalBasis()) && o.episodeWindowDays() == c.episodeWindowDays()) return o;
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
-        db.update("insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,proposed_by) values (?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), c.policyId(), c.codeSystem(), c.codeVersion(), c.diseaseCode(), c.notifyWithinHours(), c.legalBasis(), p.actor());
+        db.update("insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,episode_window_days,proposed_by) values (?,?,?,?,?,?,?,?,?)",
+            p.scope().tenantId(), c.policyId(), c.codeSystem(), c.codeVersion(), c.diseaseCode(), c.notifyWithinHours(), c.legalBasis(), c.episodeWindowDays(), p.actor());
         audit.record(p, "POLICY_PROPOSE", "case_policy", c.policyId().toString(), "disease_surveillance", "PROPOSED");
         return policy(p, c.policyId());
     }
@@ -91,7 +92,7 @@ public class SurveillanceService {
         gate.require(p, "POLICY_LIST", READ);
         return db.query(POLICY_SELECT + "where c.tenant_id=? order by c.proposed_at desc limit 200", POLICY_MAP, p.scope().tenantId());
     }
-    private PolicyView policy(Principal p, UUID id) {
+    PolicyView policy(Principal p, UUID id) {
         var rows = db.query(POLICY_SELECT + "where c.tenant_id=? and c.policy_id=?", POLICY_MAP, p.scope().tenantId(), id);
         if (rows.isEmpty()) throw new FoundationExceptions.Missing();
         return rows.getFirst();
@@ -110,13 +111,14 @@ public class SurveillanceService {
     private static final String SIG_SELECT = "select s.signal_id,s.evidence_ref,s.source_version,s.patient_link,s.code_system,s.code_version,s.condition_code,s.event_time,"
         + "(select e.policy_id from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id and e.policy_id is not null order by e.seq desc limit 1) as policy_id,"
         + SIG_STATE + " as state," + SIG_CLASS + " as classification," + SIG_REASON + " as reason_code,s.ingested_by,s.ingested_at,"
+        + "(select case when l.action='LINKED' then l.episode_id end from episode_signal_link l where l.tenant_id=s.tenant_id and l.signal_id=s.signal_id order by l.seq desc limit 1) as episode_id,"
         + "n.notification_id," + "(select e.state from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id order by e.seq desc limit 1) as notification_state"
         + " from case_signal s left join notification n on n.tenant_id=s.tenant_id and n.signal_id=s.signal_id ";
     private static final RowMapper<SignalView> SIG_MAP = (rs, i) -> new SignalView(rs.getObject("signal_id", UUID.class), rs.getString("evidence_ref"), rs.getString("source_version"),
         rs.getString("patient_link"), rs.getString("code_system"), rs.getString("code_version"), rs.getString("condition_code"),
         rs.getObject("event_time", java.time.OffsetDateTime.class).toInstant(), rs.getObject("policy_id", UUID.class), rs.getString("state"), rs.getString("classification"),
         rs.getString("reason_code"), rs.getString("ingested_by"), rs.getObject("ingested_at", java.time.OffsetDateTime.class).toInstant(),
-        rs.getObject("notification_id", UUID.class), rs.getString("notification_state"));
+        rs.getObject("notification_id", UUID.class), rs.getString("notification_state"), rs.getObject("episode_id", UUID.class));
 
     @Transactional
     public SignalView ingest(Principal p, IngestCommand c) {
@@ -197,7 +199,7 @@ public class SurveillanceService {
     }
     @Transactional(readOnly = true)
     public SignalView signalDetail(Principal p, UUID id) { gate.require(p, "SIGNAL_READ", READ); return signal(p, id); }
-    private SignalView signal(Principal p, UUID id) {
+    SignalView signal(Principal p, UUID id) {
         var rows = db.query(SIG_SELECT + "where s.tenant_id=? and s.signal_id=?", SIG_MAP, p.scope().tenantId(), id);
         if (rows.isEmpty()) throw new FoundationExceptions.Missing();
         return rows.getFirst();

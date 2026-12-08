@@ -142,6 +142,20 @@ const en = {
   'polSystem': 'Code system covered',
   'polVersion': 'Code version covered',
   'polCondition': 'Condition code covered',
+  'polWindow': 'Episode window (days)',
+  'epTitle': 'Episode',
+  'epSignals': 'Signals in this episode',
+  'epDerived': 'From the evidence',
+  'epEffective': 'Current classification',
+  'epCorrected': 'corrected',
+  'epNone': 'Not linked to an episode yet.',
+  'epChoose': 'Several episodes could match: choose one',
+  'epLink': 'Link to an episode',
+  'epSplit': 'Move into a new episode',
+  'epCorrectTo': 'Correct the classification to',
+  'epCorrect': 'Correct episode',
+  'epReport': 'Episodes by current classification',
+  'epNoActive': 'Episodes with no active signal',
 } as const;
 
 export type Key = keyof typeof en;
@@ -282,6 +296,20 @@ const fr: Record<Key, string> = {
   'polSystem': 'Système de codes couvert',
   'polVersion': 'Version du code couverte',
   'polCondition': 'Code de maladie couvert',
+  'polWindow': 'Fenêtre d’épisode (jours)',
+  'epTitle': 'Épisode',
+  'epSignals': 'Signaux dans cet épisode',
+  'epDerived': 'Selon les preuves',
+  'epEffective': 'Classification actuelle',
+  'epCorrected': 'corrigée',
+  'epNone': 'Pas encore rattaché à un épisode.',
+  'epChoose': 'Plusieurs épisodes peuvent correspondre : choisissez-en un',
+  'epLink': 'Rattacher à un épisode',
+  'epSplit': 'Déplacer dans un nouvel épisode',
+  'epCorrectTo': 'Corriger la classification en',
+  'epCorrect': 'Corriger l’épisode',
+  'epReport': 'Épisodes par classification actuelle',
+  'epNoActive': 'Épisodes sans signal actif',
 };
 
 export const dictionaries: Record<Lang, Record<Key, string>> = { en, fr };

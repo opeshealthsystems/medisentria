@@ -34,7 +34,7 @@ class SurveillanceServiceIntegrationTest extends FoundationTestBase {
     }
     private UUID approvedPolicy(Ctx c, String code, int hours) {
         UUID id = UUID.randomUUID();
-        svc.proposePolicy(c.as(c.proposer()), new PolicyCommand(id, SYSTEM, VERSION, code, hours, "synthetic-legal-basis"));
+        svc.proposePolicy(c.as(c.proposer()), new PolicyCommand(id, SYSTEM, VERSION, code, hours, "synthetic-legal-basis", 21));
         assertEquals("APPROVED", svc.decidePolicy(c.as(c.approver()), id, "APPROVE", "approval:syn").state());
         return id;
     }
@@ -80,7 +80,7 @@ class SurveillanceServiceIntegrationTest extends FoundationTestBase {
         assertEquals(1, denials(c.tenant(), "SELF_REVIEW"));
         // Policy proposer cannot approve their own policy.
         UUID p2 = UUID.randomUUID();
-        svc.proposePolicy(c.as(c.proposer()), new PolicyCommand(p2, SYSTEM, VERSION, "B00", 24, "basis"));
+        svc.proposePolicy(c.as(c.proposer()), new PolicyCommand(p2, SYSTEM, VERSION, "B00", 24, "basis", 21));
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.decidePolicy(c.as(c.proposer()), p2, "APPROVE", "approval:self"));
         // Notification needs a classified signal; no double submission; missing receipt is overdue, not success.
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(c.officer()), new PrepareCommand(UUID.randomUUID(), mine.signalId(), "authority:d1")));

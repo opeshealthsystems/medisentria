@@ -115,6 +115,13 @@ test.describe.serial('surveillance journey on the real stack', () => {
     await district.getByLabel('Classification').selectOption('CONFIRMED');
     await district.getByRole('button', { name: 'Classify' }).click();
     await expect(district.getByText('Classified').first()).toBeVisible();
+    await district.getByRole('button', { name: 'Link to an episode' }).click();
+    await expect(district.getByText('Signals in this episode')).toBeVisible();
+    await district.getByLabel('Correct the classification to').selectOption('PROBABLE');
+    await district.getByRole('button', { name: 'Correct episode' }).click();
+    await expect(district.getByText('(corrected)')).toBeVisible();
+    await expect(district.getByText('From the evidence')).toBeVisible(); // the evidence-derived value stays visible beside the correction
+    await district.screenshot({ path: `${SHOTS}/episode-corrected-en-desktop.png`, fullPage: true });
     const officer = await asUser(browser, 'officer.synthetic', '/surveillance/cases');
     await officer.getByRole('row').filter({ hasText: 'A00' }).filter({ has: officer.getByRole('link', { name: 'Open' }) }).getByRole('link', { name: 'Open' }).click();
     await officer.getByLabel('Recipient').fill('authority:district-synthetic');
@@ -134,6 +141,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
   test('reports and audit trail show the whole chain; French mobile renders; a user without grants is refused', async ({ browser }) => {
     const district = await asUser(browser, 'district.synthetic', '/surveillance/cases/reports');
     await expect(district.getByText('Held without an approved rule')).toBeVisible();
+    await expect(district.getByText('Episodes by current classification')).toBeVisible();
     const auditor = await asUser(browser, 'auditor.synthetic', '/audit-trail');
     for (const text of ['Reported a case signal', 'Classified a case signal', 'Prepared a notification', 'Sent a notification', 'Recorded a notification receipt']) {
       await expect(auditor.getByText(text).first()).toBeVisible();

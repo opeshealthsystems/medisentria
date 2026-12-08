@@ -8,5 +8,8 @@ Branch `build/claude-platform-integration`. States: UNSTARTED, IN_PROGRESS, BLOC
 | Gate | HC-REUSE-LATER: person matching, offline clock | approved, integration pending | Integrated only with MS-11 and CORE-19 respectively |
 | A | CORE-01, 03, 06, 07, 09, 17 | IN_PROGRESS (PARTIAL scenarios, see `traceability.csv`) | Real OIDC sign-in and real-stack smoke added; next: facility review/activation and terminology release usage against the real API |
 | A | CORE-02, 24, 04, 05, 08, 16 | UNSTARTED | After the gate |
-| B | MS-03, 04, 05 (existing code preserved), 10, 11, 34, 36, 01 | IN_PROGRESS | Order MS-03 -> MS-04 -> MS-05 -> MS-10 -> MS-11 -> MS-34 -> MS-36 -> MS-01 |
+| B | MS-03 case signals | PARTIAL | `surveillance/SurveillanceService`, V11, `pages/surveillance.tsx`; tests `SurveillanceServiceIntegrationTest` (3 tests) + real-stack journey; run [48173109448](https://github.com/opeshealthsystems/medisentria/actions/runs/48173109448). Gaps: verified lab source (MS-09), district scope, export, full case-definition configuration (MS-35) |
+| B | MS-04 notifications | PARTIAL | Same code and runs. Gaps: real OHN/facility routes are synthetic, offline urgent fallback needs CORE-19, scoped export |
+| B | MS-05 episode registry | IN_PROGRESS | Existing evidence code preserved and untouched; next: link classified signals to episodes, person/episode linkage review, correction/split |
+| B | MS-10 malaria, MS-11 vaccination (with HealthCore person matching), MS-34 reporting adapter, MS-36 completeness, MS-01 dashboard | UNSTARTED | Next, in this order |
 | C, D, E | All remaining modules | UNSTARTED | After group B |

@@ -53,3 +53,7 @@ Approved: split the gate as above. Rows 4 and 5 stay ADAPT, integration pending,
 
 ## Not claimed
 No module beyond Increment 1 is started. Sign-in uses a synthetic provider for test and local use; the real organisation identity provider (for example Keycloak) is still to be configured. All eight release gates remain OPEN.
+
+## Update: first group B slice (SHA b5f0c4a)
+Case signals and notifications (MS-03, MS-04) use no HealthCore code: neither person matching nor the offline clock has a consumer there, so both stay approved, integration pending. They are first used by vaccination deduplication and offline synchronisation.
+Evidence: backend run [48173109057](https://github.com/opeshealthsystems/medisentria/actions/runs/48173109057) (success); real-stack run [48173109448](https://github.com/opeshealthsystems/medisentria/actions/runs/48173109448) (success: 9 real-browser tests, 3 backend surveillance tests recorded by count, screenshots in the `real-stack-evidence` artifact). The audit-count table printed by that run includes rows written by the backend tests that ran earlier in the same disposable database.

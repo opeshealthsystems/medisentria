@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { activeArea, allowed, AREAS, matchPath, paths, requiredFor, safeReturnTo, sidebar, type PageKind } from './routes';
 import { dictionaries, type Key } from './i18n';
 import { KNOWN_ROLES, parseLines } from './labels';
+import { actionText, eventText, KNOWN, reasonText } from './codes';
+import { readdirSync, statSync } from 'node:fs';
 
 const root = resolve(__dirname, '../../..');
 const contract = JSON.parse(readFileSync(resolve(root, 'docs/ui-ux/routes.json'), 'utf8'));
@@ -131,4 +133,38 @@ describe('language dictionaries', () => {
 
 describe('pasted lists', () => {
   it('splits lines and ignores blanks', () => { expect(parseLines('A, b ,c\n\n D,e')).toEqual([['A', 'b', 'c'], ['D', 'e']]); });
+});
+
+function javaFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((n) => { const f = resolve(dir, n); return statSync(f).isDirectory() ? javaFiles(f) : f.endsWith('.java') ? [f] : []; });
+}
+const javaSources = javaFiles(resolve(root, 'src/main/java/com/opeshealth/medisentria/foundation')).map((f) => readFileSync(f, 'utf8')).join('\n');
+
+describe('plain-language codes', () => {
+  it('translates every refusal reason the server can return, in both languages', () => {
+    const reasons = new Set<string>();
+    for (const m of javaSources.matchAll(/(?:reject|deny)\([^;]*?"([A-Z][A-Z0-9_]{3,})"\)/g)) reasons.add(m[1]);
+    for (const m of javaSources.matchAll(/new (?:Denied|Rejected|Conflict|Unavailable)\("([A-Z][A-Z0-9_]{3,})"/g)) reasons.add(m[1]);
+    for (const m of javaSources.matchAll(/return "([A-Z][A-Z0-9_]{3,})";/g)) reasons.add(m[1]);
+    for (const m of javaSources.matchAll(/reason = "([A-Z][A-Z0-9_]{3,})"/g)) reasons.add(m[1]);
+    expect(reasons.size).toBeGreaterThan(20);
+    const missing = [...reasons].filter((r) => !KNOWN.reasons.includes(r));
+    expect(missing).toEqual([]);
+  });
+  it('translates every audited action and security event', () => {
+    const actions = new Set<string>();
+    for (const m of javaSources.matchAll(/(?:gate\.require|audit\.record(?:Denial)?)\(p, "([A-Z][A-Z0-9_]{3,}[A-Z0-9])"/g)) actions.add(m[1]);
+    expect(actions.size).toBeGreaterThan(15);
+    expect([...actions].filter((a) => !KNOWN.actions.includes(a))).toEqual([]);
+    const events = new Set<string>();
+    for (const m of javaSources.matchAll(/(?:event_type=|\bevent\(|EventType\.|, )"((?:INVITED|MFA_ENROLLED|SESSION_[A-Z]+|DEVICE_REVOKED|SUBJECT_REVOKED|SUSPENDED|REACTIVATED))"/g)) events.add(m[1]);
+    expect([...events].filter((e) => !KNOWN.events.includes(e))).toEqual([]);
+  });
+  it('returns different French and English text and never a raw code', () => {
+    for (const k of KNOWN.reasons) { expect(reasonText(k, 'en')).not.toBe(reasonText(k, 'fr')); expect(reasonText(k, 'en')).not.toMatch(/[A-Z]{3,}_/); }
+    for (const k of KNOWN.actions) expect(actionText(k, 'fr')).not.toBe(actionText(k, 'en'));
+    for (const k of KNOWN.events) expect(eventText(k, 'fr')).not.toBe(eventText(k, 'en'));
+    expect(reasonText('SOMETHING_NEW', 'fr')).toBe('something new');
+    expect(reasonText('INVALID_STATE_APPROVED', 'fr')).toContain('état actuel');
+  });
 });

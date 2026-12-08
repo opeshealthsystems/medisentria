@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Field, Form, Section, StatusBadge, Table, toneOf, uuid, useAction } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
@@ -24,15 +24,18 @@ export function CodeSetsWorkspace() {
   const { t, lang, can } = useSession();
   const releases = useLoad(() => api<Release[]>('GET', '/terminology/releases'));
   const imp = useAction(); const look = useAction();
+  const key = useRequestKey();
   const [f, setF] = useState({ system: SYSTEMS[0][0], version: '', licence: '', concepts: '' });
   const [lk, setLk] = useState({ system: SYSTEMS[0][0], code: '' });
   const [found, setFound] = useState<Concept[] | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const doImport = async () => {
-    await imp.run(() => api('POST', '/terminology/releases', {
-      releaseId: uuid(), systemUri: f.system, version: f.version, edition: editionOf(f.system), sourceLicence: f.licence,
+    const releaseId = key.forContent(f);
+    const ok = await imp.run(() => api('POST', '/terminology/releases', {
+      releaseId, systemUri: f.system, version: f.version, edition: editionOf(f.system), sourceLicence: f.licence,
       concepts: parseLines(f.concepts).map(([code, display, language]) => ({ code, display, language: language || 'en' })), mappings: [],
     }));
+    if (ok !== undefined) key.done();
     releases.reload();
   };
   return (
@@ -49,10 +52,11 @@ export function CodeSetsWorkspace() {
         </Section>
       )}
       <Section title={t('csReleases')}>
-        {releases.error && <p role="alert">{releases.error}</p>}
+        <Async load={releases}>{(list) => (
         <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('actions')]}
-          rows={(releases.data ?? []).map((r) => [systemName(r.systemUri), r.version, r.edition, <StatusBadge key="s" text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} />,
+          rows={list.map((r) => [systemName(r.systemUri), r.version, r.edition, <StatusBadge key="s" text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} />,
             <Link key={r.releaseId} className="btn small" to={paths.record('codeSets', r.releaseId)}>{t('openRecord')}</Link>])} />
+        )}</Async>
       </Section>
       <Section title={t('csLookup')}>
         <Form busy={look.busy} submitLabel={t('csLookup')} onSubmit={async () => { const c = await look.run(() => api<Concept[]>('GET', `/terminology/codes?system=${encodeURIComponent(lk.system)}&code=${encodeURIComponent(lk.code)}`)); if (c) setFound(c); }}>
@@ -60,7 +64,7 @@ export function CodeSetsWorkspace() {
           <Field label={t('csCode')}>{(id) => <input id={id} value={lk.code} onChange={(e) => setLk({ ...lk, code: e.target.value })} required />}</Field>
         </Form>
         {look.status}
-        {found && <Table caption={t('csLookup')} head={[t('csCode'), 'Display', t('csVersion')]} rows={found.map((c) => [c.code, c.display, c.version])} />}
+        {found && <Table caption={t('csLookup')} head={[t('csCode'), t('colDisplay'), t('csVersion')]} rows={found.map((c) => [c.code, c.display, c.version])} />}
       </Section>
     </Page>
   );
@@ -76,7 +80,7 @@ export function CodeSetsRecord({ id }: { id?: string }) {
   const post = async (path: string, body: unknown) => { await act.run(() => api('POST', path, body)); releases.reload(); impact.reload(); };
   return (
     <Page areaKey="codeSets" kind="record" title={t('recordTitle', { area: t('nav.codeSets') })} recordLabel={r ? `${systemName(r.systemUri)} ${r.version}` : undefined}>
-      {releases.data && !r && <p role="alert">{t('recordMissing')}</p>}
+      <Async load={releases}>{() => !r ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
       {r && (
         <Section title={`${systemName(r.systemUri)} ${r.version}`}>
           <dl className="facts">
@@ -87,8 +91,8 @@ export function CodeSetsRecord({ id }: { id?: string }) {
         </Section>
       )}
       <Section title={t('csImpact')}>
-        {impact.error ? <p role="alert">{impact.error}</p> : impact.data && <><p>{t('added')}: {impact.data.added.join(', ') || '–'}</p><p>{t('removed')}: {impact.data.removed.join(', ') || '–'}</p>
-          <p>{t('displayChanged')}: {impact.data.displayChanged.join(', ') || '–'}</p><p>{t('unmappedCodes')}: {impact.data.unmappedCodes.join(', ') || '–'}</p></>}
+        <Async load={impact}>{(i) => <><p>{t('added')}: {i.added.join(', ') || '–'}</p><p>{t('removed')}: {i.removed.join(', ') || '–'}</p>
+          <p>{t('displayChanged')}: {i.displayChanged.join(', ') || '–'}</p><p>{t('unmappedCodes')}: {i.unmappedCodes.join(', ') || '–'}</p></>}</Async>
       </Section>
       {r && can('code-sets.publish') && (
         <Section title={t('csPublish')}>
@@ -110,11 +114,12 @@ export function CodeSetsReports() {
   const releases = useLoad(() => api<Release[]>('GET', '/terminology/releases'));
   return (
     <Page areaKey="codeSets" kind="reports" title={t('reportsTitle', { area: t('nav.codeSets') })}>
-      {releases.error && <p role="alert">{releases.error}</p>}
       <p className="muted">{t('sourceNote')}</p>
       <Section title={t('csReleases')}>
+        <Async load={releases}>{(list) => (
         <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), '#', t('integrityDigest')]}
-          rows={(releases.data ?? []).map((r) => [systemName(r.systemUri), r.version, r.edition, label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256.slice(0, 12)}…</span>])} />
+          rows={list.map((r) => [systemName(r.systemUri), r.version, r.edition, label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256.slice(0, 12)}…</span>])} />
+        )}</Async>
       </Section>
     </Page>
   );

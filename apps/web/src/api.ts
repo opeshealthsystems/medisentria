@@ -1,4 +1,5 @@
 import { translate, type Lang } from './i18n';
+import { reasonText } from './codes';
 
 const TOKEN_KEY = 'medisentria.token';
 export const getToken = (): string | null => sessionStorage.getItem(TOKEN_KEY);
@@ -31,7 +32,7 @@ export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknow
 
 export function explain(error: unknown, lang: Lang): string {
   if (!(error instanceof ApiError)) return translate(lang, 'errNetwork');
-  const reason = error.reason.replaceAll('_', ' ').toLowerCase();
+  const reason = reasonText(error.reason, lang);
   switch (error.status) {
     case 0: return translate(lang, 'errNetwork');
     case 401: case 403: return translate(lang, 'errDenied');

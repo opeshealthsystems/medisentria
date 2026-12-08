@@ -77,6 +77,13 @@ const en = {
   'openRecord': 'Open',
   'sessionsRegistered': 'Registered sessions',
   'mfaEnrolled': 'Sign-in verification enrolled for this account.',
+  'colLevel': 'Level',
+  'colName': 'Name',
+  'colParent': 'Parent area',
+  'colDisplay': 'Display text',
+  'sessionEnded': 'Your session has ended or is no longer valid. Please sign in again.',
+  'serverUnreachable': 'The server could not be reached. Your information may be out of date.',
+  'loadFailed': 'This could not be loaded.',
 } as const;
 
 export type Key = keyof typeof en;
@@ -152,6 +159,13 @@ const fr: Record<Key, string> = {
   'openRecord': 'Ouvrir',
   'sessionsRegistered': 'Sessions enregistrées',
   'mfaEnrolled': 'Vérification de connexion activée pour ce compte.',
+  'colLevel': 'Niveau',
+  'colName': 'Nom',
+  'colParent': 'Zone parente',
+  'colDisplay': 'Texte affiché',
+  'sessionEnded': 'Votre session est terminée ou n\'est plus valide. Veuillez vous reconnecter.',
+  'serverUnreachable': 'Le serveur est injoignable. Vos informations peuvent être obsolètes.',
+  'loadFailed': 'Impossible de charger ces informations.',
 };
 
 export const dictionaries: Record<Lang, Record<Key, string>> = { en, fr };

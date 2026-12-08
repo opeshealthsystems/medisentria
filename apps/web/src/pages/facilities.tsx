@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../api';
-import { Field, Form, Section, StatusBadge, Table, toneOf, uuid, useAction } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
@@ -15,13 +15,15 @@ export function FacilitiesWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
   const submit = useAction();
+  const key = useRequestKey();
   const [f, setF] = useState({ code: '', licence: '', expiry: '', area: '', rep: '' });
   const [ref, setRef] = useState('');
   const report = useLoad(() => api<Report>('GET', '/facilities/report'));
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const register = async () => {
-    const v = await submit.run(() => api<Facility>('POST', '/facilities', { facilityRef: uuid(), revision: 1, officialCode: f.code, licenceRef: f.licence, licenceExpiry: f.expiry, geographyCode: f.area, representativeRef: f.rep }));
-    if (v) nav(paths.record('facilities', v.facilityRef));
+    const facilityRef = key.forContent(f);
+    const v = await submit.run(() => api<Facility>('POST', '/facilities', { facilityRef, revision: 1, officialCode: f.code, licenceRef: f.licence, licenceExpiry: f.expiry, geographyCode: f.area, representativeRef: f.rep }));
+    if (v) { key.done(); nav(paths.record('facilities', v.facilityRef)); }
   };
   return (
     <Page areaKey="facilities" kind="workspace" title={t('nav.facilities')} description={t('desc.facilities')}>
@@ -44,9 +46,11 @@ export function FacilitiesWorkspace() {
           </Form>
         </Section>
         <Section title={t('verified')}>
+          <Async load={report}>{(r) => (
           <Table caption={t('verified')} head={[t('facCode'), t('status'), t('facExpiry'), t('actions')]}
-            rows={(report.data?.verified ?? []).map((v) => [v.officialCode, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={toneOf(v.state)} />, v.licenceExpiry,
+            rows={r.verified.map((v) => [v.officialCode, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={toneOf(v.state)} />, v.licenceExpiry,
               <Link key={v.facilityRef} className="btn small" to={paths.record('facilities', v.facilityRef)}>{t('openRecord')}</Link>])} />
+          )}</Async>
         </Section>
       </>}
     </Page>
@@ -65,7 +69,8 @@ export function FacilitiesRecord({ id }: { id?: string }) {
   };
   return (
     <Page areaKey="facilities" kind="record" title={t('recordTitle', { area: t('nav.facilities') })} recordLabel={v?.officialCode}>
-      {f.error && <p role="alert">{t('recordMissing')}</p>}
+      {f.error && <div role="alert" className="notice error">{f.error} <button className="btn small" onClick={f.reload}>{t('retry')}</button></div>}
+      {f.loading && <p className="muted" role="status">{t('loading')}</p>}
       {v && (
         <Section title={v.officialCode}>
           <dl className="facts">
@@ -92,12 +97,11 @@ export function FacilitiesReports() {
   const report = useLoad(() => api<Report>('GET', '/facilities/report'));
   return (
     <Page areaKey="facilities" kind="reports" title={t('reportsTitle', { area: t('nav.facilities') })}>
-      {report.error && <p role="alert">{report.error}</p>}
       <p className="muted">{t('sourceNote')}</p>
-      {report.data && <>
-        <Section title={t('verified')}><Table caption={t('verified')} head={[t('facCode'), t('status'), t('facExpiry')]} rows={report.data.verified.map((v) => [v.officialCode, label(STATE_LABELS, v.state, lang), v.licenceExpiry])} /></Section>
-        <Section title={t('expiringLicences')}><Table caption={t('expiringLicences')} head={[t('facCode'), t('facExpiry')]} rows={report.data.licenceExpiringWithin60Days.map((v) => [v.officialCode, v.licenceExpiry])} /></Section>
-      </>}
+      <Async load={report}>{(r) => <>
+        <Section title={t('verified')}><Table caption={t('verified')} head={[t('facCode'), t('status'), t('facExpiry')]} rows={r.verified.map((v) => [v.officialCode, label(STATE_LABELS, v.state, lang), v.licenceExpiry])} /></Section>
+        <Section title={t('expiringLicences')}><Table caption={t('expiringLicences')} head={[t('facCode'), t('facExpiry')]} rows={r.licenceExpiringWithin60Days.map((v) => [v.officialCode, v.licenceExpiry])} /></Section>
+      </>}</Async>
     </Page>
   );
 }

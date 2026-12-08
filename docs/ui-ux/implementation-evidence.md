@@ -57,3 +57,16 @@ Unresolved items: scope selector, governed export, state coverage above, zoom/re
 | Upstream HealthCore component tests | [48087530673](https://github.com/opeshealthsystems/medisentria/actions/runs/48087530673) | success |
 
 Local run before pushing: 17 unit tests passed; Playwright 36 tests passed after fixing four failures found on the first run (two were test-stub mistakes, one a test limitation of the preview server, and one a real bug: signed-out deep links lost their return address, now fixed and covered by a test).
+
+## Review findings (frontend review table) and their resolution
+| Finding | Status on the current head | Fix and evidence |
+|---|---|---|
+| Invalid or expired token keeps the signed-in shell | Real, fixed | Any non-network refusal of the session check (401, 403 revoked or suspended, other) clears the token and returns to sign-in with an explanation; an unreachable server keeps the token and shows a warning. Tests: `an invalid or revoked session returns to sign-in…`, `expired token (401)…`, `a down server keeps the token…` |
+| Actions not permission-aware | Already fixed by the contract implementation (`4f57a53`) | Every import, approve, publish, revoke, activate, invite, contain and request control is shown only with the matching server capability. Tests: `actions are shown only with the matching operation capability`, menu matrix. Display only; the server still enforces |
+| Loading failures look like empty data | Real, fixed | Shared `Async` state shows loading, or an error with a retry button, and never an empty table for a failed or pending request. Tests: `a failed list is an error with a retry…`, `facility report failure is shown…` |
+| Retries generate new request identifiers | Real, fixed | One identifier per form content, reused on retry and renewed after success or when the content changes (access request, facility registration, area import, code set import). Test: `a retry after a lost response reuses the same request identifier…` |
+| Unknown URLs redirect to Overview | Already fixed by `4f57a53` | Registered routes only; everything else shows a translated 404. Test: `unknown, coded, deferred and malformed addresses show a translated 404` |
+| Duplicate HTML field ids | Real, fixed | Generated unique ids. Test: `field identifiers are unique on every page` (crawls every page, including repeated labels) |
+| Translation incomplete | Real, fixed | Table headers translated; audited actions, refusal reasons and security events shown in plain EN/FR through one dictionary. A unit test scans the Java sources and fails if any reason, action or event the server can produce is missing in either language. Tests: `plain-language codes` (3), `French workflow shows translated…`, `server refusal reasons are explained in the chosen language` |
+
+Local run: 20 unit tests and 45 Playwright tests pass; CI links for this commit are added below once available.

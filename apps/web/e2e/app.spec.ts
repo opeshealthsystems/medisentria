@@ -264,9 +264,9 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await stub(page, everything);
     await signIn(page);
     await page.goto('/audit-trail/records/7');
-    await expect(page.getByRole('heading', { level: 2, name: 'access list' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Viewed access grants' })).toBeVisible();
     await page.goto('/account-security/records/3');
-    await expect(page.getByRole('heading', { level: 2, name: 'session revoked' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Session ended' })).toBeVisible();
     await page.goto('/account-security/records/999');
     await expect(page.getByRole('alert')).toContainText('not found');
   });
@@ -381,6 +381,126 @@ test.describe('language, codes and layout', () => {
     await page.emulateMedia({ media: 'print' });
     await expect(sidebar(page)).toBeHidden();
     await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeHidden();
+  });
+});
+
+test.describe('review findings', () => {
+  test('an invalid or revoked session returns to sign-in with an explanation; an unreachable server does not', async ({ page }) => {
+    await stub(page, everything, { '/access/me$': (r) => r.fulfill({ status: 403, json: { error: 'FORBIDDEN', reason: 'SESSION_REVOKED' } }) });
+    await page.goto('/sign-in');
+    await page.getByLabel('Access token').fill(jwt('tester'));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page).toHaveURL(/\/sign-in/);
+    await expect(page.getByText('Your session has ended or is no longer valid')).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem('medisentria.token'))).toBeNull();
+  });
+
+  test('expired token (401) also returns to sign-in', async ({ page }) => {
+    await stub(page, everything, { '/access/me$': (r) => r.fulfill({ status: 401, json: {} }) });
+    await page.goto('/sign-in');
+    await page.getByLabel('Access token').fill(jwt('tester'));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page).toHaveURL(/\/sign-in/);
+  });
+
+  test('a down server keeps the token but says so', async ({ page }) => {
+    await stub(page, everything, { '/access/me$': (r) => r.abort('connectionrefused') });
+    await page.goto('/sign-in');
+    await page.getByLabel('Access token').fill(jwt('tester'));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'could not be reached' })).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem('medisentria.token'))).not.toBeNull();
+  });
+
+  test('a failed list is an error with a retry, never "nothing to show"', async ({ page }) => {
+    let calls = 0;
+    await stub(page, everything, { '/terminology/releases$': (r) => { calls++; return calls === 1 ? r.fulfill({ status: 503, json: { error: 'UNAVAILABLE', reason: 'X' } }) : r.fulfill({ json: [release] }); } });
+    await signIn(page);
+    await page.goto('/code-sets');
+    await expect(page.getByRole('alert').filter({ hasText: 'not available' })).toBeVisible();
+    await expect(page.getByText('Nothing to show yet.')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('link', { name: 'Open' }).first()).toBeVisible();
+  });
+
+  test('facility report failure is shown, not dropped', async ({ page }) => {
+    await stub(page, everything, { '/facilities/report$': (r) => r.fulfill({ status: 500, json: {} }) });
+    await signIn(page);
+    await page.goto('/facilities/reports');
+    await expect(page.getByRole('alert').filter({ hasText: 'not available' })).toBeVisible();
+  });
+
+  test('a retry after a lost response reuses the same request identifier; new content gets a new one', async ({ page }) => {
+    const ids: string[] = []; let n = 0;
+    await stub(page, everything, { '/access/grants$': (r) => {
+      if (r.request().method() !== 'POST') return r.fulfill({ json: [] });
+      ids.push(r.request().postDataJSON().requestId); n++;
+      return n === 1 ? r.abort('connectionreset') : r.fulfill({ json: grant });
+    } });
+    await signIn(page);
+    await page.goto('/team-access');
+    await page.getByLabel('Person (account ID)').fill('new.user');
+    await page.getByLabel('Starts').fill('2026-01-01T00:00');
+    await page.getByLabel('Ends').fill('2026-02-01T00:00');
+    await page.getByRole('button', { name: 'Request access' }).click();
+    await expect(page.getByRole('alert')).toContainText('Could not reach the server');
+    await page.getByRole('button', { name: 'Request access' }).click();
+    await expect(page.getByText('Done.').first()).toBeVisible();
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(ids[0]);
+    // after success, a new submission is a new request
+    await page.getByLabel('Person (account ID)').fill('another.user');
+    await page.getByRole('button', { name: 'Request access' }).click();
+    await expect.poll(() => ids.length).toBe(3);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  test('field identifiers are unique on every page', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    for (const p of crawl) {
+      await page.goto(p);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const dupes = await page.evaluate(() => { const seen = new Map<string, number>(); document.querySelectorAll('[id]').forEach((e) => seen.set(e.id, (seen.get(e.id) ?? 0) + 1)); return [...seen].filter(([, c]) => c > 1).map(([id]) => id); });
+      expect(dupes, p).toEqual([]);
+    }
+    await page.goto('/account-security');
+    for (const label of ['Person (account ID)']) {
+      const inputs = page.getByLabel(label);
+      for (let i = 0; i < await inputs.count(); i++) await expect(inputs.nth(i)).toBeVisible();
+      expect(await inputs.count()).toBeGreaterThan(1);
+    }
+  });
+
+  test('French workflow shows translated headings, actions, reasons and events', async ({ page }) => {
+    await stub(page, everything, {
+      '/audit/events': (r) => r.fulfill({ json: [{ ...auditRow, decision: 'DENY', reasonCode: 'STEP_UP_REQUIRED', action: 'FACILITY_APPROVE' }] }),
+      '/geography/units$': (r) => r.fulfill({ json: [{ level: 'REGION', code: 'CE', name: 'Centre', parentCode: null }] }),
+    });
+    await signIn(page);
+    await page.getByRole('button', { name: 'FR' }).click();
+    await page.goto('/audit-trail');
+    await expect(page.getByText('Formation sanitaire approuvée')).toBeVisible();
+    await expect(page.getByText(/connexion récente en deux étapes/)).toBeVisible();
+    await page.goto('/account-security');
+    await expect(page.getByText('Session terminée').first()).toBeVisible();
+    await page.goto('/administrative-areas');
+    await page.locator('section[aria-label="Afficher les zones au"] input[type=date]').fill('2026-06-01');
+    await page.getByRole('button', { name: 'Afficher' }).click();
+    await expect(page.getByRole('columnheader', { name: 'Niveau' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Nom' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Zone parente' })).toBeVisible();
+  });
+
+  test('server refusal reasons are explained in the chosen language', async ({ page }) => {
+    await stub(page, everything, { '/facilities/.*/approval$': (r) => r.fulfill({ status: 422, json: { error: 'REJECTED', reason: 'UNRESOLVED_DUPLICATE' } }) });
+    await signIn(page);
+    await page.goto(`/facilities/records/${ID}`);
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByRole('alert')).toContainText('a possible duplicate must be resolved first');
+    await page.getByRole('button', { name: 'FR' }).click();
+    await page.getByRole('button', { name: 'Approuver' }).click();
+    await expect(page.getByRole('alert')).toContainText('un doublon possible doit d’abord être résolu');
   });
 });
 

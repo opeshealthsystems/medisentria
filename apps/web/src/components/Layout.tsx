@@ -10,7 +10,7 @@ import { Icon } from './icons';
 const FOCUSABLE = 'a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex="-1"])';
 
 export function Layout() {
-  const { t, lang, setLang, subject, roles, capabilities, signOut } = useSession();
+  const { t, lang, setLang, subject, roles, capabilities, signOut, unreachable } = useSession();
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -90,7 +90,7 @@ export function Layout() {
           <button className="btn small" onClick={signOut}>{t('signOut')}</button>
         </div>
       </nav>
-      <main id="main" className="main"><Outlet /></main>
+      <main id="main" className="main">{unreachable && <p role="alert" className="notice error">{t('serverUnreachable')}</p>}<Outlet /></main>
     </div>
   );
 }

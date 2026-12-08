@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Field, Form, Section, Table, useAction, when } from '../components/ui';
+import { Async, Field, Form, Section, Table, useAction, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { eventText, reasonText } from '../codes';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
 interface Ev { seq: number; eventType: string; subject: string | null; sessionRef: string | null; deviceRef: string | null; purpose: string; occurredAt: string; actor: string }
 interface Report { revocationsAndSuspensions: Ev[]; deniedByReason: Record<string, number>; registeredSessions: number }
-const plain = (s: string) => s.replaceAll('_', ' ').toLowerCase();
 
 export function AccountSecurityWorkspace() {
   const { t, lang, can } = useSession();
@@ -49,10 +49,11 @@ export function AccountSecurityWorkspace() {
       </>}
       {can('account-security.read') && (
         <Section title={t('securityEvents')}>
-          {report.error && <p role="alert">{report.error}</p>}
+          <Async load={report}>{(r) => (
           <Table caption={t('securityEvents')} head={[t('when'), t('who'), t('what'), t('actions')]}
-            rows={(report.data?.revocationsAndSuspensions ?? []).map((e) => [when(e.occurredAt, lang), e.subject ?? '', plain(e.eventType),
+            rows={r.revocationsAndSuspensions.map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang),
               <Link key={e.seq} className="btn small" to={paths.record('accountSecurity', e.seq)}>{t('openRecord')}</Link>])} />
+          )}</Async>
         </Section>
       )}
     </Page>
@@ -65,10 +66,10 @@ export function AccountSecurityRecord({ id }: { id?: string }) {
   const e = report.data?.revocationsAndSuspensions.find((x) => String(x.seq) === id);
   return (
     <Page areaKey="accountSecurity" kind="record" title={t('recordTitle', { area: t('nav.accountSecurity') })} recordLabel={e ? `#${e.seq}` : undefined}>
-      {report.data && !e && <p role="alert">{t('recordMissing')}</p>}
-      {e && <Section title={plain(e.eventType)}>
+      <Async load={report}>{() => !e ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
+      {e && <Section title={eventText(e.eventType, lang)}>
         <dl className="facts">
-          <dt>{t('eventNo')}</dt><dd>{e.seq}</dd><dt>{t('what')}</dt><dd>{plain(e.eventType)}</dd><dt>{t('who')}</dt><dd>{e.subject ?? '–'}</dd>
+          <dt>{t('eventNo')}</dt><dd>{e.seq}</dd><dt>{t('what')}</dt><dd>{eventText(e.eventType, lang)}</dd><dt>{t('who')}</dt><dd>{e.subject ?? '–'}</dd>
           <dt>{t('requestedBy')}</dt><dd>{e.actor}</dd><dt>{t('when')}</dt><dd>{when(e.occurredAt, lang)}</dd>
         </dl>
       </Section>}
@@ -81,14 +82,13 @@ export function AccountSecurityReports() {
   const report = useLoad(() => api<Report>('GET', '/identity/report'));
   return (
     <Page areaKey="accountSecurity" kind="reports" title={t('reportsTitle', { area: t('nav.accountSecurity') })}>
-      {report.error && <p role="alert">{report.error}</p>}
       <p className="muted">{t('sourceNote')}</p>
-      {report.data && <>
-        <Section title={t('sessionsRegistered')}><p><strong>{report.data.registeredSessions}</strong></p></Section>
-        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), '#']} rows={Object.entries(report.data.deniedByReason).map(([k, v]) => [plain(k), String(v)])} /></Section>
+      <Async load={report}>{(r) => <>
+        <Section title={t('sessionsRegistered')}><p><strong>{r.registeredSessions}</strong></p></Section>
+        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), '#']} rows={Object.entries(r.deniedByReason).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
         <Section title={t('securityEvents')}><Table caption={t('securityEvents')} head={[t('when'), t('who'), t('what')]}
-          rows={report.data.revocationsAndSuspensions.map((e) => [when(e.occurredAt, lang), e.subject ?? '', plain(e.eventType)])} /></Section>
-      </>}
+          rows={r.revocationsAndSuspensions.map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang)])} /></Section>
+      </>}</Async>
     </Page>
   );
 }

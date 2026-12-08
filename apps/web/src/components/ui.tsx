@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { explain } from '../api';
 import { useSession } from '../session';
 
@@ -11,7 +11,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 
 export function Field({ label, children, hint }: { label: string; children: (id: string) => ReactNode; hint?: string }) {
-  const id = 'f-' + label.replace(/\W+/g, '-').toLowerCase();
+  const id = useId();
   return <div className="field"><label htmlFor={id}>{label}</label>{children(id)}{hint && <small className="muted">{hint}</small>}</div>;
 }
 
@@ -64,3 +64,27 @@ export function StatusBadge({ text, tone }: { text: string; tone: 'neutral' | 'i
 export const toneOf = (state: string): 'neutral' | 'info' | 'warning' | 'success' | 'danger' =>
   ['APPROVED', 'ACTIVE', 'VERIFIED', 'PUBLISHED'].includes(state) ? 'success' : ['REJECTED', 'REVOKED', 'EXPIRED'].includes(state) ? 'danger'
     : ['REQUESTED', 'SUBMITTED', 'IMPORTED'].includes(state) ? 'info' : 'neutral';
+
+/** Shows loading, a failure with a retry button, or the data. A failed or pending request is never displayed as "no records". */
+export function Async<T>({ load, children }: { load: { data: T | null; error: string | null; loading: boolean; reload: () => void }; children: (data: T) => ReactNode }) {
+  const { t } = useSession();
+  if (load.error) return <div role="alert" className="notice error">{load.error} <button className="btn small" onClick={load.reload}>{t('retry')}</button></div>;
+  if (load.loading || load.data === null) return <p className="muted" role="status">{t('loading')}</p>;
+  return <>{children(load.data)}</>;
+}
+
+/**
+ * Stable idempotency key per submission. The same form content reuses the same key, so a retry after a lost response is the same
+ * request; changing the content, or a confirmed success, starts a new one.
+ */
+export function useRequestKey() {
+  const ref = useRef<{ fp: string; id: string } | null>(null);
+  return {
+    forContent: (content: unknown): string => {
+      const fp = JSON.stringify(content);
+      if (!ref.current || ref.current.fp !== fp) ref.current = { fp, id: uuid() };
+      return ref.current.id;
+    },
+    done: () => { ref.current = null; },
+  };
+}

@@ -11,8 +11,9 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const load = useCallback(fn, deps);
   useEffect(() => {
     let live = true;
+    setError(null);
     load().then((d) => { if (live) { setData(d); setError(null); } }).catch((e) => { if (live) setError(explain(e, lang)); });
     return () => { live = false; };
   }, [load, tick, lang]);
-  return { data, error, reload: () => setTick((n) => n + 1) };
+  return { data, error, loading: data === null && error === null, reload: () => setTick((n) => n + 1) };
 }

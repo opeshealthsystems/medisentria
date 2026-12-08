@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Field, Form, Section, StatusBadge, Table, toneOf, uuid, useAction, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { KNOWN_ROLES } from '../labels';
 import { label, PURPOSE_LABELS, ROLE_LABELS, STATE_LABELS } from '../labels';
+import { reasonText } from '../codes';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
@@ -17,13 +18,16 @@ export function TeamAccessWorkspace() {
   const { t, lang, can } = useSession();
   const grants = useLoad(() => api<Grant[]>('GET', '/access/grants'));
   const create = useAction();
+  const key = useRequestKey();
   const [f, setF] = useState({ subject: '', role: 'auditor', purpose: 'audit_review', from: '', to: '' });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
-    await create.run(() => api('POST', '/access/grants', {
-      requestId: uuid(), subject: f.subject, role: f.role, resourceScope: 'tenant', purpose: f.purpose,
+    const requestId = key.forContent(f);
+    const ok = await create.run(() => api('POST', '/access/grants', {
+      requestId, subject: f.subject, role: f.role, resourceScope: 'tenant', purpose: f.purpose,
       validFrom: new Date(f.from).toISOString(), validTo: new Date(f.to).toISOString(),
     }));
+    if (ok !== undefined) key.done();
     grants.reload();
   };
   return (
@@ -42,11 +46,12 @@ export function TeamAccessWorkspace() {
       )}
       {can('team-access.read') && (
         <Section title={t('grants')}>
-          {grants.error && <p role="alert">{grants.error}</p>}
+          <Async load={grants}>{(list) => (
           <Table caption={t('grants')} head={[t('grantSubject'), t('grantRole'), t('grantPurpose'), t('grantTo'), t('status'), t('actions')]}
-            rows={(grants.data ?? []).map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), label(PURPOSE_LABELS, g.purpose, lang), when(g.validTo, lang),
+            rows={list.map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), label(PURPOSE_LABELS, g.purpose, lang), when(g.validTo, lang),
               <StatusBadge key="s" text={label(STATE_LABELS, g.state, lang)} tone={toneOf(g.state)} />,
               <Link key={g.grantId} className="btn small" to={paths.record('teamAccess', g.grantId)}>{t('openRecord')}</Link>])} />
+          )}</Async>
         </Section>
       )}
     </Page>
@@ -65,7 +70,7 @@ export function TeamAccessRecord({ id }: { id?: string }) {
   };
   return (
     <Page areaKey="teamAccess" kind="record" title={t('recordTitle', { area: t('nav.teamAccess') })} recordLabel={g?.subject}>
-      {grants.data && !g && <p role="alert">{t('recordMissing')}</p>}
+      <Async load={grants}>{() => !g ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
       {g && (
         <Section title={g.subject}>
           <dl className="facts">
@@ -94,13 +99,12 @@ export function TeamAccessReports() {
   const report = useLoad(() => api<Report>('GET', '/access/report'));
   return (
     <Page areaKey="teamAccess" kind="reports" title={t('reportsTitle', { area: t('nav.teamAccess') })}>
-      {report.error && <p role="alert">{report.error}</p>}
       <p className="muted">{t('sourceNote')}</p>
-      {report.data && <>
-        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), '#']} rows={Object.entries(report.data.deniedAccessesByReason).map(([k, v]) => [k.replaceAll('_', ' ').toLowerCase(), String(v)])} /></Section>
+      <Async load={report}>{(r) => <>
+        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), '#']} rows={Object.entries(r.deniedAccessesByReason).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
         <Section title={t('expiring')}><Table caption={t('expiring')} head={[t('grantSubject'), t('grantRole'), t('grantTo')]}
-          rows={report.data.expiringWithin30Days.map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), when(g.validTo, lang)])} /></Section>
-      </>}
+          rows={r.expiringWithin30Days.map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), when(g.validTo, lang)])} /></Section>
+      </>}</Async>
     </Page>
   );
 }

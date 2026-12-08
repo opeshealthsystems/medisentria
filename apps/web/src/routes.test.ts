@@ -12,8 +12,10 @@ const contract = JSON.parse(readFileSync(resolve(root, 'docs/ui-ux/routes.json')
 const capabilitiesJava = readFileSync(resolve(root, 'src/main/java/com/opeshealth/medisentria/foundation/access/Capabilities.java'), 'utf8');
 const serverCapabilities = [...capabilitiesJava.matchAll(/ALL\.put\("([a-z-]+\.[a-z.-]+)"/g)].map((m) => m[1]);
 
+/** Later-stage contract modules that are implemented and enabled; every other later-stage module must stay unreachable. */
+const DELIVERED = ['/surveillance/cases', '/surveillance/notifications'];
 const CODE = /\b(CORE|MS|MF|SCR|P0\d)[-_ ]?\d*/i;
-const GRAMMAR = /^(\/[a-z]+(-[a-z]+)*)(\/records\/[A-Za-z0-9_%-]+|\/reports)?$/;
+const GRAMMAR = /^(\/[a-z]+(-[a-z]+)*){1,2}(\/records\/[A-Za-z0-9_%-]+|\/reports)?$/;
 
 function allPaths(): string[] {
   return AREAS.flatMap((a) => [a.base, ...(a.hasRecords ? [`${a.base}/records/abc-123`] : []), ...(a.hasReports ? [`${a.base}/reports`] : [])]);
@@ -27,14 +29,14 @@ describe('route registry', () => {
   });
   it('matches the friendly paths of the UI contract and never activates a deferred module', () => {
     const modules = contract.modules as { path: string; stage: string; pages: { path: string; permission: string }[] }[];
-    const increment1 = modules.filter((m) => m.stage === 'increment-1').map((m) => m.path).sort();
+    const implemented = modules.filter((m) => m.stage === 'increment-1' || DELIVERED.includes(m.path)).map((m) => m.path).sort();
     const ours = AREAS.filter((a) => a.namespace).map((a) => a.base).sort();
-    expect(ours).toEqual(increment1);
-    for (const m of modules.filter((x) => x.stage !== 'increment-1')) expect(matchPath(m.path)).toBeNull();
+    expect(ours).toEqual(implemented);
+    for (const m of modules.filter((x) => x.stage !== 'increment-1' && !DELIVERED.includes(x.path))) expect(matchPath(m.path)).toBeNull();
   });
   it('uses the contract page paths and permission names for every implemented page', () => {
     const modules = contract.modules as { path: string; stage: string; permission_namespace: string; pages: { path: string; permission: string }[] }[];
-    for (const m of modules.filter((x) => x.stage === 'increment-1')) {
+    for (const m of modules.filter((x) => x.stage === 'increment-1' || DELIVERED.includes(x.path))) {
       const a = AREAS.find((x) => x.base === m.path)!;
       expect(a.namespace).toBe(m.permission_namespace);
       for (const p of m.pages) {
@@ -127,7 +129,7 @@ describe('language dictionaries', () => {
   });
   it('has a navigation label and description for every area', () => {
     for (const a of AREAS) { expect(dictionaries.en).toHaveProperty(`nav.${a.key}`); if (a.key !== 'overview') expect(dictionaries.en).toHaveProperty(`desc.${a.key}`); }
-    for (const g of ['overview', 'administration', 'governance']) expect(dictionaries.fr).toHaveProperty(`group.${g}`);
+    for (const g of ['overview', 'surveillance', 'administration', 'governance']) expect(dictionaries.fr).toHaveProperty(`group.${g}`);
   });
 });
 
@@ -138,7 +140,7 @@ describe('pasted lists', () => {
 function javaFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => { const f = resolve(dir, n); return statSync(f).isDirectory() ? javaFiles(f) : f.endsWith('.java') ? [f] : []; });
 }
-const javaSources = javaFiles(resolve(root, 'src/main/java/com/opeshealth/medisentria/foundation')).map((f) => readFileSync(f, 'utf8')).join('\n');
+const javaSources = [...javaFiles(resolve(root, 'src/main/java/com/opeshealth/medisentria/foundation')), ...javaFiles(resolve(root, 'src/main/java/com/opeshealth/medisentria/surveillance'))].map((f) => readFileSync(f, 'utf8')).join('\n');
 
 describe('plain-language codes', () => {
   it('translates every refusal reason the server can return, in both languages', () => {

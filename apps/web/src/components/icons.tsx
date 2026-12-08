@@ -1,7 +1,7 @@
-import { CircleUser, BookMarked, House, Hospital, MapPinned, ScrollText, ShieldCheck, UsersRound } from 'lucide-react';
+import { Activity, Bell, CircleUser, BookMarked, House, Hospital, MapPinned, ScrollText, ShieldCheck, UsersRound } from 'lucide-react';
 import type { IconKey } from '../routes';
 
-const MAP = { home: House, user: CircleUser, map: MapPinned, hospital: Hospital, book: BookMarked, users: UsersRound, shield: ShieldCheck, scroll: ScrollText } as const;
+const MAP = { home: House, user: CircleUser, map: MapPinned, hospital: Hospital, book: BookMarked, users: UsersRound, shield: ShieldCheck, scroll: ScrollText, activity: Activity, bell: Bell } as const;
 
 export function Icon({ name, size = 20 }: { name: IconKey; size?: number }) {
   const C = MAP[name];

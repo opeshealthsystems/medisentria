@@ -3,9 +3,9 @@
 // docs/ui-ux/routes.json and docs/specifications/v3.14.0/traceability.csv. No URL is generated from a code.
 // A route being listed here means it is implemented and enabled; deferred areas are deliberately absent.
 
-export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail';
-export type GroupKey = 'overview' | 'administration' | 'governance';
-export type IconKey = 'home' | 'user' | 'map' | 'hospital' | 'book' | 'users' | 'shield' | 'scroll';
+export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications';
+export type GroupKey = 'overview' | 'surveillance' | 'administration' | 'governance';
+export type IconKey = 'home' | 'user' | 'map' | 'hospital' | 'book' | 'users' | 'shield' | 'scroll' | 'activity' | 'bell';
 export type PageKind = 'workspace' | 'record' | 'reports';
 
 export interface AreaDef {
@@ -24,12 +24,14 @@ export interface AreaDef {
 }
 
 export const SIGN_IN_PATH = '/sign-in';
-export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'administration', 'governance'];
+export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'administration', 'governance'];
 
 const cap = (ns: string, ...ops: string[]) => ops.map((o) => `${ns}.${o}`);
 
 export const AREAS: readonly AreaDef[] = [
   { key: 'overview', base: '/overview', group: 'overview', icon: 'home', namespace: null, requires: [], inSidebar: true, hasRecords: false, hasReports: false },
+  { key: 'surveillanceCases', base: '/surveillance/cases', group: 'surveillance', icon: 'activity', namespace: 'surveillance.cases', requires: cap('surveillance.cases', 'read', 'ingest', 'review', 'policies.propose', 'policies.decide'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'surveillanceNotifications', base: '/surveillance/notifications', group: 'surveillance', icon: 'bell', namespace: 'surveillance.notifications', requires: cap('surveillance.notifications', 'read', 'send', 'receipt'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'regions', base: '/administrative-areas', group: 'administration', icon: 'map', namespace: 'administrative-areas', requires: cap('administrative-areas', 'read', 'import', 'publish'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'facilities', base: '/facilities', group: 'administration', icon: 'hospital', namespace: 'facilities', requires: cap('facilities', 'read', 'submit', 'review'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'codeSets', base: '/code-sets', group: 'administration', icon: 'book', namespace: 'code-sets', requires: cap('code-sets', 'read', 'import', 'publish'), inSidebar: true, hasRecords: true, hasReports: true },

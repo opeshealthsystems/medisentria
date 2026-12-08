@@ -13,6 +13,7 @@ import { FacilitiesWorkspace, FacilitiesRecord, FacilitiesReports } from './page
 import { CodeSetsWorkspace, CodeSetsRecord, CodeSetsReports } from './pages/codeSets';
 import { TeamAccessWorkspace, TeamAccessRecord, TeamAccessReports } from './pages/teamAccess';
 import { AccountSecurityWorkspace, AccountSecurityRecord, AccountSecurityReports } from './pages/accountSecurity';
+import { CasesWorkspace, CasesRecord, CasesReports, NotificationsWorkspace, NotificationsRecord, NotificationsReports } from './pages/surveillance';
 import { AuditWorkspace, AuditRecord, AuditReports } from './pages/audit';
 
 type PageFn = (props: { id?: string }) => ReactElement;
@@ -25,6 +26,8 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   teamAccess: { workspace: TeamAccessWorkspace, record: TeamAccessRecord, reports: TeamAccessReports },
   accountSecurity: { workspace: AccountSecurityWorkspace, record: AccountSecurityRecord, reports: AccountSecurityReports },
   auditTrail: { workspace: AuditWorkspace, record: AuditRecord, reports: AuditReports },
+  surveillanceCases: { workspace: CasesWorkspace, record: CasesRecord, reports: CasesReports },
+  surveillanceNotifications: { workspace: NotificationsWorkspace, record: NotificationsRecord, reports: NotificationsReports },
 };
 
 export function NotFound() {

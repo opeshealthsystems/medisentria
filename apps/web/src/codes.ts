@@ -37,8 +37,33 @@ const ACTIONS: Record<string, [string, string]> = {
   TERMINOLOGY_ROLLBACK: ['Rolled back a code set release', 'Retour arrière d’une publication'],
   TERMINOLOGY_LOOKUP: ['Looked up a code', 'Code recherché'],
   TERMINOLOGY_LIST: ['Listed code set releases', 'Publications listées'],
+  POLICY_PROPOSE: ['Proposed a reporting rule', 'Règle de déclaration proposée'],
+  POLICY_APPROVE: ['Approved a reporting rule', 'Règle de déclaration approuvée'],
+  POLICY_REJECT: ['Rejected a reporting rule', 'Règle de déclaration rejetée'],
+  POLICY_LIST: ['Viewed reporting rules', 'Consultation des règles de déclaration'],
+  SIGNAL_INGEST: ['Reported a case signal', 'Signal de cas déclaré'],
+  SIGNAL_REEVALUATE: ['Re-checked a held signal', 'Signal en attente réexaminé'],
+  SIGNAL_CLASSIFY: ['Classified a case signal', 'Signal de cas classé'],
+  SIGNAL_RETRACT: ['Retracted a case signal', 'Signal de cas retiré'],
+  SIGNAL_LIST: ['Viewed case signals', 'Consultation des signaux de cas'],
+  SIGNAL_READ: ['Viewed a case signal', 'Consultation d’un signal de cas'],
+  NOTIFICATION_PREPARE: ['Prepared a notification', 'Notification préparée'],
+  NOTIFICATION_SEND: ['Sent a notification', 'Notification envoyée'],
+  NOTIFICATION_ACKNOWLEDGE: ['Recorded a notification receipt', 'Accusé de réception enregistré'],
+  NOTIFICATION_ESCALATE: ['Escalated a notification', 'Notification escaladée'],
+  NOTIFICATION_LIST: ['Viewed notifications', 'Consultation des notifications'],
+  NOTIFICATION_READ: ['Viewed a notification', 'Consultation d’une notification'],
+  SURVEILLANCE_REPORT: ['Viewed the surveillance report', 'Consultation du rapport de surveillance'],
 };
 const REASONS: Record<string, [string, string]> = {
+  EVENT_IN_FUTURE: ['the event date is in the future', 'la date de l’événement est dans le futur'],
+  NO_APPROVED_POLICY: ['no approved reporting rule covers this exact code and version', 'aucune règle de déclaration approuvée ne couvre ce code et cette version'],
+  SELF_REVIEW: ['the person who reported the evidence cannot classify it', 'la personne qui a déclaré la preuve ne peut pas la classer'],
+  SIGNAL_NOT_CLASSIFIED: ['the case signal has not been classified yet', 'le signal de cas n’a pas encore été classé'],
+  NOT_OVERDUE: ['the deadline has not passed', 'le délai n’est pas dépassé'],
+  DUPLICATE_EVIDENCE: ['this evidence was already reported', 'cette preuve a déjà été déclarée'],
+  NOTIFICATION_EXISTS: ['a notification already exists for this signal', 'une notification existe déjà pour ce signal'],
+  RECEIPT_ALREADY_RECORDED: ['a different receipt is already recorded', 'un autre accusé est déjà enregistré'],
   NO_ACTIVE_GRANT: ['no active access grant', 'aucun accès actif'],
   STEP_UP_REQUIRED: ['a recent two-step sign-in is required', 'une connexion récente en deux étapes est requise'],
   SUBJECT_SUSPENDED: ['the account is suspended', 'le compte est suspendu'],
@@ -107,6 +132,7 @@ const pick = (table: Record<string, [string, string]>, code: string | null | und
 };
 export const actionText = (code: string | null | undefined, lang: Lang) => pick(ACTIONS, code, lang);
 export const reasonText = (code: string | null | undefined, lang: Lang) => {
+  if (code && code.startsWith('ALREADY_')) return lang === 'fr' ? `déjà traitée : ${humanise(code.slice(8))}` : `already handled: ${humanise(code.slice(8))}`;
   if (code && code.startsWith('INVALID_STATE_')) return lang === 'fr' ? `état actuel : ${humanise(code.slice(14))}` : `current state: ${humanise(code.slice(14))}`;
   return pick(REASONS, code, lang);
 };

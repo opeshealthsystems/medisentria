@@ -80,7 +80,7 @@ test.describe('routes and redirects', () => {
   test('unknown, coded, deferred and malformed addresses show a translated 404', async ({ page }) => {
     await stub(page, everything);
     await signIn(page);
-    for (const bad of ['/nothing-here', '/CORE-03', '/facilities/records/..%2F..%2Fadmin', '/dashboard', '/surveillance/cases', '/facilities/unknown-tab']) {
+    for (const bad of ['/nothing-here', '/CORE-03', '/facilities/records/..%2F..%2Fadmin', '/dashboard', '/surveillance/alerts', '/facilities/unknown-tab']) {
       await page.goto(bad);
       await expect(page.getByRole('heading', { level: 1, name: 'Page not found' }), bad).toBeVisible();
     }
@@ -120,6 +120,9 @@ test.describe('permissions in the interface (display only; server tests prove en
     { name: 'terminology steward', caps: ['code-sets.read', 'code-sets.import'], visible: ['/code-sets'], hidden: ['/facilities', '/audit-trail'] },
     { name: 'multi-role steward and security administrator', caps: ['administrative-areas.read', 'facilities.read', 'account-security.read', 'account-security.contain'], visible: ['/administrative-areas', '/facilities', '/account-security'], hidden: ['/audit-trail', '/code-sets', '/team-access'] },
     { name: 'tenant administrator without read access', caps: ['team-access.request', 'account-security.invite'], visible: ['/team-access', '/account-security'], hidden: ['/audit-trail', '/facilities'] },
+    { name: 'surveillance officer', caps: ['surveillance.cases.read', 'surveillance.cases.ingest', 'surveillance.notifications.read', 'surveillance.notifications.send'], visible: ['/surveillance/cases', '/surveillance/notifications'], hidden: ['/audit-trail', '/facilities', '/team-access'] },
+    { name: 'district officer without sending rights', caps: ['surveillance.cases.read', 'surveillance.cases.review', 'surveillance.notifications.read', 'surveillance.notifications.receipt'], visible: ['/surveillance/cases', '/surveillance/notifications'], hidden: ['/code-sets', '/account-security'] },
+    { name: 'reviewer who only proposes reporting rules', caps: ['surveillance.cases.policies.propose'], visible: ['/surveillance/cases'], hidden: ['/surveillance/notifications', '/facilities'] },
     { name: 'grantless user', caps: [], visible: [], hidden: ['/audit-trail', '/facilities', '/team-access', '/code-sets', '/administrative-areas', '/account-security'] },
   ];
   for (const m of matrix) {
@@ -518,4 +521,43 @@ test.describe('accessibility scan (automated; not a full conformance claim)', ()
       }
     });
   }
+});
+
+test.describe('surveillance pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const signal = { signalId: ID, evidenceRef: 'evidence:1', sourceVersion: 'v1', patientLink: 'link:1', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'A00', eventTime: '2026-01-02T10:00:00Z',
+    state: 'CANDIDATE', classification: null, reasonCode: null, ingestedBy: 'officer', ingestedAt: '2026-01-02T11:00:00Z', notificationId: null, notificationState: null };
+  const notification = { notificationId: ID, signalId: ID, recipientRef: 'authority:d1', legalBasis: 'basis', deadline: '2026-01-03T10:00:00Z', version: 1, state: 'SENT', route: 'FACILITY', receiptRef: null, overdue: true };
+  const caps = ['surveillance.cases.read', 'surveillance.cases.report.read', 'surveillance.cases.review', 'surveillance.notifications.read', 'surveillance.notifications.report.read', 'surveillance.notifications.receipt'];
+  const handlers = {
+    '/api/v1/surveillance/signals$': (r: Route) => r.fulfill({ json: [signal] }),
+    '/api/v1/surveillance/policies$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/surveillance/signals/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: signal }),
+    '/api/v1/surveillance/notifications$': (r: Route) => r.fulfill({ json: [notification] }),
+    '/api/v1/surveillance/notifications/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: notification }),
+    '/api/v1/surveillance/report$': (r: Route) => r.fulfill({ json: { signalsPendingClassification: 1, quarantined: 0, classified: 0, averageIngestionLatencyMinutes: null, notificationsAcknowledgedOnTime: 0, notificationsAwaitingReceipt: 0, notificationsOverdue: 1, notificationsEscalated: 0 } }),
+  };
+  test('friendly addresses, no module codes, overdue and not-done states are shown', async ({ page }) => {
+    await stub(page, caps, handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/notifications');
+    await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    await expect(page.getByText('Overdue').first()).toBeVisible();
+    await page.goto(`/surveillance/notifications/records/${ID}`);
+    await expect(page.getByText('Sent is not complete')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Escalate' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send' })).toHaveCount(0); // no send right, and already sent
+    await page.goto('/surveillance/cases/reports');
+    await expect(page.getByText('No data yet')).toBeVisible(); // missing latency is never shown as zero
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels and forbidden handling', async ({ page }) => {
+    await stub(page, ['surveillance.cases.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/notifications');
+    await expect(page.getByRole('heading', { level: 1, name: 'You do not have access to this area' })).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/surveillance/cases');
+    await expect(page.getByRole('heading', { level: 1, name: 'Signaux de cas' })).toBeVisible();
+    await expect(page.getByText('Awaiting classification')).toHaveCount(0);
+  });
 });

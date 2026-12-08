@@ -62,3 +62,89 @@ test.describe.serial('real stack', () => {
     await page.screenshot({ path: `${SHOTS}/team-access-fr-mobile.png`, fullPage: true });
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Surveillance journey on the real stack: reporting rule -> case signal -> classification -> notification -> receipt -> audit.
+async function asUser(browser: import('@playwright/test').Browser, user: string, to: string, lang: 'en' | 'fr' = 'en') {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await signInAs(page, user, lang, to);
+  return page;
+}
+
+test.describe.serial('surveillance journey on the real stack', () => {
+  test('a reporting rule needs a second person: the proposer is refused, another reviewer approves', async ({ browser }) => {
+    const proposer = await asUser(browser, 'policy.synthetic', '/surveillance/cases');
+    await expect(proposer.getByRole('heading', { level: 1, name: 'Case signals' })).toBeVisible();
+    await proposer.getByLabel('Condition code covered').fill('A00');
+    await proposer.getByLabel('Legal basis').fill('Public health act (synthetic)');
+    await proposer.getByRole('button', { name: 'Propose a rule' }).click();
+    await expect(proposer.getByRole('row', { name: /A00/ })).toBeVisible();
+    await proposer.getByLabel('Approval reference').fill('CHG-SELF');
+    await proposer.getByRole('button', { name: 'Approve' }).click();
+    await expect(proposer.getByText('you cannot approve your own request')).toBeVisible();
+    const approver = await asUser(browser, 'reviewer.synthetic', '/surveillance/cases');
+    await approver.getByLabel('Approval reference').fill('CHG-REAL-2');
+    await approver.getByRole('button', { name: 'Approve' }).click();
+    await expect(approver.getByRole('row', { name: /A00/ }).getByText('Approved')).toBeVisible();
+    await approver.screenshot({ path: `${SHOTS}/reporting-rules-en-desktop.png`, fullPage: true });
+  });
+
+  test('an officer reports a case; an unmatched code is held, never matched broadly', async ({ browser }) => {
+    const officer = await asUser(browser, 'officer.synthetic', '/surveillance/cases');
+    const report = async (code: string, evidence: string) => {
+      await officer.getByLabel('Evidence reference').fill(evidence);
+      await officer.getByLabel('Person link (reference only)').fill('link:synthetic-1');
+      await officer.getByLabel('Condition code', { exact: true }).fill(code);
+      await officer.getByLabel('Event date and time').fill(localStamp(-0.1));
+      await officer.getByRole('button', { name: 'Report a case signal' }).click();
+    };
+    await report('Z99', 'evidence:real-held-1');
+    await expect(officer.getByText('No approved reporting rule matches this exact code and version')).toBeVisible();
+    await officer.screenshot({ path: `${SHOTS}/signal-held-en-desktop.png`, fullPage: true });
+    await officer.goto('/surveillance/cases');
+    await report('A00', 'evidence:real-case-1');
+    await expect(officer.getByText('Awaiting classification').first()).toBeVisible();
+    await officer.getByRole('button', { name: 'Classify' }).click(); // the same person may not classify what they reported: the server refuses
+    await expect(officer.getByText('the person who reported the evidence cannot classify it')).toBeVisible();
+  });
+
+  test('district classifies, officer notifies, district records the receipt; a sent notice is not done until then', async ({ browser }) => {
+    const district = await asUser(browser, 'district.synthetic', '/surveillance/cases');
+    await district.getByRole('row').filter({ hasText: 'A00' }).filter({ has: district.getByRole('link', { name: 'Open' }) }).getByRole('link', { name: 'Open' }).click();
+    await district.getByLabel('Classification').selectOption('CONFIRMED');
+    await district.getByRole('button', { name: 'Classify' }).click();
+    await expect(district.getByText('Classified').first()).toBeVisible();
+    const officer = await asUser(browser, 'officer.synthetic', '/surveillance/cases');
+    await officer.getByRole('row').filter({ hasText: 'A00' }).filter({ has: officer.getByRole('link', { name: 'Open' }) }).getByRole('link', { name: 'Open' }).click();
+    await officer.getByLabel('Recipient').fill('authority:district-synthetic');
+    await officer.getByRole('button', { name: 'Prepare notification' }).click();
+    await expect(officer.getByRole('heading', { level: 1 })).toContainText('details');
+    await officer.getByRole('button', { name: 'Send' }).click();
+    await expect(officer.getByText('Sent is not complete')).toBeVisible();
+    await officer.screenshot({ path: `${SHOTS}/notification-sent-en-desktop.png`, fullPage: true });
+    const receiver = await asUser(browser, 'district.synthetic', '/surveillance/notifications');
+    await receiver.getByRole('row', { name: /district-synthetic/ }).getByRole('link', { name: 'Open' }).click();
+    await receiver.getByLabel('Receipt reference').fill('receipt:real-1');
+    await receiver.getByRole('button', { name: 'Record receipt' }).click();
+    await expect(receiver.getByText('Receipt recorded').first()).toBeVisible();
+    await receiver.screenshot({ path: `${SHOTS}/notification-receipt-en-desktop.png`, fullPage: true });
+  });
+
+  test('reports and audit trail show the whole chain; French mobile renders; a user without grants is refused', async ({ browser }) => {
+    const district = await asUser(browser, 'district.synthetic', '/surveillance/cases/reports');
+    await expect(district.getByText('Held without an approved rule')).toBeVisible();
+    const auditor = await asUser(browser, 'auditor.synthetic', '/audit-trail');
+    for (const text of ['Reported a case signal', 'Classified a case signal', 'Prepared a notification', 'Sent a notification', 'Recorded a notification receipt']) {
+      await expect(auditor.getByText(text).first()).toBeVisible();
+    }
+    await auditor.getByRole('button', { name: 'Verify the record' }).click();
+    await expect(auditor.getByText('The record is intact.')).toBeVisible();
+    const fr = await asUser(browser, 'district.synthetic', '/surveillance/notifications', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/notifications-fr-mobile.png`, fullPage: true });
+    const nobody = await asUser(browser, 'nobody.synthetic', '/surveillance/cases');
+    await expect(nobody.getByRole('heading', { level: 1 })).not.toHaveText('Case signals');
+  });
+});

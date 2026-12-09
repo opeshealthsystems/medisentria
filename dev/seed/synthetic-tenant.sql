@@ -87,6 +87,10 @@ begin
     ('emauth.synthetic','emergency_authority','emergency_coordination'),
     ('ntreviewer.synthetic','communications_reviewer','emergency_coordination'),
     ('district.synthetic','district_officer','emergency_coordination'),
+    ('campplanner.synthetic','campaign_planner','vaccination_campaigns'),
+    ('camplead.synthetic','campaign_site_lead','vaccination_campaigns'),
+    ('campepi.synthetic','epi_officer','vaccination_campaigns'),
+    ('campreview.synthetic','report_reviewer','vaccination_campaigns'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();

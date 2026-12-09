@@ -18,6 +18,7 @@ import { AlertsWorkspace, AlertsRecordPage, AlertsReports } from './pages/alerts
 import { PacksWorkspace, PacksRecordPage, PacksReports } from './pages/packs';
 import { OutbreaksWorkspace, OutbreaksRecordPage, OutbreaksReports } from './pages/outbreaks';
 import { ContactsWorkspace, ContactsRecordPage, ContactsReports } from './pages/contacts';
+import { CampaignsWorkspace, CampaignsRecordPage, CampaignsReports } from './pages/campaigns';
 import { EmergenciesWorkspace, EmergenciesRecordPage, EmergenciesReports } from './pages/emergencies';
 import { ExportsWorkspace, ExportsRecordPage, ExportsReports } from './pages/exports';
 import { IndicatorsWorkspace, IndicatorsRecordPage, IndicatorsReports } from './pages/indicators';
@@ -67,6 +68,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   surveillanceCases: { workspace: CasesWorkspace, record: CasesRecord, reports: CasesReports },
   reportsFacility: { workspace: ReportsWorkspace, record: ReportsRecordPage, reports: ReportsReports },
   reportsFacilityPerformance: { workspace: PerformanceWorkspace, record: PerformanceRecordPage, reports: PerformanceReports },
+  programmesVaccinationCampaigns: { workspace: CampaignsWorkspace, record: CampaignsRecordPage, reports: CampaignsReports },
   programmesImmunisation: { workspace: ImmunisationWorkspace, record: ImmunisationRecordPage, reports: ImmunisationReports },
   programmesMalaria: { workspace: MalariaWorkspace, record: MalariaRecordPage, reports: MalariaReports },
   surveillanceNotifications: { workspace: NotificationsWorkspace, record: NotificationsRecord, reports: NotificationsReports },

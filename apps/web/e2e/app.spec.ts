@@ -1356,3 +1356,51 @@ test.describe('emergency coordination pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('heading', { level: 1, name: 'Coordination des urgences' })).toBeVisible();
   });
 });
+
+test.describe('vaccination campaign pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const camp = {
+    campaignId: ID, campaignRef: 'CMP-STUB-1', name: 'Synthetic measles campaign', vaccineCode: 'PENTA', scheduleVersion: 'stub-v1', roundLabel: 'ROUND-1', startsOn: '2026-12-01', endsOn: '2026-12-10', planner: 'campplanner.synthetic', status: 'OPEN',
+    targets: [{ targetId: ID, areaRef: 'area-1', targetSize: 1000, sourceRef: 'census:stub-1', proposedBy: 'campplanner.synthetic', state: 'PROPOSED', decidedBy: null, approvalRef: null }],
+    assignments: [{ assignmentId: ID, siteRef: 'site-a', teamRef: 'team-1', siteLead: 'camplead.synthetic', lotRef: 'LOT-1', dosesIssued: 600, administered: 400, wasted: 20, returned: 0, writtenOff: 0, unaccounted: 180, reconciled: false, writeOffReason: null }],
+    evidence: [{ evidenceId: ID, assignmentId: ID, day: '2026-12-02', administered: 400, wasted: 20, returned: 0, evidenceRef: 'tally:stub-1', recordedBy: 'camplead.synthetic', voided: false }],
+    approvedDenominator: null, issued: 600, administered: 400, wasted: 20, returned: 0, coveragePercent: null, wastagePercent: '3.3', reviewRef: null,
+  };
+  const handlers = {
+    '/api/v1/programmes/vaccination-campaigns/campaigns$': (r: Route) => r.fulfill({ json: [camp] }),
+    '/api/v1/programmes/vaccination-campaigns/campaigns/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: camp }),
+    '/api/v1/programmes/vaccination-campaigns/report$': (r: Route) => r.fulfill({ json: {
+      rounds: [{ roundLabel: 'ROUND-1', campaigns: 1, closed: 0, issued: 600, administered: 400, wasted: 20, returned: 0, approvedDenominator: null, campaignsWithoutApprovedDenominator: 1, coveragePercent: null, wastagePercent: '3.3' }],
+      exceptions: [{ campaignId: ID, campaignRef: 'CMP-STUB-1', assignmentId: ID, siteRef: 'site-a', lotRef: 'LOT-1', dosesIssued: 600, difference: 180, code: 'UNEXPLAINED_DIFFERENCE', reasonCode: null }] } }),
+  };
+  test('a planner sees coverage as unavailable without an approved target, and cannot approve, record counts or close', async ({ page }) => {
+    await stub(page, ['programmes.vaccination-campaigns.read', 'programmes.vaccination-campaigns.report.read', 'programmes.vaccination-campaigns.plan'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/vaccination-campaigns');
+    await expect(page.getByRole('heading', { level: 1, name: 'Vaccination campaigns' })).toBeVisible();
+    await expect(page.getByText('They never become individual vaccination records', { exact: false })).toBeVisible();
+    await expect(page.getByRole('row', { name: /CMP-STUB-1/ }).getByText('Not available')).toBeVisible();
+    await page.goto(`/programmes/vaccination-campaigns/records/${ID}`);
+    await expect(page.getByText('No target population is approved yet, so coverage cannot be calculated. It is not zero.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Record counts' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Close campaign' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Assign site and lot' })).toBeVisible();
+    await page.goto('/programmes/vaccination-campaigns/reports');
+    await expect(page.getByRole('row', { name: /ROUND-1/ }).getByText('Not available').first()).toBeVisible();
+    await expect(page.getByText('doses issued do not equal administered, wasted and returned', { exact: false })).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('an epi officer sees approval, reconciliation and close controls; French labels', async ({ page }) => {
+    await stub(page, ['programmes.vaccination-campaigns.read', 'programmes.vaccination-campaigns.approve', 'programmes.vaccination-campaigns.reconcile', 'programmes.vaccination-campaigns.close'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/vaccination-campaigns/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Reconcile this lot' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Close campaign' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Assign site and lot' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Clôturer la campagne' })).toBeVisible();
+    await page.goto('/programmes/vaccination-campaigns');
+    await expect(page.getByRole('heading', { level: 1, name: 'Campagnes de vaccination' })).toBeVisible();
+  });
+});

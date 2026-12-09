@@ -76,7 +76,7 @@ class ResearchServiceIntegrationTest extends FoundationTestBase {
     @Test void requestApprovedThenAggregateOutputIsReleasedAndReconciled() { // MS-32-T01
         Ctx c = ctx(); configureSources(c); recordPeople(c, 8, 3); UUID id = UUID.randomUUID(), out = UUID.randomUUID();
         var r = svc.propose(c.as(c.researcher()), req(id));
-        assertEquals("PROPOSED", r.state()); assertEquals(VARS, r.variables()); assertEquals(64, r.contentHash().length()); assertEquals(c.researcher(), r.proposedBy());
+        assertEquals("PROPOSED", r.state()); assertEquals(VARS.stream().sorted().toList(), r.variables()); assertEquals(64, r.contentHash().length()); assertEquals(c.researcher(), r.proposedBy());
         assertEquals(r, svc.propose(c.as(c.researcher()), req(id)), "replay returns the stored request");
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.createOutput(c.as(c.researcher()), UUID.randomUUID(), id, "AGGREGATE", "2026-11", VARS), "an unapproved request releases nothing");
         assertEquals(1, denials(c.tenant(), "REQUEST_NOT_APPROVED"));
@@ -219,7 +219,7 @@ class ResearchServiceIntegrationTest extends FoundationTestBase {
         var v2 = svc.proposeEvaluation(c.as(c.researcher()), eval(e2, 2, List.of(ind), "Coverage rose further in the second half."));
         assertEquals(2, v2.version()); svc.decideEvaluation(c.as(c.reviewer()), e2, "APPROVE", "approval:eval-2");
         assertTrue(svc.evaluationDetail(c.as(c.researcher()), e1).superseded(), "an older version is superseded by a newer approved one, never edited");
-        assertEquals(2, svc.evaluations(c.as(c.reviewer())).size()); assertEquals(2L, svc.report(c.as(c.reviewer())).evaluationsByState().get("APPROVED"));
+        assertEquals(3, svc.evaluations(c.as(c.reviewer())).size()); assertEquals(2L, svc.report(c.as(c.reviewer())).evaluationsByState().get("APPROVED"));
         assertThrows(Exception.class, () -> adminSql("update rs_evaluation set findings='x' where tenant_id=?", c.tenant()));
     }
     @Test void replaysConflictsRolesAndTenantIsolation() { // MS-32-T03

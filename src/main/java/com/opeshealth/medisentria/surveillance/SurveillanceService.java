@@ -298,6 +298,12 @@ public class SurveillanceService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "SURVEILLANCE_REPORT", READ);
+        return reportFor(p);
+    }
+
+    /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */
+    @Transactional(readOnly = true)
+    public Report reportFor(Principal p) {
         var signals = db.query(SIG_SELECT + "where s.tenant_id=?", SIG_MAP, p.scope().tenantId());
         long pending = signals.stream().filter(s -> s.state().equals("CANDIDATE")).count();
         long quarantined = signals.stream().filter(s -> s.state().equals("QUARANTINED")).count();

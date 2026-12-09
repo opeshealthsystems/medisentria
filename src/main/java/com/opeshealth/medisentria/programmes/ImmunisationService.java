@@ -319,6 +319,12 @@ public class ImmunisationService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "IMMUNISATION_REPORT", READ);
+        return reportFor(p);
+    }
+
+    /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */
+    @Transactional(readOnly = true)
+    public Report reportFor(Principal p) {
         Optional<ScheduleView> sch = inForce(p);
         long people = 0, active = 0, overdue = 0, withUnknown = 0;
         Map<String, Long> given = new TreeMap<>();

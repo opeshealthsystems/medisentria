@@ -192,6 +192,12 @@ public class MalariaService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "MALARIA_REPORT", READ);
+        return reportFor(p);
+    }
+
+    /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */
+    @Transactional(readOnly = true)
+    public Report reportFor(Principal p) {
         long confirmed = 0, notConfirmed = 0, tested = 0, positive = 0, treated = 0, deaths = 0, noOutcome = 0, prevented = 0, recurrence = 0;
         for (UUID id : db.queryForList("select record_id from malaria_record where tenant_id=?", UUID.class, p.scope().tenantId())) {
             RecordView v = record(p, id);

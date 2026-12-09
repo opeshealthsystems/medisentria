@@ -34,7 +34,10 @@ begin
     ('facadmin.synthetic','facility_admin','facility_performance'),
     ('analyst.synthetic','analyst','facility_performance'),
     ('national.synthetic','national_programme_officer','national_dashboard'),
-    ('reportreviewer.synthetic','report_reviewer','national_dashboard')) as v(subject,role,purpose)
+    ('reportreviewer.synthetic','report_reviewer','national_dashboard'),
+    ('devadmin.synthetic','device_admin','offline_operations'),
+    ('device.synthetic','device_operator','offline_operations'),
+    ('fio.synthetic','facility_integration_officer','offline_operations')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

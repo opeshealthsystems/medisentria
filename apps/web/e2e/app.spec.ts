@@ -735,3 +735,41 @@ test.describe('national dashboard pages (stubbed API; real-API evidence is in th
     await expect(page.getByRole('heading', { level: 1, name: 'Tableau de bord national' })).toBeVisible();
   });
 });
+
+test.describe('synchronisation pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const device = { deviceRef: ID, label: 'Synthetic tablet', operatorSubject: 'device.synthetic', keyId: 'a'.repeat(32), expiresAt: '2027-01-01T00:00:00Z', state: 'REVOKED', enrolledBy: 'admin', lastLocalSeq: 3 };
+  const txs = [
+    { localSeq: 3, subjectRef: 'subject:z', baseVersion: 0, finality: 'DRAFT', capturedAt: '2026-12-07T10:00:00Z', deviceHlc: 'x', serverHlc: 'y', outcome: 'CONFLICT', reason: null, appliedVersion: null, receivedAt: '2026-12-09T10:00:00Z', resolution: null },
+    { localSeq: 2, subjectRef: 'subject:z', baseVersion: 0, finality: 'FINAL', capturedAt: '2026-12-07T09:00:00Z', deviceHlc: 'x', serverHlc: 'y', outcome: 'REJECTED', reason: 'OFFLINE_FINAL_NOT_ALLOWED', appliedVersion: null, receivedAt: '2026-12-09T10:00:00Z', resolution: null }];
+  const handlers = {
+    '/api/v1/synchronisation/devices$': (r: Route) => r.fulfill({ json: [device] }),
+    '/api/v1/synchronisation/devices/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: device }),
+    '/api/v1/synchronisation/devices/[0-9a-f-]{36}/transactions$': (r: Route) => r.fulfill({ json: txs }),
+    '/api/v1/synchronisation/report$': (r: Route) => r.fulfill({ json: { devicesByState: { REVOKED: 1 }, wipeOutstanding: 1, transactions: 2, applied: 0, conflictsOpen: 1, rejectedByReason: { OFFLINE_FINAL_NOT_ALLOWED: 1 }, maxBacklogSeconds: 172800, rejectedDevices: [ID] } }),
+  };
+  test('conflicts wait for a person, final decisions are refused, and nothing is labelled offline-ready', async ({ page }) => {
+    await stub(page, ['synchronisation.read', 'synchronisation.report.read', 'synchronisation.resolve'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/synchronisation');
+    await expect(page.getByRole('heading', { level: 1, name: 'Synchronisation' })).toBeVisible();
+    await expect(page.getByText('No clinical workflow is offline-ready')).toBeVisible();
+    await expect(page.getByText('1 conflicting offline edits are waiting')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enrol device' })).toHaveCount(0);
+    await page.goto(`/synchronisation/records/${ID}`);
+    await expect(page.getByText('final decisions cannot be made offline')).toBeVisible();
+    await expect(page.getByText('Conflict, awaiting review')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Keep server version' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Revoke device' })).toHaveCount(0);
+    await page.goto('/synchronisation/reports');
+    await expect(page.getByText('2 d')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['synchronisation.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/synchronisation');
+    await expect(page.getByRole('heading', { level: 1, name: 'Synchronisation' })).toBeVisible();
+    await expect(page.getByText('Enregistrer un appareil')).toHaveCount(0);
+  });
+});

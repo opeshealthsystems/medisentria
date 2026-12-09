@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { execSync } from 'node:child_process';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 
 // Real browser -> real API -> real PostgreSQL. Synthetic users come from the synthetic OIDC provider; nothing is stubbed.
 const SHOTS = process.env.SHOT_DIR ?? 'test-results/real';
@@ -440,5 +441,63 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(fr.getByRole('heading', { level: 1 })).toContainText('Tableau de bord national');
     await expect(fr.getByRole('table', { name: 'Flux de données' })).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/dashboard-fr-mobile.png`, fullPage: true });
+  });
+
+  test('synchronisation: a signed offline batch is applied, a stale edit is a conflict a person resolves, and a revoked device is refused', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+    const pub = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+    const keyId = createHash('sha256').update(pub).digest('hex').slice(0, 32);
+    const admin = await asUser(browser, 'devadmin.synthetic', '/synchronisation');
+    await expect(admin.getByText('No clinical workflow is offline-ready')).toBeVisible();
+    await admin.getByLabel('Device name', { exact: true }).fill('Synthetic tablet (real stack)');
+    await admin.getByLabel('Operator account', { exact: true }).fill('device.synthetic');
+    await admin.getByLabel('Public key', { exact: true }).fill(pub);
+    await admin.getByLabel('Valid until', { exact: true }).fill(localStamp(30));
+    await admin.getByRole('button', { name: 'Enrol device' }).click();
+    await expect(admin.getByText('Active').first()).toBeVisible();
+    const path = new URL(admin.url()).pathname;
+    const deviceRef = path.split('/').pop() as string;
+    const operator = await asUser(browser, 'device.synthetic', '/account');
+    const stamp = (ms: number, n: number) => `${String(ms).padStart(13, '0')}:${String(n).padStart(4, '0')}:${keyId}`;
+    const tx = (seq: number, subject: string, base: number, finality: string, content: string, ms: number) => {
+      const digest = createHash('sha256').update(content).digest('hex');
+      const hlc = stamp(ms, 0);
+      const text = [deviceRef, seq, subject, base, finality, digest, ms, hlc].join('|');
+      return { localSeq: seq, subjectRef: subject, baseVersion: base, finality, contentDigest: digest, capturedAtMs: ms, hlc, signature: sign(null, Buffer.from(text), privateKey).toString('base64') };
+    };
+    const call = (method: string, url: string, body?: unknown) => operator.evaluate(async ([m, u, b]) => {
+      const r = await fetch(u as string, { method: m as string, headers: { Authorization: `Bearer ${sessionStorage.getItem('medisentria.token')}`, 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    }, [method, url, body] as const);
+    const twoDays = Date.now() - 2 * 864e5;
+    const ref = await call('GET', `/api/v1/synchronisation/devices/${deviceRef}/reference-data`);
+    expect(ref.status).toBe(200); expect(ref.body.digest).toHaveLength(64);
+    const batch = [tx(1, 'subject:real-1', 0, 'DRAFT', 'v1', twoDays), tx(2, 'subject:real-1', 1, 'DRAFT', 'v2', twoDays + 1000), tx(3, 'subject:real-1', 0, 'DRAFT', 'stale', twoDays + 2000), tx(4, 'subject:real-2', 0, 'FINAL', 'final', twoDays + 3000)];
+    const first = await call('POST', `/api/v1/synchronisation/devices/${deviceRef}/batches`, { transactions: batch });
+    expect(first.status).toBe(200);
+    expect(first.body.results.map((x: { outcome: string }) => x.outcome)).toEqual(['APPLIED', 'APPLIED', 'CONFLICT', 'REJECTED']);
+    const replay = await call('POST', `/api/v1/synchronisation/devices/${deviceRef}/batches`, { transactions: batch });
+    expect(replay.body).toEqual(first.body);
+    await admin.reload();
+    await expect(admin.getByText('Conflict, awaiting review')).toBeVisible();
+    await expect(admin.getByText('final decisions cannot be made offline')).toBeVisible();
+    await admin.screenshot({ path: `${SHOTS}/synchronisation-record-en-desktop.png`, fullPage: true });
+    const fio = await asUser(browser, 'fio.synthetic', path);
+    await fio.getByLabel('Reference for this action', { exact: true }).fill('review:real-1');
+    await fio.getByRole('button', { name: 'Accept device version' }).click();
+    await expect(fio.getByText('device version accepted')).toBeVisible();
+    await admin.getByLabel('Reference for this action', { exact: true }).fill('reason:real-lost');
+    await admin.getByRole('button', { name: 'Revoke device' }).click();
+    await expect(admin.getByText('Revoked, wipe outstanding').first()).toBeVisible();
+    await admin.getByRole('button', { name: 'Confirm secure wipe' }).click();
+    await expect(admin.getByText('Revoked and wiped').first()).toBeVisible();
+    const refused = await call('POST', `/api/v1/synchronisation/devices/${deviceRef}/batches`, { transactions: [tx(5, 'subject:real-1', 2, 'DRAFT', 'after revoke', Date.now())] });
+    expect(refused.status).toBe(422);
+    const fr = await asUser(browser, 'fio.synthetic', '/synchronisation/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('heading', { level: 1 })).toContainText('Synchronisation');
+    await expect(fr.getByText('les décisions finales ne peuvent pas être prises hors ligne')).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/synchronisation-reports-fr-mobile.png`, fullPage: true });
   });
 });

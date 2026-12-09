@@ -140,7 +140,7 @@ public class OfflineService {
     }
 
     /** The smallest reference data an offline device needs, with a digest so the device can detect corruption. */
-    @Transactional(readOnly = true)
+    @Transactional
     public ReferenceData referenceData(Principal p, UUID deviceRef) {
         gate.require(p, "OFFLINE_REFERENCE", SYNC);
         DeviceView d = activeFor(p, deviceRef, "OFFLINE_REFERENCE");

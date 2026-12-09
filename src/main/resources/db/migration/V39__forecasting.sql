@@ -42,7 +42,7 @@ create table fc_monitoring (
  primary key(tenant_id,monitoring_id), unique(tenant_id,run_id), foreign key(tenant_id,run_id) references fc_run(tenant_id,run_id), foreign key(tenant_id,model_id) references fc_model(tenant_id,model_id)
 );
 create unique index fc_model_one_decision on fc_model_event(tenant_id,model_id) where state in ('APPROVED','REJECTED');
-create index fc_run_modelon fc_run(tenant_id,model_id,created_at desc);
+create index fc_run_model on fc_run(tenant_id,model_id,created_at desc);
 create index fc_monitoring_model on fc_monitoring(tenant_id,model_id,recorded_at desc);
 do $$
 declare t text;

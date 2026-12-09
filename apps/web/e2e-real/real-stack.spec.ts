@@ -836,6 +836,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
       await officer.getByLabel('Result type', { exact: true }).selectOption({ label: kind });
       await officer.getByLabel('Source version', { exact: true }).fill(version);
       await officer.getByRole('button', { name: 'Receive result', exact: true }).click();
+      await officer.waitForURL(/\/surveillance\/laboratory\/records\//);
     };
     await receive('Final', 'Positive', '1', 'positive');
     await expect(officer.getByText('This result is not verified yet. It cannot confirm a case or count in positivity.')).toBeVisible();

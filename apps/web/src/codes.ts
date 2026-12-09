@@ -106,6 +106,12 @@ const ACTIONS: Record<string, [string, string]> = {
   PERFORMANCE_LIST: ['Viewed reporting obligations', 'Consultation des obligations de rapport'],
   PERFORMANCE_REPORT: ['Viewed the facility performance report', 'Consultation du rapport de performance'],
   PERFORMANCE_FACILITIES: ['Viewed eligible facilities', 'Consultation des formations sanitaires éligibles'],
+  DASHBOARD_READ: ['Viewed the national dashboard', 'Consultation du tableau de bord national'],
+  DASHBOARD_GENERATE: ['Prepared a dashboard snapshot', 'Instantané du tableau de bord préparé'],
+  DASHBOARD_REVIEW: ['Reviewed a dashboard snapshot', 'Instantané du tableau de bord révisé'],
+  DASHBOARD_EXPORT: ['Exported a reviewed dashboard snapshot', 'Instantané révisé exporté'],
+  DASHBOARD_SNAPSHOT_READ: ['Viewed a dashboard snapshot', 'Consultation d’un instantané'],
+  DASHBOARD_SNAPSHOT_LIST: ['Viewed dashboard snapshots', 'Consultation des instantanés'],
   SURVEILLANCE_REPORT: ['Viewed the surveillance report', 'Consultation du rapport de surveillance'],
 };
 const REASONS: Record<string, [string, string]> = {
@@ -117,6 +123,10 @@ const REASONS: Record<string, [string, string]> = {
   NOT_ASSIGNED_TO_YOU: ['only the person assigned can complete this task', 'seule la personne assignée peut terminer cette tâche'],
   SELF_VERIFY: ['the person who did the work cannot verify it', 'la personne qui a fait le travail ne peut pas le vérifier'],
   STILL_BEHIND: ['the facility is still behind, so the fix cannot be verified yet', 'la formation sanitaire est toujours en retard ; la correction ne peut pas encore être vérifiée'],
+  SELF_REVIEW_SNAPSHOT: ['the person who prepared the snapshot cannot approve it', 'la personne qui a préparé l’instantané ne peut pas l’approuver'],
+  STALE_NOT_ACKNOWLEDGED: ['some data feeds are silent or stale; approval needs an explicit acknowledgement', 'certains flux sont silencieux ou périmés ; l’approbation exige une reconnaissance explicite'],
+  NOT_APPROVED_FOR_EXPORT: ['only an approved snapshot can be exported', 'seul un instantané approuvé peut être exporté'],
+  NO_DATA: ['no data has been received from this feed', 'aucune donnée n’a été reçue de ce flux'],
   UNKNOWN_RECIPIENT: ['no reporting route exists for this recipient', 'aucune route de rapport n’existe pour ce destinataire'],
   MAPPING_NOT_APPROVED: ['the mapping is not approved', 'la correspondance n’est pas approuvée'],
   ROUTE_ALREADY_IN_USE: ['a report for this recipient and month already exists; prepare a new version instead', 'un rapport pour ce destinataire et ce mois existe déjà ; préparez une nouvelle version'],

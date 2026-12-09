@@ -80,7 +80,7 @@ test.describe('routes and redirects', () => {
   test('unknown, coded, deferred and malformed addresses show a translated 404', async ({ page }) => {
     await stub(page, everything);
     await signIn(page);
-    for (const bad of ['/nothing-here', '/CORE-03', '/facilities/records/..%2F..%2Fadmin', '/dashboard', '/surveillance/alerts', '/facilities/unknown-tab']) {
+    for (const bad of ['/nothing-here', '/CORE-03', '/facilities/records/..%2F..%2Fadmin', '/analytics/population', '/surveillance/alerts', '/facilities/unknown-tab']) {
       await page.goto(bad);
       await expect(page.getByRole('heading', { level: 1, name: 'Page not found' }), bad).toBeVisible();
     }
@@ -694,5 +694,44 @@ test.describe('facility performance pages (stubbed API; real-API evidence is in 
     await page.getByRole('button', { name: 'FR' }).first().click();
     await page.goto('/reports/facility-performance');
     await expect(page.getByRole('heading', { level: 1, name: 'Performance des formations sanitaires' })).toBeVisible();
+  });
+});
+
+test.describe('national dashboard pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const feeds = [{ source: 'SURVEILLANCE', lastReceived: null, freshness: 'NO_DATA' }, { source: 'MALARIA', lastReceived: '2026-11-01T10:00:00Z', freshness: 'STALE' }, { source: 'IMMUNISATION', lastReceived: '2026-12-08T10:00:00Z', freshness: 'FRESH' }];
+  const figures = [
+    { key: 'SURVEILLANCE_SIGNALS_CLASSIFIED', value: null, status: 'NOT_CONFIGURED', source: 'SURVEILLANCE', freshness: 'NO_DATA' },
+    { key: 'MALARIA_CONFIRMED_CASES', value: null, status: 'SUPPRESSED', source: 'MALARIA', freshness: 'STALE' },
+    { key: 'IMMUNISATION_PEOPLE', value: 0, status: 'OK', source: 'IMMUNISATION', freshness: 'FRESH' }];
+  const snap = { snapshotId: ID, definitionVersion: 'v1', recipientRef: 'recipient:ministry', smallCellThreshold: 5, generatedBy: 'national', state: 'DRAFT', limitsAcknowledged: false, hasStaleOrSilentFeed: true, figures, feeds, exports: 0 };
+  const handlers = {
+    '/api/v1/dashboard/figures$': (r: Route) => r.fulfill({ json: { figures, feeds, smallCellThreshold: 5, generatedAt: '2026-12-09T10:00:00Z' } }),
+    '/api/v1/dashboard/snapshots$': (r: Route) => r.fulfill({ json: [snap] }),
+    '/api/v1/dashboard/snapshots/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: snap }),
+  };
+  test('missing and withheld figures are never shown as zero, stale feeds are visible, and an export needs approval', async ({ page }) => {
+    await stub(page, ['dashboard.read', 'dashboard.report.read', 'dashboard.snapshot.review'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/dashboard');
+    await expect(page.getByRole('heading', { level: 1, name: 'National dashboard' })).toBeVisible();
+    await expect(page.getByText('Not configured at the source')).toBeVisible();
+    await expect(page.getByText('Withheld (small count)')).toBeVisible();
+    await expect(page.getByRole('cell', { name: '0', exact: true })).toHaveCount(1); // only the genuinely configured zero
+    await expect(page.getByText('No data received').first()).toBeVisible();
+    await expect(page.getByText('At least one data feed is silent or stale.').first()).toBeVisible();
+    await page.goto(`/dashboard/records/${ID}`);
+    await expect(page.getByText('Awaiting review').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Export reviewed snapshot' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await page.goto('/dashboard/reports');
+    await expect(page.getByRole('table', { name: 'Snapshots' })).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['dashboard.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/dashboard');
+    await expect(page.getByRole('heading', { level: 1, name: 'Tableau de bord national' })).toBeVisible();
   });
 });

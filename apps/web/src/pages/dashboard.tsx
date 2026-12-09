@@ -1,0 +1,129 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface Figure { key: string; value: number | null; status: string; source: string; freshness: string }
+interface Feed { source: string; lastReceived: string | null; freshness: string }
+interface Dash { figures: Figure[]; feeds: Feed[]; smallCellThreshold: number; generatedAt: string }
+interface Snapshot { snapshotId: string; definitionVersion: string; recipientRef: string; smallCellThreshold: number; generatedBy: string; state: string; limitsAcknowledged: boolean; hasStaleOrSilentFeed: boolean; figures: Figure[]; feeds: Feed[]; exports: number }
+
+const D = '/dashboard';
+type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+const fTone = (f: string) => (f === 'FRESH' ? 'success' : f === 'STALE' ? 'warning' : 'danger') as 'success' | 'warning' | 'danger';
+function Fresh({ f }: { f: string }) { const { t } = useSession(); return <StatusBadge text={t(`dashf.${f}` as Key)} tone={fTone(f)} />; }
+function FigureCell({ f }: { f: Figure }) {
+  const { t } = useSession();
+  if (f.status === 'OK') return <>{String(f.value)}</>;
+  return <span className="muted">{t(`dashs.${f.status}` as Key)}</span>; // never a zero for something missing or withheld
+}
+function Feeds({ feeds }: { feeds: Feed[] }) {
+  const { t, lang } = useSession();
+  return (
+    <Table caption={t('dashFeeds')} head={[t('dashSource'), t('dashLast'), t('dashFreshness')]}
+      rows={feeds.map((f) => [t(`dashsrc.${f.source}` as Key), f.lastReceived ? when(f.lastReceived, lang) : t('dashNever'), <Fresh key="f" f={f.freshness} />])} />
+  );
+}
+function Figures({ figures }: { figures: Figure[] }) {
+  const { t } = useSession();
+  return (
+    <Table caption={t('dashFigures')} head={[t('what'), t('dashValue'), t('dashSource'), t('dashFreshness')]}
+      rows={figures.map((f) => [t(`gri.${f.key}` as Key), <FigureCell key="v" f={f} />, t(`dashsrc.${f.source}` as Key), <Fresh key="f" f={f.freshness} />])} />
+  );
+}
+
+export function DashboardWorkspace() {
+  const { t, lang, can } = useSession();
+  const d = useLoad(() => api<Dash>('GET', `${D}/figures`));
+  return (
+    <Page areaKey="dashboard" kind="workspace" title={t('nav.dashboard')} description={t('desc.dashboard')}>
+      <Async load={d}>{(x) => (<>
+        <p role="note" className="notice info">{t('dashAggregateNote', { n: String(x.smallCellThreshold) })}</p>
+        {x.feeds.some((f) => f.freshness !== 'FRESH') && <p role="status" className="notice warning">{t('dashStaleWarning')}</p>}
+        <Section title={t('dashFigures')}><Figures figures={x.figures} /><p className="muted">{t('dashAsOf', { when: when(x.generatedAt, lang) })}</p></Section>
+        <Section title={t('dashFeeds')}><Feeds feeds={x.feeds} /></Section>
+        <Section title={t('dashQueues')}>
+          <ul>
+            {can('dashboard.snapshot.generate') && <li><Link to={paths.area('dashboard') + '/reports'}>{t('dashQueueSnapshots')}</Link></li>}
+            {can('reports.facility-performance.read') && <li><Link to={paths.area('reportsFacilityPerformance')}>{t('dashQueuePerformance')}</Link></li>}
+            {can('surveillance.notifications.read') && <li><Link to={paths.area('surveillanceNotifications')}>{t('dashQueueNotifications')}</Link></li>}
+          </ul>
+        </Section>
+      </>)}</Async>
+    </Page>
+  );
+}
+
+export function DashboardRecordPage({ id }: { id?: string }) {
+  const { t, can } = useSession();
+  const s = useLoad(() => api<Snapshot>('GET', `${D}/snapshots/${encodeURIComponent(id ?? '')}`), [id]);
+  const step = useAction();
+  const [cur, setCur] = useState<Snapshot | null>(null);
+  const [approval, setApproval] = useState('');
+  const [ack, setAck] = useState(false);
+  const v = cur ?? s.data;
+  const base = `${D}/snapshots/${encodeURIComponent(id ?? '')}`;
+  const run = async (path: string, body: unknown) => { const r = await step.run(() => api<Snapshot>('POST', `${base}/${path}`, body)); if (r) setCur(r); };
+  return (
+    <Page areaKey="dashboard" kind="record" title={t('recordTitle', { area: t('nav.dashboard') })} recordLabel={v ? `${v.definitionVersion} · ${v.recipientRef}` : undefined}>
+      <Async load={s}>{() => null}</Async>
+      {v && (<>
+        <Section title={`${v.definitionVersion} · ${v.recipientRef}`}>
+          <dl className="facts">
+            <dt>{t('status')}</dt><dd><StatusBadge text={t(`dashst.${v.state}` as Key)} tone={v.state === 'APPROVED' ? 'success' : v.state === 'REJECTED' ? 'danger' : 'info'} /></dd>
+            <dt>{t('dashThreshold')}</dt><dd>{v.smallCellThreshold}</dd><dt>{t('dashExports')}</dt><dd>{v.exports}</dd>
+          </dl>
+          {v.hasStaleOrSilentFeed && <p role="status" className="notice warning">{t('dashStaleWarning')}</p>}
+          {v.state === 'DRAFT' && can('dashboard.snapshot.review') && (
+            <div className="row-actions">
+              <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+              {v.hasStaleOrSilentFeed && <label><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> {t('dashAcknowledge')}</label>}
+              <button className="btn small" disabled={!approval || step.busy} onClick={() => run('decision', { decision: 'APPROVE', approvalRef: approval, acknowledgeLimits: ack })}>{t('approve')}</button>
+              <button className="btn small" disabled={!approval || step.busy} onClick={() => run('decision', { decision: 'REJECT', approvalRef: approval, acknowledgeLimits: false })}>{t('reject')}</button>
+            </div>)}
+          {v.state === 'APPROVED' && can('dashboard.snapshot.export') && <div className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => run('export', {})}>{t('dashExportDo')}</button></div>}
+          {step.status}
+        </Section>
+        <Section title={t('dashFigures')}><Figures figures={v.figures} /></Section>
+        <Section title={t('dashFeeds')}><Feeds feeds={v.feeds} /></Section>
+        <p className="muted">{t('dashSnapshotNote')}</p>
+      </>)}
+    </Page>
+  );
+}
+
+export function DashboardReports() {
+  const { t, can } = useSession();
+  const nav = useNavigate();
+  const list = useLoad(() => api<Snapshot[]>('GET', `${D}/snapshots`));
+  const gen = useAction();
+  const key = useRequestKey();
+  const [f, setF] = useState({ definitionVersion: 'v1', recipientRef: '' });
+  const submit = async () => {
+    const snapshotId = key.forContent(f);
+    const v = await gen.run(() => api<Snapshot>('POST', `${D}/snapshots`, { snapshotId, ...f }));
+    if (v) { key.done(); nav(paths.record('dashboard', v.snapshotId)); }
+  };
+  return (
+    <Page areaKey="dashboard" kind="reports" title={t('reportsTitle', { area: t('nav.dashboard') })}>
+      {can('dashboard.snapshot.generate') && (
+        <Section title={t('dashGenerate')}>
+          <p className="muted">{t('dashGenerateHelp')}</p>
+          <Form busy={gen.busy} submitLabel={t('dashGenerateDo')} onSubmit={submit}>
+            <Field label={t('dashDefinition')}>{(id) => <input id={id} value={f.definitionVersion} onChange={(e) => setF({ ...f, definitionVersion: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
+            <Field label={t('dashRecipient')}>{(id) => <input id={id} value={f.recipientRef} onChange={(e) => setF({ ...f, recipientRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+          </Form>{gen.status}
+        </Section>)}
+      <Section title={t('dashSnapshots')}>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('dashNone')}</p> : (
+          <Table caption={t('dashSnapshots')} head={[t('dashDefinition'), t('dashRecipient'), t('status'), t('dashExports'), t('actions')]}
+            rows={rows.map((r) => [r.definitionVersion, r.recipientRef, t(`dashst.${r.state}` as Key), String(r.exports), <Link key={r.snapshotId} className="btn small" to={paths.record('dashboard', r.snapshotId)}>{t('openRecord')}</Link>])} />
+        )}</Async>
+      </Section>
+    </Page>
+  );
+}

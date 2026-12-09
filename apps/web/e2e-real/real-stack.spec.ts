@@ -414,4 +414,31 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(analyst.getByText('SYN-REAL-01')).toBeVisible();
     await analyst.screenshot({ path: `${SHOTS}/performance-report-fr-mobile.png`, fullPage: true });
   });
+
+  test('national dashboard: figures carry freshness, and only a snapshot approved by another person can be exported', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const national = await asUser(browser, 'national.synthetic', '/dashboard/reports');
+    await national.getByLabel('Recipient reference', { exact: true }).fill('recipient:ministry-synthetic');
+    await national.getByRole('button', { name: 'Prepare snapshot' }).click();
+    await expect(national.getByText('Awaiting review').first()).toBeVisible();
+    await expect(national.getByRole('table', { name: 'Figures' })).toBeVisible();
+    await expect(national.getByRole('table', { name: 'Data feeds' })).toBeVisible();
+    await expect(national.getByRole('button', { name: 'Export reviewed snapshot' })).toHaveCount(0);
+    const path = new URL(national.url()).pathname;
+    const reviewer = await asUser(browser, 'reportreviewer.synthetic', path);
+    await reviewer.getByLabel('Approval reference', { exact: true }).fill('approval:real-dash-1');
+    const ack = reviewer.getByLabel('I acknowledge that some feeds are silent or stale');
+    if (await ack.count()) await ack.check();
+    await reviewer.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(reviewer.getByText('Approved for export').first()).toBeVisible();
+    await national.reload();
+    await national.getByRole('button', { name: 'Export reviewed snapshot' }).click();
+    await expect(national.locator('dd', { hasText: /^1$/ })).toBeVisible();
+    await national.screenshot({ path: `${SHOTS}/dashboard-snapshot-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'national.synthetic', '/dashboard', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('heading', { level: 1 })).toContainText('Tableau de bord national');
+    await expect(fr.getByRole('table', { name: 'Flux de données' })).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/dashboard-fr-mobile.png`, fullPage: true });
+  });
 });

@@ -25,6 +25,7 @@ const USERS = {
   'reportreviewer.synthetic': 'Synthetic report reviewer',
   'facadmin.synthetic': 'Synthetic facility administrator',
   'analyst.synthetic': 'Synthetic analyst',
+  'national.synthetic': 'Synthetic national programme officer',
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',
   'nobody.synthetic': 'Synthetic user with no grants',

@@ -95,7 +95,9 @@ class NotificationServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.escalate(c.as(c.admin()), fine, "supervisor.synthetic"));
         assertEquals(1, denials(c.tenant(), "NOT_OVERDUE"));
         // Only the recipient acknowledges; withdrawn consent stops a send; an expired message is not sent.
-        assertThrows(FoundationExceptions.Rejected.class, () -> svc.acknowledge(c.as(both), fine) , "not the recipient");
+        String otherOfficer = subject("off2"); grant(c.tenant(), otherOfficer, "assigned_officer", "communication");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.acknowledge(c.as(otherOfficer), fine), "not the recipient");
+        assertEquals(1, denials(c.tenant(), "NOT_RECIPIENT"));
         UUID withdrawn = queue(c, pub, "SMS", "mock:ok", null);
         svc.recordConsent(c.as(c.admin()), c.officer(), "SMS", "WITHDRAWN", "evidence:3");
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.dispatch(c.as(c.admin()), withdrawn, UUID.randomUUID()));

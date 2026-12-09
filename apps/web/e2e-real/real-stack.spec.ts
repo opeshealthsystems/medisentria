@@ -567,7 +567,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(officer.getByText('Acknowledged').first()).toBeVisible();
     const fr = await asUser(browser, 'ntreviewer.synthetic', '/administration/notifications/reports', 'fr');
     await fr.setViewportSize({ width: 390, height: 844 });
-    await expect(fr.getByText('Livraison et accusés de réception')).toBeVisible();
+    await expect(fr.getByText('Livraison et accusés de réception').first()).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/notification-reports-fr-mobile.png`, fullPage: true });
   });
 });

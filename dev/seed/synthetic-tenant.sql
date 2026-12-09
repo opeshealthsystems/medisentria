@@ -42,7 +42,11 @@ begin
     ('dqofficer.synthetic','facility_data_officer','data_quality'),
     ('ntadmin.synthetic','notification_admin','communication'),
     ('ntreviewer.synthetic','communications_reviewer','communication'),
-    ('ntofficer.synthetic','assigned_officer','communication')) as v(subject,role,purpose)
+    ('ntofficer.synthetic','assigned_officer','communication'),
+    ('wfadmin.synthetic','workflow_admin','workflow_operations'),
+    ('reviewer.synthetic','government_reviewer','workflow_operations'),
+    ('district.synthetic','district_officer','workflow_operations'),
+    ('clinician.synthetic','clinical_reviewer','workflow_operations')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

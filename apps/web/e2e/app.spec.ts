@@ -847,3 +847,35 @@ test.describe('notifications pages (stubbed API; real-API evidence is in the rea
     await expect(page.getByText('Route de test : aucun service SMS').first()).toBeVisible();
   });
 });
+
+test.describe('workflow pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const def = { defId: ID, workflowKey: 'CASE_REVIEW', version: 2, state: 'PROPOSED', proposedBy: 'admin', states: [{ key: 'DRAFT', kind: 'INITIAL', timeoutHours: 24 }, { key: 'REVIEW', kind: 'NORMAL', timeoutHours: null }, { key: 'DONE', kind: 'TERMINAL', timeoutHours: null }], transitions: [{ from: 'DRAFT', to: 'REVIEW', role: 'district_officer' }, { from: 'REVIEW', to: 'DONE', role: 'clinical_reviewer' }] };
+  const inst = { instanceId: ID, defId: ID, workflowKey: 'CASE_REVIEW', version: 1, subjectRef: 'case:syn-1', current: 'REVIEW', terminal: false, enteredAt: '2026-12-08T10:00:00Z', next: [{ from: 'REVIEW', to: 'DONE', role: 'clinical_reviewer' }], history: [{ fromState: null, toState: 'DRAFT', actor: 'admin', at: '2026-12-08T09:00:00Z' }, { fromState: 'DRAFT', toState: 'REVIEW', actor: 'officer', at: '2026-12-08T10:00:00Z' }] };
+  const handlers = {
+    '/api/v1/administration/workflows/definitions$': (r: Route) => r.fulfill({ json: [def] }),
+    '/api/v1/administration/workflows/instances$': (r: Route) => r.fulfill({ json: [inst] }),
+    '/api/v1/administration/workflows/instances/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: inst }),
+    '/api/v1/administration/workflows/report$': (r: Route) => r.fulfill({ json: { running: 1, finished: 0, stuck: [{ instanceId: ID, workflowKey: 'CASE_REVIEW', subjectRef: 'case:syn-1', state: 'REVIEW', hoursInState: 30, timeoutHours: 24 }], byDefinition: { 'CASE_REVIEW v1': 1 } } }),
+  };
+  test('a running case keeps its version, steps name the role that may take them, and stuck cases are listed', async ({ page }) => {
+    await stub(page, ['administration.workflows.read', 'administration.workflows.report.read', 'administration.workflows.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/workflows');
+    await expect(page.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Propose workflow' })).toHaveCount(0);
+    await page.goto(`/administration/workflows/records/${ID}`);
+    await expect(page.getByText('This case keeps the version it started on')).toBeVisible();
+    await expect(page.getByRole('button', { name: /DONE \(Clinical reviewer\)/ })).toBeVisible();
+    await page.goto('/administration/workflows/reports');
+    await expect(page.getByText('30 / 24')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['administration.workflows.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/administration/workflows');
+    await expect(page.getByRole('heading', { level: 1, name: 'Processus' })).toBeVisible();
+  });
+});

@@ -12,7 +12,7 @@ import { useSession } from '../session';
 
 interface Grant { grantId: string; subject: string; role: string; resourceScope: string; purpose: string; validFrom: string; validTo: string; requestedBy: string; state: string }
 interface Report { expiringWithin30Days: Grant[]; deniedAccessesByReason: Record<string, number> }
-const PURPOSES = ['foundation_administration', 'registry_management', 'terminology_management', 'audit_review', 'disease_surveillance', 'malaria_programme', 'immunisation_programme', 'government_reporting', 'facility_performance', 'national_dashboard', 'offline_operations', 'data_quality', 'communication'];
+const PURPOSES = ['foundation_administration', 'registry_management', 'terminology_management', 'audit_review', 'disease_surveillance', 'malaria_programme', 'immunisation_programme', 'government_reporting', 'facility_performance', 'national_dashboard', 'offline_operations', 'data_quality', 'communication', 'workflow_operations'];
 
 export function TeamAccessWorkspace() {
   const { t, lang, can } = useSession();

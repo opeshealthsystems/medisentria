@@ -570,4 +570,41 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(fr.getByText('Livraison et accusés de réception').first()).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/notification-reports-fr-mobile.png`, fullPage: true });
   });
+
+  test('workflows: an unsound path is caught, a second person approves, a case runs on role-guarded steps and finishes', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const admin = await asUser(browser, 'wfadmin.synthetic', '/administration/workflows');
+    await admin.getByLabel('Workflow name', { exact: true }).fill('CASE_REVIEW_REAL');
+    await admin.getByLabel('States', { exact: true }).fill('DRAFT,INITIAL,24\nREVIEW,NORMAL\nDONE,TERMINAL');
+    await admin.getByLabel('Steps', { exact: true }).fill('DRAFT,REVIEW,district_officer\nREVIEW,DRAFT,district_officer\nREVIEW,DONE,clinical_reviewer');
+    await admin.getByRole('button', { name: 'Propose workflow' }).click();
+    await expect(admin.getByText('Awaiting approval').first()).toBeVisible();
+    await admin.getByLabel('Definition', { exact: true }).selectOption({ label: 'CASE_REVIEW_REAL v1' });
+    await admin.getByLabel('Path of states, comma separated', { exact: true }).fill('DRAFT,DONE');
+    await admin.getByRole('button', { name: 'Check the path' }).click();
+    await expect(admin.getByText('Step 2 of this path is not allowed.')).toBeVisible();
+    const reviewer = await asUser(browser, 'reviewer.synthetic', '/administration/workflows');
+    await reviewer.getByLabel('Approval reference', { exact: true }).fill('approval:real-wf-1');
+    await reviewer.getByRole('row', { name: /CASE_REVIEW_REAL/ }).getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(reviewer.getByText('Approved').first()).toBeVisible();
+    await admin.reload();
+    await admin.getByLabel('Approved definition', { exact: true }).selectOption({ label: 'CASE_REVIEW_REAL v1' });
+    await admin.getByLabel('Case reference', { exact: true }).fill('case:real-wf-1');
+    await admin.getByRole('button', { name: 'Start case' }).click();
+    await expect(admin.getByText('This case keeps the version it started on')).toBeVisible();
+    const path = new URL(admin.url()).pathname;
+    await admin.getByRole('button', { name: /^REVIEW \(/ }).click(); // the administrator does not hold the district officer role
+    await expect(admin.getByRole('alert')).toBeVisible();
+    const district = await asUser(browser, 'district.synthetic', path);
+    await district.getByRole('button', { name: /^REVIEW \(/ }).click();
+    await expect(district.getByRole('button', { name: /^DONE \(/ })).toBeVisible();
+    const clinician = await asUser(browser, 'clinician.synthetic', path);
+    await clinician.getByRole('button', { name: /^DONE \(/ }).click();
+    await expect(clinician.getByText('Finished').first()).toBeVisible();
+    await clinician.screenshot({ path: `${SHOTS}/workflow-record-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'reviewer.synthetic', '/administration/workflows/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('heading', { level: 1 })).toContainText('Processus');
+    await fr.screenshot({ path: `${SHOTS}/workflow-reports-fr-mobile.png`, fullPage: true });
+  });
 });

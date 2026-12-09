@@ -49,7 +49,10 @@ begin
     ('clinician.synthetic','clinical_reviewer','workflow_operations'),
     ('formadmin.synthetic','form_admin','form_collection'),
     ('collector.synthetic','data_collector','form_collection'),
-    ('clinician.synthetic','clinical_reviewer','form_collection')) as v(subject,role,purpose)
+    ('clinician.synthetic','clinical_reviewer','form_collection'),
+    ('exadmin.synthetic','integration_admin','data_exchange'),
+    ('exclient.synthetic','exchange_client','data_exchange'),
+    ('fio.synthetic','facility_integration_officer','data_exchange')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

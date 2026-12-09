@@ -37,6 +37,8 @@ const USERS = {
   'wfadmin.synthetic': 'Synthetic workflow administrator',
   'formadmin.synthetic': 'Synthetic form administrator',
   'collector.synthetic': 'Synthetic data collector',
+  'exadmin.synthetic': 'Synthetic integration administrator',
+  'exclient.synthetic': 'Synthetic sending system',
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',
   'nobody.synthetic': 'Synthetic user with no grants',

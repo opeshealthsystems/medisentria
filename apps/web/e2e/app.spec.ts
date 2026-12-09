@@ -916,3 +916,34 @@ test.describe('forms pages (stubbed API; real-API evidence is in the real-stack 
     await expect(page.getByRole('heading', { level: 1, name: 'Formulaires' })).toBeVisible();
   });
 });
+
+test.describe('data exchange pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const inbox = [{ seq: 2, sourceNamespace: 'lab-syn', eventId: 'ev-3', sourceRef: 'sample:1', sourceVersion: 3, outcome: 'QUARANTINED', reason: 'VERSION_GAP', receivedAt: '2026-12-09T10:00:00Z' }, { seq: 1, sourceNamespace: 'lab-syn', eventId: 'ev-1', sourceRef: 'sample:1', sourceVersion: 1, outcome: 'APPLIED', reason: null, receivedAt: '2026-12-09T09:00:00Z' }];
+  const out = { eventId: ID, destination: 'mock:ok', purpose: 'case_notification', contractVersion: 'v1', state: 'ACKNOWLEDGED', attempts: 1, createdAt: '2026-12-09T09:00:00Z' };
+  const handlers = {
+    '/api/v1/integrations/exchanges/inbound$': (r: Route) => r.fulfill({ json: inbox }),
+    '/api/v1/integrations/exchanges/outbound$': (r: Route) => r.fulfill({ json: [out] }),
+    '/api/v1/integrations/exchanges/report$': (r: Route) => r.fulfill({ json: { outboxPending: 0, outboxDeadLettered: 1, oldestPendingSeconds: 0, quarantined: 1, rejectedByReason: { HASH_MISMATCH: 2 }, appliedBySource: { 'lab-syn': 1 }, highestVersionBySource: { 'lab-syn': 1 } } }),
+  };
+  test('a gap is quarantined and visible, acknowledged is not approved, and the route is labelled as a test', async ({ page }) => {
+    await stub(page, ['integrations.exchanges.read', 'integrations.exchanges.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/integrations/exchanges');
+    await expect(page.getByRole('heading', { level: 1, name: 'Data exchanges' })).toBeVisible();
+    await expect(page.getByText('Test route: no real partner system').first()).toBeVisible();
+    await expect(page.getByText('an earlier version is missing')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Apply quarantined messages now' })).toHaveCount(0);
+    await page.goto(`/integrations/exchanges/records/${ID}`);
+    await expect(page.getByText('Acknowledged means the other system received it.')).toBeVisible();
+    await page.goto('/integrations/exchanges/reports');
+    await expect(page.getByText('content does not match its hash')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['integrations.exchanges.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/integrations/exchanges');
+    await expect(page.getByRole('heading', { level: 1, name: 'Échanges de données' })).toBeVisible();
+  });
+});

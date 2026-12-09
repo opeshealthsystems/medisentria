@@ -13,6 +13,7 @@ import { FacilitiesWorkspace, FacilitiesRecord, FacilitiesReports } from './page
 import { CodeSetsWorkspace, CodeSetsRecord, CodeSetsReports } from './pages/codeSets';
 import { TeamAccessWorkspace, TeamAccessRecord, TeamAccessReports } from './pages/teamAccess';
 import { AccountSecurityWorkspace, AccountSecurityRecord, AccountSecurityReports } from './pages/accountSecurity';
+import { ExchangesWorkspace, ExchangesRecordPage, ExchangesReports } from './pages/exchanges';
 import { FormsWorkspace, FormsRecordPage, FormsReports } from './pages/forms';
 import { FlowsWorkspace, FlowsRecordPage, FlowsReports } from './pages/workflows';
 import { CommsWorkspace, CommsRecordPage, CommsReports } from './pages/notifications';
@@ -29,6 +30,7 @@ import { AuditWorkspace, AuditRecord, AuditReports } from './pages/audit';
 type PageFn = (props: { id?: string }) => ReactElement;
 const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   overview: { workspace: Overview },
+  integrationsExchanges: { workspace: ExchangesWorkspace, record: ExchangesRecordPage, reports: ExchangesReports },
   forms: { workspace: FormsWorkspace, record: FormsRecordPage, reports: FormsReports },
   workflows: { workspace: FlowsWorkspace, record: FlowsRecordPage, reports: FlowsReports },
   notificationsAdmin: { workspace: CommsWorkspace, record: CommsRecordPage, reports: CommsReports },

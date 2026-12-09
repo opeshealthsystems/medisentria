@@ -644,4 +644,41 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(fr.getByRole('heading', { level: 1 })).toContainText('Formulaires');
     await fr.screenshot({ path: `${SHOTS}/form-reports-fr-mobile.png`, fullPage: true });
   });
+
+  test('data exchange: inbound replay and gaps, a quarantined message applied after the missing one arrives, and outbound sent then acknowledged', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const client = await asUser(browser, 'exclient.synthetic', '/account');
+    const inbound = (event: string, version: number, payload: string, hash?: string) => client.evaluate(async ([e, v, p, h]) => {
+      const bytes = new TextEncoder().encode(p as string);
+      const digest = h ?? Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).map((b) => b.toString(16).padStart(2, '0')).join('');
+      const r = await fetch('/api/v1/integrations/exchanges/inbound', { method: 'POST', headers: { Authorization: `Bearer ${sessionStorage.getItem('medisentria.token')}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ sourceNamespace: 'lab-syn', eventId: e, sourceRef: 'sample:real-1', sourceVersion: v, contractVersion: 'v1', payload: p, hash: digest }) });
+      return { status: r.status, body: await r.json().catch(() => null) };
+    }, [event, version, payload, hash] as const);
+    expect((await inbound('ev-1', 1, '{"v":1}')).body.outcome).toBe('APPLIED');
+    const replay = await inbound('ev-1', 1, '{"v":1}');
+    expect(replay.body.duplicate).toBe(true);
+    expect((await inbound('ev-3', 3, '{"v":3}')).body.outcome).toBe('QUARANTINED');
+    expect((await inbound('ev-bad', 2, '{"v":2}', '0'.repeat(64))).body.reason).toBe('HASH_MISMATCH');
+    const admin = await asUser(browser, 'exadmin.synthetic', '/integrations/exchanges');
+    await expect(admin.getByText('an earlier version is missing').first()).toBeVisible();
+    expect((await inbound('ev-2', 2, '{"v":2}')).body.outcome).toBe('APPLIED');
+    await admin.getByRole('button', { name: 'Apply quarantined messages now' }).click();
+    await expect(admin.getByText('1 quarantined messages applied.')).toBeVisible();
+    await admin.getByLabel('Purpose', { exact: true }).fill('case_notification');
+    await admin.getByLabel('Content', { exact: true }).fill('{"case":"syn-1"}');
+    await admin.getByRole('button', { name: 'Queue message' }).click();
+    const row = admin.getByRole('row', { name: /case_notification/ });
+    await expect(row.getByText('Waiting')).toBeVisible();
+    await row.getByRole('button', { name: 'Send' }).click();
+    await expect(row.getByText('Sent').first()).toBeVisible();
+    await row.getByRole('button', { name: 'Record receipt' }).click();
+    await expect(row.getByText('Acknowledged').first()).toBeVisible();
+    await row.getByRole('link', { name: /Open/ }).click();
+    await expect(admin.getByText('Acknowledged means the other system received it.')).toBeVisible();
+    await admin.screenshot({ path: `${SHOTS}/exchange-record-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'fio.synthetic', '/integrations/exchanges/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Complétude des sources').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/exchange-reports-fr-mobile.png`, fullPage: true });
+  });
 });

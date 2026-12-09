@@ -6,9 +6,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Transaction-local scope, never session-global; reject changing the scope of a joined transaction. */
-final class DatabaseScope {
+public final class DatabaseScope {
     private DatabaseScope() {}
-    static void bind(JdbcTemplate db, Scope scope) {
+    public static void bind(JdbcTemplate db, Scope scope) {
         if (!TransactionSynchronizationManager.isActualTransactionActive() || scope == null
                 || !valid(scope.tenantId()) || !valid(scope.facilityId())) {
             throw new AccessDeniedException("Active scoped transaction required");

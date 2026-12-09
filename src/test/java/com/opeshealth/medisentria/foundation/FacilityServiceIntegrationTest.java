@@ -1,0 +1,113 @@
+package com.opeshealth.medisentria.foundation;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.opeshealth.medisentria.foundation.facility.FacilityService;
+import com.opeshealth.medisentria.foundation.facility.FacilityService.SubmitCommand;
+import com.opeshealth.medisentria.foundation.geography.GeographyService;
+import com.opeshealth.medisentria.foundation.geography.GeographyService.ImportCommand;
+import com.opeshealth.medisentria.foundation.geography.GeographyService.UnitInput;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/**
+ * CORE-03-T01 .. T03 and the product part of G20-T01 (component proofs; scenarios remain PARTIAL/BLOCKED).
+ * The facility registry is the SYNTHETIC MOCK; no verified partner (OHN) registry exists yet.
+ */
+class FacilityServiceIntegrationTest extends FoundationTestBase {
+    @Autowired FacilityService facilities;
+    @Autowired GeographyService geography;
+
+    private record Ctx(UUID tenant, String registrar, String steward, String reviewer) {}
+
+    private Ctx ctx() {
+        UUID tenant = UUID.randomUUID(); String registrar = subject("reg"), steward = subject("stw"), reviewer = subject("rev");
+        grant(tenant, registrar, "facility_registrar", "registry_management");
+        grant(tenant, steward, "registry_steward", "registry_management");
+        grant(tenant, reviewer, "government_reviewer", "registry_management");
+        UUID version = UUID.randomUUID();
+        geography.importVersion(principal(tenant, steward), new ImportCommand(version, "CM", "authority:syn", LocalDate.of(2024, 1, 1), List.of(
+            new UnitInput("REGION", "SYN-R1", "R", null, LocalDate.of(2020, 1, 1), null), new UnitInput("DISTRICT", "SYN-D1", "D", "SYN-R1", LocalDate.of(2020, 1, 1), null))));
+        geography.publish(principal(tenant, reviewer), version, "approval:geo");
+        return new Ctx(tenant, registrar, steward, reviewer);
+    }
+    private SubmitCommand submit(UUID ref, int rev, String code, LocalDate licence) {
+        return new SubmitCommand(ref, rev, code, "licence:syn-1", licence, "SYN-D1", "rep:syn-1");
+    }
+    private static LocalDate future() { return LocalDate.now(ZoneOffset.UTC).plusDays(200); }
+
+    @Test void submitApproveActivateAndReport() { // CORE-03-T01
+        Ctx c = ctx(); UUID ref = UUID.randomUUID();
+        var submitted = facilities.submit(principal(c.tenant(), c.registrar()), submit(ref, 1, "SYN-F001", future()));
+        assertEquals("SUBMITTED", submitted.state()); assertEquals("SYNTHETIC_MOCK", submitted.registryBasis()); assertFalse(submitted.eligibleForOfficialReports());
+        var approved = facilities.approve(principal(c.tenant(), c.steward()), ref);
+        assertEquals("APPROVED", approved.state()); assertFalse(approved.eligibleForOfficialReports(), "approved is not yet active");
+        var active = facilities.activate(principal(c.tenant(), c.steward()), ref);
+        assertTrue(active.eligibleForOfficialReports());
+        var report = facilities.report(principal(c.tenant(), c.reviewer()));
+        assertEquals(1, report.verified().size()); assertTrue(report.licenceExpiringWithin60Days().isEmpty());
+        assertEquals(active, facilities.get(principal(c.tenant(), c.registrar()), ref));
+    }
+
+    @Test void inventedIdentifiersExpiredLicencesAndUnverifiedFacilitiesAreRefused() { // CORE-03-T02 and G20-T01 (product part)
+        Ctx c = ctx(); Principal registrar = principal(c.tenant(), c.registrar());
+        assertThrows(FoundationExceptions.Rejected.class, () -> facilities.submit(registrar, submit(UUID.randomUUID(), 1, "INVENTED-1", future())));
+        assertEquals(1, denials(c.tenant(), "UNKNOWN_OFFICIAL_CODE"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> facilities.submit(registrar, submit(UUID.randomUUID(), 1, "SYN-F002", LocalDate.now(ZoneOffset.UTC).minusDays(1))));
+        assertEquals(1, denials(c.tenant(), "LICENCE_EXPIRED"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> facilities.submit(registrar, new SubmitCommand(UUID.randomUUID(), 1, "SYN-F003", "licence:1", future(), "SYN-NOPE", "rep:1")));
+        assertEquals(1, denials(c.tenant(), "GEOGRAPHY_NOT_EFFECTIVE"));
+        UUID ref = UUID.randomUUID();
+        facilities.submit(registrar, submit(ref, 1, "SYN-F004", future()));
+        // Submitter cannot approve; an unapproved facility cannot be activated; nothing official is eligible.
+        assertThrows(FoundationExceptions.Denied.class, () -> facilities.approve(registrar, ref), "registrar role cannot approve");
+        assertThrows(FoundationExceptions.Rejected.class, () -> facilities.activate(principal(c.tenant(), c.steward()), ref));
+        assertFalse(facilities.get(principal(c.tenant(), c.steward()), ref).eligibleForOfficialReports());
+        // A steward who also submitted cannot approve their own submission.
+        String dual = subject("dual"); grant(c.tenant(), dual, "facility_registrar", "registry_management"); grant(c.tenant(), dual, "registry_steward", "registry_management");
+        UUID own = UUID.randomUUID();
+        facilities.submit(principal(c.tenant(), dual), submit(own, 1, "SYN-F005", future()));
+        assertThrows(FoundationExceptions.Rejected.class, () -> facilities.approve(principal(c.tenant(), dual), own));
+        assertEquals(1, denials(c.tenant(), "SELF_APPROVAL"));
+        // Licence that lapses after activation removes eligibility.
+        UUID lapsing = UUID.randomUUID();
+        facilities.submit(registrar, submit(lapsing, 1, "SYN-F006", LocalDate.now(ZoneOffset.UTC).plusDays(1)));
+        facilities.approve(principal(c.tenant(), c.steward()), lapsing); facilities.activate(principal(c.tenant(), c.steward()), lapsing);
+        try { // privileged fixture: simulate the passage of time by backdating the stored licence expiry
+            adminSql("alter table facility_submission disable trigger immutable_facility_submission");
+            adminSql("update facility_submission set licence_expiry=current_date-1 where tenant_id=? and facility_ref=?", c.tenant(), lapsing);
+        } finally { adminSql("alter table facility_submission enable trigger immutable_facility_submission"); }
+        assertFalse(facilities.get(principal(c.tenant(), c.steward()), lapsing).eligibleForOfficialReports());
+    }
+
+    @Test void duplicatesMustBeResolvedAndCorrectionsAreRevisions() { // CORE-03-T01 / T02
+        Ctx c = ctx(); Principal registrar = principal(c.tenant(), c.registrar());
+        UUID first = UUID.randomUUID(), dup = UUID.randomUUID();
+        facilities.submit(registrar, submit(first, 1, "SYN-F100", future()));
+        var flagged = facilities.submit(registrar, submit(dup, 1, "SYN-F100", future()));
+        assertEquals("DUPLICATE_FLAGGED", flagged.state());
+        assertThrows(FoundationExceptions.Rejected.class, () -> facilities.approve(principal(c.tenant(), c.steward()), dup));
+        assertEquals(1, denials(c.tenant(), "UNRESOLVED_DUPLICATE"));
+        assertEquals("REJECTED", facilities.resolveDuplicate(principal(c.tenant(), c.steward()), dup).state());
+        // Correction: a new revision of the first facility.
+        var corrected = facilities.submit(registrar, new SubmitCommand(first, 2, "SYN-F100", "licence:syn-2", future().plusDays(30), "SYN-D1", "rep:syn-2"));
+        assertEquals(2, corrected.revision());
+        assertThrows(FoundationExceptions.Conflict.class, () -> facilities.submit(registrar, submit(first, 4, "SYN-F100", future())), "revision gaps are refused");
+        assertEquals(corrected, facilities.submit(registrar, new SubmitCommand(first, 2, "SYN-F100", "licence:syn-2", future().plusDays(30), "SYN-D1", "rep:syn-2")), "replay is idempotent");
+        assertThrows(FoundationExceptions.Conflict.class, () -> facilities.submit(registrar, new SubmitCommand(first, 2, "SYN-F100", "licence:other", future(), "SYN-D1", "rep:syn-2")));
+    }
+
+    @Test void facilitiesAreTenantScopedAndImmutable() { // CORE-03-T03
+        Ctx a = ctx(); Ctx b = ctx(); UUID ref = UUID.randomUUID();
+        facilities.submit(principal(a.tenant(), a.registrar()), submit(ref, 1, "SYN-F200", future()));
+        assertThrows(FoundationExceptions.Missing.class, () -> facilities.get(principal(b.tenant(), b.steward()), ref));
+        assertThrows(FoundationExceptions.Missing.class, () -> facilities.approve(principal(b.tenant(), b.steward()), ref));
+        assertTrue(facilities.report(principal(b.tenant(), b.steward())).verified().isEmpty());
+        assertThrows(org.springframework.dao.DataAccessException.class, () -> db.update("update facility_submission set official_code='X' where tenant_id=?", a.tenant()));
+        assertThrows(FoundationExceptions.Denied.class, () -> facilities.get(principal(a.tenant(), subject("nobody")), ref));
+    }
+}

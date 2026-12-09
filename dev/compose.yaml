@@ -1,0 +1,20 @@
+# Disposable synthetic-only PostgreSQL. Never use for staging or production.
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: medisentria_dev
+      POSTGRES_USER: medisentria_dev_admin
+      POSTGRES_PASSWORD: synthetic-local-admin-only
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    volumes:
+      - ./db/init/00-roles.sql:/docker-entrypoint-initdb.d/00-roles.sql:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "medisentria_dev_admin", "-d", "medisentria_dev"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 5s

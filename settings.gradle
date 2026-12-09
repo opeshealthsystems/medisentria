@@ -1,1 +1,4 @@
 rootProject.name = 'medisentria'
+// Isolated, provenance-tracked HealthCore reuse module (see third_party/healthcore/PROVENANCE.md).
+include 'healthcore-reuse'
+project(':healthcore-reuse').projectDir = file('third_party/healthcore')

@@ -1,0 +1,114 @@
+// Single source of truth for navigation, route patterns, permissions and breadcrumbs.
+// Paths are human-readable. Internal module and screen codes never appear here: they live only in
+// docs/ui-ux/routes.json and docs/specifications/v3.14.0/traceability.csv. No URL is generated from a code.
+// A route being listed here means it is implemented and enabled; deferred areas are deliberately absent.
+
+export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail';
+export type GroupKey = 'overview' | 'administration' | 'governance';
+export type IconKey = 'home' | 'user' | 'map' | 'hospital' | 'book' | 'users' | 'shield' | 'scroll';
+export type PageKind = 'workspace' | 'record' | 'reports';
+
+export interface AreaDef {
+  key: AreaKey;
+  base: string;
+  group: GroupKey;
+  icon: IconKey;
+  /** Capability prefix used by the server (for example "facilities"). */
+  namespace: string | null;
+  /** The area is visible when the user holds any of these server-provided capabilities. Empty means every signed-in person. */
+  requires: readonly string[];
+  /** Whether it appears in the sidebar (personal account is reached from the account block instead). */
+  inSidebar: boolean;
+  hasRecords: boolean;
+  hasReports: boolean;
+}
+
+export const SIGN_IN_PATH = '/sign-in';
+export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'administration', 'governance'];
+
+const cap = (ns: string, ...ops: string[]) => ops.map((o) => `${ns}.${o}`);
+
+export const AREAS: readonly AreaDef[] = [
+  { key: 'overview', base: '/overview', group: 'overview', icon: 'home', namespace: null, requires: [], inSidebar: true, hasRecords: false, hasReports: false },
+  { key: 'regions', base: '/administrative-areas', group: 'administration', icon: 'map', namespace: 'administrative-areas', requires: cap('administrative-areas', 'read', 'import', 'publish'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'facilities', base: '/facilities', group: 'administration', icon: 'hospital', namespace: 'facilities', requires: cap('facilities', 'read', 'submit', 'review'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'codeSets', base: '/code-sets', group: 'administration', icon: 'book', namespace: 'code-sets', requires: cap('code-sets', 'read', 'import', 'publish'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'teamAccess', base: '/team-access', group: 'administration', icon: 'users', namespace: 'team-access', requires: cap('team-access', 'read', 'request', 'decide'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'accountSecurity', base: '/account-security', group: 'administration', icon: 'shield', namespace: 'account-security', requires: cap('account-security', 'read', 'invite', 'contain'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'auditTrail', base: '/audit-trail', group: 'governance', icon: 'scroll', namespace: 'audit-trail', requires: cap('audit-trail', 'read'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'account', base: '/account', group: 'overview', icon: 'user', namespace: null, requires: [], inSidebar: false, hasRecords: false, hasReports: false },
+];
+
+export function area(key: AreaKey): AreaDef {
+  const found = AREAS.find((a) => a.key === key);
+  if (!found) throw new Error(`Unknown area ${key}`);
+  return found;
+}
+
+/** Record identifiers are opaque; they are never an access control. */
+export const RECORD_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Typed path builders. Every parameter is encoded. */
+export const paths = {
+  home: (): string => area('overview').base,
+  area: (key: AreaKey): string => area(key).base,
+  record: (key: AreaKey, id: string | number): string => `${area(key).base}/records/${encodeURIComponent(String(id))}`,
+  reports: (key: AreaKey): string => `${area(key).base}/reports`,
+};
+
+/** Capability needed to open each kind of page. */
+export function requiredFor(a: AreaDef, kind: PageKind): readonly string[] {
+  if (!a.namespace) return [];
+  if (kind === 'reports') return [`${a.namespace}.report.read`];
+  if (kind === 'record') return [`${a.namespace}.read`];
+  return a.requires;
+}
+
+export function allowed(a: AreaDef, kind: PageKind, caps: readonly string[]): boolean {
+  const need = requiredFor(a, kind);
+  return need.length === 0 || need.some((c) => caps.includes(c));
+}
+
+export interface Match { area: AreaDef; kind: PageKind; id?: string }
+
+/** Match a pathname to a registered route (whole segments only). Returns null for anything unregistered or malformed. */
+export function matchPath(pathname: string): Match | null {
+  const parts = pathname.replace(/\/+$/, '').split('/').slice(1);
+  for (const a of AREAS) {
+    const base = a.base.split('/').slice(1);
+    if (parts.length < base.length || !base.every((seg, i) => parts[i] === seg)) continue;
+    const rest = parts.slice(base.length);
+    if (rest.length === 0) return { area: a, kind: 'workspace' };
+    if (a.hasReports && rest.length === 1 && rest[0] === 'reports') return { area: a, kind: 'reports' };
+    if (a.hasRecords && rest.length === 2 && rest[0] === 'records') {
+      let id: string;
+      try { id = decodeURIComponent(rest[1]); } catch { return null; }
+      return RECORD_ID.test(id) ? { area: a, kind: 'record', id } : null;
+    }
+    return null;
+  }
+  return null;
+}
+
+/** Only same-origin, registered, local destinations are accepted after sign-in. */
+export function safeReturnTo(raw: string | null | undefined): string | null {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\') || /[\u0000-\u001f]/.test(raw)) return null;
+  const [path] = raw.split(/[?#]/);
+  return matchPath(path) ? path : null;
+}
+
+export interface SidebarGroup { group: GroupKey; items: AreaDef[] }
+
+/** Groups with at least one permitted, implemented destination. */
+export function sidebar(caps: readonly string[]): SidebarGroup[] {
+  return GROUP_ORDER.map((group) => ({
+    group, items: AREAS.filter((a) => a.group === group && a.inSidebar && allowed(a, 'workspace', caps)),
+  })).filter((g) => g.items.length > 0);
+}
+
+/** The sidebar item that is active for a path: whole-segment match, details and reports keep their parent. */
+export function activeArea(pathname: string): AreaKey | null {
+  return matchPath(pathname)?.area.key ?? null;
+}
+
+export const LAST_ROUTE_KEY = 'medisentria.lastRoute';

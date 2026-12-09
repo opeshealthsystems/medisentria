@@ -1,0 +1,29 @@
+{
+  "report_ref": "urn:synthetic:report:002",
+  "obligation_ref": "urn:synthetic:obligation:002",
+  "revision": 1,
+  "supersedes_revision": null,
+  "tenant_ref": "urn:synthetic:tenant:001",
+  "facility_ref": "urn:synthetic:facility:001",
+  "period": {
+    "start": "2026-11-24",
+    "end_exclusive": "2026-12-01",
+    "timezone": "Africa/Douala"
+  },
+  "mapping_version": "synthetic-mapping-1",
+  "policy_version": "synthetic-policy-1",
+  "authority_epoch": 1,
+  "route": "SYNTHETIC_DHIS2_MOCK",
+  "complete": false,
+  "synthetic": true,
+  "correlation_id": "00000000-0000-4000-8000-000000000006",
+  "data_values": [
+    {
+      "data_element_ref": "urn:synthetic:indicator:effective-cases",
+      "org_unit_ref": "urn:synthetic:orgunit:001",
+      "value": null,
+      "quality": "MISSING",
+      "evidence_refs": []
+    }
+  ]
+}

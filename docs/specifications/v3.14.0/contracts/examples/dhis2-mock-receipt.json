@@ -1,0 +1,17 @@
+{
+  "receipt_id": "00000000-0000-4000-8000-000000000005",
+  "correlation_id": "00000000-0000-4000-8000-000000000004",
+  "status": "MOCK_ACCEPTED",
+  "synthetic": true,
+  "official_acceptance": false,
+  "recorded_at": "2026-12-01T10:00:00+01:00",
+  "report_ref": "urn:synthetic:report:001",
+  "revision": 2,
+  "transport_status": "MOCK_RESPONSE_RECEIVED",
+  "import_summary": {
+    "imported": 0,
+    "updated": 1,
+    "ignored": 0,
+    "errors": []
+  }
+}

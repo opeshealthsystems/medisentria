@@ -318,3 +318,62 @@ test.describe.serial('immunisation on the real stack', () => {
     await fr.screenshot({ path: `${SHOTS}/immunisation-fr-mobile.png`, fullPage: true });
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Government reporting on the real stack with the labelled TEST adapter (not DHIS2): mapping -> report -> approval -> send -> reconcile.
+test.describe.serial('government reporting on the real stack (test adapter, not DHIS2)', () => {
+  const LINES = 'MALARIA_CONFIRMED_CASES, DE_MAL_CONF\nIMMUNISATION_PEOPLE, DE_IMM_PEOPLE\nSURVEILLANCE_SIGNALS_CLASSIFIED, DE_SURV_CLASS';
+  const mapping = async (browser: import('@playwright/test').Browser, label: string, route: string) => {
+    const admin = await asUser(browser, 'integration.synthetic', '/reports/facility');
+    await expect(admin.getByText('Test route, not DHIS2').first()).toBeVisible();
+    await admin.getByLabel('Version label', { exact: true }).fill(label);
+    await admin.getByLabel('Recipient route', { exact: true }).selectOption(route);
+    await admin.getByLabel('Mapped figures', { exact: true }).fill(LINES);
+    await admin.getByRole('button', { name: 'Propose mapping' }).click();
+    await expect(admin.getByRole('row', { name: new RegExp(label) })).toBeVisible();
+    const reviewer = await asUser(browser, 'reportreviewer.synthetic', '/reports/facility');
+    await reviewer.getByLabel('Approval reference').fill(`CHG-${label}`);
+    await reviewer.getByRole('row', { name: new RegExp(label) }).getByRole('button', { name: 'Approve' }).click();
+    await expect(reviewer.getByRole('row', { name: new RegExp(label) }).getByText('Approved')).toBeVisible();
+  };
+  const run = async (browser: import('@playwright/test').Browser, label: string, month: string) => {
+    const officer = await asUser(browser, 'reporter.synthetic', '/reports/facility');
+    const value = await officer.locator('option', { hasText: label }).first().getAttribute('value');
+    await officer.getByLabel('Approved mapping', { exact: true }).selectOption(value ?? '');
+    await officer.getByLabel('Reporting month', { exact: true }).fill(month);
+    await officer.getByLabel('Due by', { exact: true }).fill(localStamp(5));
+    await officer.getByRole('button', { name: 'Prepare report' }).click();
+    await officer.getByRole('button', { name: 'Validate' }).click();
+    await expect(officer.getByText('Validated, awaiting approval').first()).toBeVisible();
+    const url = officer.url();
+    const reviewer = await asUser(browser, 'reportreviewer.synthetic', new URL(url).pathname);
+    await reviewer.getByRole('button', { name: 'Approve report' }).click();
+    await expect(reviewer.getByText('Approved, ready to send').first()).toBeVisible();
+    await officer.reload();
+    await officer.getByRole('button', { name: 'Send' }).click();
+    await expect(officer.getByText('Sent is not accepted')).toBeVisible();
+    await officer.getByRole('button', { name: 'Reconcile with the receiver' }).click();
+    return officer;
+  };
+
+  test('an accepted report: HTTP success is only "sent" until the import summary reconciles', async ({ browser }) => {
+    test.setTimeout(150_000);
+    await mapping(browser, 'real-accept-v1', 'mock:accept');
+    const officer = await run(browser, 'real-accept-v1', '2026-11');
+    await expect(officer.getByText('Accepted and reconciled').first()).toBeVisible();
+    await officer.screenshot({ path: `${SHOTS}/report-accepted-en-desktop.png`, fullPage: true });
+  });
+
+  test('a 200 response whose import summary does not match is a reconciliation error, never acceptance', async ({ browser }) => {
+    test.setTimeout(150_000);
+    await mapping(browser, 'real-partial-v1', 'mock:partial');
+    const officer = await run(browser, 'real-partial-v1', '2026-10');
+    await expect(officer.getByText('Reconciliation error').first()).toBeVisible();
+    await expect(officer.getByText('imported 2 of 3')).toBeVisible();
+    await officer.screenshot({ path: `${SHOTS}/report-reconciliation-error-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'reporter.synthetic', '/reports/facility/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('heading', { level: 1 })).toContainText('Rapports officiels');
+    await fr.screenshot({ path: `${SHOTS}/reports-fr-mobile.png`, fullPage: true });
+  });
+});

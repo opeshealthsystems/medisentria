@@ -13,6 +13,7 @@ import { FacilitiesWorkspace, FacilitiesRecord, FacilitiesReports } from './page
 import { CodeSetsWorkspace, CodeSetsRecord, CodeSetsReports } from './pages/codeSets';
 import { TeamAccessWorkspace, TeamAccessRecord, TeamAccessReports } from './pages/teamAccess';
 import { AccountSecurityWorkspace, AccountSecurityRecord, AccountSecurityReports } from './pages/accountSecurity';
+import { ReportsWorkspace, ReportsRecordPage, ReportsReports } from './pages/reporting';
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
 import { MalariaWorkspace, MalariaRecordPage, MalariaReports } from './pages/malaria';
 import { CasesWorkspace, CasesRecord, CasesReports, NotificationsWorkspace, NotificationsRecord, NotificationsReports } from './pages/surveillance';
@@ -29,6 +30,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   accountSecurity: { workspace: AccountSecurityWorkspace, record: AccountSecurityRecord, reports: AccountSecurityReports },
   auditTrail: { workspace: AuditWorkspace, record: AuditRecord, reports: AuditReports },
   surveillanceCases: { workspace: CasesWorkspace, record: CasesRecord, reports: CasesReports },
+  reportsFacility: { workspace: ReportsWorkspace, record: ReportsRecordPage, reports: ReportsReports },
   programmesImmunisation: { workspace: ImmunisationWorkspace, record: ImmunisationRecordPage, reports: ImmunisationReports },
   programmesMalaria: { workspace: MalariaWorkspace, record: MalariaRecordPage, reports: MalariaReports },
   surveillanceNotifications: { workspace: NotificationsWorkspace, record: NotificationsRecord, reports: NotificationsReports },

@@ -125,6 +125,7 @@ test.describe('permissions in the interface (display only; server tests prove en
     { name: 'reviewer who only proposes reporting rules', caps: ['surveillance.cases.policies.propose'], visible: ['/surveillance/cases'], hidden: ['/surveillance/notifications', '/facilities'] },
     { name: 'malaria officer', caps: ['programmes.malaria.read', 'programmes.malaria.link', 'programmes.malaria.report.read'], visible: ['/programmes/malaria'], hidden: ['/surveillance/cases', '/audit-trail', '/facilities'] },
     { name: 'vaccinator', caps: ['programmes.immunisation.read', 'programmes.immunisation.register', 'programmes.immunisation.record'], visible: ['/programmes/immunisation'], hidden: ['/programmes/malaria', '/surveillance/cases', '/audit-trail'] },
+    { name: 'reporting officer', caps: ['reports.facility.read', 'reports.facility.prepare', 'reports.facility.send'], visible: ['/reports/facility'], hidden: ['/programmes/immunisation', '/surveillance/cases', '/audit-trail'] },
     { name: 'grantless user', caps: [], visible: [], hidden: ['/audit-trail', '/facilities', '/team-access', '/code-sets', '/administrative-areas', '/account-security'] },
   ];
   for (const m of matrix) {
@@ -626,5 +627,39 @@ test.describe('immunisation pages (stubbed API; real-API evidence is in the real
     await page.getByRole('button', { name: 'FR' }).first().click();
     await page.goto('/programmes/immunisation');
     await expect(page.getByRole('heading', { level: 1, name: 'Vaccination' })).toBeVisible();
+  });
+});
+
+test.describe('government reporting pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const report = { reportId: ID, mappingId: ID, recipientRef: 'mock:partial', period: '2026-11', orgUnitRef: 'orgunit:n', dueAt: '2026-12-05T10:00:00Z', version: 1, supersedes: null, state: 'SENT', detail: 'HTTP 200 received; not yet reconciled', preparedBy: 'officer',
+    values: [{ indicatorKey: 'MALARIA_DEATHS', elementRef: 'DE_1', value: null }, { indicatorKey: 'IMMUNISATION_PEOPLE', elementRef: 'DE_2', value: 0 }],
+    attempts: [{ attemptId: ID, httpStatus: 200, receiptRef: 'MOCK-1', imported: 1, ignored: 1, conflicts: 0, occurredAt: '2026-12-01T10:00:00Z' }] };
+  const handlers = {
+    '/api/v1/reports/government/submissions$': (r: Route) => r.fulfill({ json: [report] }),
+    '/api/v1/reports/government/submissions/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: report }),
+    '/api/v1/reports/government/mappings$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/reports/government/summary$': (r: Route) => r.fulfill({ json: { drafts: 0, validated: 0, validationFailed: 0, approved: 0, sendFailed: 0, awaitingReconciliation: 1, accepted: 0, acceptedOnTime: 0, reconciliationErrors: 0 } }),
+  };
+  test('a sent report is not accepted, a missing figure is not zero, and the route is labelled as a test', async ({ page }) => {
+    await stub(page, ['reports.facility.read', 'reports.facility.report.read', 'reports.facility.send'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/reports/facility');
+    await expect(page.getByRole('heading', { level: 1, name: 'Government reporting' })).toBeVisible();
+    await expect(page.getByText('Test route, not DHIS2').first()).toBeVisible();
+    await page.goto(`/reports/facility/records/${ID}`);
+    await expect(page.getByText('Sent is not accepted')).toBeVisible();
+    await expect(page.getByText('Missing, not zero')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reconcile with the receiver' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve report' })).toHaveCount(0);
+    await page.goto('/reports/facility/reports');
+    await expect(page.getByText('Sent, awaiting reconciliation')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['reports.facility.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/reports/facility');
+    await expect(page.getByRole('heading', { level: 1, name: 'Rapports officiels' })).toBeVisible();
   });
 });

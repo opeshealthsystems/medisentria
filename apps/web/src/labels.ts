@@ -12,6 +12,9 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   clinical_reviewer: { en: 'Clinical reviewer', fr: 'Réviseur clinique' },
   surveillance_officer: { en: 'Surveillance officer', fr: 'Agent de surveillance' },
   district_officer: { en: 'District officer', fr: 'Agent de district' },
+  reporting_officer: { en: 'Reporting officer', fr: 'Agent de rapportage' },
+  report_reviewer: { en: 'Report reviewer', fr: 'Réviseur de rapports' },
+  integration_admin: { en: 'Integration administrator', fr: 'Administrateur d’intégration' },
   vaccinator: { en: 'Vaccinator', fr: 'Vaccinateur' },
   epi_officer: { en: 'Immunisation programme officer', fr: 'Agent du programme de vaccination' },
   malaria_officer: { en: 'Malaria officer', fr: 'Agent du programme paludisme' },
@@ -24,6 +27,7 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   terminology_management: { en: 'Code set management', fr: 'Gestion des jeux de codes' },
   audit_review: { en: 'Audit review', fr: 'Revue d’audit' },
   disease_surveillance: { en: 'Disease surveillance', fr: 'Surveillance des maladies' },
+  government_reporting: { en: 'Government reporting', fr: 'Rapports officiels' },
   immunisation_programme: { en: 'Immunisation programme', fr: 'Programme de vaccination' },
   malaria_programme: { en: 'Malaria programme', fr: 'Programme paludisme' },
 };
@@ -59,5 +63,5 @@ export function parseLines(text: string): string[][] {
 
 export const KNOWN_ROLES = [
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
-  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer',
+  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'reporting_officer', 'report_reviewer', 'integration_admin',
 ] as const;

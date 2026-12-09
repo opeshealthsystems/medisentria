@@ -101,7 +101,9 @@ class WorkflowServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Missing.class, () -> svc.advance(b.as(b.worker()), fresh, "REVIEW", null));
         assertTrue(svc.definitions(b.as(b.admin())).isEmpty()); assertEquals(0, svc.report(b.as(b.admin())).running());
         assertThrows(FoundationExceptions.Denied.class, () -> svc.start(a.as(a.worker()), UUID.randomUUID(), def, "case:x"), "starting needs the workflow administrator");
-        assertThrows(FoundationExceptions.Denied.class, () -> svc.definitions(a.as(subject("none"))));
+        assertEquals(2, svc.instances(a.as(a.worker())).size(), "a participant sees cases but not the definition register");
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.definitions(a.as(a.worker())));
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.instances(a.as(subject("none"))));
         assertTrue(denials(a.tenant(), "NO_ACTIVE_GRANT") >= 1);
     }
 }

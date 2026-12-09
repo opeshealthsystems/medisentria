@@ -23,6 +23,8 @@ public class WorkflowService {
     public static final Gate.Requirement DESIGN = Gate.Requirement.of(Set.of("workflow_admin"), PURPOSE, false);
     public static final Gate.Requirement DECIDE = Gate.Requirement.of(Set.of("government_reviewer"), PURPOSE, true);
     public static final Gate.Requirement START = Gate.Requirement.of(Set.of("workflow_admin"), PURPOSE, false);
+    /** Anyone holding a role under this purpose may see cases and take the steps their role allows; the step itself is still checked against the definition. */
+    public static final Gate.Requirement PARTICIPATE = Gate.Requirement.of(com.opeshealth.medisentria.foundation.access.AccessService.ROLES, PURPOSE, false);
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("workflow_admin", "government_reviewer"), PURPOSE, false);
 
     public record StateDef(String key, String kind, Integer timeoutHours) {}
@@ -144,11 +146,14 @@ public class WorkflowService {
     }
 
     @Transactional(readOnly = true)
-    public InstanceView instanceDetail(Principal p, UUID id) { gate.require(p, "WORKFLOW_READ", READ); return instance(p, id); }
+    public InstanceView instanceDetail(Principal p, UUID id) { gate.require(p, "WORKFLOW_READ", PARTICIPATE); return instance(p, id); }
 
     @Transactional(readOnly = true)
     public List<InstanceView> instances(Principal p) {
-        gate.require(p, "WORKFLOW_LIST", READ);
+        gate.require(p, "WORKFLOW_LIST", PARTICIPATE);
+        return allInstances(p);
+    }
+    private List<InstanceView> allInstances(Principal p) {
         return db.queryForList("select instance_id from wf_instance where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> instance(p, i)).toList();
     }
 
@@ -157,7 +162,7 @@ public class WorkflowService {
     public Report report(Principal p) {
         gate.require(p, "WORKFLOW_REPORT", READ);
         long running = 0, finished = 0; List<Stuck> stuck = new ArrayList<>(); Map<String, Long> by = new TreeMap<>();
-        for (InstanceView v : instances(p)) {
+        for (InstanceView v : allInstances(p)) {
             by.merge(v.workflowKey() + " v" + v.version(), 1L, Long::sum);
             if (v.terminal()) { finished++; continue; }
             running++;

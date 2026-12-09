@@ -116,6 +116,7 @@ public final class Capabilities {
         ALL.put("administration.workflows.design", WorkflowService.DESIGN);
         ALL.put("administration.workflows.decide", WorkflowService.DECIDE);
         ALL.put("administration.workflows.start", WorkflowService.START);
+        ALL.put("administration.workflows.participate", WorkflowService.PARTICIPATE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

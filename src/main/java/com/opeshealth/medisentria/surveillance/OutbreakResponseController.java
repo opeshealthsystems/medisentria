@@ -1,0 +1,39 @@
+package com.opeshealth.medisentria.surveillance;
+
+import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.surveillance.OutbreakResponseService.*;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/surveillance/outbreaks")
+class OutbreakResponseController {
+    record OpenBody(UUID incidentId, String incidentRef, UUID signalRef, String commander) {}
+    record CaseBody(UUID episodeId) {}
+    record SampleBody(String sampleRef) {}
+    record TaskBody(UUID taskId, String title, String actionOwner, Instant dueAt) {}
+    record DoneBody(String outcomeRef) {}
+    record TransferBody(UUID transferId, String toCommander, String reasonCode) {}
+    record DecideBody(String decision, String protocolRef) {}
+    record CloseBody(String reviewRef) {}
+    private final OutbreakResponseService service;
+    OutbreakResponseController(OutbreakResponseService service) { this.service = service; }
+
+    @PostMapping("/incidents") IncidentView open(@AuthenticationPrincipal Jwt jwt, @RequestBody OpenBody b) { return service.open(Principal.from(jwt), b.incidentId(), b.incidentRef(), b.signalRef(), b.commander()); }
+    @GetMapping("/incidents") List<IncidentView> incidents(@AuthenticationPrincipal Jwt jwt) { return service.incidents(Principal.from(jwt)); }
+    @GetMapping("/incidents/{id}") IncidentView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
+    @PostMapping("/incidents/{id}/investigate") IncidentView investigate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.investigate(Principal.from(jwt), id); }
+    @PostMapping("/incidents/{id}/cases") IncidentView linkCase(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CaseBody b) { return service.linkCase(Principal.from(jwt), id, b.episodeId()); }
+    @PostMapping("/incidents/{id}/samples") IncidentView linkSample(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SampleBody b) { return service.linkSample(Principal.from(jwt), id, b.sampleRef()); }
+    @PostMapping("/incidents/{id}/tasks") IncidentView assignTask(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody TaskBody b) { return service.assignTask(Principal.from(jwt), id, b.taskId(), b.title(), b.actionOwner(), b.dueAt()); }
+    @PostMapping("/incidents/{id}/tasks/{taskId}/complete") IncidentView completeTask(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID taskId, @RequestBody DoneBody b) { return service.completeTask(Principal.from(jwt), id, taskId, b.outcomeRef()); }
+    @PostMapping("/incidents/{id}/transfers") IncidentView transfer(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody TransferBody b) { return service.requestTransfer(Principal.from(jwt), id, b.transferId(), b.toCommander(), b.reasonCode()); }
+    @PostMapping("/incidents/{id}/transfers/{transferId}/acknowledge") IncidentView acknowledge(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID transferId) { return service.acknowledgeTransfer(Principal.from(jwt), id, transferId); }
+    @PostMapping("/incidents/{id}/decision") IncidentView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.protocolRef()); }
+    @PostMapping("/incidents/{id}/close") IncidentView close(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CloseBody b) { return service.close(Principal.from(jwt), id, b.reviewRef()); }
+    @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+}

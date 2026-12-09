@@ -807,7 +807,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     const reviewer = await asUser(browser, 'reviewer.synthetic', '/surveillance/alerts');
     await reviewer.getByLabel('Approval reference', { exact: true }).fill('approval:real-threshold-1');
     await reviewer.getByRole('row', { name: /B50 real-v1/ }).getByRole('button', { name: 'Approve', exact: true }).click();
-    await expect(reviewer.getByText('Approved').first()).toBeVisible();
+    await expect(reviewer.getByRole('row', { name: /B50 real-v1/ }).getByText('Approved')).toBeVisible(); // the row, not the 'Approved threshold' label: reloading earlier raced the approval
     await epi.reload();
     await epi.getByLabel('Approved threshold', { exact: true }).selectOption({ label: 'B50 real-v1' });
     await epi.getByRole('button', { name: 'Check the threshold' }).click();
@@ -820,6 +820,122 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await district.setViewportSize({ width: 390, height: 844 });
     await expect(district.getByText('Délai d’alerte et faux signaux').first()).toBeVisible();
     await district.screenshot({ path: `${SHOTS}/alert-reports-fr-mobile.png`, fullPage: true });
+  });
+  test('laboratory results: a second person verifies, the result links to an episode, and a verified amended negative replaces the positive', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const run = Date.now().toString(36);
+    const specimen = `spec:real-${run}`; const testCode = `RDT-${run}`.toUpperCase();
+    const officer = await asUser(browser, 'officer.synthetic', '/surveillance/laboratory');
+    const receive = async (kind: string, interp: string, version: string, value: string) => {
+      await officer.goto('/surveillance/laboratory');
+      await officer.getByLabel('Specimen reference', { exact: true }).fill(specimen);
+      await officer.getByLabel('Test code', { exact: true }).fill(testCode);
+      await officer.getByLabel('Method code', { exact: true }).fill('RDT');
+      await officer.getByLabel('Result value', { exact: true }).fill(value);
+      await officer.getByLabel('Interpretation', { exact: true }).selectOption({ label: interp });
+      await officer.getByLabel('Result type', { exact: true }).selectOption({ label: kind });
+      await officer.getByLabel('Source version', { exact: true }).fill(version);
+      await officer.getByRole('button', { name: 'Receive result', exact: true }).click();
+      await officer.waitForURL(/\/surveillance\/laboratory\/records\//);
+    };
+    await receive('Final', 'Positive', '1', 'positive');
+    await expect(officer.getByText('This result is not verified yet. It cannot confirm a case or count in positivity.')).toBeVisible();
+    const firstPath = new URL(officer.url()).pathname;
+    const verifier = await asUser(browser, 'labverifier.synthetic', firstPath);
+    await verifier.getByRole('button', { name: 'Verify result', exact: true }).click();
+    await expect(verifier.getByText('Verified', { exact: true }).first()).toBeVisible();
+    await officer.reload();
+    await officer.getByLabel('Episode identifier', { exact: true }).fill('44444444-4444-4444-8444-444444444444');
+    await officer.getByRole('button', { name: 'Link to episode', exact: true }).click();
+    await expect(officer.getByText('44444444-4444-4444-8444-444444444444').first()).toBeVisible();
+    await officer.goto('/surveillance/laboratory');
+    await officer.getByLabel('Test the denominator applies to', { exact: true }).fill(testCode);
+    await officer.getByLabel('Tests performed', { exact: true }).fill('10');
+    await officer.getByLabel('Source reference', { exact: true }).fill('basis:real-lab-register');
+    await officer.getByRole('button', { name: 'Propose denominator', exact: true }).click();
+    const reviewer = await asUser(browser, 'reviewer.synthetic', '/surveillance/laboratory');
+    await reviewer.getByLabel('Approval reference', { exact: true }).fill('approval:real-denominator-1');
+    await reviewer.getByRole('row', { name: new RegExp(testCode) }).getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(reviewer.getByRole('row', { name: new RegExp(testCode) }).getByText('Approved').first()).toBeVisible();
+    await officer.goto('/surveillance/laboratory/reports');
+    await expect(officer.getByRole('row', { name: new RegExp(testCode) }).getByText('10 %').first()).toBeVisible();
+    await receive('Amended', 'Negative', '2', 'negative');
+    await verifier.goto(new URL(officer.url()).pathname);
+    await verifier.getByRole('button', { name: 'Verify result', exact: true }).click();
+    await expect(verifier.getByText('Verified', { exact: true }).first()).toBeVisible();
+    await officer.goto(firstPath);
+    await expect(officer.getByText('A verified amendment (version 2) replaced this result. It no longer confirms a case.')).toBeVisible();
+    await expect(officer.getByText('The linked episode no longer has a confirming result from this record. Review the episode.')).toBeVisible();
+    await officer.screenshot({ path: `${SHOTS}/laboratory-record-en-desktop.png`, fullPage: true });
+    await officer.goto('/surveillance/laboratory/reports');
+    await expect(officer.getByRole('row', { name: new RegExp(testCode) }).getByText('0 %').first()).toBeVisible();
+    const fr = await asUser(browser, 'officer.synthetic', '/surveillance/laboratory/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Positivité des tests').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/laboratory-reports-fr-mobile.png`, fullPage: true });
+  });
+
+  // Follows the outbreak alerts test above: its signal (B50, exceeded, sent to investigation) is what an incident is opened from. The seed holds three confirmed B50 episodes with fixed ids.
+  test('outbreak response: handover needs the receiver, the commander cannot confirm, closing needs finished tasks and a reviewer', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const EPISODE = '33333333-3333-4333-8333-333333333331';
+    const district = await asUser(browser, 'district.synthetic', '/surveillance/outbreaks');
+    await expect(district.getByRole('heading', { level: 1, name: 'Outbreak response' })).toBeVisible();
+    await district.getByLabel('Signal sent to investigation', { exact: true }).selectOption({ index: 1 });
+    await district.getByLabel('Incident reference', { exact: true }).fill('OB-REAL-1');
+    await district.getByLabel('Incident commander (account ID)', { exact: true }).fill('commander.synthetic');
+    await district.getByRole('button', { name: 'Open incident' }).click();
+    await expect(district.getByText('OB-REAL-1').first()).toBeVisible();
+
+    const cmd = await asUser(browser, 'commander.synthetic', '/surveillance/outbreaks');
+    await cmd.getByRole('row', { name: /OB-REAL-1/ }).getByRole('link', { name: 'Open' }).click();
+    await cmd.getByRole('button', { name: 'Start investigation' }).click();
+    await expect(cmd.getByText('Under investigation').first()).toBeVisible();
+    await cmd.getByLabel('Case (episode ID)', { exact: true }).fill(EPISODE);
+    await cmd.getByRole('button', { name: 'Link case' }).click();
+    await expect(cmd.getByText(EPISODE)).toBeVisible();
+    await cmd.getByLabel('Sample reference', { exact: true }).fill('sample:real-1');
+    await cmd.getByRole('button', { name: 'Link sample' }).click();
+    await expect(cmd.getByText('sample:real-1')).toBeVisible();
+    await cmd.getByLabel('Task', { exact: true }).fill('Trace contacts in the district');
+    await cmd.getByLabel('Action owner (account ID)', { exact: true }).fill('district.synthetic');
+    await cmd.getByLabel('Due by', { exact: true }).fill(localStamp(2));
+    await cmd.getByRole('button', { name: 'Assign task' }).click();
+    await expect(cmd.getByRole('row', { name: /Trace contacts/ })).toBeVisible();
+
+    // Ownership moves only when the receiving commander acknowledges.
+    await cmd.getByLabel('New commander (account ID)', { exact: true }).fill('commander2.synthetic');
+    await cmd.getByLabel('Reason', { exact: true }).fill('shift_change');
+    await cmd.getByRole('button', { name: 'Request handover' }).click();
+    await expect(cmd.getByText('Waiting for commander2.synthetic to acknowledge the handover.')).toBeVisible();
+    await expect(cmd.getByText('commander.synthetic').first()).toBeVisible();
+    const url = cmd.url();
+    const cmd2 = await asUser(browser, 'commander2.synthetic', new URL(url).pathname);
+    await cmd2.getByRole('button', { name: 'Acknowledge and take command' }).click();
+    await expect(cmd2.getByRole('definition').filter({ hasText: /^commander2\.synthetic$/ })).toBeVisible();
+
+    // Only a government reviewer decides, and a commander is refused.
+    const reviewer = await asUser(browser, 'reviewer.synthetic', new URL(url).pathname);
+    await reviewer.getByLabel('Approved protocol reference', { exact: true }).fill('protocol:real-b50-v1');
+    await reviewer.getByRole('button', { name: 'Confirm outbreak' }).click();
+    await expect(reviewer.getByText('Outbreak confirmed').first()).toBeVisible();
+    await reviewer.getByLabel('Review reference', { exact: true }).fill('review:real-1');
+    await reviewer.getByRole('button', { name: 'Close incident' }).last().click();
+    await expect(reviewer.getByText('every response task must be complete before closing')).toBeVisible();
+    await reviewer.screenshot({ path: `${SHOTS}/outbreak-record-en-desktop.png`, fullPage: true });
+
+    // The action owner finishes the task, then the reviewer closes the incident.
+    await district.goto(new URL(url).pathname);
+    await district.getByLabel('Outcome reference', { exact: true }).fill('outcome:real-contacts-1');
+    await district.getByRole('button', { name: 'Mark complete' }).click();
+    await expect(district.getByText('Done').first()).toBeVisible();
+    await reviewer.getByRole('button', { name: 'Close incident' }).last().click();
+    await expect(reviewer.getByText('Closed').first()).toBeVisible();
+
+    const report = await asUser(browser, 'district.synthetic', '/surveillance/outbreaks/reports', 'fr');
+    await report.setViewportSize({ width: 390, height: 844 });
+    await expect(report.getByText('Incidents ouverts et délais de riposte').first()).toBeVisible();
+    await report.screenshot({ path: `${SHOTS}/outbreak-reports-fr-mobile.png`, fullPage: true });
   });
 });
 

@@ -965,8 +965,10 @@ test.describe.serial('programme definitions on the real stack', () => {
     await steward.getByRole('button', { name: 'Run the sample cases' }).click();
     await expect(steward.getByText('1 of 2 sample cases did not behave as expected.', { exact: false }).first()).toBeVisible();
     await expect(steward.getByText('Not as expected').first()).toBeVisible();
-    const failing = await asUser(browser, 'clinician.synthetic', new URL(steward.url()).pathname);
-    await expect(failing.getByText('Draft', { exact: true }).first(), (await failing.locator('main').allTextContents()).join(' | ').slice(0, 600)).toBeVisible({ timeout: 15000 });
+    const failingCtx = await browser.newContext(); const failing = await failingCtx.newPage(); const seen: string[] = [];
+    failing.on('response', (r) => { if (r.url().includes('/api/v1/')) seen.push(`${r.request().method()} ${r.url().split('/api/v1/')[1]} ${r.status()}`); });
+    await signInAs(failing, 'clinician.synthetic', 'en', new URL(steward.url()).pathname);
+    await expect(failing.getByText('Draft', { exact: true }).first()).toBeVisible({ timeout: 15000 }).catch(async (e) => { throw new Error(`${e.message}\nPAGE: ${(await failing.locator('body').innerText()).slice(0, 400)}\nRESPONSES: ${seen.join(' ')}`); });
     await expect(failing.getByRole('button', { name: 'Sign off clinically' })).toHaveCount(0);
 
     await steward.goto('/reports/programme-definitions');

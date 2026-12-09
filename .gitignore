@@ -1,0 +1,14 @@
+.gradle/
+build/
+.env
+*.jks
+*.p12
+.idea/
+
+# web app
+apps/web/node_modules/
+apps/web/dist/
+apps/web/test-results/
+apps/web/playwright-report/
+docs/screenshots-stubbed/
+.claude/worktrees/

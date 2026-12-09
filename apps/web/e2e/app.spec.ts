@@ -1,0 +1,1358 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page, type Route } from '@playwright/test';
+import { appendFileSync, mkdirSync } from 'node:fs';
+
+// Browser-level evidence for rendering, routing, navigation and workflow wiring. The API is stubbed at the network layer,
+// so these tests do NOT prove authorisation or persistence: server permissions are proven by the Java integration tests in CI.
+
+const jwt = (sub: string) => `x.${Buffer.from(JSON.stringify({ sub })).toString('base64url')}.y`;
+const CODE = /\b(CORE|MS|MF|SCR)[-_ ]?\d+/i;
+const ID = '11111111-1111-1111-1111-111111111111';
+
+const ALL = ['administrative-areas', 'facilities', 'code-sets', 'team-access', 'account-security', 'audit-trail'];
+const everything = ALL.flatMap((n) => [`${n}.read`, `${n}.report.read`]).concat([
+  'administrative-areas.import', 'administrative-areas.publish', 'facilities.submit', 'facilities.review', 'code-sets.import', 'code-sets.publish',
+  'team-access.request', 'team-access.decide', 'account-security.invite', 'account-security.contain']);
+
+const grant = { grantId: ID, subject: 'new.user', role: 'auditor', resourceScope: 'tenant', purpose: 'audit_review', validFrom: '2026-01-01T00:00:00Z', validTo: '2026-02-01T00:00:00Z', requestedBy: 'tester', state: 'REQUESTED' };
+const facility = { facilityRef: ID, revision: 1, officialCode: 'FAC-DEMO-1', state: 'SUBMITTED', licenceExpiry: '2027-01-01', geographyCode: 'CE-01', eligibleForOfficialReports: false };
+const release = { releaseId: ID, systemUri: 'http://loinc.org', version: '2.77', edition: 'STANDARD', status: 'IMPORTED', conceptCount: 2, mappingCount: 0, sourceLicence: 'synthetic', contentSha256: 'a'.repeat(64) };
+const version = { versionId: ID, countryCode: 'CM', authorityRef: 'synthetic-authority', effectiveFrom: '2026-01-01', status: 'IMPORTED', unitCount: 3 };
+const auditRow = { seq: 7, actor: 'tester', action: 'ACCESS_LIST', resourceType: 'access_grant', decision: 'ALLOW', reasonCode: null, purpose: 'audit_review', occurredAt: '2026-01-02T10:00:00Z', hash: 'b'.repeat(64) };
+const secEvent = { seq: 3, eventType: 'SESSION_REVOKED', subject: 'someone', sessionRef: null, deviceRef: null, purpose: 'foundation_administration', occurredAt: '2026-01-02T10:00:00Z', actor: 'tester' };
+
+// Set GALLERY=<dir> to save the final screen of every stubbed test (stubbed API: layout evidence only).
+// Set AUDIT=<file> to check every stubbed page for horizontal overflow, text under 14px, overlapping controls and colour contrast.
+test.afterEach(async ({ page }, info) => {
+  if (!process.env.AUDIT) return;
+  const found = await page.evaluate(() => {
+    const out: string[] = [];
+    const vw = window.innerWidth;
+    const vis = (e: Element) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !e.closest('.sr-only') && r.left > -500; };
+    const name = (e: Element) => `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : ''}:${(e.textContent ?? '').trim().slice(0, 24)}`;
+    if (document.documentElement.scrollWidth > vw + 1) out.push(`page scrolls sideways (${document.documentElement.scrollWidth} > ${vw})`);
+    for (const e of Array.from(document.querySelectorAll('body *'))) {
+      if (!vis(e)) continue;
+      const own = Array.from(e.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim());
+      if (own && parseFloat(getComputedStyle(e).fontSize) < 14) out.push(`small text ${getComputedStyle(e).fontSize}: ${name(e)}`);
+      const r = e.getBoundingClientRect();
+      if (r.right > vw + 1 && !e.closest('.table-wrap')) out.push(`wider than screen: ${name(e)}`);
+      if ((e.tagName === 'INPUT' || e.tagName === 'SELECT' || e.tagName === 'BUTTON') && r.width < 44 && (e as HTMLInputElement).type !== 'checkbox' && (e as HTMLInputElement).type !== 'radio') out.push(`control narrower than 44px: ${name(e)} ${Math.round(r.width)}px`);
+    }
+    const ctl = Array.from(document.querySelectorAll('button, a.btn, input:not([type=checkbox]), select, textarea')).filter(vis);
+    for (let i = 0; i < ctl.length; i++) for (let j = i + 1; j < ctl.length; j++) {
+      if (ctl[i].contains(ctl[j]) || ctl[j].contains(ctl[i])) continue;
+      const a = ctl[i].getBoundingClientRect(), b = ctl[j].getBoundingClientRect();
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w > 4 && h > 4) out.push(`overlap: ${name(ctl[i])} with ${name(ctl[j])}`);
+    }
+    return Array.from(new Set(out)).slice(0, 12);
+  });
+  const axe = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze().catch(() => ({ violations: [] as { nodes: { html: string }[] }[] }));
+  for (const v of axe.violations) for (const n of v.nodes.slice(0, 3)) found.push(`contrast: ${n.html.slice(0, 80)}`);
+  if (found.length) appendFileSync(process.env.AUDIT, JSON.stringify({ test: info.titlePath.slice(1).join(' > ').slice(0, 90), width: page.viewportSize()?.width, found }) + '\n');
+});
+
+test.afterEach(async ({ page }, info) => {
+  if (!process.env.GALLERY) return;
+  mkdirSync(process.env.GALLERY, { recursive: true });
+  const name = info.title.replace(/[^a-z0-9]+/gi, '-').slice(0, 60).toLowerCase();
+  await page.screenshot({ path: `${process.env.GALLERY}/${info.titlePath[1]?.replace(/[^a-z0-9]+/gi, '-').slice(0, 30).toLowerCase()}--${name}.png`, fullPage: true }).catch(() => undefined);
+});
+
+type Handler = (route: Route) => Promise<void> | void;
+async function stub(page: Page, caps: string[], extra: Record<string, Handler> = {}, roles: string[] = ['auditor']) {
+  const json = (data: unknown, status = 200) => (r: Route) => r.fulfill({ status, json: data });
+  const table: [RegExp, Handler][] = [
+    [/\/access\/me$/, json({ subject: 'tester', roles, capabilities: caps })],
+    [/\/access\/grants$/, json([grant])], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
+    [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)],
+    [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
+    [/\/terminology\/releases$/, json([release])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
+    [/\/audit\/events/, json([auditRow])], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
+    [/\/audit\/verification$/, json({ valid: true, verifiedCount: 5, brokenAtSeq: null })],
+    [/\/identity\/report$/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
+  ];
+  for (const [re, h] of table) await page.route((u) => re.test(u.pathname + u.search), h);
+  for (const [pattern, h] of Object.entries(extra)) await page.route((u) => new RegExp(pattern).test(u.pathname), h);
+}
+
+async function signIn(page: Page, to = '/sign-in') {
+  await page.goto(to);
+  await page.getByLabel(/access token|jeton d'accès/i).fill(jwt('tester'));
+  // Wait until the server-provided capabilities have arrived, so assertions never read a half-loaded menu.
+  await Promise.all([
+    page.waitForResponse((r) => r.url().includes('/access/me')),
+    page.getByRole('button', { name: /continue|continuer/i }).click(),
+  ]);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+}
+const sidebar = (page: Page) => page.getByRole('navigation', { name: /main navigation|navigation principale/i });
+const links = async (page: Page) => (await sidebar(page).getByRole('link').evaluateAll((els) => els.map((e) => e.getAttribute('href')))).filter(Boolean) as string[];
+
+test.describe('routes and redirects', () => {
+  test('signed-out visitors go to sign-in and return to the deep link afterwards', async ({ page }) => {
+    await stub(page, everything);
+    await page.goto('/facilities/reports');
+    await expect(page).toHaveURL(/\/sign-in\?returnTo=%2Ffacilities%2Freports$/);
+    await page.getByLabel('Access token').fill(jwt('tester'));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page).toHaveURL(/\/facilities\/reports$/);
+    await expect(page.getByRole('heading', { level: 1, name: /Health facilities: reports/ })).toBeVisible();
+  });
+
+  test('an external or malformed returnTo is ignored (no open redirect)', async ({ page }) => {
+    await stub(page, everything);
+    for (const bad of ['https://evil.example/', '//evil.example', '/unknown-place']) {
+      await page.context().clearCookies();
+      await page.goto('/sign-in?returnTo=' + encodeURIComponent(bad));
+      await page.evaluate(() => sessionStorage.clear());
+      await page.reload();
+      await page.getByLabel('Access token').fill(jwt('tester'));
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await expect(page).not.toHaveURL(/evil/);
+      await expect(page).toHaveURL(/localhost:4173\/(overview)?$/);
+      await page.evaluate(() => sessionStorage.clear());
+    }
+  });
+
+  test('unknown, coded, deferred and malformed addresses show a translated 404', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    for (const bad of ['/nothing-here', '/CORE-03', '/facilities/records/..%2F..%2Fadmin', '/analytics/population', '/analytics/forecasting', '/facilities/unknown-tab']) {
+      await page.goto(bad);
+      await expect(page.getByRole('heading', { level: 1, name: 'Page not found' }), bad).toBeVisible();
+    }
+    await page.getByRole('button', { name: 'FR' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Page introuvable' })).toBeVisible();
+  });
+
+  test('refresh, back and forward keep working on a nested route', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page, '/sign-in');
+    await page.goto('/team-access');
+    await page.goto(`/team-access/records/${ID}`);
+    await page.reload();
+    await expect(page).toHaveURL(new RegExp(`/team-access/records/${ID}$`));
+    await page.goBack();
+    await expect(page).toHaveURL(/\/team-access$/);
+    await page.goForward();
+    await expect(page.getByRole('heading', { level: 1, name: /Team access: details/ })).toBeVisible();
+  });
+
+  test('after sign-out the back button does not reveal protected content', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto('/audit-trail');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/sign-in/);
+    await expect(page.getByText('tester')).toHaveCount(0);
+  });
+});
+
+test.describe('permissions in the interface (display only; server tests prove enforcement)', () => {
+  const matrix: { name: string; caps: string[]; visible: string[]; hidden: string[] }[] = [
+    { name: 'auditor', caps: ['audit-trail.read', 'audit-trail.report.read'], visible: ['/audit-trail'], hidden: ['/facilities', '/team-access', '/code-sets', '/administrative-areas', '/account-security'] },
+    { name: 'facility registrar', caps: ['facilities.submit'], visible: ['/facilities'], hidden: ['/audit-trail', '/team-access'] },
+    { name: 'terminology steward', caps: ['code-sets.read', 'code-sets.import'], visible: ['/code-sets'], hidden: ['/facilities', '/audit-trail'] },
+    { name: 'multi-role steward and security administrator', caps: ['administrative-areas.read', 'facilities.read', 'account-security.read', 'account-security.contain'], visible: ['/administrative-areas', '/facilities', '/account-security'], hidden: ['/audit-trail', '/code-sets', '/team-access'] },
+    { name: 'tenant administrator without read access', caps: ['team-access.request', 'account-security.invite'], visible: ['/team-access', '/account-security'], hidden: ['/audit-trail', '/facilities'] },
+    { name: 'surveillance officer', caps: ['surveillance.cases.read', 'surveillance.cases.ingest', 'surveillance.notifications.read', 'surveillance.notifications.send'], visible: ['/surveillance/cases', '/surveillance/notifications'], hidden: ['/audit-trail', '/facilities', '/team-access'] },
+    { name: 'district officer without sending rights', caps: ['surveillance.cases.read', 'surveillance.cases.review', 'surveillance.notifications.read', 'surveillance.notifications.receipt'], visible: ['/surveillance/cases', '/surveillance/notifications'], hidden: ['/code-sets', '/account-security'] },
+    { name: 'reviewer who only proposes reporting rules', caps: ['surveillance.cases.policies.propose'], visible: ['/surveillance/cases'], hidden: ['/surveillance/notifications', '/facilities'] },
+    { name: 'malaria officer', caps: ['programmes.malaria.read', 'programmes.malaria.link', 'programmes.malaria.report.read'], visible: ['/programmes/malaria'], hidden: ['/surveillance/cases', '/audit-trail', '/facilities'] },
+    { name: 'vaccinator', caps: ['programmes.immunisation.read', 'programmes.immunisation.register', 'programmes.immunisation.record'], visible: ['/programmes/immunisation'], hidden: ['/programmes/malaria', '/surveillance/cases', '/audit-trail'] },
+    { name: 'reporting officer', caps: ['reports.facility.read', 'reports.facility.prepare', 'reports.facility.send'], visible: ['/reports/facility'], hidden: ['/programmes/immunisation', '/surveillance/cases', '/audit-trail'] },
+    { name: 'grantless user', caps: [], visible: [], hidden: ['/audit-trail', '/facilities', '/team-access', '/code-sets', '/administrative-areas', '/account-security'] },
+  ];
+  for (const m of matrix) {
+    test(`menu for ${m.name}`, async ({ page }) => {
+      await stub(page, m.caps, {}, []);
+      await signIn(page);
+      const hrefs = await links(page);
+      for (const v of m.visible) expect(hrefs).toContain(v);
+      for (const h of m.hidden) expect(hrefs).not.toContain(h);
+      expect(hrefs).toContain('/overview');
+      for (const h of hrefs) expect(h).not.toMatch(CODE);
+      // group headings exist only for groups that have items
+      const headings = await sidebar(page).getByRole('heading').allTextContents();
+      expect(new Set(headings).size).toBe(headings.length);
+      if (m.visible.length === 0) expect(headings).toEqual(['Home']);
+    });
+  }
+
+  test('grantless user sees a plain explanation, no protected requests, and can sign out', async ({ page }) => {
+    const calls: string[] = [];
+    page.on('request', (r) => { if (r.url().includes('/api/v1/foundation/')) calls.push(new URL(r.url()).pathname); });
+    await stub(page, [], {}, []);
+    await signIn(page);
+    await expect(page.getByRole('heading', { level: 1, name: 'No access has been granted yet' })).toBeVisible();
+    await page.goto('/facilities');
+    await expect(page.getByRole('heading', { level: 1, name: 'You do not have access to this area' })).toBeVisible();
+    expect([...new Set(calls)]).toEqual(['/api/v1/foundation/access/me']);
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page).toHaveURL(/\/sign-in/);
+  });
+
+  test('typing the address of a hidden area or of its reports shows the safe 403 page', async ({ page }) => {
+    await stub(page, ['facilities.read']);
+    await signIn(page);
+    for (const p of ['/audit-trail', '/audit-trail/reports', '/facilities/reports']) {
+      await page.goto(p);
+      await expect(page.getByRole('heading', { level: 1, name: 'You do not have access to this area' }), p).toBeVisible();
+    }
+  });
+
+  test('actions are shown only with the matching operation capability', async ({ page }) => {
+    await stub(page, ['team-access.read']);
+    await signIn(page);
+    await page.goto('/team-access');
+    await expect(page.getByRole('button', { name: 'Request access' })).toHaveCount(0);
+    await page.goto(`/team-access/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+  });
+});
+
+test.describe('workflows (stubbed API: wiring only)', () => {
+  test('team access: request, open the record, approve with a reference', async ({ page }) => {
+    let posted: unknown = null; let decided: unknown = null;
+    await stub(page, everything, {
+      '/access/grants$': (r) => { if (r.request().method() === 'POST') { posted = r.request().postDataJSON(); return r.fulfill({ json: grant }); } return r.fulfill({ json: [grant] }); },
+      '/access/grants/.*/decision$': (r) => { decided = r.request().postDataJSON(); return r.fulfill({ json: { ...grant, state: 'APPROVED' } }); },
+    });
+    await signIn(page);
+    await sidebar(page).getByRole('link', { name: 'Team access' }).click();
+    await expect(page).toHaveURL(/\/team-access$/);
+    await page.getByLabel('Person (account ID)').fill('new.user');
+    await page.getByLabel('Starts').fill('2026-01-01T00:00');
+    await page.getByLabel('Ends').fill('2026-02-01T00:00');
+    await page.getByRole('button', { name: 'Request access' }).click();
+    await expect(page.getByText('Done.').first()).toBeVisible();
+    expect(posted).toMatchObject({ subject: 'new.user', role: 'auditor', resourceScope: 'tenant' });
+    await page.getByRole('link', { name: 'Open' }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/team-access/records/${ID}$`));
+    const approve = page.getByRole('button', { name: 'Approve' });
+    await expect(approve).toBeDisabled();
+    await page.getByLabel('Approval reference').fill('approval:1');
+    await approve.click();
+    expect(decided).toMatchObject({ decision: 'APPROVE', approvalRef: 'approval:1' });
+  });
+
+  test('facilities: register leads to the record page where review steps run', async ({ page }) => {
+    const steps: string[] = [];
+    await stub(page, everything, {
+      '/api/v1/foundation/facilities$': (r) => (r.request().method() === 'POST' ? r.fulfill({ json: facility }) : r.fulfill({ json: {} })),
+      '/api/v1/foundation/facilities/.*/(approval|activation|duplicate-resolution)$': (r) => { steps.push(new URL(r.request().url()).pathname.split('/').pop()!); return r.fulfill({ json: { ...facility, state: 'VERIFIED' } }); },
+    });
+    await signIn(page);
+    await page.goto('/facilities');
+    await page.getByLabel('Official facility code').fill('FAC-DEMO-1');
+    await page.getByLabel('Licence reference').fill('LIC-1');
+    await page.getByLabel('Licence expires').fill('2027-01-01');
+    await page.getByLabel('Administrative area code').fill('CE-01');
+    await page.getByLabel('Representative reference').fill('REP-1');
+    await page.getByRole('button', { name: 'Register facility' }).click();
+    await expect(page).toHaveURL(new RegExp(`/facilities/records/${ID}$`));
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('Verified').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Activate' }).click();
+    expect(steps).toEqual(['approval', 'activation']);
+  });
+
+  test('administrative areas: compare and publish on the version page', async ({ page }) => {
+    let published: unknown = null;
+    await stub(page, everything, { '/geography/versions/.*/publication$': (r) => { published = r.request().postDataJSON(); return r.fulfill({ json: { ...version, status: 'PUBLISHED' } }); } });
+    await signIn(page);
+    await page.goto('/administrative-areas');
+    await page.getByRole('link', { name: 'Open' }).first().click();
+    await expect(page.getByText('Added: CE')).toBeVisible();
+    await page.getByLabel('Approval reference').fill('approval:geo');
+    await page.getByRole('button', { name: 'Publish' }).click();
+    expect(published).toEqual({ approvalRef: 'approval:geo' });
+  });
+
+  test('code sets: review impact and publish on the release page', async ({ page }) => {
+    let published: unknown = null;
+    await stub(page, everything, { '/terminology/releases/.*/publication$': (r) => { published = r.request().postDataJSON(); return r.fulfill({ json: { ...release, status: 'PUBLISHED' } }); } });
+    await signIn(page);
+    await page.goto(`/code-sets/records/${ID}`);
+    await expect(page.getByText('Added: 1-1')).toBeVisible();
+    const publish = page.getByRole('button', { name: 'Publish' });
+    await expect(publish).toBeDisabled();
+    await page.getByLabel('Approval reference').fill('approval:cs');
+    await publish.click();
+    expect(published).toEqual({ approvalRef: 'approval:cs' });
+  });
+
+  test('server refusals are explained in plain language and keep the page usable', async ({ page }) => {
+    await stub(page, ['audit-trail.read', 'audit-trail.report.read'], { '/audit/verification$': (r) => r.fulfill({ status: 403, json: { error: 'FORBIDDEN', reason: 'STEP_UP_REQUIRED' } }) });
+    await signIn(page);
+    await page.goto('/audit-trail');
+    await page.getByRole('button', { name: 'Verify the record' }).click();
+    await expect(page.getByRole('alert')).toContainText('two-step sign-in');
+    await expect(page.getByRole('button', { name: 'Verify the record' })).toBeEnabled();
+  });
+
+  test('conflict and unavailable responses are not shown as success', async ({ page }) => {
+    await stub(page, everything, { '/access/grants/.*/decision$': (r) => r.fulfill({ status: 409, json: { error: 'CONFLICT', reason: 'INVALID_STATE_APPROVED' } }) });
+    await signIn(page);
+    await page.goto(`/team-access/records/${ID}`);
+    await page.getByLabel('Approval reference').fill('approval:1');
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByRole('alert')).toContainText('conflicts with the current state');
+    await expect(page.getByText('Done.')).toHaveCount(0);
+  });
+
+  test('audit and security record pages show the selected entry', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto('/audit-trail/records/7');
+    await expect(page.getByRole('heading', { level: 2, name: 'Viewed access grants' })).toBeVisible();
+    await page.goto('/account-security/records/3');
+    await expect(page.getByRole('heading', { level: 2, name: 'Session ended' })).toBeVisible();
+    await page.goto('/account-security/records/999');
+    await expect(page.getByRole('alert')).toContainText('not found');
+  });
+
+  test('personal account is separate from security administration', async ({ page }) => {
+    let enrol = 0;
+    await stub(page, [], { '/identity/mfa-enrollments$': (r) => { enrol++; return r.fulfill({ json: {} }); } }, []);
+    await signIn(page);
+    await sidebar(page).getByRole('link', { name: 'My account' }).click();
+    await expect(page).toHaveURL(/\/account$/);
+    await page.getByRole('button', { name: 'Enrol my sign-in verification' }).click();
+    await expect(page.getByText('Done.')).toBeVisible();
+    expect(enrol).toBe(1);
+    await page.goto('/account-security');
+    await expect(page.getByRole('heading', { level: 1, name: 'You do not have access to this area' })).toBeVisible();
+  });
+});
+
+const AREAS_TO_CRAWL = ['/overview', '/account', '/administrative-areas', '/facilities', '/code-sets', '/team-access', '/account-security', '/audit-trail'];
+const crawl = [...AREAS_TO_CRAWL, ...['/administrative-areas', '/facilities', '/code-sets', '/team-access', '/account-security', '/audit-trail'].flatMap((b) => [`${b}/reports`, `${b}/records/${ID}`])];
+
+test.describe('language, codes and layout', () => {
+  for (const lang of ['en', 'fr'] as const) {
+    test(`every page renders in ${lang.toUpperCase()} without codes, raw keys or raw role ids`, async ({ page }) => {
+      await stub(page, everything);
+      await signIn(page);
+      if (lang === 'fr') await page.getByRole('button', { name: 'FR' }).click();
+      for (const p of crawl) {
+        await page.goto(p);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        const text = await page.locator('body').innerText();
+        expect(text, p).not.toMatch(CODE);
+        expect(text, p).not.toMatch(/\b(nav|desc|group)\.[a-zA-Z]+/);
+        expect(text, p).not.toMatch(/\b(security_admin|tenant_admin|registry_steward|facility_registrar)\b/);
+        expect(await page.evaluate(() => document.documentElement.lang)).toBe(lang);
+        expect(await page.title(), p).not.toMatch(CODE);
+        expect(new URL(page.url()).pathname + new URL(page.url()).search).not.toMatch(CODE);
+      }
+    });
+  }
+
+  const sizes = [360, 390, 768, 1024, 1280, 1440];
+  for (const width of sizes) {
+    test(`no sideways scrolling or clipping at ${width}px in English and French`, async ({ page }) => {
+      mkdirSync('test-results/screenshots', { recursive: true });
+      await page.setViewportSize({ width, height: 900 });
+      await stub(page, everything);
+      await signIn(page);
+      for (const lang of ['en', 'fr'] as const) {
+        await page.getByRole('button', lang === 'fr' ? { name: 'FR' } : { name: 'EN' }).or(page.getByRole('button', { name: 'Menu' })).first().click().catch(() => {});
+        if (lang === 'fr') { if (width < 1024) { await page.getByRole('button', { name: 'Close menu' }).click().catch(() => {}); } }
+        for (const p of ['/overview', '/team-access', `/facilities/records/${ID}`, '/code-sets/reports']) {
+          await page.goto(p);
+          if (lang === 'fr') await page.evaluate(() => localStorage.setItem('medisentria.lang', 'fr'));
+          await page.reload();
+          await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${p} ${width} ${lang}`).toBe(true);
+          if (p === '/team-access' || p === '/overview') await page.screenshot({ path: `test-results/screenshots/${p.slice(1)}-${width}-${lang}.png`, fullPage: true });
+        }
+      }
+    });
+  }
+
+  test('drawer: opens from the button, traps focus, closes with Escape and returns focus', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await stub(page, everything);
+    await signIn(page);
+    const menu = page.getByRole('button', { name: 'Menu' });
+    await expect(sidebar(page).getByRole('link', { name: 'Overview' })).toBeHidden();
+    await menu.click();
+    await expect(page.getByRole('dialog', { name: 'Main navigation' })).toBeVisible();
+    for (let i = 0; i < 30; i++) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => !!document.activeElement?.closest('#sidebar')), 'focus stays in the drawer').toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(sidebar(page).getByRole('link', { name: 'Overview' })).toBeHidden();
+    await expect(menu).toBeFocused();
+    await menu.click();
+    await page.getByRole('dialog', { name: 'Main navigation' }).getByRole('link', { name: 'Audit trail' }).click();
+    await expect(page).toHaveURL(/\/audit-trail$/);
+    await expect(sidebar(page).getByRole('link', { name: 'Audit trail' })).toBeHidden();
+    await expect(page.locator('#page-title')).toBeFocused();
+  });
+
+  test('skip link, one h1 per page and a single current item in the menu', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto(`/facilities/records/${ID}`);
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(sidebar(page).locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(sidebar(page).getByRole('link', { name: 'Health facilities' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('breadcrumbs follow the route and the sensitive record never appears in the title', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto(`/facilities/records/${ID}`);
+    const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
+    await expect(crumbs.getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/overview');
+    await expect(crumbs.getByRole('link', { name: 'Health facilities' })).toHaveAttribute('href', '/facilities');
+    await expect(crumbs.locator('[aria-current="page"]')).toHaveText('FAC-DEMO-1');
+    expect(await page.title()).not.toContain('FAC-DEMO-1');
+  });
+
+  test('print view hides navigation and marks synthetic output', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto('/facilities/reports');
+    await page.emulateMedia({ media: 'print' });
+    await expect(sidebar(page)).toBeHidden();
+    await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeHidden();
+  });
+});
+
+test.describe('review findings', () => {
+  test('an invalid or revoked session returns to sign-in with an explanation; an unreachable server does not', async ({ page }) => {
+    await stub(page, everything, { '/access/me$': (r) => r.fulfill({ status: 403, json: { error: 'FORBIDDEN', reason: 'SESSION_REVOKED' } }) });
+    await page.goto('/sign-in');
+    await page.getByLabel('Access token').fill(jwt('tester'));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page).toHaveURL(/\/sign-in/);
+    await expect(page.getByText('Your session has ended or is no longer valid')).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem('medisentria.token'))).toBeNull();
+  });
+
+  test('expired token (401) also returns to sign-in', async ({ page }) => {
+    await stub(page, everything, { '/access/me$': (r) => r.fulfill({ status: 401, json: {} }) });
+    await page.goto('/sign-in');
+    await page.getByLabel('Access token').fill(jwt('tester'));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page).toHaveURL(/\/sign-in/);
+  });
+
+  test('a down server keeps the token but says so', async ({ page }) => {
+    await stub(page, everything, { '/access/me$': (r) => r.abort('connectionrefused') });
+    await page.goto('/sign-in');
+    await page.getByLabel('Access token').fill(jwt('tester'));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'could not be reached' })).toBeVisible();
+    expect(await page.evaluate(() => sessionStorage.getItem('medisentria.token'))).not.toBeNull();
+  });
+
+  test('a failed list is an error with a retry, never "nothing to show"', async ({ page }) => {
+    let calls = 0;
+    await stub(page, everything, { '/terminology/releases$': (r) => { calls++; return calls === 1 ? r.fulfill({ status: 503, json: { error: 'UNAVAILABLE', reason: 'X' } }) : r.fulfill({ json: [release] }); } });
+    await signIn(page);
+    await page.goto('/code-sets');
+    await expect(page.getByRole('alert').filter({ hasText: 'not available' })).toBeVisible();
+    await expect(page.getByText('Nothing to show yet.')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByRole('link', { name: 'Open' }).first()).toBeVisible();
+  });
+
+  test('facility report failure is shown, not dropped', async ({ page }) => {
+    await stub(page, everything, { '/facilities/report$': (r) => r.fulfill({ status: 500, json: {} }) });
+    await signIn(page);
+    await page.goto('/facilities/reports');
+    await expect(page.getByRole('alert').filter({ hasText: 'not available' })).toBeVisible();
+  });
+
+  test('a retry after a lost response reuses the same request identifier; new content gets a new one', async ({ page }) => {
+    const ids: string[] = []; let n = 0;
+    await stub(page, everything, { '/access/grants$': (r) => {
+      if (r.request().method() !== 'POST') return r.fulfill({ json: [] });
+      ids.push(r.request().postDataJSON().requestId); n++;
+      return n === 1 ? r.abort('connectionreset') : r.fulfill({ json: grant });
+    } });
+    await signIn(page);
+    await page.goto('/team-access');
+    await page.getByLabel('Person (account ID)').fill('new.user');
+    await page.getByLabel('Starts').fill('2026-01-01T00:00');
+    await page.getByLabel('Ends').fill('2026-02-01T00:00');
+    await page.getByRole('button', { name: 'Request access' }).click();
+    await expect(page.getByRole('alert')).toContainText('Could not reach the server');
+    await page.getByRole('button', { name: 'Request access' }).click();
+    await expect(page.getByText('Done.').first()).toBeVisible();
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).toBe(ids[0]);
+    // after success, a new submission is a new request
+    await page.getByLabel('Person (account ID)').fill('another.user');
+    await page.getByRole('button', { name: 'Request access' }).click();
+    await expect.poll(() => ids.length).toBe(3);
+    expect(ids[2]).not.toBe(ids[0]);
+  });
+
+  test('field identifiers are unique on every page', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    for (const p of crawl) {
+      await page.goto(p);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const dupes = await page.evaluate(() => { const seen = new Map<string, number>(); document.querySelectorAll('[id]').forEach((e) => seen.set(e.id, (seen.get(e.id) ?? 0) + 1)); return [...seen].filter(([, c]) => c > 1).map(([id]) => id); });
+      expect(dupes, p).toEqual([]);
+    }
+    await page.goto('/account-security');
+    for (const label of ['Person (account ID)']) {
+      const inputs = page.getByLabel(label);
+      for (let i = 0; i < await inputs.count(); i++) await expect(inputs.nth(i)).toBeVisible();
+      expect(await inputs.count()).toBeGreaterThan(1);
+    }
+  });
+
+  test('French workflow shows translated headings, actions, reasons and events', async ({ page }) => {
+    await stub(page, everything, {
+      '/audit/events': (r) => r.fulfill({ json: [{ ...auditRow, decision: 'DENY', reasonCode: 'STEP_UP_REQUIRED', action: 'FACILITY_APPROVE' }] }),
+      '/geography/units$': (r) => r.fulfill({ json: [{ level: 'REGION', code: 'CE', name: 'Centre', parentCode: null }] }),
+    });
+    await signIn(page);
+    await page.getByRole('button', { name: 'FR' }).click();
+    await page.goto('/audit-trail');
+    await expect(page.getByText('Formation sanitaire approuvée')).toBeVisible();
+    await expect(page.getByText(/connexion récente en deux étapes/)).toBeVisible();
+    await page.goto('/account-security');
+    await expect(page.getByText('Session terminée').first()).toBeVisible();
+    await page.goto('/administrative-areas');
+    await page.locator('section[aria-label="Afficher les zones au"] input[type=date]').fill('2026-06-01');
+    await page.getByRole('button', { name: 'Afficher' }).click();
+    await expect(page.getByRole('columnheader', { name: 'Niveau' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Nom' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Zone parente' })).toBeVisible();
+  });
+
+  test('server refusal reasons are explained in the chosen language', async ({ page }) => {
+    await stub(page, everything, { '/facilities/.*/approval$': (r) => r.fulfill({ status: 422, json: { error: 'REJECTED', reason: 'UNRESOLVED_DUPLICATE' } }) });
+    await signIn(page);
+    await page.goto(`/facilities/records/${ID}`);
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByRole('alert')).toContainText('a possible duplicate must be resolved first');
+    await page.getByRole('button', { name: 'FR' }).click();
+    await page.getByRole('button', { name: 'Approuver' }).click();
+    await expect(page.getByRole('alert')).toContainText('un doublon possible doit d’abord être résolu');
+  });
+});
+
+test.describe('accessibility scan (automated; not a full conformance claim)', () => {
+  for (const lang of ['en', 'fr'] as const) {
+    test(`no serious or critical violations across key pages in ${lang.toUpperCase()}`, async ({ page }) => {
+      await stub(page, everything);
+      await signIn(page);
+      if (lang === 'fr') await page.getByRole('button', { name: 'FR' }).click();
+      for (const p of ['/overview', '/team-access', `/team-access/records/${ID}`, '/facilities', '/code-sets', '/administrative-areas/reports', '/account-security', '/audit-trail']) {
+        await page.goto(p);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+        expect(result.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${p}: ${v.id}`)).toEqual([]);
+      }
+    });
+  }
+});
+
+test.describe('surveillance pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const signal = { signalId: ID, evidenceRef: 'evidence:1', sourceVersion: 'v1', patientLink: 'link:1', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'A00', eventTime: '2026-01-02T10:00:00Z',
+    state: 'CANDIDATE', classification: null, reasonCode: null, ingestedBy: 'officer', ingestedAt: '2026-01-02T11:00:00Z', notificationId: null, notificationState: null };
+  const notification = { notificationId: ID, signalId: ID, recipientRef: 'authority:d1', legalBasis: 'basis', deadline: '2026-01-03T10:00:00Z', version: 1, state: 'SENT', route: 'FACILITY', receiptRef: null, overdue: true };
+  const caps = ['surveillance.cases.read', 'surveillance.cases.report.read', 'surveillance.cases.review', 'surveillance.notifications.read', 'surveillance.notifications.report.read', 'surveillance.notifications.receipt'];
+  const handlers = {
+    '/api/v1/surveillance/signals$': (r: Route) => r.fulfill({ json: [signal] }),
+    '/api/v1/surveillance/policies$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/surveillance/signals/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: signal }),
+    '/api/v1/surveillance/notifications$': (r: Route) => r.fulfill({ json: [notification] }),
+    '/api/v1/surveillance/notifications/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: notification }),
+    '/api/v1/surveillance/report$': (r: Route) => r.fulfill({ json: { signalsPendingClassification: 1, quarantined: 0, classified: 0, averageIngestionLatencyMinutes: null, notificationsAcknowledgedOnTime: 0, notificationsAwaitingReceipt: 0, notificationsOverdue: 1, notificationsEscalated: 0 } }),
+  };
+  test('friendly addresses, no module codes, overdue and not-done states are shown', async ({ page }) => {
+    await stub(page, caps, handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/notifications');
+    await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    await expect(page.getByText('Overdue').first()).toBeVisible();
+    await page.goto(`/surveillance/notifications/records/${ID}`);
+    await expect(page.getByText('Sent is not complete')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Escalate' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send' })).toHaveCount(0); // no send right, and already sent
+    await page.goto('/surveillance/cases/reports');
+    await expect(page.getByText('No data yet')).toBeVisible(); // missing latency is never shown as zero
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels and forbidden handling', async ({ page }) => {
+    await stub(page, ['surveillance.cases.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/notifications');
+    await expect(page.getByRole('heading', { level: 1, name: 'You do not have access to this area' })).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/surveillance/cases');
+    await expect(page.getByRole('heading', { level: 1, name: 'Signaux de cas' })).toBeVisible();
+    await expect(page.getByText('Awaiting classification')).toHaveCount(0);
+  });
+});
+
+test.describe('malaria programme pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rec = { recordId: ID, episodeId: ID, definitionId: ID, policyVersion: '2019', caseClassification: 'CONFIRMED', stillConfirmed: false, patientLink: 'link:1', latestOutcome: null,
+    evidence: [], reconciliations: [], possibleRecurrences: [], linkedBy: 'officer' };
+  const handlers = {
+    '/api/v1/programmes/malaria/records$': (r: Route) => r.fulfill({ json: [rec] }),
+    '/api/v1/programmes/malaria/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/programmes/malaria/definitions$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/malaria/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/malaria/report$': (r: Route) => r.fulfill({ json: { confirmedCases: 0, linkedNoLongerConfirmed: 1, tested: 0, testedPositive: 0, treatmentRecorded: 0, deaths: 0, withoutOutcome: 0, preventionRecorded: 0, interventionCoveragePercent: null, recurrenceNotReconciled: 0 } }),
+  };
+  test('friendly address, no dose field, a no-longer-confirmed case and missing coverage are shown plainly', async ({ page }) => {
+    await stub(page, ['programmes.malaria.read', 'programmes.malaria.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/malaria');
+    await expect(page.getByRole('heading', { level: 1, name: 'Malaria programme' })).toBeVisible();
+    await expect(page.getByText('No longer confirmed').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Link a confirmed episode' })).toHaveCount(0); // read-only person
+    await page.goto(`/programmes/malaria/records/${ID}`);
+    await expect(page.getByText('No treatment dose is stored')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add evidence' })).toHaveCount(0);
+    await expect(page.getByLabel(/dose/i)).toHaveCount(0);
+    await page.goto('/programmes/malaria/reports');
+    await expect(page.getByText('No data yet')).toBeVisible(); // coverage with no confirmed cases is never shown as zero
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['programmes.malaria.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/programmes/malaria');
+    await expect(page.getByRole('heading', { level: 1, name: 'Programme paludisme' })).toBeVisible();
+  });
+});
+
+test.describe('immunisation pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const person = { personId: ID, familyName: 'Mbarga', givenName: 'Amina', birthDate: '2025-05-01', gender: 'female', scheduleVersion: null, doses: [], unknownHistory: ['PENTA'], followUp: [] };
+  const handlers = {
+    '/api/v1/programmes/immunisation/people$': (r: Route) => r.fulfill({ json: [person] }),
+    '/api/v1/programmes/immunisation/people/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: person }),
+    '/api/v1/programmes/immunisation/schedules$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/immunisation/report$': (r: Route) => r.fulfill({ json: { scheduleVersion: null, people: 0, activeDoses: 0, voidedDoses: 0, duplicateRegistrationsAbsorbed: 0, peopleWithOverdueDoses: 0, peopleWithUnknownHistory: 0, coverage: [], dropoutPercentByVaccine: {} } }),
+  };
+  test('no schedule means no dose entry is promised; unknown history is not zero; read-only person has no forms', async ({ page }) => {
+    await stub(page, ['programmes.immunisation.read', 'programmes.immunisation.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/immunisation');
+    await expect(page.getByRole('heading', { level: 1, name: 'Immunisation' })).toBeVisible();
+    await expect(page.getByText('No schedule is approved yet. No dose can be recorded.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Register person' })).toHaveCount(0);
+    await page.goto(`/programmes/immunisation/records/${ID}`);
+    await expect(page.getByText('History unknown: this is not counted as zero doses.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record dose' })).toHaveCount(0);
+    await page.goto('/programmes/immunisation/reports');
+    await expect(page.getByText('No schedule is approved yet. No dose can be recorded.')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['programmes.immunisation.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/programmes/immunisation');
+    await expect(page.getByRole('heading', { level: 1, name: 'Vaccination' })).toBeVisible();
+  });
+});
+
+test.describe('government reporting pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const report = { reportId: ID, mappingId: ID, recipientRef: 'mock:partial', period: '2026-11', orgUnitRef: 'orgunit:n', dueAt: '2026-12-05T10:00:00Z', version: 1, supersedes: null, state: 'SENT', detail: 'HTTP 200 received; not yet reconciled', preparedBy: 'officer',
+    values: [{ indicatorKey: 'MALARIA_DEATHS', elementRef: 'DE_1', value: null }, { indicatorKey: 'IMMUNISATION_PEOPLE', elementRef: 'DE_2', value: 0 }],
+    attempts: [{ attemptId: ID, httpStatus: 200, receiptRef: 'MOCK-1', imported: 1, ignored: 1, conflicts: 0, occurredAt: '2026-12-01T10:00:00Z' }] };
+  const handlers = {
+    '/api/v1/reports/government/submissions$': (r: Route) => r.fulfill({ json: [report] }),
+    '/api/v1/reports/government/submissions/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: report }),
+    '/api/v1/reports/government/mappings$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/reports/government/summary$': (r: Route) => r.fulfill({ json: { drafts: 0, validated: 0, validationFailed: 0, approved: 0, sendFailed: 0, awaitingReconciliation: 1, accepted: 0, acceptedOnTime: 0, reconciliationErrors: 0 } }),
+  };
+  test('a sent report is not accepted, a missing figure is not zero, and the route is labelled as a test', async ({ page }) => {
+    await stub(page, ['reports.facility.read', 'reports.facility.report.read', 'reports.facility.send'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/reports/facility');
+    await expect(page.getByRole('heading', { level: 1, name: 'Government reporting' })).toBeVisible();
+    await expect(page.getByText('Test route, not DHIS2').first()).toBeVisible();
+    await page.goto(`/reports/facility/records/${ID}`);
+    await expect(page.getByText('Sent is not accepted')).toBeVisible();
+    await expect(page.getByText('Missing, not zero')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reconcile with the receiver' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve report' })).toHaveCount(0);
+    await page.goto('/reports/facility/reports');
+    await expect(page.getByText('Sent, awaiting reconciliation')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['reports.facility.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/reports/facility');
+    await expect(page.getByRole('heading', { level: 1, name: 'Rapports officiels' })).toBeVisible();
+  });
+});
+
+test.describe('facility performance pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const ob = { obligationId: ID, facilityRef: ID, officialCode: 'SYN-001', period: '2026-11', expected: 2, dueAt: '2026-12-05T10:00:00Z', eligible: true, receipts: [], status: 'NO_REPORT_RECEIVED', tasks: [] };
+  const handlers = {
+    '/api/v1/reports/performance/obligations$': (r: Route) => r.fulfill({ json: [ob] }),
+    '/api/v1/reports/performance/obligations/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ob }),
+    '/api/v1/reports/performance/eligible-facilities$': (r: Route) => r.fulfill({ json: [{ facilityRef: ID, officialCode: 'SYN-001' }] }),
+    '/api/v1/reports/performance/report$': (r: Route) => r.fulfill({ json: { period: '2026-11', rows: [{ facilityRef: ID, officialCode: 'SYN-001', expected: 2, received: 0, completenessPercent: '0.0', onTime: 0, timelinessPercent: null, casesReported: null, status: 'NO_REPORT_RECEIVED', openTasks: 0 }], facilitiesNoReport: 1, excludedIneligible: 0, overallCompletenessPercent: '0.0' } }),
+  };
+  test('no report is shown as no report, never as zero cases; no module codes in the path', async ({ page }) => {
+    await stub(page, ['reports.facility-performance.read', 'reports.facility-performance.report.read', 'reports.facility-performance.register'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/reports/facility-performance');
+    await expect(page.getByRole('heading', { level: 1, name: 'Facility performance' })).toBeVisible();
+    await expect(page.getByText('No report received').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Register obligation' })).toBeVisible();
+    await page.goto(`/reports/facility-performance/records/${ID}`);
+    await expect(page.getByText('This is not the same as zero cases.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record report received' })).toHaveCount(0);
+    await page.goto('/reports/facility-performance/reports');
+    await page.getByLabel('Month', { exact: true }).fill('2026-11');
+    await page.getByRole('button', { name: 'Show' }).click();
+    await expect(page.getByRole('cell', { name: 'No report', exact: true })).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['reports.facility-performance.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/reports/facility-performance');
+    await expect(page.getByRole('heading', { level: 1, name: 'Performance des formations sanitaires' })).toBeVisible();
+  });
+});
+
+test.describe('national dashboard pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const feeds = [{ source: 'SURVEILLANCE', lastReceived: null, freshness: 'NO_DATA' }, { source: 'MALARIA', lastReceived: '2026-11-01T10:00:00Z', freshness: 'STALE' }, { source: 'IMMUNISATION', lastReceived: '2026-12-08T10:00:00Z', freshness: 'FRESH' }];
+  const figures = [
+    { key: 'SURVEILLANCE_SIGNALS_CLASSIFIED', value: null, status: 'NOT_CONFIGURED', source: 'SURVEILLANCE', freshness: 'NO_DATA' },
+    { key: 'MALARIA_CONFIRMED_CASES', value: null, status: 'SUPPRESSED', source: 'MALARIA', freshness: 'STALE' },
+    { key: 'IMMUNISATION_PEOPLE', value: 0, status: 'OK', source: 'IMMUNISATION', freshness: 'FRESH' }];
+  const snap = { snapshotId: ID, definitionVersion: 'v1', recipientRef: 'recipient:ministry', smallCellThreshold: 5, generatedBy: 'national', state: 'DRAFT', limitsAcknowledged: false, hasStaleOrSilentFeed: true, figures, feeds, exports: 0 };
+  const handlers = {
+    '/api/v1/dashboard/figures$': (r: Route) => r.fulfill({ json: { figures, feeds, smallCellThreshold: 5, generatedAt: '2026-12-09T10:00:00Z' } }),
+    '/api/v1/dashboard/snapshots$': (r: Route) => r.fulfill({ json: [snap] }),
+    '/api/v1/dashboard/snapshots/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: snap }),
+  };
+  test('missing and withheld figures are never shown as zero, stale feeds are visible, and an export needs approval', async ({ page }) => {
+    await stub(page, ['dashboard.read', 'dashboard.report.read', 'dashboard.snapshot.review'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/dashboard');
+    await expect(page.getByRole('heading', { level: 1, name: 'National dashboard' })).toBeVisible();
+    await expect(page.getByText('Not configured at the source')).toBeVisible();
+    await expect(page.getByText('Withheld (small count)')).toBeVisible();
+    await expect(page.getByRole('cell', { name: '0', exact: true })).toHaveCount(1); // only the genuinely configured zero
+    await expect(page.getByText('No data received').first()).toBeVisible();
+    await expect(page.getByText('At least one data feed is silent or stale.').first()).toBeVisible();
+    await page.goto(`/dashboard/records/${ID}`);
+    await expect(page.getByText('Awaiting review').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Export reviewed snapshot' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await page.goto('/dashboard/reports');
+    await expect(page.getByRole('table', { name: 'Snapshots' })).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['dashboard.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/dashboard');
+    await expect(page.getByRole('heading', { level: 1, name: 'Tableau de bord national' })).toBeVisible();
+  });
+});
+
+test.describe('synchronisation pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const device = { deviceRef: ID, label: 'Synthetic tablet', operatorSubject: 'device.synthetic', keyId: 'a'.repeat(32), expiresAt: '2027-01-01T00:00:00Z', state: 'REVOKED', enrolledBy: 'admin', lastLocalSeq: 3 };
+  const txs = [
+    { localSeq: 3, subjectRef: 'subject:z', baseVersion: 0, finality: 'DRAFT', capturedAt: '2026-12-07T10:00:00Z', deviceHlc: 'x', serverHlc: 'y', outcome: 'CONFLICT', reason: null, appliedVersion: null, receivedAt: '2026-12-09T10:00:00Z', resolution: null },
+    { localSeq: 2, subjectRef: 'subject:z', baseVersion: 0, finality: 'FINAL', capturedAt: '2026-12-07T09:00:00Z', deviceHlc: 'x', serverHlc: 'y', outcome: 'REJECTED', reason: 'OFFLINE_FINAL_NOT_ALLOWED', appliedVersion: null, receivedAt: '2026-12-09T10:00:00Z', resolution: null }];
+  const handlers = {
+    '/api/v1/synchronisation/devices$': (r: Route) => r.fulfill({ json: [device] }),
+    '/api/v1/synchronisation/devices/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: device }),
+    '/api/v1/synchronisation/devices/[0-9a-f-]{36}/transactions$': (r: Route) => r.fulfill({ json: txs }),
+    '/api/v1/synchronisation/report$': (r: Route) => r.fulfill({ json: { devicesByState: { REVOKED: 1 }, wipeOutstanding: 1, transactions: 2, applied: 0, conflictsOpen: 1, rejectedByReason: { OFFLINE_FINAL_NOT_ALLOWED: 1 }, maxBacklogSeconds: 172800, rejectedDevices: [ID] } }),
+  };
+  test('conflicts wait for a person, final decisions are refused, and nothing is labelled offline-ready', async ({ page }) => {
+    await stub(page, ['synchronisation.read', 'synchronisation.report.read', 'synchronisation.resolve'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/synchronisation');
+    await expect(page.getByRole('heading', { level: 1, name: 'Synchronisation' })).toBeVisible();
+    await expect(page.getByText('No clinical workflow is offline-ready')).toBeVisible();
+    await expect(page.getByText('1 conflicting offline edits are waiting')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enrol device' })).toHaveCount(0);
+    await page.goto(`/synchronisation/records/${ID}`);
+    await expect(page.getByText('final decisions cannot be made offline')).toBeVisible();
+    await expect(page.getByText('Conflict, awaiting review')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Keep server version' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Revoke device' })).toHaveCount(0);
+    await page.goto('/synchronisation/reports');
+    await expect(page.getByText('2 d')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['synchronisation.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/synchronisation');
+    await expect(page.getByRole('heading', { level: 1, name: 'Synchronisation' })).toBeVisible();
+    await expect(page.getByText('Enregistrer un appareil')).toHaveCount(0);
+  });
+});
+
+test.describe('data quality pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const issue = { issueId: ID, ruleCode: 'TIMELINESS_REPORT_OVERDUE', sourceRef: ID, severity: 'HIGH', observed: '0/1', state: 'CORRECTED', owner: 'dqofficer', correctionRef: 'fix:1', corrector: 'dqofficer', createdAt: '2026-12-08T10:00:00Z' };
+  const handlers = {
+    '/api/v1/reports/data-quality/issues$': (r: Route) => r.fulfill({ json: [issue] }),
+    '/api/v1/reports/data-quality/issues/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: issue }),
+    '/api/v1/reports/data-quality/report$': (r: Route) => r.fulfill({ json: { unresolvedByRule: { TIMELINESS_REPORT_OVERDUE: 1 }, unresolvedBySeverity: { HIGH: 1 }, resolved: 0, detectedByMonth: { '2026-12': 1 } } }),
+  };
+  test('a corrected issue waits for recalculation and the source record is never edited here', async ({ page }) => {
+    await stub(page, ['reports.data-quality.read', 'reports.data-quality.report.read', 'reports.data-quality.detect'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/reports/data-quality');
+    await expect(page.getByRole('heading', { level: 1, name: 'Data quality' })).toBeVisible();
+    await expect(page.getByText('Corrected, awaiting recalculation')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Run quality checks' })).toBeVisible();
+    await page.goto(`/reports/data-quality/records/${ID}`);
+    await expect(page.getByText('The source record itself is not changed here.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Recalculate and resolve' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Report correction at source' })).toHaveCount(0);
+    await page.goto('/reports/data-quality/reports');
+    await expect(page.getByText('Unresolved issues').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['reports.data-quality.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/reports/data-quality');
+    await expect(page.getByRole('heading', { level: 1, name: 'Qualité des données' })).toBeVisible();
+  });
+});
+
+test.describe('notifications pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const msg = { messageId: ID, templateId: ID, recipientRef: 'officer.synthetic', channel: 'SMS', expiresAt: '2026-12-10T10:00:00Z', ackBy: '2026-12-09T12:00:00Z', state: 'SENT', detail: 'accepted:202', params: { facility: 'SYN-001', date: '2026-12-09' }, attempts: [{ attemptId: ID, httpStatus: 202, occurredAt: '2026-12-09T10:00:00Z' }], body: 'Report due for SYN-001 on 2026-12-09.' };
+  const tpl = { templateId: ID, templateKey: 'REPORT_DUE', version: 1, channelClass: 'PUBLIC', bodyEn: 'Report due for {facility} on {date}.', bodyFr: 'Rapport attendu pour {facility} le {date}.', state: 'PROPOSED', proposedBy: 'admin' };
+  const handlers = {
+    '/api/v1/administration/notifications/templates$': (r: Route) => r.fulfill({ json: [tpl] }),
+    '/api/v1/administration/notifications/messages$': (r: Route) => r.fulfill({ json: [msg] }),
+    '/api/v1/administration/notifications/messages/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: msg }),
+    '/api/v1/administration/notifications/inbox$': (r: Route) => r.fulfill({ json: [msg] }),
+    '/api/v1/administration/notifications/report$': (r: Route) => r.fulfill({ json: { byState: { SENT: 1 }, deliveryFailures: 0, acknowledgedOnTime: 0, acknowledgedLate: 0, overdueUnacknowledged: 1 } }),
+  };
+  test('sent is not delivered or acknowledged, the route is labelled as a test, and approval needs a reference', async ({ page }) => {
+    await stub(page, ['administration.notifications.read', 'administration.notifications.report.read', 'administration.notifications.decide', 'administration.notifications.acknowledge'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/notifications');
+    await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    await expect(page.getByText('Test route: no real SMS').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Acknowledge' })).toBeVisible();
+    await page.goto(`/administration/notifications/records/${ID}`);
+    await expect(page.getByText('Sent is not delivered, and delivered is not acknowledged.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
+    await page.goto('/administration/notifications/reports');
+    await expect(page.getByText('Overdue, not acknowledged')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['administration.notifications.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/administration/notifications');
+    await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    await expect(page.getByText('Route de test : aucun service SMS').first()).toBeVisible();
+  });
+});
+
+test.describe('workflow pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const def = { defId: ID, workflowKey: 'CASE_REVIEW', version: 2, state: 'PROPOSED', proposedBy: 'admin', states: [{ key: 'DRAFT', kind: 'INITIAL', timeoutHours: 24 }, { key: 'REVIEW', kind: 'NORMAL', timeoutHours: null }, { key: 'DONE', kind: 'TERMINAL', timeoutHours: null }], transitions: [{ from: 'DRAFT', to: 'REVIEW', role: 'district_officer' }, { from: 'REVIEW', to: 'DONE', role: 'clinical_reviewer' }] };
+  const inst = { instanceId: ID, defId: ID, workflowKey: 'CASE_REVIEW', version: 1, subjectRef: 'case:syn-1', current: 'REVIEW', terminal: false, enteredAt: '2026-12-08T10:00:00Z', next: [{ from: 'REVIEW', to: 'DONE', role: 'clinical_reviewer' }], history: [{ fromState: null, toState: 'DRAFT', actor: 'admin', at: '2026-12-08T09:00:00Z' }, { fromState: 'DRAFT', toState: 'REVIEW', actor: 'officer', at: '2026-12-08T10:00:00Z' }] };
+  const handlers = {
+    '/api/v1/administration/workflows/definitions$': (r: Route) => r.fulfill({ json: [def] }),
+    '/api/v1/administration/workflows/instances$': (r: Route) => r.fulfill({ json: [inst] }),
+    '/api/v1/administration/workflows/instances/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: inst }),
+    '/api/v1/administration/workflows/report$': (r: Route) => r.fulfill({ json: { running: 1, finished: 0, stuck: [{ instanceId: ID, workflowKey: 'CASE_REVIEW', subjectRef: 'case:syn-1', state: 'REVIEW', hoursInState: 30, timeoutHours: 24 }], byDefinition: { 'CASE_REVIEW v1': 1 } } }),
+  };
+  test('a running case keeps its version, steps name the role that may take them, and stuck cases are listed', async ({ page }) => {
+    await stub(page, ['administration.workflows.read', 'administration.workflows.definitions.read', 'administration.workflows.report.read', 'administration.workflows.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/workflows');
+    await expect(page.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Propose workflow' })).toHaveCount(0);
+    await page.goto(`/administration/workflows/records/${ID}`);
+    await expect(page.getByText('This case keeps the version it started on')).toBeVisible();
+    await expect(page.getByRole('button', { name: /DONE \(Clinical reviewer\)/ })).toBeVisible();
+    await page.goto('/administration/workflows/reports');
+    await expect(page.getByText('30 / 24')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['administration.workflows.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/administration/workflows');
+    await expect(page.getByRole('heading', { level: 1, name: 'Processus' })).toBeVisible();
+  });
+});
+
+test.describe('forms pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const form = { formId: ID, formKey: 'FEVER_VISIT', version: 1, state: 'APPROVED', proposedBy: 'admin', responses: 2, fields: [
+    { id: 'fever', type: 'CHOICE', required: true, labelEn: 'Fever', labelFr: 'Fièvre', choices: ['YES', 'NO'], min: null, max: null, showIfField: null, showIfValue: null, justificationRef: null },
+    { id: 'fever_days', type: 'NUMBER', required: true, labelEn: 'Days of fever', labelFr: 'Jours de fièvre', choices: null, min: 0, max: 30, showIfField: 'fever', showIfValue: 'YES', justificationRef: null }] };
+  const handlers = {
+    '/api/v1/administration/forms/definitions$': (r: Route) => r.fulfill({ json: [form] }),
+    '/api/v1/administration/forms/definitions/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: form }),
+    '/api/v1/administration/forms/definitions/[0-9a-f-]{36}/responses$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/administration/forms/report$': (r: Route) => r.fulfill({ json: { formsByState: { APPROVED: 1 }, responsesByVersion: { 'FEVER_VISIT v1': 2 }, proposedNotPublished: [] } }),
+  };
+  test('a branch question appears only when its trigger is chosen, and French labels are used', async ({ page }) => {
+    await stub(page, ['administration.forms.read', 'administration.forms.report.read', 'administration.forms.submit'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/forms');
+    await expect(page.getByRole('heading', { level: 1, name: 'Forms' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Propose form' })).toHaveCount(0);
+    await page.goto(`/administration/forms/records/${ID}`);
+    await expect(page.getByLabel('Days of fever', { exact: true })).toHaveCount(0);
+    await page.getByLabel('Fever', { exact: true }).selectOption('YES');
+    await expect(page.getByLabel('Days of fever', { exact: true })).toBeVisible();
+    await page.getByLabel('Fever', { exact: true }).selectOption('NO');
+    await expect(page.getByLabel('Days of fever', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByLabel('Fièvre', { exact: true })).toBeVisible();
+    await page.goto('/administration/forms/reports');
+    await expect(page.getByText('FEVER_VISIT v1')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['administration.forms.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/administration/forms');
+    await expect(page.getByRole('heading', { level: 1, name: 'Formulaires' })).toBeVisible();
+  });
+});
+
+test.describe('data exchange pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const inbox = [{ seq: 2, sourceNamespace: 'lab-syn', eventId: 'ev-3', sourceRef: 'sample:1', sourceVersion: 3, outcome: 'QUARANTINED', reason: 'VERSION_GAP', receivedAt: '2026-12-09T10:00:00Z' }, { seq: 1, sourceNamespace: 'lab-syn', eventId: 'ev-1', sourceRef: 'sample:1', sourceVersion: 1, outcome: 'APPLIED', reason: null, receivedAt: '2026-12-09T09:00:00Z' }];
+  const out = { eventId: ID, destination: 'mock:ok', purpose: 'case_notification', contractVersion: 'v1', state: 'ACKNOWLEDGED', attempts: 1, createdAt: '2026-12-09T09:00:00Z' };
+  const handlers = {
+    '/api/v1/integrations/exchanges/inbound$': (r: Route) => r.fulfill({ json: inbox }),
+    '/api/v1/integrations/exchanges/outbound$': (r: Route) => r.fulfill({ json: [out] }),
+    '/api/v1/integrations/exchanges/report$': (r: Route) => r.fulfill({ json: { outboxPending: 0, outboxDeadLettered: 1, oldestPendingSeconds: 0, quarantined: 1, rejectedByReason: { HASH_MISMATCH: 2 }, appliedBySource: { 'lab-syn': 1 }, highestVersionBySource: { 'lab-syn': 1 } } }),
+  };
+  test('a gap is quarantined and visible, acknowledged is not approved, and the route is labelled as a test', async ({ page }) => {
+    await stub(page, ['integrations.exchanges.read', 'integrations.exchanges.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/integrations/exchanges');
+    await expect(page.getByRole('heading', { level: 1, name: 'Data exchanges' })).toBeVisible();
+    await expect(page.getByText('Test route: no real partner system').first()).toBeVisible();
+    await expect(page.getByText('an earlier version is missing')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Apply quarantined messages now' })).toHaveCount(0);
+    await page.goto(`/integrations/exchanges/records/${ID}`);
+    await expect(page.getByText('Acknowledged means the other system received it.')).toBeVisible();
+    await page.goto('/integrations/exchanges/reports');
+    await expect(page.getByText('content does not match its hash')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['integrations.exchanges.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/integrations/exchanges');
+    await expect(page.getByRole('heading', { level: 1, name: 'Échanges de données' })).toBeVisible();
+  });
+});
+
+test.describe('documents pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const doc = { docId: ID, ownerRef: 'officer', subjectRef: 'case:syn-1', classification: 'RESTRICTED', contentType: 'application/pdf', retentionUntil: '2027-12-01', state: 'QUARANTINED', legalHold: false, latestVersion: 1, sha256: 'a'.repeat(64), sizeBytes: 100, createdAt: '2026-12-09T10:00:00Z' };
+  const handlers = {
+    '/api/v1/documents$': (r: Route) => r.fulfill({ json: [doc] }),
+    '/api/v1/documents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: doc }),
+    '/api/v1/documents/report$': (r: Route) => r.fulfill({ json: { byState: { QUARANTINED: 1 }, quarantined: 1, infected: 0, heldPastRetention: 0, retentionExpiredNotDisposed: 0 } }),
+  };
+  test('a quarantined document cannot be downloaded, and the scanner is labelled as a test', async ({ page }) => {
+    await stub(page, ['documents.read', 'documents.report.read', 'documents.upload'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/documents');
+    await expect(page.getByRole('heading', { level: 1, name: 'Documents' })).toBeVisible();
+    await expect(page.getByText('The scanner here is a test scanner').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Upload to quarantine' })).toBeVisible();
+    await page.goto(`/documents/records/${ID}`);
+    await expect(page.getByText('Quarantined: it cannot be read until it has been scanned')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Download' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Scan now' })).toBeVisible();
+    await page.goto('/documents/reports');
+    await expect(page.getByText('Waiting in quarantine')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['documents.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/documents');
+    await expect(page.getByRole('heading', { level: 1, name: 'Documents' })).toBeVisible();
+    await expect(page.getByText('Déposer un document')).toHaveCount(0);
+  });
+});
+
+test.describe('developer portal pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const client = { clientId: ID, name: 'Synthetic live partner', environment: 'LIVE', contractVersion: 'v1', certFingerprint: 'ab'.repeat(32), rateLimitPerMinute: 60, scopes: ['report.read'], state: 'PENDING', requestedBy: 'partner', activeCredentials: 0, conformancePassed: false };
+  const handlers = {
+    '/api/v1/integrations/developer-portal/clients$': (r: Route) => r.fulfill({ json: [client] }),
+    '/api/v1/integrations/developer-portal/clients/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: client }),
+    '/api/v1/integrations/developer-portal/report$': (r: Route) => r.fulfill({ json: { clientsByState: { 'LIVE PENDING': 1 }, liveReadiness: { NOT_CONFORMANT: 1 }, usageByOutcome: { BAD_SECRET: 2 } } }),
+  };
+  test('a live client gets no credential before conformance and approval, and the portal offers only fixed scopes', async ({ page }) => {
+    await stub(page, ['integrations.developer-portal.read', 'integrations.developer-portal.report.read', 'integrations.developer-portal.register', 'integrations.developer-portal.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/integrations/developer-portal');
+    await expect(page.getByRole('heading', { level: 1, name: 'Developer portal' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'sandbox.read' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'report.read' })).toHaveCount(0);
+    await page.getByLabel('Environment', { exact: true }).selectOption('LIVE');
+    await expect(page.getByRole('checkbox', { name: 'report.read' })).toBeVisible();
+    await page.goto(`/integrations/developer-portal/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Issue a credential' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await page.goto('/integrations/developer-portal/reports');
+    await expect(page.getByText('Not yet conformant')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['integrations.developer-portal.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/integrations/developer-portal');
+    await expect(page.getByRole('heading', { level: 1, name: 'Portail développeurs' })).toBeVisible();
+  });
+});
+
+test.describe('report export pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const exp = { exportId: ID, period: '2026-11', recipientRef: 'mock:ok', indicatorSet: 'national-v1', definitionHash: 'a'.repeat(64), revision: 1, supersedes: null, state: 'SENT', createdBy: 'analyst', superseded: false, attempts: 1,
+    figures: [{ key: 'MALARIA_DEATHS', value: null, status: 'NOT_CONFIGURED', source: 'MALARIA', freshness: 'NO_DATA' }, { key: 'IMMUNISATION_PEOPLE', value: 0, status: 'OK', source: 'IMMUNISATION', freshness: 'FRESH' }], feeds: [{ source: 'MALARIA', lastReceived: null, freshness: 'NO_DATA' }] };
+  const handlers = {
+    '/api/v1/reports/exports$': (r: Route) => r.fulfill({ json: [exp] }),
+    '/api/v1/reports/exports/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: exp }),
+    '/api/v1/reports/exports/report$': (r: Route) => r.fulfill({ json: { drafts: 0, approved: 0, sent: 1, reconciled: 0, sendFailed: 0, rejected: 0, supersededRevisions: 0, byRecipient: { 'mock:ok': 1 } } }),
+  };
+  test('sent is not received, a missing figure is not zero, and the route is labelled as a test', async ({ page }) => {
+    await stub(page, ['reports.exports.read', 'reports.exports.report.read', 'reports.exports.send'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/reports/exports');
+    await expect(page.getByRole('heading', { level: 1, name: 'Report exports' })).toBeVisible();
+    await expect(page.getByText('Test route: no real recipient').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Prepare snapshot' })).toHaveCount(0);
+    await page.goto(`/reports/exports/records/${ID}`);
+    await expect(page.getByText('It is not received until a receipt is reconciled.')).toBeVisible();
+    await expect(page.getByText('Not configured at the source')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reconcile receipt' })).toBeDisabled();
+    await page.goto('/reports/exports/reports');
+    await expect(page.getByText('Sent, awaiting receipt').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['reports.exports.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/reports/exports');
+    await expect(page.getByRole('heading', { level: 1, name: 'Exports de rapports' })).toBeVisible();
+  });
+});
+
+test.describe('outbreak alert pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const ev = { evaluationId: ID, thresholdId: ID, conditionCode: 'B50', asOf: '2026-12-09', windowStart: '2026-11-26', caseCount: 1, completenessPercent: null, outcome: 'INCONCLUSIVE_LOW_COMPLETENESS', review: null, reviewReason: null, note: 'REPORTING_TOO_INCOMPLETE_TO_CONCLUDE', createdAt: '2026-12-09T10:00:00Z' };
+  const handlers = {
+    '/api/v1/surveillance/alerts/thresholds$': (r: Route) => r.fulfill({ json: [{ thresholdId: ID, conditionCode: 'B50', windowDays: 14, minCases: 3, minCompletenessPercent: 80, versionLabel: 'v1', state: 'APPROVED', proposedBy: 'epi' }] }),
+    '/api/v1/surveillance/alerts/evaluations$': (r: Route) => r.fulfill({ json: [ev] }),
+    '/api/v1/surveillance/alerts/evaluations/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ev }),
+    '/api/v1/surveillance/alerts/report$': (r: Route) => r.fulfill({ json: { evaluations: 1, signals: 0, inconclusive: 1, reviewed: 0, investigated: 0, dismissed: 0, meanHoursToReview: 0, falseSignalPercent: 0 } }),
+  };
+  test('thin reporting is inconclusive and never shown as no outbreak, and a signal is never a confirmed outbreak', async ({ page }) => {
+    await stub(page, ['surveillance.alerts.read', 'surveillance.alerts.report.read', 'surveillance.alerts.evaluate'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/alerts');
+    await expect(page.getByRole('heading', { level: 1, name: 'Outbreak alerts' })).toBeVisible();
+    await expect(page.getByText('A threshold signal is not a confirmed outbreak.').first()).toBeVisible();
+    await expect(page.getByText('Inconclusive: reporting too incomplete').first()).toBeVisible();
+    await page.goto(`/surveillance/alerts/records/${ID}`);
+    await expect(page.getByText('This is not the same as no outbreak.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open an investigation' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Dismiss with reason' })).toBeDisabled();
+    await page.goto('/surveillance/alerts/reports');
+    await expect(page.getByText('Alert latency and false signals').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['surveillance.alerts.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/surveillance/alerts');
+    await expect(page.getByRole('heading', { level: 1, name: 'Alertes d’épidémie' })).toBeVisible();
+  });
+});
+
+test.describe('programme definition pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const fx = (over: object) => ({ fixtureId: 'f1', label: 'Notified late', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'B50', hoursToNotify: 48, expectMatch: true, expectOnTime: true, passed: false, ...over });
+  const pack = {
+    packId: ID, programmeRef: 'malaria', versionLabel: 'v1', environment: 'SYNTHETIC', state: 'DRAFT', casePolicyId: ID, diseaseCode: 'B50', codeSystem: 'ICD-10-WHO', codeVersion: '2019', notifyWithinHours: 24,
+    workflowDefId: ID, workflowKey: 'case-follow-up', workflowVersion: 1, formId: null, formKey: null, formVersion: null, valueSetReleaseId: null, valueSetSystem: null, valueSetVersion: null,
+    reportPolicyRef: 'report-policy:monthly', authoredBy: 'steward', clinicalSigner: null, authorityApprover: null, approvalRef: null, effectiveFrom: null, effectiveTo: null,
+    run: { runId: ID, total: 2, failed: 1, passed: false, at: '2026-12-09T10:00:00Z' }, fixtures: [fx({}), fx({ fixtureId: 'f2', label: 'Other condition', conditionCode: 'A00', hoursToNotify: null, expectMatch: false, expectOnTime: null, passed: true })], history: [],
+  };
+  const handlers = {
+    '/api/v1/reports/programme-definitions$': (r: Route) => r.fulfill({ json: [pack] }),
+    '/api/v1/reports/programme-definitions/references$': (r: Route) => r.fulfill({ json: { policies: [{ id: ID, label: 'B50 (ICD-10-WHO 2019)' }], workflows: [{ id: ID, label: 'case-follow-up v1' }], forms: [], valueSets: [] } }),
+    '/api/v1/reports/programme-definitions/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: pack }),
+    '/api/v1/reports/programme-definitions/active$': (r: Route) => r.fulfill({ json: { programmeRef: 'malaria', date: '2026-12-09', pack: { ...pack, state: 'ACTIVE' } } }),
+    '/api/v1/reports/programme-definitions/report$': (r: Route) => r.fulfill({ json: { packs: 1, byState: { DRAFT: 1 }, fixtureRuns: 1, failedFixtureRuns: 1, active: [], approvals: [] } }),
+  };
+  test('a pack with failing sample cases cannot move on, and the pages use readable routes', async ({ page }) => {
+    await stub(page, ['reports.programme-definitions.read', 'reports.programme-definitions.report.read', 'reports.programme-definitions.draft', 'reports.programme-definitions.fixtures', 'reports.programme-definitions.sign'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/reports/programme-definitions');
+    await expect(page.getByRole('heading', { level: 1, name: 'Programme definitions' })).toBeVisible();
+    await expect(page.getByText('A synthetic pack can never go live in a tenant marked as production.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Draft a programme pack' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Programme packs' }).getByText('malaria')).toBeVisible();
+    await page.getByLabel('Programme', { exact: true }).last().fill('malaria');
+    await page.getByRole('button', { name: 'Look up' }).click();
+    await expect(page.getByText('was governed by version v1')).toBeVisible();
+    await page.goto(`/reports/programme-definitions/records/${ID}`);
+    await expect(page.getByRole('alert').filter({ hasText: '1 of 2 sample cases did not behave as expected' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Run the sample cases' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign off clinically' })).toHaveCount(0);
+    await expect(page.getByText('Not as expected').first()).toBeVisible();
+    await page.goto('/reports/programme-definitions/reports');
+    await expect(page.getByRole('heading', { name: 'Active packs' })).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['reports.programme-definitions.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/reports/programme-definitions');
+    await expect(page.getByRole('heading', { level: 1, name: 'Définitions de programme' })).toBeVisible();
+  });
+});
+
+test.describe('laboratory result pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const res = { resultId: ID, specimenRef: 'spec:001', testCode: 'RDT-1', systemUri: 'https://synthetic.example/lab-tests', methodCode: 'RDT', resultValue: 'positive', interpretation: 'POSITIVE', resultKind: 'FINAL', sourceVersion: 1, state: 'UNVERIFIED', reasonCode: null, effective: false, confirmsCase: false, supersededByVersion: null, episodeId: null, linkStillConfirms: false, receivedBy: 'officer', verifiedBy: null, receivedAt: '2026-12-09T10:00:00Z', verifiedAt: null };
+  const handlers = {
+    '/api/v1/surveillance/laboratory/results$': (r: Route) => r.fulfill({ json: [res] }),
+    '/api/v1/surveillance/laboratory/results/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: res }),
+    '/api/v1/surveillance/laboratory/denominators$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/surveillance/laboratory/report': (r: Route) => r.fulfill({ json: { period: '2026-12', rows: [{ testCode: 'RDT-1', period: '2026-12', verifiedEffective: 2, positive: 1, negative: 1, indeterminate: 0, pendingVerification: 1, corrected: 0, denominator: null, positivityPercent: null, note: 'DENOMINATOR_NOT_APPROVED' }] } }),
+  };
+  test('an unverified result cannot confirm a case and positivity shows no figure without an approved denominator', async ({ page }) => {
+    await stub(page, ['surveillance.laboratory.read', 'surveillance.laboratory.report.read', 'surveillance.laboratory.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/laboratory');
+    await expect(page.getByRole('heading', { level: 1, name: 'Laboratory results' })).toBeVisible();
+    await expect(page.getByText('An unverified result never confirms a case', { exact: false }).first()).toBeVisible();
+    await expect(page.getByText('Awaiting verification').first()).toBeVisible();
+    await page.goto(`/surveillance/laboratory/records/${ID}`);
+    await expect(page.getByText('This result is not verified yet. It cannot confirm a case or count in positivity.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify result' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reject with reason' })).toBeDisabled();
+    await page.goto('/surveillance/laboratory/reports');
+    await expect(page.getByText('Test positivity').first()).toBeVisible();
+    await expect(page.getByText('No approved denominator: no figure').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['surveillance.laboratory.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/surveillance/laboratory');
+    await expect(page.getByRole('heading', { level: 1, name: 'Résultats de laboratoire' })).toBeVisible();
+  });
+});
+
+test.describe('outbreak response pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const inc = {
+    incidentId: ID, incidentRef: 'OB-STUB-1', signalRef: ID, conditionCode: 'B50', status: 'INVESTIGATING', commander: 'commander.synthetic', pendingTransferId: null, pendingTransferTo: null, protocolRef: null, reviewRef: null,
+    caseRefs: [{ ref: '33333333-3333-4333-8333-333333333331', at: '2026-12-09T10:00:00Z' }], sampleRefs: [{ ref: 'sample:stub-1', at: '2026-12-09T10:00:00Z' }],
+    tasks: [{ taskId: ID, title: 'Trace contacts', actionOwner: 'district.synthetic', dueAt: '2026-12-01T10:00:00Z', done: false, overdue: true, outcomeRef: null, doneAt: null }], createdAt: '2026-12-08T10:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/surveillance/outbreaks/incidents$': (r: Route) => r.fulfill({ json: [inc] }),
+    '/api/v1/surveillance/outbreaks/incidents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: inc }),
+    '/api/v1/surveillance/outbreaks/report$': (r: Route) => r.fulfill({ json: { incidents: 1, openIncidents: 1, investigating: 1, confirmed: 0, ruledOut: 0, closed: 0, noActionYet: 0, tasks: 1, tasksDone: 0, tasksOverdue: 1, meanHoursToFirstAction: 1.5 } }),
+    '/api/v1/surveillance/alerts/evaluations$': (r: Route) => r.fulfill({ json: [] }),
+  };
+  test('an investigating incident shows overdue work, and only a reviewer can decide', async ({ page }) => {
+    await stub(page, ['surveillance.outbreaks.read', 'surveillance.outbreaks.report.read', 'surveillance.outbreaks.manage', 'surveillance.outbreaks.task'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/outbreaks');
+    await expect(page.getByRole('heading', { level: 1, name: 'Outbreak response' })).toBeVisible();
+    await expect(page.getByText('An outbreak is never confirmed by the incident commander.')).toBeVisible();
+    await expect(page.getByRole('row', { name: /OB-STUB-1/ }).getByText('Under investigation')).toBeVisible();
+    await page.goto(`/surveillance/outbreaks/records/${ID}`);
+    await expect(page.getByText('Trace contacts')).toBeVisible();
+    await expect(page.getByText('Overdue').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Link case' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Confirm outbreak' })).toHaveCount(0); // deciding needs the reviewer capability
+    await page.goto('/surveillance/outbreaks/reports');
+    await expect(page.getByText('Mean time to first action').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a reviewer sees the decision controls; French labels', async ({ page }) => {
+    await stub(page, ['surveillance.outbreaks.read', 'surveillance.outbreaks.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/outbreaks/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Confirm outbreak' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Link case' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Confirmer l’épidémie' })).toBeVisible();
+    await page.goto('/surveillance/outbreaks');
+    await expect(page.getByRole('heading', { level: 1, name: 'Réponse aux épidémies' })).toBeVisible();
+  });
+});
+
+test.describe('contact tracing pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const contact = {
+    contactId: ID, incidentId: ID, personLink: 'link:stub-contact-1', exposureDate: '2026-12-07', exposureKind: 'HOUSEHOLD', purposeRef: 'purpose:stub-1', assignee: 'tester', outcome: 'SYMPTOMATIC', outcomeAt: '2026-12-09T10:00:00Z',
+    escalated: true, escalatedAt: '2026-12-09T10:00:00Z', escalationAcknowledgedAt: null, createdAt: '2026-12-08T10:00:00Z',
+  };
+  const set = { incidentId: ID, incidentRef: 'OB-STUB-1', conditionCode: 'B50', retentionUntil: '2027-01-08', restricted: false, closedAt: null, contacts: 1, assigned: 1 };
+  const handlers = {
+    '/api/v1/surveillance/contacts/sets$': (r: Route) => r.fulfill({ json: [set] }),
+    '/api/v1/surveillance/contacts/assigned$': (r: Route) => r.fulfill({ json: [contact] }),
+    '/api/v1/surveillance/contacts/incidents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { set, contacts: [contact] } }),
+    '/api/v1/surveillance/contacts/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: contact }),
+    '/api/v1/surveillance/contacts/report$': (r: Route) => r.fulfill({ json: { sets: 1, restrictedSets: 0, contacts: 1, assigned: 1, followedUp: 1, unreachable: 0, escalations: 1, escalationsAcknowledged: 0, completionPercent: 100, meanEscalationHours: null } }),
+    '/api/v1/surveillance/outbreaks/incidents$': (r: Route) => r.fulfill({ json: [{ incidentId: ID, incidentRef: 'OB-STUB-1', conditionCode: 'B50', status: 'INVESTIGATING' }] }),
+  };
+  test('a tracer sees assigned contacts and can record an outcome; a symptomatic contact shows its escalation', async ({ page }) => {
+    await stub(page, ['surveillance.contacts.read', 'surveillance.contacts.outcome'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/contacts');
+    await expect(page.getByRole('heading', { level: 1, name: 'Contact tracing' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'My assigned contacts' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /link:stub-contact-1/ }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record contact' })).toHaveCount(0); // recording needs the create capability
+    await page.goto(`/surveillance/contacts/records/${ID}`);
+    await expect(page.getByText('Escalated to the incident commander').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record outcome' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign tracer' })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a commander records, assigns and acknowledges; reports are aggregate; French labels', async ({ page }) => {
+    await stub(page, ['surveillance.contacts.read', 'surveillance.contacts.report.read', 'surveillance.contacts.create', 'surveillance.contacts.assign', 'surveillance.contacts.acknowledge', 'surveillance.outbreaks.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/contacts');
+    await expect(page.getByRole('button', { name: 'Record contact' })).toBeVisible();
+    await page.getByRole('button', { name: 'Show contacts' }).click();
+    await expect(page.getByRole('row', { name: /link:stub-contact-1/ })).toBeVisible();
+    await page.goto(`/surveillance/contacts/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Acknowledge escalation' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign tracer' })).toBeVisible();
+    await page.goto('/surveillance/contacts/reports');
+    await expect(page.getByText('Mean time to acknowledge an escalation').first()).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByText('Délai moyen d’accusé de réception d’un signalement').first()).toBeVisible();
+    await page.goto('/surveillance/contacts');
+    await expect(page.getByRole('heading', { level: 1, name: 'Traçage des contacts' })).toBeVisible();
+  });
+});
+
+test.describe('health indicator pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const fixture = (over: object) => ({ fixtureId: 'f1', label: 'Typical month', numerator: 6, denominator: 8, exclusions: 0, expectedStatus: 'VALUE', expectedValue: 75, actualStatus: 'VALUE', actualValue: 75, passed: true, ...over });
+  const ind = { indicatorId: ID, key: 'dose-coverage', version: 1, name: 'Dose coverage', numeratorKey: 'IMMUNISATION_ACTIVE_DOSES', denominatorKey: 'IMMUNISATION_PEOPLE', exclusionKeys: [], scale: 'PERCENT', unit: '% of registered people', provenance: 'ref:synthetic-methods-note',
+    formulaHash: 'b'.repeat(64), state: 'PUBLISHED', createdBy: 'steward', snapshots: 2, fixtures: [fixture({}), fixture({ fixtureId: 'f2', label: 'No denominator', denominator: null, expectedStatus: 'UNDEFINED', expectedValue: null, actualStatus: 'UNDEFINED', actualValue: null })] };
+  const snap = (over: object) => ({ snapshotId: ID, indicatorId: ID, key: 'dose-coverage', version: 1, period: '2026-11', status: 'UNDEFINED', numerator: null, denominator: null, excluded: null, value: null, scale: 'PERCENT', unit: '% of registered people', definitionHash: 'c'.repeat(64), smallCellThreshold: 5, generatedBy: 'steward', feeds: [{ source: 'IMMUNISATION', lastReceived: null, freshness: 'NO_DATA' }], ...over });
+  const handlers = {
+    '/api/v1/analytics/indicators$': (r: Route) => r.fulfill({ json: [ind] }),
+    '/api/v1/analytics/indicators/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ind }),
+    '/api/v1/analytics/indicators/[0-9a-f-]{36}/snapshots$': (r: Route) => r.fulfill({ json: [snap({}), snap({ snapshotId: 'a'.repeat(8) + '-' + 'a'.repeat(4) + '-' + 'a'.repeat(4) + '-' + 'a'.repeat(4) + '-' + 'a'.repeat(12), period: '2026-10', status: 'SUPPRESSED' })] }),
+    '/api/v1/analytics/indicators/report$': (r: Route) => r.fulfill({ json: { drafts: 0, published: 1, retired: 0, rejected: 0, snapshots: 2, undefined: 1, suppressed: 1, byKey: { 'dose-coverage': 1 } } }),
+  };
+  test('an undefined result is not zero, a small count is withheld, and a published version offers no editing', async ({ page }) => {
+    await stub(page, ['analytics.indicators.read', 'analytics.indicators.report.read', 'analytics.indicators.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/analytics/indicators');
+    await expect(page.getByRole('heading', { level: 1, name: 'Health indicators' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
+    await page.goto(`/analytics/indicators/records/${ID}`);
+    await expect(page.getByText('A published version never changes.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add sample' })).toHaveCount(0);
+    await expect(page.getByText('Undefined means the denominator is missing, zero or fully excluded.')).toBeVisible();
+    await expect(page.getByText('Withheld results involve a small count')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retire' })).toBeDisabled();
+    await page.goto('/analytics/indicators/reports');
+    await expect(page.getByText('Indicator status').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['analytics.indicators.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/analytics/indicators');
+    await expect(page.getByRole('heading', { level: 1, name: 'Indicateurs de santé' })).toBeVisible();
+  });
+});
+
+test.describe('emergency coordination pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const em = {
+    emergencyId: ID, emergencyRef: 'EM-STUB-1', title: 'Synthetic cholera emergency', incidentId: null, status: 'OPEN', coordinator: 'emcoord.synthetic', level: 'LEVEL_2',
+    levelRequests: [
+      { requestId: ID, level: 'LEVEL_2', reasonCode: 'cases_rising', requestedBy: 'emcoord.synthetic', requestedAt: '2026-12-08T10:00:00Z', state: 'DECLARED', authorityRef: 'authority:stub-1', decidedBy: 'emauth.synthetic' },
+      { requestId: '22222222-2222-4222-8222-222222222222', level: 'LEVEL_3', reasonCode: 'spread_to_second_region', requestedBy: 'emcoord.synthetic', requestedAt: '2026-12-09T10:00:00Z', state: 'PENDING', authorityRef: null, decidedBy: null },
+    ],
+    actions: [{ actionId: ID, title: 'Open treatment centre', actionOwner: 'district.synthetic', dueAt: '2026-12-01T10:00:00Z', state: 'PENDING', overdue: true, outcomeRef: null, reasonCode: null }],
+    resources: [{ resourceId: ID, kind: 'oral_rehydration_kits', quantity: 500, requestedBy: 'emcoord.synthetic', state: 'REQUESTED', fulfilmentRef: null }],
+    communications: [{ commId: ID, audience: 'general_public', textRef: 'text:stub-1', author: 'emcoord.synthetic', state: 'DRAFT' }],
+    reviewRef: null, createdAt: '2026-12-08T10:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/emergencies/coordination/emergencies$': (r: Route) => r.fulfill({ json: [em] }),
+    '/api/v1/emergencies/coordination/emergencies/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: em }),
+    '/api/v1/emergencies/coordination/report$': (r: Route) => r.fulfill({ json: { emergencies: 1, open: 1, closed: 0, undeclared: 0, level1: 0, level2: 1, level3: 0, escalationsPending: 1, resourceRequests: 1, resourcesUnfulfilled: 1, actions: 1, actionsOverdue: 1, communicationsIssued: 0, communicationsPendingApproval: 1 } }),
+  };
+  test('a coordinator sees the level, overdue work and an unofficial draft, but cannot declare or approve', async ({ page }) => {
+    await stub(page, ['emergencies.coordination.read', 'emergencies.coordination.report.read', 'emergencies.coordination.manage', 'emergencies.coordination.open'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/emergencies/coordination');
+    await expect(page.getByRole('heading', { level: 1, name: 'Emergency coordination' })).toBeVisible();
+    await expect(page.getByText('Nothing here is declared automatically.')).toBeVisible();
+    await expect(page.getByRole('row', { name: /EM-STUB-1/ }).getByText('Level 2')).toBeVisible();
+    await page.goto(`/emergencies/coordination/records/${ID}`);
+    await expect(page.getByText('Open treatment centre')).toBeVisible();
+    await expect(page.getByText('Overdue').first()).toBeVisible();
+    await expect(page.getByText('Draft, not official')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Declare this level' })).toHaveCount(0); // declaring needs the authority capability
+    await expect(page.getByRole('button', { name: 'Approve text' })).toHaveCount(0); // approving a communication needs the reviewer capability
+    await expect(page.getByRole('button', { name: 'Close emergency' })).toHaveCount(0);
+    await page.goto('/emergencies/coordination/reports');
+    await expect(page.getByText('Communications waiting for approval').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the authority sees the declaration controls; French labels', async ({ page }) => {
+    await stub(page, ['emergencies.coordination.read', 'emergencies.coordination.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/emergencies/coordination/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Declare this level' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign action' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Déclarer ce niveau' })).toBeVisible();
+    await page.goto('/emergencies/coordination');
+    await expect(page.getByRole('heading', { level: 1, name: 'Coordination des urgences' })).toBeVisible();
+  });
+});

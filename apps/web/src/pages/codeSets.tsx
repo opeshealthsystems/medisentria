@@ -1,0 +1,126 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { label, parseLines, STATE_LABELS } from '../labels';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface Release { releaseId: string; systemUri: string; version: string; edition: string; status: string; conceptCount: number; mappingCount: number; sourceLicence: string; contentSha256: string }
+interface Impact { added: string[]; removed: string[]; displayChanged: string[]; unmappedCodes: string[] }
+interface Concept { code: string; display: string; version: string }
+
+export const SYSTEMS: [string, string][] = [
+  ['http://loinc.org', 'LOINC'], ['http://snomed.info/sct', 'SNOMED CT'], ['http://hl7.org/fhir/sid/icd-10', 'ICD-10 (WHO)'],
+  ['http://hl7.org/fhir/sid/icd-10-cm', 'ICD-10-CM'], ['http://id.who.int/icd/release/11/mms', 'ICD-11'], ['http://www.nlm.nih.gov/research/umls/rxnorm', 'RxNorm'],
+  ['http://www.whocc.no/atc', 'ATC'], ['http://hl7.org/fhir/sid/cvx', 'CVX'],
+];
+const systemName = (uri: string) => SYSTEMS.find(([u]) => u === uri)?.[1] ?? uri;
+const editionOf = (system: string) => (system.endsWith('/icd-10') ? 'WHO_ICD10' : system.endsWith('/icd-10-cm') ? 'ICD10_CM' : 'STANDARD');
+
+export function CodeSetsWorkspace() {
+  const { t, lang, can } = useSession();
+  const releases = useLoad(() => api<Release[]>('GET', '/terminology/releases'));
+  const imp = useAction(); const look = useAction();
+  const key = useRequestKey();
+  const [f, setF] = useState({ system: SYSTEMS[0][0], version: '', licence: '', concepts: '' });
+  const [lk, setLk] = useState({ system: SYSTEMS[0][0], code: '' });
+  const [found, setFound] = useState<Concept[] | null>(null);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const doImport = async () => {
+    const releaseId = key.forContent(f);
+    const ok = await imp.run(() => api('POST', '/terminology/releases', {
+      releaseId, systemUri: f.system, version: f.version, edition: editionOf(f.system), sourceLicence: f.licence,
+      concepts: parseLines(f.concepts).map(([code, display, language]) => ({ code, display, language: language || 'en' })), mappings: [],
+    }));
+    if (ok !== undefined) key.done();
+    releases.reload();
+  };
+  return (
+    <Page areaKey="codeSets" kind="workspace" title={t('nav.codeSets')} description={t('desc.codeSets')}>
+      {can('code-sets.import') && (
+        <Section title={t('csImport')}>
+          <Form busy={imp.busy} submitLabel={t('csImport')} onSubmit={doImport}>
+            <Field label={t('csSystem')}>{(id) => <select id={id} value={f.system} onChange={set('system')}>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
+            <Field label={t('csVersion')}>{(id) => <input id={id} value={f.version} onChange={set('version')} required />}</Field>
+            <Field label={t('csLicence')}>{(id) => <input id={id} value={f.licence} onChange={set('licence')} required />}</Field>
+            <Field label={t('csConcepts')}>{(id) => <textarea id={id} rows={5} value={f.concepts} onChange={set('concepts')} required placeholder="B50.9, Plasmodium falciparum malaria, en" />}</Field>
+          </Form>
+          {imp.status}
+        </Section>
+      )}
+      <Section title={t('csReleases')}>
+        <Async load={releases}>{(list) => (
+        <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('actions')]}
+          rows={list.map((r) => [systemName(r.systemUri), r.version, r.edition, <StatusBadge key="s" text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} />,
+            <Link key={r.releaseId} className="btn small" to={paths.record('codeSets', r.releaseId)}>{t('openRecord')}</Link>])} />
+        )}</Async>
+      </Section>
+      <Section title={t('csLookup')}>
+        <Form busy={look.busy} submitLabel={t('csLookup')} onSubmit={async () => { const c = await look.run(() => api<Concept[]>('GET', `/terminology/codes?system=${encodeURIComponent(lk.system)}&code=${encodeURIComponent(lk.code)}`)); if (c) setFound(c); }}>
+          <Field label={t('csSystem')}>{(id) => <select id={id} value={lk.system} onChange={(e) => setLk({ ...lk, system: e.target.value })}>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
+          <Field label={t('csCode')}>{(id) => <input id={id} value={lk.code} onChange={(e) => setLk({ ...lk, code: e.target.value })} required />}</Field>
+        </Form>
+        {look.status}
+        {found && <Table caption={t('csLookup')} head={[t('csCode'), t('colDisplay'), t('csVersion')]} rows={found.map((c) => [c.code, c.display, c.version])} />}
+      </Section>
+    </Page>
+  );
+}
+
+export function CodeSetsRecord({ id }: { id?: string }) {
+  const { t, lang, can } = useSession();
+  const releases = useLoad(() => api<Release[]>('GET', '/terminology/releases'));
+  const impact = useLoad(() => api<Impact>('GET', `/terminology/releases/${encodeURIComponent(id ?? '')}/impact`), [id]);
+  const act = useAction();
+  const [approval, setApproval] = useState('');
+  const r = releases.data?.find((x) => x.releaseId === id);
+  const post = async (path: string, body: unknown) => { await act.run(() => api('POST', path, body)); releases.reload(); impact.reload(); };
+  return (
+    <Page areaKey="codeSets" kind="record" title={t('recordTitle', { area: t('nav.codeSets') })} recordLabel={r ? `${systemName(r.systemUri)} ${r.version}` : undefined}>
+      <Async load={releases}>{() => !r ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
+      {r && (
+        <Section title={`${systemName(r.systemUri)} ${r.version}`}>
+          <dl className="facts">
+            <dt>{t('csSystem')}</dt><dd>{systemName(r.systemUri)}</dd><dt>{t('csEdition')}</dt><dd>{r.edition}</dd><dt>{t('csLicence')}</dt><dd>{r.sourceLicence}</dd>
+            <dt>{t('status')}</dt><dd><StatusBadge text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} /></dd>
+            <dt>{t('integrityDigest')}</dt><dd className="mono">{r.contentSha256}</dd>
+          </dl>
+        </Section>
+      )}
+      <Section title={t('csImpact')}>
+        <Async load={impact}>{(i) => <><p>{t('added')}: {i.added.join(', ') || '–'}</p><p>{t('removed')}: {i.removed.join(', ') || '–'}</p>
+          <p>{t('displayChanged')}: {i.displayChanged.join(', ') || '–'}</p><p>{t('unmappedCodes')}: {i.unmappedCodes.join(', ') || '–'}</p></>}</Async>
+      </Section>
+      {r && can('code-sets.publish') && (
+        <Section title={t('csPublish')}>
+          <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>
+          {!approval && <p className="muted">{t('decisionNeedsRef')}</p>}
+          <div className="row-actions">
+            {r.status !== 'PUBLISHED' && <button className="btn primary" disabled={!approval || act.busy} onClick={() => post(`/terminology/releases/${encodeURIComponent(r.releaseId)}/publication`, { approvalRef: approval })}>{t('csPublish')}</button>}
+            <button className="btn" disabled={!approval || act.busy} onClick={() => post('/terminology/rollbacks', { systemUri: r.systemUri, approvalRef: approval })}>{t('csRollback')}</button>
+          </div>
+          {act.status}
+        </Section>
+      )}
+    </Page>
+  );
+}
+
+export function CodeSetsReports() {
+  const { t, lang } = useSession();
+  const releases = useLoad(() => api<Release[]>('GET', '/terminology/releases'));
+  return (
+    <Page areaKey="codeSets" kind="reports" title={t('reportsTitle', { area: t('nav.codeSets') })}>
+      <p className="muted">{t('sourceNote')}</p>
+      <Section title={t('csReleases')}>
+        <Async load={releases}>{(list) => (
+        <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), '#', t('integrityDigest')]}
+          rows={list.map((r) => [systemName(r.systemUri), r.version, r.edition, label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256.slice(0, 12)}…</span>])} />
+        )}</Async>
+      </Section>
+    </Page>
+  );
+}

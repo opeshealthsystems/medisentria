@@ -1,0 +1,99 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface In { seq: number; sourceNamespace: string; eventId: string; sourceRef: string; sourceVersion: number; outcome: string; reason: string | null; receivedAt: string }
+interface Out { eventId: string; destination: string; purpose: string; contractVersion: string; state: string; attempts: number; createdAt: string }
+interface Rep { outboxPending: number; outboxDeadLettered: number; oldestPendingSeconds: number; quarantined: number; rejectedByReason: Record<string, number>; appliedBySource: Record<string, number>; highestVersionBySource: Record<string, number> }
+
+const X = '/integrations/exchanges';
+type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+const iTone = (s: string) => (s === 'APPLIED' ? 'success' : s === 'QUARANTINED' ? 'warning' : 'danger') as 'success' | 'warning' | 'danger';
+const oTone = (s: string) => (s === 'ACKNOWLEDGED' ? 'success' : s === 'SENT' ? 'info' : s === 'DEAD_LETTERED' ? 'danger' : s === 'FAILED' ? 'warning' : 'neutral') as 'success' | 'info' | 'danger' | 'warning' | 'neutral';
+function OState({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`exo.${s}` as Key)} tone={oTone(s)} />; }
+
+export function ExchangesWorkspace() {
+  const { t, lang, can } = useSession();
+  const key = useRequestKey();
+  const inbox = useLoad(() => api<In[]>('GET', `${X}/inbound`));
+  const outbox = useLoad(() => api<Out[]>('GET', `${X}/outbound`));
+  const act = useAction(); const enq = useAction();
+  const [f, setF] = useState({ destination: 'mock:ok', purpose: '', payload: '' });
+  const [note, setNote] = useState<string | null>(null);
+  const redrive = async () => { const n = await act.run(() => api<number>('POST', `${X}/inbound/redrive`, {})); if (n !== undefined) { setNote(t('exApplied', { n: String(n) })); inbox.reload(); } };
+  const deliver = async (o: Out) => { const r = await act.run(() => api<Out>('POST', `${X}/outbound/${o.eventId}/delivery`, { attemptId: key.forContent({ id: o.eventId, n: o.attempts }) })); if (r) outbox.reload(); };
+  const ack = async (o: Out) => { const r = await act.run(() => api<Out>('POST', `${X}/outbound/${o.eventId}/acknowledgement`, { receiptRef: `receipt:${Date.now()}` })); if (r) outbox.reload(); };
+  const requeue = async (o: Out) => { const r = await act.run(() => api<Out>('POST', `${X}/outbound/${o.eventId}/requeue`, {})); if (r) outbox.reload(); };
+  const doEnq = async () => { const eventId = key.forContent(f); const r = await enq.run(() => api<Out>('POST', `${X}/outbound`, { eventId, ...f, contractVersion: 'v1' })); if (r) { key.done(); outbox.reload(); } };
+  return (
+    <Page areaKey="integrationsExchanges" kind="workspace" title={t('nav.integrationsExchanges')} description={t('desc.integrationsExchanges')}>
+      <p role="note" className="notice info">{t('exTestRoute')}</p>
+      <Section title={t('exInbound')}>
+        {can('integrations.exchanges.operate') && <div className="row-actions"><button className="btn small" disabled={act.busy} onClick={redrive}>{t('exRedrive')}</button></div>}
+        {note && <p role="status">{note}</p>}
+        <Async load={inbox}>{(rows) => rows.length === 0 ? <p className="muted">{t('exNone')}</p> : (
+          <Table caption={t('exInbound')} head={[t('exSource'), t('exRecord'), t('exVersion'), t('status'), t('ntWhen')]}
+            rows={rows.map((i) => [i.sourceNamespace, i.sourceRef, `v${i.sourceVersion}`, <span key="s"><StatusBadge text={t(`exi.${i.outcome}` as Key)} tone={iTone(i.outcome)} />{i.reason ? ` ${t(`exr.${i.reason}` as Key)}` : ''}</span>, when(i.receivedAt, lang)])} />
+        )}</Async>
+      </Section>
+      {can('integrations.exchanges.operate') && (
+        <Section title={t('exEnqueue')}>
+          <Form busy={enq.busy} submitLabel={t('exEnqueueDo')} onSubmit={doEnq}>
+            <Field label={t('exDestination')}>{(id) => <select id={id} value={f.destination} onChange={(e) => setF({ ...f, destination: e.target.value })}>{['mock:ok', 'mock:fail', 'mock:down'].map((d) => <option key={d} value={d}>{d}</option>)}</select>}</Field>
+            <Field label={t('exPurpose')}>{(id) => <input id={id} value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
+            <Field label={t('exPayload')}>{(id) => <textarea id={id} rows={3} value={f.payload} onChange={(e) => setF({ ...f, payload: e.target.value })} required maxLength={4000} />}</Field>
+          </Form>{enq.status}
+        </Section>)}
+      <Section title={t('exOutbound')}>
+        <Async load={outbox}>{(rows) => rows.length === 0 ? <p className="muted">{t('exNone')}</p> : (
+          <Table caption={t('exOutbound')} head={[t('exDestination'), t('exPurpose'), t('exAttempts'), t('status'), t('actions')]}
+            rows={rows.map((o) => [o.destination, o.purpose, String(o.attempts), <OState key="s" s={o.state} />,
+              <span key="a" className="row-actions"><Link className="btn small" to={paths.record('integrationsExchanges', o.eventId)}>{t('openRecord')}</Link>
+                {can('integrations.exchanges.operate') && ['PENDING', 'FAILED', 'REQUEUED'].includes(o.state) && <button className="btn small" disabled={act.busy} onClick={() => deliver(o)}>{t('exDeliver')}</button>}
+                {can('integrations.exchanges.operate') && o.state === 'SENT' && <button className="btn small" disabled={act.busy} onClick={() => ack(o)}>{t('exAck')}</button>}
+                {can('integrations.exchanges.operate') && o.state === 'DEAD_LETTERED' && <button className="btn small" disabled={act.busy} onClick={() => requeue(o)}>{t('exRequeue')}</button>}</span>])} />
+        )}</Async>{act.status}
+      </Section>
+    </Page>
+  );
+}
+
+export function ExchangesRecordPage({ id }: { id?: string }) {
+  const { t, lang } = useSession();
+  const list = useLoad(() => api<Out[]>('GET', `${X}/outbound`), [id]);
+  return (
+    <Page areaKey="integrationsExchanges" kind="record" title={t('recordTitle', { area: t('nav.integrationsExchanges') })} recordLabel={id?.slice(0, 8)}>
+      <Async load={list}>{(rows) => {
+        const o = rows.find((x) => x.eventId === id);
+        if (!o) return <p className="muted">{t('exNone')}</p>;
+        return (
+          <Section title={o.destination}>
+            <p role="note" className="notice info">{t('exTestRoute')}</p>
+            <dl className="facts">
+              <dt>{t('status')}</dt><dd><OState s={o.state} /></dd><dt>{t('exPurpose')}</dt><dd>{o.purpose}</dd><dt>{t('exAttempts')}</dt><dd>{o.attempts}</dd><dt>{t('ntWhen')}</dt><dd>{when(o.createdAt, lang)}</dd>
+            </dl>
+            {o.state === 'ACKNOWLEDGED' && <p role="status" className="notice info">{t('exAckNote')}</p>}
+          </Section>);
+      }}</Async>
+    </Page>
+  );
+}
+
+export function ExchangesReports() {
+  const { t } = useSession();
+  const r = useLoad(() => api<Rep>('GET', `${X}/report`));
+  return (
+    <Page areaKey="integrationsExchanges" kind="reports" title={t('reportsTitle', { area: t('nav.integrationsExchanges') })}>
+      <Async load={r}>{(x) => (<>
+        <Section title={t('exLag')}><Table caption={t('exLag')} head={[t('what'), '#']} rows={[[t('exPending'), String(x.outboxPending)], [t('exDead'), String(x.outboxDeadLettered)], [t('exOldest'), `${x.oldestPendingSeconds} s`], [t('exQuarantined'), String(x.quarantined)]]} /></Section>
+        <Section title={t('exRejected')}>{Object.keys(x.rejectedByReason).length === 0 ? <p className="muted">{t('exNone')}</p> : <Table caption={t('exRejected')} head={[t('perfReason'), '#']} rows={Object.entries(x.rejectedByReason).map(([k, n]) => [t(`exr.${k}` as Key), String(n)])} />}</Section>
+        <Section title={t('exCompleteness')}><Table caption={t('exCompleteness')} head={[t('exSource'), t('exAppliedCount'), t('exHighest')]} rows={Object.entries(x.appliedBySource).map(([k, n]) => [k, String(n), `v${x.highestVersionBySource[k]}`])} /></Section>
+      </>)}</Async>
+    </Page>
+  );
+}

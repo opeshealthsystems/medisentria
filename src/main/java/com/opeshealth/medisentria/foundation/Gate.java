@@ -1,0 +1,89 @@
+package com.opeshealth.medisentria.foundation;
+
+import com.opeshealth.medisentria.DatabaseScope;
+import com.opeshealth.medisentria.foundation.audit.AuditService;
+import java.time.Instant;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+/**
+ * Deny-by-default authorisation (CORE-07), session containment (CORE-06) and step-up (CORE-06) for foundation operations.
+ * Must be called from inside a transaction. Denials and rejections are audited in a separate transaction so the
+ * evidence is retained even though the operation is rolled back.
+ */
+@Component
+public class Gate {
+    public static final String TENANT = "tenant";
+    /** One of the roles, in one of the purposes, over exactly this resource scope. Hierarchy never implies access. */
+    public record Requirement(Set<String> roles, String resourceScope, Set<String> purposes, boolean stepUp) {
+        public static Requirement of(Set<String> roles, Set<String> purposes, boolean stepUp) { return new Requirement(roles, TENANT, purposes, stepUp); }
+    }
+
+    private final JdbcTemplate db;
+    private final AuditService audit;
+    public Gate(JdbcTemplate db, AuditService audit) { this.db = db; this.audit = audit; }
+
+    /** Authenticated and not suspended or revoked; no role needed (for self-service). */
+    public void requireAuthenticated(Principal p, String action) {
+        DatabaseScope.bind(db, p.scope());
+        String reason = sessionProblem(p);
+        if (reason != null) deny(p, action, "session", reason, "foundation_administration");
+    }
+
+    /** Whether the caller currently holds a grant for the requirement, for capability display. Not an authorisation decision and not audited; step-up is still enforced per request. */
+    public boolean can(Principal p, Requirement r) {
+        DatabaseScope.bind(db, p.scope());
+        return sessionProblem(p) == null && hasGrant(p, r);
+    }
+
+    public void require(Principal p, String action, Requirement r) {
+        DatabaseScope.bind(db, p.scope());
+        String reason = sessionProblem(p);
+        if (reason == null && !hasGrant(p, r)) reason = "NO_ACTIVE_GRANT";
+        if (reason == null && r.stepUp() && !p.hasStepUp(Instant.now())) reason = "STEP_UP_REQUIRED";
+        if (reason != null) deny(p, action, String.join("|", new TreeSet<>(r.roles())), reason, r.purposes().iterator().next());
+    }
+
+    /** Audited authorisation denial (HTTP 403). */
+    public RuntimeException deny(Principal p, String action, String resource, String reason, String purpose) {
+        audit.recordDenial(p, action, "authorization", resource, purpose, reason);
+        throw new FoundationExceptions.Denied(reason);
+    }
+
+    /** Audited invariant rejection (HTTP 422): the unsafe action is refused and prior state is retained. */
+    public RuntimeException reject(Principal p, String action, String resourceType, String resourceRef, String purpose, String reason) {
+        audit.recordDenial(p, action, resourceType, resourceRef, purpose, reason);
+        throw new FoundationExceptions.Rejected(reason);
+    }
+
+    private String sessionProblem(Principal p) {
+        var tenant = p.scope().tenantId();
+        String subject = p.actor();
+        var status = db.queryForList("select event_type from identity_event where tenant_id=? and subject=? and event_type in ('SUSPENDED','REACTIVATED') order by seq desc limit 1",
+            String.class, tenant, subject);
+        if (!status.isEmpty() && "SUSPENDED".equals(status.getFirst())) return "SUBJECT_SUSPENDED";
+        java.sql.Timestamp issued = java.sql.Timestamp.from(p.issuedAt());
+        Boolean subjectRevoked = db.queryForObject("select exists(select 1 from identity_event where tenant_id=? and event_type='SUBJECT_REVOKED' and subject=? and occurred_at>=?)",
+            Boolean.class, tenant, subject, issued);
+        if (Boolean.TRUE.equals(subjectRevoked)) return "SESSION_REVOKED";
+        if (p.jti() != null && Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from identity_event where tenant_id=? and event_type='SESSION_REVOKED' and session_ref=?)",
+            Boolean.class, tenant, p.jti()))) return "SESSION_REVOKED";
+        if (p.deviceId() != null && Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from identity_event where tenant_id=? and event_type='DEVICE_REVOKED' and device_ref=? and occurred_at>=?)",
+            Boolean.class, tenant, p.deviceId(), issued))) return "DEVICE_REVOKED";
+        return null;
+    }
+
+    private boolean hasGrant(Principal p, Requirement r) {
+        List<Object> args = new ArrayList<>();
+        args.add(p.scope().tenantId()); args.add(p.actor()); args.add(r.resourceScope());
+        args.addAll(r.roles()); args.addAll(r.purposes());
+        Long count = db.queryForObject("select count(*) from access_grant g where g.tenant_id=? and g.subject=? and g.resource_scope=? and g.role in ("
+            + Check.placeholders(r.roles().size()) + ") and g.purpose in (" + Check.placeholders(r.purposes().size()) + ")"
+            + " and g.valid_from<=clock_timestamp() and g.valid_to>clock_timestamp()"
+            + " and exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED')"
+            + " and not exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state in ('REVOKED','REJECTED'))",
+            Long.class, args.toArray());
+        return count != null && count > 0;
+    }
+}

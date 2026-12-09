@@ -1,0 +1,116 @@
+package com.opeshealth.medisentria.reporting;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.opeshealth.medisentria.foundation.FoundationExceptions;
+import com.opeshealth.medisentria.foundation.FoundationTestBase;
+import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.reporting.PerformanceService.*;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/** MS-36-T01..T03 against PostgreSQL. Facilities are privileged fixtures standing in for registry-verified facilities. Synthetic data only. */
+class PerformanceServiceIntegrationTest extends FoundationTestBase {
+    @Autowired PerformanceService svc;
+
+    private record Ctx(UUID tenant, String district, String admin, String analyst) { Principal as(String who) { return principal(tenant, who); } }
+    private Ctx ctx() {
+        UUID t = UUID.randomUUID();
+        Ctx c = new Ctx(t, subject("dis"), subject("adm"), subject("ana"));
+        grant(t, c.district(), "district_officer", "facility_performance"); grant(t, c.admin(), "facility_admin", "facility_performance"); grant(t, c.analyst(), "analyst", "facility_performance");
+        return c;
+    }
+    private UUID facility(Ctx c, String code, boolean active) {
+        UUID f = UUID.randomUUID();
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,1,?,'authority:syn','SYNTHETIC','lic:syn',current_date+365,'geo:syn','rep:syn','fixture')", c.tenant(), f, code);
+        if (active) adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'ACTIVATED','fixture')", c.tenant(), f);
+        return f;
+    }
+    private ObligationView obligation(Ctx c, UUID f, String period, int expected, Instant due) { return svc.register(c.as(c.district()), UUID.randomUUID(), f, period, expected, due); }
+    private static Instant future() { return Instant.now().plus(Duration.ofDays(3)); }
+    private static Instant past() { return Instant.now().minus(Duration.ofDays(3)); }
+
+    @Test void onlyActiveFacilitiesOweReports() { // MS-36-T01
+        Ctx c = ctx();
+        UUID active = facility(c, "SYN-001", true), dormant = facility(c, "SYN-002", false);
+        assertEquals(1, svc.eligibleFacilities(c.as(c.district())).size());
+        assertThrows(FoundationExceptions.Rejected.class, () -> obligation(c, dormant, "2026-11", 1, future()), "a facility that is not active is not an eligible reporter");
+        assertEquals(1, denials(c.tenant(), "FACILITY_NOT_ACTIVE"));
+        UUID id = UUID.randomUUID(); Instant due = future();
+        var o = svc.register(c.as(c.district()), id, active, "2026-11", 2, due);
+        assertEquals(o, svc.register(c.as(c.district()), id, active, "2026-11", 2, due), "identical replay changes nothing");
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.register(c.as(c.district()), id, active, "2026-11", 3, due));
+        assertThrows(FoundationExceptions.Conflict.class, () -> obligation(c, active, "2026-11", 2, due), "one obligation per facility and month");
+        assertEquals("NOT_YET_DUE", o.status());
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.register(c.as(c.admin()), UUID.randomUUID(), active, "2026-10", 1, due), "a facility administrator does not register obligations");
+    }
+
+    @Test void completenessTimelinessAndNoReportIsNeverZero() { // MS-36-T02
+        Ctx c = ctx();
+        UUID a = facility(c, "SYN-A", true), b = facility(c, "SYN-B", true), d = facility(c, "SYN-D", true), gone = facility(c, "SYN-G", true);
+        var oa = obligation(c, a, "2026-10", 2, past()); // overdue obligation
+        var ob = obligation(c, b, "2026-10", 1, future());
+        var od = obligation(c, d, "2026-10", 1, past()); // never reports
+        var og = obligation(c, gone, "2026-10", 1, future());
+        // Facility A sends one of two reports (late, because the due date has passed) and one of them says zero cases explicitly.
+        var r1 = svc.receive(c.as(c.admin()), UUID.randomUUID(), oa.obligationId(), "report:a-1", 0, "COMPLETE");
+        assertEquals("INCOMPLETE", r1.status()); assertEquals(0, r1.receipts().getFirst().reportedCases()); assertFalse(r1.receipts().getFirst().onTime());
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.receive(c.as(c.admin()), UUID.randomUUID(), oa.obligationId(), "report:a-1", 5, "COMPLETE"), "the same report is never counted twice");
+        var r2 = svc.receive(c.as(c.admin()), UUID.randomUUID(), oa.obligationId(), "report:a-2", 4, "COMPLETE");
+        assertEquals("COMPLETE_BUT_LATE_OR_POOR", r2.status());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.receive(c.as(c.admin()), UUID.randomUUID(), oa.obligationId(), "report:a-3", 1, "COMPLETE"));
+        assertEquals(1, denials(c.tenant(), "EXPECTED_COUNT_REACHED"));
+        var rb = svc.receive(c.as(c.admin()), UUID.randomUUID(), ob.obligationId(), "report:b-1", 7, "COMPLETE");
+        assertEquals("ON_TRACK", rb.status()); assertTrue(rb.receipts().getFirst().onTime());
+        UUID rid = UUID.randomUUID();
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.receive(c.as(c.district()), rid, ob.obligationId(), "report:b-2", 1, "COMPLETE"), "district officers may record receipts but the expected count is already met");
+        // The facility that never reported shows as no report, not as zero cases. A facility later suspended is excluded, not compared.
+        adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'SUSPENDED','fixture')", c.tenant(), gone);
+        var rep = svc.report(c.as(c.analyst()), "2026-10");
+        assertEquals(3, rep.rows().size()); assertEquals(1, rep.excludedIneligible()); assertEquals(1, rep.facilitiesNoReport());
+        var none = rep.rows().stream().filter(x -> x.facilityRef().equals(d)).findFirst().get();
+        assertEquals("NO_REPORT_RECEIVED", none.status()); assertNull(none.casesReported(), "no report is not zero cases"); assertNull(none.timelinessPercent());
+        var zero = rep.rows().stream().filter(x -> x.facilityRef().equals(a)).findFirst().get();
+        assertEquals(4L, zero.casesReported()); assertEquals("100.0", zero.completenessPercent()); assertEquals("0.0", zero.timelinessPercent());
+        assertEquals("75.0", rep.overallCompletenessPercent()); // 3 reports received of 4 expected, eligible reporters only
+    }
+
+    @Test void correctiveTasksNeedIndependentVerificationAndTenantsAreIsolated() { // MS-36-T03
+        Ctx a = ctx(), b = ctx();
+        UUID f = facility(a, "SYN-T", true);
+        var ok = obligation(a, f, "2026-09", 1, future());
+        svc.receive(a.as(a.admin()), UUID.randomUUID(), ok.obligationId(), "report:t-1", 1, "COMPLETE");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.assignTask(a.as(a.district()), UUID.randomUUID(), ok.obligationId(), "FOLLOW_UP", a.admin()), "no task for a facility that is on track");
+        assertEquals(1, denials(a.tenant(), "NOT_BEHIND"));
+        UUID f2 = facility(a, "SYN-U", true);
+        var late = obligation(a, f2, "2026-09", 1, past());
+        UUID task = UUID.randomUUID();
+        var t1 = svc.assignTask(a.as(a.district()), task, late.obligationId(), "MISSING_REPORT", a.admin());
+        assertEquals(t1, svc.assignTask(a.as(a.district()), task, late.obligationId(), "MISSING_REPORT", a.admin()), "replay changes nothing");
+        assertEquals("OPEN", t1.tasks().getFirst().state());
+        String other = subject("fadm"); grant(a.tenant(), other, "facility_admin", "facility_performance");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.completeTask(a.as(other), task, "evidence:fix"), "only the assignee completes it");
+        var done = svc.completeTask(a.as(a.admin()), task, "evidence:fix-1");
+        assertEquals("DONE", done.tasks().getFirst().state());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.verifyTask(a.as(a.district()), task, true), "still no report received: remediation cannot be verified");
+        assertEquals(1, denials(a.tenant(), "STILL_BEHIND"));
+        svc.receive(a.as(a.admin()), UUID.randomUUID(), late.obligationId(), "report:u-1", 2, "COMPLETE");
+        String both = subject("both"); grant(a.tenant(), both, "district_officer", "facility_performance"); grant(a.tenant(), both, "facility_admin", "facility_performance");
+        UUID own = UUID.randomUUID(); svc.assignTask(a.as(a.district()), own, late.obligationId(), "LATE_REPORT", both); svc.completeTask(a.as(both), own, "evidence:fix-2");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.verifyTask(a.as(both), own, true), "the person who did the work cannot verify it");
+        assertEquals(1, denials(a.tenant(), "SELF_VERIFY"));
+        var verified = svc.verifyTask(a.as(a.district()), task, true);
+        assertEquals("VERIFIED", verified.tasks().getFirst().state()); assertEquals(verified, svc.verifyTask(a.as(a.district()), task, true));
+        assertEquals(1L, svc.report(a.as(a.analyst()), "2026-09").rows().stream().mapToLong(Row::openTasks).sum(), "the unverified task is still open");
+        // Isolation and roles.
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(b.as(b.analyst()), late.obligationId()));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.receive(b.as(b.admin()), UUID.randomUUID(), late.obligationId(), "report:x", 1, "COMPLETE"));
+        assertTrue(svc.list(b.as(b.analyst())).isEmpty()); assertTrue(svc.eligibleFacilities(b.as(b.district())).isEmpty());
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.assignTask(a.as(a.analyst()), UUID.randomUUID(), late.obligationId(), "X_CODE", a.admin()));
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.list(a.as(subject("none"))));
+        assertTrue(denials(a.tenant(), "NO_ACTIVE_GRANT") >= 2);
+    }
+}

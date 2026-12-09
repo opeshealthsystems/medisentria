@@ -1,0 +1,10 @@
+import { defineConfig } from '@playwright/test';
+
+// Real-stack run: browser -> built web app -> real Spring application -> real PostgreSQL, signing in through the synthetic OIDC provider.
+// Start the stack first (see dev/real-stack.sh). Nothing in this run is stubbed.
+export default defineConfig({
+  testDir: 'e2e-real',
+  workers: 1,
+  webServer: { command: 'npx vite preview --host 127.0.0.1 --port 4173 --strictPort', url: 'http://127.0.0.1:4173', reuseExistingServer: true, timeout: 60000 },
+  use: { baseURL: 'http://127.0.0.1:4173', trace: 'off', launchOptions: process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM, args: ['--no-sandbox'] } : {} },
+});

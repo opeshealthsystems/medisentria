@@ -1,0 +1,120 @@
+// Synthetic OpenID Connect provider for local and CI testing ONLY. Synthetic users, in-memory signing key regenerated at every start.
+// The application validates these tokens exactly like any other issuer's (signature via JWKS, issuer, audience, expiry, scope claims); there is no bypass in the application.
+import http from 'node:http';
+import crypto from 'node:crypto';
+
+const PORT = Number(process.env.IDP_PORT ?? 9999);
+const BASE = process.env.IDP_BASE ?? `http://127.0.0.1:${PORT}`;
+const ISSUER = `${BASE}/synthetic`;
+const CLIENT = 'medisentria-web';
+const TENANT = process.env.SYN_TENANT ?? '11111111-1111-4111-8111-111111111111';
+const FACILITY = process.env.SYN_FACILITY ?? '22222222-2222-4222-8222-222222222222';
+const USERS = {
+  'admin.synthetic': 'Synthetic administrator',
+  'registrar.synthetic': 'Synthetic facility registrar',
+  'reviewer.synthetic': 'Synthetic government reviewer',
+  'steward.synthetic': 'Synthetic registry steward',
+  'auditor.synthetic': 'Synthetic auditor',
+  'officer.synthetic': 'Synthetic surveillance officer',
+  'district.synthetic': 'Synthetic district officer',
+  'malaria.synthetic': 'Synthetic malaria officer',
+  'clinician.synthetic': 'Synthetic clinical reviewer',
+  'vaccinator.synthetic': 'Synthetic vaccinator',
+  'integration.synthetic': 'Synthetic integration administrator',
+  'reporter.synthetic': 'Synthetic reporting officer',
+  'reportreviewer.synthetic': 'Synthetic report reviewer',
+  'facadmin.synthetic': 'Synthetic facility administrator',
+  'analyst.synthetic': 'Synthetic analyst',
+  'national.synthetic': 'Synthetic national programme officer',
+  'devadmin.synthetic': 'Synthetic device administrator',
+  'device.synthetic': 'Synthetic device operator',
+  'fio.synthetic': 'Synthetic facility integration officer',
+  'dqsteward.synthetic': 'Synthetic data steward',
+  'dqofficer.synthetic': 'Synthetic facility data officer',
+  'ntadmin.synthetic': 'Synthetic notification administrator',
+  'ntreviewer.synthetic': 'Synthetic communications reviewer',
+  'ntofficer.synthetic': 'Synthetic assigned officer',
+  'wfadmin.synthetic': 'Synthetic workflow administrator',
+  'formadmin.synthetic': 'Synthetic form administrator',
+  'collector.synthetic': 'Synthetic data collector',
+  'exadmin.synthetic': 'Synthetic integration administrator',
+  'exclient.synthetic': 'Synthetic sending system',
+  'docofficer.synthetic': 'Synthetic document officer',
+  'privacy.synthetic': 'Synthetic privacy officer',
+  'partner.synthetic': 'Synthetic partner developer',
+  'epidemiologist.synthetic': 'Synthetic epidemiologist',
+  'labverifier.synthetic': 'Synthetic laboratory verifier',
+  'commander.synthetic': 'Synthetic incident commander',
+  'commander2.synthetic': 'Synthetic incident commander (receiving)',
+  'emcoord.synthetic': 'Synthetic emergency coordinator',
+  'emcoord2.synthetic': 'Synthetic emergency coordinator (fulfilment)',
+  'emauth.synthetic': 'Synthetic emergency authority',
+  'gateway.synthetic': 'Synthetic API gateway',
+  'epi.synthetic': 'Synthetic immunisation programme officer',
+  'policy.synthetic': 'Synthetic government reviewer (policy)',
+  'progsteward.synthetic': 'Synthetic programme steward',
+  'tracer.synthetic': 'Synthetic contact tracer',
+  'tracer2.synthetic': 'Synthetic contact tracer (second)',
+  'indsteward.synthetic': 'Synthetic indicator steward',
+  'nobody.synthetic': 'Synthetic user with no grants',
+};
+const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'synthetic-1', use: 'sig', alg: 'RS256' };
+const b64 = (b) => Buffer.from(b).toString('base64url');
+const codes = new Map(); // code -> {user, challenge, redirect, exp}
+
+function sign(claims) {
+  const head = b64(JSON.stringify({ alg: 'RS256', kid: 'synthetic-1', typ: 'JWT' }));
+  const body = b64(JSON.stringify(claims));
+  const sig = crypto.sign('RSA-SHA256', Buffer.from(`${head}.${body}`), privateKey);
+  return `${head}.${body}.${b64(sig)}`;
+}
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
+const send = (res, status, body, type = 'application/json') => { res.writeHead(status, { 'content-type': type, ...cors }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, BASE);
+  if (req.method === 'OPTIONS') return send(res, 204, '');
+  if (url.pathname === '/synthetic/.well-known/openid-configuration') {
+    return send(res, 200, { issuer: ISSUER, authorization_endpoint: `${ISSUER}/authorize`, token_endpoint: `${ISSUER}/token`, jwks_uri: `${ISSUER}/jwks`,
+      response_types_supported: ['code'], code_challenge_methods_supported: ['S256'], id_token_signing_alg_values_supported: ['RS256'], subject_types_supported: ['public'] });
+  }
+  if (url.pathname === '/synthetic/jwks') return send(res, 200, { keys: [jwk] });
+  if (req.method === 'GET' && url.pathname === '/synthetic/authorize') {
+    const p = url.searchParams;
+    if (p.get('client_id') !== CLIENT || p.get('response_type') !== 'code' || p.get('code_challenge_method') !== 'S256' || !p.get('code_challenge') || !p.get('redirect_uri')) return send(res, 400, { error: 'invalid_request' });
+    const state = p.get('state') ?? '';
+    const rows = Object.entries(USERS).map(([u, n]) => `<li><form method="post" action="${ISSUER}/authorize"><input type="hidden" name="user" value="${esc(u)}">`
+      + ['redirect_uri', 'code_challenge'].map((k) => `<input type="hidden" name="${k}" value="${esc(p.get(k))}">`).join('') + `<input type="hidden" name="state" value="${esc(state)}">`
+      + `<button type="submit">${esc(n)} (${esc(u)})</button></form></li>`).join('');
+    return send(res, 200, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Synthetic sign-in</title></head><body><main><h1>Synthetic sign-in (test only)</h1><p>Choose a synthetic user. No real credentials exist here.</p><ul>${rows}</ul></main></body></html>`, 'text/html');
+  }
+  if (req.method === 'POST' && url.pathname === '/synthetic/authorize') {
+    const f = new URLSearchParams(await new Promise((r) => { let d = ''; req.on('data', (c) => (d += c)); req.on('end', () => r(d)); }));
+    const user = f.get('user');
+    if (!Object.hasOwn(USERS, user) || !f.get('redirect_uri') || !f.get('code_challenge')) return send(res, 400, { error: 'invalid_request' });
+    const code = crypto.randomBytes(24).toString('base64url');
+    codes.set(code, { user, challenge: f.get('code_challenge'), redirect: f.get('redirect_uri'), exp: Date.now() + 60000 });
+    const back = new URL(f.get('redirect_uri'));
+    back.searchParams.set('code', code);
+    if (f.get('state')) back.searchParams.set('state', f.get('state'));
+    res.writeHead(302, { location: back.toString() });
+    return res.end();
+  }
+  if (req.method === 'POST' && url.pathname === '/synthetic/token') {
+    const form = new URLSearchParams(await new Promise((r) => { let d = ''; req.on('data', (c) => (d += c)); req.on('end', () => r(d)); }));
+    const entry = codes.get(form.get('code'));
+    codes.delete(form.get('code'));
+    const verifier = form.get('code_verifier') ?? '';
+    const ok = entry && entry.exp > Date.now() && form.get('redirect_uri') === entry.redirect && form.get('client_id') === CLIENT
+      && b64(crypto.createHash('sha256').update(verifier).digest()) === entry.challenge;
+    if (!ok) return send(res, 400, { error: 'invalid_grant' });
+    const now = Math.floor(Date.now() / 1000);
+    const claims = { iss: ISSUER, aud: ['medisentria'], sub: entry.user, tenant_id: TENANT, facility_id: FACILITY, scope: 'foundation:read foundation:write surveillance:read surveillance:write',
+      iat: now, exp: now + 1800, auth_time: now, amr: ['pwd', 'mfa'], jti: crypto.randomUUID() };
+    return send(res, 200, { access_token: sign(claims), token_type: 'Bearer', expires_in: 1800 });
+  }
+  return send(res, 404, { error: 'not_found' });
+}).listen(PORT, '127.0.0.1', () => console.log(`synthetic idp on ${ISSUER}`));
+

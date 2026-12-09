@@ -1,0 +1,27 @@
+package com.opeshealth.medisentria;
+
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/** Transaction-local scope, never session-global; reject changing the scope of a joined transaction. */
+public final class DatabaseScope {
+    private DatabaseScope() {}
+    public static void bind(JdbcTemplate db, Scope scope) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive() || scope == null
+                || !valid(scope.tenantId()) || !valid(scope.facilityId())) {
+            throw new AccessDeniedException("Active scoped transaction required");
+        }
+        String tenant=scope.tenantId().toString(), facility=scope.facilityId().toString();
+        String oldTenant=db.queryForObject("select nullif(current_setting('medisentria.tenant_id',true),'')",String.class);
+        String oldFacility=db.queryForObject("select nullif(current_setting('medisentria.facility_id',true),'')",String.class);
+        if ((oldTenant==null)!=(oldFacility==null)
+                || (oldTenant!=null && (!tenant.equals(oldTenant)||!facility.equals(oldFacility)))) {
+            throw new AccessDeniedException("Transaction scope cannot change");
+        }
+        db.queryForObject("select set_config('medisentria.tenant_id',?,true)",String.class,tenant);
+        db.queryForObject("select set_config('medisentria.facility_id',?,true)",String.class,facility);
+    }
+    private static boolean valid(UUID id) { return id!=null && !id.equals(new UUID(0,0)); }
+}

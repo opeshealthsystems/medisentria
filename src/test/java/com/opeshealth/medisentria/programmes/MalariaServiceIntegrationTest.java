@@ -1,0 +1,156 @@
+package com.opeshealth.medisentria.programmes;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.opeshealth.medisentria.foundation.FoundationExceptions;
+import com.opeshealth.medisentria.foundation.FoundationTestBase;
+import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.surveillance.EpisodeService;
+import com.opeshealth.medisentria.surveillance.EpisodeService.AttachCommand;
+import com.opeshealth.medisentria.surveillance.SurveillanceService;
+import com.opeshealth.medisentria.surveillance.SurveillanceService.*;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/** MS-10-T01..T03 as component proofs against PostgreSQL. Synthetic data only; scenarios stay PARTIAL in traceability. */
+class MalariaServiceIntegrationTest extends FoundationTestBase {
+    @Autowired SurveillanceService svc;
+    @Autowired EpisodeService episodes;
+    @Autowired MalariaService malaria;
+    static final String SYSTEM = "ICD-10-WHO", VERSION = "2019", CODE = "B50";
+
+    private record Ctx(UUID tenant, String proposer, String approver, String officer, String district, String malariaOfficer, String clinician, UUID policy, UUID definition) {
+        Principal as(String who) { return principal(tenant, who); }
+    }
+    private Ctx ctx() {
+        UUID t = UUID.randomUUID();
+        String pro = subject("pol"), apr = subject("apr"), off = subject("off"), dis = subject("dis"), mal = subject("mal"), cli = subject("cli");
+        grant(t, pro, "government_reviewer", "disease_surveillance"); grant(t, apr, "government_reviewer", "disease_surveillance");
+        grant(t, pro, "government_reviewer", "malaria_programme"); grant(t, apr, "government_reviewer", "malaria_programme");
+        grant(t, off, "surveillance_officer", "disease_surveillance"); grant(t, dis, "district_officer", "disease_surveillance");
+        grant(t, mal, "malaria_officer", "malaria_programme"); grant(t, cli, "clinical_reviewer", "malaria_programme");
+        UUID pol = UUID.randomUUID();
+        svc.proposePolicy(principal(t, pro), new PolicyCommand(pol, SYSTEM, VERSION, CODE, 24, "basis", 30));
+        svc.decidePolicy(principal(t, apr), pol, "APPROVE", "approval:syn");
+        UUID def = UUID.randomUUID();
+        malaria.proposeDefinition(principal(t, pro), def, pol);
+        malaria.decideDefinition(principal(t, apr), def, "APPROVE", "approval:syn-malaria");
+        return new Ctx(t, pro, apr, off, dis, mal, cli, pol, def);
+    }
+    /** A confirmed (or other) episode for one person, built through the real surveillance and episode services. */
+    private UUID episode(Ctx c, String link, String classification, String code) {
+        var s = svc.ingest(c.as(c.officer()), new IngestCommand(UUID.randomUUID(), "evidence:" + UUID.randomUUID(), "v1", link, SYSTEM, VERSION, code, Instant.now().minus(Duration.ofDays(2))));
+        var k = svc.classify(c.as(c.district()), s.signalId(), classification);
+        return episodes.attach(c.as(c.district()), new AttachCommand(UUID.randomUUID(), k.signalId(), null)).episodeId();
+    }
+
+    @Test void onlyConfirmedEpisodesUnderAnApprovedDefinitionLink() { // MS-10-T01
+        Ctx c = ctx();
+        // A definition must rest on an approved policy, and cannot be approved by the person who proposed it.
+        UUID draft = UUID.randomUUID();
+        svc.proposePolicy(c.as(c.proposer()), new PolicyCommand(draft, SYSTEM, VERSION, "B51", 24, "basis", 30));
+        assertThrows(FoundationExceptions.Rejected.class, () -> malaria.proposeDefinition(c.as(c.proposer()), UUID.randomUUID(), draft));
+        assertEquals(1, denials(c.tenant(), "POLICY_NOT_APPROVED"));
+        UUID pol2 = UUID.randomUUID(); svc.proposePolicy(c.as(c.proposer()), new PolicyCommand(pol2, SYSTEM, VERSION, "B54", 24, "basis", 30)); svc.decidePolicy(c.as(c.approver()), pol2, "APPROVE", "approval:syn");
+        UUID d2 = UUID.randomUUID(); malaria.proposeDefinition(c.as(c.proposer()), d2, pol2);
+        assertThrows(FoundationExceptions.Rejected.class, () -> malaria.decideDefinition(c.as(c.proposer()), d2, "APPROVE", "approval:self"));
+        assertThrows(FoundationExceptions.Denied.class, () -> malaria.decideDefinition(principal(c.tenant(), c.approver(), false), d2, "APPROVE", "approval:nomfa"), "approval needs fresh multi-factor sign-in");
+        assertEquals(1, denials(c.tenant(), "SELF_APPROVAL"));
+        // Linking.
+        UUID confirmed = episode(c, "link:p1", "CONFIRMED", CODE);
+        UUID rec = UUID.randomUUID();
+        var v = malaria.link(c.as(c.malariaOfficer()), rec, confirmed, c.definition());
+        assertTrue(v.stillConfirmed()); assertEquals("CONFIRMED", v.caseClassification()); assertEquals(VERSION, v.policyVersion());
+        assertEquals(v, malaria.link(c.as(c.malariaOfficer()), rec, confirmed, c.definition()), "identical replay changes nothing");
+        assertEquals(1, adminCount("select count(*) from malaria_record where tenant_id=?", c.tenant()));
+        assertThrows(FoundationExceptions.Conflict.class, () -> malaria.link(c.as(c.malariaOfficer()), UUID.randomUUID(), confirmed, c.definition()), "one record per episode");
+        assertThrows(FoundationExceptions.Conflict.class, () -> malaria.link(c.as(c.malariaOfficer()), rec, UUID.randomUUID(), c.definition()), "request id reuse with other content");
+        assertTrue(malaria.eligible(c.as(c.malariaOfficer())).stream().noneMatch(e -> e.episodeId().equals(confirmed)), "a linked episode is no longer offered");
+        // Unsafe links are refused and audited.
+        UUID suspected = episode(c, "link:p2", "SUSPECTED", CODE);
+        UUID offered = episode(c, "link:p4", "CONFIRMED", CODE);
+        var el = malaria.eligible(c.as(c.malariaOfficer()));
+        assertEquals(1, el.size()); assertEquals(offered, el.getFirst().episodeId());
+        assertThrows(FoundationExceptions.Rejected.class, () -> malaria.link(c.as(c.malariaOfficer()), UUID.randomUUID(), suspected, c.definition()));
+        assertEquals(1, denials(c.tenant(), "EPISODE_NOT_CONFIRMED"));
+        UUID other = episode(c, "link:p3", "CONFIRMED", "B54"); // approved but a different exact code than the definition
+        assertThrows(FoundationExceptions.Rejected.class, () -> malaria.link(c.as(c.malariaOfficer()), UUID.randomUUID(), other, c.definition()));
+        assertEquals(1, denials(c.tenant(), "DEFINITION_MISMATCH"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> malaria.link(c.as(c.malariaOfficer()), UUID.randomUUID(), other, d2), "a definition that is still only proposed cannot be used");
+        assertEquals(1, denials(c.tenant(), "DEFINITION_NOT_APPROVED"));
+    }
+
+    @Test void evidenceIsAppendOnlyWithoutDosesAndRecurrenceNeedsIndependentReview() { // MS-10-T02
+        Ctx c = ctx();
+        UUID e1 = episode(c, "link:p1", "CONFIRMED", CODE);
+        UUID r1 = UUID.randomUUID(); malaria.link(c.as(c.malariaOfficer()), r1, e1, c.definition());
+        Instant when = Instant.now().minus(Duration.ofDays(1));
+        malaria.addEvidence(c.as(c.malariaOfficer()), r1, UUID.randomUUID(), "TEST", "evidence:rdt-1", "POSITIVE", when);
+        malaria.addEvidence(c.as(c.malariaOfficer()), r1, UUID.randomUUID(), "TREATMENT", "evidence:rx-1", "COURSE_RECORDED", when);
+        UUID ev = UUID.randomUUID();
+        var withOutcome = malaria.addEvidence(c.as(c.malariaOfficer()), r1, ev, "OUTCOME", "evidence:out-1", "RECOVERED", when);
+        assertEquals("RECOVERED", withOutcome.latestOutcome()); assertEquals(3, withOutcome.evidence().size());
+        assertEquals(withOutcome, malaria.addEvidence(c.as(c.malariaOfficer()), r1, ev, "OUTCOME", "evidence:out-1", "RECOVERED", when), "replay changes nothing");
+        assertEquals(3, adminCount("select count(*) from malaria_evidence where tenant_id=?", c.tenant()));
+        assertThrows(FoundationExceptions.Conflict.class, () -> malaria.addEvidence(c.as(c.malariaOfficer()), r1, ev, "OUTCOME", "evidence:out-1", "DIED", when));
+        assertThrows(IllegalArgumentException.class, () -> malaria.addEvidence(c.as(c.malariaOfficer()), r1, UUID.randomUUID(), "TEST", "evidence:x", "MAYBE", when), "only the defined test results exist");
+        assertThrows(IllegalArgumentException.class, () -> malaria.addEvidence(c.as(c.malariaOfficer()), r1, UUID.randomUUID(), "OUTCOME", "evidence:x", "FINE", when));
+        assertThrows(FoundationExceptions.Rejected.class, () -> malaria.addEvidence(c.as(c.malariaOfficer()), r1, UUID.randomUUID(), "TEST", "evidence:x", "POSITIVE", Instant.now().plus(Duration.ofDays(3))));
+        assertEquals(0, adminCount("select count(*) from information_schema.columns where table_name like 'malaria_%' and column_name ~ '(dose|dosage|mg)'"), "no dose field can exist");
+        assertThrows(Exception.class, () -> adminSql("update malaria_evidence set result_code='X' where tenant_id=?", c.tenant()), "evidence cannot be altered");
+        // A second record for the same person later in time: only an independent clinical reviewer can call it a recurrence.
+        UUID e2 = episode(c, "link:p1", "CONFIRMED", "B50"); // new window episode: same person (the first is still inside the window, so it joins)
+        assertEquals(e1, e2, "same person, same condition, inside the window: still one episode, so no second record");
+        // A later illness outside the policy window opens its own episode.
+        var s = svc.ingest(c.as(c.officer()), new IngestCommand(UUID.randomUUID(), "evidence:late", "v1", "link:p1", SYSTEM, VERSION, CODE, Instant.now().minus(Duration.ofDays(90))));
+        var late = svc.classify(c.as(c.district()), s.signalId(), "CONFIRMED");
+        UUID eLate = episodes.attach(c.as(c.district()), new AttachCommand(UUID.randomUUID(), late.signalId(), null)).episodeId();
+        assertNotEquals(e1, eLate);
+        UUID r2 = UUID.randomUUID(); malaria.link(c.as(c.malariaOfficer()), r2, eLate, c.definition());
+        assertTrue(malaria.detail(c.as(c.clinician()), r2).possibleRecurrences().contains(r1));
+        UUID rid = UUID.randomUUID();
+        assertThrows(FoundationExceptions.Denied.class, () -> malaria.reconcile(c.as(c.malariaOfficer()), rid, r2, "RECURRENCE", r1, "SAME_ILLNESS"), "reconciling is a clinical-review action");
+        UUID r3 = UUID.randomUUID(); UUID eOther = episode(c, "link:p9", "CONFIRMED", CODE); malaria.link(c.as(c.malariaOfficer()), r3, eOther, c.definition());
+        assertThrows(FoundationExceptions.Rejected.class, () -> malaria.reconcile(c.as(c.clinician()), UUID.randomUUID(), r2, "RECURRENCE", r3, "SAME_ILLNESS"), "another person's record is never a recurrence");
+        assertEquals(1, denials(c.tenant(), "RECURRENCE_NOT_SAME_PERSON"));
+        var done = malaria.reconcile(c.as(c.clinician()), rid, r2, "RECURRENCE", r1, "SAME_ILLNESS");
+        assertEquals(1, done.reconciliations().size());
+        assertEquals(done, malaria.reconcile(c.as(c.clinician()), rid, r2, "RECURRENCE", r1, "SAME_ILLNESS"));
+        // The person who linked a record cannot also review it, even holding the clinical role.
+        String both = subject("both"); grant(c.tenant(), both, "clinical_reviewer", "malaria_programme"); grant(c.tenant(), both, "malaria_officer", "malaria_programme");
+        UUID r4 = UUID.randomUUID(); UUID eFour = episode(c, "link:p10", "CONFIRMED", CODE); malaria.link(c.as(both), r4, eFour, c.definition());
+        assertThrows(FoundationExceptions.Rejected.class, () -> malaria.reconcile(c.as(both), UUID.randomUUID(), r4, "FOLLOW_UP_DONE", null, "FOLLOWED"));
+        assertEquals(1, denials(c.tenant(), "SELF_RECONCILE"));
+    }
+
+    @Test void reportsComeFromTheEpisodeEngineAndTenantsAreIsolated() { // MS-10-T03
+        Ctx a = ctx(), b = ctx();
+        UUID e1 = episode(a, "link:p1", "CONFIRMED", CODE), e2 = episode(a, "link:p2", "CONFIRMED", CODE), e3 = episode(a, "link:p3", "CONFIRMED", CODE);
+        UUID r1 = UUID.randomUUID(), r2 = UUID.randomUUID(), r3 = UUID.randomUUID();
+        malaria.link(a.as(a.malariaOfficer()), r1, e1, a.definition()); malaria.link(a.as(a.malariaOfficer()), r2, e2, a.definition()); malaria.link(a.as(a.malariaOfficer()), r3, e3, a.definition());
+        Instant when = Instant.now().minus(Duration.ofHours(5));
+        malaria.addEvidence(a.as(a.malariaOfficer()), r1, UUID.randomUUID(), "TEST", "evidence:t1", "POSITIVE", when);
+        malaria.addEvidence(a.as(a.malariaOfficer()), r2, UUID.randomUUID(), "TEST", "evidence:t2", "NEGATIVE", when);
+        malaria.addEvidence(a.as(a.malariaOfficer()), r1, UUID.randomUUID(), "PREVENTION", "evidence:p1", "NET_ISSUED", when);
+        malaria.addEvidence(a.as(a.malariaOfficer()), r1, UUID.randomUUID(), "OUTCOME", "evidence:o1", "DIED", when);
+        malaria.addEvidence(a.as(a.malariaOfficer()), r2, UUID.randomUUID(), "OUTCOME", "evidence:o2", "RECOVERED", when);
+        var r = malaria.report(a.as(a.clinician()));
+        assertEquals(3, r.confirmedCases()); assertEquals(2, r.tested()); assertEquals(1, r.testedPositive()); assertEquals(1, r.deaths()); assertEquals(1, r.withoutOutcome());
+        assertEquals(1, r.preventionRecorded()); assertEquals("33.3", r.interventionCoveragePercent());
+        // A correction in the shared episode engine changes the malaria count; the programme cannot keep its own number.
+        episodes.correct(a.as(a.district()), e3, "PROBABLE", "LAB_REVIEW");
+        var after = malaria.report(a.as(a.clinician()));
+        assertEquals(2, after.confirmedCases()); assertEquals(1, after.linkedNoLongerConfirmed());
+        // Isolation and role limits.
+        assertTrue(malaria.list(b.as(b.malariaOfficer())).isEmpty()); assertEquals(0, malaria.report(b.as(b.malariaOfficer())).confirmedCases());
+        assertThrows(FoundationExceptions.Missing.class, () -> malaria.detail(b.as(b.malariaOfficer()), r1));
+        assertThrows(FoundationExceptions.Missing.class, () -> malaria.addEvidence(b.as(b.malariaOfficer()), r1, UUID.randomUUID(), "TEST", "evidence:x", "POSITIVE", when));
+        assertThrows(FoundationExceptions.Denied.class, () -> malaria.list(a.as(a.officer())), "a surveillance officer has no malaria grant");
+        assertThrows(FoundationExceptions.Denied.class, () -> malaria.addEvidence(a.as(a.clinician()), r1, UUID.randomUUID(), "TEST", "evidence:x", "POSITIVE", when), "a clinical reviewer cannot change evidence");
+        assertThrows(FoundationExceptions.Denied.class, () -> malaria.link(a.as(subject("none")), UUID.randomUUID(), e1, a.definition()));
+        assertTrue(denials(a.tenant(), "NO_ACTIVE_GRANT") >= 3);
+    }
+}

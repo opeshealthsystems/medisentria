@@ -1,0 +1,52 @@
+import { translate, type Lang } from './i18n';
+import { reasonText } from './codes';
+
+const TOKEN_KEY = 'medisentria.token';
+export const getToken = (): string | null => sessionStorage.getItem(TOKEN_KEY);
+export const setToken = (t: string | null) => (t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY));
+
+export class ApiError extends Error {
+  constructor(public status: number, public reason: string) { super(`${status} ${reason}`); }
+}
+
+const BASE = '/api/v1/foundation';
+
+export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(((path.startsWith('/surveillance/') || path.startsWith('/emergencies/') || path.startsWith('/programmes/') || path.startsWith('/reports/') || path.startsWith('/dashboard/') || path.startsWith('/synchronisation/') || path.startsWith('/administration/') || path.startsWith('/integrations/') || path.startsWith('/documents') || path.startsWith('/analytics/') || path.startsWith('/integrations/')) ? '/api/v1' : BASE) + path, {
+      method,
+      headers: { Authorization: `Bearer ${getToken() ?? ''}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK');
+  }
+  if (!response.ok) {
+    let reason = '';
+    try { const j = await response.json(); reason = String(j.reason ?? j.message ?? j.detail ?? ''); } catch { /* no body */ }
+    throw new ApiError(response.status, reason);
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+export function explain(error: unknown, lang: Lang): string {
+  if (!(error instanceof ApiError)) return translate(lang, 'errNetwork');
+  const reason = reasonText(error.reason, lang);
+  switch (error.status) {
+    case 0: return translate(lang, 'errNetwork');
+    case 401: case 403: return translate(lang, 'errDenied');
+    case 404: return translate(lang, 'errMissing');
+    case 409: return translate(lang, 'errConflict', { reason });
+    case 422: case 400: return translate(lang, 'errRejected', { reason });
+    default: return translate(lang, 'errUnavailable');
+  }
+}
+
+export function decodeSubject(token: string): string | null {
+  try {
+    const part = token.split('.')[1];
+    const json = JSON.parse(atob(part.replaceAll('-', '+').replaceAll('_', '/')));
+    return typeof json.sub === 'string' ? json.sub : null;
+  } catch { return null; }
+}

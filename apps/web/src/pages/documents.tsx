@@ -1,0 +1,110 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api, getToken } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface Doc { docId: string; ownerRef: string; subjectRef: string; classification: string; contentType: string; retentionUntil: string; state: string; legalHold: boolean; latestVersion: number; sha256: string; sizeBytes: number; createdAt: string }
+interface Rep { byState: Record<string, number>; quarantined: number; infected: number; heldPastRetention: number; retentionExpiredNotDisposed: number }
+
+const D = '/documents';
+type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+const tone = (s: string) => (s === 'CLEAN' ? 'success' : s === 'INFECTED' ? 'danger' : s === 'DISPOSED' ? 'neutral' : 'warning') as 'success' | 'danger' | 'neutral' | 'warning';
+function State({ d }: { d: Doc }) { const { t } = useSession(); return <span><StatusBadge text={t(`docs.${d.state}` as Key)} tone={tone(d.state)} />{d.legalHold ? <> <StatusBadge text={t('docHold')} tone="warning" /></> : null}</span>; }
+const toBase64 = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
+
+export function DocumentsWorkspace() {
+  const { t, can } = useSession();
+  const nav = useNavigate();
+  const key = useRequestKey();
+  const [subject, setSubject] = useState('');
+  const list = useLoad(() => api<Doc[]>('GET', `${D}${subject ? `?subjectRef=${encodeURIComponent(subject)}` : ''}`), [subject]);
+  const up = useAction();
+  const [f, setF] = useState({ subjectRef: '', classification: 'RESTRICTED', contentType: 'application/pdf', retentionUntil: '' });
+  const [file, setFile] = useState<File | null>(null);
+  const submit = async () => {
+    if (!file) return;
+    const contentBase64 = await toBase64(file);
+    const docId = key.forContent({ ...f, contentBase64: contentBase64.slice(0, 64), n: contentBase64.length });
+    const v = await up.run(() => api<Doc>('POST', D, { docId, ...f, contentBase64 }));
+    if (v) { key.done(); nav(paths.record('documents', v.docId)); }
+  };
+  return (
+    <Page areaKey="documents" kind="workspace" title={t('nav.documents')} description={t('desc.documents')}>
+      <p role="note" className="notice info">{t('docTestScanner')}</p>
+      {can('documents.upload') && (
+        <Section title={t('docUpload')}>
+          <p className="muted">{t('docUploadHelp')}</p>
+          <Form busy={up.busy} submitLabel={t('docUploadDo')} onSubmit={submit}>
+            <Field label={t('docSubject')}>{(id) => <input id={id} value={f.subjectRef} onChange={(e) => setF({ ...f, subjectRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+            <Field label={t('docClass')}>{(id) => <select id={id} value={f.classification} onChange={(e) => setF({ ...f, classification: e.target.value })}>{['INTERNAL', 'RESTRICTED', 'CONFIDENTIAL'].map((c) => <option key={c} value={c}>{t(`docc.${c}` as Key)}</option>)}</select>}</Field>
+            <Field label={t('docType')}>{(id) => <select id={id} value={f.contentType} onChange={(e) => setF({ ...f, contentType: e.target.value })}>{['application/pdf', 'image/png', 'image/jpeg', 'text/plain'].map((c) => <option key={c} value={c}>{c}</option>)}</select>}</Field>
+            <Field label={t('docRetention')}>{(id) => <input id={id} type="date" value={f.retentionUntil} onChange={(e) => setF({ ...f, retentionUntil: e.target.value })} required />}</Field>
+            <Field label={t('docFile')}>{(id) => <input id={id} type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />}</Field>
+          </Form>{up.status}
+        </Section>)}
+      <Section title={t('docList')}>
+        <Field label={t('docFilter')}>{(id) => <input id={id} value={subject} onChange={(e) => setSubject(e.target.value)} />}</Field>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('docNone')}</p> : (
+          <Table caption={t('docList')} head={[t('docSubject'), t('docClass'), t('docRetention'), t('status'), t('actions')]}
+            rows={rows.map((d) => [d.subjectRef, t(`docc.${d.classification}` as Key), d.retentionUntil, <State key="s" d={d} />, <Link key={d.docId} className="btn small" to={paths.record('documents', d.docId)}>{t('openRecord')}</Link>])} />
+        )}</Async>
+      </Section>
+    </Page>
+  );
+}
+
+export function DocumentsRecordPage({ id }: { id?: string }) {
+  const { t, lang, can } = useSession();
+  const doc = useLoad(() => api<Doc>('GET', `${D}/${encodeURIComponent(id ?? '')}`), [id]);
+  const step = useAction();
+  const [cur, setCur] = useState<Doc | null>(null);
+  const [text, setText] = useState('');
+  const v = cur ?? doc.data;
+  const base = `${D}/${encodeURIComponent(id ?? '')}`;
+  const run = async (path: string, body: unknown) => { const r = await step.run(() => api<Doc>('POST', `${base}/${path}`, body)); if (r) setCur(r); };
+  const download = async () => {
+    const r = await fetch(`/api/v1${base}/content`, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+    if (!r.ok) { await step.run(() => api('GET', `${base}/content`)); return; }
+    const url = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = url; a.download = 'document'; a.click(); URL.revokeObjectURL(url);
+  };
+  return (
+    <Page areaKey="documents" kind="record" title={t('recordTitle', { area: t('nav.documents') })} recordLabel={v?.subjectRef}>
+      <Async load={doc}>{() => null}</Async>
+      {v && (
+        <Section title={v.subjectRef}>
+          <dl className="facts">
+            <dt>{t('status')}</dt><dd><State d={v} /></dd><dt>{t('docClass')}</dt><dd>{t(`docc.${v.classification}` as Key)}</dd><dt>{t('docType')}</dt><dd>{v.contentType}</dd>
+            <dt>{t('docRetention')}</dt><dd>{v.retentionUntil}</dd><dt>{t('docSize')}</dt><dd>{v.sizeBytes} B</dd><dt>{t('docHash')}</dt><dd><code>{v.sha256}</code></dd><dt>{t('docUploaded')}</dt><dd>{when(v.createdAt, lang)}</dd>
+          </dl>
+          {v.state === 'QUARANTINED' && <p role="status" className="notice warning">{t('docQuarantineNote')}</p>}
+          {v.state === 'INFECTED' && <p role="alert" className="notice danger">{t('docInfectedNote')}</p>}
+          <Field label={t('docReference')}>{(fid) => <input id={fid} value={text} onChange={(e) => setText(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+          <div className="row-actions" aria-live="polite">
+            {v.state === 'QUARANTINED' && can('documents.upload') && <button className="btn small" disabled={step.busy} onClick={() => run('scan', {})}>{t('docScan')}</button>}
+            {v.state === 'CLEAN' && can('documents.read') && <button className="btn small" disabled={step.busy} onClick={download}>{t('docDownload')}</button>}
+            {v.state !== 'DISPOSED' && can('documents.privacy') && <button className="btn small" disabled={!text || step.busy} onClick={() => run('hold', { place: !v.legalHold, reference: text })}>{v.legalHold ? t('docReleaseHold') : t('docPlaceHold')}</button>}
+            {v.state !== 'DISPOSED' && can('documents.dispose') && <button className="btn small" disabled={!text || step.busy} onClick={() => run('disposal', { approvalRef: text })}>{t('docDispose')}</button>}
+          </div>
+          {step.status}
+        </Section>)}
+    </Page>
+  );
+}
+
+export function DocumentsReports() {
+  const { t } = useSession();
+  const r = useLoad(() => api<Rep>('GET', `${D}/report`));
+  return (
+    <Page areaKey="documents" kind="reports" title={t('reportsTitle', { area: t('nav.documents') })}>
+      <Async load={r}>{(x) => (
+        <Section title={t('docExceptions')}>
+          <Table caption={t('docExceptions')} head={[t('what'), '#']} rows={[[t('docQuarantined'), String(x.quarantined)], [t('docInfected'), String(x.infected)], [t('docHeldPast'), String(x.heldPastRetention)], [t('docExpired'), String(x.retentionExpiredNotDisposed)],
+            ...Object.entries(x.byState).map(([k, n]) => [t(`docs.${k}` as Key), String(n)])]} />
+        </Section>)}</Async>
+    </Page>
+  );
+}

@@ -1,0 +1,141 @@
+package com.opeshealth.medisentria.reporting;
+
+import com.opeshealth.medisentria.foundation.*;
+import com.opeshealth.medisentria.foundation.audit.AuditService;
+import java.time.Instant;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * CORE-20 data quality. Two governed checks over existing source records: a report that is overdue (timeliness/completeness) and an active facility
+ * whose licence has expired (validity). Detection is idempotent (same observation, same issue). Nothing here changes a source record: the owner fixes
+ * the source through its own workflow, and an issue is resolved only after a different person triggers a recalculation that passes.
+ */
+@Service
+@org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
+public class DataQualityService {
+    static final Set<String> PURPOSE = Set.of("data_quality");
+    public static final Gate.Requirement STEWARD = Gate.Requirement.of(Set.of("data_steward"), PURPOSE, false);
+    public static final Gate.Requirement CORRECT = Gate.Requirement.of(Set.of("facility_data_officer"), PURPOSE, false);
+    public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("data_steward", "facility_data_officer"), PURPOSE, false);
+
+    public record IssueView(UUID issueId, String ruleCode, String sourceRef, String severity, String observed, String state, String owner, String correctionRef, String corrector, Instant createdAt) {}
+    public record DetectionResult(int newIssues, int alreadyKnown) {}
+    public record Report(Map<String, Long> unresolvedByRule, Map<String, Long> unresolvedBySeverity, long resolved, Map<String, Long> detectedByMonth) {}
+
+    private static final String ELIGIBLE = "coalesce((select e.state from facility_event e where e.tenant_id=%1$s.tenant_id and e.facility_ref=%1$s.facility_ref order by e.revision desc, e.seq desc limit 1),'')='ACTIVATED'";
+    private static final String STATE = "coalesce((select e.state from dq_issue_event e where e.tenant_id=i.tenant_id and e.issue_id=i.issue_id order by e.seq desc limit 1),'OPEN')";
+
+    private final JdbcTemplate db;
+    private final Gate gate;
+    private final AuditService audit;
+    public DataQualityService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+
+    private static UUID id(UUID tenant, String rule, String source, String observed) { return UUID.nameUUIDFromBytes((tenant + "|" + rule + "|" + source + "|" + observed).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+
+    private record Found(String rule, String source, String severity, String observed) {}
+
+    /** The check itself, shared by detection and by verification so a fix is proven by recalculation, not by assertion. */
+    private List<Found> evaluate(UUID t) {
+        List<Found> out = new ArrayList<>();
+        db.query("select o.obligation_id,o.expected_count,(select count(*) from perf_receipt r where r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id) as got from perf_obligation o where o.tenant_id=? and o.due_at < now() and "
+            + String.format(ELIGIBLE, "o") + " and (select count(*) from perf_receipt r where r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id) < o.expected_count",
+            (rs, i) -> new Found("TIMELINESS_REPORT_OVERDUE", rs.getString(1), rs.getInt("got") == 0 ? "HIGH" : "MEDIUM", rs.getInt("got") + "/" + rs.getInt("expected_count")), t).forEach(out::add);
+        db.query("select s.facility_ref,s.licence_expiry from facility_submission s where s.tenant_id=? and s.revision=(select max(x.revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref) and s.licence_expiry < current_date and "
+            + String.format(ELIGIBLE, "s"), (rs, i) -> new Found("VALIDITY_LICENCE_EXPIRED", rs.getString(1), "HIGH", rs.getString(2)), t).forEach(out::add);
+        return out;
+    }
+
+    @Transactional
+    public DetectionResult detect(Principal p) {
+        gate.require(p, "DQ_DETECT", STEWARD);
+        UUID t = p.scope().tenantId();
+        int created = 0, known = 0;
+        for (Found f : evaluate(t)) {
+            UUID issue = id(t, f.rule(), f.source(), f.observed());
+            if (!db.queryForList("select 1 from dq_issue where tenant_id=? and issue_id=?", Integer.class, t, issue).isEmpty()) { known++; continue; }
+            db.update("insert into dq_issue(tenant_id,issue_id,rule_code,source_ref,severity,observed,detected_by) values (?,?,?,?,?,?,?)", t, issue, f.rule(), f.source(), f.severity(), f.observed(), p.actor());
+            created++;
+        }
+        audit.record(p, "DQ_DETECT", "dq_issue", "scan", "data_quality", "new=" + created + ",known=" + known);
+        return new DetectionResult(created, known);
+    }
+
+    private IssueView issue(Principal p, UUID id) {
+        var r = db.query("select i.rule_code,i.source_ref,i.severity,i.observed,i.created_at," + STATE + " as st,"
+            + "(select e.owner_subject from dq_issue_event e where e.tenant_id=i.tenant_id and e.issue_id=i.issue_id and e.state='ASSIGNED' order by e.seq desc limit 1) as own,"
+            + "(select e.correction_ref from dq_issue_event e where e.tenant_id=i.tenant_id and e.issue_id=i.issue_id and e.state='CORRECTED' order by e.seq desc limit 1) as cor,"
+            + "(select e.actor from dq_issue_event e where e.tenant_id=i.tenant_id and e.issue_id=i.issue_id and e.state='CORRECTED' order by e.seq desc limit 1) as corrector from dq_issue i where i.tenant_id=? and i.issue_id=?",
+            (rs, n) -> new IssueView(id, rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString("st"), rs.getString("own"), rs.getString("cor"), rs.getString("corrector"), rs.getTimestamp(5).toInstant()), p.scope().tenantId(), id);
+        if (r.isEmpty()) throw new FoundationExceptions.Missing();
+        return r.getFirst();
+    }
+
+    @Transactional(readOnly = true)
+    public IssueView detail(Principal p, UUID id) { gate.require(p, "DQ_READ", READ); return issue(p, id); }
+
+    @Transactional(readOnly = true)
+    public List<IssueView> list(Principal p) {
+        gate.require(p, "DQ_LIST", READ);
+        return db.queryForList("select issue_id from dq_issue where tenant_id=? order by created_at desc limit 300", UUID.class, p.scope().tenantId()).stream().map(i -> issue(p, i)).toList();
+    }
+
+    @Transactional
+    public IssueView assign(Principal p, UUID id, String owner) {
+        gate.require(p, "DQ_ASSIGN", STEWARD);
+        Check.match(owner, Check.OPAQUE, "owner");
+        IssueView v = issue(p, id);
+        if (v.state().equals("ASSIGNED") && owner.equals(v.owner())) return v;
+        if (!Set.of("OPEN", "ASSIGNED", "REOPENED").contains(v.state())) throw new FoundationExceptions.Conflict("INVALID_STATE_" + v.state());
+        db.update("insert into dq_issue_event(tenant_id,issue_id,state,owner_subject,actor) values (?,?,'ASSIGNED',?,?)", p.scope().tenantId(), id, owner, p.actor());
+        audit.record(p, "DQ_ASSIGN", "dq_issue", id.toString(), "data_quality", "ASSIGNED");
+        return issue(p, id);
+    }
+
+    /** The owner says the source has been corrected at source, with a reference to that correction. Nothing is overwritten here. */
+    @Transactional
+    public IssueView reportCorrection(Principal p, UUID id, String correctionRef) {
+        gate.require(p, "DQ_CORRECT", CORRECT);
+        Check.match(correctionRef, Check.REF, "correctionRef");
+        IssueView v = issue(p, id);
+        if (v.state().equals("CORRECTED") && correctionRef.equals(v.correctionRef())) return v;
+        if (!v.state().equals("ASSIGNED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + v.state());
+        if (!p.actor().equals(v.owner())) throw gate.reject(p, "DQ_CORRECT", "dq_issue", id.toString(), "data_quality", "NOT_ISSUE_OWNER");
+        db.update("insert into dq_issue_event(tenant_id,issue_id,state,correction_ref,actor) values (?,?,'CORRECTED',?,?)", p.scope().tenantId(), id, correctionRef, p.actor());
+        audit.record(p, "DQ_CORRECT", "dq_issue", id.toString(), "data_quality", "CORRECTED");
+        return issue(p, id);
+    }
+
+    /** Resolution needs the check recalculated against the source and a person other than the one who corrected it. */
+    @Transactional
+    public IssueView verify(Principal p, UUID id, boolean accept) {
+        gate.require(p, "DQ_VERIFY", STEWARD);
+        IssueView v = issue(p, id);
+        String target = accept ? "RESOLVED" : "REOPENED";
+        if (v.state().equals(target)) return v;
+        if (!v.state().equals("CORRECTED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + v.state());
+        if (p.actor().equals(v.corrector())) throw gate.reject(p, "DQ_VERIFY", "dq_issue", id.toString(), "data_quality", "SELF_VERIFY");
+        if (accept) {
+            boolean stillFailing = evaluate(p.scope().tenantId()).stream().anyMatch(f -> f.rule().equals(v.ruleCode()) && f.source().equals(v.sourceRef()));
+            if (stillFailing) throw gate.reject(p, "DQ_VERIFY", "dq_issue", id.toString(), "data_quality", "STILL_FAILING");
+        }
+        db.update("insert into dq_issue_event(tenant_id,issue_id,state,actor) values (?,?,?,?)", p.scope().tenantId(), id, target, p.actor());
+        audit.record(p, "DQ_VERIFY", "dq_issue", id.toString(), "data_quality", target);
+        return issue(p, id);
+    }
+
+    @Transactional(readOnly = true)
+    public Report report(Principal p) {
+        gate.require(p, "DQ_REPORT", READ);
+        Map<String, Long> byRule = new TreeMap<>(), bySev = new TreeMap<>(), trend = new TreeMap<>();
+        long resolved = 0;
+        for (IssueView v : list(p)) {
+            if (v.state().equals("RESOLVED")) resolved++;
+            else { byRule.merge(v.ruleCode(), 1L, Long::sum); bySev.merge(v.severity(), 1L, Long::sum); }
+            trend.merge(v.createdAt().toString().substring(0, 7), 1L, Long::sum);
+        }
+        return new Report(byRule, bySev, resolved, trend);
+    }
+}

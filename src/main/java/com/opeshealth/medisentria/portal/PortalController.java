@@ -1,0 +1,32 @@
+package com.opeshealth.medisentria.portal;
+
+import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.portal.PortalService.*;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/integrations/developer-portal")
+class PortalController {
+    record RegisterBody(UUID clientId, String name, String environment, String contractVersion, String certFingerprint, int rateLimitPerMinute, List<String> scopes) {}
+    record ConformanceBody(boolean passed, String suiteRef) {}
+    record DecideBody(String decision, String approvalRef) {}
+    record IssueBody(UUID credentialId) {}
+    record RevokeBody(String reference) {}
+    record VerifyBody(UUID clientId, String secret) {}
+    private final PortalService service;
+    PortalController(PortalService service) { this.service = service; }
+
+    @PostMapping("/clients") ClientView register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.register(Principal.from(jwt), b.clientId(), b.name(), b.environment(), b.contractVersion(), b.certFingerprint(), b.rateLimitPerMinute(), b.scopes()); }
+    @GetMapping("/clients") List<ClientView> list(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping("/clients/{id}") ClientView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
+    @PostMapping("/clients/{id}/conformance") ClientView conformance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ConformanceBody b) { return service.recordConformance(Principal.from(jwt), id, b.passed(), b.suiteRef()); }
+    @PostMapping("/clients/{id}/decision") ClientView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
+    @PostMapping("/clients/{id}/credentials") Issued issue(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody IssueBody b) { return service.issue(Principal.from(jwt), id, b.credentialId()); }
+    @PostMapping("/credentials/{id}/revocation") ClientView revoke(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody RevokeBody b) { return service.revokeCredential(Principal.from(jwt), id, b.reference()); }
+    @PostMapping("/verification") Verification verify(@AuthenticationPrincipal Jwt jwt, @RequestBody VerifyBody b) { return service.verify(Principal.from(jwt), b.clientId(), b.secret()); }
+    @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+}

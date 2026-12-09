@@ -1,0 +1,41 @@
+package com.opeshealth.medisentria;
+
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+/** Fail closed on accidental privileged runtime connections or missing forced RLS. */
+@Component
+class RuntimeDatabaseGuard implements InitializingBean {
+    private final JdbcTemplate db;
+    RuntimeDatabaseGuard(JdbcTemplate db) { this.db=db; }
+
+    @Override public void afterPropertiesSet() { verify(db); }
+
+    static void verify(JdbcTemplate db) {
+        Boolean safe=db.queryForObject("""
+            select current_user='medisentria_runtime' and session_user=current_user
+                and r.rolcanlogin and not (r.rolsuper or r.rolbypassrls or r.rolcreaterole
+                    or r.rolcreatedb or r.rolreplication)
+                and not exists(select 1 from pg_auth_members m where m.member=r.oid)
+                and current_setting('row_security')='on'
+                and current_schema()='public'
+                and not has_schema_privilege(current_user,'public','CREATE')
+                and not has_database_privilege(current_user,current_database(),'CREATE')
+                and (select count(*)=2 and bool_and(c.relrowsecurity and c.relforcerowsecurity and c.relowner<>r.oid)
+                    from pg_class c where c.relnamespace='public'::regnamespace
+                    and c.relname in ('episode','episode_evidence') and c.relkind='r')
+                and has_table_privilege(current_user,'public.episode','SELECT')
+                and has_table_privilege(current_user,'public.episode','INSERT')
+                and has_column_privilege(current_user,'public.episode','episode_id','UPDATE')
+                and has_table_privilege(current_user,'public.episode_evidence','SELECT')
+                and has_table_privilege(current_user,'public.episode_evidence','INSERT')
+                and not has_table_privilege(current_user,'public.episode','UPDATE,DELETE,TRUNCATE,TRIGGER')
+                and not has_any_column_privilege(current_user,'public.episode_evidence','UPDATE')
+                and not has_table_privilege(current_user,'public.episode_evidence','DELETE,TRUNCATE,TRIGGER')
+                and not has_table_privilege(current_user,'public.flyway_schema_history','INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+            from pg_roles r where r.rolname=current_user
+            """,Boolean.class);
+        if (!Boolean.TRUE.equals(safe)) throw new IllegalStateException("Restricted MEDISENTRIA database role and forced RLS required");
+    }
+}

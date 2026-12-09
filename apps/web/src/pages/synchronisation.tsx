@@ -1,0 +1,130 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface Device { deviceRef: string; label: string; operatorSubject: string; keyId: string; expiresAt: string; state: string; enrolledBy: string; lastLocalSeq: number }
+interface Tx { localSeq: number; subjectRef: string; baseVersion: number; finality: string; capturedAt: string; deviceHlc: string; serverHlc: string; outcome: string; reason: string | null; appliedVersion: number | null; receivedAt: string; resolution: string | null }
+interface Rep { devicesByState: Record<string, number>; wipeOutstanding: number; transactions: number; applied: number; conflictsOpen: number; rejectedByReason: Record<string, number>; maxBacklogSeconds: number; rejectedDevices: string[] }
+
+const S = '/synchronisation';
+type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+const dTone = (s: string) => (s === 'ENROLLED' ? 'success' : s === 'EXPIRED' ? 'warning' : 'danger') as 'success' | 'warning' | 'danger';
+const oTone = (s: string) => (s === 'APPLIED' ? 'success' : s === 'CONFLICT' ? 'warning' : 'danger') as 'success' | 'warning' | 'danger';
+function DState({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`syncd.${s}` as Key)} tone={dTone(s)} />; }
+const reasonLabel = (t: ReturnType<typeof useSession>['t'], r: string) => t(`syncr.${r}` as Key);
+
+export function SyncWorkspace() {
+  const { t, lang, can } = useSession();
+  const nav = useNavigate();
+  const devices = useLoad(() => api<Device[]>('GET', `${S}/devices`));
+  const rep = useLoad(() => api<Rep>('GET', `${S}/report`));
+  const enrol = useAction();
+  const key = useRequestKey();
+  const [f, setF] = useState({ label: '', operatorSubject: '', publicKey: '', expiresAt: '' });
+  const submit = async () => {
+    const deviceRef = key.forContent(f);
+    const v = await enrol.run(() => api<Device>('POST', `${S}/devices`, { deviceRef, ...f, publicKey: f.publicKey.trim(), expiresAt: new Date(f.expiresAt).toISOString() }));
+    if (v) { key.done(); nav(paths.record('synchronisation', v.deviceRef)); }
+  };
+  return (
+    <Page areaKey="synchronisation" kind="workspace" title={t('nav.synchronisation')} description={t('desc.synchronisation')}>
+      <Async load={rep}>{(r) => (
+        <>
+          {r.conflictsOpen > 0 && <p role="status" className="notice warning">{t('syncOpenConflicts', { n: String(r.conflictsOpen) })}</p>}
+          {r.wipeOutstanding > 0 && <p role="status" className="notice warning">{t('syncWipeOutstanding', { n: String(r.wipeOutstanding) })}</p>}
+        </>)}</Async>
+      <p role="note" className="notice info">{t('syncNotOfflineReady')}</p>
+      {can('synchronisation.enroll') && (
+        <Section title={t('syncEnrol')}>
+          <p className="muted">{t('syncEnrolHelp')}</p>
+          <Form busy={enrol.busy} submitLabel={t('syncEnrolDo')} onSubmit={submit}>
+            <Field label={t('syncLabel')}>{(id) => <input id={id} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} required maxLength={120} />}</Field>
+            <Field label={t('syncOperator')}>{(id) => <input id={id} value={f.operatorSubject} onChange={(e) => setF({ ...f, operatorSubject: e.target.value })} required pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>
+            <Field label={t('syncPublicKey')}>{(id) => <textarea id={id} rows={3} value={f.publicKey} onChange={(e) => setF({ ...f, publicKey: e.target.value })} required />}</Field>
+            <Field label={t('syncExpires')}>{(id) => <input id={id} type="datetime-local" value={f.expiresAt} onChange={(e) => setF({ ...f, expiresAt: e.target.value })} required />}</Field>
+          </Form>{enrol.status}
+        </Section>)}
+      <Section title={t('syncDevices')}>
+        <Async load={devices}>{(rows) => rows.length === 0 ? <p className="muted">{t('syncNone')}</p> : (
+          <Table caption={t('syncDevices')} head={[t('syncLabel'), t('syncOperator'), t('status'), t('syncExpires'), t('syncLastSeq'), t('actions')]}
+            rows={rows.map((d) => [d.label, d.operatorSubject, <DState key="s" s={d.state} />, when(d.expiresAt, lang), String(d.lastLocalSeq), <Link key={d.deviceRef} className="btn small" to={paths.record('synchronisation', d.deviceRef)}>{t('openRecord')}</Link>])} />
+        )}</Async>
+      </Section>
+    </Page>
+  );
+}
+
+export function SyncRecordPage({ id }: { id?: string }) {
+  const { t, lang, can } = useSession();
+  const dev = useLoad(() => api<Device>('GET', `${S}/devices/${encodeURIComponent(id ?? '')}`), [id]);
+  const txs = useLoad(() => api<Tx[]>('GET', `${S}/devices/${encodeURIComponent(id ?? '')}/transactions`), [id]);
+  const step = useAction();
+  const [cur, setCur] = useState<Device | null>(null);
+  const [ref, setRef] = useState('');
+  const v = cur ?? dev.data;
+  const base = `${S}/devices/${encodeURIComponent(id ?? '')}`;
+  const device = async (path: string, body: unknown) => { const r = await step.run(() => api<Device>('POST', `${base}/${path}`, body)); if (r) setCur(r); };
+  const resolve = async (seq: number, decision: string) => { const r = await step.run(() => api<Tx>('POST', `${base}/transactions/${seq}/resolution`, { decision, rationaleRef: ref })); if (r) txs.reload(); };
+  return (
+    <Page areaKey="synchronisation" kind="record" title={t('recordTitle', { area: t('nav.synchronisation') })} recordLabel={v?.label}>
+      <Async load={dev}>{() => null}</Async>
+      {v && (<>
+        <Section title={v.label}>
+          <dl className="facts">
+            <dt>{t('status')}</dt><dd><DState s={v.state} /></dd>
+            <dt>{t('syncOperator')}</dt><dd>{v.operatorSubject}</dd>
+            <dt>{t('syncKeyId')}</dt><dd><code>{v.keyId}</code></dd>
+            <dt>{t('syncExpires')}</dt><dd>{when(v.expiresAt, lang)}</dd>
+          </dl>
+          <Field label={t('syncReference')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+          <div className="row-actions">
+            {['ENROLLED', 'EXPIRED'].includes(v.state) && can('synchronisation.revoke') && <button className="btn small" disabled={!ref || step.busy} onClick={() => device('revocation', { reasonRef: ref })}>{t('syncRevoke')}</button>}
+            {v.state === 'REVOKED' && can('synchronisation.revoke') && <button className="btn small" disabled={!ref || step.busy} onClick={() => device('wipe-confirmation', { evidenceRef: ref })}>{t('syncWipe')}</button>}
+          </div>
+          {v.state === 'REVOKED' && <p role="status" className="notice warning">{t('syncWipeNote')}</p>}
+          {step.status}
+        </Section>
+        <Section title={t('syncTransactions')}>
+          <Async load={txs}>{(rows) => rows.length === 0 ? <p className="muted">{t('syncNone')}</p> : (
+            <Table caption={t('syncTransactions')} head={[t('syncSeq'), t('syncSubject'), t('syncCaptured'), t('syncOutcome'), t('actions')]}
+              rows={rows.map((x) => [String(x.localSeq), `${x.subjectRef} (v${x.baseVersion}${x.appliedVersion ? ` → v${x.appliedVersion}` : ''})`, when(x.capturedAt, lang),
+                <span key="o"><StatusBadge text={t(`synco.${x.outcome}` as Key)} tone={oTone(x.outcome)} />{x.reason ? ` ${reasonLabel(t, x.reason)}` : ''}{x.resolution ? ` · ${t(`syncres.${x.resolution}` as Key)}` : ''}</span>,
+                x.outcome === 'CONFLICT' && !x.resolution && can('synchronisation.resolve')
+                  ? <span key="a" className="row-actions"><button className="btn small" disabled={!ref || step.busy} onClick={() => resolve(x.localSeq, 'ACCEPT_DEVICE')}>{t('syncAccept')}</button>
+                    <button className="btn small" disabled={!ref || step.busy} onClick={() => resolve(x.localSeq, 'KEEP_SERVER')}>{t('syncKeep')}</button></span> : ''])} />
+          )}</Async>
+          <p className="muted">{t('syncOrderNote')}</p>
+        </Section>
+      </>)}
+    </Page>
+  );
+}
+
+const age = (s: number) => (s >= 86400 ? `${Math.floor(s / 86400)} d` : s >= 3600 ? `${Math.floor(s / 3600)} h` : `${s} s`);
+
+export function SyncReports() {
+  const { t } = useSession();
+  const r = useLoad(() => api<Rep>('GET', `${S}/report`));
+  return (
+    <Page areaKey="synchronisation" kind="reports" title={t('reportsTitle', { area: t('nav.synchronisation') })}>
+      <Async load={r}>{(x) => (<>
+        <Section title={t('syncBacklog')}>
+          <Table caption={t('syncBacklog')} head={[t('what'), '#']} rows={[
+            [t('syncTotal'), String(x.transactions)], [t('syncApplied'), String(x.applied)], [t('syncConflictsOpen'), String(x.conflictsOpen)],
+            [t('syncOldest'), age(x.maxBacklogSeconds)], [t('syncWipeOut'), String(x.wipeOutstanding)]]} />
+        </Section>
+        <Section title={t('syncRejected')}>
+          {Object.keys(x.rejectedByReason).length === 0 ? <p className="muted">{t('syncNone')}</p> : (
+            <Table caption={t('syncRejected')} head={[t('perfReason'), '#']} rows={Object.entries(x.rejectedByReason).map(([k, n]) => [reasonLabel(t, k), String(n)])} />)}
+          <Table caption={t('syncDeviceStates')} head={[t('status'), '#']} rows={Object.entries(x.devicesByState).map(([k, n]) => [t(`syncd.${k}` as Key), String(n)])} />
+          {x.rejectedDevices.length > 0 && <ul>{x.rejectedDevices.map((d) => <li key={d}><Link to={paths.record('synchronisation', d)}>{t('syncRevokedDevice')}</Link></li>)}</ul>}
+        </Section>
+      </>)}</Async>
+    </Page>
+  );
+}

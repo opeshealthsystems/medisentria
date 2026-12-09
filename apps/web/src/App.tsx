@@ -1,0 +1,145 @@
+import { useState, type ReactElement } from 'react';
+import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Layout } from './components/Layout';
+import { PageHeader, Notice } from './components/ui';
+import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, RECORD_ID, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
+import { useSession } from './session';
+import { SignIn } from './pages/SignIn';
+import { RETURN_KEY } from './oidc';
+import { Overview } from './pages/Overview';
+import { Account } from './pages/Account';
+import { RegionsWorkspace, RegionsRecord, RegionsReports } from './pages/regions';
+import { FacilitiesWorkspace, FacilitiesRecord, FacilitiesReports } from './pages/facilities';
+import { CodeSetsWorkspace, CodeSetsRecord, CodeSetsReports } from './pages/codeSets';
+import { TeamAccessWorkspace, TeamAccessRecord, TeamAccessReports } from './pages/teamAccess';
+import { AccountSecurityWorkspace, AccountSecurityRecord, AccountSecurityReports } from './pages/accountSecurity';
+import { LaboratoryWorkspace, LaboratoryRecordPage, LaboratoryReports } from './pages/laboratory';
+import { AlertsWorkspace, AlertsRecordPage, AlertsReports } from './pages/alerts';
+import { PacksWorkspace, PacksRecordPage, PacksReports } from './pages/packs';
+import { OutbreaksWorkspace, OutbreaksRecordPage, OutbreaksReports } from './pages/outbreaks';
+import { ContactsWorkspace, ContactsRecordPage, ContactsReports } from './pages/contacts';
+import { EmergenciesWorkspace, EmergenciesRecordPage, EmergenciesReports } from './pages/emergencies';
+import { ExportsWorkspace, ExportsRecordPage, ExportsReports } from './pages/exports';
+import { IndicatorsWorkspace, IndicatorsRecordPage, IndicatorsReports } from './pages/indicators';
+import { PortalWorkspace, PortalRecordPage, PortalReports } from './pages/portal';
+import { DocumentsWorkspace, DocumentsRecordPage, DocumentsReports } from './pages/documents';
+import { ExchangesWorkspace, ExchangesRecordPage, ExchangesReports } from './pages/exchanges';
+import { FormsWorkspace, FormsRecordPage, FormsReports } from './pages/forms';
+import { FlowsWorkspace, FlowsRecordPage, FlowsReports } from './pages/workflows';
+import { CommsWorkspace, CommsRecordPage, CommsReports } from './pages/notifications';
+import { QualityWorkspace, QualityRecordPage, QualityReports } from './pages/dataQuality';
+import { SyncWorkspace, SyncRecordPage, SyncReports } from './pages/synchronisation';
+import { DashboardWorkspace, DashboardRecordPage, DashboardReports } from './pages/dashboard';
+import { PerformanceWorkspace, PerformanceRecordPage, PerformanceReports } from './pages/performance';
+import { ReportsWorkspace, ReportsRecordPage, ReportsReports } from './pages/reporting';
+import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
+import { MalariaWorkspace, MalariaRecordPage, MalariaReports } from './pages/malaria';
+import { CasesWorkspace, CasesRecord, CasesReports, NotificationsWorkspace, NotificationsRecord, NotificationsReports } from './pages/surveillance';
+import { AuditWorkspace, AuditRecord, AuditReports } from './pages/audit';
+
+type PageFn = (props: { id?: string }) => ReactElement;
+const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
+  overview: { workspace: Overview },
+  surveillanceLaboratory: { workspace: LaboratoryWorkspace, record: LaboratoryRecordPage, reports: LaboratoryReports },
+  surveillanceAlerts: { workspace: AlertsWorkspace, record: AlertsRecordPage, reports: AlertsReports },
+  reportsProgrammeDefinitions: { workspace: PacksWorkspace, record: PacksRecordPage, reports: PacksReports },
+  surveillanceOutbreaks: { workspace: OutbreaksWorkspace, record: OutbreaksRecordPage, reports: OutbreaksReports },
+  surveillanceContacts: { workspace: ContactsWorkspace, record: ContactsRecordPage, reports: ContactsReports },
+  emergenciesCoordination: { workspace: EmergenciesWorkspace, record: EmergenciesRecordPage, reports: EmergenciesReports },
+  reportsExports: { workspace: ExportsWorkspace, record: ExportsRecordPage, reports: ExportsReports },
+  analyticsIndicators: { workspace: IndicatorsWorkspace, record: IndicatorsRecordPage, reports: IndicatorsReports },
+  integrationsPortal: { workspace: PortalWorkspace, record: PortalRecordPage, reports: PortalReports },
+  documents: { workspace: DocumentsWorkspace, record: DocumentsRecordPage, reports: DocumentsReports },
+  integrationsExchanges: { workspace: ExchangesWorkspace, record: ExchangesRecordPage, reports: ExchangesReports },
+  forms: { workspace: FormsWorkspace, record: FormsRecordPage, reports: FormsReports },
+  workflows: { workspace: FlowsWorkspace, record: FlowsRecordPage, reports: FlowsReports },
+  notificationsAdmin: { workspace: CommsWorkspace, record: CommsRecordPage, reports: CommsReports },
+  reportsDataQuality: { workspace: QualityWorkspace, record: QualityRecordPage, reports: QualityReports },
+  synchronisation: { workspace: SyncWorkspace, record: SyncRecordPage, reports: SyncReports },
+  dashboard: { workspace: DashboardWorkspace, record: DashboardRecordPage, reports: DashboardReports },
+  account: { workspace: Account },
+  regions: { workspace: RegionsWorkspace, record: RegionsRecord, reports: RegionsReports },
+  facilities: { workspace: FacilitiesWorkspace, record: FacilitiesRecord, reports: FacilitiesReports },
+  codeSets: { workspace: CodeSetsWorkspace, record: CodeSetsRecord, reports: CodeSetsReports },
+  teamAccess: { workspace: TeamAccessWorkspace, record: TeamAccessRecord, reports: TeamAccessReports },
+  accountSecurity: { workspace: AccountSecurityWorkspace, record: AccountSecurityRecord, reports: AccountSecurityReports },
+  auditTrail: { workspace: AuditWorkspace, record: AuditRecord, reports: AuditReports },
+  surveillanceCases: { workspace: CasesWorkspace, record: CasesRecord, reports: CasesReports },
+  reportsFacility: { workspace: ReportsWorkspace, record: ReportsRecordPage, reports: ReportsReports },
+  reportsFacilityPerformance: { workspace: PerformanceWorkspace, record: PerformanceRecordPage, reports: PerformanceReports },
+  programmesImmunisation: { workspace: ImmunisationWorkspace, record: ImmunisationRecordPage, reports: ImmunisationReports },
+  programmesMalaria: { workspace: MalariaWorkspace, record: MalariaRecordPage, reports: MalariaReports },
+  surveillanceNotifications: { workspace: NotificationsWorkspace, record: NotificationsRecord, reports: NotificationsReports },
+};
+
+export function NotFound() {
+  const { t } = useSession();
+  return <><PageHeader title={t('notFoundTitle')} description={t('notFoundBody')} /><Link className="btn primary" to={paths.home()}>{t('backHome')}</Link></>;
+}
+
+export function Forbidden() {
+  const { t } = useSession();
+  return <><PageHeader title={t('notAllowedTitle')} /><Notice kind="info">{t('notAllowedBody')}</Notice><Link className="btn" to={paths.home()}>{t('backHome')}</Link></>;
+}
+
+function Guard({ areaKey, kind }: { areaKey: AreaKey; kind: PageKind }) {
+  const { token, capabilities, ready, t } = useSession();
+  const { recordId } = useParams();
+  const location = useLocation();
+  if (!token) return <Navigate to={`${SIGN_IN_PATH}?returnTo=${encodeURIComponent(location.pathname)}`} replace />;
+  if (!ready) return <p className="muted" role="status">{t('loading')}</p>;
+  if (kind === 'record' && !(recordId && RECORD_ID.test(recordId))) return <NotFound />;
+  const a = area(areaKey);
+  if (!allowed(a, kind, capabilities)) return <Forbidden />;
+  const Page = PAGES[areaKey][kind];
+  if (!Page) return <NotFound />;
+  return <Page id={recordId} />;
+}
+
+/** "/" resolves to the last authorised workspace in this session, otherwise the overview. */
+function Landing() {
+  const { capabilities, ready, token } = useSession();
+  if (!token) return <Navigate to={SIGN_IN_PATH} replace />;
+  if (!ready) return null;
+  const last = localStorage.getItem(LAST_ROUTE_KEY);
+  const m = last ? matchPath(last) : null;
+  return <Navigate to={m && allowed(m.area, m.kind, capabilities) ? last! : paths.home()} replace />;
+}
+
+function AfterSignIn({ requested }: { requested: string | null }) {
+  // Read once per mount so a re-render cannot lose the destination saved before the identity-provider round trip.
+  const [saved] = useState(() => { const v = sessionStorage.getItem(RETURN_KEY); sessionStorage.removeItem(RETURN_KEY); return v; });
+  return <Navigate to={safeReturnTo(requested ?? saved) ?? '/'} replace />;
+}
+
+function SignInRoute() {
+  const { token } = useSession();
+  const [params] = useSearchParams();
+  if (token) return <AfterSignIn requested={params.get('returnTo')} />;
+  return <SignIn />;
+}
+
+/** Signed-out visitors keep their deep link: it is passed on as returnTo and validated again after sign-in. */
+function Shell() {
+  const { token } = useSession();
+  const location = useLocation();
+  if (!token) return <Navigate to={`${SIGN_IN_PATH}?returnTo=${encodeURIComponent(location.pathname)}`} replace />;
+  return <Layout />;
+}
+
+export function App() {
+  return (
+    <Routes>
+      <Route path={SIGN_IN_PATH} element={<SignInRoute />} />
+      <Route path="/" element={<Landing />} />
+      <Route element={<Shell />}>
+        {AREAS.flatMap((a) => [
+          <Route key={a.key} path={a.base} element={<Guard areaKey={a.key} kind="workspace" />} />,
+          ...(a.hasRecords ? [<Route key={a.key + 'r'} path={`${a.base}/records/:recordId`} element={<Guard areaKey={a.key} kind="record" />} />] : []),
+          ...(a.hasReports ? [<Route key={a.key + 'p'} path={`${a.base}/reports`} element={<Guard areaKey={a.key} kind="reports" />} />] : []),
+        ])}
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  );
+}

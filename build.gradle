@@ -1,0 +1,39 @@
+plugins {
+    id 'java'
+    id 'org.springframework.boot' version '4.0.0'
+}
+group = 'com.opeshealth'
+version = '0.1.0-SNAPSHOT'
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+repositories { mavenCentral() }
+// Separate tooling classpath: migration code and Flyway never enter bootJar.
+sourceSets {
+    migration { resources.srcDir 'src/main/resources' }
+}
+dependencies {
+    implementation platform('org.springframework.boot:spring-boot-dependencies:4.0.0')
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation project(':healthcore-reuse')
+    migrationImplementation platform('org.springframework.boot:spring-boot-dependencies:4.0.0')
+    migrationImplementation 'org.flywaydb:flyway-core'
+    migrationRuntimeOnly 'org.flywaydb:flyway-database-postgresql'
+    migrationRuntimeOnly 'org.postgresql:postgresql'
+    runtimeOnly 'org.postgresql:postgresql'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.named('test') { useJUnitPlatform() }
+
+// Run only in an authorized, separate migration process, before application startup.
+tasks.register('migrateSchema', JavaExec) {
+    group = 'database'
+    description = 'Validate and apply MEDISENTRIA schema using a separate migration account'
+    dependsOn tasks.named('migrationClasses')
+    classpath = sourceSets.migration.runtimeClasspath
+    mainClass = 'com.opeshealth.medisentria.migration.SchemaMigration'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+}

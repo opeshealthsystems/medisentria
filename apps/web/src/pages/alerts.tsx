@@ -1,0 +1,111 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface Threshold { thresholdId: string; conditionCode: string; windowDays: number; minCases: number; minCompletenessPercent: number; versionLabel: string; state: string; proposedBy: string }
+interface Evaluation { evaluationId: string; thresholdId: string; conditionCode: string; asOf: string; windowStart: string; caseCount: number; completenessPercent: number | null; outcome: string; review: string | null; reviewReason: string | null; note: string; createdAt: string }
+interface Rep { evaluations: number; signals: number; inconclusive: number; reviewed: number; investigated: number; dismissed: number; meanHoursToReview: number; falseSignalPercent: number }
+
+const A = '/surveillance/alerts';
+type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+const oTone = (s: string) => (s === 'THRESHOLD_EXCEEDED' ? 'danger' : s === 'INCONCLUSIVE_LOW_COMPLETENESS' ? 'warning' : 'success') as 'danger' | 'warning' | 'success';
+function Outcome({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`alo.${s}` as Key)} tone={oTone(s)} />; }
+const pct = (v: number | null) => (v === null ? '—' : `${v} %`);
+
+export function AlertsWorkspace() {
+  const { t, can } = useSession();
+  const nav = useNavigate();
+  const key = useRequestKey();
+  const ths = useLoad(() => api<Threshold[]>('GET', `${A}/thresholds`));
+  const evs = useLoad(() => api<Evaluation[]>('GET', `${A}/evaluations`));
+  const propose = useAction(); const decide = useAction(); const evalA = useAction();
+  const [tf, setTf] = useState({ conditionCode: '', windowDays: '14', minCases: '3', minCompletenessPercent: '80', versionLabel: '' });
+  const [approval, setApproval] = useState('');
+  const [ef, setEf] = useState({ thresholdId: '', asOf: new Date().toISOString().slice(0, 10) });
+  const doPropose = async () => { const thresholdId = key.forContent(tf); const v = await propose.run(() => api<Threshold>('POST', `${A}/thresholds`, { thresholdId, ...tf, windowDays: Number(tf.windowDays), minCases: Number(tf.minCases), minCompletenessPercent: Number(tf.minCompletenessPercent) })); if (v) { key.done(); ths.reload(); } };
+  const doDecide = async (id: string, decision: string) => { const v = await decide.run(() => api<Threshold>('POST', `${A}/thresholds/${id}/decision`, { decision, approvalRef: approval })); if (v) ths.reload(); };
+  const doEval = async () => { const evaluationId = key.forContent(ef); const v = await evalA.run(() => api<Evaluation>('POST', `${A}/evaluations`, { evaluationId, ...ef })); if (v) { key.done(); nav(paths.record('surveillanceAlerts', v.evaluationId)); } };
+  return (
+    <Page areaKey="surveillanceAlerts" kind="workspace" title={t('nav.surveillanceAlerts')} description={t('desc.surveillanceAlerts')}>
+      <p role="note" className="notice info">{t('alNote')}</p>
+      {can('surveillance.alerts.propose') && (
+        <Section title={t('alPropose')}>
+          <Form busy={propose.busy} submitLabel={t('alProposeDo')} onSubmit={doPropose}>
+            <Field label={t('alCondition')}>{(id) => <input id={id} value={tf.conditionCode} onChange={(e) => setTf({ ...tf, conditionCode: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
+            <Field label={t('alWindow')}>{(id) => <input id={id} type="number" min={1} max={90} value={tf.windowDays} onChange={(e) => setTf({ ...tf, windowDays: e.target.value })} required />}</Field>
+            <Field label={t('alMinCases')}>{(id) => <input id={id} type="number" min={1} value={tf.minCases} onChange={(e) => setTf({ ...tf, minCases: e.target.value })} required />}</Field>
+            <Field label={t('alMinComp')}>{(id) => <input id={id} type="number" min={1} max={100} value={tf.minCompletenessPercent} onChange={(e) => setTf({ ...tf, minCompletenessPercent: e.target.value })} required />}</Field>
+            <Field label={t('alVersion')}>{(id) => <input id={id} value={tf.versionLabel} onChange={(e) => setTf({ ...tf, versionLabel: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
+          </Form>{propose.status}
+        </Section>)}
+      <Section title={t('alThresholds')}>
+        {can('surveillance.alerts.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
+        <Async load={ths}>{(rows) => (<>
+          {rows.length === 0 ? <p className="muted">{t('alNone')}</p> : (
+            <Table caption={t('alThresholds')} head={[t('alCondition'), t('alWindow'), t('alMinCases'), t('alMinComp'), t('status'), t('actions')]}
+              rows={rows.map((x) => [`${x.conditionCode} ${x.versionLabel}`, String(x.windowDays), String(x.minCases), `${x.minCompletenessPercent} %`, <StatusBadge key="s" text={t(`alts.${x.state}` as Key)} tone={x.state === 'APPROVED' ? 'success' : x.state === 'REJECTED' ? 'danger' : 'info'} />,
+                x.state === 'PROPOSED' && can('surveillance.alerts.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.thresholdId, 'APPROVE')}>{t('approve')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.thresholdId, 'REJECT')}>{t('reject')}</button></span> : ''])} />)}
+          {can('surveillance.alerts.evaluate') && (
+            <Form busy={evalA.busy} submitLabel={t('alEvaluateDo')} onSubmit={doEval}>
+              <Field label={t('alApproved')}>{(id) => <select id={id} value={ef.thresholdId} onChange={(e) => setEf({ ...ef, thresholdId: e.target.value })} required><option value="">—</option>{rows.filter((x) => x.state === 'APPROVED').map((x) => <option key={x.thresholdId} value={x.thresholdId}>{x.conditionCode} {x.versionLabel}</option>)}</select>}</Field>
+              <Field label={t('alAsOf')}>{(id) => <input id={id} type="date" value={ef.asOf} onChange={(e) => setEf({ ...ef, asOf: e.target.value })} required />}</Field>
+            </Form>)}</>)}</Async>{decide.status}{evalA.status}
+      </Section>
+      <Section title={t('alEvaluations')}>
+        <Async load={evs}>{(rows) => rows.length === 0 ? <p className="muted">{t('alNone')}</p> : (
+          <Table caption={t('alEvaluations')} head={[t('alCondition'), t('alAsOf'), t('alCases'), t('alCompleteness'), t('status'), t('actions')]}
+            rows={rows.map((x) => [x.conditionCode, x.asOf, String(x.caseCount), pct(x.completenessPercent), <Outcome key="o" s={x.outcome} />, <Link key={x.evaluationId} className="btn small" to={paths.record('surveillanceAlerts', x.evaluationId)}>{t('openRecord')}</Link>])} />
+        )}</Async>
+      </Section>
+    </Page>
+  );
+}
+
+export function AlertsRecordPage({ id }: { id?: string }) {
+  const { t, lang, can } = useSession();
+  const ev = useLoad(() => api<Evaluation>('GET', `${A}/evaluations/${encodeURIComponent(id ?? '')}`), [id]);
+  const step = useAction();
+  const [cur, setCur] = useState<Evaluation | null>(null);
+  const [reason, setReason] = useState('');
+  const v = cur ?? ev.data;
+  const go = async (decision: string) => { const r = await step.run(() => api<Evaluation>('POST', `${A}/evaluations/${encodeURIComponent(id ?? '')}/review`, { decision, reasonCode: decision === 'DISMISS' ? reason : null })); if (r) setCur(r); };
+  return (
+    <Page areaKey="surveillanceAlerts" kind="record" title={t('recordTitle', { area: t('nav.surveillanceAlerts') })} recordLabel={v ? `${v.conditionCode} ${v.asOf}` : undefined}>
+      <Async load={ev}>{() => null}</Async>
+      {v && (
+        <Section title={`${v.conditionCode} · ${v.asOf}`}>
+          <p role="status" className={`notice ${v.outcome === 'THRESHOLD_EXCEEDED' ? 'warning' : 'info'}`}>{t(`aln.${v.note}` as Key)}</p>
+          <dl className="facts">
+            <dt>{t('status')}</dt><dd><Outcome s={v.outcome} /></dd><dt>{t('alCases')}</dt><dd>{v.caseCount}</dd><dt>{t('alCompleteness')}</dt><dd>{pct(v.completenessPercent)}</dd>
+            <dt>{t('alWindowFrom')}</dt><dd>{v.windowStart}</dd><dt>{t('alEvaluatedAt')}</dt><dd>{when(v.createdAt, lang)}</dd>
+            <dt>{t('alReview')}</dt><dd>{v.review ? t(`alr.${v.review}` as Key) : '—'}{v.reviewReason ? ` (${v.reviewReason})` : ''}</dd>
+          </dl>
+          {!v.review && v.outcome !== 'BELOW_THRESHOLD' && can('surveillance.alerts.evaluate') && (
+            <div className="row-actions" aria-live="polite">
+              <button className="btn small" disabled={step.busy} onClick={() => go('INVESTIGATE')}>{t('alInvestigate')}</button>
+              <Field label={t('alDismissReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
+              <button className="btn small" disabled={!reason || step.busy} onClick={() => go('DISMISS')}>{t('alDismiss')}</button>
+            </div>)}
+          {step.status}
+        </Section>)}
+    </Page>
+  );
+}
+
+export function AlertsReports() {
+  const { t } = useSession();
+  const r = useLoad(() => api<Rep>('GET', `${A}/report`));
+  return (
+    <Page areaKey="surveillanceAlerts" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceAlerts') })}>
+      <Async load={r}>{(x) => (
+        <Section title={t('alSummary')}>
+          <Table caption={t('alSummary')} head={[t('what'), '#']} rows={[[t('alEvalCount'), String(x.evaluations)], [t('alSignals'), String(x.signals)], [t('alInconclusive'), String(x.inconclusive)], [t('alReviewed'), String(x.reviewed)], [t('alInvestigated'), String(x.investigated)], [t('alDismissed'), String(x.dismissed)], [t('alLatency'), `${x.meanHoursToReview} h`], [t('alFalse'), `${x.falseSignalPercent} %`]]} />
+        </Section>)}</Async>
+    </Page>
+  );
+}

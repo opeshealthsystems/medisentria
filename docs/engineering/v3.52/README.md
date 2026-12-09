@@ -1,0 +1,10 @@
+# MEDISENTRIA — engineering handoff v3.52
+
+Published 2026-12-08. The two accompanying registers preserve all 52 engineering records byte-for-byte. They are historical evidence, not a replacement requirements baseline. Read [master v3.14.0](../../specifications/v3.14.0/master.json), [product index](../../specifications/v3.14.0/product-index.json) and [CLAUDE.md](../../../CLAUDE.md) first. Continue actual application development from the latest `build/first-product-slice` or an isolated branch based on it. Coordinate with other agents; never overwrite concurrent changes.
+
+- JSON SHA-256: b2a27753756f960d149cf003ab0ab4f8903dfffac378c4e69dddf2e09b4db2ac
+- Markdown SHA-256: 0104a94f54913e2f1f3f8e3ac80562086cb0a32d348fb516328a34a19c18cee8
+- HealthCore draft PR #44: https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/pull/44 — head `7f30ab5677d0361878ae5276660cbccd74e1610d`; current full assurance workflow failed, independent suite workflow succeeded. See runs 48065254759 and 48065254765. Do not assume the full SDK is passing or copy incompatible test changes into the product.
+- Product integration evidence at `c2ec7582402e1da73834e1dc214544b3a4c7e0ab`: https://github.com/opeshealthsystems/medisentria/actions/runs/48064168399/job/147469708115 (reported in the register). Recheck actual jobs before making release claims.
+- Preserve facility-scoped disease evidence, restricted runtime role, independent migrations, JWT authorization and all tests. Extend actual disease surveillance, malaria, immunization, user workflows and responsive EN/FR interface per the applicable master requirements. Use reviewed HealthCore dependencies with provenance; OHN stays a private external API service, with no private source, credential values or live records copied.
+- All eight production release gates remain OPEN. Full application integration, national-scale testing, disaster recovery and institutional authorization remain outstanding. Synthetic data only; no production deployment, merge, history rewrite or weakened checks.

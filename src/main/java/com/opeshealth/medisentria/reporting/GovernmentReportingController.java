@@ -1,0 +1,36 @@
+package com.opeshealth.medisentria.reporting;
+
+import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.reporting.GovernmentReportingService.*;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+
+/** Typed commands only. The only outbound route is the configured adapter; today that is a clearly labelled test adapter, not DHIS2. */
+@RestController
+@RequestMapping("/api/v1/reports/government")
+class GovernmentReportingController {
+    record DecisionBody(String decision, String approvalRef) {}
+    record PrepareBody(UUID reportId, UUID mappingId, String period, String orgUnitRef, Instant dueAt) {}
+    record ReviseBody(UUID reportId) {}
+    record SendBody(UUID attemptId) {}
+
+    private final GovernmentReportingService service;
+    GovernmentReportingController(GovernmentReportingService service) { this.service = service; }
+
+    @PostMapping("/mappings") MappingView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody MappingCommand b) { return service.proposeMapping(Principal.from(jwt), b); }
+    @PostMapping("/mappings/{id}/decision") MappingView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideMapping(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
+    @GetMapping("/mappings") List<MappingView> mappings(@AuthenticationPrincipal Jwt jwt) { return service.mappings(Principal.from(jwt)); }
+    @PostMapping("/submissions") ReportView prepare(@AuthenticationPrincipal Jwt jwt, @RequestBody PrepareBody b) { return service.prepare(Principal.from(jwt), b.reportId(), b.mappingId(), b.period(), b.orgUnitRef(), b.dueAt()); }
+    @PostMapping("/submissions/{id}/revision") ReportView revise(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReviseBody b) { return service.revise(Principal.from(jwt), b.reportId(), id); }
+    @PostMapping("/submissions/{id}/validation") ReportView validate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.validate(Principal.from(jwt), id); }
+    @PostMapping("/submissions/{id}/approval") ReportView approve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.approve(Principal.from(jwt), id); }
+    @PostMapping("/submissions/{id}/dispatch") ReportView send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SendBody b) { return service.send(Principal.from(jwt), id, b.attemptId()); }
+    @PostMapping("/submissions/{id}/reconciliation") ReportView reconcile(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.reconcile(Principal.from(jwt), id); }
+    @GetMapping("/submissions") List<ReportView> list(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping("/submissions/{id}") ReportView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
+    @GetMapping("/summary") Summary summary(@AuthenticationPrincipal Jwt jwt) { return service.summary(Principal.from(jwt)); }
+}

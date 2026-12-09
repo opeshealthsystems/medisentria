@@ -1,0 +1,110 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { KNOWN_ROLES } from '../labels';
+import { label, PURPOSE_LABELS, ROLE_LABELS, STATE_LABELS } from '../labels';
+import { reasonText } from '../codes';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface Grant { grantId: string; subject: string; role: string; resourceScope: string; purpose: string; validFrom: string; validTo: string; requestedBy: string; state: string }
+interface Report { expiringWithin30Days: Grant[]; deniedAccessesByReason: Record<string, number> }
+const PURPOSES = ['foundation_administration', 'registry_management', 'terminology_management', 'audit_review', 'disease_surveillance', 'malaria_programme', 'immunisation_programme', 'government_reporting', 'facility_performance', 'national_dashboard', 'offline_operations', 'data_quality', 'communication', 'workflow_operations', 'form_collection', 'data_exchange', 'document_management', 'api_access', 'report_export', 'outbreak_detection', 'laboratory_surveillance', 'outbreak_response', 'programme_definitions', 'contact_tracing', 'national_indicators', 'emergency_coordination'];
+
+export function TeamAccessWorkspace() {
+  const { t, lang, can } = useSession();
+  const grants = useLoad(() => api<Grant[]>('GET', '/access/grants'));
+  const create = useAction();
+  const key = useRequestKey();
+  const [f, setF] = useState({ subject: '', role: 'auditor', purpose: 'audit_review', from: '', to: '' });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => {
+    const requestId = key.forContent(f);
+    const ok = await create.run(() => api('POST', '/access/grants', {
+      requestId, subject: f.subject, role: f.role, resourceScope: 'tenant', purpose: f.purpose,
+      validFrom: new Date(f.from).toISOString(), validTo: new Date(f.to).toISOString(),
+    }));
+    if (ok !== undefined) key.done();
+    grants.reload();
+  };
+  return (
+    <Page areaKey="teamAccess" kind="workspace" title={t('nav.teamAccess')} description={t('desc.teamAccess')}>
+      {can('team-access.request') && (
+        <Section title={t('grantRequest')}>
+          <Form busy={create.busy} submitLabel={t('grantRequest')} onSubmit={submit}>
+            <Field label={t('grantSubject')}>{(id) => <input id={id} value={f.subject} onChange={set('subject')} required />}</Field>
+            <Field label={t('grantRole')}>{(id) => <select id={id} value={f.role} onChange={set('role')}>{KNOWN_ROLES.map((r) => <option key={r} value={r}>{label(ROLE_LABELS, r, lang)}</option>)}</select>}</Field>
+            <Field label={t('grantPurpose')}>{(id) => <select id={id} value={f.purpose} onChange={set('purpose')}>{PURPOSES.map((p) => <option key={p} value={p}>{label(PURPOSE_LABELS, p, lang)}</option>)}</select>}</Field>
+            <Field label={t('grantFrom')}>{(id) => <input id={id} type="datetime-local" value={f.from} onChange={set('from')} required />}</Field>
+            <Field label={t('grantTo')}>{(id) => <input id={id} type="datetime-local" value={f.to} onChange={set('to')} required />}</Field>
+          </Form>
+          {create.status}
+        </Section>
+      )}
+      {can('team-access.read') && (
+        <Section title={t('grants')}>
+          <Async load={grants}>{(list) => (
+          <Table caption={t('grants')} head={[t('grantSubject'), t('grantRole'), t('grantPurpose'), t('grantTo'), t('status'), t('actions')]}
+            rows={list.map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), label(PURPOSE_LABELS, g.purpose, lang), when(g.validTo, lang),
+              <StatusBadge key="s" text={label(STATE_LABELS, g.state, lang)} tone={toneOf(g.state)} />,
+              <Link key={g.grantId} className="btn small" to={paths.record('teamAccess', g.grantId)}>{t('openRecord')}</Link>])} />
+          )}</Async>
+        </Section>
+      )}
+    </Page>
+  );
+}
+
+export function TeamAccessRecord({ id }: { id?: string }) {
+  const { t, lang, can } = useSession();
+  const grants = useLoad(() => api<Grant[]>('GET', '/access/grants'));
+  const decide = useAction();
+  const [approval, setApproval] = useState('');
+  const g = grants.data?.find((x) => x.grantId === id);
+  const act = async (decision: 'APPROVE' | 'REJECT' | 'REVOKE') => {
+    await decide.run(() => api('POST', `/access/grants/${encodeURIComponent(id ?? '')}/decision`, { decision, approvalRef: approval }));
+    grants.reload();
+  };
+  return (
+    <Page areaKey="teamAccess" kind="record" title={t('recordTitle', { area: t('nav.teamAccess') })} recordLabel={g?.subject}>
+      <Async load={grants}>{() => !g ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
+      {g && (
+        <Section title={g.subject}>
+          <dl className="facts">
+            <dt>{t('grantSubject')}</dt><dd>{g.subject}</dd><dt>{t('grantRole')}</dt><dd>{label(ROLE_LABELS, g.role, lang)}</dd>
+            <dt>{t('grantPurpose')}</dt><dd>{label(PURPOSE_LABELS, g.purpose, lang)}</dd><dt>{t('grantFrom')}</dt><dd>{when(g.validFrom, lang)}</dd><dt>{t('grantTo')}</dt><dd>{when(g.validTo, lang)}</dd>
+            <dt>{t('requestedBy')}</dt><dd>{g.requestedBy}</dd><dt>{t('status')}</dt><dd><StatusBadge text={label(STATE_LABELS, g.state, lang)} tone={toneOf(g.state)} /></dd>
+          </dl>
+          {can('team-access.decide') && (g.state === 'REQUESTED' || g.state === 'APPROVED') && <>
+            <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>
+            {!approval && <p className="muted">{t('decisionNeedsRef')}</p>}
+            <div className="row-actions">
+              {g.state === 'REQUESTED' && <><button className="btn small" disabled={!approval || decide.busy} onClick={() => act('APPROVE')}>{t('approve')}</button>
+                <button className="btn small" disabled={!approval || decide.busy} onClick={() => act('REJECT')}>{t('reject')}</button></>}
+              {g.state === 'APPROVED' && <button className="btn small" disabled={!approval || decide.busy} onClick={() => act('REVOKE')}>{t('revoke')}</button>}
+            </div>
+            {decide.status}
+          </>}
+        </Section>
+      )}
+    </Page>
+  );
+}
+
+export function TeamAccessReports() {
+  const { t, lang } = useSession();
+  const report = useLoad(() => api<Report>('GET', '/access/report'));
+  return (
+    <Page areaKey="teamAccess" kind="reports" title={t('reportsTitle', { area: t('nav.teamAccess') })}>
+      <p className="muted">{t('sourceNote')}</p>
+      <Async load={report}>{(r) => <>
+        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), '#']} rows={Object.entries(r.deniedAccessesByReason).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
+        <Section title={t('expiring')}><Table caption={t('expiring')} head={[t('grantSubject'), t('grantRole'), t('grantTo')]}
+          rows={r.expiringWithin30Days.map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), when(g.validTo, lang)])} /></Section>
+      </>}</Async>
+    </Page>
+  );
+}

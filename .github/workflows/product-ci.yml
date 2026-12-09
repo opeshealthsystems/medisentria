@@ -1,0 +1,74 @@
+name: First product slice
+on:
+  pull_request:
+  push:
+    branches: ['build/**']
+permissions:
+  contents: read
+jobs:
+  postgres-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: product_ci
+          POSTGRES_USER: product_ci
+          POSTGRES_PASSWORD: synthetic-ci-only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U product_ci -d product_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      APP_DB_URL: jdbc:postgresql://localhost:5432/product_ci
+      APP_DB_USER: medisentria_runtime
+      APP_DB_PASSWORD: synthetic-runtime-ci-only
+      APP_AUTH_ISSUER: http://localhost:9999/synthetic
+      APP_AUTH_JWKS_URI: http://localhost:9999/synthetic/jwks
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.1'
+      - name: Provision isolated synthetic runtime login
+        run: |
+          docker exec "${{ job.services.postgres.id }}" psql -U product_ci -d product_ci -v ON_ERROR_STOP=1 -c "CREATE ROLE medisentria_runtime LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT PASSWORD 'synthetic-runtime-ci-only';"
+      - name: Apply migrations in a dedicated process
+        env:
+          APP_MIGRATION_DB_USER: product_ci
+          APP_MIGRATION_DB_PASSWORD: synthetic-ci-only
+        run: gradle --no-daemon clean migrateSchema
+      - name: Run all existing regression tests and assemble runtime JAR
+        env:
+          TEST_MIGRATION_DB_USER: product_ci
+          TEST_MIGRATION_DB_PASSWORD: synthetic-ci-only
+        run: gradle --no-daemon check bootJar
+      - name: Verify packaged runtime starts without migration credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${APP_MIGRATION_DB_USER:-}${APP_MIGRATION_DB_PASSWORD:-}${TEST_MIGRATION_DB_USER:-}${TEST_MIGRATION_DB_PASSWORD:-}"
+          jar="$(find build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' -print -quit)"
+          test -n "$jar"
+          jar tf "$jar" > "$RUNNER_TEMP/medisentria-jar-entries.txt"
+          if grep -E 'BOOT-INF/lib/.*flyway|BOOT-INF/classes/.*SchemaMigration.class' "$RUNNER_TEMP/medisentria-jar-entries.txt"; then
+            echo "Migration tooling leaked into runtime artifact"; exit 1
+          fi
+          java -jar "$jar" --server.port=18080 > "$RUNNER_TEMP/medisentria-startup.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 45); do
+            kill -0 "$pid" || { echo "Runtime exited before health verification"; exit 1; }
+            if curl -fsS http://127.0.0.1:18080/actuator/health | grep -q '"status":"UP"'; then
+              echo "Restricted packaged runtime healthy without migration credentials"; exit 0
+            fi
+            sleep 1
+          done
+          echo "Runtime health check timed out"; exit 1

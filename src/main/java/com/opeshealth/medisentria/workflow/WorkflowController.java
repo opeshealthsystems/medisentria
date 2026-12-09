@@ -1,0 +1,32 @@
+package com.opeshealth.medisentria.workflow;
+
+import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.workflow.WorkflowService.*;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/administration/workflows")
+class WorkflowController {
+    record DefinitionBody(UUID defId, String workflowKey, int version, List<StateDef> states, List<TransitionDef> transitions) {}
+    record DecideBody(String decision, String approvalRef) {}
+    record SimulateBody(List<String> path) {}
+    record StartBody(UUID instanceId, UUID defId, String subjectRef) {}
+    record AdvanceBody(String toState, String noteRef) {}
+    private final WorkflowService service;
+    WorkflowController(WorkflowService service) { this.service = service; }
+
+    @PostMapping("/definitions") DefinitionView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody DefinitionBody b) { return service.propose(Principal.from(jwt), b.defId(), b.workflowKey(), b.version(), b.states(), b.transitions()); }
+    @GetMapping("/definitions") List<DefinitionView> definitions(@AuthenticationPrincipal Jwt jwt) { return service.definitions(Principal.from(jwt)); }
+    @GetMapping("/definitions/{id}") DefinitionView definition(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
+    @PostMapping("/definitions/{id}/decision") DefinitionView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
+    @PostMapping("/definitions/{id}/simulation") Simulation simulate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SimulateBody b) { return service.simulate(Principal.from(jwt), id, b.path()); }
+    @PostMapping("/instances") InstanceView start(@AuthenticationPrincipal Jwt jwt, @RequestBody StartBody b) { return service.start(Principal.from(jwt), b.instanceId(), b.defId(), b.subjectRef()); }
+    @GetMapping("/instances") List<InstanceView> instances(@AuthenticationPrincipal Jwt jwt) { return service.instances(Principal.from(jwt)); }
+    @GetMapping("/instances/{id}") InstanceView instance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.instanceDetail(Principal.from(jwt), id); }
+    @PostMapping("/instances/{id}/transitions") InstanceView advance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AdvanceBody b) { return service.advance(Principal.from(jwt), id, b.toState(), b.noteRef()); }
+    @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+}

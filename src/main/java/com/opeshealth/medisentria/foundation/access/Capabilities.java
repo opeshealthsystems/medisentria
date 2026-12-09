@@ -18,6 +18,7 @@ import com.opeshealth.medisentria.portal.PortalService;
 import com.opeshealth.medisentria.workflow.WorkflowService;
 import com.opeshealth.medisentria.reporting.GovernmentReportingService;
 import com.opeshealth.medisentria.reporting.DashboardService;
+import com.opeshealth.medisentria.reporting.ExportService;
 import com.opeshealth.medisentria.reporting.DataQualityService;
 import com.opeshealth.medisentria.reporting.PerformanceService;
 import com.opeshealth.medisentria.surveillance.SurveillanceService;
@@ -138,6 +139,11 @@ public final class Capabilities {
         ALL.put("integrations.developer-portal.report.read", PortalService.READ);
         ALL.put("integrations.developer-portal.register", PortalService.REGISTER);
         ALL.put("integrations.developer-portal.decide", PortalService.DECIDE);
+        ALL.put("reports.exports.read", ExportService.READ);
+        ALL.put("reports.exports.report.read", ExportService.READ);
+        ALL.put("reports.exports.create", ExportService.CREATE);
+        ALL.put("reports.exports.decide", ExportService.DECIDE);
+        ALL.put("reports.exports.send", ExportService.SEND);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

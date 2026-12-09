@@ -1,0 +1,345 @@
+{
+  "document_id": "OPES-CMR-NATIONAL-SAAS-ENGINEERING-REGISTER",
+  "version": "3.69",
+  "format": "linked cumulative history",
+  "history": {
+    "base_version": "3.68",
+    "base_commit": "ea0a8892d1c748c111fb035342fc12b1ddffbbc2",
+    "base_run_count": 68,
+    "base_json": "https://github.com/opeshealthsystems/medisentria/blob/ea0a8892d1c748c111fb035342fc12b1ddffbbc2/docs/engineering/v3.68/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.68.json",
+    "base_md": "https://github.com/opeshealthsystems/medisentria/blob/ea0a8892d1c748c111fb035342fc12b1ddffbbc2/docs/engineering/v3.68/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.68.md",
+    "total_runs": 69,
+    "assembly_rule": "Recursively load pinned prior register and append increment 69."
+  },
+  "master": {
+    "version": "3.14.0",
+    "scope": "Cameroon only",
+    "module_count": 60,
+    "acceptance_scenario_count": 203,
+    "index": "https://github.com/opeshealthsystems/medisentria/blob/19bd13e4eaf3ccdeb0e1dc47d08a12fdaf31de17/docs/specifications/v3.14.0/product-index.json"
+  },
+  "runs": [
+    {
+      "increment": 69,
+      "date": "2026-12-09",
+      "scope": "Correct Spring Security 7 bearer-factor contract in Keycloak exact authority regressions",
+      "github": {
+        "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+        "pr": 44,
+        "branch": "fix/national-saas-20261204-mpi-ci",
+        "parent": "1b191d2297cddce2a417ee8286edc06f8ce6ce99",
+        "commit": "173aba40ab56f351d18a00fc5d2b16e8e3563fe2"
+      },
+      "change": {
+        "file": "healthcore-quickstart-host/src/test/java/com/opeshealth/healthcore/quickstart/HealthCoreDomainSafetyTest.java",
+        "additions": 20,
+        "deletions": 2,
+        "details": [
+          "Preserve exact 17 mapped authorities for configured client and realm; exact two mapped scopes for unrelated client.",
+          "Assert actual token adds exactly FACTOR_BEARER and is a FactorGrantedAuthority in both tests; do not filter away other privileges.",
+          "Production code, dependencies, terminology and all existing negative privilege assertions unchanged."
+        ]
+      },
+      "source": "https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html",
+      "tests": [
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598209,
+          "job": 148036402211,
+          "status": "failed",
+          "scope": "68 full quickstart reactor",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598209/job/148036402211",
+          "head": "1b191d2297cddce2a417ee8286edc06f8ce6ce99",
+          "tests": 262,
+          "passed": 235,
+          "failures": 16,
+          "errors": 11,
+          "skipped": 0
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598209,
+          "job": 148036402300,
+          "status": "passed",
+          "scope": "security guardrails",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598209/job/148036402300"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598209,
+          "job": 148036401692,
+          "status": "passed",
+          "scope": "Kotlin build",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598209/job/148036401692"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598236,
+          "job": 148036402073,
+          "status": "passed",
+          "scope": "22 independent module suites",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598236/job/148036402073"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598236,
+          "job": 148037494340,
+          "status": "passed",
+          "scope": "hie fixture pack",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598236/job/148037494340"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598236,
+          "job": 148037494344,
+          "status": "failed",
+          "scope": "EMR fixture pack: Maven install plugin POM HTTP 429; no fixture execution",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598236/job/148037494344"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598236,
+          "job": 148037494363,
+          "status": "passed",
+          "scope": "diagnostics fixture pack",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598236/job/148037494363"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598236,
+          "job": 148037494384,
+          "status": "passed",
+          "scope": "life sciences fixture pack",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598236/job/148037494384"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598236,
+          "job": 148037494399,
+          "status": "passed",
+          "scope": "pharma manufacturing fixture pack",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598236/job/148037494399"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598236,
+          "job": 148037494415,
+          "status": "passed",
+          "scope": "pharmacy fixture pack",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598236/job/148037494415"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598236,
+          "job": 148037494457,
+          "status": "passed",
+          "scope": "ehr fixture pack",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598236/job/148037494457"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598236,
+          "job": 148037494458,
+          "status": "passed",
+          "scope": "his fixture pack",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598236/job/148037494458"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598209,
+          "job": 148037847074,
+          "status": "skipped",
+          "scope": "multi-db integration",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598209/job/148037847074"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "run": 48225598209,
+          "job": 148037848377,
+          "status": "skipped",
+          "scope": "hardened container",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48225598209/job/148037848377"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47297819123,
+          "job": 144921619901,
+          "status": "passed",
+          "scope": "OHN #217 PostgreSQL component proof",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819123/job/144921619901"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47297819091,
+          "job": 144921683199,
+          "status": "failed",
+          "scope": "secret scan",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683199"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47297819091,
+          "job": 144921683820,
+          "status": "failed",
+          "scope": "dependency audit",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683820"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47297819091,
+          "job": 144921776797,
+          "status": "failed",
+          "scope": "TypeScript",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921776797"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47297819091,
+          "job": 144921683652,
+          "status": "passed",
+          "scope": "Java guard",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683652"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47297819091,
+          "job": 144922663267,
+          "status": "skipped",
+          "scope": "unit tests",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144922663267"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47297819091,
+          "job": 144922662927,
+          "status": "skipped",
+          "scope": "container scan",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144922662927"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47301174930,
+          "job": 144932806660,
+          "status": "failed",
+          "scope": "secret scan",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932806660"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47301174930,
+          "job": 144932807113,
+          "status": "failed",
+          "scope": "dependency audit",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932807113"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47301174930,
+          "job": 144932895336,
+          "status": "failed",
+          "scope": "TypeScript",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932895336"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47301174930,
+          "job": 144932807164,
+          "status": "passed",
+          "scope": "Java guard",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932807164"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47301174930,
+          "job": 144933535395,
+          "status": "skipped",
+          "scope": "unit tests",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144933535395"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "run": 47301174930,
+          "job": 144933536157,
+          "status": "skipped",
+          "scope": "container scan",
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144933536157"
+        },
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "head": "173aba40ab56f351d18a00fc5d2b16e8e3563fe2",
+          "status": "pending",
+          "scope": "69 PR workflow runs not registered at check",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/pull/44/checks"
+        }
+      ],
+      "observed_heads": [
+        {
+          "repo": "exerateanalytical/resuseable-emr-ehr-hie-features",
+          "pr": 44,
+          "head": "173aba40ab56f351d18a00fc5d2b16e8e3563fe2"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "pr": 217,
+          "head": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e"
+        },
+        {
+          "repo": "Opesware-Technologies/ohn",
+          "pr": 218,
+          "head": "20cfbeff78d8a9857641acaa3ea63af374f80d16"
+        }
+      ],
+      "limitations": [
+        "No local Java test execution; 69 CI pending. Exact mapping tests do not validate signed JWT, audience, HTTP or database authorization.",
+        "68 CDS controller negative regression passed; existing CDS fixture now reaches missing FHIR R4 XSD rather than previous scope failure. Full reactor still 27 failures/errors.",
+        "EMR fixture pack failed infrastructure HTTP 429; not a pass.",
+        "FHIR validation resource, ArchUnit Java 25, workflow exception contract, remaining tenant context regressions, patient matching and clinical safety remain open. No terminology change; coordinate resource work with Institutional Data Engine.",
+        "OHN frozen TypeScript archive, dependency and secret scan remain failed; historical credentials require owner-led review; no secret values inspected in this run.",
+        "National disease evidence correction, entitlement and settlement concurrency, full applications, national load, disaster recovery and institutional authorization remain unproven. No application branch writes or retests.",
+        "No merge, deployment, history rewrite, archive deletion, weakened tests/scans, credential rotation or real financial transaction."
+      ],
+      "release_gates": [
+        {
+          "id": "REL-01",
+          "name": "Architecture and source evidence",
+          "status": "open"
+        },
+        {
+          "id": "REL-02",
+          "name": "Clinical and public health governance",
+          "status": "open"
+        },
+        {
+          "id": "REL-03",
+          "name": "Finance and coverage governance",
+          "status": "open"
+        },
+        {
+          "id": "REL-04",
+          "name": "Privacy and legal compliance",
+          "status": "open"
+        },
+        {
+          "id": "REL-05",
+          "name": "Security",
+          "status": "open"
+        },
+        {
+          "id": "REL-06",
+          "name": "Interoperability",
+          "status": "open"
+        },
+        {
+          "id": "REL-07",
+          "name": "Reliability and national scalability",
+          "status": "open"
+        },
+        {
+          "id": "REL-08",
+          "name": "Implementation completeness",
+          "status": "open"
+        }
+      ]
+    }
+  ]
+}

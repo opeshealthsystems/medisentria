@@ -1271,3 +1271,39 @@ test.describe('contact tracing pages (stubbed API; real-API evidence is in the r
     await expect(page.getByRole('heading', { level: 1, name: 'Traçage des contacts' })).toBeVisible();
   });
 });
+
+test.describe('health indicator pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const fixture = (over: object) => ({ fixtureId: 'f1', label: 'Typical month', numerator: 6, denominator: 8, exclusions: 0, expectedStatus: 'VALUE', expectedValue: 75, actualStatus: 'VALUE', actualValue: 75, passed: true, ...over });
+  const ind = { indicatorId: ID, key: 'dose-coverage', version: 1, name: 'Dose coverage', numeratorKey: 'IMMUNISATION_ACTIVE_DOSES', denominatorKey: 'IMMUNISATION_PEOPLE', exclusionKeys: [], scale: 'PERCENT', unit: '% of registered people', provenance: 'ref:synthetic-methods-note',
+    formulaHash: 'b'.repeat(64), state: 'PUBLISHED', createdBy: 'steward', snapshots: 2, fixtures: [fixture({}), fixture({ fixtureId: 'f2', label: 'No denominator', denominator: null, expectedStatus: 'UNDEFINED', expectedValue: null, actualStatus: 'UNDEFINED', actualValue: null })] };
+  const snap = (over: object) => ({ snapshotId: ID, indicatorId: ID, key: 'dose-coverage', version: 1, period: '2026-11', status: 'UNDEFINED', numerator: null, denominator: null, excluded: null, value: null, scale: 'PERCENT', unit: '% of registered people', definitionHash: 'c'.repeat(64), smallCellThreshold: 5, generatedBy: 'steward', feeds: [{ source: 'IMMUNISATION', lastReceived: null, freshness: 'NO_DATA' }], ...over });
+  const handlers = {
+    '/api/v1/analytics/indicators$': (r: Route) => r.fulfill({ json: [ind] }),
+    '/api/v1/analytics/indicators/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ind }),
+    '/api/v1/analytics/indicators/[0-9a-f-]{36}/snapshots$': (r: Route) => r.fulfill({ json: [snap({}), snap({ snapshotId: 'a'.repeat(8) + '-' + 'a'.repeat(4) + '-' + 'a'.repeat(4) + '-' + 'a'.repeat(4) + '-' + 'a'.repeat(12), period: '2026-10', status: 'SUPPRESSED' })] }),
+    '/api/v1/analytics/indicators/report$': (r: Route) => r.fulfill({ json: { drafts: 0, published: 1, retired: 0, rejected: 0, snapshots: 2, undefined: 1, suppressed: 1, byKey: { 'dose-coverage': 1 } } }),
+  };
+  test('an undefined result is not zero, a small count is withheld, and a published version offers no editing', async ({ page }) => {
+    await stub(page, ['analytics.indicators.read', 'analytics.indicators.report.read', 'analytics.indicators.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/analytics/indicators');
+    await expect(page.getByRole('heading', { level: 1, name: 'Health indicators' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toHaveCount(0);
+    await page.goto(`/analytics/indicators/records/${ID}`);
+    await expect(page.getByText('A published version never changes.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add sample' })).toHaveCount(0);
+    await expect(page.getByText('Undefined means the denominator is missing, zero or fully excluded.')).toBeVisible();
+    await expect(page.getByText('Withheld results involve a small count')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retire' })).toBeDisabled();
+    await page.goto('/analytics/indicators/reports');
+    await expect(page.getByText('Indicator status').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['analytics.indicators.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/analytics/indicators');
+    await expect(page.getByRole('heading', { level: 1, name: 'Indicateurs de santé' })).toBeVisible();
+  });
+});

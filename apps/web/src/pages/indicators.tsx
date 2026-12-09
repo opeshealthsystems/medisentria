@@ -1,0 +1,164 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface Fixture { fixtureId: string; label: string; numerator: number | null; denominator: number | null; exclusions: number; expectedStatus: string; expectedValue: number | null; actualStatus: string; actualValue: number | null; passed: boolean }
+interface Ind { indicatorId: string; key: string; version: number; name: string; numeratorKey: string; denominatorKey: string; exclusionKeys: string[]; scale: string; unit: string; provenance: string; formulaHash: string; state: string; createdBy: string; fixtures: Fixture[]; snapshots: number }
+interface Feed { source: string; lastReceived: string | null; freshness: string }
+interface Snap { snapshotId: string; indicatorId: string; key: string; version: number; period: string; status: string; numerator: number | null; denominator: number | null; excluded: number | null; value: number | null; scale: string; unit: string; definitionHash: string; smallCellThreshold: number; generatedBy: string; feeds: Feed[] }
+interface Rep { drafts: number; published: number; retired: number; rejected: number; snapshots: number; undefined: number; suppressed: number; byKey: Record<string, number> }
+
+const I = '/analytics/indicators';
+// Governed figure keys an indicator may use; the server refuses anything else.
+const FIGURES = ['SURVEILLANCE_SIGNALS_CLASSIFIED', 'SURVEILLANCE_NOTIFICATIONS_ON_TIME', 'SURVEILLANCE_NOTIFICATIONS_OVERDUE', 'MALARIA_CONFIRMED_CASES', 'MALARIA_TESTED', 'MALARIA_TESTED_POSITIVE', 'MALARIA_DEATHS', 'IMMUNISATION_PEOPLE', 'IMMUNISATION_ACTIVE_DOSES'];
+type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+const tone = (s: string) => (s === 'PUBLISHED' ? 'success' : s === 'REJECTED' ? 'danger' : s === 'RETIRED' ? 'warning' : 'neutral') as 'success' | 'danger' | 'warning' | 'neutral';
+const resTone = (s: string) => (s === 'VALUE' ? 'success' : s === 'UNDEFINED' ? 'warning' : 'info') as 'success' | 'warning' | 'info';
+const num = (s: string): number | null => (s.trim() === '' ? null : Number(s));
+function State({ x }: { x: Ind }) { const { t } = useSession(); return <StatusBadge text={t(`indistate.${x.state}` as Key)} tone={tone(x.state)} />; }
+function Result({ s }: { s: Snap }) {
+  const { t } = useSession();
+  // UNDEFINED and SUPPRESSED are never shown as a number.
+  return <span><StatusBadge text={t(`indires.${s.status}` as Key)} tone={resTone(s.status)} />{s.status === 'VALUE' && s.value !== null ? <> <strong>{s.value}</strong> {s.unit}</> : null}</span>;
+}
+
+export function IndicatorsWorkspace() {
+  const { t, can } = useSession();
+  const nav = useNavigate();
+  const key = useRequestKey();
+  const list = useLoad(() => api<Ind[]>('GET', I));
+  const create = useAction();
+  const [f, setF] = useState({ key: '', version: '1', name: '', numeratorKey: FIGURES[8], denominatorKey: FIGURES[7], exclusionKeys: [] as string[], scale: 'PERCENT', unit: '', provenance: '' });
+  const toggle = (k: string) => setF({ ...f, exclusionKeys: f.exclusionKeys.includes(k) ? f.exclusionKeys.filter((x) => x !== k) : [...f.exclusionKeys, k] });
+  const submit = async () => { const indicatorId = key.forContent(f); const v = await create.run(() => api<Ind>('POST', I, { indicatorId, ...f, version: Number(f.version) })); if (v) { key.done(); nav(paths.record('analyticsIndicators', v.indicatorId)); } };
+  return (
+    <Page areaKey="analyticsIndicators" kind="workspace" title={t('nav.analyticsIndicators')} description={t('desc.analyticsIndicators')}>
+      {can('analytics.indicators.define') && (
+        <Section title={t('indiCreate')}>
+          <p className="muted">{t('indiCreateHelp')}</p>
+          <Form busy={create.busy} submitLabel={t('indiCreateDo')} onSubmit={submit}>
+            <Field label={t('indiKey')} hint={t('indiKeyHint')}>{(id) => <input id={id} value={f.key} pattern="[a-z][a-z0-9_\-]{1,59}" onChange={(e) => setF({ ...f, key: e.target.value })} required />}</Field>
+            <Field label={t('indiVersion')}>{(id) => <input id={id} type="number" min={1} value={f.version} onChange={(e) => setF({ ...f, version: e.target.value })} required />}</Field>
+            <Field label={t('indiName')}>{(id) => <input id={id} value={f.name} maxLength={200} onChange={(e) => setF({ ...f, name: e.target.value })} required />}</Field>
+            <Field label={t('indiNumerator')}>{(id) => <select id={id} value={f.numeratorKey} onChange={(e) => setF({ ...f, numeratorKey: e.target.value })}>{FIGURES.map((k) => <option key={k} value={k}>{t(`gri.${k}` as Key)}</option>)}</select>}</Field>
+            <Field label={t('indiDenominator')}>{(id) => <select id={id} value={f.denominatorKey} onChange={(e) => setF({ ...f, denominatorKey: e.target.value })}>{FIGURES.map((k) => <option key={k} value={k}>{t(`gri.${k}` as Key)}</option>)}</select>}</Field>
+            <fieldset><legend>{t('indiExclusions')}</legend>
+              {FIGURES.filter((k) => k !== f.numeratorKey && k !== f.denominatorKey).map((k) => <label key={k}><input type="checkbox" checked={f.exclusionKeys.includes(k)} onChange={() => toggle(k)} /> {t(`gri.${k}` as Key)}</label>)}
+            </fieldset>
+            <Field label={t('indiScale')}>{(id) => <select id={id} value={f.scale} onChange={(e) => setF({ ...f, scale: e.target.value })}>{['PERCENT', 'PER_1000'].map((k) => <option key={k} value={k}>{t(`indiscale.${k}` as Key)}</option>)}</select>}</Field>
+            <Field label={t('indiUnit')}>{(id) => <input id={id} value={f.unit} maxLength={60} onChange={(e) => setF({ ...f, unit: e.target.value })} required />}</Field>
+            <Field label={t('indiProvenance')}>{(id) => <textarea id={id} value={f.provenance} maxLength={500} onChange={(e) => setF({ ...f, provenance: e.target.value })} required />}</Field>
+          </Form>{create.status}
+        </Section>)}
+      <Section title={t('indiList')}>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('indiNone')}</p> : (
+          <Table caption={t('indiList')} head={[t('indiName'), t('indiVersion'), t('status'), t('actions')]}
+            rows={rows.map((x) => [x.name, `v${x.version}`, <State key="s" x={x} />, <Link key={x.indicatorId} className="btn small" to={paths.record('analyticsIndicators', x.indicatorId)}>{t('openRecord')}</Link>])} />
+        )}</Async>
+      </Section>
+    </Page>
+  );
+}
+
+export function IndicatorsRecordPage({ id }: { id?: string }) {
+  const { t, lang, can } = useSession();
+  const base = `${I}/${encodeURIComponent(id ?? '')}`;
+  const ind = useLoad(() => api<Ind>('GET', base), [id]);
+  const snaps = useLoad(() => api<Snap[]>('GET', `${base}/snapshots`), [id]);
+  const step = useAction();
+  const fxStep = useAction();
+  const gen = useAction();
+  const key = useRequestKey();
+  const [cur, setCur] = useState<Ind | null>(null);
+  const [ref, setRef] = useState('');
+  const [period, setPeriod] = useState('');
+  const [fx, setFx] = useState({ label: '', numerator: '', denominator: '', exclusions: '0', expectedStatus: 'VALUE', expectedValue: '' });
+  const v = cur ?? ind.data;
+  const run = async (path: string, body: unknown) => { const r = await step.run(() => api<Ind>('POST', `${base}/${path}`, body)); if (r) setCur(r); };
+  const addFixture = async () => {
+    const body = { fixtureId: key.forContent({ id, fx }), label: fx.label, numerator: num(fx.numerator), denominator: num(fx.denominator), exclusions: num(fx.exclusions) ?? 0, expectedStatus: fx.expectedStatus, expectedValue: fx.expectedStatus === 'VALUE' ? num(fx.expectedValue) : null };
+    const r = await fxStep.run(() => api<Ind>('POST', `${base}/fixtures`, body));
+    if (r) { setCur(r); key.done(); setFx({ label: '', numerator: '', denominator: '', exclusions: '0', expectedStatus: 'VALUE', expectedValue: '' }); }
+  };
+  const generate = async () => { const r = await gen.run(() => api<Snap>('POST', `${base}/snapshots`, { snapshotId: key.forContent({ id, period }), period })); if (r) { key.done(); snaps.reload(); setPeriod(''); } };
+  const show = (n: number | null) => (n === null ? t('indiMissing') : String(n));
+  return (
+    <Page areaKey="analyticsIndicators" kind="record" title={t('recordTitle', { area: t('nav.analyticsIndicators') })} recordLabel={v ? `${v.name} v${v.version}` : undefined}>
+      <Async load={ind}>{() => null}</Async>
+      {v && (<>
+        <Section title={`${v.name} · v${v.version}`}>
+          <dl className="facts">
+            <dt>{t('status')}</dt><dd><State x={v} /></dd>
+            <dt>{t('indiNumerator')}</dt><dd>{t(`gri.${v.numeratorKey}` as Key)}</dd>
+            <dt>{t('indiDenominator')}</dt><dd>{t(`gri.${v.denominatorKey}` as Key)}</dd>
+            <dt>{t('indiExclusions')}</dt><dd>{v.exclusionKeys.length === 0 ? t('indiNoExclusions') : v.exclusionKeys.map((k) => t(`gri.${k}` as Key)).join(', ')}</dd>
+            <dt>{t('indiScale')}</dt><dd>{t(`indiscale.${v.scale}` as Key)} · {v.unit}</dd>
+            <dt>{t('indiProvenance')}</dt><dd>{v.provenance}</dd>
+            <dt>{t('indiHash')}</dt><dd><code>{v.formulaHash}</code></dd>
+          </dl>
+          <p className="muted">{t('indiVersionNote')}</p>
+          <Field label={t('indiReference')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+          <div className="row-actions" aria-live="polite">
+            {v.state === 'DRAFT' && can('analytics.indicators.decide') && (<>
+              <button className="btn small" disabled={!ref || step.busy} onClick={() => run('decision', { decision: 'PUBLISH', approvalRef: ref })}>{t('indiPublish')}</button>
+              <button className="btn small" disabled={!ref || step.busy} onClick={() => run('decision', { decision: 'REJECT', approvalRef: ref })}>{t('reject')}</button></>)}
+            {v.state === 'PUBLISHED' && can('analytics.indicators.decide') && <button className="btn small" disabled={!ref || step.busy} onClick={() => run('retirement', { approvalRef: ref })}>{t('indiRetire')}</button>}
+          </div>
+          {step.status}
+        </Section>
+        <Section title={t('indiFixtures')}>
+          <p className="muted">{t('indiFixturesHelp')}</p>
+          {v.fixtures.length === 0 && <p role="note" className="notice info">{t('indiNoFixtures')}</p>}
+          <Table caption={t('indiFixtures')} head={[t('indiFixtureLabel'), t('indiSampleNum'), t('indiSampleDen'), t('indiSampleEx'), t('indiExpected'), t('indiActual'), t('status')]}
+            rows={v.fixtures.map((x) => [x.label, show(x.numerator), show(x.denominator), String(x.exclusions), x.expectedStatus === 'VALUE' ? String(x.expectedValue) : t('indires.UNDEFINED'), x.actualStatus === 'VALUE' ? String(x.actualValue) : t('indires.UNDEFINED'),
+              <StatusBadge key="p" text={x.passed ? t('indiPassed') : t('indiFailed')} tone={x.passed ? 'success' : 'danger'} />])} />
+          {v.state === 'DRAFT' && can('analytics.indicators.define') && (
+            <Form busy={fxStep.busy} submitLabel={t('indiFixtureDo')} onSubmit={addFixture}>
+              <Field label={t('indiFixtureLabel')}>{(fid) => <input id={fid} value={fx.label} maxLength={200} onChange={(e) => setFx({ ...fx, label: e.target.value })} required />}</Field>
+              <Field label={t('indiSampleNum')} hint={t('indiBlankMissing')}>{(fid) => <input id={fid} type="number" min={0} value={fx.numerator} onChange={(e) => setFx({ ...fx, numerator: e.target.value })} />}</Field>
+              <Field label={t('indiSampleDen')} hint={t('indiBlankMissing')}>{(fid) => <input id={fid} type="number" min={0} value={fx.denominator} onChange={(e) => setFx({ ...fx, denominator: e.target.value })} />}</Field>
+              <Field label={t('indiSampleEx')}>{(fid) => <input id={fid} type="number" min={0} value={fx.exclusions} onChange={(e) => setFx({ ...fx, exclusions: e.target.value })} />}</Field>
+              <Field label={t('indiExpected')}>{(fid) => <select id={fid} value={fx.expectedStatus} onChange={(e) => setFx({ ...fx, expectedStatus: e.target.value })}>{['VALUE', 'UNDEFINED'].map((k) => <option key={k} value={k}>{t(`indires.${k}` as Key)}</option>)}</select>}</Field>
+              {fx.expectedStatus === 'VALUE' && <Field label={t('indiExpectedValue')}>{(fid) => <input id={fid} type="number" step="0.1" value={fx.expectedValue} onChange={(e) => setFx({ ...fx, expectedValue: e.target.value })} required />}</Field>}
+            </Form>)}
+          {fxStep.status}
+        </Section>
+        {v.state === 'PUBLISHED' && can('analytics.indicators.generate') && (
+          <Section title={t('indiGenerate')}>
+            <p className="muted">{t('indiGenerateHelp')}</p>
+            <Form busy={gen.busy} submitLabel={t('indiGenerateDo')} onSubmit={generate}>
+              <Field label={t('indiPeriod')}>{(fid) => <input id={fid} type="month" value={period} onChange={(e) => setPeriod(e.target.value)} required />}</Field>
+            </Form>{gen.status}
+          </Section>)}
+        <Section title={t('indiSnapshots')}>
+          <Async load={snaps}>{(rows) => rows.length === 0 ? <p className="muted">{t('indiSnapshotNone')}</p> : (
+            <Table caption={t('indiSnapshots')} head={[t('indiPeriod'), t('indiResult'), t('indiSampleNum'), t('indiSampleDen'), t('dashFreshness')]}
+              rows={rows.map((s) => [s.period, <Result key="r" s={s} />, s.status === 'VALUE' ? String(s.numerator) : '—', s.status === 'VALUE' ? String(s.denominator) : '—',
+                s.feeds.map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ')])} />
+          )}</Async>
+          {snaps.data?.some((s) => s.status === 'UNDEFINED') && <p role="note" className="notice info">{t('indiUndefinedNote')}</p>}
+          {snaps.data?.some((s) => s.status === 'SUPPRESSED') && <p role="note" className="notice info">{t('indiSuppressedNote')}</p>}
+        </Section>
+      </>)}
+    </Page>
+  );
+}
+
+export function IndicatorsReports() {
+  const { t } = useSession();
+  const r = useLoad(() => api<Rep>('GET', `${I}/report`));
+  return (
+    <Page areaKey="analyticsIndicators" kind="reports" title={t('reportsTitle', { area: t('nav.analyticsIndicators') })}>
+      <Async load={r}>{(x) => (
+        <Section title={t('indiSummary')}>
+          <Table caption={t('indiSummary')} head={[t('what'), '#']} rows={[[t('indistate.DRAFT'), String(x.drafts)], [t('indistate.PUBLISHED'), String(x.published)], [t('indistate.RETIRED'), String(x.retired)], [t('indistate.REJECTED'), String(x.rejected)],
+            [t('indiSnapshots'), String(x.snapshots)], [t('indires.UNDEFINED'), String(x.undefined)], [t('indires.SUPPRESSED'), String(x.suppressed)]]} />
+        </Section>)}</Async>
+    </Page>
+  );
+}

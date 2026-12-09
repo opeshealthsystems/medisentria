@@ -79,6 +79,9 @@ begin
     ('tracer.synthetic','contact_tracer','contact_tracing'),
     ('tracer2.synthetic','contact_tracer','contact_tracing'),
     ('privacy.synthetic','privacy_officer','contact_tracing'),
+    ('indsteward.synthetic','indicator_steward','national_indicators'),
+    ('analyst.synthetic','analyst','national_indicators'),
+    ('reportreviewer.synthetic','report_reviewer','national_indicators'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();

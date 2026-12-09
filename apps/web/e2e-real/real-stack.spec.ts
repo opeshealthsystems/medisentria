@@ -1175,3 +1175,107 @@ test.describe.serial('emergency coordination on the real stack', () => {
     await report.screenshot({ path: `${SHOTS}/emergency-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('cold chain on the real stack', () => {
+  const stamp = (minutesAgo: number) => { const d = new Date(Date.now() - minutesAgo * 6e4); d.setSeconds(0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+  const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
+  test('limits need a second approver, unknown sensors alert, quarantine goes to the owner and a different person decides', async ({ browser }) => {
+    test.setTimeout(300_000);
+    const sfx = `${Date.now()}`.slice(-6);
+    const product = `VAC-${sfx}`, lot = `LOT-${sfx}`, sensor = `SENSOR-${sfx}`, ghost = `GHOST-${sfx}`;
+    const officer = await asUser(browser, 'coldofficer.synthetic', '/logistics/cold-chain');
+    await expect(officer.getByRole('heading', { level: 1, name: 'Cold chain monitoring' })).toBeVisible();
+    await expect(officer.getByText('There is no standard temperature range here')).toBeVisible();
+
+    // The owner registers the lot (and so becomes its source owner).
+    const owner = await asUser(browser, 'stockowner.synthetic', '/logistics/cold-chain');
+    await owner.getByLabel('Lot reference', { exact: true }).fill(lot);
+    await owner.getByLabel('Product reference', { exact: true }).fill(product);
+    await owner.getByLabel('Location reference', { exact: true }).fill('store-1');
+    await owner.getByRole('button', { name: 'Register lot' }).click();
+    await expect(owner.getByRole('row', { name: new RegExp(lot) })).toBeVisible();
+
+    // Sensor and calibration.
+    await officer.reload();
+    await officer.getByLabel('Sensor reference', { exact: true }).nth(1).fill(sensor);
+    await officer.getByLabel('Location reference', { exact: true }).fill('store-1');
+    await officer.getByRole('button', { name: 'Register sensor' }).click();
+    await expect(officer.getByRole('row', { name: new RegExp(sensor) })).toBeVisible();
+    await officer.getByLabel('Sensor to calibrate', { exact: true }).fill(sensor);
+    await officer.getByLabel('Calibration certificate reference', { exact: true }).fill('cal:real-1');
+    await officer.getByLabel('Valid from', { exact: true }).fill(day(-5));
+    await officer.getByLabel('Valid until', { exact: true }).fill(day(60));
+    await officer.getByRole('button', { name: 'Record calibration' }).click();
+    await expect(officer.getByRole('row', { name: new RegExp(sensor) }).getByText('Calibrated')).toBeVisible();
+
+    // No approved limits: a hot reading is stored but nothing is concluded.
+    await officer.getByLabel('Sensor reference', { exact: true }).nth(0).fill(sensor);
+    await officer.getByLabel('Lot reference', { exact: true }).fill(lot);
+    await officer.getByLabel('Temperature (°C)', { exact: true }).fill('30');
+    await officer.getByLabel('Measured at', { exact: true }).fill(stamp(90));
+    await officer.getByRole('button', { name: 'Record reading' }).click();
+    await expect(officer.getByRole('row', { name: /30 °C/ }).getByText('Stored, not assessed: no approved limits')).toBeVisible();
+    await expect(officer.getByText('No excursions have been detected.')).toBeVisible();
+
+    // Limits: proposed by the officer, refused to the officer, approved by a reviewer.
+    await officer.getByLabel('Product reference', { exact: true }).nth(0).fill(product);
+    await officer.getByLabel('Version', { exact: true }).fill('v1');
+    await officer.getByLabel('Lowest allowed (°C, optional)', { exact: true }).fill('2');
+    await officer.getByLabel('Highest allowed (°C, optional)', { exact: true }).fill('8');
+    await officer.getByLabel('Minutes allowed outside limits', { exact: true }).fill('0');
+    await officer.getByRole('button', { name: 'Propose limits' }).click();
+    await expect(officer.getByRole('row', { name: new RegExp(product) }).getByText('Waiting for approval')).toBeVisible();
+    await expect(officer.getByRole('button', { name: 'Approve limits' })).toHaveCount(0);
+    const reviewer = await asUser(browser, 'reviewer.synthetic', '/logistics/cold-chain');
+    await reviewer.getByLabel('Approval reference', { exact: true }).fill('approval:real-limits-1');
+    await reviewer.getByRole('row', { name: new RegExp(product) }).getByRole('button', { name: 'Approve limits' }).click();
+    await expect(reviewer.getByRole('row', { name: new RegExp(product) }).getByText('Approved')).toBeVisible();
+
+    // A calibrated, approved reading outside the limits is an excursion; an unknown sensor is an alert and nothing more.
+    await officer.reload();
+    await officer.getByLabel('Sensor reference', { exact: true }).nth(0).fill(sensor);
+    await officer.getByLabel('Lot reference', { exact: true }).fill(lot);
+    await officer.getByLabel('Temperature (°C)', { exact: true }).fill('11.5');
+    await officer.getByLabel('Measured at', { exact: true }).fill(stamp(30));
+    await officer.getByRole('button', { name: 'Record reading' }).click();
+    await expect(officer.getByRole('row', { name: new RegExp(`${lot}.*${product}`) }).getByText('Detected, no quarantine requested')).toBeVisible();
+    await officer.getByLabel('Sensor reference', { exact: true }).nth(0).fill(ghost);
+    await officer.getByLabel('Lot reference', { exact: true }).fill(lot);
+    await officer.getByLabel('Temperature (°C)', { exact: true }).fill('40');
+    await officer.getByLabel('Measured at', { exact: true }).fill(stamp(10));
+    await officer.getByRole('button', { name: 'Record reading' }).click();
+    await expect(officer.getByRole('row', { name: new RegExp(ghost) }).getByText('Alert: unknown sensor').first()).toBeVisible();
+
+    // Quarantine is a request to the source owner.
+    await officer.getByRole('row', { name: new RegExp(`${lot}.*${product}`) }).getByRole('link', { name: 'Open' }).click();
+    const path = new URL(officer.url()).pathname;
+    await officer.getByLabel('Reason', { exact: true }).fill('temperature_excursion');
+    await officer.getByRole('button', { name: 'Ask the owner to quarantine' }).click();
+    await expect(officer.getByText('Waiting for the owner').first()).toBeVisible();
+    await owner.goto(path);
+    await owner.getByLabel('Where the lot is held', { exact: true }).fill('location:real-quarantine-1');
+    await owner.getByRole('button', { name: 'Confirm quarantine' }).click();
+    await expect(owner.getByText('In quarantine').first()).toBeVisible();
+
+    // The requester is refused; a different officer decides; the owner reconciles.
+    await officer.goto(path);
+    await officer.getByLabel('Basis reference (for example test result)', { exact: true }).fill('basis:real-test-1');
+    await officer.getByRole('button', { name: 'Release', exact: true }).click();
+    await expect(officer.getByText('the person who requested the quarantine cannot decide what happens to the lot')).toBeVisible();
+    const second = await asUser(browser, 'coldofficer2.synthetic', path);
+    await second.getByLabel('Basis reference (for example test result)', { exact: true }).fill('basis:real-test-1');
+    await second.getByRole('button', { name: 'Discard', exact: true }).click();
+    await expect(second.getByText('Discarded').first()).toBeVisible();
+    await owner.goto(path);
+    await owner.getByLabel('Stock record reference', { exact: true }).fill('stock:real-writeoff-1');
+    await owner.getByRole('button', { name: 'Record reconciliation' }).click();
+    await expect(owner.getByText('Reconciled').first()).toBeVisible();
+    await second.goto(path);
+    await second.screenshot({ path: `${SHOTS}/coldchain-record-en-desktop.png`, fullPage: true });
+
+    const report = await asUser(browser, 'reviewer.synthetic', '/logistics/cold-chain/reports', 'fr');
+    await report.setViewportSize({ width: 390, height: 844 });
+    await expect(report.getByText('Relevés de capteurs inconnus').first()).toBeVisible();
+    await report.screenshot({ path: `${SHOTS}/coldchain-reports-fr-mobile.png`, fullPage: true });
+  });
+});

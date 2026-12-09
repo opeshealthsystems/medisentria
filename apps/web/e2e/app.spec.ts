@@ -1356,3 +1356,53 @@ test.describe('emergency coordination pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('heading', { level: 1, name: 'Coordination des urgences' })).toBeVisible();
   });
 });
+
+test.describe('cold chain pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const reading = { readingId: ID, sensorRef: 'SENSOR-STUB', lotRef: 'LOT-STUB', reading: 11.2, unit: 'CEL', observedAt: '2026-12-08T10:00:00Z', receivedAt: '2026-12-08T10:00:05Z', sensorState: 'CALIBRATED', calibrationRef: 'cal:stub', policyVersion: 'v1', assessment: 'EXCURSION', excursionId: ID };
+  const ex = {
+    excursionId: ID, lotRef: 'LOT-STUB', productRef: 'PRODUCT-STUB', sensorRef: 'SENSOR-STUB', locationRef: 'store-1', sourceOwner: 'stockowner.synthetic', policyVersion: 'v1', minC: 2, maxC: 8, maxMinutesOutside: 30,
+    detectedAt: '2026-12-08T10:00:00Z', state: 'QUARANTINED', quarantines: [{ requestId: ID, reasonCode: 'temperature_excursion', requestedBy: 'coldofficer.synthetic', addressedTo: 'stockowner.synthetic', requestedAt: '2026-12-08T10:05:00Z', state: 'CONFIRMED', ref: 'location:q-1', reasonOfDecline: null, respondedBy: 'stockowner.synthetic' }],
+    dispositions: [], executionRef: null, minutesToDisposition: null, readings: [reading],
+  };
+  const handlers = {
+    '/api/v1/logistics/cold-chain/alerts$': (r: Route) => r.fulfill({ json: [{ sensorRef: 'SENSOR-GHOST', assessment: 'ALERT_UNKNOWN_SENSOR', lastObservedAt: '2026-12-08T11:00:00Z', readings: 2 }] }),
+    '/api/v1/logistics/cold-chain/excursions$': (r: Route) => r.fulfill({ json: [ex] }),
+    '/api/v1/logistics/cold-chain/excursions/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ex }),
+    '/api/v1/logistics/cold-chain/sensors$': (r: Route) => r.fulfill({ json: [{ sensorRef: 'SENSOR-STUB', locationRef: 'store-1', calibrationRef: 'cal:stub', calibratedUntil: '2027-01-01', calibrationState: 'CALIBRATED', lastReadingAt: null, freshness: 'NO_DATA' }] }),
+    '/api/v1/logistics/cold-chain/lots$': (r: Route) => r.fulfill({ json: [{ lotId: ID, lotRef: 'LOT-STUB', productRef: 'PRODUCT-STUB', locationRef: 'store-1', sourceOwner: 'stockowner.synthetic' }] }),
+    '/api/v1/logistics/cold-chain/policies$': (r: Route) => r.fulfill({ json: [{ policyId: ID, productRef: 'PRODUCT-STUB', versionLabel: 'v1', minC: 2, maxC: 8, maxMinutesOutside: 30, proposedBy: 'coldofficer.synthetic', state: 'PROPOSED', approvedBy: null, approvalRef: null }] }),
+    '/api/v1/logistics/cold-chain/readings$': (r: Route) => r.fulfill({ json: [reading] }),
+    '/api/v1/logistics/cold-chain/report$': (r: Route) => r.fulfill({ json: { readings: 5, notAssessed: 1, excursions: 1, openExcursions: 1, awaitingQuarantineRequest: 0, openQuarantines: 1, released: 0, discarded: 0, retestPending: 0, reconciled: 0, unknownSensorAlerts: 2, uncalibratedSensorAlerts: 0, sensorsWithOpenAlert: 1, sensorsSilent: 0, sensorsNeverReported: 1, dispositioned: 0, averageMinutesToDisposition: null } }),
+  };
+  test('an officer sees alerts and a quarantined lot but has no decision or approval controls; missing time is not zero', async ({ page }) => {
+    await stub(page, ['logistics.cold-chain.read', 'logistics.cold-chain.report.read', 'logistics.cold-chain.ingest', 'logistics.cold-chain.quarantine'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/logistics/cold-chain');
+    await expect(page.getByRole('heading', { level: 1, name: 'Cold chain monitoring' })).toBeVisible();
+    await expect(page.getByText('There is no standard temperature range here')).toBeVisible();
+    await expect(page.getByRole('row', { name: /SENSOR-GHOST/ }).getByText('Alert: unknown sensor')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve limits' })).toHaveCount(0);
+    await page.goto(`/logistics/cold-chain/records/${ID}`);
+    await expect(page.getByText('In quarantine').first()).toBeVisible();
+    await expect(page.getByText('Not decided yet')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Release' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Confirm quarantine' })).toHaveCount(0);
+    await page.goto('/logistics/cold-chain/reports');
+    await expect(page.getByText('Readings from unknown sensors')).toBeVisible();
+    await expect(page.getByRole('row', { name: /Average time/ }).getByText('Not decided yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a reviewer sees the approval control, the disposer sees decisions; French labels', async ({ page }) => {
+    await stub(page, ['logistics.cold-chain.read', 'logistics.cold-chain.decide', 'logistics.cold-chain.dispose'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/logistics/cold-chain');
+    await expect(page.getByRole('button', { name: 'Approve limits' })).toBeDisabled();
+    await page.goto(`/logistics/cold-chain/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Release' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Retest' })).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Libérer' })).toBeVisible();
+    await page.goto('/logistics/cold-chain');
+    await expect(page.getByRole('heading', { level: 1, name: 'Suivi de la chaîne du froid' })).toBeVisible();
+  });
+});

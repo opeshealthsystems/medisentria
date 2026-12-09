@@ -3,8 +3,8 @@
 // docs/ui-ux/routes.json and docs/specifications/v3.14.0/traceability.csv. No URL is generated from a code.
 // A route being listed here means it is implemented and enabled; deferred areas are deliberately absent.
 
-export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'emergenciesCoordination';
-export type GroupKey = 'overview' | 'surveillance' | 'emergencies' | 'programmes' | 'reports' | 'analytics' | 'integrations' | 'administration' | 'governance';
+export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'emergenciesCoordination' | 'logisticsColdChain';
+export type GroupKey = 'overview' | 'surveillance' | 'emergencies' | 'logistics' | 'programmes' | 'reports' | 'analytics' | 'integrations' | 'administration' | 'governance';
 export type IconKey = 'home' | 'user' | 'map' | 'hospital' | 'book' | 'users' | 'shield' | 'scroll' | 'activity' | 'bell' | 'bug' | 'syringe' | 'send' | 'refresh';
 export type PageKind = 'workspace' | 'record' | 'reports';
 
@@ -24,7 +24,7 @@ export interface AreaDef {
 }
 
 export const SIGN_IN_PATH = '/sign-in';
-export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'emergencies', 'programmes', 'reports', 'analytics', 'integrations', 'administration', 'governance'];
+export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'emergencies', 'logistics', 'programmes', 'reports', 'analytics', 'integrations', 'administration', 'governance'];
 
 const cap = (ns: string, ...ops: string[]) => ops.map((o) => `${ns}.${o}`);
 
@@ -39,6 +39,7 @@ export const AREAS: readonly AreaDef[] = [
   { key: 'surveillanceOutbreaks', base: '/surveillance/outbreaks', group: 'surveillance', icon: 'bell', namespace: 'surveillance.outbreaks', requires: cap('surveillance.outbreaks', 'read', 'report.read', 'open', 'manage', 'task', 'decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'surveillanceContacts', base: '/surveillance/contacts', group: 'surveillance', icon: 'users', namespace: 'surveillance.contacts', requires: cap('surveillance.contacts', 'read', 'report.read', 'create', 'assign', 'outcome', 'acknowledge', 'close'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'emergenciesCoordination', base: '/emergencies/coordination', group: 'emergencies', icon: 'bell', namespace: 'emergencies.coordination', requires: cap('emergencies.coordination', 'read', 'report.read', 'open', 'manage', 'task', 'decide', 'approve'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'logisticsColdChain', base: '/logistics/cold-chain', group: 'logistics', icon: 'shield', namespace: 'logistics.cold-chain', requires: cap('logistics.cold-chain', 'read', 'report.read', 'register', 'ingest', 'quarantine', 'dispose', 'stock', 'decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'programmesMalaria', base: '/programmes/malaria', group: 'programmes', icon: 'bug', namespace: 'programmes.malaria', requires: cap('programmes.malaria', 'read', 'link', 'reconcile', 'definitions.propose', 'definitions.decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'programmesImmunisation', base: '/programmes/immunisation', group: 'programmes', icon: 'syringe', namespace: 'programmes.immunisation', requires: cap('programmes.immunisation', 'read', 'register', 'record', 'review', 'schedules.propose', 'schedules.decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'reportsFacility', base: '/reports/facility', group: 'reports', icon: 'send', namespace: 'reports.facility', requires: cap('reports.facility', 'read', 'prepare', 'review', 'send', 'mappings.propose', 'mappings.decide'), inSidebar: true, hasRecords: true, hasReports: true },

@@ -9,6 +9,7 @@ import com.opeshealth.medisentria.foundation.identity.IdentityService;
 import com.opeshealth.medisentria.foundation.terminology.TerminologyService;
 import com.opeshealth.medisentria.programmes.ImmunisationService;
 import com.opeshealth.medisentria.programmes.MalariaService;
+import com.opeshealth.medisentria.notifications.NotificationService;
 import com.opeshealth.medisentria.offline.OfflineService;
 import com.opeshealth.medisentria.reporting.GovernmentReportingService;
 import com.opeshealth.medisentria.reporting.DashboardService;
@@ -103,6 +104,12 @@ public final class Capabilities {
         ALL.put("reports.data-quality.report.read", DataQualityService.READ);
         ALL.put("reports.data-quality.detect", DataQualityService.STEWARD);
         ALL.put("reports.data-quality.correct", DataQualityService.CORRECT);
+        ALL.put("administration.notifications.read", NotificationService.READ);
+        ALL.put("administration.notifications.report.read", NotificationService.READ);
+        ALL.put("administration.notifications.propose", NotificationService.PROPOSE);
+        ALL.put("administration.notifications.decide", NotificationService.DECIDE);
+        ALL.put("administration.notifications.operate", NotificationService.OPERATE);
+        ALL.put("administration.notifications.acknowledge", NotificationService.ACK);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

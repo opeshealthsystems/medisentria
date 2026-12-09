@@ -20,6 +20,7 @@ import { OutbreaksWorkspace, OutbreaksRecordPage, OutbreaksReports } from './pag
 import { ContactsWorkspace, ContactsRecordPage, ContactsReports } from './pages/contacts';
 import { CampaignsWorkspace, CampaignsRecordPage, CampaignsReports } from './pages/campaigns';
 import { EmergenciesWorkspace, EmergenciesRecordPage, EmergenciesReports } from './pages/emergencies';
+import { ColdChainWorkspace, ColdChainRecordPage, ColdChainReports } from './pages/coldChain';
 import { ExportsWorkspace, ExportsRecordPage, ExportsReports } from './pages/exports';
 import { PopulationWorkspace, PopulationRecordPage, PopulationReports } from './pages/population';
 import { IndicatorsWorkspace, IndicatorsRecordPage, IndicatorsReports } from './pages/indicators';
@@ -48,6 +49,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   surveillanceOutbreaks: { workspace: OutbreaksWorkspace, record: OutbreaksRecordPage, reports: OutbreaksReports },
   surveillanceContacts: { workspace: ContactsWorkspace, record: ContactsRecordPage, reports: ContactsReports },
   emergenciesCoordination: { workspace: EmergenciesWorkspace, record: EmergenciesRecordPage, reports: EmergenciesReports },
+  logisticsColdChain: { workspace: ColdChainWorkspace, record: ColdChainRecordPage, reports: ColdChainReports },
   reportsExports: { workspace: ExportsWorkspace, record: ExportsRecordPage, reports: ExportsReports },
   analyticsPopulation: { workspace: PopulationWorkspace, record: PopulationRecordPage, reports: PopulationReports },
   analyticsIndicators: { workspace: IndicatorsWorkspace, record: IndicatorsRecordPage, reports: IndicatorsReports },

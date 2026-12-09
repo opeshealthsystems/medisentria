@@ -87,3 +87,16 @@ for f in files:
         left.append(f + ' (' + str(e) + ')')
 bad = subprocess.run(['grep', '-rl', '^<<<<<<<', '--include=*', 'apps/web/src', 'apps/web/e2e', 'apps/web/e2e-real', 'src', 'dev'], capture_output=True, text=True).stdout.split()
 print('UNRESOLVED:', left + bad if (left or bad) else 'none')
+# After resolving, remove duplicate keys inside the same object literal in codes.ts (two helpers may add the same reason text).
+import os
+p = 'apps/web/src/codes.ts'
+if os.path.exists(p):
+    L = open(p).read().split('\n'); seen = set(); out = []; dropped = []
+    for l in L:
+        if re.match(r'^(const|export const|\};)', l): seen = set()
+        m = re.match(r"^  ([A-Z][A-Z0-9_]+): \[", l)
+        if m:
+            if m.group(1) in seen: dropped.append(m.group(1)); continue
+            seen.add(m.group(1))
+        out.append(l)
+    if dropped: open(p, 'w').write('\n'.join(out)); print('removed duplicate code texts:', dropped)

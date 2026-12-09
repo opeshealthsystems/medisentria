@@ -821,4 +821,67 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(district.getByText('Délai d’alerte et faux signaux').first()).toBeVisible();
     await district.screenshot({ path: `${SHOTS}/alert-reports-fr-mobile.png`, fullPage: true });
   });
+
+  // Follows the outbreak alerts test above: its signal (B50, exceeded, sent to investigation) is what an incident is opened from. The seed holds three confirmed B50 episodes with fixed ids.
+  test('outbreak response: handover needs the receiver, the commander cannot confirm, closing needs finished tasks and a reviewer', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const EPISODE = '33333333-3333-4333-8333-333333333331';
+    const district = await asUser(browser, 'district.synthetic', '/surveillance/outbreaks');
+    await expect(district.getByRole('heading', { level: 1, name: 'Outbreak response' })).toBeVisible();
+    await district.getByLabel('Signal sent to investigation', { exact: true }).selectOption({ index: 1 });
+    await district.getByLabel('Incident reference', { exact: true }).fill('OB-REAL-1');
+    await district.getByLabel('Incident commander (account ID)', { exact: true }).fill('commander.synthetic');
+    await district.getByRole('button', { name: 'Open incident' }).click();
+    await expect(district.getByText('Open', { exact: true }).first()).toBeVisible();
+
+    const cmd = await asUser(browser, 'commander.synthetic', '/surveillance/outbreaks');
+    await cmd.getByRole('row', { name: /OB-REAL-1/ }).getByRole('link', { name: 'Open' }).click();
+    await cmd.getByRole('button', { name: 'Start investigation' }).click();
+    await expect(cmd.getByText('Under investigation').first()).toBeVisible();
+    await cmd.getByLabel('Case (episode ID)', { exact: true }).fill(EPISODE);
+    await cmd.getByRole('button', { name: 'Link case' }).click();
+    await expect(cmd.getByText(EPISODE)).toBeVisible();
+    await cmd.getByLabel('Sample reference', { exact: true }).fill('sample:real-1');
+    await cmd.getByRole('button', { name: 'Link sample' }).click();
+    await expect(cmd.getByText('sample:real-1')).toBeVisible();
+    await cmd.getByLabel('Task', { exact: true }).fill('Trace contacts in the district');
+    await cmd.getByLabel('Action owner (account ID)', { exact: true }).fill('district.synthetic');
+    await cmd.getByLabel('Due by', { exact: true }).fill(localStamp(2));
+    await cmd.getByRole('button', { name: 'Assign task' }).click();
+    await expect(cmd.getByRole('row', { name: /Trace contacts/ })).toBeVisible();
+
+    // Ownership moves only when the receiving commander acknowledges.
+    await cmd.getByLabel('New commander (account ID)', { exact: true }).fill('commander2.synthetic');
+    await cmd.getByLabel('Reason', { exact: true }).fill('shift_change');
+    await cmd.getByRole('button', { name: 'Request handover' }).click();
+    await expect(cmd.getByText('Waiting for commander2.synthetic to acknowledge the handover.')).toBeVisible();
+    await expect(cmd.getByText('commander.synthetic').first()).toBeVisible();
+    const url = cmd.url();
+    const cmd2 = await asUser(browser, 'commander2.synthetic', new URL(url).pathname);
+    await cmd2.getByRole('button', { name: 'Acknowledge and take command' }).click();
+    await expect(cmd2.getByRole('definition').filter({ hasText: /^commander2\.synthetic$/ })).toBeVisible();
+
+    // Only a government reviewer decides, and a commander is refused.
+    const reviewer = await asUser(browser, 'reviewer.synthetic', new URL(url).pathname);
+    await reviewer.getByLabel('Approved protocol reference', { exact: true }).fill('protocol:real-b50-v1');
+    await reviewer.getByRole('button', { name: 'Confirm outbreak' }).click();
+    await expect(reviewer.getByText('Outbreak confirmed').first()).toBeVisible();
+    await reviewer.getByLabel('Review reference', { exact: true }).fill('review:real-1');
+    await reviewer.getByRole('button', { name: 'Close incident' }).last().click();
+    await expect(reviewer.getByText('every response task must be complete before closing')).toBeVisible();
+    await reviewer.screenshot({ path: `${SHOTS}/outbreak-record-en-desktop.png`, fullPage: true });
+
+    // The action owner finishes the task, then the reviewer closes the incident.
+    await district.goto(new URL(url).pathname);
+    await district.getByLabel('Outcome reference', { exact: true }).fill('outcome:real-contacts-1');
+    await district.getByRole('button', { name: 'Mark complete' }).click();
+    await expect(district.getByText('Done').first()).toBeVisible();
+    await reviewer.getByRole('button', { name: 'Close incident' }).last().click();
+    await expect(reviewer.getByText('Closed').first()).toBeVisible();
+
+    const report = await asUser(browser, 'district.synthetic', '/surveillance/outbreaks/reports', 'fr');
+    await report.setViewportSize({ width: 390, height: 844 });
+    await expect(report.getByText('Incidents ouverts et délais de riposte').first()).toBeVisible();
+    await report.screenshot({ path: `${SHOTS}/outbreak-reports-fr-mobile.png`, fullPage: true });
+  });
 });

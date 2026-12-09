@@ -1075,3 +1075,44 @@ test.describe('outbreak alert pages (stubbed API; real-API evidence is in the re
     await expect(page.getByRole('heading', { level: 1, name: 'Alertes d’épidémie' })).toBeVisible();
   });
 });
+
+test.describe('outbreak response pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const inc = {
+    incidentId: ID, incidentRef: 'OB-STUB-1', signalRef: ID, conditionCode: 'B50', status: 'INVESTIGATING', commander: 'commander.synthetic', pendingTransferId: null, pendingTransferTo: null, protocolRef: null, reviewRef: null,
+    caseRefs: [{ ref: '33333333-3333-4333-8333-333333333331', at: '2026-12-09T10:00:00Z' }], sampleRefs: [{ ref: 'sample:stub-1', at: '2026-12-09T10:00:00Z' }],
+    tasks: [{ taskId: ID, title: 'Trace contacts', actionOwner: 'district.synthetic', dueAt: '2026-12-01T10:00:00Z', done: false, overdue: true, outcomeRef: null, doneAt: null }], createdAt: '2026-12-08T10:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/surveillance/outbreaks/incidents$': (r: Route) => r.fulfill({ json: [inc] }),
+    '/api/v1/surveillance/outbreaks/incidents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: inc }),
+    '/api/v1/surveillance/outbreaks/report$': (r: Route) => r.fulfill({ json: { incidents: 1, openIncidents: 1, investigating: 1, confirmed: 0, ruledOut: 0, closed: 0, noActionYet: 0, tasks: 1, tasksDone: 0, tasksOverdue: 1, meanHoursToFirstAction: 1.5 } }),
+    '/api/v1/surveillance/alerts/evaluations$': (r: Route) => r.fulfill({ json: [] }),
+  };
+  test('an investigating incident shows overdue work, and only a reviewer can decide', async ({ page }) => {
+    await stub(page, ['surveillance.outbreaks.read', 'surveillance.outbreaks.report.read', 'surveillance.outbreaks.manage', 'surveillance.outbreaks.task'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/outbreaks');
+    await expect(page.getByRole('heading', { level: 1, name: 'Outbreak response' })).toBeVisible();
+    await expect(page.getByText('An outbreak is never confirmed by the incident commander.')).toBeVisible();
+    await expect(page.getByRole('row', { name: /OB-STUB-1/ }).getByText('Under investigation')).toBeVisible();
+    await page.goto(`/surveillance/outbreaks/records/${ID}`);
+    await expect(page.getByText('Trace contacts')).toBeVisible();
+    await expect(page.getByText('Overdue').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Link case' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Confirm outbreak' })).toHaveCount(0); // deciding needs the reviewer capability
+    await page.goto('/surveillance/outbreaks/reports');
+    await expect(page.getByText('Mean time to first action').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a reviewer sees the decision controls; French labels', async ({ page }) => {
+    await stub(page, ['surveillance.outbreaks.read', 'surveillance.outbreaks.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/outbreaks/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Confirm outbreak' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Link case' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Confirmer l’épidémie' })).toBeVisible();
+    await page.goto('/surveillance/outbreaks');
+    await expect(page.getByRole('heading', { level: 1, name: 'Réponse aux épidémies' })).toBeVisible();
+  });
+});

@@ -194,6 +194,6 @@ class ColdChainIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> svc.ingest(c.as(c.owner()), UUID.randomUUID(), "S-3", "LOT-3", d("5"), "CEL", ago(5)), "a stock owner does not ingest");
         assertThrows(FoundationExceptions.Denied.class, () -> svc.registerLot(c.as(c.off1()), UUID.randomUUID(), "LOT-X", "VAC-E", "store-1"), "an officer is not a source owner");
         assertThrows(Exception.class, () -> adminSql("update cc_reading set reading=1 where tenant_id=?", c.tenant()), "readings are append-only");
-        assertThrows(Exception.class, () -> adminSql("delete from cc_disposition where tenant_id=?", c.tenant()));
+        assertThrows(Exception.class, () -> adminSql("delete from cc_excursion where tenant_id=?", c.tenant()));
     }
 }

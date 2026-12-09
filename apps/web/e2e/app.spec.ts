@@ -1075,3 +1075,36 @@ test.describe('outbreak alert pages (stubbed API; real-API evidence is in the re
     await expect(page.getByRole('heading', { level: 1, name: 'Alertes d’épidémie' })).toBeVisible();
   });
 });
+
+test.describe('laboratory result pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const res = { resultId: ID, specimenRef: 'spec:001', testCode: 'RDT-1', systemUri: 'https://synthetic.example/lab-tests', methodCode: 'RDT', resultValue: 'positive', interpretation: 'POSITIVE', resultKind: 'FINAL', sourceVersion: 1, state: 'UNVERIFIED', reasonCode: null, effective: false, confirmsCase: false, supersededByVersion: null, episodeId: null, linkStillConfirms: false, receivedBy: 'officer', verifiedBy: null, receivedAt: '2026-12-09T10:00:00Z', verifiedAt: null };
+  const handlers = {
+    '/api/v1/surveillance/laboratory/results$': (r: Route) => r.fulfill({ json: [res] }),
+    '/api/v1/surveillance/laboratory/results/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: res }),
+    '/api/v1/surveillance/laboratory/denominators$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/surveillance/laboratory/report': (r: Route) => r.fulfill({ json: { period: '2026-12', rows: [{ testCode: 'RDT-1', period: '2026-12', verifiedEffective: 2, positive: 1, negative: 1, indeterminate: 0, pendingVerification: 1, corrected: 0, denominator: null, positivityPercent: null, note: 'DENOMINATOR_NOT_APPROVED' }] } }),
+  };
+  test('an unverified result cannot confirm a case and positivity shows no figure without an approved denominator', async ({ page }) => {
+    await stub(page, ['surveillance.laboratory.read', 'surveillance.laboratory.report.read', 'surveillance.laboratory.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/laboratory');
+    await expect(page.getByRole('heading', { level: 1, name: 'Laboratory results' })).toBeVisible();
+    await expect(page.getByText('An unverified result never confirms a case', { exact: false }).first()).toBeVisible();
+    await expect(page.getByText('Awaiting verification').first()).toBeVisible();
+    await page.goto(`/surveillance/laboratory/records/${ID}`);
+    await expect(page.getByText('This result is not verified yet. It cannot confirm a case or count in positivity.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify result' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reject with reason' })).toBeDisabled();
+    await page.goto('/surveillance/laboratory/reports');
+    await expect(page.getByText('Test positivity').first()).toBeVisible();
+    await expect(page.getByText('No approved denominator: no figure').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['surveillance.laboratory.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/surveillance/laboratory');
+    await expect(page.getByRole('heading', { level: 1, name: 'Résultats de laboratoire' })).toBeVisible();
+  });
+});

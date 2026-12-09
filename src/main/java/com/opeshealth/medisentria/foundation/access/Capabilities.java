@@ -21,6 +21,7 @@ import com.opeshealth.medisentria.reporting.DashboardService;
 import com.opeshealth.medisentria.reporting.ExportService;
 import com.opeshealth.medisentria.reporting.DataQualityService;
 import com.opeshealth.medisentria.reporting.PerformanceService;
+import com.opeshealth.medisentria.surveillance.LaboratoryService;
 import com.opeshealth.medisentria.surveillance.OutbreakService;
 import com.opeshealth.medisentria.surveillance.SurveillanceService;
 import java.util.ArrayList;
@@ -150,6 +151,13 @@ public final class Capabilities {
         ALL.put("surveillance.alerts.propose", OutbreakService.PROPOSE);
         ALL.put("surveillance.alerts.decide", OutbreakService.DECIDE);
         ALL.put("surveillance.alerts.evaluate", OutbreakService.EVALUATE);
+        ALL.put("surveillance.laboratory.read", LaboratoryService.READ);
+        ALL.put("surveillance.laboratory.report.read", LaboratoryService.READ);
+        ALL.put("surveillance.laboratory.receive", LaboratoryService.RECEIVE);
+        ALL.put("surveillance.laboratory.verify", LaboratoryService.VERIFY);
+        ALL.put("surveillance.laboratory.link", LaboratoryService.LINK);
+        ALL.put("surveillance.laboratory.denominators.propose", LaboratoryService.DENOMINATOR_PROPOSE);
+        ALL.put("surveillance.laboratory.denominators.decide", LaboratoryService.DENOMINATOR_DECIDE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

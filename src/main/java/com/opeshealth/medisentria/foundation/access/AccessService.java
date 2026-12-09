@@ -21,8 +21,8 @@ public class AccessService {
     public static final Set<String> ROLES = Set.of("registry_steward", "government_reviewer", "facility_registrar", "security_admin",
         "tenant_admin", "privacy_officer", "terminology_steward", "clinical_reviewer", "auditor", "surveillance_officer", "district_officer",
         "malaria_officer", "facility_surveillance_officer", "vaccinator", "epi_officer",
-        "reporting_officer", "report_reviewer", "integration_admin");
-    public static final Set<String> PURPOSES = Set.of("foundation_administration", "registry_management", "terminology_management", "audit_review", "disease_surveillance", "malaria_programme", "immunisation_programme", "government_reporting");
+        "reporting_officer", "report_reviewer", "integration_admin", "facility_admin", "analyst");
+    public static final Set<String> PURPOSES = Set.of("foundation_administration", "registry_management", "terminology_management", "audit_review", "disease_surveillance", "malaria_programme", "immunisation_programme", "government_reporting", "facility_performance");
     /** Separation of duties: a subject may not hold both roles of a pair at the same time. */
     static final Map<String, Set<String>> CONFLICTS = Map.of(
         "registry_steward", Set.of("government_reviewer"),

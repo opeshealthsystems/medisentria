@@ -781,3 +781,34 @@ test.describe('synchronisation pages (stubbed API; real-API evidence is in the r
     await expect(page.getByText('Enregistrer un appareil')).toHaveCount(0);
   });
 });
+
+test.describe('data quality pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const issue = { issueId: ID, ruleCode: 'TIMELINESS_REPORT_OVERDUE', sourceRef: ID, severity: 'HIGH', observed: '0/1', state: 'CORRECTED', owner: 'dqofficer', correctionRef: 'fix:1', corrector: 'dqofficer', createdAt: '2026-12-08T10:00:00Z' };
+  const handlers = {
+    '/api/v1/reports/data-quality/issues$': (r: Route) => r.fulfill({ json: [issue] }),
+    '/api/v1/reports/data-quality/issues/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: issue }),
+    '/api/v1/reports/data-quality/report$': (r: Route) => r.fulfill({ json: { unresolvedByRule: { TIMELINESS_REPORT_OVERDUE: 1 }, unresolvedBySeverity: { HIGH: 1 }, resolved: 0, detectedByMonth: { '2026-12': 1 } } }),
+  };
+  test('a corrected issue waits for recalculation and the source record is never edited here', async ({ page }) => {
+    await stub(page, ['reports.data-quality.read', 'reports.data-quality.report.read', 'reports.data-quality.detect'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/reports/data-quality');
+    await expect(page.getByRole('heading', { level: 1, name: 'Data quality' })).toBeVisible();
+    await expect(page.getByText('Corrected, awaiting recalculation')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Run quality checks' })).toBeVisible();
+    await page.goto(`/reports/data-quality/records/${ID}`);
+    await expect(page.getByText('The source record itself is not changed here.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Recalculate and resolve' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Report correction at source' })).toHaveCount(0);
+    await page.goto('/reports/data-quality/reports');
+    await expect(page.getByText('Unresolved issues').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['reports.data-quality.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/reports/data-quality');
+    await expect(page.getByRole('heading', { level: 1, name: 'Qualité des données' })).toBeVisible();
+  });
+});

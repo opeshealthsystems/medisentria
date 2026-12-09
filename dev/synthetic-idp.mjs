@@ -29,6 +29,8 @@ const USERS = {
   'devadmin.synthetic': 'Synthetic device administrator',
   'device.synthetic': 'Synthetic device operator',
   'fio.synthetic': 'Synthetic facility integration officer',
+  'dqsteward.synthetic': 'Synthetic data steward',
+  'dqofficer.synthetic': 'Synthetic facility data officer',
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',
   'nobody.synthetic': 'Synthetic user with no grants',

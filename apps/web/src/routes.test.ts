@@ -13,7 +13,7 @@ const capabilitiesJava = readFileSync(resolve(root, 'src/main/java/com/opeshealt
 const serverCapabilities = [...capabilitiesJava.matchAll(/ALL\.put\("([a-z-]+\.[a-z.-]+)"/g)].map((m) => m[1]);
 
 /** Later-stage contract modules that are implemented and enabled; every other later-stage module must stay unreachable. */
-const DELIVERED = ['/surveillance/cases', '/surveillance/notifications', '/programmes/malaria', '/programmes/immunisation', '/reports/facility', '/reports/facility-performance', '/dashboard', '/synchronisation'];
+const DELIVERED = ['/surveillance/cases', '/surveillance/notifications', '/programmes/malaria', '/programmes/immunisation', '/reports/facility', '/reports/facility-performance', '/dashboard', '/synchronisation', '/reports/data-quality'];
 const CODE = /\b(CORE|MS|MF|SCR|P0\d)[-_ ]?\d*/i;
 const GRAMMAR = /^(\/[a-z]+(-[a-z]+)*){1,2}(\/records\/[A-Za-z0-9_%-]+|\/reports)?$/;
 

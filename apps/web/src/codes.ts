@@ -122,6 +122,13 @@ const ACTIONS: Record<string, [string, string]> = {
   OFFLINE_TRANSACTIONS: ['Viewed queued device transactions', 'Consultation des transactions en file'],
   OFFLINE_RESOLVE: ['Resolved an offline conflict', 'Conflit hors ligne résolu'],
   OFFLINE_REPORT: ['Viewed the offline backlog report', 'Consultation du rapport de retard hors ligne'],
+  DQ_DETECT: ['Ran data quality checks', 'Contrôles qualité lancés'],
+  DQ_ASSIGN: ['Assigned a data quality issue', 'Problème de qualité assigné'],
+  DQ_CORRECT: ['Reported a correction at source', 'Correction signalée à la source'],
+  DQ_VERIFY: ['Verified a data quality issue', 'Problème de qualité vérifié'],
+  DQ_READ: ['Viewed a data quality issue', 'Consultation d’un problème de qualité'],
+  DQ_LIST: ['Viewed data quality issues', 'Consultation des problèmes de qualité'],
+  DQ_REPORT: ['Viewed the data quality report', 'Consultation du rapport qualité'],
   SURVEILLANCE_REPORT: ['Viewed the surveillance report', 'Consultation du rapport de surveillance'],
 };
 const REASONS: Record<string, [string, string]> = {
@@ -150,6 +157,8 @@ const REASONS: Record<string, [string, string]> = {
   CLOCK_SKEW: ['the device clock is too far ahead', 'l’horloge de l’appareil est trop en avance'],
   CAPTURED_AFTER_EXPIRY: ['captured after the device expired', 'saisi après l’expiration de l’appareil'],
   BASE_VERSION_UNKNOWN: ['based on a version the server does not have', 'basé sur une version que le serveur ne possède pas'],
+  NOT_ISSUE_OWNER: ['only the assigned owner can report the correction', 'seul le responsable assigné peut signaler la correction'],
+  STILL_FAILING: ['the check still fails on the source record', 'le contrôle échoue toujours sur la donnée source'],
   UNKNOWN_RECIPIENT: ['no reporting route exists for this recipient', 'aucune route de rapport n’existe pour ce destinataire'],
   MAPPING_NOT_APPROVED: ['the mapping is not approved', 'la correspondance n’est pas approuvée'],
   ROUTE_ALREADY_IN_USE: ['a report for this recipient and month already exists; prepare a new version instead', 'un rapport pour ce destinataire et ce mois existe déjà ; préparez une nouvelle version'],

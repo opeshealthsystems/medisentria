@@ -37,7 +37,9 @@ begin
     ('reportreviewer.synthetic','report_reviewer','national_dashboard'),
     ('devadmin.synthetic','device_admin','offline_operations'),
     ('device.synthetic','device_operator','offline_operations'),
-    ('fio.synthetic','facility_integration_officer','offline_operations')) as v(subject,role,purpose)
+    ('fio.synthetic','facility_integration_officer','offline_operations'),
+    ('dqsteward.synthetic','data_steward','data_quality'),
+    ('dqofficer.synthetic','facility_data_officer','data_quality')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)
@@ -57,3 +59,7 @@ begin
     insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (t,f,1,'ACTIVATED','seed');
   end loop;
 end $$;
+
+-- A report obligation that is already overdue with nothing received, so the data quality check has something real to find (fixture, synthetic).
+insert into perf_obligation(tenant_id,obligation_id,facility_ref,period,expected_count,due_at,registered_by)
+  select tenant_id, gen_random_uuid(), facility_ref, '2026-07', 1, now() - interval '3 days', 'seed' from facility_submission where tenant_id = '11111111-1111-4111-8111-111111111111' and official_code = 'SYN-REAL-02';

@@ -500,4 +500,36 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(fr.getByText('les décisions finales ne peuvent pas être prises hors ligne')).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/synchronisation-reports-fr-mobile.png`, fullPage: true });
   });
+
+  test('data quality: an overdue report is found, a claimed fix is refused until the source really changes, then another person resolves it', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const steward = await asUser(browser, 'dqsteward.synthetic', '/reports/data-quality');
+    await steward.getByRole('button', { name: 'Run quality checks' }).click();
+    await expect(steward.getByText(/new issues found/)).toBeVisible();
+    await steward.getByRole('row', { name: /0\/1/ }).first().getByRole('link', { name: /Open/ }).click();
+    const path = new URL(steward.url()).pathname;
+    await steward.getByLabel('Owner account or correction reference', { exact: true }).fill('dqofficer.synthetic');
+    await steward.getByRole('button', { name: 'Assign to owner' }).click();
+    await expect(steward.getByText('Assigned').first()).toBeVisible();
+    const officer = await asUser(browser, 'dqofficer.synthetic', path);
+    await officer.getByLabel('Owner account or correction reference', { exact: true }).fill('fix:real-1');
+    await officer.getByRole('button', { name: 'Report correction at source' }).click();
+    await expect(officer.getByText('Corrected, awaiting recalculation').first()).toBeVisible();
+    await steward.reload();
+    await steward.getByRole('button', { name: 'Recalculate and resolve' }).click();
+    await expect(steward.getByRole('alert')).toContainText('still fails');
+    const district = await asUser(browser, 'district.synthetic', '/reports/facility-performance');
+    await district.getByRole('row', { name: /SYN-REAL-02/ }).getByRole('link', { name: /Open/ }).click();
+    await district.getByLabel('Report reference', { exact: true }).fill('report:real-dq-1');
+    await district.getByLabel('Cases reported', { exact: true }).fill('2');
+    await district.getByRole('button', { name: 'Record report received' }).click();
+    await expect(district.getByText('Complete but late').first()).toBeVisible();
+    await steward.getByRole('button', { name: 'Recalculate and resolve' }).click();
+    await expect(steward.getByText('Resolved').first()).toBeVisible();
+    await steward.screenshot({ path: `${SHOTS}/data-quality-record-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'dqsteward.synthetic', '/reports/data-quality/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('heading', { level: 1 })).toContainText('Qualité des données');
+    await fr.screenshot({ path: `${SHOTS}/data-quality-reports-fr-mobile.png`, fullPage: true });
+  });
 });

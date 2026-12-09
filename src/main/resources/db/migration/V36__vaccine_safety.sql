@@ -5,7 +5,7 @@ create table aefi_report (
  tenant_id uuid not null, report_id uuid not null, report_ref varchar(60) not null, patient_link varchar(255) not null,
  exposure varchar(12) not null check(exposure in ('LINKED_DOSE','UNKNOWN')), dose_id uuid, vaccine_code varchar(60),
  onset_time timestamptz not null, event_code varchar(60) not null, seriousness varchar(11) not null check(seriousness in ('SERIOUS','NON_SERIOUS')),
- association varchar(14) not null check(association in ('TEMPORAL_ONLY','UNKNOWN_EXPOSURE')),
+ association varchar(16) not null check(association in ('TEMPORAL_ONLY','UNKNOWN_EXPOSURE')),
  submitted_by varchar(255) not null, created_at timestamptz not null default clock_timestamp(),
  primary key(tenant_id,report_id), unique(tenant_id,report_ref),
  foreign key(tenant_id,dose_id) references imm_dose(tenant_id,dose_id),
@@ -23,13 +23,13 @@ create table aefi_assignment (
 );
 create table aefi_assessment (
  tenant_id uuid not null, seq bigint generated always as identity, report_id uuid not null,
- causality varchar(20) not null check(causality in ('CONSISTENT_WITH_VACCINE','INDETERMINATE','COINCIDENTAL','UNCLASSIFIABLE')),
+ causality varchar(24) not null check(causality in ('CONSISTENT_WITH_VACCINE','INDETERMINATE','COINCIDENTAL','UNCLASSIFIABLE')),
  review_ref varchar(200) not null, actor varchar(255) not null, occurred_at timestamptz not null default clock_timestamp(),
  primary key(tenant_id,seq), unique(tenant_id,report_id), foreign key(tenant_id,report_id) references aefi_report(tenant_id,report_id)
 );
 create table aefi_outcome (
  tenant_id uuid not null, outcome_id uuid not null, seq bigint generated always as identity, report_id uuid not null,
- outcome varchar(12) not null check(outcome in ('RECOVERED','RECOVERING','NOT_RECOVERED','SEQUELAE','DIED','UNKNOWN')),
+ outcome varchar(14) not null check(outcome in ('RECOVERED','RECOVERING','NOT_RECOVERED','SEQUELAE','DIED','UNKNOWN')),
  review_ref varchar(200) not null, actor varchar(255) not null, occurred_at timestamptz not null default clock_timestamp(),
  primary key(tenant_id,outcome_id), unique(tenant_id,seq), foreign key(tenant_id,report_id) references aefi_report(tenant_id,report_id)
 );

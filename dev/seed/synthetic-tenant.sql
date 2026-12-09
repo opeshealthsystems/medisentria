@@ -46,7 +46,10 @@ begin
     ('wfadmin.synthetic','workflow_admin','workflow_operations'),
     ('reviewer.synthetic','government_reviewer','workflow_operations'),
     ('district.synthetic','district_officer','workflow_operations'),
-    ('clinician.synthetic','clinical_reviewer','workflow_operations')) as v(subject,role,purpose)
+    ('clinician.synthetic','clinical_reviewer','workflow_operations'),
+    ('formadmin.synthetic','form_admin','form_collection'),
+    ('collector.synthetic','data_collector','form_collection'),
+    ('clinician.synthetic','clinical_reviewer','form_collection')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

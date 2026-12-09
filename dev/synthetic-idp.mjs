@@ -35,6 +35,8 @@ const USERS = {
   'ntreviewer.synthetic': 'Synthetic communications reviewer',
   'ntofficer.synthetic': 'Synthetic assigned officer',
   'wfadmin.synthetic': 'Synthetic workflow administrator',
+  'formadmin.synthetic': 'Synthetic form administrator',
+  'collector.synthetic': 'Synthetic data collector',
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',
   'nobody.synthetic': 'Synthetic user with no grants',

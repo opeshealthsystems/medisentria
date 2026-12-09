@@ -879,3 +879,40 @@ test.describe('workflow pages (stubbed API; real-API evidence is in the real-sta
     await expect(page.getByRole('heading', { level: 1, name: 'Processus' })).toBeVisible();
   });
 });
+
+test.describe('forms pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const form = { formId: ID, formKey: 'FEVER_VISIT', version: 1, state: 'APPROVED', proposedBy: 'admin', responses: 2, fields: [
+    { id: 'fever', type: 'CHOICE', required: true, labelEn: 'Fever', labelFr: 'Fièvre', choices: ['YES', 'NO'], min: null, max: null, showIfField: null, showIfValue: null, justificationRef: null },
+    { id: 'fever_days', type: 'NUMBER', required: true, labelEn: 'Days of fever', labelFr: 'Jours de fièvre', choices: null, min: 0, max: 30, showIfField: 'fever', showIfValue: 'YES', justificationRef: null }] };
+  const handlers = {
+    '/api/v1/administration/forms/definitions$': (r: Route) => r.fulfill({ json: [form] }),
+    '/api/v1/administration/forms/definitions/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: form }),
+    '/api/v1/administration/forms/definitions/[0-9a-f-]{36}/responses$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/administration/forms/report$': (r: Route) => r.fulfill({ json: { formsByState: { APPROVED: 1 }, responsesByVersion: { 'FEVER_VISIT v1': 2 }, proposedNotPublished: [] } }),
+  };
+  test('a branch question appears only when its trigger is chosen, and French labels are used', async ({ page }) => {
+    await stub(page, ['administration.forms.read', 'administration.forms.report.read', 'administration.forms.submit'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/forms');
+    await expect(page.getByRole('heading', { level: 1, name: 'Forms' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Propose form' })).toHaveCount(0);
+    await page.goto(`/administration/forms/records/${ID}`);
+    await expect(page.getByLabel('Days of fever', { exact: true })).toHaveCount(0);
+    await page.getByLabel('Fever', { exact: true }).selectOption('YES');
+    await expect(page.getByLabel('Days of fever', { exact: true })).toBeVisible();
+    await page.getByLabel('Fever', { exact: true }).selectOption('NO');
+    await expect(page.getByLabel('Days of fever', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByLabel('Fièvre', { exact: true })).toBeVisible();
+    await page.goto('/administration/forms/reports');
+    await expect(page.getByText('FEVER_VISIT v1')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['administration.forms.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/administration/forms');
+    await expect(page.getByRole('heading', { level: 1, name: 'Formulaires' })).toBeVisible();
+  });
+});

@@ -10,6 +10,7 @@ import com.opeshealth.medisentria.foundation.terminology.TerminologyService;
 import com.opeshealth.medisentria.programmes.ImmunisationService;
 import com.opeshealth.medisentria.programmes.MalariaService;
 import com.opeshealth.medisentria.notifications.NotificationService;
+import com.opeshealth.medisentria.forms.FormService;
 import com.opeshealth.medisentria.offline.OfflineService;
 import com.opeshealth.medisentria.workflow.WorkflowService;
 import com.opeshealth.medisentria.reporting.GovernmentReportingService;
@@ -117,6 +118,11 @@ public final class Capabilities {
         ALL.put("administration.workflows.design", WorkflowService.DESIGN);
         ALL.put("administration.workflows.decide", WorkflowService.DECIDE);
         ALL.put("administration.workflows.start", WorkflowService.START);
+        ALL.put("administration.forms.read", FormService.READ);
+        ALL.put("administration.forms.report.read", FormService.READ);
+        ALL.put("administration.forms.design", FormService.DESIGN);
+        ALL.put("administration.forms.decide", FormService.DECIDE);
+        ALL.put("administration.forms.submit", FormService.SUBMIT);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

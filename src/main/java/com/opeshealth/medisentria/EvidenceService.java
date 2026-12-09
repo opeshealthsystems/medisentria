@@ -26,6 +26,17 @@ class EvidenceService {
         DatabaseScope.bind(db,scope);
         db.update("insert into episode(tenant_id,facility_id,episode_id) values (?,?,?) on conflict do nothing",scope.tenantId(),scope.facilityId(),episode);
         db.queryForObject("select episode_id from episode where tenant_id=? and facility_id=? and episode_id=? for update",UUID.class,scope.tenantId(),scope.facilityId(),episode);
+        // Legacy chains may predate V11. Validate the entire scoped chain under the
+        // same episode lock before accepting either a replay or a new correction.
+        // Positive unique revision numbers are guaranteed by the existing primary key/check.
+        boolean invalid=Boolean.TRUE.equals(db.queryForObject("""
+            select count(*)<>coalesce(max(revision),0)
+                or count(*) filter (where retracted)>1
+                or coalesce(min(revision) filter (where retracted)=1,false)
+                or coalesce(max(revision) filter (where retracted)<>max(revision),false)
+            from episode_evidence where tenant_id=? and facility_id=? and episode_id=?
+            """,Boolean.class,scope.tenantId(),scope.facilityId(),episode));
+        if(invalid) throw new ApiErrors.Conflict();
         var replay=db.query("select "+COLUMNS+" from episode_evidence where tenant_id=? and facility_id=? and event_id=?",MAP,scope.tenantId(),scope.facilityId(),command.eventId());
         Evidence next=new Evidence(episode,command,scope.actor());
         if(!replay.isEmpty()) { if(replay.getFirst().equals(next)) return next; throw new ApiErrors.Conflict(); }

@@ -54,16 +54,23 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         Scope clean=new Scope(tenant,UUID.randomUUID(),"synthetic-actor");
         Scope foreign=new Scope(UUID.randomUUID(),gap.facilityId(),"synthetic-actor");
         UUID cleanEpisode=UUID.randomUUID(), foreignEpisode=UUID.randomUUID();
-        evidence.append(gap,gapEpisode,command(1,false));
-        evidence.append(terminal,terminalEpisode,command(1,false));
-        evidence.append(terminal,terminalEpisode,command(2,true));
-        evidence.append(clean,cleanEpisode,command(1,false));
-        evidence.append(foreign,foreignEpisode,command(1,false));
+        var gapFirst=command(1,false);
+        var terminalFirst=command(1,false);
+        var terminalRetraction=command(2,true);
+        var cleanFirst=command(1,false);
+        var foreignFirst=command(1,false);
+        evidence.append(gap,gapEpisode,gapFirst);
+        evidence.append(terminal,terminalEpisode,terminalFirst);
+        evidence.append(terminal,terminalEpisode,terminalRetraction);
+        evidence.append(clean,cleanEpisode,cleanFirst);
+        evidence.append(foreign,foreignEpisode,foreignFirst);
+        var gapLegacy=command(3,false);
+        var terminalLegacy=command(3,false);
         // Recreate pre-V11 legacy rows only in this isolated synthetic CI fixture.
         try {
             admin.execute("alter table public.episode_evidence DISABLE TRIGGER require_next_evidence_revision");
-            insertLegacy(gap,gapEpisode,3);
-            insertLegacy(terminal,terminalEpisode,3);
+            insertLegacy(gap,gapEpisode,gapLegacy);
+            insertLegacy(terminal,terminalEpisode,terminalLegacy);
         } finally {
             admin.execute("alter table public.episode_evidence ENABLE TRIGGER require_next_evidence_revision");
         }
@@ -78,13 +85,38 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         assertEquals(1,evidence.snapshot(foreign).counts().getFirst().recordedCases());
         assertThrows(ApiErrors.Missing.class,()->evidence.history(clean,gapEpisode));
         assertThrows(ApiErrors.Missing.class,()->evidence.history(foreign,gapEpisode));
+        // Both malformed chains have a non-retracted latest revision. Neither
+        // advancing them nor replaying any exact stored event may succeed.
+        assertThrows(ApiErrors.Conflict.class,()->evidence.append(gap,gapEpisode,command(4,false)));
+        assertThrows(ApiErrors.Conflict.class,()->evidence.append(gap,gapEpisode,gapFirst));
+        assertThrows(ApiErrors.Conflict.class,()->evidence.append(gap,gapEpisode,gapLegacy));
+        assertThrows(ApiErrors.Conflict.class,()->evidence.append(terminal,terminalEpisode,command(4,false)));
+        assertThrows(ApiErrors.Conflict.class,()->evidence.append(terminal,terminalEpisode,terminalRetraction));
+        assertThrows(ApiErrors.Conflict.class,()->evidence.append(terminal,terminalEpisode,terminalLegacy));
+        assertEquals(2,storedRevisionCount(gap,gapEpisode));
+        assertEquals(3,storedRevisionCount(terminal,terminalEpisode));
+        // Identical replay and correction remain valid in independent scopes.
+        assertEquals(cleanFirst,evidence.append(clean,cleanEpisode,cleanFirst).command());
+        assertEquals(foreignFirst,evidence.append(foreign,foreignEpisode,foreignFirst).command());
+        var cleanCorrection=command(2,true);
+        assertEquals(cleanCorrection,evidence.append(clean,cleanEpisode,cleanCorrection).command());
+        assertEquals(cleanCorrection,evidence.append(clean,cleanEpisode,cleanCorrection).command());
+        assertEquals(2,storedRevisionCount(clean,cleanEpisode));
+        assertTrue(evidence.snapshot(clean).counts().isEmpty());
+        assertEquals(1,storedRevisionCount(foreign,foreignEpisode));
     }
 
     private EvidenceService.Command command(int revision,boolean retracted) {
         return new EvidenceService.Command(UUID.randomUUID(),revision,"urn:synthetic:codes","1","A","CONFIRMED",UUID.randomUUID(),retracted);
     }
-    private void insertLegacy(Scope s,UUID episode,int revision) {
-        var c=command(revision,false);
+    private long storedRevisionCount(Scope s,UUID episode) {
+        return new TransactionTemplate(transactions).execute(status->{
+            DatabaseScope.bind(db,s);
+            return db.queryForObject("select count(*) from episode_evidence where tenant_id=? and facility_id=? and episode_id=?",
+                Long.class,s.tenantId(),s.facilityId(),episode);
+        });
+    }
+    private void insertLegacy(Scope s,UUID episode,EvidenceService.Command c) {
         new TransactionTemplate(transactions).executeWithoutResult(status->{
             DatabaseScope.bind(db,s);
             assertEquals(1,db.update("insert into episode_evidence(tenant_id,facility_id,episode_id,revision,event_id,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor) values (?,?,?,?,?,?,?,?,?,?,?,?)",

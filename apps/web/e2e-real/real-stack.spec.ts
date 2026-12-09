@@ -832,7 +832,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await district.getByLabel('Incident reference', { exact: true }).fill('OB-REAL-1');
     await district.getByLabel('Incident commander (account ID)', { exact: true }).fill('commander.synthetic');
     await district.getByRole('button', { name: 'Open incident' }).click();
-    await expect(district.getByText('Open', { exact: true }).first()).toBeVisible();
+    await expect(district.getByText('OB-REAL-1').first()).toBeVisible();
 
     const cmd = await asUser(browser, 'commander.synthetic', '/surveillance/outbreaks');
     await cmd.getByRole('row', { name: /OB-REAL-1/ }).getByRole('link', { name: 'Open' }).click();

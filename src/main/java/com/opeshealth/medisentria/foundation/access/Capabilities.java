@@ -23,6 +23,7 @@ import com.opeshealth.medisentria.reporting.DataQualityService;
 import com.opeshealth.medisentria.reporting.PerformanceService;
 import com.opeshealth.medisentria.reporting.PackService;
 import com.opeshealth.medisentria.reporting.IndicatorService;
+import com.opeshealth.medisentria.logistics.ColdChainService;
 import com.opeshealth.medisentria.surveillance.LaboratoryService;
 import com.opeshealth.medisentria.surveillance.EmergencyCoordinationService;
 import com.opeshealth.medisentria.surveillance.OutbreakResponseService;
@@ -195,6 +196,14 @@ public final class Capabilities {
         ALL.put("emergencies.coordination.task", EmergencyCoordinationService.TASK);
         ALL.put("emergencies.coordination.decide", EmergencyCoordinationService.DECIDE);
         ALL.put("emergencies.coordination.approve", EmergencyCoordinationService.APPROVE);
+        ALL.put("logistics.cold-chain.read", ColdChainService.READ);
+        ALL.put("logistics.cold-chain.report.read", ColdChainService.READ);
+        ALL.put("logistics.cold-chain.register", ColdChainService.OFFICER);
+        ALL.put("logistics.cold-chain.ingest", ColdChainService.OFFICER);
+        ALL.put("logistics.cold-chain.quarantine", ColdChainService.OFFICER);
+        ALL.put("logistics.cold-chain.dispose", ColdChainService.DISPOSE);
+        ALL.put("logistics.cold-chain.stock", ColdChainService.OWNER);
+        ALL.put("logistics.cold-chain.decide", ColdChainService.APPROVE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

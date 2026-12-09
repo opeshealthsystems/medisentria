@@ -1,0 +1,48 @@
+package com.opeshealth.medisentria.logistics;
+
+import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.logistics.ColdChainService.*;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/logistics/cold-chain")
+class ColdChainController {
+    record SensorBody(String sensorRef, String locationRef) {}
+    record CalibrationBody(UUID calibrationId, String calibrationRef, LocalDate validFrom, LocalDate validUntil) {}
+    record LotBody(UUID lotId, String lotRef, String productRef, String locationRef) {}
+    record PolicyBody(UUID policyId, String productRef, String versionLabel, BigDecimal minC, BigDecimal maxC, int maxMinutesOutside) {}
+    record PolicyDecisionBody(String decision, String approvalRef) {}
+    record ReadingBody(UUID readingId, String sensorRef, String lotRef, BigDecimal reading, String unit, Instant observedAt) {}
+    record QuarantineBody(UUID requestId, String reasonCode) {}
+    record ResponseBody(String decision, String ref, String reasonCode) {}
+    record DispositionBody(String decision, String basisRef) {}
+    record ReconcileBody(String executionRef) {}
+    private final ColdChainService service;
+    ColdChainController(ColdChainService service) { this.service = service; }
+
+    @PostMapping("/sensors") SensorView sensor(@AuthenticationPrincipal Jwt jwt, @RequestBody SensorBody b) { return service.registerSensor(Principal.from(jwt), b.sensorRef(), b.locationRef()); }
+    @GetMapping("/sensors") List<SensorView> sensors(@AuthenticationPrincipal Jwt jwt) { return service.sensors(Principal.from(jwt)); }
+    @PostMapping("/sensors/{sensorRef}/calibrations") SensorView calibration(@AuthenticationPrincipal Jwt jwt, @PathVariable String sensorRef, @RequestBody CalibrationBody b) { return service.recordCalibration(Principal.from(jwt), b.calibrationId(), sensorRef, b.calibrationRef(), b.validFrom(), b.validUntil()); }
+    @PostMapping("/lots") LotView lot(@AuthenticationPrincipal Jwt jwt, @RequestBody LotBody b) { return service.registerLot(Principal.from(jwt), b.lotId(), b.lotRef(), b.productRef(), b.locationRef()); }
+    @GetMapping("/lots") List<LotView> lots(@AuthenticationPrincipal Jwt jwt) { return service.lots(Principal.from(jwt)); }
+    @PostMapping("/policies") PolicyView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody PolicyBody b) { return service.proposePolicy(Principal.from(jwt), b.policyId(), b.productRef(), b.versionLabel(), b.minC(), b.maxC(), b.maxMinutesOutside()); }
+    @GetMapping("/policies") List<PolicyView> policies(@AuthenticationPrincipal Jwt jwt) { return service.policies(Principal.from(jwt)); }
+    @PostMapping("/policies/{id}/decision") PolicyView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody PolicyDecisionBody b) { return service.decidePolicy(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
+    @PostMapping("/readings") ReadingView ingest(@AuthenticationPrincipal Jwt jwt, @RequestBody ReadingBody b) { return service.ingest(Principal.from(jwt), b.readingId(), b.sensorRef(), b.lotRef(), b.reading(), b.unit(), b.observedAt()); }
+    @GetMapping("/readings") List<ReadingView> readings(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String sensorRef) { return service.readings(Principal.from(jwt), sensorRef); }
+    @GetMapping("/alerts") List<AlertView> alerts(@AuthenticationPrincipal Jwt jwt) { return service.alerts(Principal.from(jwt)); }
+    @GetMapping("/excursions") List<ExcursionView> excursions(@AuthenticationPrincipal Jwt jwt) { return service.excursions(Principal.from(jwt)); }
+    @GetMapping("/excursions/{id}") ExcursionView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
+    @PostMapping("/excursions/{id}/quarantine-requests") ExcursionView request(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody QuarantineBody b) { return service.requestQuarantine(Principal.from(jwt), id, b.requestId(), b.reasonCode()); }
+    @PostMapping("/excursions/{id}/quarantine-response") ExcursionView respond(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ResponseBody b) { return service.respondQuarantine(Principal.from(jwt), id, b.decision(), b.ref(), b.reasonCode()); }
+    @PostMapping("/excursions/{id}/disposition") ExcursionView dispose(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DispositionBody b) { return service.dispose(Principal.from(jwt), id, b.decision(), b.basisRef()); }
+    @PostMapping("/excursions/{id}/reconcile") ExcursionView reconcile(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReconcileBody b) { return service.reconcile(Principal.from(jwt), id, b.executionRef()); }
+    @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+}

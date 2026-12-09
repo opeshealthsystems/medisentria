@@ -1356,3 +1356,42 @@ test.describe('emergency coordination pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('heading', { level: 1, name: 'Coordination des urgences' })).toBeVisible();
   });
 });
+
+test.describe('vaccine safety pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rep = {
+    reportId: ID, reportRef: 'AE-STUB-1', patientLink: 'link:stub-1', exposure: 'LINKED_DOSE', doseId: ID, vaccineCode: 'MEASLES', doseAdministeredAt: '2026-12-05T10:00:00Z', onsetTime: '2026-12-05T16:00:00Z', hoursFromDoseToOnset: 6,
+    eventCode: 'ANAPHYLAXIS', seriousness: 'SERIOUS', association: 'TEMPORAL_ONLY', causality: 'NOT_ASSESSED', status: 'ASSIGNED', urgency: 'URGENT', urgentCare: true, submittedBy: 'vsreporter.synthetic', triagedBy: 'reviewer.synthetic',
+    assessor: 'tester', assessedBy: null, reviewRef: null, assessedAt: null, officialOutcome: null, outcomes: [], createdAt: '2026-12-05T17:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/surveillance/vaccine-safety/reports$': (r: Route) => r.fulfill({ json: [rep] }),
+    '/api/v1/surveillance/vaccine-safety/reports/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rep }),
+    '/api/v1/surveillance/vaccine-safety/report$': (r: Route) => r.fulfill({ json: { reports: 1, serious: 1, nonSerious: 0, unknownExposure: 0, awaitingAssessment: 1, urgentAwaitingAssessment: 1, assessed: 0, meanHoursToAssessment: null, byStatus: [{ seriousness: 'SERIOUS', status: 'ASSIGNED', reports: 1 }] } }),
+  };
+  test('a serious event shows the urgent-care notice, timing is not causality, and the report shows missing latency as no data', async ({ page }) => {
+    await stub(page, ['surveillance.vaccine-safety.read', 'surveillance.vaccine-safety.report.read', 'surveillance.vaccine-safety.submit'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/vaccine-safety');
+    await expect(page.getByRole('heading', { level: 1, name: 'Vaccine safety' })).toBeVisible();
+    await expect(page.getByText('Immediate care is given by the treating clinician outside this system.')).toBeVisible();
+    await expect(page.getByRole('row', { name: /AE-STUB-1/ }).getByText('Not assessed')).toBeVisible();
+    await page.goto(`/surveillance/vaccine-safety/records/${ID}`);
+    await expect(page.getByText('Urgent care notice').first()).toBeVisible();
+    await expect(page.getByText('Timing only, not proof of cause').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record assessment' })).toHaveCount(0); // needs the assess capability
+    await page.goto('/surveillance/vaccine-safety/reports');
+    await expect(page.getByText('No data yet (nothing assessed)')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the assigned assessor sees the assessment form; French labels', async ({ page }) => {
+    await stub(page, ['surveillance.vaccine-safety.read', 'surveillance.vaccine-safety.assess'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/vaccine-safety/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record assessment' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record triage' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Enregistrer l’évaluation' })).toBeVisible();
+    await page.goto('/surveillance/vaccine-safety');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sécurité vaccinale' })).toBeVisible();
+  });
+});

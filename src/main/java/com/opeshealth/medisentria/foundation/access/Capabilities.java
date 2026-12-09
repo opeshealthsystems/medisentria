@@ -195,6 +195,13 @@ public final class Capabilities {
         ALL.put("emergencies.coordination.task", EmergencyCoordinationService.TASK);
         ALL.put("emergencies.coordination.decide", EmergencyCoordinationService.DECIDE);
         ALL.put("emergencies.coordination.approve", EmergencyCoordinationService.APPROVE);
+        ALL.put("programmes.vaccination-campaigns.read", com.opeshealth.medisentria.programmes.VaccinationCampaignService.READ);
+        ALL.put("programmes.vaccination-campaigns.report.read", com.opeshealth.medisentria.programmes.VaccinationCampaignService.REPORT);
+        ALL.put("programmes.vaccination-campaigns.plan", com.opeshealth.medisentria.programmes.VaccinationCampaignService.PLAN);
+        ALL.put("programmes.vaccination-campaigns.evidence", com.opeshealth.medisentria.programmes.VaccinationCampaignService.EVIDENCE);
+        ALL.put("programmes.vaccination-campaigns.approve", com.opeshealth.medisentria.programmes.VaccinationCampaignService.APPROVE);
+        ALL.put("programmes.vaccination-campaigns.reconcile", com.opeshealth.medisentria.programmes.VaccinationCampaignService.RECONCILE);
+        ALL.put("programmes.vaccination-campaigns.close", com.opeshealth.medisentria.programmes.VaccinationCampaignService.CLOSE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

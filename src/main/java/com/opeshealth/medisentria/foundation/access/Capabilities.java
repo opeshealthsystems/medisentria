@@ -111,12 +111,12 @@ public final class Capabilities {
         ALL.put("administration.notifications.decide", NotificationService.DECIDE);
         ALL.put("administration.notifications.operate", NotificationService.OPERATE);
         ALL.put("administration.notifications.acknowledge", NotificationService.ACK);
-        ALL.put("administration.workflows.read", WorkflowService.READ);
+        ALL.put("administration.workflows.read", WorkflowService.PARTICIPATE);
+        ALL.put("administration.workflows.definitions.read", WorkflowService.READ);
         ALL.put("administration.workflows.report.read", WorkflowService.READ);
         ALL.put("administration.workflows.design", WorkflowService.DESIGN);
         ALL.put("administration.workflows.decide", WorkflowService.DECIDE);
         ALL.put("administration.workflows.start", WorkflowService.START);
-        ALL.put("administration.workflows.participate", WorkflowService.PARTICIPATE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

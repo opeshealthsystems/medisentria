@@ -858,7 +858,7 @@ test.describe('workflow pages (stubbed API; real-API evidence is in the real-sta
     '/api/v1/administration/workflows/report$': (r: Route) => r.fulfill({ json: { running: 1, finished: 0, stuck: [{ instanceId: ID, workflowKey: 'CASE_REVIEW', subjectRef: 'case:syn-1', state: 'REVIEW', hoursInState: 30, timeoutHours: 24 }], byDefinition: { 'CASE_REVIEW v1': 1 } } }),
   };
   test('a running case keeps its version, steps name the role that may take them, and stuck cases are listed', async ({ page }) => {
-    await stub(page, ['administration.workflows.read', 'administration.workflows.report.read', 'administration.workflows.decide'], handlers);
+    await stub(page, ['administration.workflows.read', 'administration.workflows.definitions.read', 'administration.workflows.report.read', 'administration.workflows.decide'], handlers);
     await signIn(page, '/sign-in');
     await page.goto('/administration/workflows');
     await expect(page.getByRole('heading', { level: 1, name: 'Workflows' })).toBeVisible();

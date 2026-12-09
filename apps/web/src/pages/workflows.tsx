@@ -23,7 +23,7 @@ export function FlowsWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const defs = useLoad(() => (can('administration.workflows.read') ? api<Definition[]>('GET', `${W}/definitions`) : Promise.resolve([] as Definition[])));
+  const defs = useLoad(() => (can('administration.workflows.definitions.read') ? api<Definition[]>('GET', `${W}/definitions`) : Promise.resolve([] as Definition[])));
   const insts = useLoad(() => api<Instance[]>('GET', `${W}/instances`));
   const propose = useAction(); const decide = useAction(); const start = useAction(); const sim = useAction();
   const [df, setDf] = useState({ workflowKey: '', version: '1', states: '', transitions: '' });

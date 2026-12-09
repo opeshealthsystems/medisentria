@@ -119,7 +119,7 @@ test.describe('routes and redirects', () => {
   test('unknown, coded, deferred and malformed addresses show a translated 404', async ({ page }) => {
     await stub(page, everything);
     await signIn(page);
-    for (const bad of ['/nothing-here', '/CORE-03', '/facilities/records/..%2F..%2Fadmin', '/analytics/population', '/analytics/forecasting', '/facilities/unknown-tab']) {
+    for (const bad of ['/nothing-here', '/CORE-03', '/facilities/records/..%2F..%2Fadmin', '/analytics/forecasting', '/facilities/unknown-tab']) {
       await page.goto(bad);
       await expect(page.getByRole('heading', { level: 1, name: 'Page not found' }), bad).toBeVisible();
     }

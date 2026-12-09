@@ -188,6 +188,10 @@ public final class Capabilities {
         ALL.put("analytics.indicators.define", IndicatorService.DEFINE);
         ALL.put("analytics.indicators.generate", IndicatorService.GENERATE);
         ALL.put("analytics.indicators.decide", IndicatorService.DECIDE);
+        ALL.put("analytics.population.read", com.opeshealth.medisentria.reporting.PopulationService.READ);
+        ALL.put("analytics.population.report.read", com.opeshealth.medisentria.reporting.PopulationService.READ);
+        ALL.put("analytics.population.propose", com.opeshealth.medisentria.reporting.PopulationService.PROPOSE);
+        ALL.put("analytics.population.decide", com.opeshealth.medisentria.reporting.PopulationService.DECIDE);
         ALL.put("emergencies.coordination.read", EmergencyCoordinationService.READ);
         ALL.put("emergencies.coordination.report.read", EmergencyCoordinationService.READ);
         ALL.put("emergencies.coordination.open", EmergencyCoordinationService.OPEN);

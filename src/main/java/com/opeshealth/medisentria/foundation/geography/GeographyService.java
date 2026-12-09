@@ -138,6 +138,14 @@ public class GeographyService {
         return unitsAsOf(scope, date).stream().anyMatch(u -> u.code().equals(code));
     }
 
+    /** Internal (not exposed over HTTP): every area code in force on this date in the published geography. */
+    @Transactional(readOnly = true)
+    public Set<String> effectiveCodes(Scope scope, LocalDate date) {
+        Set<String> out = new TreeSet<>();
+        unitsAsOf(scope, date).forEach(u -> out.add(u.code()));
+        return out;
+    }
+
     private List<UnitView> unitsAsOf(Scope scope, LocalDate date) {
         DatabaseScope.bind(db, scope);
         var version = db.query("select v.version_id from geography_version v where v.tenant_id=? and v.effective_from<=? and exists(select 1 from geography_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id and e.state='PUBLISHED') order by v.effective_from desc limit 1",

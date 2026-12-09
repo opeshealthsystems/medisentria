@@ -42,7 +42,7 @@ class VaccineSafetyIntegrationTest extends FoundationTestBase {
 
     @Test void submitTriageAssignAssessAndRecordOutcomesWithReport() { // MS-13-T01
         Ctx c = ctx();
-        Instant given = Instant.now().minus(3, ChronoUnit.DAYS);
+        Instant given = Instant.now().minus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
         UUID dose = dose(c, given), id = UUID.randomUUID();
         var sub = svc.submit(c.as(c.reporter()), id, "AE-0001", "link:syn-1", "LINKED_DOSE", dose, given.plus(6, ChronoUnit.HOURS), "ANAPHYLAXIS", "SERIOUS");
         assertEquals("SUBMITTED", sub.status()); assertEquals("MEASLES", sub.vaccineCode()); assertEquals(6L, sub.hoursFromDoseToOnset()); assertEquals("TEMPORAL_ONLY", sub.association());
@@ -116,7 +116,7 @@ class VaccineSafetyIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.assess(c.as(c.assessor()), id, "COINCIDENTAL", "review:a1"));
         assertEquals("INDETERMINATE", svc.detail(c.as(c.assessor()), id).causality());
         assertEquals(0, adminCount("select count(*) from aefi_assessment where tenant_id=? and report_id=? and causality='COINCIDENTAL'", c.tenant(), id));
-        assertThrows(Exception.class, () -> adminSql("update aefi_outcome set outcome='RECOVERED' where tenant_id=?", c.tenant()), "the evidence tables refuse updates");
+        assertThrows(Exception.class, () -> adminSql("update aefi_assessment set causality='COINCIDENTAL' where tenant_id=?", c.tenant()), "the evidence tables refuse updates");
         assertNotNull(mine);
     }
 

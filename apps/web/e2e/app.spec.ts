@@ -1536,3 +1536,52 @@ test.describe('vaccine safety pages (stubbed API; real-API evidence is in the re
     await expect(page.getByRole('heading', { level: 1, name: 'Sécurité vaccinale' })).toBeVisible();
   });
 });
+
+test.describe('research and evaluation pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const OUT = '22222222-2222-2222-2222-222222222222';
+  const req = { requestId: ID, title: 'Synthetic uptake study', researchQuestion: 'Did uptake change?', protocolRef: 'protocol:SYN-1', ethicsRef: 'ethics:SYN-IRB', dataUseAgreementRef: 'dua:SYN-3', recipientRef: 'mock:ok', variables: ['IMMUNISATION_PEOPLE', 'IMMUNISATION_ACTIVE_DOSES'],
+    retentionDays: 365, expiresOn: '2027-06-30', state: 'PROPOSED', contentHash: 'd'.repeat(64), proposedBy: 'researcher', proposedAt: '2026-12-01T10:00:00Z', decidedBy: null, decisionRef: null, outputs: [{ outputId: OUT, period: '2026-11', state: 'DRAFT', createdBy: 'researcher' }] };
+  const out = { outputId: OUT, requestId: ID, period: '2026-11', level: 'AGGREGATE', definitionHash: 'e'.repeat(64), state: 'DRAFT', createdBy: 'researcher', attempts: 0,
+    figures: [{ variable: 'IMMUNISATION_PEOPLE', value: 8, status: 'OK' }, { variable: 'IMMUNISATION_ACTIVE_DOSES', value: null, status: 'SUPPRESSED' }, { variable: 'MALARIA_DEATHS', value: null, status: 'NOT_CONFIGURED' }],
+    feeds: [{ source: 'IMMUNISATION', lastReceived: '2026-12-01T09:00:00Z', freshness: 'FRESH' }] };
+  const ev = { evaluationId: ID, evaluationKey: 'uptake-evaluation', version: 1, question: 'Did coverage change?', comparisonStart: '2025-01', comparisonEnd: '2025-12', indicators: [{ indicatorId: ID, key: 'dose-coverage', version: 1, name: 'Dose coverage', state: 'PUBLISHED' }],
+    findings: 'Coverage rose.', state: 'PROPOSED', superseded: false, contentHash: 'f'.repeat(64), createdBy: 'researcher', decidedBy: null };
+  const handlers = {
+    '/api/v1/analytics/research$': (r: Route) => r.fulfill({ json: [req] }),
+    '/api/v1/analytics/research/evaluations$': (r: Route) => r.fulfill({ json: [ev] }),
+    '/api/v1/analytics/research/outputs/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: out }),
+    '/api/v1/analytics/research/report$': (r: Route) => r.fulfill({ json: { requestsByState: { APPROVED: 1, PROPOSED: 1 }, outputsByState: { RECONCILED: 1 }, evaluationsByState: { APPROVED: 1 },
+      approvedStudies: [{ requestId: ID, title: 'Synthetic uptake study', recipientRef: 'mock:ok', state: 'APPROVED', expiresOn: '2027-06-30', retentionDays: 365, outputsReleased: 1, outputsPending: 0 }], expiringWithin30Days: [], figuresSuppressed: 1, figuresNotConfigured: 2, smallCountThreshold: 5 } }),
+    '/api/v1/analytics/research/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: req }),
+  };
+  test('a reviewer sees aggregate-only wording, withheld and missing figures, and cannot decide without a reference', async ({ page }) => {
+    await stub(page, ['analytics.research.read', 'analytics.research.report.read', 'analytics.research.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/analytics/research');
+    await expect(page.getByRole('heading', { level: 1, name: 'Research and evaluation' })).toBeVisible();
+    await expect(page.getByText('This module releases aggregate figures only.', { exact: false }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save request' })).toHaveCount(0);
+    await expect(page.getByRole('cell', { name: 'Synthetic uptake study' })).toBeVisible();
+    await page.goto(`/analytics/research/records/${ID}`);
+    await expect(page.getByText('ethics:SYN-IRB')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(page.getByText('Withheld (small count)')).toBeVisible();
+    await expect(page.getByText('Not configured at the source')).toBeVisible();
+    await expect(page.getByText('It is not zero.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve output' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
+    await page.goto('/analytics/research/reports');
+    await expect(page.getByText('Approved studies and data-use audit').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a researcher can propose, cannot decide, and French labels exist', async ({ page }) => {
+    await stub(page, ['analytics.research.read', 'analytics.research.propose'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/analytics/research');
+    await expect(page.getByRole('heading', { level: 1, name: 'Recherche et évaluation' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enregistrer la demande' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approuver', exact: true })).toHaveCount(0);
+  });
+});

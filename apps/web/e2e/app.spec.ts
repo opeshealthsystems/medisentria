@@ -111,7 +111,7 @@ test.describe('routes and redirects', () => {
       await page.getByLabel('Access token').fill(jwt('tester'));
       await page.getByRole('button', { name: 'Continue' }).click();
       await expect(page).not.toHaveURL(/evil/);
-      await expect(page).toHaveURL(/localhost:4173\/(overview)?$/);
+      await expect(page).toHaveURL(/localhost:\d+\/(overview)?$/);
       await page.evaluate(() => sessionStorage.clear());
     }
   });

@@ -39,7 +39,10 @@ begin
     ('device.synthetic','device_operator','offline_operations'),
     ('fio.synthetic','facility_integration_officer','offline_operations'),
     ('dqsteward.synthetic','data_steward','data_quality'),
-    ('dqofficer.synthetic','facility_data_officer','data_quality')) as v(subject,role,purpose)
+    ('dqofficer.synthetic','facility_data_officer','data_quality'),
+    ('ntadmin.synthetic','notification_admin','communication'),
+    ('ntreviewer.synthetic','communications_reviewer','communication'),
+    ('ntofficer.synthetic','assigned_officer','communication')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

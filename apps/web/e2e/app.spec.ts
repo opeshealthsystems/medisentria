@@ -812,3 +812,38 @@ test.describe('data quality pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('heading', { level: 1, name: 'Qualité des données' })).toBeVisible();
   });
 });
+
+test.describe('notifications pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const msg = { messageId: ID, templateId: ID, recipientRef: 'officer.synthetic', channel: 'SMS', expiresAt: '2026-12-10T10:00:00Z', ackBy: '2026-12-09T12:00:00Z', state: 'SENT', detail: 'accepted:202', params: { facility: 'SYN-001', date: '2026-12-09' }, attempts: [{ attemptId: ID, httpStatus: 202, occurredAt: '2026-12-09T10:00:00Z' }], body: 'Report due for SYN-001 on 2026-12-09.' };
+  const tpl = { templateId: ID, templateKey: 'REPORT_DUE', version: 1, channelClass: 'PUBLIC', bodyEn: 'Report due for {facility} on {date}.', bodyFr: 'Rapport attendu pour {facility} le {date}.', state: 'PROPOSED', proposedBy: 'admin' };
+  const handlers = {
+    '/api/v1/administration/notifications/templates$': (r: Route) => r.fulfill({ json: [tpl] }),
+    '/api/v1/administration/notifications/messages$': (r: Route) => r.fulfill({ json: [msg] }),
+    '/api/v1/administration/notifications/messages/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: msg }),
+    '/api/v1/administration/notifications/inbox$': (r: Route) => r.fulfill({ json: [msg] }),
+    '/api/v1/administration/notifications/report$': (r: Route) => r.fulfill({ json: { byState: { SENT: 1 }, deliveryFailures: 0, acknowledgedOnTime: 0, acknowledgedLate: 0, overdueUnacknowledged: 1 } }),
+  };
+  test('sent is not delivered or acknowledged, the route is labelled as a test, and approval needs a reference', async ({ page }) => {
+    await stub(page, ['administration.notifications.read', 'administration.notifications.report.read', 'administration.notifications.decide', 'administration.notifications.acknowledge'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/notifications');
+    await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    await expect(page.getByText('Test route: no real SMS').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Acknowledge' })).toBeVisible();
+    await page.goto(`/administration/notifications/records/${ID}`);
+    await expect(page.getByText('Sent is not delivered, and delivered is not acknowledged.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
+    await page.goto('/administration/notifications/reports');
+    await expect(page.getByText('Overdue, not acknowledged')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['administration.notifications.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/administration/notifications');
+    await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    await expect(page.getByText('Route de test : aucun service SMS').first()).toBeVisible();
+  });
+});

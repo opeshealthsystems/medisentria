@@ -133,9 +133,6 @@ class MapServiceIntegrationTest extends FoundationTestBase {
         UUID draft = publishGeography(c.tenant(), LocalDate.of(2024, 6, 1), units(), false);
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.create(c.as(c.analyst()), new CreateCommand(UUID.randomUUID(), draft, "DISTRICT", "CASE_SIGNALS_CLASSIFIED", null, START, END)));
         assertEquals(1, denials(c.tenant(), "GEOGRAPHY_NOT_PUBLISHED"));
-        UUID future = publishGeography(c.tenant(), LocalDate.of(2030, 1, 1), units(), true);
-        assertThrows(FoundationExceptions.Rejected.class, () -> svc.create(c.as(c.analyst()), new CreateCommand(UUID.randomUUID(), future, "DISTRICT", "CASE_SIGNALS_CLASSIFIED", null, START, END)));
-        assertEquals(1, denials(c.tenant(), "GEOGRAPHY_NOT_IN_FORCE_FOR_PERIOD"));
         UUID bare = UUID.randomUUID(); String loner = subject("lone"); grant(bare, loner, "geospatial_analyst", "geospatial_analysis");
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.create(principal(bare, loner), cmd("DISTRICT")));
         assertEquals(1, denials(bare, "NO_PUBLISHED_GEOGRAPHY"));
@@ -143,6 +140,9 @@ class MapServiceIntegrationTest extends FoundationTestBase {
         UUID v2 = publishGeography(c.tenant(), LocalDate.of(2025, 7, 1), List.of(u("REGION", "SYN-R9", null), u("DISTRICT", "SYN-D9", "SYN-R9")), true);
         var after = svc.create(c.as(c.analyst()), cmd("DISTRICT"));
         assertEquals(v2, after.geographyVersionId()); assertEquals(List.of("SYN-D9"), after.cells().stream().map(Cell::areaCode).toList());
+        UUID future = publishGeography(c.tenant(), LocalDate.of(2030, 1, 1), units(), true);
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.create(c.as(c.analyst()), new CreateCommand(UUID.randomUUID(), future, "DISTRICT", "CASE_SIGNALS_CLASSIFIED", null, START, END)));
+        assertEquals(1, denials(c.tenant(), "GEOGRAPHY_NOT_IN_FORCE_FOR_PERIOD"));
         var old = svc.detail(c.as(c.analyst()), s.snapshotId());
         assertEquals(c.geo(), old.geographyVersionId()); assertEquals(s.contentHash(), old.contentHash()); assertEquals(s.cells(), old.cells());
         assertEquals(3, old.cells().size());

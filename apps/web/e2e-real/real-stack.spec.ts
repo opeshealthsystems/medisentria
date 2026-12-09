@@ -1616,3 +1616,37 @@ test.describe.serial('research and evaluation on the real stack', () => {
     await fr.screenshot({ path: `${SHOTS}/research-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('map snapshots on the real stack', () => {
+  test('an analyst prepares an area snapshot, a different person approves with step-up, only then is it released, and a missing figure is never zero', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const year = new Date().getFullYear() - 1;
+    const analyst = await asUser(browser, 'geoanalyst.synthetic', '/analytics/maps');
+    await expect(analyst.getByRole('heading', { level: 1, name: 'Maps' })).toBeVisible();
+    await analyst.getByLabel('Period start', { exact: true }).fill(`${year}-01-01`);
+    await analyst.getByLabel('Period end', { exact: true }).fill(`${year}-12-31`);
+    await analyst.getByRole('button', { name: 'Prepare snapshot' }).click();
+    await expect(analyst.getByText('Waiting for approval').first()).toBeVisible();
+    await expect(analyst.getByText('This snapshot only holds totals for whole administrative areas. It contains no address, coordinate or point for any person.')).toBeVisible();
+    // The seeded areas have no facility linked to them, so there is no figure: it says so, and never shows zero.
+    await expect(analyst.getByRole('row', { name: /SYN-POP-D1/ }).getByText('Not available for this area')).toBeVisible();
+    await expect(analyst.getByRole('row', { name: /SYN-POP-D2/ }).getByText('Not available for this area')).toBeVisible();
+    await expect(analyst.getByText('0 per 100,000')).toHaveCount(0);
+    await expect(analyst.getByRole('button', { name: 'Approve snapshot' })).toHaveCount(0);
+    await expect(analyst.getByRole('button', { name: 'Release snapshot' })).toHaveCount(0);
+    const path = new URL(analyst.url()).pathname;
+    const reviewer = await asUser(browser, 'georeviewer.synthetic', path);
+    await reviewer.getByLabel('Approval reference', { exact: true }).fill('approval:real-map-1');
+    await reviewer.getByRole('button', { name: 'Approve snapshot' }).click();
+    await expect(reviewer.locator('.badge', { hasText: 'Approved' }).first()).toBeVisible();
+    await analyst.goto(path);
+    await analyst.getByLabel('Recipient reference', { exact: true }).fill('partner:ministry');
+    await analyst.getByRole('button', { name: 'Release snapshot' }).click();
+    await expect(analyst.locator('.badge', { hasText: 'Released' }).first()).toBeVisible();
+    await analyst.screenshot({ path: `${SHOTS}/maps-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'epidemiologist.synthetic', '/analytics/maps/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Instantanés et statut des zones').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/maps-reports-fr-mobile.png`, fullPage: true });
+  });
+});

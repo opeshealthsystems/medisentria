@@ -72,6 +72,8 @@ const USERS = {
   'researcher.synthetic': 'Synthetic researcher',
   'researcher2.synthetic': 'Synthetic researcher (second)',
   'govreviewer.synthetic': 'Synthetic data governance reviewer',
+  'geoanalyst.synthetic': 'Synthetic geospatial analyst',
+  'georeviewer.synthetic': 'Synthetic report reviewer (maps)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

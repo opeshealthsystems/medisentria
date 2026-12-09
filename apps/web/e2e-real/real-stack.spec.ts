@@ -941,12 +941,12 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
 
 test.describe.serial('programme definitions on the real stack', () => {
   async function draftPack(page: Page, version: string, fixtures: string[]) {
-    await page.getByLabel('Programme', { exact: true }).first().fill('cholera-real');
     await page.getByLabel('Version label', { exact: true }).fill(version);
     await page.getByLabel('Case policy', { exact: true }).selectOption({ label: 'A98 (ICD-10-WHO 2019)' });
     await page.getByLabel('Task workflow', { exact: true }).selectOption({ label: 'pack-seed-flow v1' });
     await page.getByLabel('Report policy reference', { exact: true }).fill('report-policy:real-monthly');
     await page.getByLabel('Sample cases', { exact: true }).fill(fixtures.join('\n'));
+    await page.getByLabel('Programme', { exact: true }).first().fill('cholera-real');
     const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/reports/programme-definitions'), { timeout: 15000 });
     await page.getByRole('button', { name: 'Save the draft' }).click();
     const response = await saved.catch(async () => {
@@ -972,6 +972,7 @@ test.describe.serial('programme definitions on the real stack', () => {
     await expect(failing.getByRole('button', { name: 'Sign off clinically' })).toHaveCount(0);
 
     await steward.goto('/reports/programme-definitions');
+    await expect(steward.getByRole('row', { name: /cholera-real real-v0/ })).toBeVisible();
     await draftPack(steward, 'real-v1', ['f1, Notified within a day, ICD-10-WHO, 2019, A98, 12, yes, yes', 'f2, Notified late, ICD-10-WHO, 2019, A98, 48, yes, no', 'f3, Different condition, ICD-10-WHO, 2019, B50, , no,']);
     await steward.getByRole('button', { name: 'Run the sample cases' }).click();
     await expect(steward.getByText('Every sample case behaved as expected.')).toBeVisible();

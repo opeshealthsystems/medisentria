@@ -1456,3 +1456,101 @@ test.describe.serial('vaccine safety on the real stack', () => {
     await report.screenshot({ path: `${SHOTS}/vaccine-safety-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('medicine safety on the real stack', () => {
+  const form = (p: Page, button: string) => p.locator('form').filter({ has: p.getByRole('button', { name: button, exact: true }) });
+  test('product reference, independent assessment, an approved threshold raising a signal for review, and a recorded (not sent) regulatory report', async ({ browser }) => {
+    test.setTimeout(300_000);
+    const officer = await asUser(browser, 'pvofficer.synthetic', '/surveillance/pharmacovigilance');
+    await expect(officer.getByRole('heading', { level: 1, name: 'Medicine safety' })).toBeVisible();
+    const prod = form(officer, 'Register product');
+    await prod.getByLabel('Product reference (opaque)', { exact: true }).fill('PROD-REAL-1');
+    await prod.getByLabel('Medicine code', { exact: true }).fill('MEDREAL');
+    await prod.getByLabel('Batch or lot', { exact: true }).fill('LOT-R1');
+    await prod.getByRole('button', { name: 'Register product' }).click();
+    await expect(officer.getByRole('row', { name: /PROD-REAL-1/ })).toBeVisible();
+
+    const sub = form(officer, 'Submit report');
+    await sub.getByLabel('Report reference', { exact: true }).fill('PV-REAL-1');
+    await sub.getByLabel('Patient link (opaque, no names)', { exact: true }).fill('link:real-pv-1');
+    await sub.getByLabel('Registered product', { exact: true }).selectOption({ label: 'PROD-REAL-1 · MEDREAL · LOT-R1' });
+    await sub.getByLabel('Reaction code', { exact: true }).fill('ANAPHYLAXIS');
+    await sub.getByLabel('Onset or observation time', { exact: true }).fill(localStamp(-1));
+    await sub.getByLabel('Seriousness', { exact: true }).selectOption({ label: 'Serious' });
+    await sub.getByRole('button', { name: 'Submit report' }).click();
+    await expect(officer.getByText('PV-REAL-1 · ANAPHYLAXIS')).toBeVisible();
+    await expect(officer.getByText('Urgent care notice').first()).toBeVisible();
+    await expect(officer.getByText('LOT-R1').first()).toBeVisible();
+    await expect(officer.getByText('Not assessed').first()).toBeVisible();
+    const path = new URL(officer.url()).pathname;
+
+    const reviewer = await asUser(browser, 'reviewer.synthetic', path);
+    await reviewer.getByLabel('Urgency', { exact: true }).selectOption({ label: 'Urgent' });
+    await reviewer.getByLabel('Reason', { exact: true }).fill('serious_event');
+    await reviewer.getByRole('button', { name: 'Record triage' }).click();
+    await expect(reviewer.getByRole('button', { name: 'Assign assessor' })).toBeVisible();
+    await reviewer.getByLabel('Assessor (account ID)', { exact: true }).fill('pvofficer.synthetic');
+    await reviewer.getByRole('button', { name: 'Assign assessor' }).click();
+    await expect(reviewer.getByText('the person who submitted the report cannot assess it')).toBeVisible();
+    await reviewer.getByLabel('Assessor (account ID)', { exact: true }).fill('pvassessor.synthetic');
+    await reviewer.getByRole('button', { name: 'Assign assessor' }).click();
+    await expect(reviewer.getByText('pvassessor.synthetic').first()).toBeVisible();
+
+    const assessor = await asUser(browser, 'pvassessor.synthetic', path);
+    await assessor.getByLabel('Finding', { exact: true }).selectOption({ label: 'Assessed: indeterminate' });
+    await assessor.getByLabel('Review reference', { exact: true }).fill('review:real-pv-1');
+    await assessor.getByRole('button', { name: 'Record assessment' }).click();
+    await expect(assessor.getByText('Assessed: indeterminate').first()).toBeVisible();
+    await assessor.getByLabel('Outcome', { exact: true }).selectOption({ label: 'Recovering' });
+    await assessor.getByLabel('Review reference', { exact: true }).fill('review:real-pv-out-1');
+    await assessor.getByRole('button', { name: 'Record new outcome' }).click();
+    await expect(assessor.getByRole('row', { name: /review:real-pv-out-1/ })).toBeVisible();
+    await assessor.screenshot({ path: `${SHOTS}/pharmacovigilance-record-en-desktop.png`, fullPage: true });
+
+    // A second patient reports the same reaction without a listed product.
+    await officer.goto('/surveillance/pharmacovigilance');
+    const sub2 = form(officer, 'Submit report');
+    await sub2.getByLabel('Report reference', { exact: true }).fill('PV-REAL-2');
+    await sub2.getByLabel('Patient link (opaque, no names)', { exact: true }).fill('link:real-pv-2');
+    await sub2.getByLabel('Medicine code', { exact: true }).fill('MEDREAL');
+    await sub2.getByLabel('Reaction code', { exact: true }).fill('ANAPHYLAXIS');
+    await sub2.getByLabel('Onset or observation time', { exact: true }).fill(localStamp(-1));
+    await sub2.getByRole('button', { name: 'Submit report' }).click();
+    await expect(officer.getByText('PV-REAL-2 · ANAPHYLAXIS')).toBeVisible();
+    await expect(officer.getByText('Medicine only, batch unknown')).toBeVisible();
+
+    // Threshold: proposed by the officer, approved by the reviewer, then checked.
+    await officer.goto('/surveillance/pharmacovigilance');
+    const thr = form(officer, 'Propose threshold');
+    await thr.getByLabel('Medicine code', { exact: true }).fill('MEDREAL');
+    await thr.getByLabel('Reaction code', { exact: true }).fill('ANAPHYLAXIS');
+    await thr.getByLabel('Window (days)', { exact: true }).fill('30');
+    await thr.getByLabel('Patients needed for a signal', { exact: true }).fill('2');
+    await thr.getByLabel('Version label', { exact: true }).fill('v1');
+    await thr.getByRole('button', { name: 'Propose threshold' }).click();
+    await expect(officer.getByRole('row', { name: /MEDREAL.*Proposed/ })).toBeVisible();
+    const approver = await asUser(browser, 'reviewer.synthetic', '/surveillance/pharmacovigilance');
+    const dec = form(approver, 'Record decision');
+    await dec.getByLabel('Approval reference', { exact: true }).fill('approval:real-pv-thr');
+    await dec.getByRole('button', { name: 'Record decision' }).click();
+    await expect(approver.getByRole('row', { name: /MEDREAL.*Approved/ })).toBeVisible();
+    await officer.goto('/surveillance/pharmacovigilance');
+    await form(officer, 'Run check').getByRole('button', { name: 'Run check' }).click();
+    await expect(officer.getByText('Signal for review').first()).toBeVisible();
+    await expect(officer.getByText('This is not a confirmed safety conclusion.').first()).toBeVisible();
+
+    // The reviewer investigates and records the report to the authority (nothing is sent).
+    await approver.goto('/surveillance/pharmacovigilance');
+    await form(approver, 'Record review').getByRole('button', { name: 'Record review' }).click();
+    const sb = form(approver, 'Record report to authority');
+    await sb.getByLabel('Authority reference', { exact: true }).fill('authority:real-national-pv');
+    await sb.getByLabel('Approval reference', { exact: true }).fill('approval:real-pv-sub');
+    await sb.getByRole('button', { name: 'Record report to authority' }).click();
+    await expect(approver.getByText(/Recorded, not sent/).first()).toBeVisible();
+
+    const report = await asUser(browser, 'reviewer.synthetic', '/surveillance/pharmacovigilance/reports', 'fr');
+    await report.setViewportSize({ width: 390, height: 844 });
+    await expect(report.getByText('Délai moyen avant évaluation').first()).toBeVisible();
+    await report.screenshot({ path: `${SHOTS}/pharmacovigilance-reports-fr-mobile.png`, fullPage: true });
+  });
+});

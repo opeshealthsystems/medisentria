@@ -1536,3 +1536,44 @@ test.describe('vaccine safety pages (stubbed API; real-API evidence is in the re
     await expect(page.getByRole('heading', { level: 1, name: 'Sécurité vaccinale' })).toBeVisible();
   });
 });
+
+test.describe('medicine safety pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rep = {
+    reportId: ID, reportRef: 'PV-STUB-1', reportType: 'ADR', patientLink: 'link:stub-1', exposure: 'LISTED_PRODUCT', productRef: 'PROD-STUB', medicineCode: 'AMOXICILLIN', batchRef: 'LOT-STUB', reactionCode: 'ANAPHYLAXIS', defectCode: null,
+    exposureStart: null, onsetTime: '2026-12-05T16:00:00Z', seriousness: 'SERIOUS', association: 'TEMPORAL_ONLY', finding: 'NOT_ASSESSED', status: 'ASSIGNED', urgency: 'URGENT', urgentCare: true, submittedBy: 'pvofficer.synthetic',
+    triagedBy: 'reviewer.synthetic', assessor: 'tester', assessedBy: null, reviewRef: null, assessedAt: null, officialOutcome: null, outcomes: [], createdAt: '2026-12-05T17:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/surveillance/pharmacovigilance/reports$': (r: Route) => r.fulfill({ json: [rep] }),
+    '/api/v1/surveillance/pharmacovigilance/reports/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rep }),
+    '/api/v1/surveillance/pharmacovigilance/products$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/surveillance/pharmacovigilance/thresholds$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/surveillance/pharmacovigilance/evaluations$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/surveillance/pharmacovigilance/report$': (r: Route) => r.fulfill({ json: { reports: 1, adr: 1, quality: 0, serious: 1, awaitingAssessment: 1, urgentAwaitingAssessment: 1, assessed: 0, meanHoursToAssessment: null, signalsForReview: 0, signalsReviewed: 0, signalsInvestigated: 0, signalsDismissed: 0, submissionsRecorded: 0, byStatus: [{ reportType: 'ADR', status: 'ASSIGNED', reports: 1 }] } }),
+  };
+  test('a serious report shows the urgent-care notice, timing is not a finding, and missing turnaround shows as no data', async ({ page }) => {
+    await stub(page, ['surveillance.pharmacovigilance.read', 'surveillance.pharmacovigilance.report.read', 'surveillance.pharmacovigilance.submit'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/pharmacovigilance');
+    await expect(page.getByRole('heading', { level: 1, name: 'Medicine safety' })).toBeVisible();
+    await expect(page.getByText('Immediate care is given by the treating clinician outside this system.')).toBeVisible();
+    await expect(page.getByRole('row', { name: /PV-STUB-1/ }).getByText('Not assessed')).toBeVisible();
+    await page.goto(`/surveillance/pharmacovigilance/records/${ID}`);
+    await expect(page.getByText('Urgent care notice').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record assessment' })).toHaveCount(0);
+    await page.goto('/surveillance/pharmacovigilance/reports');
+    await expect(page.getByText('No data yet (nothing assessed)')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the assigned assessor sees the assessment form; French labels', async ({ page }) => {
+    await stub(page, ['surveillance.pharmacovigilance.read', 'surveillance.pharmacovigilance.assess'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/pharmacovigilance/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record assessment' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record triage' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Enregistrer l’évaluation' })).toBeVisible();
+    await page.goto('/surveillance/pharmacovigilance');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sécurité des médicaments' })).toBeVisible();
+  });
+});

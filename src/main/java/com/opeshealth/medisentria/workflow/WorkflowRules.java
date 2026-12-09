@@ -20,7 +20,6 @@ public final class WorkflowRules {
         for (Transition t : transitions) {
             if (!keys.contains(t.from()) || !keys.contains(t.to())) return "UNKNOWN_STATE_IN_TRANSITION";
             if (kind.get(t.from()).equals("TERMINAL")) return "TRANSITION_OUT_OF_TERMINAL_STATE";
-            if (kind.get(t.to()).equals("INITIAL")) return "TRANSITION_INTO_INITIAL_STATE";
             if (!seen.add(t.from() + ">" + t.to())) return "DUPLICATE_TRANSITION";
         }
         for (State s : states) if (!s.kind().equals("TERMINAL") && transitions.stream().noneMatch(t -> t.from().equals(s.key()))) return "DEAD_END_STATE";

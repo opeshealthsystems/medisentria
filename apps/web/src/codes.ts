@@ -194,7 +194,6 @@ const REASONS: Record<string, [string, string]> = {
   DUPLICATE_STATE: ['two states have the same name', 'deux états portent le même nom'],
   UNKNOWN_STATE_IN_TRANSITION: ['a step names a state that does not exist', 'une étape nomme un état qui n’existe pas'],
   TRANSITION_OUT_OF_TERMINAL_STATE: ['nothing may leave a final state', 'rien ne peut quitter un état final'],
-  TRANSITION_INTO_INITIAL_STATE: ['nothing may return to the initial state', 'rien ne peut revenir à l’état initial'],
   DUPLICATE_TRANSITION: ['the same step appears twice', 'la même étape apparaît deux fois'],
   DEAD_END_STATE: ['a state has no way forward', 'un état n’a aucune issue'],
   UNREACHABLE_STATE: ['a state can never be reached', 'un état est inatteignable'],

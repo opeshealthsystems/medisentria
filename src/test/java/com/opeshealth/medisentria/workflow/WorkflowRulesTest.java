@@ -22,7 +22,7 @@ class WorkflowRulesTest {
         assertEquals("DUPLICATE_STATE", WorkflowRules.validate(List.of(new State("A", "INITIAL", null), new State("A", "TERMINAL", null)), List.of()));
         assertEquals("UNKNOWN_STATE_IN_TRANSITION", WorkflowRules.validate(S, List.of(new Transition("DRAFT", "NOWHERE", "x"))));
         assertEquals("TRANSITION_OUT_OF_TERMINAL_STATE", WorkflowRules.validate(S, List.of(new Transition("DRAFT", "REVIEW", "x"), new Transition("REVIEW", "DONE", "x"), new Transition("DONE", "DRAFT", "x"))));
-        assertEquals("TRANSITION_INTO_INITIAL_STATE", WorkflowRules.validate(List.of(new State("A", "INITIAL", null), new State("B", "NORMAL", null), new State("C", "TERMINAL", null)), List.of(new Transition("A", "B", "x"), new Transition("B", "A", "x"), new Transition("B", "C", "x"))));
+        assertNull(WorkflowRules.validate(List.of(new State("A", "INITIAL", null), new State("B", "NORMAL", null), new State("C", "TERMINAL", null)), List.of(new Transition("A", "B", "x"), new Transition("B", "A", "x"), new Transition("B", "C", "x"))), "sending work back for rework is allowed");
         assertEquals("DUPLICATE_TRANSITION", WorkflowRules.validate(S, List.of(new Transition("DRAFT", "REVIEW", "x"), new Transition("DRAFT", "REVIEW", "y"), new Transition("REVIEW", "DONE", "x"))));
         assertEquals("DEAD_END_STATE", WorkflowRules.validate(S, List.of(new Transition("DRAFT", "REVIEW", "x"))));
         assertEquals("UNREACHABLE_STATE", WorkflowRules.validate(List.of(new State("A", "INITIAL", null), new State("B", "NORMAL", null), new State("C", "TERMINAL", null)), List.of(new Transition("A", "C", "x"), new Transition("B", "C", "x"))));

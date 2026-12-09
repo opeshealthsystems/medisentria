@@ -1,0 +1,27 @@
+package com.opeshealth.medisentria.reporting;
+
+import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.reporting.DataQualityService.*;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/reports/data-quality")
+class DataQualityController {
+    record AssignBody(String owner) {}
+    record CorrectBody(String correctionRef) {}
+    record VerifyBody(boolean accept) {}
+    private final DataQualityService service;
+    DataQualityController(DataQualityService service) { this.service = service; }
+
+    @PostMapping("/detections") DetectionResult detect(@AuthenticationPrincipal Jwt jwt) { return service.detect(Principal.from(jwt)); }
+    @GetMapping("/issues") List<IssueView> list(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping("/issues/{id}") IssueView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
+    @PostMapping("/issues/{id}/assignment") IssueView assign(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AssignBody b) { return service.assign(Principal.from(jwt), id, b.owner()); }
+    @PostMapping("/issues/{id}/correction") IssueView correct(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CorrectBody b) { return service.reportCorrection(Principal.from(jwt), id, b.correctionRef()); }
+    @PostMapping("/issues/{id}/verification") IssueView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody VerifyBody b) { return service.verify(Principal.from(jwt), id, b.accept()); }
+    @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+}

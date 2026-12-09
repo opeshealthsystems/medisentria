@@ -12,6 +12,7 @@ import com.opeshealth.medisentria.programmes.MalariaService;
 import com.opeshealth.medisentria.offline.OfflineService;
 import com.opeshealth.medisentria.reporting.GovernmentReportingService;
 import com.opeshealth.medisentria.reporting.DashboardService;
+import com.opeshealth.medisentria.reporting.DataQualityService;
 import com.opeshealth.medisentria.reporting.PerformanceService;
 import com.opeshealth.medisentria.surveillance.SurveillanceService;
 import java.util.ArrayList;
@@ -98,6 +99,10 @@ public final class Capabilities {
         ALL.put("synchronisation.enroll", OfflineService.ENROLL);
         ALL.put("synchronisation.revoke", OfflineService.REVOKE);
         ALL.put("synchronisation.resolve", OfflineService.RESOLVE);
+        ALL.put("reports.data-quality.read", DataQualityService.READ);
+        ALL.put("reports.data-quality.report.read", DataQualityService.READ);
+        ALL.put("reports.data-quality.detect", DataQualityService.STEWARD);
+        ALL.put("reports.data-quality.correct", DataQualityService.CORRECT);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

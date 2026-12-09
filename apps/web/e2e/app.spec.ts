@@ -124,6 +124,7 @@ test.describe('permissions in the interface (display only; server tests prove en
     { name: 'district officer without sending rights', caps: ['surveillance.cases.read', 'surveillance.cases.review', 'surveillance.notifications.read', 'surveillance.notifications.receipt'], visible: ['/surveillance/cases', '/surveillance/notifications'], hidden: ['/code-sets', '/account-security'] },
     { name: 'reviewer who only proposes reporting rules', caps: ['surveillance.cases.policies.propose'], visible: ['/surveillance/cases'], hidden: ['/surveillance/notifications', '/facilities'] },
     { name: 'malaria officer', caps: ['programmes.malaria.read', 'programmes.malaria.link', 'programmes.malaria.report.read'], visible: ['/programmes/malaria'], hidden: ['/surveillance/cases', '/audit-trail', '/facilities'] },
+    { name: 'vaccinator', caps: ['programmes.immunisation.read', 'programmes.immunisation.register', 'programmes.immunisation.record'], visible: ['/programmes/immunisation'], hidden: ['/programmes/malaria', '/surveillance/cases', '/audit-trail'] },
     { name: 'grantless user', caps: [], visible: [], hidden: ['/audit-trail', '/facilities', '/team-access', '/code-sets', '/administrative-areas', '/account-security'] },
   ];
   for (const m of matrix) {
@@ -594,5 +595,36 @@ test.describe('malaria programme pages (stubbed API; real-API evidence is in the
     await page.getByRole('button', { name: 'FR' }).first().click();
     await page.goto('/programmes/malaria');
     await expect(page.getByRole('heading', { level: 1, name: 'Programme paludisme' })).toBeVisible();
+  });
+});
+
+test.describe('immunisation pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const person = { personId: ID, familyName: 'Mbarga', givenName: 'Amina', birthDate: '2025-05-01', gender: 'female', scheduleVersion: null, doses: [], unknownHistory: ['PENTA'], followUp: [] };
+  const handlers = {
+    '/api/v1/programmes/immunisation/people$': (r: Route) => r.fulfill({ json: [person] }),
+    '/api/v1/programmes/immunisation/people/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: person }),
+    '/api/v1/programmes/immunisation/schedules$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/immunisation/report$': (r: Route) => r.fulfill({ json: { scheduleVersion: null, people: 0, activeDoses: 0, voidedDoses: 0, duplicateRegistrationsAbsorbed: 0, peopleWithOverdueDoses: 0, peopleWithUnknownHistory: 0, coverage: [], dropoutPercentByVaccine: {} } }),
+  };
+  test('no schedule means no dose entry is promised; unknown history is not zero; read-only person has no forms', async ({ page }) => {
+    await stub(page, ['programmes.immunisation.read', 'programmes.immunisation.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/immunisation');
+    await expect(page.getByRole('heading', { level: 1, name: 'Immunisation' })).toBeVisible();
+    await expect(page.getByText('No schedule is approved yet. No dose can be recorded.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Register person' })).toHaveCount(0);
+    await page.goto(`/programmes/immunisation/records/${ID}`);
+    await expect(page.getByText('History unknown: this is not counted as zero doses.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record dose' })).toHaveCount(0);
+    await page.goto('/programmes/immunisation/reports');
+    await expect(page.getByText('No schedule is approved yet. No dose can be recorded.')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['programmes.immunisation.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/programmes/immunisation');
+    await expect(page.getByRole('heading', { level: 1, name: 'Vaccination' })).toBeVisible();
   });
 });

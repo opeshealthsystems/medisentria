@@ -21,7 +21,12 @@ begin
     ('malaria.synthetic','malaria_officer','malaria_programme'),
     ('clinician.synthetic','clinical_reviewer','malaria_programme'),
     ('policy.synthetic','government_reviewer','malaria_programme'),
-    ('reviewer.synthetic','government_reviewer','malaria_programme')) as v(subject,role,purpose)
+    ('reviewer.synthetic','government_reviewer','malaria_programme'),
+    ('vaccinator.synthetic','vaccinator','immunisation_programme'),
+    ('epi.synthetic','epi_officer','immunisation_programme'),
+    ('clinician.synthetic','clinical_reviewer','immunisation_programme'),
+    ('policy.synthetic','government_reviewer','immunisation_programme'),
+    ('reviewer.synthetic','government_reviewer','immunisation_programme')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

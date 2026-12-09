@@ -236,3 +236,85 @@ test.describe.serial('malaria programme on the real stack', () => {
     await expect(nobody.getByRole('heading', { level: 1 })).not.toHaveText('Malaria programme');
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Immunisation on the real stack: approved schedule -> person registration through the HealthCore matcher -> doses -> reports.
+test.describe.serial('immunisation on the real stack', () => {
+  const born = new Date(Date.now() - 200 * 864e5).toISOString().slice(0, 10);
+  const fill = async (page: Page, family: string, given: string) => {
+    await page.getByLabel('Family name', { exact: true }).fill(family);
+    await page.getByLabel('Given name', { exact: true }).fill(given);
+    await page.getByLabel('Date of birth', { exact: true }).fill(born);
+    await page.getByLabel('Phone (optional)', { exact: true }).fill('670000001');
+  };
+
+  test('the schedule is approved data: the proposer is refused, another reviewer approves', async ({ browser }) => {
+    test.setTimeout(90_000);
+    const proposer = await asUser(browser, 'policy.synthetic', '/programmes/immunisation');
+    await proposer.getByLabel('Schedule name', { exact: true }).fill('Synthetic test schedule');
+    await proposer.getByLabel('Version label', { exact: true }).fill('real-v1');
+    await proposer.getByLabel('Doses', { exact: true }).fill('PENTA, 1, 42, , 42, 14\nPENTA, 2, 0, 28, 28, 14');
+    await proposer.getByRole('button', { name: 'Propose schedule' }).click();
+    await expect(proposer.getByRole('row', { name: /real-v1/ })).toBeVisible();
+    await proposer.getByLabel('Approval reference').fill('CHG-SELF');
+    await proposer.getByRole('button', { name: 'Approve' }).click();
+    await expect(proposer.getByText('you cannot approve your own request')).toBeVisible();
+    const approver = await asUser(browser, 'reviewer.synthetic', '/programmes/immunisation');
+    await approver.getByLabel('Approval reference').fill('CHG-REAL-IMM');
+    await approver.getByRole('button', { name: 'Approve' }).click();
+    await expect(approver.getByRole('row', { name: /real-v1/ }).getByText('Approved')).toBeVisible();
+    await approver.screenshot({ path: `${SHOTS}/immunisation-schedule-en-desktop.png`, fullPage: true });
+  });
+
+  test('one real person is never two records; similar people go to an officer; doses obey the schedule', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const vac = await asUser(browser, 'vaccinator.synthetic', '/programmes/immunisation');
+    await fill(vac, 'Mbarga', 'Amina');
+    await vac.getByRole('button', { name: 'Register person' }).click();
+    await expect(vac.getByText('New person registered.')).toBeVisible();
+    await fill(vac, 'Mbarga', 'Amina');
+    await vac.getByRole('button', { name: 'Register person' }).click();
+    await expect(vac.getByText('Already registered: this is the existing person.')).toBeVisible(); // duplicate submission
+    await fill(vac, 'Mbarga', 'Amira'); // twin: same family name, birth date and phone
+    await vac.getByRole('button', { name: 'Register person' }).click();
+    await expect(vac.getByText('a similar person already exists', { exact: false })).toBeVisible();
+    await expect(vac.getByRole('table', { name: 'Possible existing people' })).toBeVisible();
+    await expect(vac.getByRole('button', { name: 'This is a different person' })).toHaveCount(0); // identity decisions need the officer role
+    await vac.screenshot({ path: `${SHOTS}/immunisation-possible-duplicate-en-desktop.png`, fullPage: true });
+    const epi = await asUser(browser, 'epi.synthetic', '/programmes/immunisation');
+    await fill(epi, 'Mbarga', 'Amira');
+    await epi.getByRole('button', { name: 'Register person' }).click();
+    await epi.getByRole('button', { name: 'This is a different person' }).click();
+    await expect(epi.getByText('New person registered.')).toBeVisible();
+
+    await vac.goto('/programmes/immunisation');
+    await vac.getByRole('row').filter({ hasText: 'Amina' }).getByRole('link', { name: 'Open' }).click();
+    const give = async (n: string, days: number, ev: string) => {
+      await vac.getByLabel('Vaccine', { exact: true }).fill('PENTA');
+      await vac.getByLabel('Dose number', { exact: true }).fill(n);
+      await vac.getByLabel('Given on', { exact: true }).fill(localStamp(-days));
+      await vac.getByLabel('Facility reference', { exact: true }).fill('facility:synthetic-1');
+      await vac.getByLabel('Evidence reference', { exact: true }).fill(ev);
+      await vac.getByRole('button', { name: 'Record dose' }).click();
+    };
+    await give('1', 100, 'evidence:card-real-1');
+    await expect(vac.getByRole('cell', { name: 'evidence:card-real-1' })).toBeVisible();
+    await give('1', 90, 'evidence:card-real-dup');
+    await expect(vac.getByText('this dose is already recorded for the person')).toBeVisible(); // never counted twice
+    await give('2', 90, 'evidence:card-real-early');
+    await expect(vac.getByText('the interval since the previous dose is shorter than the schedule allows')).toBeVisible();
+    await give('2', 60, 'evidence:card-real-2');
+    await expect(vac.getByRole('cell', { name: 'evidence:card-real-2' })).toBeVisible();
+    await vac.screenshot({ path: `${SHOTS}/immunisation-record-en-desktop.png`, fullPage: true });
+
+    const clinician = await asUser(browser, 'clinician.synthetic', '/programmes/immunisation/reports');
+    await expect(clinician.getByRole('row', { name: /^People registered 2$/ })).toBeVisible();
+    await expect(clinician.getByRole('row', { name: /^Active doses 2$/ })).toBeVisible();
+    await expect(clinician.getByRole('row', { name: /^Duplicate registrations absorbed 1$/ })).toBeVisible();
+    await clinician.screenshot({ path: `${SHOTS}/immunisation-reports-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'clinician.synthetic', '/programmes/immunisation', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('heading', { level: 1, name: 'Vaccination' })).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/immunisation-fr-mobile.png`, fullPage: true });
+  });
+});

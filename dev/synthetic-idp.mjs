@@ -19,6 +19,8 @@ const USERS = {
   'district.synthetic': 'Synthetic district officer',
   'malaria.synthetic': 'Synthetic malaria officer',
   'clinician.synthetic': 'Synthetic clinical reviewer',
+  'vaccinator.synthetic': 'Synthetic vaccinator',
+  'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };

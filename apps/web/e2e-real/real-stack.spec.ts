@@ -1394,3 +1394,65 @@ test.describe.serial('cold chain on the real stack', () => {
     await report.screenshot({ path: `${SHOTS}/coldchain-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('vaccine safety on the real stack', () => {
+  test('timing is never causality, serious events show the urgent-care notice, the submitter cannot assess, and an outcome update is a new event', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const reporter = await asUser(browser, 'vsreporter.synthetic', '/surveillance/vaccine-safety');
+    await expect(reporter.getByRole('heading', { level: 1, name: 'Vaccine safety' })).toBeVisible();
+    await expect(reporter.getByText('Immediate care is given by the treating clinician outside this system.').first()).toBeVisible();
+    await reporter.getByLabel('Report reference', { exact: true }).fill('AE-REAL-1');
+    await reporter.getByLabel('Patient link (opaque, no names)', { exact: true }).fill('link:real-patient-1');
+    await reporter.getByLabel('Vaccine exposure', { exact: true }).selectOption({ label: 'Exposure unknown' });
+    await reporter.getByLabel('Onset time', { exact: true }).fill(localStamp(-1));
+    await reporter.getByLabel('Event code', { exact: true }).fill('FEBRILE_SEIZURE');
+    await reporter.getByLabel('Seriousness', { exact: true }).selectOption({ label: 'Serious' });
+    await reporter.getByRole('button', { name: 'Submit report' }).click();
+    await expect(reporter.getByText('AE-REAL-1 · FEBRILE_SEIZURE')).toBeVisible();
+    await expect(reporter.getByText('Urgent care notice').first()).toBeVisible();
+    await expect(reporter.getByText('Not assessed').first()).toBeVisible();
+    await expect(reporter.getByText('Exposure unknown, no association stated')).toBeVisible();
+    const path = new URL(reporter.url()).pathname;
+
+    // The reviewer triages and cannot name the submitter as assessor.
+    const reviewer = await asUser(browser, 'reviewer.synthetic', path);
+    await reviewer.getByLabel('Urgency', { exact: true }).selectOption({ label: 'Urgent' });
+    await reviewer.getByLabel('Reason', { exact: true }).fill('serious_event');
+    await reviewer.getByRole('button', { name: 'Record triage' }).click();
+    await expect(reviewer.getByRole('button', { name: 'Assign assessor' })).toBeVisible();
+    await reviewer.getByLabel('Assessor (account ID)', { exact: true }).fill('vsreporter.synthetic');
+    await reviewer.getByRole('button', { name: 'Assign assessor' }).click();
+    await expect(reviewer.getByText('the person who submitted the report cannot assess it')).toBeVisible();
+    await reviewer.getByLabel('Assessor (account ID)', { exact: true }).fill('vsassessor.synthetic');
+    await reviewer.getByRole('button', { name: 'Assign assessor' }).click();
+    await expect(reviewer.getByText('vsassessor.synthetic').first()).toBeVisible();
+    await expect(reviewer.getByText('Not assessed').first()).toBeVisible();
+
+    // Only the assigned assessor sees the assessment form.
+    const other = await asUser(browser, 'vsassessor2.synthetic', path);
+    await expect(other.getByText('AE-REAL-1 · FEBRILE_SEIZURE')).toBeVisible();
+    await expect(other.getByRole('button', { name: 'Record assessment' })).toHaveCount(0);
+    const assessor = await asUser(browser, 'vsassessor.synthetic', path);
+    await assessor.getByLabel('Causality', { exact: true }).selectOption({ label: 'Assessed: indeterminate' });
+    await assessor.getByLabel('Review reference', { exact: true }).fill('review:real-aefi-1');
+    await assessor.getByRole('button', { name: 'Record assessment' }).click();
+    await expect(assessor.getByText('Assessed: indeterminate').first()).toBeVisible();
+
+    // Two official outcomes: the second is a new event and the first stays in the history.
+    await assessor.getByLabel('Outcome', { exact: true }).selectOption({ label: 'Not recovered' });
+    await assessor.getByLabel('Review reference', { exact: true }).fill('review:real-out-1');
+    await assessor.getByRole('button', { name: 'Record new outcome' }).click();
+    await expect(assessor.getByRole('row', { name: /review:real-out-1/ })).toBeVisible();
+    await assessor.getByLabel('Outcome', { exact: true }).selectOption({ label: 'Recovered' });
+    await assessor.getByLabel('Review reference', { exact: true }).fill('review:real-out-2');
+    await assessor.getByRole('button', { name: 'Record new outcome' }).click();
+    await expect(assessor.getByRole('row', { name: /review:real-out-2/ })).toBeVisible();
+    await expect(assessor.getByRole('row', { name: /review:real-out-1/ })).toBeVisible();
+    await assessor.screenshot({ path: `${SHOTS}/vaccine-safety-record-en-desktop.png`, fullPage: true });
+
+    const report = await asUser(browser, 'reviewer.synthetic', '/surveillance/vaccine-safety/reports', 'fr');
+    await report.setViewportSize({ width: 390, height: 844 });
+    await expect(report.getByText('Délai moyen avant évaluation').first()).toBeVisible();
+    await report.screenshot({ path: `${SHOTS}/vaccine-safety-reports-fr-mobile.png`, fullPage: true });
+  });
+});

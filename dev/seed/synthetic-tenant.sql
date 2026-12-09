@@ -98,6 +98,11 @@ begin
     ('coldofficer2.synthetic','cold_chain_officer','cold_chain_monitoring'),
     ('stockowner.synthetic','stock_owner','cold_chain_monitoring'),
     ('reviewer.synthetic','government_reviewer','cold_chain_monitoring'),
+    ('vsreporter.synthetic','safety_reporter','vaccine_safety'),
+    ('vsassessor.synthetic','safety_assessor','vaccine_safety'),
+    ('vsassessor2.synthetic','safety_assessor','vaccine_safety'),
+    ('reviewer.synthetic','government_reviewer','vaccine_safety'),
+    ('clinician.synthetic','clinical_reviewer','vaccine_safety'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();

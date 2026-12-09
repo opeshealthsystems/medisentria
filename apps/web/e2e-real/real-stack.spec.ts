@@ -758,7 +758,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await admin.getByRole('button', { name: 'Revoke client' }).click();
     await expect(admin.getByText('Revoked').first()).toBeVisible();
     expect((await verify(secret)).allowed).toBe(false);
-    const fr = await asUser(browser, 'fio.synthetic', '/integrations/developer-portal/reports', 'fr');
+    const fr = await asUser(browser, 'exadmin.synthetic', '/integrations/developer-portal/reports', 'fr');
     await fr.setViewportSize({ width: 390, height: 844 });
     await expect(fr.getByText('Préparation des partenaires').first()).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/portal-reports-fr-mobile.png`, fullPage: true });

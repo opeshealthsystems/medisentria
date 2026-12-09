@@ -1456,3 +1456,73 @@ test.describe.serial('vaccine safety on the real stack', () => {
     await report.screenshot({ path: `${SHOTS}/vaccine-safety-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('forecasting on the real stack', () => {
+  test('a model is proposed, approved by someone else, runs only when history is complete, is monitored, flagged and suspended', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const analyst = await asUser(browser, 'fcanalyst.synthetic', '/analytics/forecasting');
+    await expect(analyst.getByRole('heading', { level: 1, name: 'Forecasting' })).toBeVisible();
+    await expect(analyst.getByText('It is not a confirmed outbreak and it is not clinical or public-health guidance.').first()).toBeVisible();
+    await analyst.getByLabel('Season length (periods)', { exact: true }).first().fill('4');
+    await analyst.getByLabel('Purpose', { exact: true }).fill('Weekly outlook of tests (synthetic)');
+    await analyst.getByLabel('Inputs', { exact: true }).fill('complete weekly series');
+    await analyst.getByLabel('Assumptions', { exact: true }).fill('the next season repeats the last');
+    await analyst.getByLabel('Known limits', { exact: true }).fill('cannot anticipate a change in behaviour');
+    await analyst.getByLabel('Held-out window starts', { exact: true }).fill('2025-06-01');
+    await analyst.getByLabel('Held-out window ends', { exact: true }).fill('2025-08-31');
+    await analyst.getByLabel('Error on the held-out window (mean absolute error)', { exact: true }).fill('3.5');
+    await analyst.getByLabel('Observed values inside the interval (%)', { exact: true }).fill('78');
+    await analyst.getByLabel('How the validation was done', { exact: true }).fill('thirteen held-out synthetic weeks');
+    await analyst.getByLabel('Error tolerance (mean absolute error)', { exact: true }).fill('5');
+    await analyst.getByRole('button', { name: 'Propose model', exact: true }).click();
+    await expect(analyst.locator('.badge', { hasText: 'Proposed' }).first()).toBeVisible();
+    await expect(analyst.getByRole('button', { name: 'Approve model', exact: true })).toHaveCount(0);
+    const modelPath = new URL(analyst.url()).pathname;
+    // Series: one complete, one too short.
+    await analyst.goto('/analytics/forecasting');
+    const series = async (description: string, values: string) => {
+      await analyst.getByLabel('Season length (periods)', { exact: true }).last().fill('4');
+      await analyst.getByLabel('First period starts on', { exact: true }).fill('2025-01-06');
+      await analyst.getByLabel('Description', { exact: true }).fill(description);
+      await analyst.getByLabel('Values, oldest first', { exact: true }).fill(values);
+      await analyst.getByRole('button', { name: 'Register series', exact: true }).click();
+      await expect(analyst.getByRole('cell', { name: 'Week', exact: true }).first()).toBeVisible();
+    };
+    await series('fc real long', '100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115');
+    await series('fc real short', '100,101,102,103,104,105,106,107');
+    const reviewer = await asUser(browser, 'reportreviewer.synthetic', modelPath);
+    await reviewer.getByLabel('Reference for this action', { exact: true }).fill('approval:real-fc-1');
+    await reviewer.getByRole('button', { name: 'Approve model', exact: true }).click();
+    await expect(reviewer.locator('.badge', { hasText: 'Approved' }).first()).toBeVisible();
+    // Run: too little history is no forecast; a complete series gives estimates with intervals and the label.
+    await analyst.goto('/analytics/forecasting');
+    await analyst.getByLabel('Approved model', { exact: true }).selectOption({ index: 1 });
+    await analyst.getByLabel('Series', { exact: true }).selectOption({ label: 'fc real short (8)' });
+    await analyst.getByRole('button', { name: 'Run forecast', exact: true }).click();
+    await expect(analyst.getByText('the history is too short, so there is no forecast')).toBeVisible();
+    await analyst.getByLabel('Series', { exact: true }).selectOption({ label: 'fc real long (16)' });
+    await analyst.getByRole('button', { name: 'Run forecast', exact: true }).click();
+    await expect(analyst.getByRole('columnheader', { name: 'Upper bound' })).toBeVisible();
+    await expect(analyst.getByRole('cell', { name: '119', exact: true })).toBeVisible();
+    await expect(analyst.getByText('It is not a confirmed outbreak and it is not clinical or public-health guidance.').first()).toBeVisible();
+    const runPath = new URL(analyst.url()).pathname;
+    await analyst.screenshot({ path: `${SHOTS}/forecasting-en-desktop.png`, fullPage: true });
+    // What happened was far from the forecast: the comparison flags the model.
+    await analyst.getByLabel('Observed values', { exact: true }).fill('150,160,170,180');
+    await analyst.getByRole('button', { name: 'Record what happened', exact: true }).click();
+    await expect(analyst.getByText('Above tolerance').first()).toBeVisible();
+    await reviewer.goto(modelPath);
+    await expect(reviewer.getByText('Flagged: error above tolerance').first()).toBeVisible();
+    await reviewer.getByLabel('Reference for this action', { exact: true }).fill('approval:real-fc-2');
+    await reviewer.getByLabel('Reason for suspension', { exact: true }).fill('error above tolerance');
+    await reviewer.getByRole('button', { name: 'Suspend model', exact: true }).click();
+    await expect(reviewer.locator('.badge', { hasText: 'Suspended' }).first()).toBeVisible();
+    await analyst.goto(runPath);
+    await expect(analyst.getByText('The model was suspended, so its forecasts are withheld.')).toBeVisible();
+    await expect(analyst.getByRole('columnheader', { name: 'Upper bound' })).toHaveCount(0);
+    const fr = await asUser(browser, 'fcepi.synthetic', '/analytics/forecasting/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Exactitude et limites par modèle').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/forecasting-reports-fr-mobile.png`, fullPage: true });
+  });
+});

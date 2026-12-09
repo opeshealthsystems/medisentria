@@ -59,6 +59,8 @@ const USERS = {
   'vsreporter.synthetic': 'Synthetic vaccine safety reporter',
   'vsassessor.synthetic': 'Synthetic vaccine safety assessor',
   'vsassessor2.synthetic': 'Synthetic vaccine safety assessor (second)',
+  'pvofficer.synthetic': 'Synthetic pharmacovigilance officer',
+  'pvassessor.synthetic': 'Synthetic medicine safety assessor',
   'gateway.synthetic': 'Synthetic API gateway',
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',

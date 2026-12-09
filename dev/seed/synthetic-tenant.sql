@@ -58,7 +58,9 @@ begin
     ('partner.synthetic','partner_developer','api_access'),
     ('gateway.synthetic','api_gateway','api_access'),
     ('exadmin.synthetic','integration_admin','api_access'),
-    ('fio.synthetic','facility_integration_officer','api_access')) as v(subject,role,purpose)
+    ('fio.synthetic','facility_integration_officer','api_access'),
+    ('analyst.synthetic','analyst','report_export'),
+    ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

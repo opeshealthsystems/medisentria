@@ -55,6 +55,7 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   data_exchange: { en: 'Data exchange', fr: 'Échange de données' },
   document_management: { en: 'Document management', fr: 'Gestion des documents' },
   api_access: { en: 'API access', fr: 'Accès API' },
+  report_export: { en: 'Report export', fr: 'Export de rapports' },
   facility_performance: { en: 'Facility performance', fr: 'Performance des formations sanitaires' },
   immunisation_programme: { en: 'Immunisation programme', fr: 'Programme de vaccination' },
   malaria_programme: { en: 'Malaria programme', fr: 'Programme paludisme' },

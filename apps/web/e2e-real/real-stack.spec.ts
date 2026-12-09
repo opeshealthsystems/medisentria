@@ -763,4 +763,36 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(fr.getByText('Préparation des partenaires').first()).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/portal-reports-fr-mobile.png`, fullPage: true });
   });
+
+  test('report exports: an aggregate snapshot is approved by another person, sent, reconciled, and a correction is a new revision', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const analyst = await asUser(browser, 'analyst.synthetic', '/reports/exports');
+    await analyst.getByLabel('Month', { exact: true }).fill('2026-11');
+    await analyst.getByRole('button', { name: 'Prepare snapshot' }).click();
+    await expect(analyst.getByText('Awaiting approval').first()).toBeVisible();
+    await expect(analyst.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
+    const path = new URL(analyst.url()).pathname;
+    const reviewer = await asUser(browser, 'reportreviewer.synthetic', path);
+    await reviewer.getByLabel('Reference for this action', { exact: true }).fill('approval:real-exp-1');
+    await reviewer.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(reviewer.getByText('Approved').first()).toBeVisible();
+    await analyst.reload();
+    await analyst.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(analyst.getByText('It is not received until a receipt is reconciled.')).toBeVisible();
+    await analyst.getByLabel('Reference for this action', { exact: true }).fill('receipt:real-1');
+    await analyst.getByRole('button', { name: 'Reconcile receipt' }).click();
+    await expect(analyst.getByText('Received and reconciled').first()).toBeVisible();
+    await analyst.screenshot({ path: `${SHOTS}/export-record-en-desktop.png`, fullPage: true });
+    await analyst.goto('/reports/exports');
+    await analyst.getByLabel('Month', { exact: true }).fill('2026-11');
+    await analyst.getByRole('checkbox').check();
+    await analyst.getByRole('button', { name: 'Prepare snapshot' }).click();
+    await expect(analyst.getByText('r2').first()).toBeVisible();
+    await analyst.goto('/reports/exports');
+    await expect(analyst.getByText('Superseded by a newer revision').first()).toBeVisible();
+    const fr = await asUser(browser, 'reportreviewer.synthetic', '/reports/exports/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('État des exports').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/export-reports-fr-mobile.png`, fullPage: true });
+  });
 });

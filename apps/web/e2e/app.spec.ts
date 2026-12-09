@@ -1011,3 +1011,35 @@ test.describe('developer portal pages (stubbed API; real-API evidence is in the 
     await expect(page.getByRole('heading', { level: 1, name: 'Portail développeurs' })).toBeVisible();
   });
 });
+
+test.describe('report export pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const exp = { exportId: ID, period: '2026-11', recipientRef: 'mock:ok', indicatorSet: 'national-v1', definitionHash: 'a'.repeat(64), revision: 1, supersedes: null, state: 'SENT', createdBy: 'analyst', superseded: false, attempts: 1,
+    figures: [{ key: 'MALARIA_DEATHS', value: null, status: 'NOT_CONFIGURED', source: 'MALARIA', freshness: 'NO_DATA' }, { key: 'IMMUNISATION_PEOPLE', value: 0, status: 'OK', source: 'IMMUNISATION', freshness: 'FRESH' }], feeds: [{ source: 'MALARIA', lastReceived: null, freshness: 'NO_DATA' }] };
+  const handlers = {
+    '/api/v1/reports/exports$': (r: Route) => r.fulfill({ json: [exp] }),
+    '/api/v1/reports/exports/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: exp }),
+    '/api/v1/reports/exports/report$': (r: Route) => r.fulfill({ json: { drafts: 0, approved: 0, sent: 1, reconciled: 0, sendFailed: 0, rejected: 0, supersededRevisions: 0, byRecipient: { 'mock:ok': 1 } } }),
+  };
+  test('sent is not received, a missing figure is not zero, and the route is labelled as a test', async ({ page }) => {
+    await stub(page, ['reports.exports.read', 'reports.exports.report.read', 'reports.exports.send'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/reports/exports');
+    await expect(page.getByRole('heading', { level: 1, name: 'Report exports' })).toBeVisible();
+    await expect(page.getByText('Test route: no real recipient').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Prepare snapshot' })).toHaveCount(0);
+    await page.goto(`/reports/exports/records/${ID}`);
+    await expect(page.getByText('It is not received until a receipt is reconciled.')).toBeVisible();
+    await expect(page.getByText('Not configured at the source')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reconcile receipt' })).toBeDisabled();
+    await page.goto('/reports/exports/reports');
+    await expect(page.getByText('Sent, awaiting receipt').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['reports.exports.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/reports/exports');
+    await expect(page.getByRole('heading', { level: 1, name: 'Exports de rapports' })).toBeVisible();
+  });
+});

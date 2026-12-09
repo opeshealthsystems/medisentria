@@ -3,7 +3,7 @@
 // docs/ui-ux/routes.json and docs/specifications/v3.14.0/traceability.csv. No URL is generated from a code.
 // A route being listed here means it is implemented and enabled; deferred areas are deliberately absent.
 
-export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal';
+export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports';
 export type GroupKey = 'overview' | 'surveillance' | 'programmes' | 'reports' | 'integrations' | 'administration' | 'governance';
 export type IconKey = 'home' | 'user' | 'map' | 'hospital' | 'book' | 'users' | 'shield' | 'scroll' | 'activity' | 'bell' | 'bug' | 'syringe' | 'send' | 'refresh';
 export type PageKind = 'workspace' | 'record' | 'reports';
@@ -45,6 +45,7 @@ export const AREAS: readonly AreaDef[] = [
   { key: 'integrationsExchanges', base: '/integrations/exchanges', group: 'integrations', icon: 'refresh', namespace: 'integrations.exchanges', requires: cap('integrations.exchanges', 'read', 'report.read', 'operate'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'documents', base: '/documents', group: 'administration', icon: 'scroll', namespace: 'documents', requires: cap('documents', 'read', 'report.read', 'upload', 'privacy', 'dispose'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'integrationsPortal', base: '/integrations/developer-portal', group: 'integrations', icon: 'shield', namespace: 'integrations.developer-portal', requires: cap('integrations.developer-portal', 'read', 'report.read', 'register', 'decide'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'reportsExports', base: '/reports/exports', group: 'reports', icon: 'send', namespace: 'reports.exports', requires: cap('reports.exports', 'read', 'report.read', 'create', 'decide', 'send'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'regions', base: '/administrative-areas', group: 'administration', icon: 'map', namespace: 'administrative-areas', requires: cap('administrative-areas', 'read', 'import', 'publish'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'facilities', base: '/facilities', group: 'administration', icon: 'hospital', namespace: 'facilities', requires: cap('facilities', 'read', 'submit', 'review'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'codeSets', base: '/code-sets', group: 'administration', icon: 'book', namespace: 'code-sets', requires: cap('code-sets', 'read', 'import', 'publish'), inSidebar: true, hasRecords: true, hasReports: true },

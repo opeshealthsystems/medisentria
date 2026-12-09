@@ -1075,3 +1075,47 @@ test.describe('outbreak alert pages (stubbed API; real-API evidence is in the re
     await expect(page.getByRole('heading', { level: 1, name: 'Alertes d’épidémie' })).toBeVisible();
   });
 });
+
+test.describe('programme definition pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const fx = (over: object) => ({ fixtureId: 'f1', label: 'Notified late', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'B50', hoursToNotify: 48, expectMatch: true, expectOnTime: true, passed: false, ...over });
+  const pack = {
+    packId: ID, programmeRef: 'malaria', versionLabel: 'v1', environment: 'SYNTHETIC', state: 'DRAFT', casePolicyId: ID, diseaseCode: 'B50', codeSystem: 'ICD-10-WHO', codeVersion: '2019', notifyWithinHours: 24,
+    workflowDefId: ID, workflowKey: 'case-follow-up', workflowVersion: 1, formId: null, formKey: null, formVersion: null, valueSetReleaseId: null, valueSetSystem: null, valueSetVersion: null,
+    reportPolicyRef: 'report-policy:monthly', authoredBy: 'steward', clinicalSigner: null, authorityApprover: null, approvalRef: null, effectiveFrom: null, effectiveTo: null,
+    run: { runId: ID, total: 2, failed: 1, passed: false, at: '2026-12-09T10:00:00Z' }, fixtures: [fx({}), fx({ fixtureId: 'f2', label: 'Other condition', conditionCode: 'A00', hoursToNotify: null, expectMatch: false, expectOnTime: null, passed: true })], history: [],
+  };
+  const handlers = {
+    '/api/v1/reports/programme-definitions$': (r: Route) => r.fulfill({ json: [pack] }),
+    '/api/v1/reports/programme-definitions/references$': (r: Route) => r.fulfill({ json: { policies: [{ id: ID, label: 'B50 (ICD-10-WHO 2019)' }], workflows: [{ id: ID, label: 'case-follow-up v1' }], forms: [], valueSets: [] } }),
+    '/api/v1/reports/programme-definitions/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: pack }),
+    '/api/v1/reports/programme-definitions/active$': (r: Route) => r.fulfill({ json: { programmeRef: 'malaria', date: '2026-12-09', pack: { ...pack, state: 'ACTIVE' } } }),
+    '/api/v1/reports/programme-definitions/report$': (r: Route) => r.fulfill({ json: { packs: 1, byState: { DRAFT: 1 }, fixtureRuns: 1, failedFixtureRuns: 1, active: [], approvals: [] } }),
+  };
+  test('a pack with failing sample cases cannot move on, and the pages use readable routes', async ({ page }) => {
+    await stub(page, ['reports.programme-definitions.read', 'reports.programme-definitions.report.read', 'reports.programme-definitions.draft', 'reports.programme-definitions.fixtures', 'reports.programme-definitions.sign'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/reports/programme-definitions');
+    await expect(page.getByRole('heading', { level: 1, name: 'Programme definitions' })).toBeVisible();
+    await expect(page.getByText('A synthetic pack can never go live in a tenant marked as production.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Draft a programme pack' })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Programme packs' }).getByText('malaria')).toBeVisible();
+    await page.getByLabel('Programme', { exact: true }).last().fill('malaria');
+    await page.getByRole('button', { name: 'Look up' }).click();
+    await expect(page.getByText('was governed by version v1')).toBeVisible();
+    await page.goto(`/reports/programme-definitions/records/${ID}`);
+    await expect(page.getByRole('alert').filter({ hasText: '1 of 2 sample cases did not behave as expected' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Run the sample cases' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign off clinically' })).toHaveCount(0);
+    await expect(page.getByText('Not as expected').first()).toBeVisible();
+    await page.goto('/reports/programme-definitions/reports');
+    await expect(page.getByRole('heading', { name: 'Active packs' })).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['reports.programme-definitions.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/reports/programme-definitions');
+    await expect(page.getByRole('heading', { level: 1, name: 'Définitions de programme' })).toBeVisible();
+  });
+});

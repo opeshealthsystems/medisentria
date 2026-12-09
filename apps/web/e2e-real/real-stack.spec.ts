@@ -822,3 +822,62 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await district.screenshot({ path: `${SHOTS}/alert-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('programme definitions on the real stack', () => {
+  async function draftPack(page: Page, version: string, fixtures: string[]) {
+    await page.getByLabel('Programme', { exact: true }).first().fill('cholera-real');
+    await page.getByLabel('Version label', { exact: true }).fill(version);
+    await page.getByLabel('Case policy', { exact: true }).selectOption({ label: 'A98 (ICD-10-WHO 2019)' });
+    await page.getByLabel('Task workflow', { exact: true }).selectOption({ label: 'pack-seed-flow v1' });
+    await page.getByLabel('Report policy reference', { exact: true }).fill('report-policy:real-monthly');
+    await page.getByLabel('Sample cases', { exact: true }).fill(fixtures.join('\n'));
+    await page.getByRole('button', { name: 'Save the draft' }).click();
+    await expect(page).toHaveURL(/\/reports\/programme-definitions\/records\//);
+  }
+
+  test('failing sample cases block sign-off; a passing pack is signed off, approved by different people and put into force', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const steward = await asUser(browser, 'progsteward.synthetic', '/reports/programme-definitions');
+    await draftPack(steward, 'real-v0', ['f1, Expected on time but late, ICD-10-WHO, 2019, A98, 48, yes, yes', 'f2, Different condition, ICD-10-WHO, 2019, B50, , no,']);
+    await steward.getByRole('button', { name: 'Run the sample cases' }).click();
+    await expect(steward.getByText('1 of 2 sample cases did not behave as expected.', { exact: false }).first()).toBeVisible();
+    await expect(steward.getByText('Not as expected').first()).toBeVisible();
+    const failing = await asUser(browser, 'clinician.synthetic', new URL(steward.url()).pathname);
+    await expect(failing.getByText('Draft', { exact: true }).first()).toBeVisible();
+    await expect(failing.getByRole('button', { name: 'Sign off clinically' })).toHaveCount(0);
+
+    await steward.goto('/reports/programme-definitions');
+    await draftPack(steward, 'real-v1', ['f1, Notified within a day, ICD-10-WHO, 2019, A98, 12, yes, yes', 'f2, Notified late, ICD-10-WHO, 2019, A98, 48, yes, no', 'f3, Different condition, ICD-10-WHO, 2019, B50, , no,']);
+    await steward.getByRole('button', { name: 'Run the sample cases' }).click();
+    await expect(steward.getByText('Every sample case behaved as expected.')).toBeVisible();
+    const path = new URL(steward.url()).pathname;
+
+    const clinician = await asUser(browser, 'clinician.synthetic', path);
+    await clinician.getByLabel('Approval reference', { exact: true }).fill('approval:real-clinical-1');
+    await clinician.getByRole('button', { name: 'Sign off clinically' }).click();
+    await expect(clinician.getByText('Signed off clinically').first()).toBeVisible();
+
+    const reviewer = await asUser(browser, 'reviewer.synthetic', path);
+    await reviewer.getByLabel('Approval reference', { exact: true }).fill('approval:real-authority-1');
+    await reviewer.getByRole('button', { name: 'Approve for the authority' }).click();
+    await expect(reviewer.getByText('Approved by the authority').first()).toBeVisible();
+
+    await steward.reload();
+    await steward.getByLabel('Approval reference', { exact: true }).fill('approval:real-activate-1');
+    await steward.getByRole('button', { name: 'Put into force' }).click();
+    await expect(steward.getByText('In force', { exact: true }).first()).toBeVisible();
+    await steward.setViewportSize({ width: 390, height: 844 });
+    await steward.screenshot({ path: `${SHOTS}/pack-record-en-mobile.png`, fullPage: true });
+
+    await steward.goto('/reports/programme-definitions');
+    await steward.getByLabel('Programme', { exact: true }).last().fill('cholera-real');
+    await steward.getByRole('button', { name: 'Look up' }).click();
+    await expect(steward.getByText('was governed by version real-v1')).toBeVisible();
+
+    const fr = await asUser(browser, 'reviewer.synthetic', '/reports/programme-definitions/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Paquets en vigueur').first()).toBeVisible();
+    await expect(fr.getByText('cholera-real').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/pack-reports-fr-mobile.png`, fullPage: true });
+  });
+});

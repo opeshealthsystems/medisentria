@@ -63,6 +63,10 @@ begin
     ('epidemiologist.synthetic','epidemiologist','outbreak_detection'),
     ('reviewer.synthetic','government_reviewer','outbreak_detection'),
     ('district.synthetic','district_officer','outbreak_detection'),
+    ('progsteward.synthetic','programme_steward','programme_definitions'),
+    ('clinician.synthetic','clinical_reviewer','programme_definitions'),
+    ('reviewer.synthetic','government_reviewer','programme_definitions'),
+    ('policy.synthetic','government_reviewer','programme_definitions'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
@@ -93,3 +97,18 @@ insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_v
   select '11111111-1111-4111-8111-111111111111', gen_random_uuid(), 'link:seed-outbreak-' || g, 'ICD-10-WHO', '2019', 'B50', 'seed', now() - interval '1 day' from generate_series(1,3) g;
 insert into episode_correction(tenant_id,episode_id,classification,reason_code,actor)
   select tenant_id, episode_id, 'CONFIRMED', 'SEED_FIXTURE', 'seed' from disease_episode where tenant_id = '11111111-1111-4111-8111-111111111111' and patient_link like 'link:seed-outbreak-%';
+
+-- Programme definitions: governed pieces a synthetic programme pack can point at (an approved case policy and an approved workflow), and the tenant marked non-production.
+-- Fixtures standing in for the owning modules' own approval flows. Synthetic.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111'; p uuid := gen_random_uuid(); w uuid := gen_random_uuid();
+begin
+  insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,proposed_by)
+    values (t,p,'ICD-10-WHO','2019','A98',24,'basis:synthetic-seed','seed');
+  insert into case_policy_event(tenant_id,policy_id,state,actor,approval_ref) values (t,p,'APPROVED','seed-approver','seed:synthetic-approval');
+  insert into wf_definition(tenant_id,def_id,workflow_key,version,proposed_by) values (t,w,'pack-seed-flow',1,'seed');
+  insert into wf_state(tenant_id,def_id,state_key,kind,timeout_hours) values (t,w,'open','INITIAL',72),(t,w,'closed','TERMINAL',null);
+  insert into wf_transition(tenant_id,def_id,from_state,to_state,required_role) values (t,w,'open','closed','assigned_officer');
+  insert into wf_definition_event(tenant_id,def_id,state,approval_ref,actor) values (t,w,'APPROVED','seed:synthetic-approval','seed-approver');
+  insert into pk_tenant_setting(tenant_id,deployment_mode,set_by) values (t,'NON_PRODUCTION','seed');
+end $$;

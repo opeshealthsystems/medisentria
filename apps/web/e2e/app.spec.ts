@@ -1356,3 +1356,46 @@ test.describe('emergency coordination pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('heading', { level: 1, name: 'Coordination des urgences' })).toBeVisible();
   });
 });
+
+test.describe('population denominator pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const line = (over: object) => ({ areaCode: 'SYN-D1', ageBand: '0-4', sex: 'female', population: 5000, ciLower: 4980, ciUpper: 5020, suppressed: false, ...over });
+  const ver = { versionId: ID, referenceYear: 2022, kind: 'PROJECTION', projection: true, source: 'census:synthetic', method: 'cohort component', projectionMethod: 'linear growth', confidenceLevel: 90, supersedesVersionId: null, supersessionReason: null,
+    state: 'PROPOSED', superseded: false, contentHash: 'c'.repeat(64), lineCount: 2, proposedBy: 'popsteward', proposedAt: '2026-12-01T10:00:00Z', decidedBy: null, lines: [line({}), line({ sex: 'male', population: null, ciLower: null, ciUpper: null, suppressed: true })] };
+  const handlers = {
+    '/api/v1/analytics/population$': (r: Route) => r.fulfill({ json: [{ ...ver, lines: [] }] }),
+    '/api/v1/analytics/population/denominator$': (r: Route) => r.fulfill({ json: r.request().url().includes('ageBand=5-14') ? { available: false } : { available: true, versionId: ID, referenceYear: 2022, kind: 'ESTIMATE', source: 'census:synthetic', method: 'cohort component', projectionMethod: null, confidenceLevel: 95, line: line({}) } }),
+    '/api/v1/analytics/population/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ver }),
+    '/api/v1/analytics/population/report$': (r: Route) => r.fulfill({ json: { totalAreas: 3, coveredAreas: 1, coveragePercent: 33.3, uncoveredAreas: ['SYN-D2', 'SYN-R1'], coveredAreasByYear: { '2022': 1 }, pendingVersions: 1, pendingVersionIds: [ID], approvedVersions: 1, supersededVersions: 0, rejectedVersions: 0, staleYears: 5,
+      staleVersions: [{ versionId: ID, referenceYear: 2015, ageYears: 11 }], smallCountThreshold: 5 } }),
+  };
+  test('a missing denominator is not zero, a projection is labelled, small counts are withheld and an approver sees the decision', async ({ page }) => {
+    await stub(page, ['analytics.population.read', 'analytics.population.report.read', 'analytics.population.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/analytics/population');
+    await expect(page.getByRole('heading', { level: 1, name: 'Population denominators' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save proposal' })).toHaveCount(0);
+    await page.getByLabel('Area code', { exact: true }).fill('SYN-D1');
+    await page.getByRole('button', { name: 'Look up', exact: true }).click();
+    await expect(page.getByText('5000')).toBeVisible();
+    await page.getByLabel('Age band', { exact: true }).fill('5-14');
+    await page.getByRole('button', { name: 'Look up', exact: true }).click();
+    await expect(page.getByText('There is no approved denominator for this area, age band, sex and year.')).toBeVisible();
+    await page.goto(`/analytics/population/records/${ID}`);
+    await expect(page.getByText('This is a projection, not a count or survey estimate. Method: linear growth')).toBeVisible();
+    await expect(page.getByText('Counts below 5 are withheld, and so are the totals that would reveal them.')).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Withheld' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await page.goto('/analytics/population/reports');
+    await expect(page.getByText('Coverage and freshness').first()).toBeVisible();
+    await expect(page.getByText('1 / 3 (33.3%)')).toBeVisible();
+    await expect(page.getByText('SYN-D2, SYN-R1')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['analytics.population.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/analytics/population');
+    await expect(page.getByRole('heading', { level: 1, name: 'Dénominateurs de population' })).toBeVisible();
+  });
+});

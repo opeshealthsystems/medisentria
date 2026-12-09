@@ -1175,3 +1175,42 @@ test.describe.serial('emergency coordination on the real stack', () => {
     await report.screenshot({ path: `${SHOTS}/emergency-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('population denominators on the real stack', () => {
+  test('a steward proposes, a different person approves with step-up, only the approved version is a denominator, small counts are withheld', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const steward = await asUser(browser, 'popsteward.synthetic', '/analytics/population');
+    await expect(steward.getByRole('heading', { level: 1, name: 'Population denominators' })).toBeVisible();
+    await steward.getByLabel('Reference year', { exact: true }).last().fill('2020');
+    await steward.getByLabel('Source', { exact: true }).fill('census:synthetic-real');
+    await steward.getByLabel('Method', { exact: true }).fill('cohort component (synthetic)');
+    await steward.getByLabel('Estimates', { exact: true }).fill('SYN-POP-D1,0-4,female,5000,4900,5100\nSYN-POP-D1,0-4,male,3,1,6\nSYN-POP-D1,all,all,5003,4900,5110');
+    await steward.getByRole('button', { name: 'Save proposal' }).click();
+    await expect(steward.getByText('Proposed').first()).toBeVisible();
+    await expect(steward.getByRole('cell', { name: 'Withheld' }).first()).toBeVisible();
+    await expect(steward.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    const path = new URL(steward.url()).pathname;
+    // Before approval the figure is not a denominator.
+    await steward.goto('/analytics/population');
+    await steward.getByLabel('Area code', { exact: true }).fill('SYN-POP-D1');
+    await steward.getByLabel('Age band', { exact: true }).fill('0-4');
+    await steward.getByLabel('Sex', { exact: true }).selectOption('female');
+    await steward.getByLabel('Reference year', { exact: true }).first().fill('2020');
+    await steward.getByRole('button', { name: 'Look up', exact: true }).click();
+    await expect(steward.getByText('There is no approved denominator for this area, age band, sex and year.')).toBeVisible();
+    const reviewer = await asUser(browser, 'reportreviewer.synthetic', path);
+    await reviewer.getByLabel('Reference for this action', { exact: true }).fill('approval:real-pop-1');
+    await reviewer.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(reviewer.locator('.badge', { hasText: 'Approved' }).first()).toBeVisible();
+    await steward.getByRole('button', { name: 'Look up', exact: true }).click();
+    await expect(steward.getByText('5000')).toBeVisible();
+    await steward.getByLabel('Sex', { exact: true }).selectOption('male');
+    await steward.getByRole('button', { name: 'Look up', exact: true }).click();
+    await expect(steward.getByText('Withheld: the count is below 5.')).toBeVisible();
+    await steward.screenshot({ path: `${SHOTS}/population-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'analyst.synthetic', '/analytics/population/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Couverture et fraîcheur').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/population-reports-fr-mobile.png`, fullPage: true });
+  });
+});

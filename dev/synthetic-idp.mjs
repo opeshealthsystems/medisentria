@@ -56,6 +56,7 @@ const USERS = {
   'tracer.synthetic': 'Synthetic contact tracer',
   'tracer2.synthetic': 'Synthetic contact tracer (second)',
   'indsteward.synthetic': 'Synthetic indicator steward',
+  'popsteward.synthetic': 'Synthetic population steward',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

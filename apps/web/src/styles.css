@@ -114,3 +114,5 @@ td { font-variant-numeric:tabular-nums; }
   .shell { display:block; } .card { border:0; padding:0; break-inside:avoid; } thead { display:table-header-group; } tr { break-inside:avoid; }
   .main::before { content:'Synthetic test data: not official output.'; display:block; font-weight:700; margin-bottom:12px; }
 }
+
+.field small.muted { font-size:0.875rem; }

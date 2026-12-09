@@ -44,17 +44,41 @@ class EvidenceService {
     public List<Evidence> history(Scope s,UUID episode){
         DatabaseScope.bind(db,s);
         var history=db.query("select "+COLUMNS+" from episode_evidence where tenant_id=? and facility_id=? and episode_id=? order by revision",MAP,s.tenantId(),s.facilityId(),episode);
-        if(history.isEmpty()) throw new ApiErrors.Missing(); return List.copyOf(history);
+        if(history.isEmpty()) throw new ApiErrors.Missing();
+        for(int i=0;i<history.size();i++){
+            Command c=history.get(i).command();
+            if(c.revision()!=i+1 || (c.retracted() && (i==0 || i!=history.size()-1)))
+                throw new ApiErrors.Conflict();
+        }
+        return List.copyOf(history);
     }
     // Adapted HealthCore recorded-row counts: a recorded classification is NOT verified laboratory evidence.
     @Transactional(readOnly=true)
     public Snapshot snapshot(Scope s){
         DatabaseScope.bind(db,s);
         var rows=db.query("""
-            select code_system,code_version,disease_code,count(*) as n,count(*) filter (where recorded_classification='CONFIRMED') as confirmed
-            from (select distinct on (episode_id) * from episode_evidence where tenant_id=? and facility_id=? order by episode_id,revision desc) latest
-            where not retracted group by code_system,code_version,disease_code order by code_system,code_version,disease_code
-            """,(rs,i)->new Count(rs.getString(1),rs.getString(2),rs.getString(3),rs.getLong(4),rs.getLong(5)),s.tenantId(),s.facilityId());
+            with ranked as (
+                select code_system,code_version,disease_code,recorded_classification,retracted,revision,
+                    row_number() over(partition by episode_id order by revision desc) as latest_rank,
+                    count(*) over(partition by episode_id) as revision_count
+                from episode_evidence where tenant_id=? and facility_id=?
+            ), invalid_chain as (
+                select 1 from ranked
+                where revision::bigint<>revision_count-latest_rank+1
+                    or (retracted and (latest_rank<>1 or revision=1))
+                limit 1
+            )
+            select code_system,code_version,disease_code,count(*) as n,
+                count(*) filter (where recorded_classification='CONFIRMED') as confirmed,false as invalid
+            from ranked where latest_rank=1 and not retracted
+            group by code_system,code_version,disease_code
+            union all
+            select null,null,null,0::bigint,0::bigint,true where exists(select 1 from invalid_chain)
+            order by code_system,code_version,disease_code
+            """,(rs,i)->{
+                if(rs.getBoolean("invalid")) throw new ApiErrors.Conflict();
+                return new Count(rs.getString(1),rs.getString(2),rs.getString(3),rs.getLong(4),rs.getLong(5));
+            },s.tenantId(),s.facilityId());
         return new Snapshot(List.copyOf(rows),"RECORDED_ROWS_ONLY_LAB_AND_ALERTS_UNVERIFIED");
     }
 }

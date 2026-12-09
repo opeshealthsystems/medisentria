@@ -23,6 +23,8 @@ const USERS = {
   'integration.synthetic': 'Synthetic integration administrator',
   'reporter.synthetic': 'Synthetic reporting officer',
   'reportreviewer.synthetic': 'Synthetic report reviewer',
+  'facadmin.synthetic': 'Synthetic facility administrator',
+  'analyst.synthetic': 'Synthetic analyst',
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',
   'nobody.synthetic': 'Synthetic user with no grants',

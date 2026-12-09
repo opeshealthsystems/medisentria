@@ -29,11 +29,26 @@ begin
     ('reviewer.synthetic','government_reviewer','immunisation_programme'),
     ('integration.synthetic','integration_admin','government_reporting'),
     ('reporter.synthetic','reporting_officer','government_reporting'),
-    ('reportreviewer.synthetic','report_reviewer','government_reporting')) as v(subject,role,purpose)
+    ('reportreviewer.synthetic','report_reviewer','government_reporting'),
+    ('district.synthetic','district_officer','facility_performance'),
+    ('facadmin.synthetic','facility_admin','facility_performance'),
+    ('analyst.synthetic','analyst','facility_performance')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)
       values (t,g,r.subject,r.role,'tenant',r.purpose,now()-interval '1 hour',now()+interval '30 days','seed');
     insert into access_grant_event(tenant_id,grant_id,state,actor,approval_ref) values (t,g,'APPROVED','seed','seed:synthetic-approval');
+  end loop;
+end $$;
+
+-- Two synthetic facilities already active in the registry, standing in for registry-verified facilities (CORE-04 flow is exercised elsewhere).
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111'; f uuid; c text;
+begin
+  foreach c in array array['SYN-REAL-01','SYN-REAL-02'] loop
+    f := gen_random_uuid();
+    insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by)
+      values (t,f,1,c,'authority:synthetic','SYNTHETIC','lic:synthetic',current_date+365,'geo:synthetic','rep:synthetic','seed');
+    insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (t,f,1,'ACTIVATED','seed');
   end loop;
 end $$;

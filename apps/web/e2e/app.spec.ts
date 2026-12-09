@@ -663,3 +663,36 @@ test.describe('government reporting pages (stubbed API; real-API evidence is in 
     await expect(page.getByRole('heading', { level: 1, name: 'Rapports officiels' })).toBeVisible();
   });
 });
+
+test.describe('facility performance pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const ob = { obligationId: ID, facilityRef: ID, officialCode: 'SYN-001', period: '2026-11', expected: 2, dueAt: '2026-12-05T10:00:00Z', eligible: true, receipts: [], status: 'NO_REPORT_RECEIVED', tasks: [] };
+  const handlers = {
+    '/api/v1/reports/performance/obligations$': (r: Route) => r.fulfill({ json: [ob] }),
+    '/api/v1/reports/performance/obligations/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ob }),
+    '/api/v1/reports/performance/eligible-facilities$': (r: Route) => r.fulfill({ json: [{ facilityRef: ID, officialCode: 'SYN-001' }] }),
+    '/api/v1/reports/performance/report$': (r: Route) => r.fulfill({ json: { period: '2026-11', rows: [{ facilityRef: ID, officialCode: 'SYN-001', expected: 2, received: 0, completenessPercent: '0.0', onTime: 0, timelinessPercent: null, casesReported: null, status: 'NO_REPORT_RECEIVED', openTasks: 0 }], facilitiesNoReport: 1, excludedIneligible: 0, overallCompletenessPercent: '0.0' } }),
+  };
+  test('no report is shown as no report, never as zero cases; no module codes in the path', async ({ page }) => {
+    await stub(page, ['reports.facility-performance.read', 'reports.facility-performance.report.read', 'reports.facility-performance.register'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/reports/facility-performance');
+    await expect(page.getByRole('heading', { level: 1, name: 'Facility performance' })).toBeVisible();
+    await expect(page.getByText('No report received').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Register obligation' })).toBeVisible();
+    await page.goto(`/reports/facility-performance/records/${ID}`);
+    await expect(page.getByText('This is not the same as zero cases.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record report received' })).toHaveCount(0);
+    await page.goto('/reports/facility-performance/reports');
+    await page.getByLabel('Month', { exact: true }).fill('2026-11');
+    await page.getByRole('button', { name: 'Show' }).click();
+    await expect(page.getByRole('cell', { name: 'No report', exact: true })).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['reports.facility-performance.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/reports/facility-performance');
+    await expect(page.getByRole('heading', { level: 1, name: 'Performance des formations sanitaires' })).toBeVisible();
+  });
+});

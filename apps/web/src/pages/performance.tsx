@@ -1,0 +1,144 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface Facility { facilityRef: string; officialCode: string }
+interface Receipt { receiptId: string; reportRef: string; reportedCases: number; quality: string; receivedAt: string; onTime: boolean }
+interface Task { taskId: string; reasonCode: string; assignedTo: string; state: string; createdBy: string }
+interface Obligation { obligationId: string; facilityRef: string; officialCode: string | null; period: string; expected: number; dueAt: string; eligible: boolean; receipts: Receipt[]; status: string; tasks: Task[] }
+interface Row { facilityRef: string; officialCode: string | null; expected: number; received: number; completenessPercent: string; onTime: number; timelinessPercent: string | null; casesReported: number | null; status: string; openTasks: number }
+interface Report { period: string; rows: Row[]; facilitiesNoReport: number; excludedIneligible: number; overallCompletenessPercent: string | null }
+
+const P = '/reports/performance';
+const REASONS = ['MISSING_REPORT', 'LATE_REPORT', 'INCOMPLETE_REPORT'];
+type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+const tone = (s: string) => (s === 'ON_TRACK' || s === 'VERIFIED' ? 'success' : s === 'NO_REPORT_RECEIVED' ? 'danger' : s === 'NOT_YET_DUE' ? 'neutral' : s === 'OPEN' || s === 'DONE' ? 'info' : 'warning') as 'success' | 'danger' | 'neutral' | 'info' | 'warning';
+function Status({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`perfs.${s}` as Key)} tone={tone(s)} />; }
+
+export function PerformanceWorkspace() {
+  const { t, can } = useSession();
+  const nav = useNavigate();
+  const reg = useAction();
+  const key = useRequestKey();
+  const [f, setF] = useState({ facilityRef: '', period: '', expectedCount: '1', dueAt: '' });
+  const list = useLoad(() => api<Obligation[]>('GET', `${P}/obligations`));
+  const facilities = useLoad(() => api<Facility[]>('GET', `${P}/eligible-facilities`));
+  const submit = async () => {
+    const obligationId = key.forContent(f);
+    const v = await reg.run(() => api<Obligation>('POST', `${P}/obligations`, { obligationId, facilityRef: f.facilityRef, period: f.period, expectedCount: Number(f.expectedCount), dueAt: new Date(f.dueAt).toISOString() }));
+    if (v) { key.done(); nav(paths.record('reportsFacilityPerformance', v.obligationId)); }
+  };
+  return (
+    <Page areaKey="reportsFacilityPerformance" kind="workspace" title={t('nav.reportsFacilityPerformance')} description={t('desc.reportsFacilityPerformance')}>
+      {can('reports.facility-performance.register') && (
+        <Section title={t('perfRegister')}>
+          <p className="muted">{t('perfEligibleHelp')}</p>
+          <Async load={facilities}>{(rows) => (
+            <Form busy={reg.busy} submitLabel={t('perfRegisterDo')} onSubmit={submit}>
+              <Field label={t('perfFacility')}>{(id) => <select id={id} value={f.facilityRef} onChange={(e) => setF({ ...f, facilityRef: e.target.value })} required><option value="">—</option>{rows.map((x) => <option key={x.facilityRef} value={x.facilityRef}>{x.officialCode}</option>)}</select>}</Field>
+              <Field label={t('perfPeriod')}>{(id) => <input id={id} type="month" value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })} required />}</Field>
+              <Field label={t('perfExpected')}>{(id) => <input id={id} type="number" min={1} max={31} value={f.expectedCount} onChange={(e) => setF({ ...f, expectedCount: e.target.value })} required />}</Field>
+              <Field label={t('perfDue')}>{(id) => <input id={id} type="datetime-local" value={f.dueAt} onChange={(e) => setF({ ...f, dueAt: e.target.value })} required />}</Field>
+            </Form>)}</Async>
+          {reg.status}
+        </Section>)}
+      <Section title={t('perfList')}>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('perfNone')}</p> : (
+          <Table caption={t('perfList')} head={[t('perfFacility'), t('perfPeriod'), t('perfReceived'), t('status'), t('actions')]}
+            rows={rows.map((o) => [o.officialCode ?? '—', o.period, `${o.receipts.length} / ${o.expected}`, <Status key="s" s={o.status} />, <Link key={o.obligationId} className="btn small" to={paths.record('reportsFacilityPerformance', o.obligationId)}>{t('openRecord')}</Link>])} />
+        )}</Async>
+      </Section>
+    </Page>
+  );
+}
+
+export function PerformanceRecordPage({ id }: { id?: string }) {
+  const { t, lang, can } = useSession();
+  const o = useLoad(() => api<Obligation>('GET', `${P}/obligations/${encodeURIComponent(id ?? '')}`), [id]);
+  const step = useAction();
+  const key = useRequestKey();
+  const [cur, setCur] = useState<Obligation | null>(null);
+  const [r, setR] = useState({ reportRef: '', reportedCases: '0', quality: 'COMPLETE' });
+  const [tk, setTk] = useState({ reasonCode: REASONS[0], assignedTo: '' });
+  const [evidence, setEvidence] = useState('');
+  const v = cur ?? o.data;
+  const post = async (path: string, body: unknown) => { const x = await step.run(() => api<Obligation>('POST', path, body)); if (x) { setCur(x); key.done(); } };
+  const base = `${P}/obligations/${encodeURIComponent(id ?? '')}`;
+  return (
+    <Page areaKey="reportsFacilityPerformance" kind="record" title={t('recordTitle', { area: t('nav.reportsFacilityPerformance') })} recordLabel={v ? `${v.officialCode ?? ''} ${v.period}` : undefined}>
+      <Async load={o}>{() => null}</Async>
+      {v && (<>
+        <Section title={`${v.officialCode ?? ''} · ${v.period}`}>
+          <dl className="facts">
+            <dt>{t('status')}</dt><dd><Status s={v.status} /></dd>
+            <dt>{t('perfReceived')}</dt><dd>{v.receipts.length} / {v.expected}</dd>
+            <dt>{t('perfDue')}</dt><dd>{when(v.dueAt, lang)}</dd>
+          </dl>
+          {!v.eligible && <p role="status" className="notice warning">{t('perfNotEligible')}</p>}
+          {v.status === 'NO_REPORT_RECEIVED' && <p className="muted">{t('perfNoReportNote')}</p>}
+        </Section>
+        <Section title={t('perfReceipts')}>
+          {v.receipts.length === 0 ? <p className="muted">{t('perfNone')}</p> : (
+            <Table caption={t('perfReceipts')} head={[t('perfReportRef'), t('perfCases'), t('perfQuality'), t('perfTiming')]}
+              rows={v.receipts.map((x) => [x.reportRef, String(x.reportedCases), t(`perfq.${x.quality}` as Key), x.onTime ? t('perfOnTime') : t('perfLate')])} />)}
+          {can('reports.facility-performance.receive') && v.eligible && (
+            <Form busy={step.busy} submitLabel={t('perfReceiveDo')} onSubmit={() => post(`${base}/receipts`, { receiptId: key.forContent({ id, ...r }), ...r, reportedCases: Number(r.reportedCases) })}>
+              <Field label={t('perfReportRef')}>{(fid) => <input id={fid} value={r.reportRef} onChange={(e) => setR({ ...r, reportRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+              <Field label={t('perfCases')}>{(fid) => <input id={fid} type="number" min={0} value={r.reportedCases} onChange={(e) => setR({ ...r, reportedCases: e.target.value })} required />}</Field>
+              <Field label={t('perfQuality')}>{(fid) => <select id={fid} value={r.quality} onChange={(e) => setR({ ...r, quality: e.target.value })}><option value="COMPLETE">{t('perfq.COMPLETE')}</option><option value="INCOMPLETE">{t('perfq.INCOMPLETE')}</option></select>}</Field>
+            </Form>)}
+        </Section>
+        <Section title={t('perfTasks')}>
+          {v.tasks.length === 0 ? <p className="muted">{t('perfNone')}</p> : (
+            <Table caption={t('perfTasks')} head={[t('perfReason'), t('perfAssignee'), t('status'), t('actions')]}
+              rows={v.tasks.map((x) => [t(`perfr.${x.reasonCode}` as Key), x.assignedTo, <Status key="s" s={x.state} />,
+                <span key="a" className="row-actions">
+                  {['OPEN', 'REOPENED'].includes(x.state) && can('reports.facility-performance.complete') && (<>
+                    <input aria-label={t('perfEvidence')} value={evidence} onChange={(e) => setEvidence(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />
+                    <button className="btn small" disabled={!evidence || step.busy} onClick={() => post(`${P}/tasks/${x.taskId}/completion`, { evidenceRef: evidence })}>{t('perfCompleteDo')}</button></>)}
+                  {x.state === 'DONE' && can('reports.facility-performance.verify') && (<>
+                    <button className="btn small" disabled={step.busy} onClick={() => post(`${P}/tasks/${x.taskId}/verification`, { accept: true })}>{t('perfVerify')}</button>
+                    <button className="btn small" disabled={step.busy} onClick={() => post(`${P}/tasks/${x.taskId}/verification`, { accept: false })}>{t('perfReopen')}</button></>)}
+                </span>])} />)}
+          {can('reports.facility-performance.assign') && (
+            <Form busy={step.busy} submitLabel={t('perfAssignDo')} onSubmit={() => post(`${base}/tasks`, { taskId: key.forContent({ id, ...tk }), ...tk })}>
+              <Field label={t('perfReason')}>{(fid) => <select id={fid} value={tk.reasonCode} onChange={(e) => setTk({ ...tk, reasonCode: e.target.value })}>{REASONS.map((c) => <option key={c} value={c}>{t(`perfr.${c}` as Key)}</option>)}</select>}</Field>
+              <Field label={t('perfAssignee')}>{(fid) => <input id={fid} value={tk.assignedTo} onChange={(e) => setTk({ ...tk, assignedTo: e.target.value })} required maxLength={120} />}</Field>
+            </Form>)}
+          {step.status}
+        </Section>
+      </>)}
+    </Page>
+  );
+}
+
+export function PerformanceReports() {
+  const { t } = useSession();
+  const [period, setPeriod] = useState('');
+  const [asked, setAsked] = useState('');
+  const rep = useLoad(() => (asked ? api<Report>('GET', `${P}/report?period=${encodeURIComponent(asked)}`) : Promise.resolve(null as Report | null)), [asked]);
+  return (
+    <Page areaKey="reportsFacilityPerformance" kind="reports" title={t('reportsTitle', { area: t('nav.reportsFacilityPerformance') })}>
+      <Section title={t('perfReportFor')}>
+        <Form busy={false} submitLabel={t('perfShow')} onSubmit={() => setAsked(period)}>
+          <Field label={t('perfPeriod')}>{(id) => <input id={id} type="month" value={period} onChange={(e) => setPeriod(e.target.value)} required />}</Field>
+        </Form>
+      </Section>
+      <Async load={rep}>{(r) => r && (
+        <Section title={`${t('perfReportFor')} ${r.period}`}>
+          <dl className="facts">
+            <dt>{t('perfOverall')}</dt><dd>{r.overallCompletenessPercent === null ? '—' : `${r.overallCompletenessPercent} %`}</dd>
+            <dt>{t('perfNoReportCount')}</dt><dd>{r.facilitiesNoReport}</dd>
+            <dt>{t('perfExcluded')}</dt><dd>{r.excludedIneligible}</dd>
+          </dl>
+          <Table caption={t('perfReportFor')} head={[t('perfFacility'), t('perfReceived'), t('perfCompleteness'), t('perfTimeliness'), t('perfCasesReported'), t('status'), t('perfOpenTasks')]}
+            rows={r.rows.map((x) => [x.officialCode ?? '—', `${x.received} / ${x.expected}`, `${x.completenessPercent} %`, x.timelinessPercent === null ? '—' : `${x.timelinessPercent} %`, x.casesReported === null ? t('perfNoReport') : String(x.casesReported), <Status key="s" s={x.status} />, String(x.openTasks)])} />
+        </Section>)}</Async>
+    </Page>
+  );
+}

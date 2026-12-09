@@ -1,0 +1,350 @@
+package com.opeshealth.medisentria.programmes;
+
+import com.opeshealth.healthcore.mpi.match.FellegiSunterMatcher;
+import com.opeshealth.healthcore.mpi.match.FellegiSunterMatcher.Person;
+import com.opeshealth.medisentria.foundation.*;
+import com.opeshealth.medisentria.foundation.audit.AuditService;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.*;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * MS-11 immunisation. Invariants: the schedule is approved data, never invented in code; a person is never registered twice (the adapted
+ * HealthCore Fellegi-Sunter matcher is the real caller here); a dose is never counted twice; unknown history is explicit and never counted
+ * as zero doses; every record is append-only and a wrong dose is withdrawn by a void event, not edited.
+ */
+@Service
+@org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
+public class ImmunisationService {
+    static final Set<String> PURPOSE = Set.of("immunisation_programme");
+    static final Set<String> SOURCES = Set.of("ADMINISTERED", "SOURCE_EVIDENCE");
+    public static final Gate.Requirement SCHEDULE_PROPOSE = Gate.Requirement.of(Set.of("government_reviewer"), PURPOSE, false);
+    public static final Gate.Requirement SCHEDULE_DECIDE = Gate.Requirement.of(Set.of("government_reviewer"), PURPOSE, true);
+    public static final Gate.Requirement REGISTER = Gate.Requirement.of(Set.of("vaccinator", "epi_officer"), PURPOSE, false);
+    public static final Gate.Requirement RECORD = Gate.Requirement.of(Set.of("vaccinator"), PURPOSE, false);
+    public static final Gate.Requirement REVIEW = Gate.Requirement.of(Set.of("epi_officer"), PURPOSE, false);
+    public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("vaccinator", "epi_officer", "clinical_reviewer", "government_reviewer"), PURPOSE, false);
+
+    public record DoseRule(String vaccineCode, int doseNumber, int minAgeDays, Integer minIntervalDays, int dueDays, int overdueGraceDays) {}
+    public record ScheduleCommand(UUID scheduleId, String name, String versionLabel, List<DoseRule> doses) {}
+    public record ScheduleView(UUID scheduleId, String name, String versionLabel, String state, String proposedBy, List<DoseRule> doses) {}
+    public record PersonCommand(UUID requestId, String familyName, String givenName, LocalDate birthDate, String gender, String phone) {}
+    public record PersonDecision(String type, UUID targetPersonId, String reasonCode) {}
+    public record Candidate(UUID personId, double score, String classification, String familyName, String givenName, LocalDate birthDate) {}
+    public record Registration(UUID personId, String outcome, double score) {}
+    public record DoseView(UUID doseId, String vaccineCode, int doseNumber, Instant administeredAt, String batchRef, String facilityRef, String source, String evidenceRef, boolean voided, String recordedBy) {}
+    public record FollowUp(String vaccineCode, int doseNumber, String status, Instant dueOn) {}
+    public record PersonView(UUID personId, String familyName, String givenName, LocalDate birthDate, String gender, String scheduleVersion, List<DoseView> doses, List<String> unknownHistory, List<FollowUp> followUp) {}
+    public record DoseCommand(UUID doseId, String vaccineCode, int doseNumber, Instant administeredAt, String batchRef, String facilityRef, String source, String evidenceRef) {}
+    public record CoverageRow(String vaccineCode, int doseNumber, long given, long registered, String coveragePercent) {}
+    public record Report(String scheduleVersion, long people, long activeDoses, long voidedDoses, long duplicateRegistrationsAbsorbed, long peopleWithOverdueDoses, long peopleWithUnknownHistory,
+                         List<CoverageRow> coverage, Map<String, String> dropoutPercentByVaccine) {}
+
+    private final JdbcTemplate db;
+    private final Gate gate;
+    private final AuditService audit;
+    public ImmunisationService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+
+    // ------------------------------------------------------------------ schedules
+    private static final String SCHED_STATE = "coalesce((select e.state from imm_schedule_event e where e.tenant_id=s.tenant_id and e.schedule_id=s.schedule_id order by e.seq desc limit 1),'PROPOSED')";
+
+    private ScheduleView schedule(Principal p, UUID id) {
+        var rows = db.query("select s.name,s.version_label,s.proposed_by," + SCHED_STATE + " as state from imm_schedule s where s.tenant_id=? and s.schedule_id=?",
+            (rs, i) -> new String[] { rs.getString(1), rs.getString(2), rs.getString(3), rs.getString("state") }, p.scope().tenantId(), id);
+        if (rows.isEmpty()) throw new FoundationExceptions.Missing();
+        var doses = db.query("select vaccine_code,dose_number,min_age_days,min_interval_days,due_days,overdue_grace_days from imm_schedule_dose where tenant_id=? and schedule_id=? order by vaccine_code,dose_number",
+            (rs, i) -> new DoseRule(rs.getString(1), rs.getInt(2), rs.getInt(3), (Integer) rs.getObject(4), rs.getInt(5), rs.getInt(6)), p.scope().tenantId(), id);
+        String[] r = rows.getFirst();
+        return new ScheduleView(id, r[0], r[1], r[3], r[2], doses);
+    }
+
+    @Transactional
+    public ScheduleView proposeSchedule(Principal p, ScheduleCommand c) {
+        gate.require(p, "IMMUNISATION_SCHEDULE_PROPOSE", SCHEDULE_PROPOSE);
+        Check.required(c, "command"); Check.required(c.scheduleId(), "scheduleId"); Check.text(c.name(), 200, "name"); Check.text(c.versionLabel(), 80, "versionLabel");
+        if (c.doses() == null || c.doses().isEmpty() || c.doses().size() > 200) throw new IllegalArgumentException("Invalid doses");
+        Set<String> seen = new HashSet<>();
+        for (DoseRule d : c.doses()) {
+            Check.required(d, "dose"); Check.match(d.vaccineCode(), Check.CODE, "vaccineCode");
+            if (d.doseNumber() < 1 || d.doseNumber() > 20 || d.minAgeDays() < 0 || d.dueDays() < 0 || d.overdueGraceDays() < 0 || (d.minIntervalDays() != null && d.minIntervalDays() < 0)) throw new IllegalArgumentException("Invalid dose rule");
+            if (d.doseNumber() > 1 && d.minIntervalDays() == null) throw new IllegalArgumentException("Invalid dose rule");
+            if (!seen.add(d.vaccineCode() + "#" + d.doseNumber())) throw new IllegalArgumentException("Invalid doses");
+        }
+        var existing = db.queryForList("select 1 from imm_schedule where tenant_id=? and schedule_id=?", Integer.class, p.scope().tenantId(), c.scheduleId());
+        if (!existing.isEmpty()) {
+            ScheduleView o = schedule(p, c.scheduleId());
+            if (o.name().equals(c.name()) && o.versionLabel().equals(c.versionLabel()) && new HashSet<>(o.doses()).equals(new HashSet<>(c.doses()))) return o;
+            throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
+        }
+        if (!db.queryForList("select 1 from imm_schedule where tenant_id=? and version_label=?", Integer.class, p.scope().tenantId(), c.versionLabel()).isEmpty()) throw new FoundationExceptions.Conflict("VERSION_LABEL_EXISTS");
+        db.update("insert into imm_schedule(tenant_id,schedule_id,name,version_label,proposed_by) values (?,?,?,?,?)", p.scope().tenantId(), c.scheduleId(), c.name(), c.versionLabel(), p.actor());
+        for (DoseRule d : c.doses())
+            db.update("insert into imm_schedule_dose(tenant_id,schedule_id,vaccine_code,dose_number,min_age_days,min_interval_days,due_days,overdue_grace_days) values (?,?,?,?,?,?,?,?)",
+                p.scope().tenantId(), c.scheduleId(), d.vaccineCode(), d.doseNumber(), d.minAgeDays(), d.minIntervalDays(), d.dueDays(), d.overdueGraceDays());
+        audit.record(p, "IMMUNISATION_SCHEDULE_PROPOSE", "imm_schedule", c.scheduleId().toString(), "immunisation_programme", "PROPOSED");
+        return schedule(p, c.scheduleId());
+    }
+
+    @Transactional
+    public ScheduleView decideSchedule(Principal p, UUID id, String decision, String approvalRef) {
+        Check.required(id, "scheduleId"); Check.in(decision, Set.of("APPROVE", "REJECT"), "decision"); Check.match(approvalRef, Check.REF, "approvalRef");
+        gate.require(p, "IMMUNISATION_SCHEDULE_" + decision, SCHEDULE_DECIDE);
+        ScheduleView v = schedule(p, id);
+        String target = decision.equals("APPROVE") ? "APPROVED" : "REJECTED";
+        if (v.state().equals(target)) return v;
+        if (!v.state().equals("PROPOSED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + v.state());
+        if (v.proposedBy().equals(p.actor())) throw gate.reject(p, "IMMUNISATION_SCHEDULE_" + decision, "imm_schedule", id.toString(), "immunisation_programme", "SELF_APPROVAL");
+        db.update("insert into imm_schedule_event(tenant_id,schedule_id,state,actor,approval_ref) values (?,?,?,?,?)", p.scope().tenantId(), id, target, p.actor(), approvalRef);
+        audit.record(p, "IMMUNISATION_SCHEDULE_" + decision, "imm_schedule", id.toString(), "immunisation_programme", target);
+        return schedule(p, id);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ScheduleView> schedules(Principal p) {
+        gate.require(p, "IMMUNISATION_SCHEDULE_LIST", READ);
+        return db.queryForList("select schedule_id from imm_schedule where tenant_id=? order by created_at desc limit 100", UUID.class, p.scope().tenantId()).stream().map(id -> schedule(p, id)).toList();
+    }
+
+    /** The most recently approved schedule: the one in force. */
+    private Optional<ScheduleView> inForce(Principal p) {
+        var ids = db.queryForList("select s.schedule_id from imm_schedule s where s.tenant_id=? and " + SCHED_STATE + "='APPROVED' order by (select max(e.occurred_at) from imm_schedule_event e where e.tenant_id=s.tenant_id and e.schedule_id=s.schedule_id and e.state='APPROVED') desc limit 1",
+            UUID.class, p.scope().tenantId());
+        return ids.isEmpty() ? Optional.empty() : Optional.of(schedule(p, ids.getFirst()));
+    }
+
+    // ------------------------------------------------------------------ people (HealthCore matcher is called here)
+    private static final double CANDIDATE_FLOOR = 0.68;
+
+    private List<Candidate> candidates(Principal p, PersonCommand c) {
+        String key = FellegiSunterMatcher.phoneticKey(c.familyName());
+        var rows = db.query("select person_id,family_name,given_name,birth_date,gender,phone from imm_person where tenant_id=? and (family_key=? or birth_date=?) limit 500",
+            (rs, i) -> new Object[] { rs.getObject(1, UUID.class), new Person(rs.getString(2), rs.getString(3), rs.getObject(4, LocalDate.class), rs.getString(5), rs.getString(6)) },
+            p.scope().tenantId(), key, c.birthDate());
+        List<Candidate> out = new ArrayList<>();
+        for (Object[] r : rows) {
+            Person o = (Person) r[1];
+            double s = FellegiSunterMatcher.score(c.familyName(), c.givenName(), c.birthDate(), c.gender(), c.phone(), o);
+            if (s >= CANDIDATE_FLOOR) out.add(new Candidate((UUID) r[0], s, FellegiSunterMatcher.classify(s), o.familyName(), o.givenName(), o.birthDate()));
+        }
+        out.sort(Comparator.comparingDouble(Candidate::score).reversed());
+        return out;
+    }
+
+    private static void validate(PersonCommand c) {
+        Check.required(c, "command"); Check.required(c.requestId(), "requestId"); Check.text(c.familyName(), 120, "familyName"); Check.text(c.givenName(), 120, "givenName");
+        Check.required(c.birthDate(), "birthDate"); Check.in(c.gender() == null ? null : c.gender().toLowerCase(Locale.ROOT), Set.of("female", "male", "other", "unknown"), "gender");
+        if (c.phone() != null && !c.phone().isBlank() && !c.phone().matches("[0-9+ ]{6,20}")) throw new IllegalArgumentException("Invalid phone");
+        if (c.birthDate().isAfter(LocalDate.now().plusDays(1)) || c.birthDate().isBefore(LocalDate.of(1900, 1, 1))) throw new IllegalArgumentException("Invalid birthDate");
+    }
+    private static String fingerprint(PersonCommand c) {
+        String s = String.join("|", c.familyName().trim().toLowerCase(Locale.ROOT), c.givenName().trim().toLowerCase(Locale.ROOT), c.birthDate().toString(), c.gender().toLowerCase(Locale.ROOT), c.phone() == null ? "" : c.phone().trim());
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))); } catch (Exception e) { throw new IllegalStateException(e); }
+    }
+
+    /** Possible matches for these details. The details travel in a request body, never in a URL. */
+    @Transactional(readOnly = true)
+    public List<Candidate> findCandidates(Principal p, PersonCommand c) {
+        gate.require(p, "IMMUNISATION_PERSON_CANDIDATES", REGISTER);
+        validate(c);
+        return candidates(p, c);
+    }
+
+    @Transactional
+    public Registration registerPerson(Principal p, PersonCommand c, PersonDecision decision) {
+        gate.require(p, "IMMUNISATION_PERSON_REGISTER", REGISTER);
+        validate(c);
+        String fp = fingerprint(c);
+        var prior = db.query("select fingerprint,outcome,person_id,score from imm_registration where tenant_id=? and request_id=?",
+            (rs, i) -> new Object[] { rs.getString(1), rs.getString(2), rs.getObject(3, UUID.class), rs.getDouble(4) }, p.scope().tenantId(), c.requestId());
+        if (!prior.isEmpty()) {
+            Object[] o = prior.getFirst();
+            if (!o[0].equals(fp)) throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
+            return new Registration((UUID) o[2], (String) o[1], (Double) o[3]);
+        }
+        List<Candidate> found = candidates(p, c);
+        String outcome; UUID person; String decisionType = "NONE", reason = null; double score = found.isEmpty() ? 0.0 : found.getFirst().score();
+        if (decision != null) {
+            gate.require(p, "IMMUNISATION_PERSON_REVIEW", REVIEW); // a human decision about identity needs the reviewing role
+            Check.in(decision.type(), Set.of("SAME", "DIFFERENT"), "decision"); Check.match(decision.reasonCode(), Check.CODE, "reasonCode");
+            decisionType = decision.type(); reason = decision.reasonCode();
+            if (decision.type().equals("SAME")) {
+                Check.required(decision.targetPersonId(), "targetPersonId");
+                var hit = found.stream().filter(x -> x.personId().equals(decision.targetPersonId())).findFirst();
+                if (hit.isEmpty()) throw gate.reject(p, "IMMUNISATION_PERSON_REGISTER", "imm_person", decision.targetPersonId().toString(), "immunisation_programme", "NOT_A_CANDIDATE");
+                outcome = "MATCHED"; person = hit.get().personId(); score = hit.get().score();
+            } else { outcome = "CREATED"; person = null; }
+        } else {
+            List<Candidate> strong = found.stream().filter(x -> x.classification().equals("AUTO_MATCH")).toList();
+            if (strong.size() > 1) throw gate.reject(p, "IMMUNISATION_PERSON_REGISTER", "imm_person", c.requestId().toString(), "immunisation_programme", "AMBIGUOUS_PERSON");
+            if (strong.size() == 1) { outcome = "MATCHED"; person = strong.getFirst().personId(); score = strong.getFirst().score(); }
+            else if (!found.isEmpty()) throw gate.reject(p, "IMMUNISATION_PERSON_REGISTER", "imm_person", c.requestId().toString(), "immunisation_programme", "POSSIBLE_DUPLICATE_PERSON");
+            else { outcome = "CREATED"; person = null; }
+        }
+        if (person == null) {
+            person = UUID.randomUUID();
+            db.update("insert into imm_person(tenant_id,person_id,family_name,given_name,birth_date,gender,phone,family_key,created_by) values (?,?,?,?,?,?,?,?,?)",
+                p.scope().tenantId(), person, c.familyName().trim(), c.givenName().trim(), c.birthDate(), c.gender().toLowerCase(Locale.ROOT), c.phone() == null || c.phone().isBlank() ? null : c.phone().trim(),
+                FellegiSunterMatcher.phoneticKey(c.familyName()), p.actor());
+        }
+        db.update("insert into imm_registration(tenant_id,request_id,fingerprint,outcome,person_id,score,decision,reason_code,actor) values (?,?,?,?,?,?,?,?,?)",
+            p.scope().tenantId(), c.requestId(), fp, outcome, person, score, decisionType, reason, p.actor());
+        audit.record(p, "IMMUNISATION_PERSON_REGISTER", "imm_person", person.toString(), "immunisation_programme", outcome);
+        return new Registration(person, outcome, score);
+    }
+
+    // ------------------------------------------------------------------ doses
+    private record PersonRow(String family, String given, LocalDate birth, String gender) {}
+    private PersonRow personRow(Principal p, UUID id) {
+        var r = db.query("select family_name,given_name,birth_date,gender from imm_person where tenant_id=? and person_id=?", (rs, i) -> new PersonRow(rs.getString(1), rs.getString(2), rs.getObject(3, LocalDate.class), rs.getString(4)), p.scope().tenantId(), id);
+        if (r.isEmpty()) throw new FoundationExceptions.Missing();
+        return r.getFirst();
+    }
+    private List<DoseView> doses(Principal p, UUID person) {
+        return db.query("select d.dose_id,d.vaccine_code,d.dose_number,d.administered_at,d.batch_ref,d.facility_ref,d.source,d.evidence_ref,d.recorded_by,"
+            + "exists(select 1 from imm_dose_void v where v.tenant_id=d.tenant_id and v.dose_id=d.dose_id) as voided from imm_dose d where d.tenant_id=? and d.person_id=? order by d.vaccine_code,d.dose_number,d.created_at",
+            (rs, i) -> new DoseView(rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getTimestamp(4).toInstant(), rs.getString(5), rs.getString(6), rs.getString(7), rs.getString(8), rs.getBoolean("voided"), rs.getString(9)), p.scope().tenantId(), person);
+    }
+    private List<String> unknown(Principal p, UUID person) {
+        return db.queryForList("select distinct vaccine_code from imm_unknown_history where tenant_id=? and person_id=? order by 1", String.class, p.scope().tenantId(), person);
+    }
+
+    @Transactional
+    public PersonView recordDose(Principal p, UUID personId, DoseCommand c) {
+        gate.require(p, "IMMUNISATION_DOSE_RECORD", RECORD);
+        Check.required(c, "command"); Check.required(c.doseId(), "doseId"); Check.match(c.vaccineCode(), Check.CODE, "vaccineCode"); Check.in(c.source(), SOURCES, "source");
+        Check.required(c.administeredAt(), "administeredAt"); Check.match(c.facilityRef(), Check.REF, "facilityRef"); Check.match(c.evidenceRef(), Check.REF, "evidenceRef");
+        if (c.batchRef() != null && !c.batchRef().isBlank()) Check.match(c.batchRef(), Check.REF, "batchRef");
+        if (c.doseNumber() < 1 || c.doseNumber() > 20) throw new IllegalArgumentException("Invalid doseNumber");
+        PersonRow person = personRow(p, personId);
+        var prior = db.query("select person_id,vaccine_code,dose_number,administered_at,evidence_ref from imm_dose where tenant_id=? and dose_id=?",
+            (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getTimestamp(4).toInstant(), rs.getString(5) }, p.scope().tenantId(), c.doseId());
+        if (!prior.isEmpty()) {
+            Object[] o = prior.getFirst();
+            if (o[0].equals(personId) && o[1].equals(c.vaccineCode()) && o[2].equals(c.doseNumber()) && ((Instant) o[3]).toEpochMilli() == c.administeredAt().toEpochMilli() && o[4].equals(c.evidenceRef())) return person(p, personId);
+            throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
+        }
+        ScheduleView sch = inForce(p).orElseThrow(() -> gate.reject(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", "NO_APPROVED_SCHEDULE"));
+        DoseRule rule = sch.doses().stream().filter(d -> d.vaccineCode().equals(c.vaccineCode()) && d.doseNumber() == c.doseNumber()).findFirst()
+            .orElseThrow(() -> gate.reject(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", "NOT_IN_SCHEDULE"));
+        if (c.administeredAt().isAfter(Instant.now().plusSeconds(300))) throw gate.reject(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", "FUTURE_DATE");
+        List<DoseView> existing = doses(p, personId).stream().filter(d -> !d.voided() && d.vaccineCode().equals(c.vaccineCode())).toList();
+        if (existing.stream().anyMatch(d -> d.doseNumber() == c.doseNumber())) throw new FoundationExceptions.Conflict("DUPLICATE_DOSE"); // never count a dose twice
+        long ageDays = Duration.between(person.birth().atStartOfDay(ZoneOffset.UTC).toInstant(), c.administeredAt()).toDays();
+        if (ageDays < rule.minAgeDays()) throw gate.reject(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", "TOO_YOUNG");
+        if (c.doseNumber() > 1) {
+            var prev = existing.stream().filter(d -> d.doseNumber() == c.doseNumber() - 1).findFirst();
+            if (prev.isPresent()) {
+                if (Duration.between(prev.get().administeredAt(), c.administeredAt()).toDays() < rule.minIntervalDays()) throw gate.reject(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", "TOO_EARLY");
+            } else if (!unknown(p, personId).contains(c.vaccineCode())) {
+                throw gate.reject(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", "PREVIOUS_DOSE_MISSING");
+            }
+        }
+        db.update("insert into imm_dose(tenant_id,dose_id,person_id,schedule_id,vaccine_code,dose_number,administered_at,batch_ref,facility_ref,source,evidence_ref,recorded_by) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+            p.scope().tenantId(), c.doseId(), personId, sch.scheduleId(), c.vaccineCode(), c.doseNumber(), java.sql.Timestamp.from(c.administeredAt()), c.batchRef() == null || c.batchRef().isBlank() ? null : c.batchRef(), c.facilityRef(), c.source(), c.evidenceRef(), p.actor());
+        audit.record(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", c.vaccineCode() + "#" + c.doseNumber());
+        return person(p, personId);
+    }
+
+    /** A wrong dose is withdrawn by a void event, by a different person than the one who recorded it. It stays in the history. */
+    @Transactional
+    public PersonView voidDose(Principal p, UUID doseId, String reasonCode) {
+        gate.require(p, "IMMUNISATION_DOSE_VOID", REVIEW);
+        Check.required(doseId, "doseId"); Check.match(reasonCode, Check.CODE, "reasonCode");
+        var d = db.query("select person_id,recorded_by from imm_dose where tenant_id=? and dose_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2) }, p.scope().tenantId(), doseId);
+        if (d.isEmpty()) throw new FoundationExceptions.Missing();
+        UUID person = (UUID) d.getFirst()[0];
+        if (!db.queryForList("select 1 from imm_dose_void where tenant_id=? and dose_id=?", Integer.class, p.scope().tenantId(), doseId).isEmpty()) return person(p, person);
+        if (d.getFirst()[1].equals(p.actor())) throw gate.reject(p, "IMMUNISATION_DOSE_VOID", "imm_dose", doseId.toString(), "immunisation_programme", "SELF_REVIEW_DOSE");
+        db.update("insert into imm_dose_void(tenant_id,dose_id,reason_code,actor) values (?,?,?,?)", p.scope().tenantId(), doseId, reasonCode, p.actor());
+        audit.record(p, "IMMUNISATION_DOSE_VOID", "imm_dose", doseId.toString(), "immunisation_programme", "VOIDED");
+        return person(p, person);
+    }
+
+    @Transactional
+    public PersonView declareUnknownHistory(Principal p, UUID personId, UUID eventId, String vaccineCode, String reasonCode) {
+        gate.require(p, "IMMUNISATION_HISTORY_UNKNOWN", REGISTER);
+        Check.required(eventId, "eventId"); Check.match(vaccineCode, Check.CODE, "vaccineCode"); Check.match(reasonCode, Check.CODE, "reasonCode");
+        personRow(p, personId);
+        var prior = db.query("select person_id,vaccine_code from imm_unknown_history where tenant_id=? and event_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2) }, p.scope().tenantId(), eventId);
+        if (!prior.isEmpty()) { if (prior.getFirst()[0].equals(personId) && prior.getFirst()[1].equals(vaccineCode)) return person(p, personId); throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
+        if (doses(p, personId).stream().anyMatch(d -> !d.voided() && d.vaccineCode().equals(vaccineCode))) throw gate.reject(p, "IMMUNISATION_HISTORY_UNKNOWN", "imm_person", personId.toString(), "immunisation_programme", "HISTORY_IS_KNOWN");
+        db.update("insert into imm_unknown_history(tenant_id,event_id,person_id,vaccine_code,reason_code,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), eventId, personId, vaccineCode, reasonCode, p.actor());
+        audit.record(p, "IMMUNISATION_HISTORY_UNKNOWN", "imm_person", personId.toString(), "immunisation_programme", vaccineCode);
+        return person(p, personId);
+    }
+
+    @Transactional(readOnly = true)
+    public PersonView detail(Principal p, UUID personId) { gate.require(p, "IMMUNISATION_PERSON_READ", READ); return person(p, personId); }
+
+    @Transactional(readOnly = true)
+    public List<PersonView> people(Principal p) {
+        gate.require(p, "IMMUNISATION_PERSON_LIST", READ);
+        return db.queryForList("select person_id from imm_person where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> person(p, id)).toList();
+    }
+
+    private PersonView person(Principal p, UUID id) {
+        PersonRow r = personRow(p, id);
+        Optional<ScheduleView> sch = inForce(p);
+        List<DoseView> all = doses(p, id);
+        List<String> unk = unknown(p, id);
+        return new PersonView(id, r.family(), r.given(), r.birth(), r.gender(), sch.map(ScheduleView::versionLabel).orElse(null), all, unk, sch.map(s -> followUp(r, all, unk, s)).orElse(List.of()));
+    }
+
+    /** Status of every dose in the schedule in force. Dates come only from the approved schedule; a missing earlier dose is stated, not assumed. */
+    private List<FollowUp> followUp(PersonRow r, List<DoseView> all, List<String> unknown, ScheduleView s) {
+        Instant now = Instant.now();
+        List<FollowUp> out = new ArrayList<>();
+        for (DoseRule d : s.doses()) {
+            var given = all.stream().filter(x -> !x.voided() && x.vaccineCode().equals(d.vaccineCode()) && x.doseNumber() == d.doseNumber()).findFirst();
+            if (given.isPresent()) { out.add(new FollowUp(d.vaccineCode(), d.doseNumber(), "GIVEN", given.get().administeredAt())); continue; }
+            if (unknown.contains(d.vaccineCode())) { out.add(new FollowUp(d.vaccineCode(), d.doseNumber(), "UNKNOWN_HISTORY", null)); continue; }
+            Instant base;
+            if (d.doseNumber() == 1) base = r.birth().atStartOfDay(ZoneOffset.UTC).toInstant();
+            else {
+                var prev = all.stream().filter(x -> !x.voided() && x.vaccineCode().equals(d.vaccineCode()) && x.doseNumber() == d.doseNumber() - 1).findFirst();
+                if (prev.isEmpty()) { out.add(new FollowUp(d.vaccineCode(), d.doseNumber(), "WAITING_PREVIOUS_DOSE", null)); continue; }
+                base = prev.get().administeredAt();
+            }
+            Instant due = base.plus(Duration.ofDays(d.dueDays()));
+            String status = now.isBefore(due) ? "NOT_YET_DUE" : now.isAfter(due.plus(Duration.ofDays(d.overdueGraceDays()))) ? "OVERDUE" : "DUE";
+            out.add(new FollowUp(d.vaccineCode(), d.doseNumber(), status, due));
+        }
+        return out;
+    }
+
+    @Transactional(readOnly = true)
+    public Report report(Principal p) {
+        gate.require(p, "IMMUNISATION_REPORT", READ);
+        Optional<ScheduleView> sch = inForce(p);
+        long people = 0, active = 0, overdue = 0, withUnknown = 0;
+        Map<String, Long> given = new TreeMap<>();
+        for (UUID id : db.queryForList("select person_id from imm_person where tenant_id=?", UUID.class, p.scope().tenantId())) {
+            PersonView v = person(p, id);
+            people++;
+            active += v.doses().stream().filter(d -> !d.voided()).count();
+            if (!v.unknownHistory().isEmpty()) withUnknown++;
+            if (v.followUp().stream().anyMatch(f -> f.status().equals("OVERDUE"))) overdue++;
+            for (DoseView d : v.doses()) if (!d.voided()) given.merge(d.vaccineCode() + "#" + d.doseNumber(), 1L, Long::sum);
+        }
+        long voided = db.queryForObject("select count(*) from imm_dose_void where tenant_id=?", Long.class, p.scope().tenantId());
+        long absorbed = db.queryForObject("select count(*) from imm_registration where tenant_id=? and outcome='MATCHED'", Long.class, p.scope().tenantId());
+        List<CoverageRow> rows = new ArrayList<>();
+        Map<String, String> dropout = new TreeMap<>();
+        if (sch.isPresent()) {
+            for (DoseRule d : sch.get().doses()) {
+                long g = given.getOrDefault(d.vaccineCode() + "#" + d.doseNumber(), 0L);
+                rows.add(new CoverageRow(d.vaccineCode(), d.doseNumber(), g, people, people == 0 ? null : String.format(Locale.ROOT, "%.1f", 100.0 * g / people)));
+            }
+            for (String vac : sch.get().doses().stream().map(DoseRule::vaccineCode).distinct().toList()) {
+                int last = sch.get().doses().stream().filter(d -> d.vaccineCode().equals(vac)).mapToInt(DoseRule::doseNumber).max().orElse(1);
+                long first = given.getOrDefault(vac + "#1", 0L), end = given.getOrDefault(vac + "#" + last, 0L);
+                dropout.put(vac, first == 0 || last == 1 ? "" : String.format(Locale.ROOT, "%.1f", 100.0 * (first - end) / first)); // empty = cannot be computed, never shown as zero
+            }
+        }
+        return new Report(sch.map(ScheduleView::versionLabel).orElse(null), people, active, voided, absorbed, overdue, withUnknown, rows, dropout);
+    }
+}

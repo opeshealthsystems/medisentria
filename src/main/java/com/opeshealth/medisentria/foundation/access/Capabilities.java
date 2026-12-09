@@ -7,6 +7,7 @@ import com.opeshealth.medisentria.foundation.facility.FacilityService;
 import com.opeshealth.medisentria.foundation.geography.GeographyService;
 import com.opeshealth.medisentria.foundation.identity.IdentityService;
 import com.opeshealth.medisentria.foundation.terminology.TerminologyService;
+import com.opeshealth.medisentria.programmes.ImmunisationService;
 import com.opeshealth.medisentria.programmes.MalariaService;
 import com.opeshealth.medisentria.surveillance.SurveillanceService;
 import java.util.ArrayList;
@@ -62,6 +63,13 @@ public final class Capabilities {
         ALL.put("programmes.malaria.reconcile", MalariaService.RECONCILE);
         ALL.put("programmes.malaria.definitions.propose", MalariaService.DEFINE);
         ALL.put("programmes.malaria.definitions.decide", MalariaService.DECIDE);
+        ALL.put("programmes.immunisation.read", ImmunisationService.READ);
+        ALL.put("programmes.immunisation.report.read", ImmunisationService.READ);
+        ALL.put("programmes.immunisation.register", ImmunisationService.REGISTER);
+        ALL.put("programmes.immunisation.record", ImmunisationService.RECORD);
+        ALL.put("programmes.immunisation.review", ImmunisationService.REVIEW);
+        ALL.put("programmes.immunisation.schedules.propose", ImmunisationService.SCHEDULE_PROPOSE);
+        ALL.put("programmes.immunisation.schedules.decide", ImmunisationService.SCHEDULE_DECIDE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

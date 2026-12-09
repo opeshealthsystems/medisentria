@@ -21,6 +21,14 @@ const version = { versionId: ID, countryCode: 'CM', authorityRef: 'synthetic-aut
 const auditRow = { seq: 7, actor: 'tester', action: 'ACCESS_LIST', resourceType: 'access_grant', decision: 'ALLOW', reasonCode: null, purpose: 'audit_review', occurredAt: '2026-01-02T10:00:00Z', hash: 'b'.repeat(64) };
 const secEvent = { seq: 3, eventType: 'SESSION_REVOKED', subject: 'someone', sessionRef: null, deviceRef: null, purpose: 'foundation_administration', occurredAt: '2026-01-02T10:00:00Z', actor: 'tester' };
 
+// Set GALLERY=<dir> to save the final screen of every stubbed test (stubbed API: layout evidence only).
+test.afterEach(async ({ page }, info) => {
+  if (!process.env.GALLERY) return;
+  mkdirSync(process.env.GALLERY, { recursive: true });
+  const name = info.title.replace(/[^a-z0-9]+/gi, '-').slice(0, 60).toLowerCase();
+  await page.screenshot({ path: `${process.env.GALLERY}/${info.titlePath[1]?.replace(/[^a-z0-9]+/gi, '-').slice(0, 30).toLowerCase()}--${name}.png`, fullPage: true }).catch(() => undefined);
+});
+
 type Handler = (route: Route) => Promise<void> | void;
 async function stub(page: Page, caps: string[], extra: Record<string, Handler> = {}, roles: string[] = ['auditor']) {
   const json = (data: unknown, status = 200) => (r: Route) => r.fulfill({ status, json: data });

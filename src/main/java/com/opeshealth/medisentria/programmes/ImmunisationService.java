@@ -116,6 +116,14 @@ public class ImmunisationService {
         return ids.isEmpty() ? Optional.empty() : Optional.of(schedule(p, ids.getFirst()));
     }
 
+    public record GovernedVaccines(String versionLabel, Set<String> vaccineCodes) {}
+
+    /** The vaccine identities of the approved schedule in force, for other modules (campaigns) to reuse. No access gate: the calling service enforces its own authorisation. Empty when no schedule is approved. */
+    @Transactional(readOnly = true)
+    public Optional<GovernedVaccines> governedVaccines(Principal p) {
+        return inForce(p).map(s -> new GovernedVaccines(s.versionLabel(), s.doses().stream().map(DoseRule::vaccineCode).collect(java.util.stream.Collectors.toSet())));
+    }
+
     // ------------------------------------------------------------------ people (HealthCore matcher is called here)
     private static final double CANDIDATE_FLOOR = 0.68;
 

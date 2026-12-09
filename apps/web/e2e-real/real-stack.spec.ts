@@ -1214,3 +1214,79 @@ test.describe.serial('population denominators on the real stack', () => {
     await fr.screenshot({ path: `${SHOTS}/population-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('vaccination campaigns on the real stack', () => {
+  test('plan against the approved schedule, approve the denominator, record counts, refuse an unexplained difference, reconcile, close and report', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+    const later = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
+    const planner = await asUser(browser, 'campplanner.synthetic', '/programmes/vaccination-campaigns');
+    await expect(planner.getByRole('heading', { level: 1, name: 'Vaccination campaigns' })).toBeVisible();
+    await planner.getByLabel('Campaign reference', { exact: true }).fill('CMP-REAL-1');
+    await planner.getByLabel('Name', { exact: true }).fill('Synthetic campaign (real stack)');
+    await planner.getByLabel('Vaccine code', { exact: true }).fill('NOTAVACCINE');
+    await planner.getByLabel('Round', { exact: true }).fill('ROUND-REAL-1');
+    await planner.getByLabel('Starts on', { exact: true }).fill(yesterday);
+    await planner.getByLabel('Ends on', { exact: true }).fill(later);
+    await planner.getByRole('button', { name: 'Plan campaign' }).click();
+    await expect(planner.getByText('this vaccine is not in the approved immunisation schedule')).toBeVisible();
+    await planner.getByLabel('Vaccine code', { exact: true }).fill('PENTA');
+    await planner.getByRole('button', { name: 'Plan campaign' }).click();
+    await expect(planner.getByText('CMP-REAL-1 · Synthetic campaign (real stack)')).toBeVisible();
+    await expect(planner.getByText('No target population is approved yet, so coverage cannot be calculated. It is not zero.')).toBeVisible();
+    const path = new URL(planner.url()).pathname;
+    await planner.getByLabel('Area', { exact: true }).fill('area-real');
+    await planner.getByLabel('Target size', { exact: true }).fill('1000');
+    await planner.getByLabel('Source reference', { exact: true }).fill('census:real-1');
+    await planner.getByRole('button', { name: 'Propose target population' }).click();
+    await expect(planner.getByRole('row', { name: /area-real/ }).getByText('Waiting for approval')).toBeVisible();
+    await planner.getByLabel('Site', { exact: true }).fill('site-real-a');
+    await planner.getByLabel('Team', { exact: true }).fill('team-1');
+    await planner.getByLabel('Site lead', { exact: true }).fill('camplead.synthetic');
+    await planner.getByLabel('Lot', { exact: true }).fill('LOT-REAL-1');
+    await planner.getByLabel('Doses issued', { exact: true }).fill('600');
+    await planner.getByRole('button', { name: 'Assign site and lot' }).click();
+    await expect(planner.getByRole('row', { name: /LOT-REAL-1/ })).toBeVisible();
+    await expect(planner.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+
+    // The denominator is approved by a second person with step-up; only then does coverage exist.
+    const epi = await asUser(browser, 'campepi.synthetic', path);
+    await epi.getByLabel('Approval reference', { exact: true }).fill('approval:real-target-1');
+    await epi.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(epi.getByRole('row', { name: /area-real/ }).getByText('Approved')).toBeVisible();
+
+    // Aggregate counts are entered only by the assigned site lead.
+    const lead = await asUser(browser, 'camplead.synthetic', path);
+    await lead.getByLabel('Site', { exact: true }).selectOption({ label: 'site-real-a / team-1 / LOT-REAL-1' });
+    await lead.getByLabel('Day', { exact: true }).fill(today);
+    await lead.getByLabel('Administered', { exact: true }).fill('400');
+    await lead.getByLabel('Wasted', { exact: true }).fill('20');
+    await lead.getByLabel('Evidence reference', { exact: true }).fill('tally:real-1');
+    await lead.getByRole('button', { name: 'Record counts' }).click();
+    await expect(lead.getByRole('row', { name: /tally:real-1/ })).toBeVisible();
+    await expect(lead.getByText('40.0 %').first()).toBeVisible();
+
+    // 180 doses are unaccounted for: the close is refused until the lot is reconciled with a reason.
+    await epi.goto(path);
+    await epi.getByLabel('Closing review reference', { exact: true }).fill('review:real-close-1');
+    await epi.getByRole('button', { name: 'Close campaign' }).click();
+    await expect(epi.getByText('doses issued do not equal administered, wasted and returned; the difference needs a reason')).toBeVisible();
+    await epi.getByLabel('Reason for doses written off', { exact: true }).fill('cold_box_failure');
+    await epi.getByRole('button', { name: 'Reconcile this lot' }).click();
+    await expect(epi.getByText('Reconciled').first()).toBeVisible();
+    await epi.getByLabel('Closing review reference', { exact: true }).fill('review:real-close-1');
+    await epi.getByRole('button', { name: 'Close campaign' }).click();
+    await expect(epi.getByText('Closed').first()).toBeVisible();
+    await epi.screenshot({ path: `${SHOTS}/campaign-record-en-desktop.png`, fullPage: true });
+
+    const report = await asUser(browser, 'campreview.synthetic', '/programmes/vaccination-campaigns/reports');
+    await expect(report.getByRole('row', { name: /ROUND-REAL-1/ }).getByText('40.0 %')).toBeVisible();
+    await expect(report.getByRole('row', { name: /ROUND-REAL-1/ }).getByText('33.3 %')).toBeVisible();
+    await expect(report.getByText('doses written off as wastage').first()).toBeVisible();
+    const fr = await asUser(browser, 'campreview.synthetic', '/programmes/vaccination-campaigns/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Couverture et pertes par tour').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/campaign-reports-fr-mobile.png`, fullPage: true });
+  });
+});

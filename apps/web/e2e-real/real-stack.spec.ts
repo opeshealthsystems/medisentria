@@ -831,7 +831,10 @@ test.describe.serial('programme definitions on the real stack', () => {
     await page.getByLabel('Task workflow', { exact: true }).selectOption({ label: 'pack-seed-flow v1' });
     await page.getByLabel('Report policy reference', { exact: true }).fill('report-policy:real-monthly');
     await page.getByLabel('Sample cases', { exact: true }).fill(fixtures.join('\n'));
+    const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/reports/programme-definitions'));
     await page.getByRole('button', { name: 'Save the draft' }).click();
+    const response = await saved;
+    expect(response.status(), await response.text()).toBe(200);
     await expect(page).toHaveURL(/\/reports\/programme-definitions\/records\//);
   }
 

@@ -1193,3 +1193,50 @@ test.describe('outbreak response pages (stubbed API; real-API evidence is in the
     await expect(page.getByRole('heading', { level: 1, name: 'Réponse aux épidémies' })).toBeVisible();
   });
 });
+
+test.describe('contact tracing pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const contact = {
+    contactId: ID, incidentId: ID, personLink: 'link:stub-contact-1', exposureDate: '2026-12-07', exposureKind: 'HOUSEHOLD', purposeRef: 'purpose:stub-1', assignee: 'tester', outcome: 'SYMPTOMATIC', outcomeAt: '2026-12-09T10:00:00Z',
+    escalated: true, escalatedAt: '2026-12-09T10:00:00Z', escalationAcknowledgedAt: null, createdAt: '2026-12-08T10:00:00Z',
+  };
+  const set = { incidentId: ID, incidentRef: 'OB-STUB-1', conditionCode: 'B50', retentionUntil: '2027-01-08', restricted: false, closedAt: null, contacts: 1, assigned: 1 };
+  const handlers = {
+    '/api/v1/surveillance/contacts/sets$': (r: Route) => r.fulfill({ json: [set] }),
+    '/api/v1/surveillance/contacts/assigned$': (r: Route) => r.fulfill({ json: [contact] }),
+    '/api/v1/surveillance/contacts/incidents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { set, contacts: [contact] } }),
+    '/api/v1/surveillance/contacts/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: contact }),
+    '/api/v1/surveillance/contacts/report$': (r: Route) => r.fulfill({ json: { sets: 1, restrictedSets: 0, contacts: 1, assigned: 1, followedUp: 1, unreachable: 0, escalations: 1, escalationsAcknowledged: 0, completionPercent: 100, meanEscalationHours: null } }),
+    '/api/v1/surveillance/outbreaks/incidents$': (r: Route) => r.fulfill({ json: [{ incidentId: ID, incidentRef: 'OB-STUB-1', conditionCode: 'B50', status: 'INVESTIGATING' }] }),
+  };
+  test('a tracer sees assigned contacts and can record an outcome; a symptomatic contact shows its escalation', async ({ page }) => {
+    await stub(page, ['surveillance.contacts.read', 'surveillance.contacts.outcome'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/contacts');
+    await expect(page.getByRole('heading', { level: 1, name: 'Contact tracing' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'My assigned contacts' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /link:stub-contact-1/ }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record contact' })).toHaveCount(0); // recording needs the create capability
+    await page.goto(`/surveillance/contacts/records/${ID}`);
+    await expect(page.getByText('Escalated to the incident commander').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record outcome' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign tracer' })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a commander records, assigns and acknowledges; reports are aggregate; French labels', async ({ page }) => {
+    await stub(page, ['surveillance.contacts.read', 'surveillance.contacts.report.read', 'surveillance.contacts.create', 'surveillance.contacts.assign', 'surveillance.contacts.acknowledge', 'surveillance.outbreaks.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/contacts');
+    await expect(page.getByRole('button', { name: 'Record contact' })).toBeVisible();
+    await page.getByRole('button', { name: 'Show contacts' }).click();
+    await expect(page.getByRole('row', { name: /link:stub-contact-1/ })).toBeVisible();
+    await page.goto(`/surveillance/contacts/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Acknowledge escalation' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign tracer' })).toBeVisible();
+    await page.goto('/surveillance/contacts/reports');
+    await expect(page.getByText('Mean time to acknowledge an escalation').first()).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByText('Délai moyen d’accusé de réception d’un signalement').first()).toBeVisible();
+    await page.goto('/surveillance/contacts');
+    await expect(page.getByRole('heading', { level: 1, name: 'Traçage des contacts' })).toBeVisible();
+  });
+});

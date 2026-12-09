@@ -937,6 +937,48 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(report.getByText('Incidents ouverts et délais de riposte').first()).toBeVisible();
     await report.screenshot({ path: `${SHOTS}/outbreak-reports-fr-mobile.png`, fullPage: true });
   });
+
+  // Uses the seeded incident OB-SEED-CONTACTS (already under investigation), so it does not depend on the outbreak tests above.
+  test('contact tracing: only the assigned tracer sees a contact, a symptomatic outcome escalates to the commander, and the report is aggregate', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const run = Date.now().toString(36);
+    const person = `link:real-contact-${run}`;
+    const keepUntil = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+    const cmd = await asUser(browser, 'commander.synthetic', '/surveillance/contacts');
+    await expect(cmd.getByRole('heading', { level: 1, name: 'Contact tracing' })).toBeVisible();
+    await cmd.getByLabel('Outbreak incident', { exact: true }).selectOption({ label: 'OB-SEED-CONTACTS · A98' });
+    await cmd.getByLabel('Person reference (opaque, no names)', { exact: true }).fill(person);
+    await cmd.getByLabel('Purpose reference', { exact: true }).fill('purpose:real-investigation-1');
+    await cmd.getByLabel('Keep until', { exact: true }).fill(keepUntil);
+    await cmd.getByRole('button', { name: 'Record contact' }).click();
+    await expect(cmd.getByRole('heading', { name: person })).toBeVisible();
+    await cmd.getByLabel('Tracer (account ID)', { exact: true }).fill('tracer.synthetic');
+    await cmd.getByRole('button', { name: 'Assign tracer' }).click();
+    await expect(cmd.getByRole('definition').filter({ hasText: /^tracer\.synthetic$/ })).toBeVisible();
+    const path = new URL(cmd.url()).pathname;
+
+    // Another tracer, and the privacy officer while the set is live, are refused.
+    const other = await asUser(browser, 'tracer2.synthetic', path);
+    await expect(other.getByText('You are not allowed to do this.')).toBeVisible();
+    const privacy = await asUser(browser, 'privacy.synthetic', path);
+    await expect(privacy.getByText('You are not allowed to do this.')).toBeVisible();
+
+    // The assigned tracer records a symptomatic outcome, which escalates to the commander.
+    const tracer = await asUser(browser, 'tracer.synthetic', path);
+    await tracer.getByLabel('Outcome', { exact: true }).selectOption({ label: 'Symptomatic' });
+    await tracer.getByRole('button', { name: 'Record outcome' }).click();
+    await expect(tracer.getByText('Escalated to the incident commander').first()).toBeVisible();
+    await cmd.reload();
+    await expect(cmd.getByText('Escalated to the incident commander').first()).toBeVisible();
+    await cmd.getByRole('button', { name: 'Acknowledge escalation' }).click();
+    await expect(cmd.getByText(/^Acknowledged ·/)).toBeVisible();
+    await cmd.screenshot({ path: `${SHOTS}/contact-record-en-desktop.png`, fullPage: true });
+
+    const report = await asUser(browser, 'district.synthetic', '/surveillance/contacts/reports', 'fr');
+    await report.setViewportSize({ width: 390, height: 844 });
+    await expect(report.getByText('Délai moyen d’accusé de réception d’un signalement').first()).toBeVisible();
+    await report.screenshot({ path: `${SHOTS}/contact-reports-fr-mobile.png`, fullPage: true });
+  });
 });
 
 test.describe.serial('programme definitions on the real stack', () => {

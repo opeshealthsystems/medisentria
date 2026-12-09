@@ -174,6 +174,13 @@ public final class Capabilities {
         ALL.put("surveillance.outbreaks.manage", OutbreakResponseService.MANAGE);
         ALL.put("surveillance.outbreaks.task", OutbreakResponseService.TASK);
         ALL.put("surveillance.outbreaks.decide", OutbreakResponseService.DECIDE);
+        ALL.put("surveillance.contacts.read", com.opeshealth.medisentria.surveillance.ContactTracingService.READ);
+        ALL.put("surveillance.contacts.report.read", com.opeshealth.medisentria.surveillance.ContactTracingService.REPORT);
+        ALL.put("surveillance.contacts.create", com.opeshealth.medisentria.surveillance.ContactTracingService.CREATE);
+        ALL.put("surveillance.contacts.assign", com.opeshealth.medisentria.surveillance.ContactTracingService.ASSIGN);
+        ALL.put("surveillance.contacts.outcome", com.opeshealth.medisentria.surveillance.ContactTracingService.OUTCOME);
+        ALL.put("surveillance.contacts.acknowledge", com.opeshealth.medisentria.surveillance.ContactTracingService.ACKNOWLEDGE);
+        ALL.put("surveillance.contacts.close", com.opeshealth.medisentria.surveillance.ContactTracingService.PRIVACY);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

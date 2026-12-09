@@ -74,6 +74,9 @@ begin
     ('reviewer.synthetic','government_reviewer','outbreak_response'),
     ('commander.synthetic','incident_commander','outbreak_response'),
     ('commander2.synthetic','incident_commander','outbreak_response'),
+    ('indsteward.synthetic','indicator_steward','national_indicators'),
+    ('analyst.synthetic','analyst','national_indicators'),
+    ('reportreviewer.synthetic','report_reviewer','national_indicators'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();

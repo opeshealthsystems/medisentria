@@ -18,6 +18,7 @@ import { AlertsWorkspace, AlertsRecordPage, AlertsReports } from './pages/alerts
 import { PacksWorkspace, PacksRecordPage, PacksReports } from './pages/packs';
 import { OutbreaksWorkspace, OutbreaksRecordPage, OutbreaksReports } from './pages/outbreaks';
 import { ExportsWorkspace, ExportsRecordPage, ExportsReports } from './pages/exports';
+import { IndicatorsWorkspace, IndicatorsRecordPage, IndicatorsReports } from './pages/indicators';
 import { PortalWorkspace, PortalRecordPage, PortalReports } from './pages/portal';
 import { DocumentsWorkspace, DocumentsRecordPage, DocumentsReports } from './pages/documents';
 import { ExchangesWorkspace, ExchangesRecordPage, ExchangesReports } from './pages/exchanges';
@@ -42,6 +43,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   reportsProgrammeDefinitions: { workspace: PacksWorkspace, record: PacksRecordPage, reports: PacksReports },
   surveillanceOutbreaks: { workspace: OutbreaksWorkspace, record: OutbreaksRecordPage, reports: OutbreaksReports },
   reportsExports: { workspace: ExportsWorkspace, record: ExportsRecordPage, reports: ExportsReports },
+  analyticsIndicators: { workspace: IndicatorsWorkspace, record: IndicatorsRecordPage, reports: IndicatorsReports },
   integrationsPortal: { workspace: PortalWorkspace, record: PortalRecordPage, reports: PortalReports },
   documents: { workspace: DocumentsWorkspace, record: DocumentsRecordPage, reports: DocumentsReports },
   integrationsExchanges: { workspace: ExchangesWorkspace, record: ExchangesRecordPage, reports: ExchangesReports },

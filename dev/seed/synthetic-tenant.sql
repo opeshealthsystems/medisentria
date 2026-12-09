@@ -82,6 +82,11 @@ begin
     ('indsteward.synthetic','indicator_steward','national_indicators'),
     ('analyst.synthetic','analyst','national_indicators'),
     ('reportreviewer.synthetic','report_reviewer','national_indicators'),
+    ('emcoord.synthetic','emergency_coordinator','emergency_coordination'),
+    ('emcoord2.synthetic','emergency_coordinator','emergency_coordination'),
+    ('emauth.synthetic','emergency_authority','emergency_coordination'),
+    ('ntreviewer.synthetic','communications_reviewer','emergency_coordination'),
+    ('district.synthetic','district_officer','emergency_coordination'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();

@@ -13,7 +13,7 @@ const capabilitiesJava = readFileSync(resolve(root, 'src/main/java/com/opeshealt
 const serverCapabilities = [...capabilitiesJava.matchAll(/ALL\.put\("([a-z-]+\.[a-z.-]+)"/g)].map((m) => m[1]);
 
 /** Later-stage contract modules that are implemented and enabled; every other later-stage module must stay unreachable. */
-const DELIVERED = ['/surveillance/cases', '/surveillance/notifications', '/programmes/malaria', '/programmes/immunisation', '/reports/facility', '/reports/facility-performance', '/dashboard', '/synchronisation', '/reports/data-quality', '/administration/notifications', '/administration/workflows', '/administration/forms', '/integrations/exchanges', '/documents', '/integrations/developer-portal', '/reports/exports', '/surveillance/alerts', '/surveillance/laboratory', '/surveillance/outbreaks', '/reports/programme-definitions', '/surveillance/contacts', '/analytics/indicators'];
+const DELIVERED = ['/surveillance/cases', '/surveillance/notifications', '/programmes/malaria', '/programmes/immunisation', '/reports/facility', '/reports/facility-performance', '/dashboard', '/synchronisation', '/reports/data-quality', '/administration/notifications', '/administration/workflows', '/administration/forms', '/integrations/exchanges', '/documents', '/integrations/developer-portal', '/reports/exports', '/surveillance/alerts', '/surveillance/laboratory', '/surveillance/outbreaks', '/reports/programme-definitions', '/surveillance/contacts', '/analytics/indicators', '/emergencies/coordination'];
 const CODE = /\b(CORE|MS|MF|SCR|P0\d)[-_ ]?\d*/i;
 const GRAMMAR = /^(\/[a-z]+(-[a-z]+)*){1,2}(\/records\/[A-Za-z0-9_%-]+|\/reports)?$/;
 
@@ -129,7 +129,7 @@ describe('language dictionaries', () => {
   });
   it('has a navigation label and description for every area', () => {
     for (const a of AREAS) { expect(dictionaries.en).toHaveProperty(`nav.${a.key}`); if (a.key !== 'overview') expect(dictionaries.en).toHaveProperty(`desc.${a.key}`); }
-    for (const g of ['overview', 'surveillance', 'programmes', 'reports', 'integrations', 'administration', 'governance']) expect(dictionaries.fr).toHaveProperty(`group.${g}`);
+    for (const g of ['overview', 'surveillance', 'emergencies', 'programmes', 'reports', 'integrations', 'administration', 'governance']) expect(dictionaries.fr).toHaveProperty(`group.${g}`);
   });
 });
 

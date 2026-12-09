@@ -1307,3 +1307,52 @@ test.describe('health indicator pages (stubbed API; real-API evidence is in the 
     await expect(page.getByRole('heading', { level: 1, name: 'Indicateurs de santé' })).toBeVisible();
   });
 });
+
+test.describe('emergency coordination pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const em = {
+    emergencyId: ID, emergencyRef: 'EM-STUB-1', title: 'Synthetic cholera emergency', incidentId: null, status: 'OPEN', coordinator: 'emcoord.synthetic', level: 'LEVEL_2',
+    levelRequests: [
+      { requestId: ID, level: 'LEVEL_2', reasonCode: 'cases_rising', requestedBy: 'emcoord.synthetic', requestedAt: '2026-12-08T10:00:00Z', state: 'DECLARED', authorityRef: 'authority:stub-1', decidedBy: 'emauth.synthetic' },
+      { requestId: '22222222-2222-4222-8222-222222222222', level: 'LEVEL_3', reasonCode: 'spread_to_second_region', requestedBy: 'emcoord.synthetic', requestedAt: '2026-12-09T10:00:00Z', state: 'PENDING', authorityRef: null, decidedBy: null },
+    ],
+    actions: [{ actionId: ID, title: 'Open treatment centre', actionOwner: 'district.synthetic', dueAt: '2026-12-01T10:00:00Z', state: 'PENDING', overdue: true, outcomeRef: null, reasonCode: null }],
+    resources: [{ resourceId: ID, kind: 'oral_rehydration_kits', quantity: 500, requestedBy: 'emcoord.synthetic', state: 'REQUESTED', fulfilmentRef: null }],
+    communications: [{ commId: ID, audience: 'general_public', textRef: 'text:stub-1', author: 'emcoord.synthetic', state: 'DRAFT' }],
+    reviewRef: null, createdAt: '2026-12-08T10:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/emergencies/coordination/emergencies$': (r: Route) => r.fulfill({ json: [em] }),
+    '/api/v1/emergencies/coordination/emergencies/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: em }),
+    '/api/v1/emergencies/coordination/report$': (r: Route) => r.fulfill({ json: { emergencies: 1, open: 1, closed: 0, undeclared: 0, level1: 0, level2: 1, level3: 0, escalationsPending: 1, resourceRequests: 1, resourcesUnfulfilled: 1, actions: 1, actionsOverdue: 1, communicationsIssued: 0, communicationsPendingApproval: 1 } }),
+  };
+  test('a coordinator sees the level, overdue work and an unofficial draft, but cannot declare or approve', async ({ page }) => {
+    await stub(page, ['emergencies.coordination.read', 'emergencies.coordination.report.read', 'emergencies.coordination.manage', 'emergencies.coordination.open'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/emergencies/coordination');
+    await expect(page.getByRole('heading', { level: 1, name: 'Emergency coordination' })).toBeVisible();
+    await expect(page.getByText('Nothing here is declared automatically.')).toBeVisible();
+    await expect(page.getByRole('row', { name: /EM-STUB-1/ }).getByText('Level 2')).toBeVisible();
+    await page.goto(`/emergencies/coordination/records/${ID}`);
+    await expect(page.getByText('Open treatment centre')).toBeVisible();
+    await expect(page.getByText('Overdue').first()).toBeVisible();
+    await expect(page.getByText('Draft, not official')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Declare this level' })).toHaveCount(0); // declaring needs the authority capability
+    await expect(page.getByRole('button', { name: 'Approve text' })).toHaveCount(0); // approving a communication needs the reviewer capability
+    await expect(page.getByRole('button', { name: 'Close emergency' })).toHaveCount(0);
+    await page.goto('/emergencies/coordination/reports');
+    await expect(page.getByText('Communications waiting for approval').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the authority sees the declaration controls; French labels', async ({ page }) => {
+    await stub(page, ['emergencies.coordination.read', 'emergencies.coordination.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/emergencies/coordination/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Declare this level' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign action' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Déclarer ce niveau' })).toBeVisible();
+    await page.goto('/emergencies/coordination');
+    await expect(page.getByRole('heading', { level: 1, name: 'Coordination des urgences' })).toBeVisible();
+  });
+});

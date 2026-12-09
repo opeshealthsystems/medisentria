@@ -1090,3 +1090,88 @@ test.describe.serial('programme definitions on the real stack', () => {
     await fr.screenshot({ path: `${SHOTS}/indicator-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('emergency coordination on the real stack', () => {
+  test('a level is declared only by the authority, a requester cannot fulfil their own request, only approved text is issued, closing needs finished actions and a reviewer', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const coord = await asUser(browser, 'emcoord.synthetic', '/emergencies/coordination');
+    await expect(coord.getByRole('heading', { level: 1, name: 'Emergency coordination' })).toBeVisible();
+    await coord.getByLabel('Emergency reference', { exact: true }).fill('EM-REAL-1');
+    await coord.getByLabel('Title', { exact: true }).fill('Synthetic cholera emergency (real stack)');
+    await coord.getByRole('button', { name: 'Open emergency' }).click();
+    await expect(coord.getByText('EM-REAL-1 · Synthetic cholera emergency (real stack)')).toBeVisible();
+    await expect(coord.getByText('Not declared').first()).toBeVisible();
+    const path = new URL(coord.url()).pathname;
+
+    // Asking for a level declares nothing; the coordinator has no declaration control.
+    await coord.getByLabel('Level requested', { exact: true }).selectOption({ label: 'Level 2' });
+    await coord.getByLabel('Reason', { exact: true }).fill('cases_rising');
+    await coord.getByRole('button', { name: 'Request a level' }).click();
+    await expect(coord.getByRole('row', { name: /cases_rising/ })).toBeVisible();
+    await expect(coord.getByRole('button', { name: 'Declare this level' })).toHaveCount(0);
+
+    // Only the authority (another person, with step-up) declares.
+    const authority = await asUser(browser, 'emauth.synthetic', path);
+    await authority.getByLabel('Declaration reference', { exact: true }).fill('authority:real-decree-1');
+    await authority.getByRole('button', { name: 'Declare this level' }).click();
+    await expect(authority.getByRole('row', { name: /cases_rising/ }).getByText('Declared')).toBeVisible();
+
+    // Action owner, resource request, communication draft.
+    await coord.goto(path);
+    await coord.getByLabel('Action', { exact: true }).fill('Open the treatment centre');
+    await coord.getByLabel('Action owner (account ID)', { exact: true }).fill('district.synthetic');
+    await coord.getByLabel('Due by', { exact: true }).fill(localStamp(2));
+    await coord.getByRole('button', { name: 'Assign action' }).click();
+    await expect(coord.getByRole('row', { name: /Open the treatment centre/ })).toBeVisible();
+    await coord.getByLabel('Kind of resource', { exact: true }).fill('oral_rehydration_kits');
+    await coord.getByLabel('Quantity', { exact: true }).fill('500');
+    await coord.getByRole('button', { name: 'Request resource' }).click();
+    await expect(coord.getByRole('row', { name: /oral_rehydration_kits/ }).getByText('Waiting for approval')).toBeVisible();
+    await coord.getByLabel('Audience', { exact: true }).fill('general_public');
+    await coord.getByLabel('Approved text reference', { exact: true }).fill('text:real-press-release-1');
+    await coord.getByRole('button', { name: 'Save draft' }).click();
+    await expect(coord.getByRole('row', { name: /text:real-press-release-1/ }).getByText('Draft, not official')).toBeVisible();
+
+    // The authority approves the resource; the requester is refused when they try to record it as fulfilled, a second coordinator succeeds.
+    await authority.goto(path);
+    await authority.getByRole('row', { name: /oral_rehydration_kits/ }).getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(authority.getByRole('row', { name: /oral_rehydration_kits/ }).getByText('Approved')).toBeVisible();
+    await coord.goto(path);
+    await coord.getByLabel('Delivery reference', { exact: true }).fill('delivery:real-1');
+    await coord.getByRole('button', { name: 'Record fulfilment' }).click();
+    await expect(coord.getByText('the person who asked cannot record their own request as fulfilled')).toBeVisible();
+    const coord2 = await asUser(browser, 'emcoord2.synthetic', path);
+    await coord2.getByLabel('Delivery reference', { exact: true }).fill('delivery:real-1');
+    await coord2.getByRole('button', { name: 'Record fulfilment' }).click();
+    await expect(coord2.getByRole('row', { name: /oral_rehydration_kits/ }).getByText('Fulfilled')).toBeVisible();
+
+    // The draft is not official until a communications reviewer approves it; only then can it be recorded as issued.
+    await expect(coord.getByRole('button', { name: 'Record as issued' })).toHaveCount(0);
+    const reviewer = await asUser(browser, 'ntreviewer.synthetic', path);
+    await reviewer.getByRole('button', { name: 'Approve text' }).click();
+    await expect(reviewer.getByRole('row', { name: /text:real-press-release-1/ }).getByText('Approved')).toBeVisible();
+    await coord.goto(path);
+    await coord.getByRole('button', { name: 'Record as issued' }).click();
+    await expect(coord.getByRole('row', { name: /text:real-press-release-1/ }).getByText('Issued')).toBeVisible();
+
+    // Closing needs every action finished and a reviewer (the authority) who is not the coordinator.
+    await authority.goto(path);
+    await authority.getByLabel('Closing review reference', { exact: true }).fill('review:real-after-action-1');
+    await authority.getByRole('button', { name: 'Close emergency' }).click();
+    await expect(authority.getByText('every action must be done or waived with a reason before closing')).toBeVisible();
+    const district = await asUser(browser, 'district.synthetic', path);
+    await district.getByLabel('Outcome reference', { exact: true }).fill('outcome:real-centre-open');
+    await district.getByRole('button', { name: 'Mark done' }).click();
+    await expect(district.getByRole('row', { name: /Open the treatment centre/ }).getByText('Done')).toBeVisible();
+    await authority.goto(path);
+    await authority.screenshot({ path: `${SHOTS}/emergency-record-en-desktop.png`, fullPage: true });
+    await authority.getByLabel('Closing review reference', { exact: true }).fill('review:real-after-action-1');
+    await authority.getByRole('button', { name: 'Close emergency' }).click();
+    await expect(authority.getByText('Closed').first()).toBeVisible();
+
+    const report = await asUser(browser, 'district.synthetic', '/emergencies/coordination/reports', 'fr');
+    await report.setViewportSize({ width: 390, height: 844 });
+    await expect(report.getByText('Urgences ouvertes').first()).toBeVisible();
+    await report.screenshot({ path: `${SHOTS}/emergency-reports-fr-mobile.png`, fullPage: true });
+  });
+});

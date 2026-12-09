@@ -1,0 +1,419 @@
+{
+  "document_id": "OPES-CMR-NATIONAL-SAAS-ENGINEERING-REGISTER",
+  "version": "3.88",
+  "format": "linked cumulative history",
+  "history": {
+    "base_version": "3.87",
+    "base_commit": "cb89313e6fe4ce9ebbbedb106ed08275388381b1",
+    "base_run_count": 87,
+    "base_json": "https://github.com/opeshealthsystems/medisentria/blob/cb89313e6fe4ce9ebbbedb106ed08275388381b1/docs/engineering/v3.87/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.87.json",
+    "base_md": "https://github.com/opeshealthsystems/medisentria/blob/cb89313e6fe4ce9ebbbedb106ed08275388381b1/docs/engineering/v3.87/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.87.md",
+    "total_runs": 88,
+    "assembly_rule": "Recursively load pinned prior register then append increment 88; preserve historical classifications."
+  },
+  "master": {
+    "version": "3.14.0",
+    "scope": "Cameroon only",
+    "module_count": 60,
+    "acceptance_scenario_count": 203,
+    "index": "https://github.com/opeshealthsystems/medisentria/blob/525dc1000662a0408829d066e9a0b4f7355fe725/docs/specifications/v3.14.0/product-index.json",
+    "raw_master_array_entries": {
+      "module_catalog": 100,
+      "acceptance_scenarios": 325
+    },
+    "inventory_reconciliation": "closed for ID inventory only; product-specific navigation indexes form complete master union",
+    "medisentria": {
+      "modules": 60,
+      "scenarios": 203
+    },
+    "medifinia": {
+      "modules": 64,
+      "scenarios": 216,
+      "index": "https://github.com/opeshealthsystems/medifinia/blob/2b16c6e62dd8bdb7e0f611eae73d07b242965689/docs/specifications/v3.14.0/product-index.json"
+    },
+    "overlap": {
+      "modules": 24,
+      "scenarios": 94
+    },
+    "union": {
+      "modules": 100,
+      "scenarios": 325
+    },
+    "missing_or_extra_ids": 0
+  },
+  "runs": [
+    {
+      "increment": 88,
+      "date": "2026-12-09",
+      "scope": "Cameroon only; MEDISENTRIA V11 evidence revision startup guard",
+      "github": {
+        "pr": "https://github.com/opeshealthsystems/medisentria/pull/17",
+        "branch": "build/evidence-event-collision-v3.82",
+        "commit": "9b68cab090750e3a6abfe1be223a202de1e1700f",
+        "parent": "8b4db421acd7dabb3b496df5153dfe548e7674bb",
+        "files": [
+          "src/main/java/com/opeshealth/medisentria/RuntimeDatabaseGuard.java",
+          "src/test/java/com/opeshealth/medisentria/EvidenceRevisionRuntimeGuardIntegrationTest.java"
+        ]
+      },
+      "change": {
+        "modules": [
+          "MS-03",
+          "MS-05"
+        ],
+        "trace": [
+          "MS-03-T02 (partial)",
+          "MS-05-T02 (partial)",
+          "G15-T01 (partial)"
+        ],
+        "description": "Require origin replication role and enabled V11 BEFORE INSERT row trigger on scoped evidence table, with expected schema/function, no predicate or arguments, invoker privileges. Regression verifies disabled and replica-only configurations rejected and restores trigger in finally; limited to synthetic product_ci database. No migrations or dependencies changed.",
+        "new_tests": 1,
+        "local_execution": "not run"
+      },
+      "observed_heads": [
+        {
+          "pr": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/pull/44",
+          "sha": "049631cda852422006b30b6b2217381799026812",
+          "draft": true
+        },
+        {
+          "pr": "https://github.com/Opesware-Technologies/ohn/pull/217",
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "draft": true
+        },
+        {
+          "pr": "https://github.com/Opesware-Technologies/ohn/pull/218",
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "draft": true
+        },
+        {
+          "pr": "https://github.com/opeshealthsystems/medisentria/pull/17",
+          "sha": "9b68cab090750e3a6abfe1be223a202de1e1700f",
+          "draft": true
+        },
+        {
+          "pr": "https://github.com/opeshealthsystems/medifinia/pull/2",
+          "sha": "ce98855078241eb51241f200b438052eea6fb1c6",
+          "draft": true
+        }
+      ],
+      "completed_baseline": {
+        "quickstart": {
+          "total": 269,
+          "passed": 246,
+          "failures": 12,
+          "errors": 11,
+          "skipped": 0
+        },
+        "bundle": "authorization blocker progressed to missing HAPI R4 fhir-single.xsd; not passed"
+      },
+      "tests": [
+        {
+          "name": "Full reactor: 269 tests, 12 failures, 11 errors, 0 skipped",
+          "status": "failed",
+          "run_id": 48330464930,
+          "job_id": 148397235643,
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464930/job/148397235643"
+        },
+        {
+          "name": "Security guardrails",
+          "status": "passed",
+          "run_id": 48330464930,
+          "job_id": 148397235696,
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464930/job/148397235696"
+        },
+        {
+          "name": "Kotlin",
+          "status": "passed",
+          "run_id": 48330464930,
+          "job_id": 148397235032,
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464930/job/148397235032"
+        },
+        {
+          "name": "22 independent suites",
+          "status": "passed",
+          "run_id": 48330464894,
+          "job_id": 148397233921,
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464894/job/148397233921"
+        },
+        {
+          "name": "8 isolated fixture packs",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464894"
+        },
+        {
+          "name": "Multi-DB",
+          "status": "skipped",
+          "run_id": 48330464930,
+          "job_id": 148399439335,
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464930/job/148399439335"
+        },
+        {
+          "name": "Container build",
+          "status": "skipped",
+          "run_id": 48330464930,
+          "job_id": 148399440031,
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464930/job/148399440031"
+        },
+        {
+          "name": "OHN PostgreSQL component proof",
+          "status": "passed",
+          "run_id": 47297819123,
+          "job_id": 144921619901,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819123/job/144921619901"
+        },
+        {
+          "name": "OHN #217 secret scan",
+          "status": "failed",
+          "run_id": 47297819091,
+          "job_id": 144921683199,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683199"
+        },
+        {
+          "name": "OHN #217 npm audit",
+          "status": "failed",
+          "run_id": 47297819091,
+          "job_id": 144921683820,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683820"
+        },
+        {
+          "name": "OHN #217 typecheck",
+          "status": "failed",
+          "run_id": 47297819091,
+          "job_id": 144921776797,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921776797"
+        },
+        {
+          "name": "OHN #217 Java enforcement",
+          "status": "passed",
+          "run_id": 47297819091,
+          "job_id": 144921683652,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683652"
+        },
+        {
+          "name": "OHN #217 container scan",
+          "status": "skipped",
+          "run_id": 47297819091,
+          "job_id": 144922662927,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144922662927"
+        },
+        {
+          "name": "OHN #217 unit tests",
+          "status": "skipped",
+          "run_id": 47297819091,
+          "job_id": 144922663267,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144922663267"
+        },
+        {
+          "name": "OHN #218 secret scan",
+          "status": "failed",
+          "run_id": 47301174930,
+          "job_id": 144932806660,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932806660"
+        },
+        {
+          "name": "OHN #218 dependency audit",
+          "status": "failed",
+          "run_id": 47301174930,
+          "job_id": 144932807113,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932807113"
+        },
+        {
+          "name": "OHN #218 typecheck",
+          "status": "failed",
+          "run_id": 47301174930,
+          "job_id": 144932895336,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932895336"
+        },
+        {
+          "name": "OHN #218 Java enforcement",
+          "status": "passed",
+          "run_id": 47301174930,
+          "job_id": 144932807164,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932807164"
+        },
+        {
+          "name": "OHN #218 unit tests",
+          "status": "skipped",
+          "run_id": 47301174930,
+          "job_id": 144933535395,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144933535395"
+        },
+        {
+          "name": "OHN #218 container scan",
+          "status": "skipped",
+          "run_id": 47301174930,
+          "job_id": 144933536157,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144933536157"
+        },
+        {
+          "name": "MEDISENTRIA baseline restricted runtime and PostgreSQL slice",
+          "status": "passed",
+          "run_id": 48285771215,
+          "job_id": 148239898713,
+          "url": "https://github.com/opeshealthsystems/medisentria/actions/runs/48285771215/job/148239898713"
+        },
+        {
+          "name": "Increment 82 MEDISENTRIA push PostgreSQL check and runtime",
+          "status": "passed",
+          "run_id": 48342585503,
+          "job_id": 148440837742,
+          "url": "https://github.com/opeshealthsystems/medisentria/actions/runs/48342585503/job/148440837742"
+        },
+        {
+          "name": "Increment 82 MEDISENTRIA PR PostgreSQL check and runtime",
+          "status": "passed",
+          "run_id": 48342606176,
+          "job_id": 148440907523,
+          "url": "https://github.com/opeshealthsystems/medisentria/actions/runs/48342606176/job/148440907523"
+        },
+        {
+          "name": "MEDIFINIA baseline product slice",
+          "status": "passed",
+          "run_id": 48069478664,
+          "job_id": 147488174426,
+          "url": "https://github.com/opeshealthsystems/medifinia/actions/runs/48069478664/job/147488174426"
+        },
+        {
+          "name": "Increment 83 MEDIFINIA push PostgreSQL integration",
+          "status": "passed",
+          "run_id": 48355729363,
+          "job_id": 148488287672,
+          "url": "https://github.com/opeshealthsystems/medifinia/actions/runs/48355729363/job/148488287672"
+        },
+        {
+          "name": "Increment 83 MEDIFINIA PR PostgreSQL integration",
+          "status": "passed",
+          "run_id": 48355745006,
+          "job_id": 148488344303,
+          "url": "https://github.com/opeshealthsystems/medifinia/actions/runs/48355745006/job/148488344303"
+        },
+        {
+          "name": "Increment 84 MEDIFINIA push PostgreSQL integration",
+          "status": "passed",
+          "run_id": 48366715048,
+          "job_id": 148527535423,
+          "url": "https://github.com/opeshealthsystems/medifinia/actions/runs/48366715048/job/148527535423"
+        },
+        {
+          "name": "Increment 84 MEDIFINIA PR PostgreSQL integration",
+          "status": "passed",
+          "run_id": 48366726619,
+          "job_id": 148527579127,
+          "url": "https://github.com/opeshealthsystems/medifinia/actions/runs/48366726619/job/148527579127"
+        },
+        {
+          "name": "Increment 85 push PostgreSQL integration",
+          "status": "passed",
+          "run_id": 48379628612,
+          "job_id": 148573759957,
+          "url": "https://github.com/opeshealthsystems/medifinia/actions/runs/48379628612/job/148573759957"
+        },
+        {
+          "name": "Increment 85 PR PostgreSQL integration",
+          "status": "passed",
+          "run_id": 48379643282,
+          "job_id": 148573812003,
+          "url": "https://github.com/opeshealthsystems/medifinia/actions/runs/48379643282/job/148573812003"
+        },
+        {
+          "name": "Increment 86 push PostgreSQL integration",
+          "status": "passed",
+          "run_id": 48391024715,
+          "job_id": 148614570585,
+          "url": "https://github.com/opeshealthsystems/medifinia/actions/runs/48391024715/job/148614570585"
+        },
+        {
+          "name": "Increment 86 PR PostgreSQL integration",
+          "status": "passed",
+          "run_id": 48391038454,
+          "job_id": 148614619832,
+          "url": "https://github.com/opeshealthsystems/medifinia/actions/runs/48391038454/job/148614619832"
+        },
+        {
+          "name": "Increment 87 push PostgreSQL integration",
+          "status": "passed",
+          "run_id": 48403308275,
+          "job_id": 148658636899,
+          "url": "https://github.com/opeshealthsystems/medisentria/actions/runs/48403308275/job/148658636899"
+        },
+        {
+          "name": "Increment 87 PR PostgreSQL integration",
+          "status": "passed",
+          "run_id": 48403320566,
+          "job_id": 148658681976,
+          "url": "https://github.com/opeshealthsystems/medisentria/actions/runs/48403320566/job/148658681976"
+        },
+        {
+          "name": "Increment 88 push PostgreSQL integration",
+          "status": "running",
+          "run_id": 48414134151,
+          "job_id": 148697437361,
+          "url": "https://github.com/opeshealthsystems/medisentria/actions/runs/48414134151/job/148697437361"
+        },
+        {
+          "name": "Increment 88 PR PostgreSQL integration",
+          "status": "running",
+          "run_id": 48414146003,
+          "job_id": 148697479773,
+          "url": "https://github.com/opeshealthsystems/medisentria/actions/runs/48414146003/job/148697479773"
+        }
+      ],
+      "blockers": [
+        "Increment 88 guard regression pending; V11 fresh migration passed, existing database upgrade and restoration proof outstanding",
+        "HealthCore 23 quickstart failures/errors; HAPI R4 missing schema coordinate Institutional Data Engine, ArchUnit Java 25, MPI/blood bank/FHIR scope",
+        "OHN historical credentials owner-led review/rotation if live; dependency audit and compilation failures",
+        "MEDIFINIA national cross-facility entitlement allocation and concurrency; settlement signed-payload binding and transaction integrity",
+        "MEDISENTRIA authoritative disease classification, correction outbox, reporting recalculation",
+        "Full applications, national scale, DR and institutional approvals"
+      ],
+      "release_gates": [
+        {
+          "id": "REL-01",
+          "name": "Architecture and source evidence",
+          "status": "open"
+        },
+        {
+          "id": "REL-02",
+          "name": "Clinical and public health governance",
+          "status": "open"
+        },
+        {
+          "id": "REL-03",
+          "name": "Finance and coverage governance",
+          "status": "open"
+        },
+        {
+          "id": "REL-04",
+          "name": "Privacy and legal compliance",
+          "status": "open"
+        },
+        {
+          "id": "REL-05",
+          "name": "Security",
+          "status": "open"
+        },
+        {
+          "id": "REL-06",
+          "name": "Interoperability",
+          "status": "open"
+        },
+        {
+          "id": "REL-07",
+          "name": "Reliability and national scalability",
+          "status": "open"
+        },
+        {
+          "id": "REL-08",
+          "name": "Implementation completeness",
+          "status": "open"
+        }
+      ],
+      "limitations": [
+        "No local Java/PostgreSQL execution. Increment 87 push and PR integration jobs passed; PR logs confirm 11 migrations, successful Gradle builds and restricted runtime startup. Individual test counts not retrieved. Increment 88 both jobs running.",
+        "Startup guard validates catalogue configuration, not trigger body attestation or continuous drift monitoring. Synthetic test requires exact localhost product_ci URL and migration user; other test configurations fail closed. Historical evidence chain validation, clinical classification and reporting authorization remain unverified.",
+        "No merge, production deployment, archive deletion, history rewrite, weakened tests/scanning, terminology changes, credential rotation, private source disclosure or real financial transactions."
+      ]
+    }
+  ]
+}

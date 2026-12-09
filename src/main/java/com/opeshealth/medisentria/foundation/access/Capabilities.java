@@ -10,6 +10,7 @@ import com.opeshealth.medisentria.foundation.terminology.TerminologyService;
 import com.opeshealth.medisentria.programmes.ImmunisationService;
 import com.opeshealth.medisentria.programmes.MalariaService;
 import com.opeshealth.medisentria.reporting.GovernmentReportingService;
+import com.opeshealth.medisentria.reporting.DashboardService;
 import com.opeshealth.medisentria.reporting.PerformanceService;
 import com.opeshealth.medisentria.surveillance.SurveillanceService;
 import java.util.ArrayList;
@@ -86,6 +87,11 @@ public final class Capabilities {
         ALL.put("reports.facility-performance.assign", PerformanceService.TASK);
         ALL.put("reports.facility-performance.complete", PerformanceService.COMPLETE);
         ALL.put("reports.facility-performance.verify", PerformanceService.VERIFY);
+        ALL.put("dashboard.read", DashboardService.READ);
+        ALL.put("dashboard.report.read", DashboardService.READ);
+        ALL.put("dashboard.snapshot.generate", DashboardService.GENERATE);
+        ALL.put("dashboard.snapshot.review", DashboardService.REVIEW);
+        ALL.put("dashboard.snapshot.export", DashboardService.EXPORT);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

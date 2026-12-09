@@ -40,7 +40,7 @@ function PlanForm({ onDone }: { onDone: (id: string) => void }) {
     const v = await plan.run(() => api<Campaign>('POST', `${C}/campaigns`, { campaignId, ...f }));
     if (v) { key.done(); onDone(v.campaignId); }
   };
-  return (
+  return (<>
     <Form busy={plan.busy} submitLabel={t('vcPlanDo')} onSubmit={go}>
       <Field label={t('vcRef')}>{(id) => <input id={id} value={f.campaignRef} onChange={(e) => setF({ ...f, campaignRef: e.target.value })} required pattern={CODERE} />}</Field>
       <Field label={t('vcName')}>{(id) => <input id={id} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={200} />}</Field>
@@ -49,7 +49,8 @@ function PlanForm({ onDone }: { onDone: (id: string) => void }) {
       <Field label={t('vcStarts')}>{(id) => <input id={id} type="date" value={f.startsOn} onChange={(e) => setF({ ...f, startsOn: e.target.value })} required />}</Field>
       <Field label={t('vcEnds')}>{(id) => <input id={id} type="date" value={f.endsOn} onChange={(e) => setF({ ...f, endsOn: e.target.value })} required />}</Field>
     </Form>
-  );
+    {plan.status}
+  </>);
 }
 
 export function CampaignsWorkspace() {

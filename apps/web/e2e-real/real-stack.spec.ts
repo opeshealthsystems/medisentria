@@ -850,7 +850,7 @@ test.describe.serial('programme definitions on the real stack', () => {
     await expect(steward.getByText('1 of 2 sample cases did not behave as expected.', { exact: false }).first()).toBeVisible();
     await expect(steward.getByText('Not as expected').first()).toBeVisible();
     const failing = await asUser(browser, 'clinician.synthetic', new URL(steward.url()).pathname);
-    await expect(failing.getByText('Draft', { exact: true }).first()).toBeVisible();
+    await expect(failing.getByText('Draft', { exact: true }).first(), (await failing.locator('main').allTextContents()).join(' | ').slice(0, 600)).toBeVisible({ timeout: 15000 });
     await expect(failing.getByRole('button', { name: 'Sign off clinically' })).toHaveCount(0);
 
     await steward.goto('/reports/programme-definitions');

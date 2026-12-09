@@ -44,6 +44,8 @@ const USERS = {
   'partner.synthetic': 'Synthetic partner developer',
   'epidemiologist.synthetic': 'Synthetic epidemiologist',
   'labverifier.synthetic': 'Synthetic laboratory verifier',
+  'commander.synthetic': 'Synthetic incident commander',
+  'commander2.synthetic': 'Synthetic incident commander (receiving)',
   'gateway.synthetic': 'Synthetic API gateway',
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',

@@ -66,6 +66,10 @@ begin
     ('labverifier.synthetic','lab_verifier','laboratory_surveillance'),
     ('reviewer.synthetic','government_reviewer','laboratory_surveillance'),
     ('district.synthetic','district_officer','outbreak_detection'),
+    ('district.synthetic','district_officer','outbreak_response'),
+    ('reviewer.synthetic','government_reviewer','outbreak_response'),
+    ('commander.synthetic','incident_commander','outbreak_response'),
+    ('commander2.synthetic','incident_commander','outbreak_response'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
@@ -93,10 +97,10 @@ insert into perf_obligation(tenant_id,obligation_id,facility_ref,period,expected
 
 -- Three confirmed episodes opened yesterday (fixtures standing in for the case engine), so outbreak detection has effective cases to count. Synthetic.
 insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by,opened_at)
-  select '11111111-1111-4111-8111-111111111111', gen_random_uuid(), 'link:seed-outbreak-' || g, 'ICD-10-WHO', '2019', 'B50', 'seed', now() - interval '1 day' from generate_series(1,3) g;
+  select '11111111-1111-4111-8111-111111111111', ('33333333-3333-4333-8333-33333333333' || g)::uuid, 'link:seed-outbreak-' || g, 'ICD-10-WHO', '2019', 'B50', 'seed', now() - interval '1 day' from generate_series(1,3) g;
 insert into episode_correction(tenant_id,episode_id,classification,reason_code,actor)
   select tenant_id, episode_id, 'CONFIRMED', 'SEED_FIXTURE', 'seed' from disease_episode where tenant_id = '11111111-1111-4111-8111-111111111111' and patient_link like 'link:seed-outbreak-%';
 
 -- One unclassified episode with a fixed identifier so the laboratory flow can link a verified result to it (fixture standing in for the case engine). It uses another condition, so outbreak counts are unaffected. Synthetic.
 insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by)
-  values ('11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333333','link:seed-laboratory','ICD-10-WHO','2019','A00','seed');
+  values ('11111111-1111-4111-8111-111111111111','44444444-4444-4444-8444-444444444444','link:seed-laboratory','ICD-10-WHO','2019','A00','seed');

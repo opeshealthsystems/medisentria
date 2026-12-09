@@ -1536,3 +1536,43 @@ test.describe('vaccine safety pages (stubbed API; real-API evidence is in the re
     await expect(page.getByRole('heading', { level: 1, name: 'Sécurité vaccinale' })).toBeVisible();
   });
 });
+
+test.describe('map snapshot pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const cell = (over: object) => ({ areaCode: 'SYN-D1', areaName: 'Synthetic district one', numerator: 12, denominator: 60000, denominatorRef: ID, ratePer100k: 20, reportingFacilities: 2, status: 'OK', ...over });
+  const snap = { snapshotId: ID, geographyVersionId: ID, geographyAuthorityRef: 'authority:synthetic', geographyEffectiveFrom: '2024-01-01', level: 'DISTRICT', indicatorRef: 'CASE_SIGNALS_CLASSIFIED', conditionCode: null, periodStart: '2025-01-01', periodEnd: '2025-12-31',
+    populationYear: 2025, smallCountThreshold: 5, definitionHash: 'd'.repeat(64), contentHash: 'c'.repeat(64), unmappedSignals: 2, sourceWatermark: '2026-12-01T10:00:00Z', freshness: 'STALE', state: 'DRAFT', createdBy: 'geoanalyst', decidedBy: null,
+    cells: [cell({}), cell({ areaCode: 'SYN-D2', areaName: 'Synthetic district two', numerator: null, denominator: null, ratePer100k: null, reportingFacilities: 0, status: 'NOT_AVAILABLE' }),
+      cell({ areaCode: 'SYN-D3', areaName: 'Synthetic district three', numerator: null, ratePer100k: null, status: 'SUPPRESSED' }), cell({ areaCode: 'SYN-D4', areaName: 'Synthetic district four', denominator: null, denominatorRef: null, ratePer100k: null, status: 'UNDEFINED' })] };
+  const handlers = {
+    '/api/v1/analytics/maps$': (r: Route) => r.fulfill({ json: [{ ...snap, cells: [] }] }),
+    '/api/v1/analytics/maps/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: snap }),
+    '/api/v1/analytics/maps/report$': (r: Route) => r.fulfill({ json: { geographies: [{ versionId: ID, authorityRef: 'authority:synthetic', effectiveFrom: '2024-01-01' }], snapshotsByState: { DRAFT: 1 }, cellsByStatus: { OK: 1, NOT_AVAILABLE: 1 }, snapshotsWithUnmappedSignals: 1, smallCountThreshold: 5 } }),
+  };
+  test('a missing denominator or area is never zero, small counts are withheld, there are no pins and an approver sees the decision', async ({ page }) => {
+    await stub(page, ['analytics.maps.read', 'analytics.maps.report.read', 'analytics.maps.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/analytics/maps');
+    await expect(page.getByRole('heading', { level: 1, name: 'Maps' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Prepare snapshot' })).toHaveCount(0);
+    await page.goto(`/analytics/maps/records/${ID}`);
+    await expect(page.getByText('This snapshot only holds totals for whole administrative areas. It contains no address, coordinate or point for any person.')).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: '20 per 100,000' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Not available for this area' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Withheld: small count' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Rate undefined: no approved population figure' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Synthetic district two/ }).getByText('Not available for this area')).toBeVisible();
+    await expect(page.getByText('Counts below 5 are withheld, and so is the rate they would reveal.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve snapshot' })).toBeDisabled();
+    await page.goto('/analytics/maps/reports');
+    await expect(page.getByText('Snapshots and area status').first()).toBeVisible();
+    await expect(page.getByText('authority:synthetic')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['analytics.maps.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/analytics/maps');
+    await expect(page.getByRole('heading', { level: 1, name: 'Cartes' })).toBeVisible();
+  });
+});

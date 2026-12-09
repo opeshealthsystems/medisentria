@@ -200,6 +200,11 @@ public final class Capabilities {
         ALL.put("analytics.population.report.read", com.opeshealth.medisentria.reporting.PopulationService.READ);
         ALL.put("analytics.population.propose", com.opeshealth.medisentria.reporting.PopulationService.PROPOSE);
         ALL.put("analytics.population.decide", com.opeshealth.medisentria.reporting.PopulationService.DECIDE);
+        ALL.put("analytics.maps.read", com.opeshealth.medisentria.reporting.MapService.READ);
+        ALL.put("analytics.maps.report.read", com.opeshealth.medisentria.reporting.MapService.READ);
+        ALL.put("analytics.maps.create", com.opeshealth.medisentria.reporting.MapService.CREATE);
+        ALL.put("analytics.maps.decide", com.opeshealth.medisentria.reporting.MapService.DECIDE);
+        ALL.put("analytics.maps.export", com.opeshealth.medisentria.reporting.MapService.EXPORT);
         ALL.put("emergencies.coordination.read", EmergencyCoordinationService.READ);
         ALL.put("emergencies.coordination.report.read", EmergencyCoordinationService.READ);
         ALL.put("emergencies.coordination.open", EmergencyCoordinationService.OPEN);

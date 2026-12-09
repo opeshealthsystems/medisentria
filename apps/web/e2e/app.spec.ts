@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
 
 // Browser-level evidence for rendering, routing, navigation and workflow wiring. The API is stubbed at the network layer,
 // so these tests do NOT prove authorisation or persistence: server permissions are proven by the Java integration tests in CI.
@@ -22,6 +22,37 @@ const auditRow = { seq: 7, actor: 'tester', action: 'ACCESS_LIST', resourceType:
 const secEvent = { seq: 3, eventType: 'SESSION_REVOKED', subject: 'someone', sessionRef: null, deviceRef: null, purpose: 'foundation_administration', occurredAt: '2026-01-02T10:00:00Z', actor: 'tester' };
 
 // Set GALLERY=<dir> to save the final screen of every stubbed test (stubbed API: layout evidence only).
+// Set AUDIT=<file> to check every stubbed page for horizontal overflow, text under 14px, overlapping controls and colour contrast.
+test.afterEach(async ({ page }, info) => {
+  if (!process.env.AUDIT) return;
+  const found = await page.evaluate(() => {
+    const out: string[] = [];
+    const vw = window.innerWidth;
+    const vis = (e: Element) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && !e.closest('.sr-only') && r.left > -500; };
+    const name = (e: Element) => `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : ''}:${(e.textContent ?? '').trim().slice(0, 24)}`;
+    if (document.documentElement.scrollWidth > vw + 1) out.push(`page scrolls sideways (${document.documentElement.scrollWidth} > ${vw})`);
+    for (const e of Array.from(document.querySelectorAll('body *'))) {
+      if (!vis(e)) continue;
+      const own = Array.from(e.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim());
+      if (own && parseFloat(getComputedStyle(e).fontSize) < 14) out.push(`small text ${getComputedStyle(e).fontSize}: ${name(e)}`);
+      const r = e.getBoundingClientRect();
+      if (r.right > vw + 1 && !e.closest('.table-wrap')) out.push(`wider than screen: ${name(e)}`);
+      if ((e.tagName === 'INPUT' || e.tagName === 'SELECT' || e.tagName === 'BUTTON') && r.width < 44 && (e as HTMLInputElement).type !== 'checkbox' && (e as HTMLInputElement).type !== 'radio') out.push(`control narrower than 44px: ${name(e)} ${Math.round(r.width)}px`);
+    }
+    const ctl = Array.from(document.querySelectorAll('button, a.btn, input:not([type=checkbox]), select, textarea')).filter(vis);
+    for (let i = 0; i < ctl.length; i++) for (let j = i + 1; j < ctl.length; j++) {
+      if (ctl[i].contains(ctl[j]) || ctl[j].contains(ctl[i])) continue;
+      const a = ctl[i].getBoundingClientRect(), b = ctl[j].getBoundingClientRect();
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w > 4 && h > 4) out.push(`overlap: ${name(ctl[i])} with ${name(ctl[j])}`);
+    }
+    return Array.from(new Set(out)).slice(0, 12);
+  });
+  const axe = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze().catch(() => ({ violations: [] as { nodes: { html: string }[] }[] }));
+  for (const v of axe.violations) for (const n of v.nodes.slice(0, 3)) found.push(`contrast: ${n.html.slice(0, 80)}`);
+  if (found.length) appendFileSync(process.env.AUDIT, JSON.stringify({ test: info.titlePath.slice(1).join(' > ').slice(0, 90), width: page.viewportSize()?.width, found }) + '\n');
+});
+
 test.afterEach(async ({ page }, info) => {
   if (!process.env.GALLERY) return;
   mkdirSync(process.env.GALLERY, { recursive: true });

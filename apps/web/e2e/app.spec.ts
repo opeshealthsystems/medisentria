@@ -947,3 +947,35 @@ test.describe('data exchange pages (stubbed API; real-API evidence is in the rea
     await expect(page.getByRole('heading', { level: 1, name: 'Échanges de données' })).toBeVisible();
   });
 });
+
+test.describe('documents pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const doc = { docId: ID, ownerRef: 'officer', subjectRef: 'case:syn-1', classification: 'RESTRICTED', contentType: 'application/pdf', retentionUntil: '2027-12-01', state: 'QUARANTINED', legalHold: false, latestVersion: 1, sha256: 'a'.repeat(64), sizeBytes: 100, createdAt: '2026-12-09T10:00:00Z' };
+  const handlers = {
+    '/api/v1/documents$': (r: Route) => r.fulfill({ json: [doc] }),
+    '/api/v1/documents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: doc }),
+    '/api/v1/documents/report$': (r: Route) => r.fulfill({ json: { byState: { QUARANTINED: 1 }, quarantined: 1, infected: 0, heldPastRetention: 0, retentionExpiredNotDisposed: 0 } }),
+  };
+  test('a quarantined document cannot be downloaded, and the scanner is labelled as a test', async ({ page }) => {
+    await stub(page, ['documents.read', 'documents.report.read', 'documents.upload'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/documents');
+    await expect(page.getByRole('heading', { level: 1, name: 'Documents' })).toBeVisible();
+    await expect(page.getByText('The scanner here is a test scanner').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Upload to quarantine' })).toBeVisible();
+    await page.goto(`/documents/records/${ID}`);
+    await expect(page.getByText('Quarantined: it cannot be read until it has been scanned')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Download' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Scan now' })).toBeVisible();
+    await page.goto('/documents/reports');
+    await expect(page.getByText('Waiting in quarantine')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['documents.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/documents');
+    await expect(page.getByRole('heading', { level: 1, name: 'Documents' })).toBeVisible();
+    await expect(page.getByText('Déposer un document')).toHaveCount(0);
+  });
+});

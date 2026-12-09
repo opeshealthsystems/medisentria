@@ -74,6 +74,11 @@ begin
     ('reviewer.synthetic','government_reviewer','outbreak_response'),
     ('commander.synthetic','incident_commander','outbreak_response'),
     ('commander2.synthetic','incident_commander','outbreak_response'),
+    ('commander.synthetic','incident_commander','contact_tracing'),
+    ('district.synthetic','district_officer','contact_tracing'),
+    ('tracer.synthetic','contact_tracer','contact_tracing'),
+    ('tracer2.synthetic','contact_tracer','contact_tracing'),
+    ('privacy.synthetic','privacy_officer','contact_tracing'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
@@ -122,3 +127,18 @@ end $$;
 -- One unclassified episode with a fixed identifier so the laboratory flow can link a verified result to it (fixture standing in for the case engine). It uses another condition, so outbreak counts are unaffected. Synthetic.
 insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by)
   values ('11111111-1111-4111-8111-111111111111','44444444-4444-4444-8444-444444444444','link:seed-laboratory','ICD-10-WHO','2019','A00','seed');
+
+-- An outbreak incident that is already under investigation, with fixed identifiers, so the contact tracing flow has an incident to attach contacts to (fixture standing in for the outbreak response flow). It uses
+-- condition A98 with no reviewed signal of its own, so the alert and incident flows on B50 are unaffected. Synthetic.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111';
+begin
+  insert into od_threshold(tenant_id,threshold_id,condition_code,window_days,min_cases,min_completeness_percent,version_label,proposed_by)
+    values (t,'44444444-4444-4444-8444-444444444441','A98',14,1,1,'seed-contacts-v1','seed');
+  insert into od_threshold_event(tenant_id,threshold_id,state,approval_ref,actor) values (t,'44444444-4444-4444-8444-444444444441','APPROVED','seed:synthetic-approval','seed');
+  insert into od_evaluation(tenant_id,evaluation_id,threshold_id,as_of,window_start,case_count,completeness_percent,outcome,evaluated_by)
+    values (t,'44444444-4444-4444-8444-444444444442','44444444-4444-4444-8444-444444444441',current_date,current_date-13,3,100.0,'THRESHOLD_EXCEEDED','seed');
+  insert into ob_incident(tenant_id,incident_id,incident_ref,evaluation_id,condition_code,commander,opened_by)
+    values (t,'44444444-4444-4444-8444-444444444443','OB-SEED-CONTACTS','44444444-4444-4444-8444-444444444442','A98','commander.synthetic','seed');
+  insert into ob_state(tenant_id,incident_id,state,actor) values (t,'44444444-4444-4444-8444-444444444443','INVESTIGATING','seed');
+end $$;

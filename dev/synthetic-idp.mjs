@@ -50,6 +50,8 @@ const USERS = {
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',
   'progsteward.synthetic': 'Synthetic programme steward',
+  'tracer.synthetic': 'Synthetic contact tracer',
+  'tracer2.synthetic': 'Synthetic contact tracer (second)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

@@ -1,0 +1,292 @@
+{
+  "document_id": "OPES-CMR-NATIONAL-SAAS-ENGINEERING-REGISTER",
+  "version": "3.82",
+  "format": "linked cumulative history",
+  "history": {
+    "base_version": "3.81",
+    "base_commit": "684a3268291e4b3dd0ce419bdc99a140e4f24418",
+    "base_run_count": 81,
+    "base_json": "https://github.com/opeshealthsystems/medisentria/blob/684a3268291e4b3dd0ce419bdc99a140e4f24418/docs/engineering/v3.81/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.81.json",
+    "base_md": "https://github.com/opeshealthsystems/medisentria/blob/684a3268291e4b3dd0ce419bdc99a140e4f24418/docs/engineering/v3.81/NATIONAL_SAAS_ENGINEERING_REGISTER_v3.81.md",
+    "total_runs": 82,
+    "assembly_rule": "Recursively load pinned prior register then append increment 82; preserve historical classifications."
+  },
+  "master": {
+    "version": "3.14.0",
+    "scope": "Cameroon only",
+    "module_count": 60,
+    "acceptance_scenario_count": 203,
+    "index": "https://github.com/opeshealthsystems/medisentria/blob/525dc1000662a0408829d066e9a0b4f7355fe725/docs/specifications/v3.14.0/product-index.json",
+    "raw_master_array_entries": {
+      "module_catalog": 100,
+      "acceptance_scenarios": 325
+    },
+    "inventory_reconciliation": "open"
+  },
+  "runs": [
+    {
+      "increment": 82,
+      "date": "2026-12-09",
+      "scope": "Cameroon only; direct MEDISENTRIA recorded-evidence slice",
+      "github": {
+        "pr": "https://github.com/opeshealthsystems/medisentria/pull/17",
+        "branch": "build/evidence-event-collision-v3.82",
+        "commit": "97f2c62e5ecde7130df0cff54ebffebafdc3569d",
+        "parent": "4639741426cf6aea1fb3359ee8159dbfa817abf8",
+        "files": [
+          "src/main/java/com/opeshealth/medisentria/EvidenceService.java",
+          "src/test/java/com/opeshealth/medisentria/EvidenceIntegrationTest.java"
+        ]
+      },
+      "change": {
+        "modules": [
+          "MS-03",
+          "MS-05"
+        ],
+        "trace": [
+          "G15",
+          "MS-03-T02",
+          "MS-05-T02"
+        ],
+        "description": "Normalize concurrent cross-episode scoped event ID collisions using targeted ON CONFLICT and rollback via domain Conflict. Existing DB unique constraint already rejected duplicates; this stabilizes service semantics. Two synthetic PostgreSQL regressions cover loser rollback, same-facility event conflict, separate facility independence and identical correction replay.",
+        "new_tests": 2,
+        "local_execution": "not run"
+      },
+      "observed_heads": [
+        {
+          "pr": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/pull/44",
+          "sha": "049631cda852422006b30b6b2217381799026812",
+          "draft": true
+        },
+        {
+          "pr": "https://github.com/Opesware-Technologies/ohn/pull/217",
+          "sha": "c3c01d4951797b05936184c1d09ad4c6dcfbd92e",
+          "draft": true
+        },
+        {
+          "pr": "https://github.com/Opesware-Technologies/ohn/pull/218",
+          "sha": "20cfbeff78d8a9857641acaa3ea63af374f80d16",
+          "draft": true
+        }
+      ],
+      "completed_baseline": {
+        "quickstart": {
+          "total": 269,
+          "passed": 246,
+          "failures": 12,
+          "errors": 11,
+          "skipped": 0
+        },
+        "bundle": "authorization blocker progressed to missing HAPI R4 fhir-single.xsd; not passed"
+      },
+      "tests": [
+        {
+          "name": "Full reactor: 269 tests, 12 failures, 11 errors, 0 skipped",
+          "status": "failed",
+          "run_id": 48330464930,
+          "job_id": 148397235643,
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464930/job/148397235643"
+        },
+        {
+          "name": "Security guardrails",
+          "status": "passed",
+          "run_id": 48330464930,
+          "job_id": 148397235696,
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464930/job/148397235696"
+        },
+        {
+          "name": "Kotlin",
+          "status": "passed",
+          "run_id": 48330464930,
+          "job_id": 148397235032,
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464930/job/148397235032"
+        },
+        {
+          "name": "22 independent suites",
+          "status": "passed",
+          "run_id": 48330464894,
+          "job_id": 148397233921,
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464894/job/148397233921"
+        },
+        {
+          "name": "8 isolated fixture packs",
+          "status": "passed",
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464894"
+        },
+        {
+          "name": "Multi-DB",
+          "status": "skipped",
+          "run_id": 48330464930,
+          "job_id": 148399439335,
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464930/job/148399439335"
+        },
+        {
+          "name": "Container build",
+          "status": "skipped",
+          "run_id": 48330464930,
+          "job_id": 148399440031,
+          "url": "https://github.com/exerateanalytical/resuseable-emr-ehr-hie-features/actions/runs/48330464930/job/148399440031"
+        },
+        {
+          "name": "OHN PostgreSQL component proof",
+          "status": "passed",
+          "run_id": 47297819123,
+          "job_id": 144921619901,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819123/job/144921619901"
+        },
+        {
+          "name": "OHN #217 secret scan",
+          "status": "failed",
+          "run_id": 47297819091,
+          "job_id": 144921683199,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683199"
+        },
+        {
+          "name": "OHN #217 npm audit",
+          "status": "failed",
+          "run_id": 47297819091,
+          "job_id": 144921683820,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683820"
+        },
+        {
+          "name": "OHN #217 typecheck",
+          "status": "failed",
+          "run_id": 47297819091,
+          "job_id": 144921776797,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921776797"
+        },
+        {
+          "name": "OHN #217 Java enforcement",
+          "status": "passed",
+          "run_id": 47297819091,
+          "job_id": 144921683652,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144921683652"
+        },
+        {
+          "name": "OHN #217 container scan",
+          "status": "skipped",
+          "run_id": 47297819091,
+          "job_id": 144922662927,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144922662927"
+        },
+        {
+          "name": "OHN #217 unit tests",
+          "status": "skipped",
+          "run_id": 47297819091,
+          "job_id": 144922663267,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47297819091/job/144922663267"
+        },
+        {
+          "name": "OHN #218 secret scan",
+          "status": "failed",
+          "run_id": 47301174930,
+          "job_id": 144932806660,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932806660"
+        },
+        {
+          "name": "OHN #218 dependency audit",
+          "status": "failed",
+          "run_id": 47301174930,
+          "job_id": 144932807113,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932807113"
+        },
+        {
+          "name": "OHN #218 typecheck",
+          "status": "failed",
+          "run_id": 47301174930,
+          "job_id": 144932895336,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932895336"
+        },
+        {
+          "name": "OHN #218 Java enforcement",
+          "status": "passed",
+          "run_id": 47301174930,
+          "job_id": 144932807164,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144932807164"
+        },
+        {
+          "name": "OHN #218 unit tests",
+          "status": "skipped",
+          "run_id": 47301174930,
+          "job_id": 144933535395,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144933535395"
+        },
+        {
+          "name": "OHN #218 container scan",
+          "status": "skipped",
+          "run_id": 47301174930,
+          "job_id": 144933536157,
+          "url": "https://github.com/Opesware-Technologies/ohn/actions/runs/47301174930/job/144933536157"
+        },
+        {
+          "name": "MEDISENTRIA baseline restricted runtime and PostgreSQL slice",
+          "status": "passed",
+          "run_id": 48285771215,
+          "job_id": 148239898713,
+          "url": "https://github.com/opeshealthsystems/medisentria/actions/runs/48285771215/job/148239898713"
+        },
+        {
+          "name": "New MEDISENTRIA commit PostgreSQL regression and build",
+          "status": "running",
+          "run_id": 48342585503,
+          "job_id": 148440837742,
+          "url": "https://github.com/opeshealthsystems/medisentria/actions/runs/48342585503/job/148440837742"
+        }
+      ],
+      "blockers": [
+        "FHIR schema resources (coordinate Institutional Data Engine), FHIR CRUD scope, ArchUnit Java 25, MPI spelling score, blood bank and GraphQL",
+        "OHN failed secret scan: owner review and rotation if live; dependency and compilation failures",
+        "Authoritative disease classification, correction outbox/report receipts, MEDIFINIA entitlement and settlement, full applications, national load/DR and approvals",
+        "Master/index inventory mismatch: index reports 60 modules/203 acceptance scenarios; raw master arrays have 100/325 entries; reconcile before completion claims"
+      ],
+      "release_gates": [
+        {
+          "id": "REL-01",
+          "name": "Architecture and source evidence",
+          "status": "open"
+        },
+        {
+          "id": "REL-02",
+          "name": "Clinical and public health governance",
+          "status": "open"
+        },
+        {
+          "id": "REL-03",
+          "name": "Finance and coverage governance",
+          "status": "open"
+        },
+        {
+          "id": "REL-04",
+          "name": "Privacy and legal compliance",
+          "status": "open"
+        },
+        {
+          "id": "REL-05",
+          "name": "Security",
+          "status": "open"
+        },
+        {
+          "id": "REL-06",
+          "name": "Interoperability",
+          "status": "open"
+        },
+        {
+          "id": "REL-07",
+          "name": "Reliability and national scalability",
+          "status": "open"
+        },
+        {
+          "id": "REL-08",
+          "name": "Implementation completeness",
+          "status": "open"
+        }
+      ],
+      "limitations": [
+        "No new MEDIFINIA or shared SDK code changes; new MEDISENTRIA CI pending at capture",
+        "No local Java/PostgreSQL execution; no migration, security policy, merge or deployment",
+        "Concurrent start gate does not deterministically force the narrow race interleaving; test validates observed outcomes, not exhaustive schedules",
+        "Prior OHN component proof is not product release evidence. No terminology changes."
+      ]
+    }
+  ]
+}

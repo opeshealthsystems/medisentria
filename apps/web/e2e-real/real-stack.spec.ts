@@ -290,7 +290,7 @@ test.describe.serial('immunisation on the real stack', () => {
     await vac.goto('/programmes/immunisation');
     await vac.getByRole('row').filter({ hasText: 'Amina' }).getByRole('link', { name: 'Open' }).click();
     const give = async (n: string, days: number, ev: string) => {
-      await vac.getByLabel('Vaccine', { exact: true }).fill('PENTA');
+      await vac.getByLabel('Vaccine', { exact: true }).first().fill('PENTA');
       await vac.getByLabel('Dose number', { exact: true }).fill(n);
       await vac.getByLabel('Given on', { exact: true }).fill(localStamp(-days));
       await vac.getByLabel('Facility reference', { exact: true }).fill('facility:synthetic-1');

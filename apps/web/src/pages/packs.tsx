@@ -67,7 +67,7 @@ export function PacksWorkspace() {
               <Field label={t('pkWorkflow')}>{(id) => <select id={id} value={f.workflowDefId} onChange={(e) => setF({ ...f, workflowDefId: e.target.value })} required><option value="">—</option>{opts(r?.workflows)}</select>}</Field>
               <Field label={t('pkForm')}>{(id) => <select id={id} value={f.formId} onChange={(e) => setF({ ...f, formId: e.target.value })}><option value="">—</option>{opts(r?.forms)}</select>}</Field>
               <Field label={t('pkValueSet')}>{(id) => <select id={id} value={f.valueSetReleaseId} onChange={(e) => setF({ ...f, valueSetReleaseId: e.target.value })}><option value="">—</option>{opts(r?.valueSets)}</select>}</Field>
-              <Field label={t('pkReportPolicy')}>{(id) => <input id={id} value={f.reportPolicyRef} onChange={(e) => setF({ ...f, reportPolicyRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+              <Field label={t('pkReportPolicy')}>{(id) => <input id={id} value={f.reportPolicyRef} onChange={(e) => setF({ ...f, reportPolicyRef: e.target.value })} required />}</Field>
               <Field label={t('pkFixtures')} hint={t('pkFixturesHelp')}>{(id) => <textarea id={id} rows={5} value={f.fixtures} onChange={(e) => setF({ ...f, fixtures: e.target.value })} required />}</Field>
             </Form>)}</Async>{draft.status}
         </Section>)}
@@ -125,7 +125,7 @@ export function PacksRecordPage({ id }: { id?: string }) {
             {['FIXTURES_PASSED', 'CLINICALLY_SIGNED', 'AUTHORITY_APPROVED', 'ACTIVE'].includes(v.state) && (
               (v.state === 'FIXTURES_PASSED' && can('reports.programme-definitions.sign')) || (v.state === 'CLINICALLY_SIGNED' && can('reports.programme-definitions.approve'))
               || (v.state === 'AUTHORITY_APPROVED' && can('reports.programme-definitions.activate')) || (v.state === 'ACTIVE' && can('reports.programme-definitions.retire'))) && (
-              <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>)}
+              <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>)}
             {v.state === 'FIXTURES_PASSED' && can('reports.programme-definitions.sign') && <button className="btn small" disabled={!approval || step.busy} onClick={() => go('clinical-sign-off', { approvalRef: approval })}>{t('pkSignDo')}</button>}
             {v.state === 'CLINICALLY_SIGNED' && can('reports.programme-definitions.approve') && <button className="btn small" disabled={!approval || step.busy} onClick={() => go('authority-approval', { approvalRef: approval })}>{t('pkApproveDo')}</button>}
             {v.state === 'AUTHORITY_APPROVED' && can('reports.programme-definitions.activate') && (<>

@@ -176,6 +176,13 @@ public final class Capabilities {
         ALL.put("surveillance.outbreaks.manage", OutbreakResponseService.MANAGE);
         ALL.put("surveillance.outbreaks.task", OutbreakResponseService.TASK);
         ALL.put("surveillance.outbreaks.decide", OutbreakResponseService.DECIDE);
+        ALL.put("surveillance.vaccine-safety.read", com.opeshealth.medisentria.surveillance.VaccineSafetyService.READ);
+        ALL.put("surveillance.vaccine-safety.report.read", com.opeshealth.medisentria.surveillance.VaccineSafetyService.READ);
+        ALL.put("surveillance.vaccine-safety.submit", com.opeshealth.medisentria.surveillance.VaccineSafetyService.SUBMIT);
+        ALL.put("surveillance.vaccine-safety.triage", com.opeshealth.medisentria.surveillance.VaccineSafetyService.TRIAGE);
+        ALL.put("surveillance.vaccine-safety.assign", com.opeshealth.medisentria.surveillance.VaccineSafetyService.ASSIGN);
+        ALL.put("surveillance.vaccine-safety.assess", com.opeshealth.medisentria.surveillance.VaccineSafetyService.ASSESS);
+        ALL.put("surveillance.vaccine-safety.outcome", com.opeshealth.medisentria.surveillance.VaccineSafetyService.OUTCOME);
         ALL.put("surveillance.contacts.read", com.opeshealth.medisentria.surveillance.ContactTracingService.READ);
         ALL.put("surveillance.contacts.report.read", com.opeshealth.medisentria.surveillance.ContactTracingService.REPORT);
         ALL.put("surveillance.contacts.create", com.opeshealth.medisentria.surveillance.ContactTracingService.CREATE);

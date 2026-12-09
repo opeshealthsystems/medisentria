@@ -1,0 +1,33 @@
+package com.opeshealth.medisentria.offline;
+
+import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.offline.OfflineService.*;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/synchronisation")
+class OfflineController {
+    record EnrollBody(UUID deviceRef, String label, String operatorSubject, String publicKey, Instant expiresAt) {}
+    record ReasonBody(String reasonRef) {}
+    record EvidenceBody(String evidenceRef) {}
+    record BatchBody(List<Tx> transactions) {}
+    record ResolveBody(String decision, String rationaleRef) {}
+    private final OfflineService service;
+    OfflineController(OfflineService service) { this.service = service; }
+
+    @PostMapping("/devices") DeviceView enroll(@AuthenticationPrincipal Jwt jwt, @RequestBody EnrollBody b) { return service.enroll(Principal.from(jwt), b.deviceRef(), b.label(), b.operatorSubject(), b.publicKey(), b.expiresAt()); }
+    @GetMapping("/devices") List<DeviceView> list(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping("/devices/{id}") DeviceView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
+    @PostMapping("/devices/{id}/revocation") DeviceView revoke(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReasonBody b) { return service.revoke(Principal.from(jwt), id, b.reasonRef()); }
+    @PostMapping("/devices/{id}/wipe-confirmation") DeviceView wipe(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody EvidenceBody b) { return service.confirmWipe(Principal.from(jwt), id, b.evidenceRef()); }
+    @GetMapping("/devices/{id}/reference-data") ReferenceData reference(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.referenceData(Principal.from(jwt), id); }
+    @PostMapping("/devices/{id}/batches") BatchResult sync(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody BatchBody b) { return service.sync(Principal.from(jwt), id, b.transactions()); }
+    @GetMapping("/devices/{id}/transactions") List<TxView> transactions(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.transactions(Principal.from(jwt), id); }
+    @PostMapping("/devices/{id}/transactions/{seq}/resolution") TxView resolve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable long seq, @RequestBody ResolveBody b) { return service.resolve(Principal.from(jwt), id, seq, b.decision(), b.rationaleRef()); }
+    @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+}

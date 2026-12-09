@@ -103,6 +103,9 @@ begin
     ('vsassessor2.synthetic','safety_assessor','vaccine_safety'),
     ('reviewer.synthetic','government_reviewer','vaccine_safety'),
     ('clinician.synthetic','clinical_reviewer','vaccine_safety'),
+    ('researcher.synthetic','researcher','research_evaluation'),
+    ('researcher2.synthetic','researcher','research_evaluation'),
+    ('govreviewer.synthetic','data_governance_reviewer','research_evaluation'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();

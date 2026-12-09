@@ -1,0 +1,247 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface OutSummary { outputId: string; period: string; state: string; createdBy: string }
+interface Req { requestId: string; title: string; researchQuestion: string; protocolRef: string; ethicsRef: string; dataUseAgreementRef: string; recipientRef: string; variables: string[]; retentionDays: number; expiresOn: string;
+  state: string; contentHash: string; proposedBy: string; proposedAt: string; decidedBy: string | null; decisionRef: string | null; outputs: OutSummary[] }
+interface Fig { variable: string; value: number | null; status: string }
+interface Feed { source: string; lastReceived: string | null; freshness: string }
+interface Out { outputId: string; requestId: string; period: string; level: string; definitionHash: string; state: string; createdBy: string; figures: Fig[]; feeds: Feed[]; attempts: number }
+interface IndRef { indicatorId: string; key: string; version: number; name: string; state: string }
+interface Evalu { evaluationId: string; evaluationKey: string; version: number; question: string; comparisonStart: string; comparisonEnd: string; indicators: IndRef[]; findings: string; state: string; superseded: boolean; contentHash: string; createdBy: string; decidedBy: string | null }
+interface Study { requestId: string; title: string; recipientRef: string; state: string; expiresOn: string; retentionDays: number; outputsReleased: number; outputsPending: number }
+interface Rep { requestsByState: Record<string, number>; outputsByState: Record<string, number>; evaluationsByState: Record<string, number>; approvedStudies: Study[]; expiringWithin30Days: Study[]; figuresSuppressed: number; figuresNotConfigured: number; smallCountThreshold: number }
+
+const R = '/analytics/research';
+/** The governed aggregate figures a study may ask for. The server holds the authoritative list and refuses anything else. */
+const VARIABLES = ['SURVEILLANCE_SIGNALS_CLASSIFIED', 'SURVEILLANCE_NOTIFICATIONS_ON_TIME', 'SURVEILLANCE_NOTIFICATIONS_OVERDUE', 'MALARIA_CONFIRMED_CASES', 'MALARIA_TESTED', 'MALARIA_TESTED_POSITIVE', 'MALARIA_DEATHS', 'IMMUNISATION_PEOPLE', 'IMMUNISATION_ACTIVE_DOSES'];
+type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+const tone = (s: string) => (['APPROVED', 'RECONCILED'].includes(s) ? 'success' : ['SENT'].includes(s) ? 'info' : ['REJECTED', 'REVOKED', 'EXPIRED', 'SEND_FAILED'].includes(s) ? 'danger' : 'neutral') as 'success' | 'info' | 'danger' | 'neutral';
+function ReqState({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`resstate.${s}` as Key)} tone={tone(s)} />; }
+function OutState({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`resout.${s}` as Key)} tone={tone(s)} />; }
+function EvalState({ x }: { x: Evalu }) { const { t } = useSession(); return <span><StatusBadge text={t(`reseval.${x.state}` as Key)} tone={tone(x.state)} />{x.superseded ? <> <StatusBadge text={t('resSuperseded')} tone="warning" /></> : null}</span>; }
+const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
+
+export function ResearchWorkspace() {
+  const { t, can } = useSession();
+  const nav = useNavigate();
+  const key = useRequestKey();
+  const evKey = useRequestKey();
+  const list = useLoad(() => api<Req[]>('GET', R));
+  const evals = useLoad(() => api<Evalu[]>('GET', `${R}/evaluations`));
+  const create = useAction();
+  const createEval = useAction();
+  const decideEval = useAction();
+  const [f, setF] = useState({ title: '', researchQuestion: '', protocolRef: '', ethicsRef: '', dataUseAgreementRef: '', recipientRef: 'mock:ok', retentionDays: '365', expiresOn: '', variables: [] as string[] });
+  const [e, setE] = useState({ evaluationKey: '', version: '1', question: '', comparisonStart: '', comparisonEnd: '', indicatorIds: '', findings: '' });
+  const [ref, setRef] = useState('');
+  const [picked, setPicked] = useState<Evalu | null>(null);
+  const toggle = (v: string) => setF({ ...f, variables: f.variables.includes(v) ? f.variables.filter((x) => x !== v) : [...f.variables, v] });
+  const submit = async () => {
+    const body = { ...f, retentionDays: Number(f.retentionDays) };
+    const requestId = key.forContent(body);
+    const v = await create.run(() => api<Req>('POST', R, { requestId, ...body }));
+    if (v) { key.done(); nav(paths.record('analyticsResearch', v.requestId)); }
+  };
+  const submitEval = async () => {
+    const body = { ...e, version: Number(e.version), indicatorIds: e.indicatorIds.split(/[\s,]+/).filter(Boolean) };
+    const evaluationId = evKey.forContent(body);
+    const v = await createEval.run(() => api<Evalu>('POST', `${R}/evaluations`, { evaluationId, ...body }));
+    if (v) { evKey.done(); setPicked(v); evals.reload(); }
+  };
+  const decide = async (decision: string) => {
+    if (!picked) return;
+    const r = await decideEval.run(() => api<Evalu>('POST', `${R}/evaluations/${picked.evaluationId}/decision`, { decision, approvalRef: ref }));
+    if (r) { setPicked(r); evals.reload(); }
+  };
+  return (
+    <Page areaKey="analyticsResearch" kind="workspace" title={t('nav.analyticsResearch')} description={t('desc.analyticsResearch')}>
+      <p role="note" className="notice info">{t('resAggregateOnly')}</p>
+      {can('analytics.research.propose') && (
+        <Section title={t('resCreate')}>
+          <p className="muted">{t('resCreateHelp')}</p>
+          <Form busy={create.busy} submitLabel={t('resCreateDo')} onSubmit={submit}>
+            <Field label={t('resTitle')}>{(id) => <input id={id} value={f.title} maxLength={200} onChange={(ev) => setF({ ...f, title: ev.target.value })} required />}</Field>
+            <Field label={t('resQuestion')}>{(id) => <textarea id={id} value={f.researchQuestion} maxLength={1000} onChange={(ev) => setF({ ...f, researchQuestion: ev.target.value })} required />}</Field>
+            <Field label={t('resProtocol')}>{(id) => <input id={id} value={f.protocolRef} pattern={REF} onChange={(ev) => setF({ ...f, protocolRef: ev.target.value })} required />}</Field>
+            <Field label={t('resEthics')}>{(id) => <input id={id} value={f.ethicsRef} pattern={REF} onChange={(ev) => setF({ ...f, ethicsRef: ev.target.value })} required />}</Field>
+            <Field label={t('resDua')}>{(id) => <input id={id} value={f.dataUseAgreementRef} pattern={REF} onChange={(ev) => setF({ ...f, dataUseAgreementRef: ev.target.value })} required />}</Field>
+            <Field label={t('resRecipient')} hint={t('resRecipientHint')}>{(id) => <select id={id} value={f.recipientRef} onChange={(ev) => setF({ ...f, recipientRef: ev.target.value })}>{['mock:ok', 'mock:fail', 'mock:down'].map((r) => <option key={r} value={r}>{r}</option>)}</select>}</Field>
+            <Field label={t('resRetention')}>{(id) => <input id={id} type="number" min={1} max={3650} value={f.retentionDays} onChange={(ev) => setF({ ...f, retentionDays: ev.target.value })} required />}</Field>
+            <Field label={t('resExpires')}>{(id) => <input id={id} type="date" value={f.expiresOn} onChange={(ev) => setF({ ...f, expiresOn: ev.target.value })} required />}</Field>
+            <fieldset><legend>{t('resVariables')}</legend>
+              <p className="muted">{t('resVariablesHint')}</p>
+              {VARIABLES.map((v) => <div key={v}><label><input type="checkbox" checked={f.variables.includes(v)} onChange={() => toggle(v)} /> {t(`gri.${v}` as Key)}</label></div>)}
+            </fieldset>
+          </Form>{create.status}
+        </Section>)}
+      <Section title={t('resList')}>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('resNone')}</p> : (
+          <Table caption={t('resList')} head={[t('resTitle'), t('resRecipient'), t('resExpires'), t('status'), t('actions')]}
+            rows={rows.map((x) => [x.title, x.recipientRef, x.expiresOn, <ReqState key="s" s={x.state} />, <Link key={x.requestId} className="btn small" to={paths.record('analyticsResearch', x.requestId)}>{t('openRecord')}</Link>])} />
+        )}</Async>
+      </Section>
+      <Section title={t('resEvaluations')}>
+        <p className="muted">{t('resEvaluationsHelp')}</p>
+        <Async load={evals}>{(rows) => rows.length === 0 ? <p className="muted">{t('resEvalNone')}</p> : (
+          <Table caption={t('resEvaluations')} head={[t('resEvalKey'), t('resEvalVersion'), t('resEvalPeriod'), t('status'), t('actions')]}
+            rows={rows.map((x) => [x.evaluationKey, String(x.version), `${x.comparisonStart} – ${x.comparisonEnd}`, <EvalState key="s" x={x} />, <button key={x.evaluationId} className="btn small" onClick={() => setPicked(x)}>{t('resShow')}</button>])} />
+        )}</Async>
+        {picked && (
+          <div role="region" aria-label={t('resEvalDetail')}>
+            <dl className="facts">
+              <dt>{t('resEvalKey')}</dt><dd>{picked.evaluationKey} · {t('resEvalVersion')} {picked.version}</dd>
+              <dt>{t('status')}</dt><dd><EvalState x={picked} /></dd>
+              <dt>{t('resEvalQuestion')}</dt><dd>{picked.question}</dd>
+              <dt>{t('resEvalPeriod')}</dt><dd>{picked.comparisonStart} – {picked.comparisonEnd}</dd>
+              <dt>{t('resEvalIndicators')}</dt><dd>{picked.indicators.map((i) => `${i.name} (v${i.version})`).join('; ')}</dd>
+              <dt>{t('resEvalFindings')}</dt><dd>{picked.findings}</dd>
+              <dt>{t('resProposedBy')}</dt><dd>{picked.createdBy}</dd>
+              {picked.decidedBy && <><dt>{t('resDecidedBy')}</dt><dd>{picked.decidedBy}</dd></>}
+            </dl>
+            {picked.state === 'PROPOSED' && can('analytics.research.decide') && (<>
+              <Field label={t('resReference')}>{(fid) => <input id={fid} value={ref} onChange={(ev) => setRef(ev.target.value)} pattern={REF} />}</Field>
+              <div className="row-actions" aria-live="polite">
+                <button className="btn small" disabled={!ref || decideEval.busy} onClick={() => decide('APPROVE')}>{t('approve')}</button>
+                <button className="btn small" disabled={!ref || decideEval.busy} onClick={() => decide('REJECT')}>{t('reject')}</button>
+              </div></>)}
+            {decideEval.status}
+          </div>)}
+      </Section>
+      {can('analytics.research.propose') && (
+        <Section title={t('resEvalCreate')}>
+          <p className="muted">{t('resEvalCreateHelp')}</p>
+          <Form busy={createEval.busy} submitLabel={t('resEvalDo')} onSubmit={submitEval}>
+            <Field label={t('resEvalKey')} hint={t('resEvalKeyHint')}>{(id) => <input id={id} value={e.evaluationKey} pattern="[a-z][a-z0-9_\-]{1,59}" onChange={(ev) => setE({ ...e, evaluationKey: ev.target.value })} required />}</Field>
+            <Field label={t('resEvalVersion')}>{(id) => <input id={id} type="number" min={1} value={e.version} onChange={(ev) => setE({ ...e, version: ev.target.value })} required />}</Field>
+            <Field label={t('resEvalQuestion')}>{(id) => <textarea id={id} value={e.question} maxLength={1000} onChange={(ev) => setE({ ...e, question: ev.target.value })} required />}</Field>
+            <Field label={t('resEvalStart')}>{(id) => <input id={id} type="month" value={e.comparisonStart} onChange={(ev) => setE({ ...e, comparisonStart: ev.target.value })} required />}</Field>
+            <Field label={t('resEvalEnd')}>{(id) => <input id={id} type="month" value={e.comparisonEnd} onChange={(ev) => setE({ ...e, comparisonEnd: ev.target.value })} required />}</Field>
+            <Field label={t('resEvalIndicators')} hint={t('resEvalIndicatorsHint')}>{(id) => <textarea id={id} value={e.indicatorIds} onChange={(ev) => setE({ ...e, indicatorIds: ev.target.value })} required />}</Field>
+            <Field label={t('resEvalFindings')}>{(id) => <textarea id={id} rows={5} value={e.findings} maxLength={4000} onChange={(ev) => setE({ ...e, findings: ev.target.value })} required />}</Field>
+          </Form>{createEval.status}
+        </Section>)}
+    </Page>
+  );
+}
+
+export function ResearchRecordPage({ id }: { id?: string }) {
+  const { t, lang, can } = useSession();
+  const base = `${R}/${encodeURIComponent(id ?? '')}`;
+  const req = useLoad(() => api<Req>('GET', base), [id]);
+  const step = useAction();
+  const outAct = useAction();
+  const key = useRequestKey();
+  const [cur, setCur] = useState<Req | null>(null);
+  const [out, setOut] = useState<Out | null>(null);
+  const [ref, setRef] = useState('');
+  const [o, setO] = useState({ period: '', variables: [] as string[] });
+  const v = cur ?? req.data;
+  const run = async (path: string, body: unknown) => { const r = await step.run(() => api<Req>('POST', `${base}/${path}`, body)); if (r) setCur(r); };
+  const reload = async () => { const r = await api<Req>('GET', base); setCur(r); };
+  const show = async (outputId: string) => { const r = await outAct.run(() => api<Out>('GET', `${R}/outputs/${outputId}`)); if (r) setOut(r); };
+  const act = async (path: string, body: unknown) => { if (!out) return; const r = await outAct.run(() => api<Out>('POST', `${R}/outputs/${out.outputId}/${path}`, body)); if (r) { setOut(r); key.done(); reload(); } };
+  const prepare = async () => {
+    const body = { level: 'AGGREGATE', period: o.period, variables: o.variables };
+    const outputId = key.forContent({ id, ...body });
+    const r = await outAct.run(() => api<Out>('POST', `${base}/outputs`, { outputId, ...body }));
+    if (r) { key.done(); setOut(r); reload(); }
+  };
+  const toggle = (x: string) => setO({ ...o, variables: o.variables.includes(x) ? o.variables.filter((y) => y !== x) : [...o.variables, x] });
+  return (
+    <Page areaKey="analyticsResearch" kind="record" title={t('recordTitle', { area: t('nav.analyticsResearch') })} recordLabel={v ? v.title : undefined}>
+      <Async load={req}>{() => null}</Async>
+      {v && (<>
+        <Section title={v.title}>
+          <p role="note" className="notice info">{t('resAggregateOnly')}</p>
+          <dl className="facts">
+            <dt>{t('status')}</dt><dd><ReqState s={v.state} /></dd>
+            <dt>{t('resQuestion')}</dt><dd>{v.researchQuestion}</dd>
+            <dt>{t('resProtocol')}</dt><dd>{v.protocolRef}</dd>
+            <dt>{t('resEthics')}</dt><dd>{v.ethicsRef}</dd>
+            <dt>{t('resDua')}</dt><dd>{v.dataUseAgreementRef}</dd>
+            <dt>{t('resRecipient')}</dt><dd>{v.recipientRef}</dd>
+            <dt>{t('resVariables')}</dt><dd>{v.variables.map((x) => t(`gri.${x}` as Key)).join('; ')}</dd>
+            <dt>{t('resRetention')}</dt><dd>{v.retentionDays}</dd>
+            <dt>{t('resExpires')}</dt><dd>{v.expiresOn}</dd>
+            <dt>{t('resProposedBy')}</dt><dd>{v.proposedBy} · {when(v.proposedAt, lang)}</dd>
+            {v.decidedBy && <><dt>{t('resDecidedBy')}</dt><dd>{v.decidedBy}</dd></>}
+            <dt>{t('resHash')}</dt><dd><code>{v.contentHash}</code></dd>
+          </dl>
+          {['PROPOSED', 'APPROVED'].includes(v.state) && can('analytics.research.decide') && (<>
+            <Field label={t('resReference')}>{(fid) => <input id={fid} value={ref} onChange={(ev) => setRef(ev.target.value)} pattern={REF} />}</Field>
+            <div className="row-actions" aria-live="polite">
+              {v.state === 'PROPOSED' && (<>
+                <button className="btn small" disabled={!ref || step.busy} onClick={() => run('decision', { decision: 'APPROVE', approvalRef: ref })}>{t('approve')}</button>
+                <button className="btn small" disabled={!ref || step.busy} onClick={() => run('decision', { decision: 'REJECT', approvalRef: ref })}>{t('reject')}</button></>)}
+              {v.state === 'APPROVED' && <button className="btn small" disabled={!ref || step.busy} onClick={() => run('revocation', { approvalRef: ref })}>{t('resRevoke')}</button>}
+            </div></>)}
+          {step.status}
+        </Section>
+        <Section title={t('resOutputs')}>
+          {v.outputs.length === 0 ? <p className="muted">{t('resOutputsNone')}</p> : (
+            <Table caption={t('resOutputs')} head={[t('resPeriod'), t('status'), t('actions')]}
+              rows={v.outputs.map((x) => [x.period, <OutState key="s" s={x.state} />, <button key={x.outputId} className="btn small" onClick={() => show(x.outputId)}>{t('resShow')}</button>])} />)}
+          {v.state === 'APPROVED' && can('analytics.research.propose') && (
+            <Form busy={outAct.busy} submitLabel={t('resOutputDo')} onSubmit={prepare}>
+              <p className="muted">{t('resOutputHelp')}</p>
+              <Field label={t('resPeriod')}>{(fid) => <input id={fid} type="month" value={o.period} onChange={(ev) => setO({ ...o, period: ev.target.value })} required />}</Field>
+              <fieldset><legend>{t('resVariables')}</legend>
+                {v.variables.map((x) => <div key={x}><label><input type="checkbox" checked={o.variables.includes(x)} onChange={() => toggle(x)} /> {t(`gri.${x}` as Key)}</label></div>)}
+              </fieldset>
+            </Form>)}
+          {outAct.status}
+        </Section>
+        {out && (
+          <Section title={`${t('resOutput')} · ${out.period}`}>
+            <dl className="facts"><dt>{t('status')}</dt><dd><OutState s={out.state} /></dd><dt>{t('resHash')}</dt><dd><code>{out.definitionHash}</code></dd><dt>{t('resAttempts')}</dt><dd>{out.attempts}</dd></dl>
+            {out.state === 'SENT' && <p role="status" className="notice info">{t('resSentNote')}</p>}
+            {out.figures.some((x) => x.status === 'SUPPRESSED') && <p role="note" className="notice info">{t('resSuppressedNote', { n: 5 })}</p>}
+            {out.figures.some((x) => x.status === 'NOT_CONFIGURED') && <p role="note" className="notice info">{t('resMissingNote')}</p>}
+            <Table caption={t('resFigures')} head={[t('what'), t('dashValue')]} rows={out.figures.map((x) => [t(`gri.${x.variable}` as Key), x.status === 'OK' ? String(x.value) : t(`dashs.${x.status}` as Key)])} />
+            <p className="muted">{t('resFeedsAt', { when: out.feeds.map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ') })}</p>
+            <Field label={t('resReference')}>{(fid) => <input id={fid} value={ref} onChange={(ev) => setRef(ev.target.value)} pattern={REF} />}</Field>
+            <div className="row-actions" aria-live="polite">
+              {out.state === 'DRAFT' && can('analytics.research.decide') && (<>
+                <button className="btn small" disabled={!ref || outAct.busy} onClick={() => act('decision', { decision: 'APPROVE', approvalRef: ref })}>{t('resApproveOutput')}</button>
+                <button className="btn small" disabled={!ref || outAct.busy} onClick={() => act('decision', { decision: 'REJECT', approvalRef: ref })}>{t('reject')}</button></>)}
+              {['APPROVED', 'SEND_FAILED'].includes(out.state) && can('analytics.research.release') && <button className="btn small" disabled={outAct.busy} onClick={() => act('dispatch', { attemptId: key.forContent({ id: out.outputId, n: out.attempts }) })}>{t('resSend')}</button>}
+              {out.state === 'SENT' && can('analytics.research.release') && <button className="btn small" disabled={!ref || outAct.busy} onClick={() => act('reconciliation', { receiptRef: ref })}>{t('resReconcile')}</button>}
+            </div>
+          </Section>)}
+      </>)}
+    </Page>
+  );
+}
+
+export function ResearchReports() {
+  const { t } = useSession();
+  const r = useLoad(() => api<Rep>('GET', `${R}/report`));
+  const rows = (m: Record<string, number>, prefix: string) => Object.entries(m).map(([k, n]) => [t(`${prefix}.${k}` as Key), String(n)]);
+  return (
+    <Page areaKey="analyticsResearch" kind="reports" title={t('reportsTitle', { area: t('nav.analyticsResearch') })}>
+      <Async load={r}>{(x) => (<>
+        <Section title={t('resSummary')}>
+          <Table caption={t('resSummary')} head={[t('what'), '#']} rows={[...rows(x.requestsByState, 'resstate'), ...rows(x.outputsByState, 'resout'), ...rows(x.evaluationsByState, 'reseval'), [t('resFiguresSuppressed'), String(x.figuresSuppressed)], [t('resFiguresMissing'), String(x.figuresNotConfigured)]]} />
+          <p className="muted">{t('resSuppressedNote', { n: x.smallCountThreshold })}</p>
+        </Section>
+        <Section title={t('resStudies')}>
+          {x.approvedStudies.length === 0 ? <p className="muted">{t('resNone')}</p> : (
+            <Table caption={t('resStudies')} head={[t('resTitle'), t('resRecipient'), t('resExpires'), t('status'), t('resReleased'), t('resPending'), t('actions')]}
+              rows={x.approvedStudies.map((s) => [s.title, s.recipientRef, s.expiresOn, <ReqState key="s" s={s.state} />, String(s.outputsReleased), String(s.outputsPending), <Link key={s.requestId} className="btn small" to={paths.record('analyticsResearch', s.requestId)}>{t('openRecord')}</Link>])} />)}
+        </Section>
+        <Section title={t('resExpiringSoon')}>
+          {x.expiringWithin30Days.length === 0 ? <p className="muted">{t('resNoneListed')}</p> : (
+            <Table caption={t('resExpiringSoon')} head={[t('resTitle'), t('resExpires'), t('actions')]}
+              rows={x.expiringWithin30Days.map((s) => [s.title, s.expiresOn, <Link key={s.requestId} className="btn small" to={paths.record('analyticsResearch', s.requestId)}>{t('openRecord')}</Link>])} />)}
+        </Section>
+      </>)}</Async>
+    </Page>
+  );
+}

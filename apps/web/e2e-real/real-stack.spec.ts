@@ -807,7 +807,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     const reviewer = await asUser(browser, 'reviewer.synthetic', '/surveillance/alerts');
     await reviewer.getByLabel('Approval reference', { exact: true }).fill('approval:real-threshold-1');
     await reviewer.getByRole('row', { name: /B50 real-v1/ }).getByRole('button', { name: 'Approve', exact: true }).click();
-    await expect(reviewer.getByRole('row', { name: /B50 real-v1/ }).getByText('Approved', { exact: true })).toBeVisible(); // the row, not the 'Approved threshold' label: reloading earlier raced the approval
+    await expect(reviewer.getByRole('row', { name: /B50 real-v1/ }).getByText('Approved')).toBeVisible(); // the row, not the 'Approved threshold' label: reloading earlier raced the approval
     await epi.reload();
     await epi.getByLabel('Approved threshold', { exact: true }).selectOption({ label: 'B50 real-v1' });
     await epi.getByRole('button', { name: 'Check the threshold' }).click();

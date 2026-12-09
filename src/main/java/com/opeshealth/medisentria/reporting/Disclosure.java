@@ -17,7 +17,9 @@ public final class Disclosure {
     /** Figures from which one can be derived by subtracting the other. */
     static final List<List<String>> GROUPS = List.of(
         List.of("MALARIA_TESTED", "MALARIA_TESTED_POSITIVE"),
-        List.of("SURVEILLANCE_NOTIFICATIONS_ON_TIME", "SURVEILLANCE_NOTIFICATIONS_OVERDUE"));
+        List.of("SURVEILLANCE_NOTIFICATIONS_ON_TIME", "SURVEILLANCE_NOTIFICATIONS_OVERDUE"),
+        List.of("MORTALITY_DEATHS", "MORTALITY_DEATHS_CAUSE_CODED", "MORTALITY_DEATHS_AWAITING_CODING"),
+        List.of("CIVIL_DEATHS_REPORTED", "CIVIL_DEATHS_NOTIFIED", "CIVIL_DEATHS_REGISTERED"));
 
     public record Figure(String key, Long value, String status) {}
 

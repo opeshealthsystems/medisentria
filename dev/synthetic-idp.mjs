@@ -42,6 +42,7 @@ const USERS = {
   'docofficer.synthetic': 'Synthetic document officer',
   'privacy.synthetic': 'Synthetic privacy officer',
   'partner.synthetic': 'Synthetic partner developer',
+  'epidemiologist.synthetic': 'Synthetic epidemiologist',
   'gateway.synthetic': 'Synthetic API gateway',
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',

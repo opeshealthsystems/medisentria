@@ -795,4 +795,30 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(fr.getByText('État des exports').first()).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/export-reports-fr-mobile.png`, fullPage: true });
   });
+
+  test('outbreak alerts: an approved threshold over effective cases raises a signal for review, not a confirmed outbreak', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const epi = await asUser(browser, 'epidemiologist.synthetic', '/surveillance/alerts');
+    await epi.getByLabel('Condition code', { exact: true }).fill('B50');
+    await epi.getByLabel('Version label', { exact: true }).fill('real-v1');
+    await epi.getByLabel('Reporting completeness needed (%)', { exact: true }).fill('1');
+    await epi.getByRole('button', { name: 'Propose threshold' }).click();
+    await expect(epi.getByText('Awaiting approval').first()).toBeVisible();
+    const reviewer = await asUser(browser, 'reviewer.synthetic', '/surveillance/alerts');
+    await reviewer.getByLabel('Approval reference', { exact: true }).fill('approval:real-threshold-1');
+    await reviewer.getByRole('row', { name: /B50 real-v1/ }).getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(reviewer.getByText('Approved').first()).toBeVisible();
+    await epi.reload();
+    await epi.getByLabel('Approved threshold', { exact: true }).selectOption({ label: 'B50 real-v1' });
+    await epi.getByRole('button', { name: 'Check the threshold' }).click();
+    await expect(epi.getByText('This is a signal for review. It is not a confirmed outbreak.')).toBeVisible();
+    await expect(epi.getByText('Threshold exceeded: signal for review').first()).toBeVisible();
+    await epi.getByRole('button', { name: 'Open an investigation' }).click();
+    await expect(epi.getByText('Sent to investigation').first()).toBeVisible();
+    await epi.screenshot({ path: `${SHOTS}/alert-record-en-desktop.png`, fullPage: true });
+    const district = await asUser(browser, 'district.synthetic', '/surveillance/alerts/reports', 'fr');
+    await district.setViewportSize({ width: 390, height: 844 });
+    await expect(district.getByText('Délai d’alerte et faux signaux').first()).toBeVisible();
+    await district.screenshot({ path: `${SHOTS}/alert-reports-fr-mobile.png`, fullPage: true });
+  });
 });

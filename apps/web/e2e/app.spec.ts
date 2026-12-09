@@ -1043,3 +1043,35 @@ test.describe('report export pages (stubbed API; real-API evidence is in the rea
     await expect(page.getByRole('heading', { level: 1, name: 'Exports de rapports' })).toBeVisible();
   });
 });
+
+test.describe('outbreak alert pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const ev = { evaluationId: ID, thresholdId: ID, conditionCode: 'B50', asOf: '2026-12-09', windowStart: '2026-11-26', caseCount: 1, completenessPercent: null, outcome: 'INCONCLUSIVE_LOW_COMPLETENESS', review: null, reviewReason: null, note: 'REPORTING_TOO_INCOMPLETE_TO_CONCLUDE', createdAt: '2026-12-09T10:00:00Z' };
+  const handlers = {
+    '/api/v1/surveillance/alerts/thresholds$': (r: Route) => r.fulfill({ json: [{ thresholdId: ID, conditionCode: 'B50', windowDays: 14, minCases: 3, minCompletenessPercent: 80, versionLabel: 'v1', state: 'APPROVED', proposedBy: 'epi' }] }),
+    '/api/v1/surveillance/alerts/evaluations$': (r: Route) => r.fulfill({ json: [ev] }),
+    '/api/v1/surveillance/alerts/evaluations/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ev }),
+    '/api/v1/surveillance/alerts/report$': (r: Route) => r.fulfill({ json: { evaluations: 1, signals: 0, inconclusive: 1, reviewed: 0, investigated: 0, dismissed: 0, meanHoursToReview: 0, falseSignalPercent: 0 } }),
+  };
+  test('thin reporting is inconclusive and never shown as no outbreak, and a signal is never a confirmed outbreak', async ({ page }) => {
+    await stub(page, ['surveillance.alerts.read', 'surveillance.alerts.report.read', 'surveillance.alerts.evaluate'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/alerts');
+    await expect(page.getByRole('heading', { level: 1, name: 'Outbreak alerts' })).toBeVisible();
+    await expect(page.getByText('A threshold signal is not a confirmed outbreak.').first()).toBeVisible();
+    await expect(page.getByText('Inconclusive: reporting too incomplete').first()).toBeVisible();
+    await page.goto(`/surveillance/alerts/records/${ID}`);
+    await expect(page.getByText('This is not the same as no outbreak.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open an investigation' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Dismiss with reason' })).toBeDisabled();
+    await page.goto('/surveillance/alerts/reports');
+    await expect(page.getByText('Alert latency and false signals').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['surveillance.alerts.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/surveillance/alerts');
+    await expect(page.getByRole('heading', { level: 1, name: 'Alertes d’épidémie' })).toBeVisible();
+  });
+});

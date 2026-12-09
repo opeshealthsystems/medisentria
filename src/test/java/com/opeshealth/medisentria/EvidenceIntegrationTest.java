@@ -87,4 +87,46 @@ class EvidenceIntegrationTest {
         try { service.append(s,episode,command);return true; }
         catch(ApiErrors.Conflict expected) { return false; }
     }
+
+    @Test void directScopedSqlCannotSkipInitialRevisionOrStartRetracted(){
+        Scope s=scope(); UUID episode=UUID.randomUUID();
+        assertRevisionViolation(s,episode,cmd(2,"A",false),true);
+        assertRevisionViolation(s,episode,cmd(1,"A",true),true);
+        assertThrows(ApiErrors.Missing.class,()->service.history(s,episode));
+        assertTrue(service.snapshot(s).counts().isEmpty());
+        service.append(s,episode,cmd(1,"A",false));
+        assertEquals(1,service.history(s,episode).size());
+    }
+
+    @Test void directScopedSqlCannotSkipCorrectionOrAppendAfterRetraction(){
+        Scope s=scope(); UUID episode=UUID.randomUUID();
+        service.append(s,episode,cmd(1,"A",false));
+        assertRevisionViolation(s,episode,cmd(3,"B",false),false);
+        assertEquals("A",service.snapshot(s).counts().getFirst().diseaseCode());
+        var correction=cmd(2,"B",false);
+        new TransactionTemplate(transactions).executeWithoutResult(status->{
+            DatabaseScope.bind(db,s);
+            insertEvidence(s,episode,correction);
+        });
+        assertEquals(correction,service.append(s,episode,correction).command());
+        assertEquals("B",service.snapshot(s).counts().getFirst().diseaseCode());
+        service.append(s,episode,cmd(3,"B",true));
+        assertRevisionViolation(s,episode,cmd(4,"B",false),false);
+        assertEquals(3,service.history(s,episode).size());
+        assertTrue(service.snapshot(s).counts().isEmpty());
+    }
+
+    private void assertRevisionViolation(Scope s,UUID episode,EvidenceService.Command command,boolean createEpisode){
+        var error=assertThrows(DataAccessException.class,()->new TransactionTemplate(transactions).executeWithoutResult(status->{
+            DatabaseScope.bind(db,s);
+            if(createEpisode) db.update("insert into episode(tenant_id,facility_id,episode_id) values (?,?,?)",s.tenantId(),s.facilityId(),episode);
+            insertEvidence(s,episode,command);
+        }));
+        assertInstanceOf(java.sql.SQLException.class,error.getMostSpecificCause());
+        assertEquals("23514",((java.sql.SQLException)error.getMostSpecificCause()).getSQLState());
+    }
+    private void insertEvidence(Scope s,UUID episode,EvidenceService.Command c){
+        db.update("insert into episode_evidence(tenant_id,facility_id,episode_id,revision,event_id,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+            s.tenantId(),s.facilityId(),episode,c.revision(),c.eventId(),c.codeSystem(),c.codeVersion(),c.diseaseCode(),c.recordedClassification(),c.evidenceRef(),c.retracted(),s.actor());
+    }
 }

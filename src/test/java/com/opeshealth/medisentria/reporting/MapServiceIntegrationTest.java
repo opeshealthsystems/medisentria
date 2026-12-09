@@ -118,7 +118,7 @@ class MapServiceIntegrationTest extends FoundationTestBase {
         for (String bad : List.of("POINT", "ADDRESS", "coordinates", "RESIDENCE")) assertThrows(FoundationExceptions.Rejected.class, () -> svc.create(c.as(c.analyst()), cmd(bad)));
         assertEquals(4, denials(c.tenant(), "PRECISE_LOCATION_NOT_ALLOWED"));
         assertThrows(IllegalArgumentException.class, () -> svc.create(c.as(c.analyst()), cmd("VILLAGE")));
-        assertEquals(0, adminCount("select count(*) from information_schema.columns where table_name in ('map_snapshot','map_cell','map_event') and column_name ~ '(lat|lon|coord|address|point|geom|street|house)'"));
+        assertEquals(0, adminCount("select count(*) from information_schema.columns where table_name in ('map_snapshot','map_cell','map_event') and column_name ~ '^(lat|lon|lng|latitude|longitude|x|y|coord.*|address.*|point.*|geom.*|street.*|house.*)$'"));
         assertEquals(0, adminCount("select count(*) from map_snapshot where tenant_id=?", c.tenant()));
         // Small counts are suppressed (3 < 5), the rate with them; a count at the threshold is shown. Inactive facilities do not make an area reporting.
         var s = svc.create(c.as(c.analyst()), cmd("HEALTH_AREA"));

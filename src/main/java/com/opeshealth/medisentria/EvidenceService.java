@@ -32,7 +32,12 @@ class EvidenceService {
         var previous=db.query("select "+COLUMNS+" from episode_evidence where tenant_id=? and facility_id=? and episode_id=? order by revision desc limit 1",MAP,scope.tenantId(),scope.facilityId(),episode);
         if(previous.isEmpty()) { if(command.revision()!=1 || command.retracted()) throw new ApiErrors.Conflict(); }
         else { Command last=previous.getFirst().command(); if(last.retracted() || command.revision()!=Math.addExact(last.revision(),1)) throw new ApiErrors.Conflict(); }
-        db.update("insert into episode_evidence(tenant_id,facility_id,episode_id,revision,event_id,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor) values (?,?,?,?,?,?,?,?,?,?,?,?)",scope.tenantId(),scope.facilityId(),episode,command.revision(),command.eventId(),command.codeSystem(),command.codeVersion(),command.diseaseCode(),command.recordedClassification(),command.evidenceRef(),command.retracted(),scope.actor());
+        // Different episodes hold different row locks; the scoped event constraint arbitrates
+        // a simultaneous reuse of the same event ID. Never swallow other constraint failures.
+        int inserted=db.update("insert into episode_evidence(tenant_id,facility_id,episode_id,revision,event_id,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor) values (?,?,?,?,?,?,?,?,?,?,?,?) on conflict (tenant_id,facility_id,event_id) do nothing",scope.tenantId(),scope.facilityId(),episode,command.revision(),command.eventId(),command.codeSystem(),command.codeVersion(),command.diseaseCode(),command.recordedClassification(),command.evidenceRef(),command.retracted(),scope.actor());
+        // A conflict here is not a legitimate same-episode replay: those are resolved
+        // under the episode lock above. Throwing rolls back the newly created episode too.
+        if(inserted!=1) throw new ApiErrors.Conflict();
         return next;
     }
     @Transactional(readOnly=true)

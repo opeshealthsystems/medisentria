@@ -111,7 +111,7 @@ test.describe('routes and redirects', () => {
       await page.getByLabel('Access token').fill(jwt('tester'));
       await page.getByRole('button', { name: 'Continue' }).click();
       await expect(page).not.toHaveURL(/evil/);
-      await expect(page).toHaveURL(/localhost:4173\/(overview)?$/);
+      await expect(page).toHaveURL(/localhost:\d+\/(overview)?$/);
       await page.evaluate(() => sessionStorage.clear());
     }
   });
@@ -119,7 +119,7 @@ test.describe('routes and redirects', () => {
   test('unknown, coded, deferred and malformed addresses show a translated 404', async ({ page }) => {
     await stub(page, everything);
     await signIn(page);
-    for (const bad of ['/nothing-here', '/CORE-03', '/facilities/records/..%2F..%2Fadmin', '/analytics/population', '/analytics/forecasting', '/facilities/unknown-tab']) {
+    for (const bad of ['/nothing-here', '/CORE-03', '/facilities/records/..%2F..%2Fadmin', '/analytics/forecasting', '/facilities/unknown-tab']) {
       await page.goto(bad);
       await expect(page.getByRole('heading', { level: 1, name: 'Page not found' }), bad).toBeVisible();
     }
@@ -1354,5 +1354,185 @@ test.describe('emergency coordination pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('button', { name: 'Déclarer ce niveau' })).toBeVisible();
     await page.goto('/emergencies/coordination');
     await expect(page.getByRole('heading', { level: 1, name: 'Coordination des urgences' })).toBeVisible();
+  });
+});
+
+test.describe('population denominator pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const line = (over: object) => ({ areaCode: 'SYN-D1', ageBand: '0-4', sex: 'female', population: 5000, ciLower: 4980, ciUpper: 5020, suppressed: false, ...over });
+  const ver = { versionId: ID, referenceYear: 2022, kind: 'PROJECTION', projection: true, source: 'census:synthetic', method: 'cohort component', projectionMethod: 'linear growth', confidenceLevel: 90, supersedesVersionId: null, supersessionReason: null,
+    state: 'PROPOSED', superseded: false, contentHash: 'c'.repeat(64), lineCount: 2, proposedBy: 'popsteward', proposedAt: '2026-12-01T10:00:00Z', decidedBy: null, lines: [line({}), line({ sex: 'male', population: null, ciLower: null, ciUpper: null, suppressed: true })] };
+  const handlers = {
+    '/api/v1/analytics/population$': (r: Route) => r.fulfill({ json: [{ ...ver, lines: [] }] }),
+    '/api/v1/analytics/population/denominator$': (r: Route) => r.fulfill({ json: r.request().url().includes('ageBand=5-14') ? { available: false } : { available: true, versionId: ID, referenceYear: 2022, kind: 'ESTIMATE', source: 'census:synthetic', method: 'cohort component', projectionMethod: null, confidenceLevel: 95, line: line({}) } }),
+    '/api/v1/analytics/population/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ver }),
+    '/api/v1/analytics/population/report$': (r: Route) => r.fulfill({ json: { totalAreas: 3, coveredAreas: 1, coveragePercent: 33.3, uncoveredAreas: ['SYN-D2', 'SYN-R1'], coveredAreasByYear: { '2022': 1 }, pendingVersions: 1, pendingVersionIds: [ID], approvedVersions: 1, supersededVersions: 0, rejectedVersions: 0, staleYears: 5,
+      staleVersions: [{ versionId: ID, referenceYear: 2015, ageYears: 11 }], smallCountThreshold: 5 } }),
+  };
+  test('a missing denominator is not zero, a projection is labelled, small counts are withheld and an approver sees the decision', async ({ page }) => {
+    await stub(page, ['analytics.population.read', 'analytics.population.report.read', 'analytics.population.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/analytics/population');
+    await expect(page.getByRole('heading', { level: 1, name: 'Population denominators' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save proposal' })).toHaveCount(0);
+    await page.getByLabel('Area code', { exact: true }).fill('SYN-D1');
+    await page.getByRole('button', { name: 'Look up', exact: true }).click();
+    await expect(page.getByText('5000')).toBeVisible();
+    await page.getByLabel('Age band', { exact: true }).fill('5-14');
+    await page.getByRole('button', { name: 'Look up', exact: true }).click();
+    await expect(page.getByText('There is no approved denominator for this area, age band, sex and year.')).toBeVisible();
+    await page.goto(`/analytics/population/records/${ID}`);
+    await expect(page.getByText('This is a projection, not a count or survey estimate. Method: linear growth')).toBeVisible();
+    await expect(page.getByText('Counts below 5 are withheld, and so are the totals that would reveal them.')).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Withheld' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await page.goto('/analytics/population/reports');
+    await expect(page.getByText('Coverage and freshness').first()).toBeVisible();
+    await expect(page.getByText('1 / 3 (33.3%)')).toBeVisible();
+    await expect(page.getByText('SYN-D2, SYN-R1')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['analytics.population.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/analytics/population');
+    await expect(page.getByRole('heading', { level: 1, name: 'Dénominateurs de population' })).toBeVisible();
+  });
+});
+
+test.describe('vaccination campaign pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const camp = {
+    campaignId: ID, campaignRef: 'CMP-STUB-1', name: 'Synthetic measles campaign', vaccineCode: 'PENTA', scheduleVersion: 'stub-v1', roundLabel: 'ROUND-1', startsOn: '2026-12-01', endsOn: '2026-12-10', planner: 'campplanner.synthetic', status: 'OPEN',
+    targets: [{ targetId: ID, areaRef: 'area-1', targetSize: 1000, sourceRef: 'census:stub-1', proposedBy: 'campplanner.synthetic', state: 'PROPOSED', decidedBy: null, approvalRef: null }],
+    assignments: [{ assignmentId: ID, siteRef: 'site-a', teamRef: 'team-1', siteLead: 'camplead.synthetic', lotRef: 'LOT-1', dosesIssued: 600, administered: 400, wasted: 20, returned: 0, writtenOff: 0, unaccounted: 180, reconciled: false, writeOffReason: null }],
+    evidence: [{ evidenceId: ID, assignmentId: ID, day: '2026-12-02', administered: 400, wasted: 20, returned: 0, evidenceRef: 'tally:stub-1', recordedBy: 'camplead.synthetic', voided: false }],
+    approvedDenominator: null, issued: 600, administered: 400, wasted: 20, returned: 0, coveragePercent: null, wastagePercent: '3.3', reviewRef: null,
+  };
+  const handlers = {
+    '/api/v1/programmes/vaccination-campaigns/campaigns$': (r: Route) => r.fulfill({ json: [camp] }),
+    '/api/v1/programmes/vaccination-campaigns/campaigns/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: camp }),
+    '/api/v1/programmes/vaccination-campaigns/report$': (r: Route) => r.fulfill({ json: {
+      rounds: [{ roundLabel: 'ROUND-1', campaigns: 1, closed: 0, issued: 600, administered: 400, wasted: 20, returned: 0, approvedDenominator: null, campaignsWithoutApprovedDenominator: 1, coveragePercent: null, wastagePercent: '3.3' }],
+      exceptions: [{ campaignId: ID, campaignRef: 'CMP-STUB-1', assignmentId: ID, siteRef: 'site-a', lotRef: 'LOT-1', dosesIssued: 600, difference: 180, code: 'UNEXPLAINED_DIFFERENCE', reasonCode: null }] } }),
+  };
+  test('a planner sees coverage as unavailable without an approved target, and cannot approve, record counts or close', async ({ page }) => {
+    await stub(page, ['programmes.vaccination-campaigns.read', 'programmes.vaccination-campaigns.report.read', 'programmes.vaccination-campaigns.plan'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/vaccination-campaigns');
+    await expect(page.getByRole('heading', { level: 1, name: 'Vaccination campaigns' })).toBeVisible();
+    await expect(page.getByText('They never become individual vaccination records', { exact: false })).toBeVisible();
+    await expect(page.getByRole('row', { name: /CMP-STUB-1/ }).getByText('Not available')).toBeVisible();
+    await page.goto(`/programmes/vaccination-campaigns/records/${ID}`);
+    await expect(page.getByText('No target population is approved yet, so coverage cannot be calculated. It is not zero.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Record counts' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Close campaign' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Assign site and lot' })).toBeVisible();
+    await page.goto('/programmes/vaccination-campaigns/reports');
+    await expect(page.getByRole('row', { name: /ROUND-1/ }).getByText('Not available').first()).toBeVisible();
+    await expect(page.getByText('doses issued do not equal administered, wasted and returned', { exact: false })).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('an epi officer sees approval, reconciliation and close controls; French labels', async ({ page }) => {
+    await stub(page, ['programmes.vaccination-campaigns.read', 'programmes.vaccination-campaigns.approve', 'programmes.vaccination-campaigns.reconcile', 'programmes.vaccination-campaigns.close'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/vaccination-campaigns/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Reconcile this lot' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Close campaign' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Assign site and lot' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Clôturer la campagne' })).toBeVisible();
+    await page.goto('/programmes/vaccination-campaigns');
+    await expect(page.getByRole('heading', { level: 1, name: 'Campagnes de vaccination' })).toBeVisible();
+  });
+});
+
+test.describe('cold chain pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const reading = { readingId: ID, sensorRef: 'SENSOR-STUB', lotRef: 'LOT-STUB', reading: 11.2, unit: 'CEL', observedAt: '2026-12-08T10:00:00Z', receivedAt: '2026-12-08T10:00:05Z', sensorState: 'CALIBRATED', calibrationRef: 'cal:stub', policyVersion: 'v1', assessment: 'EXCURSION', excursionId: ID };
+  const ex = {
+    excursionId: ID, lotRef: 'LOT-STUB', productRef: 'PRODUCT-STUB', sensorRef: 'SENSOR-STUB', locationRef: 'store-1', sourceOwner: 'stockowner.synthetic', policyVersion: 'v1', minC: 2, maxC: 8, maxMinutesOutside: 30,
+    detectedAt: '2026-12-08T10:00:00Z', state: 'QUARANTINED', quarantines: [{ requestId: ID, reasonCode: 'temperature_excursion', requestedBy: 'coldofficer.synthetic', addressedTo: 'stockowner.synthetic', requestedAt: '2026-12-08T10:05:00Z', state: 'CONFIRMED', ref: 'location:q-1', reasonOfDecline: null, respondedBy: 'stockowner.synthetic' }],
+    dispositions: [], executionRef: null, minutesToDisposition: null, readings: [reading],
+  };
+  const handlers = {
+    '/api/v1/logistics/cold-chain/alerts$': (r: Route) => r.fulfill({ json: [{ sensorRef: 'SENSOR-GHOST', assessment: 'ALERT_UNKNOWN_SENSOR', lastObservedAt: '2026-12-08T11:00:00Z', readings: 2 }] }),
+    '/api/v1/logistics/cold-chain/excursions$': (r: Route) => r.fulfill({ json: [ex] }),
+    '/api/v1/logistics/cold-chain/excursions/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ex }),
+    '/api/v1/logistics/cold-chain/sensors$': (r: Route) => r.fulfill({ json: [{ sensorRef: 'SENSOR-STUB', locationRef: 'store-1', calibrationRef: 'cal:stub', calibratedUntil: '2027-01-01', calibrationState: 'CALIBRATED', lastReadingAt: null, freshness: 'NO_DATA' }] }),
+    '/api/v1/logistics/cold-chain/lots$': (r: Route) => r.fulfill({ json: [{ lotId: ID, lotRef: 'LOT-STUB', productRef: 'PRODUCT-STUB', locationRef: 'store-1', sourceOwner: 'stockowner.synthetic' }] }),
+    '/api/v1/logistics/cold-chain/policies$': (r: Route) => r.fulfill({ json: [{ policyId: ID, productRef: 'PRODUCT-STUB', versionLabel: 'v1', minC: 2, maxC: 8, maxMinutesOutside: 30, proposedBy: 'coldofficer.synthetic', state: 'PROPOSED', approvedBy: null, approvalRef: null }] }),
+    '/api/v1/logistics/cold-chain/readings$': (r: Route) => r.fulfill({ json: [reading] }),
+    '/api/v1/logistics/cold-chain/report$': (r: Route) => r.fulfill({ json: { readings: 5, notAssessed: 1, excursions: 1, openExcursions: 1, awaitingQuarantineRequest: 0, openQuarantines: 1, released: 0, discarded: 0, retestPending: 0, reconciled: 0, unknownSensorAlerts: 2, uncalibratedSensorAlerts: 0, sensorsWithOpenAlert: 1, sensorsSilent: 0, sensorsNeverReported: 1, dispositioned: 0, averageMinutesToDisposition: null } }),
+  };
+  test('an officer sees alerts and a quarantined lot but has no decision or approval controls; missing time is not zero', async ({ page }) => {
+    await stub(page, ['logistics.cold-chain.read', 'logistics.cold-chain.report.read', 'logistics.cold-chain.ingest', 'logistics.cold-chain.quarantine'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/logistics/cold-chain');
+    await expect(page.getByRole('heading', { level: 1, name: 'Cold chain monitoring' })).toBeVisible();
+    await expect(page.getByText('There is no standard temperature range here')).toBeVisible();
+    await expect(page.getByRole('row', { name: /SENSOR-GHOST/ }).getByText('Alert: unknown sensor')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve limits' })).toHaveCount(0);
+    await page.goto(`/logistics/cold-chain/records/${ID}`);
+    await expect(page.getByText('In quarantine').first()).toBeVisible();
+    await expect(page.getByText('Not decided yet')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Release' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Confirm quarantine' })).toHaveCount(0);
+    await page.goto('/logistics/cold-chain/reports');
+    await expect(page.getByText('Readings from unknown sensors')).toBeVisible();
+    await expect(page.getByRole('row', { name: /Average time/ }).getByText('Not decided yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a reviewer sees the approval control, the disposer sees decisions; French labels', async ({ page }) => {
+    await stub(page, ['logistics.cold-chain.read', 'logistics.cold-chain.decide', 'logistics.cold-chain.dispose'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/logistics/cold-chain');
+    await expect(page.getByRole('button', { name: 'Approve limits' })).toBeDisabled();
+    await page.goto(`/logistics/cold-chain/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Release' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Retest' })).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Libérer' })).toBeVisible();
+    await page.goto('/logistics/cold-chain');
+    await expect(page.getByRole('heading', { level: 1, name: 'Suivi de la chaîne du froid' })).toBeVisible();
+  });
+});
+
+test.describe('vaccine safety pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rep = {
+    reportId: ID, reportRef: 'AE-STUB-1', patientLink: 'link:stub-1', exposure: 'LINKED_DOSE', doseId: ID, vaccineCode: 'MEASLES', doseAdministeredAt: '2026-12-05T10:00:00Z', onsetTime: '2026-12-05T16:00:00Z', hoursFromDoseToOnset: 6,
+    eventCode: 'ANAPHYLAXIS', seriousness: 'SERIOUS', association: 'TEMPORAL_ONLY', causality: 'NOT_ASSESSED', status: 'ASSIGNED', urgency: 'URGENT', urgentCare: true, submittedBy: 'vsreporter.synthetic', triagedBy: 'reviewer.synthetic',
+    assessor: 'tester', assessedBy: null, reviewRef: null, assessedAt: null, officialOutcome: null, outcomes: [], createdAt: '2026-12-05T17:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/surveillance/vaccine-safety/reports$': (r: Route) => r.fulfill({ json: [rep] }),
+    '/api/v1/surveillance/vaccine-safety/reports/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rep }),
+    '/api/v1/surveillance/vaccine-safety/report$': (r: Route) => r.fulfill({ json: { reports: 1, serious: 1, nonSerious: 0, unknownExposure: 0, awaitingAssessment: 1, urgentAwaitingAssessment: 1, assessed: 0, meanHoursToAssessment: null, byStatus: [{ seriousness: 'SERIOUS', status: 'ASSIGNED', reports: 1 }] } }),
+  };
+  test('a serious event shows the urgent-care notice, timing is not causality, and the report shows missing latency as no data', async ({ page }) => {
+    await stub(page, ['surveillance.vaccine-safety.read', 'surveillance.vaccine-safety.report.read', 'surveillance.vaccine-safety.submit'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/vaccine-safety');
+    await expect(page.getByRole('heading', { level: 1, name: 'Vaccine safety' })).toBeVisible();
+    await expect(page.getByText('Immediate care is given by the treating clinician outside this system.')).toBeVisible();
+    await expect(page.getByRole('row', { name: /AE-STUB-1/ }).getByText('Not assessed')).toBeVisible();
+    await page.goto(`/surveillance/vaccine-safety/records/${ID}`);
+    await expect(page.getByText('Urgent care notice').first()).toBeVisible();
+    await expect(page.getByText('Timing only, not proof of cause').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record assessment' })).toHaveCount(0); // needs the assess capability
+    await page.goto('/surveillance/vaccine-safety/reports');
+    await expect(page.getByText('No data yet (nothing assessed)')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the assigned assessor sees the assessment form; French labels', async ({ page }) => {
+    await stub(page, ['surveillance.vaccine-safety.read', 'surveillance.vaccine-safety.assess'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/vaccine-safety/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record assessment' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record triage' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Enregistrer l’évaluation' })).toBeVisible();
+    await page.goto('/surveillance/vaccine-safety');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sécurité vaccinale' })).toBeVisible();
   });
 });

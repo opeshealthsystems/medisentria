@@ -87,6 +87,22 @@ begin
     ('emauth.synthetic','emergency_authority','emergency_coordination'),
     ('ntreviewer.synthetic','communications_reviewer','emergency_coordination'),
     ('district.synthetic','district_officer','emergency_coordination'),
+    ('popsteward.synthetic','population_steward','population_denominators'),
+    ('analyst.synthetic','analyst','population_denominators'),
+    ('reportreviewer.synthetic','report_reviewer','population_denominators'),
+    ('campplanner.synthetic','campaign_planner','vaccination_campaigns'),
+    ('camplead.synthetic','campaign_site_lead','vaccination_campaigns'),
+    ('campepi.synthetic','epi_officer','vaccination_campaigns'),
+    ('campreview.synthetic','report_reviewer','vaccination_campaigns'),
+    ('coldofficer.synthetic','cold_chain_officer','cold_chain_monitoring'),
+    ('coldofficer2.synthetic','cold_chain_officer','cold_chain_monitoring'),
+    ('stockowner.synthetic','stock_owner','cold_chain_monitoring'),
+    ('reviewer.synthetic','government_reviewer','cold_chain_monitoring'),
+    ('vsreporter.synthetic','safety_reporter','vaccine_safety'),
+    ('vsassessor.synthetic','safety_assessor','vaccine_safety'),
+    ('vsassessor2.synthetic','safety_assessor','vaccine_safety'),
+    ('reviewer.synthetic','government_reviewer','vaccine_safety'),
+    ('clinician.synthetic','clinical_reviewer','vaccine_safety'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
@@ -94,6 +110,19 @@ begin
       values (t,g,r.subject,r.role,'tenant',r.purpose,now()-interval '1 hour',now()+interval '30 days','seed');
     insert into access_grant_event(tenant_id,grant_id,state,actor,approval_ref) values (t,g,'APPROVED','seed','seed:synthetic-approval');
   end loop;
+end $$;
+
+-- A published synthetic administrative geography (fixture standing in for the CORE-01 import and publication flow), so population versions can name approved areas. Synthetic.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111'; v uuid := '44444444-4444-4444-8444-444444444441';
+begin
+  insert into geography_version(tenant_id,version_id,country_code,authority_ref,effective_from,source_hash,imported_by)
+    values (t,v,'CM','authority:synthetic-seed','2024-01-01',repeat('a',64),'seed');
+  insert into geography_unit(tenant_id,version_id,code,level,name,parent_code,valid_from) values
+    (t,v,'SYN-POP-R1','REGION','Synthetic region',null,'2020-01-01'),
+    (t,v,'SYN-POP-D1','DISTRICT','Synthetic district one','SYN-POP-R1','2020-01-01'),
+    (t,v,'SYN-POP-D2','DISTRICT','Synthetic district two','SYN-POP-R1','2020-01-01');
+  insert into geography_event(tenant_id,version_id,state,actor,approval_ref) values (t,v,'PUBLISHED','seed','seed:synthetic-approval');
 end $$;
 
 -- Two synthetic facilities already active in the registry, standing in for registry-verified facilities (CORE-04 flow is exercised elsewhere).

@@ -23,6 +23,7 @@ import com.opeshealth.medisentria.reporting.DataQualityService;
 import com.opeshealth.medisentria.reporting.PerformanceService;
 import com.opeshealth.medisentria.reporting.PackService;
 import com.opeshealth.medisentria.reporting.IndicatorService;
+import com.opeshealth.medisentria.logistics.ColdChainService;
 import com.opeshealth.medisentria.surveillance.LaboratoryService;
 import com.opeshealth.medisentria.surveillance.EmergencyCoordinationService;
 import com.opeshealth.medisentria.surveillance.OutbreakResponseService;
@@ -176,6 +177,13 @@ public final class Capabilities {
         ALL.put("surveillance.outbreaks.manage", OutbreakResponseService.MANAGE);
         ALL.put("surveillance.outbreaks.task", OutbreakResponseService.TASK);
         ALL.put("surveillance.outbreaks.decide", OutbreakResponseService.DECIDE);
+        ALL.put("surveillance.vaccine-safety.read", com.opeshealth.medisentria.surveillance.VaccineSafetyService.READ);
+        ALL.put("surveillance.vaccine-safety.report.read", com.opeshealth.medisentria.surveillance.VaccineSafetyService.READ);
+        ALL.put("surveillance.vaccine-safety.submit", com.opeshealth.medisentria.surveillance.VaccineSafetyService.SUBMIT);
+        ALL.put("surveillance.vaccine-safety.triage", com.opeshealth.medisentria.surveillance.VaccineSafetyService.TRIAGE);
+        ALL.put("surveillance.vaccine-safety.assign", com.opeshealth.medisentria.surveillance.VaccineSafetyService.ASSIGN);
+        ALL.put("surveillance.vaccine-safety.assess", com.opeshealth.medisentria.surveillance.VaccineSafetyService.ASSESS);
+        ALL.put("surveillance.vaccine-safety.outcome", com.opeshealth.medisentria.surveillance.VaccineSafetyService.OUTCOME);
         ALL.put("surveillance.contacts.read", com.opeshealth.medisentria.surveillance.ContactTracingService.READ);
         ALL.put("surveillance.contacts.report.read", com.opeshealth.medisentria.surveillance.ContactTracingService.REPORT);
         ALL.put("surveillance.contacts.create", com.opeshealth.medisentria.surveillance.ContactTracingService.CREATE);
@@ -188,6 +196,10 @@ public final class Capabilities {
         ALL.put("analytics.indicators.define", IndicatorService.DEFINE);
         ALL.put("analytics.indicators.generate", IndicatorService.GENERATE);
         ALL.put("analytics.indicators.decide", IndicatorService.DECIDE);
+        ALL.put("analytics.population.read", com.opeshealth.medisentria.reporting.PopulationService.READ);
+        ALL.put("analytics.population.report.read", com.opeshealth.medisentria.reporting.PopulationService.READ);
+        ALL.put("analytics.population.propose", com.opeshealth.medisentria.reporting.PopulationService.PROPOSE);
+        ALL.put("analytics.population.decide", com.opeshealth.medisentria.reporting.PopulationService.DECIDE);
         ALL.put("emergencies.coordination.read", EmergencyCoordinationService.READ);
         ALL.put("emergencies.coordination.report.read", EmergencyCoordinationService.READ);
         ALL.put("emergencies.coordination.open", EmergencyCoordinationService.OPEN);
@@ -195,6 +207,21 @@ public final class Capabilities {
         ALL.put("emergencies.coordination.task", EmergencyCoordinationService.TASK);
         ALL.put("emergencies.coordination.decide", EmergencyCoordinationService.DECIDE);
         ALL.put("emergencies.coordination.approve", EmergencyCoordinationService.APPROVE);
+        ALL.put("programmes.vaccination-campaigns.read", com.opeshealth.medisentria.programmes.VaccinationCampaignService.READ);
+        ALL.put("programmes.vaccination-campaigns.report.read", com.opeshealth.medisentria.programmes.VaccinationCampaignService.REPORT);
+        ALL.put("programmes.vaccination-campaigns.plan", com.opeshealth.medisentria.programmes.VaccinationCampaignService.PLAN);
+        ALL.put("programmes.vaccination-campaigns.evidence", com.opeshealth.medisentria.programmes.VaccinationCampaignService.EVIDENCE);
+        ALL.put("programmes.vaccination-campaigns.approve", com.opeshealth.medisentria.programmes.VaccinationCampaignService.APPROVE);
+        ALL.put("programmes.vaccination-campaigns.reconcile", com.opeshealth.medisentria.programmes.VaccinationCampaignService.RECONCILE);
+        ALL.put("programmes.vaccination-campaigns.close", com.opeshealth.medisentria.programmes.VaccinationCampaignService.CLOSE);
+        ALL.put("logistics.cold-chain.read", ColdChainService.READ);
+        ALL.put("logistics.cold-chain.report.read", ColdChainService.READ);
+        ALL.put("logistics.cold-chain.register", ColdChainService.OFFICER);
+        ALL.put("logistics.cold-chain.ingest", ColdChainService.OFFICER);
+        ALL.put("logistics.cold-chain.quarantine", ColdChainService.OFFICER);
+        ALL.put("logistics.cold-chain.dispose", ColdChainService.DISPOSE);
+        ALL.put("logistics.cold-chain.stock", ColdChainService.OWNER);
+        ALL.put("logistics.cold-chain.decide", ColdChainService.APPROVE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

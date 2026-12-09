@@ -1175,3 +1175,284 @@ test.describe.serial('emergency coordination on the real stack', () => {
     await report.screenshot({ path: `${SHOTS}/emergency-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('population denominators on the real stack', () => {
+  test('a steward proposes, a different person approves with step-up, only the approved version is a denominator, small counts are withheld', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const steward = await asUser(browser, 'popsteward.synthetic', '/analytics/population');
+    await expect(steward.getByRole('heading', { level: 1, name: 'Population denominators' })).toBeVisible();
+    await steward.getByLabel('Reference year', { exact: true }).last().fill('2020');
+    await steward.getByLabel('Source', { exact: true }).fill('census:synthetic-real');
+    await steward.getByLabel('Method', { exact: true }).fill('cohort component (synthetic)');
+    await steward.getByLabel('Estimates', { exact: true }).fill('SYN-POP-D1,0-4,female,5000,4900,5100\nSYN-POP-D1,0-4,male,3,1,6\nSYN-POP-D1,all,all,5003,4900,5110');
+    await steward.getByRole('button', { name: 'Save proposal' }).click();
+    await expect(steward.getByText('Proposed').first()).toBeVisible();
+    await expect(steward.getByRole('cell', { name: 'Withheld' }).first()).toBeVisible();
+    await expect(steward.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    const path = new URL(steward.url()).pathname;
+    // Before approval the figure is not a denominator.
+    await steward.goto('/analytics/population');
+    await steward.getByLabel('Area code', { exact: true }).fill('SYN-POP-D1');
+    await steward.getByLabel('Age band', { exact: true }).fill('0-4');
+    await steward.getByLabel('Sex', { exact: true }).selectOption('female');
+    await steward.getByLabel('Reference year', { exact: true }).first().fill('2020');
+    await steward.getByRole('button', { name: 'Look up', exact: true }).click();
+    await expect(steward.getByText('There is no approved denominator for this area, age band, sex and year.')).toBeVisible();
+    const reviewer = await asUser(browser, 'reportreviewer.synthetic', path);
+    await reviewer.getByLabel('Reference for this action', { exact: true }).fill('approval:real-pop-1');
+    await reviewer.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(reviewer.locator('.badge', { hasText: 'Approved' }).first()).toBeVisible();
+    await steward.getByRole('button', { name: 'Look up', exact: true }).click();
+    await expect(steward.getByText('5000')).toBeVisible();
+    await steward.getByLabel('Sex', { exact: true }).selectOption('male');
+    await steward.getByRole('button', { name: 'Look up', exact: true }).click();
+    await expect(steward.getByText('Withheld: the count is below 5.')).toBeVisible();
+    await steward.screenshot({ path: `${SHOTS}/population-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'analyst.synthetic', '/analytics/population/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Couverture et fraîcheur').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/population-reports-fr-mobile.png`, fullPage: true });
+  });
+});
+
+test.describe.serial('vaccination campaigns on the real stack', () => {
+  test('plan against the approved schedule, approve the denominator, record counts, refuse an unexplained difference, reconcile, close and report', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+    const later = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
+    const planner = await asUser(browser, 'campplanner.synthetic', '/programmes/vaccination-campaigns');
+    await expect(planner.getByRole('heading', { level: 1, name: 'Vaccination campaigns' })).toBeVisible();
+    await planner.getByLabel('Campaign reference', { exact: true }).fill('CMP-REAL-1');
+    await planner.getByLabel('Name', { exact: true }).fill('Synthetic campaign (real stack)');
+    await planner.getByLabel('Vaccine code', { exact: true }).fill('NOTAVACCINE');
+    await planner.getByLabel('Round', { exact: true }).fill('ROUND-REAL-1');
+    await planner.getByLabel('Starts on', { exact: true }).fill(yesterday);
+    await planner.getByLabel('Ends on', { exact: true }).fill(later);
+    await planner.getByRole('button', { name: 'Plan campaign' }).click();
+    await expect(planner.getByText('this vaccine is not in the approved immunisation schedule')).toBeVisible();
+    await planner.getByLabel('Vaccine code', { exact: true }).fill('PENTA');
+    await planner.getByRole('button', { name: 'Plan campaign' }).click();
+    await expect(planner.getByText('CMP-REAL-1 · Synthetic campaign (real stack)')).toBeVisible();
+    await expect(planner.getByText('No target population is approved yet, so coverage cannot be calculated. It is not zero.')).toBeVisible();
+    const path = new URL(planner.url()).pathname;
+    await planner.getByLabel('Area', { exact: true }).fill('area-real');
+    await planner.getByLabel('Target size', { exact: true }).fill('1000');
+    await planner.getByLabel('Source reference', { exact: true }).fill('census:real-1');
+    await planner.getByRole('button', { name: 'Propose target population' }).click();
+    await expect(planner.getByRole('row', { name: /area-real/ }).getByText('Waiting for approval')).toBeVisible();
+    await planner.getByLabel('Site', { exact: true }).fill('site-real-a');
+    await planner.getByLabel('Team', { exact: true }).fill('team-1');
+    await planner.getByLabel('Site lead', { exact: true }).fill('camplead.synthetic');
+    await planner.getByLabel('Lot', { exact: true }).fill('LOT-REAL-1');
+    await planner.getByLabel('Doses issued', { exact: true }).fill('600');
+    await planner.getByRole('button', { name: 'Assign site and lot' }).click();
+    await expect(planner.getByRole('row', { name: /LOT-REAL-1/ })).toBeVisible();
+    await expect(planner.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+
+    // The denominator is approved by a second person with step-up; only then does coverage exist.
+    const epi = await asUser(browser, 'campepi.synthetic', path);
+    await epi.getByLabel('Approval reference', { exact: true }).fill('approval:real-target-1');
+    await epi.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(epi.getByRole('row', { name: /area-real/ }).getByText('Approved')).toBeVisible();
+
+    // Aggregate counts are entered only by the assigned site lead.
+    const lead = await asUser(browser, 'camplead.synthetic', path);
+    await lead.getByLabel('Site', { exact: true }).selectOption({ label: 'site-real-a / team-1 / LOT-REAL-1' });
+    await lead.getByLabel('Day', { exact: true }).fill(today);
+    await lead.getByLabel('Administered', { exact: true }).fill('400');
+    await lead.getByLabel('Wasted', { exact: true }).fill('20');
+    await lead.getByLabel('Evidence reference', { exact: true }).fill('tally:real-1');
+    await lead.getByRole('button', { name: 'Record counts' }).click();
+    await expect(lead.getByRole('row', { name: /tally:real-1/ })).toBeVisible();
+    await expect(lead.getByText('40.0 %').first()).toBeVisible();
+
+    // 180 doses are unaccounted for: the close is refused until the lot is reconciled with a reason.
+    await epi.goto(path);
+    await epi.getByLabel('Closing review reference', { exact: true }).fill('review:real-close-1');
+    await epi.getByRole('button', { name: 'Close campaign' }).click();
+    await expect(epi.getByText('doses issued do not equal administered, wasted and returned; the difference needs a reason')).toBeVisible();
+    await epi.getByLabel('Reason for doses written off', { exact: true }).fill('cold_box_failure');
+    await epi.getByRole('button', { name: 'Reconcile this lot' }).click();
+    await expect(epi.getByText('Reconciled').first()).toBeVisible();
+    await epi.getByLabel('Closing review reference', { exact: true }).fill('review:real-close-1');
+    await epi.getByRole('button', { name: 'Close campaign' }).click();
+    await expect(epi.getByText('Closed').first()).toBeVisible();
+    await epi.screenshot({ path: `${SHOTS}/campaign-record-en-desktop.png`, fullPage: true });
+
+    const report = await asUser(browser, 'campreview.synthetic', '/programmes/vaccination-campaigns/reports');
+    await expect(report.getByRole('row', { name: /ROUND-REAL-1/ }).getByText('40.0 %')).toBeVisible();
+    await expect(report.getByRole('row', { name: /ROUND-REAL-1/ }).getByText('33.3 %')).toBeVisible();
+    await expect(report.getByText('doses written off as wastage').first()).toBeVisible();
+    const fr = await asUser(browser, 'campreview.synthetic', '/programmes/vaccination-campaigns/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Couverture et pertes par tour').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/campaign-reports-fr-mobile.png`, fullPage: true });
+  });
+});
+
+test.describe.serial('cold chain on the real stack', () => {
+  const stamp = (minutesAgo: number) => { const d = new Date(Date.now() - minutesAgo * 6e4); d.setSeconds(0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
+  const day = (offset: number) => new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10);
+  test('limits need a second approver, unknown sensors alert, quarantine goes to the owner and a different person decides', async ({ browser }) => {
+    test.setTimeout(300_000);
+    const sfx = `${Date.now()}`.slice(-6);
+    const product = `VAC-${sfx}`, lot = `LOT-${sfx}`, sensor = `SENSOR-${sfx}`, ghost = `GHOST-${sfx}`;
+    const officer = await asUser(browser, 'coldofficer.synthetic', '/logistics/cold-chain');
+    await expect(officer.getByRole('heading', { level: 1, name: 'Cold chain monitoring' })).toBeVisible();
+    await expect(officer.getByText('There is no standard temperature range here')).toBeVisible();
+
+    // The owner registers the lot (and so becomes its source owner).
+    const owner = await asUser(browser, 'stockowner.synthetic', '/logistics/cold-chain');
+    await owner.getByLabel('Lot reference', { exact: true }).fill(lot);
+    await owner.getByLabel('Product reference', { exact: true }).fill(product);
+    await owner.getByLabel('Location reference', { exact: true }).fill('store-1');
+    await owner.getByRole('button', { name: 'Register lot' }).click();
+    await expect(owner.getByRole('row', { name: new RegExp(lot) })).toBeVisible();
+
+    // Sensor and calibration.
+    await officer.reload();
+    await officer.getByLabel('Sensor reference', { exact: true }).nth(1).fill(sensor);
+    await officer.getByLabel('Location reference', { exact: true }).fill('store-1');
+    await officer.getByRole('button', { name: 'Register sensor' }).click();
+    await expect(officer.getByRole('row', { name: new RegExp(sensor) })).toBeVisible();
+    await officer.getByLabel('Sensor to calibrate', { exact: true }).fill(sensor);
+    await officer.getByLabel('Calibration certificate reference', { exact: true }).fill('cal:real-1');
+    await officer.getByLabel('Valid from', { exact: true }).fill(day(-5));
+    await officer.getByLabel('Valid until', { exact: true }).fill(day(60));
+    await officer.getByRole('button', { name: 'Record calibration' }).click();
+    await expect(officer.getByRole('row', { name: new RegExp(sensor) }).getByText('Calibrated')).toBeVisible();
+
+    // No approved limits: a hot reading is stored but nothing is concluded.
+    await officer.getByLabel('Sensor reference', { exact: true }).nth(0).fill(sensor);
+    await officer.getByLabel('Lot reference', { exact: true }).fill(lot);
+    await officer.getByLabel('Temperature (°C)', { exact: true }).fill('30');
+    await officer.getByLabel('Measured at', { exact: true }).fill(stamp(90));
+    await officer.getByRole('button', { name: 'Record reading' }).click();
+    await expect(officer.getByRole('row', { name: /30 °C/ }).getByText('Stored, not assessed: no approved limits')).toBeVisible();
+    await expect(officer.getByText('No excursions have been detected.')).toBeVisible();
+
+    // Limits: proposed by the officer, refused to the officer, approved by a reviewer.
+    await officer.getByLabel('Product reference', { exact: true }).nth(0).fill(product);
+    await officer.getByLabel('Version', { exact: true }).fill('v1');
+    await officer.getByLabel('Lowest allowed (°C, optional)', { exact: true }).fill('2');
+    await officer.getByLabel('Highest allowed (°C, optional)', { exact: true }).fill('8');
+    await officer.getByLabel('Minutes allowed outside limits', { exact: true }).fill('0');
+    await officer.getByRole('button', { name: 'Propose limits' }).click();
+    await expect(officer.getByRole('row', { name: new RegExp(product) }).getByText('Waiting for approval')).toBeVisible();
+    await expect(officer.getByRole('button', { name: 'Approve limits' })).toHaveCount(0);
+    const reviewer = await asUser(browser, 'reviewer.synthetic', '/logistics/cold-chain');
+    await reviewer.getByLabel('Approval reference', { exact: true }).fill('approval:real-limits-1');
+    await reviewer.getByRole('row', { name: new RegExp(product) }).getByRole('button', { name: 'Approve limits' }).click();
+    await expect(reviewer.getByRole('row', { name: new RegExp(product) }).getByText('Approved')).toBeVisible();
+
+    // A calibrated, approved reading outside the limits is an excursion; an unknown sensor is an alert and nothing more.
+    await officer.reload();
+    await officer.getByLabel('Sensor reference', { exact: true }).nth(0).fill(sensor);
+    await officer.getByLabel('Lot reference', { exact: true }).fill(lot);
+    await officer.getByLabel('Temperature (°C)', { exact: true }).fill('11.5');
+    await officer.getByLabel('Measured at', { exact: true }).fill(stamp(30));
+    await officer.getByRole('button', { name: 'Record reading' }).click();
+    await expect(officer.getByRole('row', { name: new RegExp(`${lot}.*${product}`) }).getByText('Detected, no quarantine requested')).toBeVisible();
+    await officer.getByLabel('Sensor reference', { exact: true }).nth(0).fill(ghost);
+    await officer.getByLabel('Lot reference', { exact: true }).fill(lot);
+    await officer.getByLabel('Temperature (°C)', { exact: true }).fill('40');
+    await officer.getByLabel('Measured at', { exact: true }).fill(stamp(10));
+    await officer.getByRole('button', { name: 'Record reading' }).click();
+    await expect(officer.getByRole('row', { name: new RegExp(ghost) }).getByText('Alert: unknown sensor').first()).toBeVisible();
+
+    // Quarantine is a request to the source owner.
+    await officer.getByRole('row', { name: new RegExp(`${lot}.*${product}`) }).getByRole('link', { name: 'Open' }).click();
+    const path = new URL(officer.url()).pathname;
+    await officer.getByLabel('Reason', { exact: true }).fill('temperature_excursion');
+    await officer.getByRole('button', { name: 'Ask the owner to quarantine' }).click();
+    await expect(officer.getByText('Waiting for the owner').first()).toBeVisible();
+    await owner.goto(path);
+    await owner.getByLabel('Where the lot is held', { exact: true }).fill('location:real-quarantine-1');
+    await owner.getByRole('button', { name: 'Confirm quarantine' }).click();
+    await expect(owner.getByText('In quarantine').first()).toBeVisible();
+
+    // The requester is refused; a different officer decides; the owner reconciles.
+    await officer.goto(path);
+    await officer.getByLabel('Basis reference (for example test result)', { exact: true }).fill('basis:real-test-1');
+    await officer.getByRole('button', { name: 'Release', exact: true }).click();
+    await expect(officer.getByText('the person who requested the quarantine cannot decide what happens to the lot')).toBeVisible();
+    const second = await asUser(browser, 'coldofficer2.synthetic', path);
+    await second.getByLabel('Basis reference (for example test result)', { exact: true }).fill('basis:real-test-1');
+    await second.getByRole('button', { name: 'Discard', exact: true }).click();
+    await expect(second.getByText('Discarded').first()).toBeVisible();
+    await owner.goto(path);
+    await owner.getByLabel('Stock record reference', { exact: true }).fill('stock:real-writeoff-1');
+    await owner.getByRole('button', { name: 'Record reconciliation' }).click();
+    await expect(owner.getByText('Reconciled').first()).toBeVisible();
+    await second.goto(path);
+    await second.screenshot({ path: `${SHOTS}/coldchain-record-en-desktop.png`, fullPage: true });
+
+    const report = await asUser(browser, 'reviewer.synthetic', '/logistics/cold-chain/reports', 'fr');
+    await report.setViewportSize({ width: 390, height: 844 });
+    await expect(report.getByText('Relevés de capteurs inconnus').first()).toBeVisible();
+    await report.screenshot({ path: `${SHOTS}/coldchain-reports-fr-mobile.png`, fullPage: true });
+  });
+});
+
+test.describe.serial('vaccine safety on the real stack', () => {
+  test('timing is never causality, serious events show the urgent-care notice, the submitter cannot assess, and an outcome update is a new event', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const reporter = await asUser(browser, 'vsreporter.synthetic', '/surveillance/vaccine-safety');
+    await expect(reporter.getByRole('heading', { level: 1, name: 'Vaccine safety' })).toBeVisible();
+    await expect(reporter.getByText('Immediate care is given by the treating clinician outside this system.').first()).toBeVisible();
+    await reporter.getByLabel('Report reference', { exact: true }).fill('AE-REAL-1');
+    await reporter.getByLabel('Patient link (opaque, no names)', { exact: true }).fill('link:real-patient-1');
+    await reporter.getByLabel('Vaccine exposure', { exact: true }).selectOption({ label: 'Exposure unknown' });
+    await reporter.getByLabel('Onset time', { exact: true }).fill(localStamp(-1));
+    await reporter.getByLabel('Event code', { exact: true }).fill('FEBRILE_SEIZURE');
+    await reporter.getByLabel('Seriousness', { exact: true }).selectOption({ label: 'Serious' });
+    await reporter.getByRole('button', { name: 'Submit report' }).click();
+    await expect(reporter.getByText('AE-REAL-1 · FEBRILE_SEIZURE')).toBeVisible();
+    await expect(reporter.getByText('Urgent care notice').first()).toBeVisible();
+    await expect(reporter.getByText('Not assessed').first()).toBeVisible();
+    await expect(reporter.getByText('Exposure unknown, no association stated')).toBeVisible();
+    const path = new URL(reporter.url()).pathname;
+
+    // The reviewer triages and cannot name the submitter as assessor.
+    const reviewer = await asUser(browser, 'reviewer.synthetic', path);
+    await reviewer.getByLabel('Urgency', { exact: true }).selectOption({ label: 'Urgent' });
+    await reviewer.getByLabel('Reason', { exact: true }).fill('serious_event');
+    await reviewer.getByRole('button', { name: 'Record triage' }).click();
+    await expect(reviewer.getByRole('button', { name: 'Assign assessor' })).toBeVisible();
+    await reviewer.getByLabel('Assessor (account ID)', { exact: true }).fill('vsreporter.synthetic');
+    await reviewer.getByRole('button', { name: 'Assign assessor' }).click();
+    await expect(reviewer.getByText('the person who submitted the report cannot assess it')).toBeVisible();
+    await reviewer.getByLabel('Assessor (account ID)', { exact: true }).fill('vsassessor.synthetic');
+    await reviewer.getByRole('button', { name: 'Assign assessor' }).click();
+    await expect(reviewer.getByText('vsassessor.synthetic').first()).toBeVisible();
+    await expect(reviewer.getByText('Not assessed').first()).toBeVisible();
+
+    // Only the assigned assessor sees the assessment form.
+    const other = await asUser(browser, 'vsassessor2.synthetic', path);
+    await expect(other.getByText('AE-REAL-1 · FEBRILE_SEIZURE')).toBeVisible();
+    await expect(other.getByRole('button', { name: 'Record assessment' })).toHaveCount(0);
+    const assessor = await asUser(browser, 'vsassessor.synthetic', path);
+    await assessor.getByLabel('Causality', { exact: true }).selectOption({ label: 'Assessed: indeterminate' });
+    await assessor.getByLabel('Review reference', { exact: true }).fill('review:real-aefi-1');
+    await assessor.getByRole('button', { name: 'Record assessment' }).click();
+    await expect(assessor.getByText('Assessed: indeterminate').first()).toBeVisible();
+
+    // Two official outcomes: the second is a new event and the first stays in the history.
+    await assessor.getByLabel('Outcome', { exact: true }).selectOption({ label: 'Not recovered' });
+    await assessor.getByLabel('Review reference', { exact: true }).fill('review:real-out-1');
+    await assessor.getByRole('button', { name: 'Record new outcome' }).click();
+    await expect(assessor.getByRole('row', { name: /review:real-out-1/ })).toBeVisible();
+    await assessor.getByLabel('Outcome', { exact: true }).selectOption({ label: 'Recovered' });
+    await assessor.getByLabel('Review reference', { exact: true }).fill('review:real-out-2');
+    await assessor.getByRole('button', { name: 'Record new outcome' }).click();
+    await expect(assessor.getByRole('row', { name: /review:real-out-2/ })).toBeVisible();
+    await expect(assessor.getByRole('row', { name: /review:real-out-1/ })).toBeVisible();
+    await assessor.screenshot({ path: `${SHOTS}/vaccine-safety-record-en-desktop.png`, fullPage: true });
+
+    const report = await asUser(browser, 'reviewer.synthetic', '/surveillance/vaccine-safety/reports', 'fr');
+    await report.setViewportSize({ width: 390, height: 844 });
+    await expect(report.getByText('Délai moyen avant évaluation').first()).toBeVisible();
+    await report.screenshot({ path: `${SHOTS}/vaccine-safety-reports-fr-mobile.png`, fullPage: true });
+  });
+});

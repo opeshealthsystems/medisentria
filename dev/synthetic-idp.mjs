@@ -41,6 +41,8 @@ const USERS = {
   'exclient.synthetic': 'Synthetic sending system',
   'docofficer.synthetic': 'Synthetic document officer',
   'privacy.synthetic': 'Synthetic privacy officer',
+  'partner.synthetic': 'Synthetic partner developer',
+  'gateway.synthetic': 'Synthetic API gateway',
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',
   'nobody.synthetic': 'Synthetic user with no grants',

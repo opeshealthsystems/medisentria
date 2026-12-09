@@ -979,3 +979,35 @@ test.describe('documents pages (stubbed API; real-API evidence is in the real-st
     await expect(page.getByText('Déposer un document')).toHaveCount(0);
   });
 });
+
+test.describe('developer portal pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const client = { clientId: ID, name: 'Synthetic live partner', environment: 'LIVE', contractVersion: 'v1', certFingerprint: 'ab'.repeat(32), rateLimitPerMinute: 60, scopes: ['report.read'], state: 'PENDING', requestedBy: 'partner', activeCredentials: 0, conformancePassed: false };
+  const handlers = {
+    '/api/v1/integrations/developer-portal/clients$': (r: Route) => r.fulfill({ json: [client] }),
+    '/api/v1/integrations/developer-portal/clients/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: client }),
+    '/api/v1/integrations/developer-portal/report$': (r: Route) => r.fulfill({ json: { clientsByState: { 'LIVE PENDING': 1 }, liveReadiness: { NOT_CONFORMANT: 1 }, usageByOutcome: { BAD_SECRET: 2 } } }),
+  };
+  test('a live client gets no credential before conformance and approval, and the portal offers only fixed scopes', async ({ page }) => {
+    await stub(page, ['integrations.developer-portal.read', 'integrations.developer-portal.report.read', 'integrations.developer-portal.register', 'integrations.developer-portal.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/integrations/developer-portal');
+    await expect(page.getByRole('heading', { level: 1, name: 'Developer portal' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'sandbox.read' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'report.read' })).toHaveCount(0);
+    await page.getByLabel('Environment', { exact: true }).selectOption('LIVE');
+    await expect(page.getByRole('checkbox', { name: 'report.read' })).toBeVisible();
+    await page.goto(`/integrations/developer-portal/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Issue a credential' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await page.goto('/integrations/developer-portal/reports');
+    await expect(page.getByText('Not yet conformant')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['integrations.developer-portal.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/integrations/developer-portal');
+    await expect(page.getByRole('heading', { level: 1, name: 'Portail développeurs' })).toBeVisible();
+  });
+});

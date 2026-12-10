@@ -1536,3 +1536,58 @@ test.describe('vaccine safety pages (stubbed API; real-API evidence is in the re
     await expect(page.getByRole('heading', { level: 1, name: 'Sécurité vaccinale' })).toBeVisible();
   });
 });
+
+test.describe('programme pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const def = { definitionId: ID, programmeRef: 'hiv', versionLabel: 'stub-v1', nameEn: 'x', nameFr: 'x', sourceKind: 'POLICY', sourceLabel: 'ICD-10-WHO 2019', sourceActive: true, state: 'APPROVED', requiresEpisode: false, synthetic: true, proposedBy: 'a',
+    codes: [{ listKind: 'MILESTONE', code: 'STUB_MILESTONE', labelEn: 'Stub milestone', labelFr: 'Étape fictive', requiresEvidence: true }, { listKind: 'OUTCOME', code: 'STUB_OUTCOME', labelEn: 'Stub outcome', labelFr: 'Issue fictive', requiresEvidence: true }], indicators: [] };
+  const rec = { enrolmentId: ID, patientLink: 'link:stub-person-1', episodeId: null, definitionId: ID, policyVersion: 'stub-v1 / ICD-10-WHO 2019', facilityRef: 'facility:stub', enrolledOn: '2026-11-01', sourceEvidence: 'evidence:stub', transferredFrom: null,
+    status: 'ACTIVE', assignedTo: 'tester', latestOutcome: null, outcomeAwaitingReview: false, milestones: ['STUB_MILESTONE'],
+    events: [{ eventId: ID, kind: 'MILESTONE', code: 'STUB_MILESTONE', evidenceRef: 'evidence:m1', occurredOn: '2026-11-02', reasonCode: null, actor: 'tester', at: '2026-11-02T10:00:00Z', review: null }],
+    followUps: [{ followUpId: ID, assignedTo: 'tester', dueOn: '2026-11-10', reasonCode: 'MISSED_VISIT', done: false, overdue: true, outcomeRef: null }], transfers: [] };
+  const ws = { rows: [{ enrolmentId: ID, patientLink: 'link:stub-person-1', status: 'ACTIVE', assignedTo: 'tester', facilityRef: 'facility:stub', enrolledOn: '2026-11-01', latestOutcome: null, overdueFollowUps: 1, outcomeAwaitingReview: false }],
+    nextCursor: null, freshness: 'FRESH', asOf: '2026-12-09T10:00:00Z', exceptions: { overdueFollowUps: 1, pendingTransfers: 0, outcomesAwaitingReview: 0, lostToFollowUp: 0 }, definitionVersion: 'stub-v1' };
+  const report = { definitionVersion: 'stub-v1', nameEn: 'x', nameFr: 'x', from: null, to: null, asOf: '2026-12-09T10:00:00Z', freshness: 'FRESH', threshold: 5, enrolled: { key: 'enrolled', value: 12, status: 'OK' },
+    indicators: [{ key: 'k', labelEn: 'Stub indicator', labelFr: 'Indicateur fictif', numerator: { key: 'k.n', value: 6, status: 'OK' }, denominator: { key: 'k.d', value: 12, status: 'OK' }, percent: '50.0', status: 'OK' },
+      { key: 'z', labelEn: 'Empty indicator', labelFr: 'Indicateur vide', numerator: { key: 'z.n', value: 0, status: 'OK' }, denominator: { key: 'z.d', value: 0, status: 'OK' }, percent: null, status: 'NO_DENOMINATOR' },
+      { key: 's', labelEn: 'Small indicator', labelFr: 'Petit indicateur', numerator: { key: 's.n', value: null, status: 'SUPPRESSED' }, denominator: { key: 's.d', value: null, status: 'SUPPRESSED' }, percent: null, status: 'SUPPRESSED' }],
+    followUp: [{ key: 'transferredOut', value: null, status: 'SUPPRESSED' }], flags: [] };
+  const handlers = {
+    '/api/v1/programmes/hiv/definition$': (r: Route) => r.fulfill({ json: def }),
+    '/api/v1/programmes/hiv/definitions$': (r: Route) => r.fulfill({ json: [{ ...def, state: 'PROPOSED' }] }),
+    '/api/v1/programmes/hiv/records$': (r: Route) => r.fulfill({ json: ws }),
+    '/api/v1/programmes/hiv/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/programmes/hiv/report$': (r: Route) => r.fulfill({ json: report }),
+  };
+  test('a clinician sees the evidence timeline and recording controls but no enrolment or review', async ({ page }) => {
+    await stub(page, ['programmes.hiv.read', 'programmes.hiv.record', 'programmes.hiv.transfer'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/hiv');
+    await expect(page.getByRole('heading', { level: 1, name: 'HIV/AIDS programme' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /link:stub-person-1/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Enrol a person' })).toHaveCount(0);
+    await page.goto(`/programmes/hiv/records/${ID}`);
+    await expect(page.getByRole('cell', { name: 'Stub milestone' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign', exact: true })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('an officer sees enrolment and definition decisions; French labels', async ({ page }) => {
+    await stub(page, ['programmes.hiv.read', 'programmes.hiv.enrol', 'programmes.hiv.assign', 'programmes.hiv.definitions.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/hiv');
+    await expect(page.getByRole('heading', { name: 'Enrol a person' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Programme VIH/sida' })).toBeVisible();
+  });
+  test('the privacy officer sees only aggregates: small counts hidden, empty denominators not shown as zero', async ({ page }) => {
+    await stub(page, ['programmes.hiv.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/hiv');
+    await expect(page.getByText('You can read protected aggregate figures for this programme, but not individual records.')).toBeVisible();
+    await page.goto('/programmes/hiv/reports');
+    await expect(page.getByRole('row', { name: /Stub indicator.*50\.0 %/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Empty indicator.*No one in the denominator yet/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Small indicator.*Hidden: small number/ })).toBeVisible();
+  });
+});

@@ -296,6 +296,7 @@ class ProgrammeEngineIntegrationTest extends FoundationTestBase {
         assertEquals("TRANSFER_PENDING", pending.status()); assertFalse(pending.transfers().getFirst().acknowledged());
         assertEquals(pending, engine.requestTransfer(c.as(c.clinician()), c.slug(), id, new TransferCommand(tr, c.clinician2(), "facility:syn-b", "MOVED_AREA")));
         assertThrows(FoundationExceptions.Conflict.class, () -> engine.record(c.as(c.clinician()), c.slug(), id, new EventCommand(UUID.randomUUID(), "OUTCOME", "CURED", "evidence:x", TODAY, null)), "no outcome while a transfer is pending");
+        assertEquals(id, engine.detail(c.as(c.clinician2()), c.slug(), id).enrolmentId(), "the named receiver can read the enrolment to acknowledge it");
         UUID receiving = UUID.randomUUID();
         var newView = engine.acknowledgeTransfer(c.as(c.clinician2()), c.slug(), id, tr, receiving);
         assertEquals(receiving, newView.enrolmentId()); assertEquals("ACTIVE", newView.status()); assertEquals(id, newView.transferredFrom()); assertEquals("facility:syn-b", newView.facilityRef());

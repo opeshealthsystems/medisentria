@@ -307,6 +307,7 @@ public class ProgrammeEngineService {
     /** An officer sees every enrolment of the programme in the tenant; a clinician only those assigned to them. A refused direct reference is an audited denial. */
     private void visible(Principal p, Spec s, String action, Rec r) {
         if (gate.can(p, s.assign) || p.actor().equals(r.assignedTo)) return;
+        if (r.transfers.stream().anyMatch(x -> !x.acknowledged() && x.toActor().equals(p.actor()))) return; // the named receiver needs the context to acknowledge
         throw gate.deny(p, action, "pe_enrolment", "NOT_ASSIGNED", s.purpose);
     }
 

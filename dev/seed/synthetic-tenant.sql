@@ -217,6 +217,8 @@ begin
     values (t,rel,'http://hl7.org/fhir/sid/icd-10','2019-synthetic','WHO_ICD10','synthetic fixture, not a licensed release',repeat('0',64),'seed');
   insert into terminology_code(tenant_id,release_id,code,language,display) values (t,rel,'A41.9','en','Sepsis, unspecified'),(t,rel,'J18.9','en','Pneumonia, unspecified');
   insert into terminology_active(tenant_id,system_uri,release_id,action,approval_ref,content_sha256,actor) values (t,'http://hl7.org/fhir/sid/icd-10',rel,'PUBLISH','seed:synthetic-approval',repeat('0',64),'seed');
+end $$;
+
 -- Shared programme engine: synthetic HIV and tuberculosis programmes. Approved case policies (B24, A15), approved SYNTHETIC definitions (milestones, outcomes, indicators; labelled synthetic, not clinical guidance)
 -- and three confirmed tuberculosis episodes with fixed identifiers, standing in for the owning modules' approval flows. Synthetic.
 do $$

@@ -21,3 +21,7 @@ Status: PROPOSED for the integration build. It narrows, and does not replace, do
 
 - No benchmark of advanced models is claimed. The baseline will be poor wherever behaviour changes; its known limits are shown beside every forecast.
 - The series are supplied from reproducible extracts; building period series from the source modules is a later increment (the watermark shows source freshness only).
+
+## Status
+
+Baseline implemented and covered by unit tests and PostgreSQL integration tests; no advanced model is claimed.

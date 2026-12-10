@@ -15,9 +15,22 @@ def closers(a):
     return out + ('\n' if n else '')
 def spec(a, b): return a + closers(a) + b
 def union(a, b): return a + b
+def java_dirs(a, b):
+    """routes.test.ts: the list of scanned Java package directories; add any directory present only in b."""
+    have = set(re.findall(r"medisentria/([a-z]+)'", a))
+    for d in re.findall(r"medisentria/([a-z]+)'", b):
+        if d not in have:
+            a = a.replace(")].map(", f"), ...javaFiles(resolve(root, 'src/main/java/com/opeshealth/medisentria/{d}')))].map(", 1) if False else a.replace("))].map(", f")), ...javaFiles(resolve(root, 'src/main/java/com/opeshealth/medisentria/{d}'))].map(", 1)
+            have.add(d)
+    return a
 def lines_merge(a, b):
     """Line-wise token merge for single-line lists: for each differing line pair with the same start, add b's quoted tokens missing from a's line."""
     al = a.split('\n'); bl = b.split('\n')
+    for i, la in enumerate(al):
+        if 'javaFiles(resolve(' in la:
+            for lb in bl:
+                if 'javaFiles(resolve(' in lb: al[i] = java_dirs(la, lb)
+    bl = [x for x in bl if 'javaFiles(resolve(' not in x]
     for j, lb in enumerate(bl):
         if not lb.strip(): continue
         for i, la in enumerate(al):

@@ -74,6 +74,8 @@ const USERS = {
   'tracer2.synthetic': 'Synthetic contact tracer (second)',
   'indsteward.synthetic': 'Synthetic indicator steward',
   'popsteward.synthetic': 'Synthetic population steward',
+  'fcanalyst.synthetic': 'Synthetic forecasting analyst',
+  'fcepi.synthetic': 'Synthetic epidemiologist',
   'hivofficer.synthetic': 'Synthetic HIV programme officer',
   'hivclinician.synthetic': 'Synthetic assigned clinician (HIV)',
   'hivprivacy.synthetic': 'Synthetic privacy officer (HIV aggregates)',

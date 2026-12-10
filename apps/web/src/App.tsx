@@ -27,6 +27,7 @@ import { EmergenciesWorkspace, EmergenciesRecordPage, EmergenciesReports } from 
 import { ColdChainWorkspace, ColdChainRecordPage, ColdChainReports } from './pages/coldChain';
 import { ExportsWorkspace, ExportsRecordPage, ExportsReports } from './pages/exports';
 import { PopulationWorkspace, PopulationRecordPage, PopulationReports } from './pages/population';
+import { ForecastingWorkspace, ForecastingRecordPage, ForecastingReports } from './pages/forecasting';
 import { ResearchWorkspace, ResearchRecordPage, ResearchReports } from './pages/research';
 import { MapsWorkspace, MapsRecordPage, MapsReports } from './pages/maps';
 import { IndicatorsWorkspace, IndicatorsRecordPage, IndicatorsReports } from './pages/indicators';
@@ -63,6 +64,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   logisticsColdChain: { workspace: ColdChainWorkspace, record: ColdChainRecordPage, reports: ColdChainReports },
   reportsExports: { workspace: ExportsWorkspace, record: ExportsRecordPage, reports: ExportsReports },
   analyticsPopulation: { workspace: PopulationWorkspace, record: PopulationRecordPage, reports: PopulationReports },
+  analyticsForecasting: { workspace: ForecastingWorkspace, record: ForecastingRecordPage, reports: ForecastingReports },
   analyticsResearch: { workspace: ResearchWorkspace, record: ResearchRecordPage, reports: ResearchReports },
   analyticsMaps: { workspace: MapsWorkspace, record: MapsRecordPage, reports: MapsReports },
   analyticsIndicators: { workspace: IndicatorsWorkspace, record: IndicatorsRecordPage, reports: IndicatorsReports },

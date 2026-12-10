@@ -17,6 +17,7 @@ import { LaboratoryWorkspace, LaboratoryRecordPage, LaboratoryReports } from './
 import { AlertsWorkspace, AlertsRecordPage, AlertsReports } from './pages/alerts';
 import { PacksWorkspace, PacksRecordPage, PacksReports } from './pages/packs';
 import { VaccineSafetyWorkspace, VaccineSafetyRecordPage, VaccineSafetyReports } from './pages/vaccineSafety';
+import { PharmacovigilanceWorkspace, PharmacovigilanceRecordPage, PharmacovigilanceReports } from './pages/pharmacovigilance';
 import { OutbreaksWorkspace, OutbreaksRecordPage, OutbreaksReports } from './pages/outbreaks';
 import { ContactsWorkspace, ContactsRecordPage, ContactsReports } from './pages/contacts';
 import { CampaignsWorkspace, CampaignsRecordPage, CampaignsReports } from './pages/campaigns';
@@ -25,6 +26,8 @@ import { ColdChainWorkspace, ColdChainRecordPage, ColdChainReports } from './pag
 import { ExportsWorkspace, ExportsRecordPage, ExportsReports } from './pages/exports';
 import { PopulationWorkspace, PopulationRecordPage, PopulationReports } from './pages/population';
 import { ForecastingWorkspace, ForecastingRecordPage, ForecastingReports } from './pages/forecasting';
+import { ResearchWorkspace, ResearchRecordPage, ResearchReports } from './pages/research';
+import { MapsWorkspace, MapsRecordPage, MapsReports } from './pages/maps';
 import { IndicatorsWorkspace, IndicatorsRecordPage, IndicatorsReports } from './pages/indicators';
 import { PortalWorkspace, PortalRecordPage, PortalReports } from './pages/portal';
 import { DocumentsWorkspace, DocumentsRecordPage, DocumentsReports } from './pages/documents';
@@ -38,6 +41,7 @@ import { DashboardWorkspace, DashboardRecordPage, DashboardReports } from './pag
 import { PerformanceWorkspace, PerformanceRecordPage, PerformanceReports } from './pages/performance';
 import { ReportsWorkspace, ReportsRecordPage, ReportsReports } from './pages/reporting';
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
+import { HivWorkspace, HivRecordPage, HivReports, TbWorkspace, TbRecordPage, TbReports } from './pages/programme';
 import { MalariaWorkspace, MalariaRecordPage, MalariaReports } from './pages/malaria';
 import { CasesWorkspace, CasesRecord, CasesReports, NotificationsWorkspace, NotificationsRecord, NotificationsReports } from './pages/surveillance';
 import { AuditWorkspace, AuditRecord, AuditReports } from './pages/audit';
@@ -50,12 +54,15 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   reportsProgrammeDefinitions: { workspace: PacksWorkspace, record: PacksRecordPage, reports: PacksReports },
   surveillanceOutbreaks: { workspace: OutbreaksWorkspace, record: OutbreaksRecordPage, reports: OutbreaksReports },
   surveillanceVaccineSafety: { workspace: VaccineSafetyWorkspace, record: VaccineSafetyRecordPage, reports: VaccineSafetyReports },
+  surveillancePharmacovigilance: { workspace: PharmacovigilanceWorkspace, record: PharmacovigilanceRecordPage, reports: PharmacovigilanceReports },
   surveillanceContacts: { workspace: ContactsWorkspace, record: ContactsRecordPage, reports: ContactsReports },
   emergenciesCoordination: { workspace: EmergenciesWorkspace, record: EmergenciesRecordPage, reports: EmergenciesReports },
   logisticsColdChain: { workspace: ColdChainWorkspace, record: ColdChainRecordPage, reports: ColdChainReports },
   reportsExports: { workspace: ExportsWorkspace, record: ExportsRecordPage, reports: ExportsReports },
   analyticsPopulation: { workspace: PopulationWorkspace, record: PopulationRecordPage, reports: PopulationReports },
   analyticsForecasting: { workspace: ForecastingWorkspace, record: ForecastingRecordPage, reports: ForecastingReports },
+  analyticsResearch: { workspace: ResearchWorkspace, record: ResearchRecordPage, reports: ResearchReports },
+  analyticsMaps: { workspace: MapsWorkspace, record: MapsRecordPage, reports: MapsReports },
   analyticsIndicators: { workspace: IndicatorsWorkspace, record: IndicatorsRecordPage, reports: IndicatorsReports },
   integrationsPortal: { workspace: PortalWorkspace, record: PortalRecordPage, reports: PortalReports },
   documents: { workspace: DocumentsWorkspace, record: DocumentsRecordPage, reports: DocumentsReports },
@@ -78,6 +85,8 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   reportsFacilityPerformance: { workspace: PerformanceWorkspace, record: PerformanceRecordPage, reports: PerformanceReports },
   programmesVaccinationCampaigns: { workspace: CampaignsWorkspace, record: CampaignsRecordPage, reports: CampaignsReports },
   programmesImmunisation: { workspace: ImmunisationWorkspace, record: ImmunisationRecordPage, reports: ImmunisationReports },
+  programmesHiv: { workspace: HivWorkspace, record: HivRecordPage, reports: HivReports },
+  programmesTuberculosis: { workspace: TbWorkspace, record: TbRecordPage, reports: TbReports },
   programmesMalaria: { workspace: MalariaWorkspace, record: MalariaRecordPage, reports: MalariaReports },
   surveillanceNotifications: { workspace: NotificationsWorkspace, record: NotificationsRecord, reports: NotificationsReports },
 };

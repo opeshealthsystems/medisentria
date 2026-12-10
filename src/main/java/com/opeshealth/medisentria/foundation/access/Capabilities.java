@@ -184,6 +184,19 @@ public final class Capabilities {
         ALL.put("surveillance.vaccine-safety.assign", com.opeshealth.medisentria.surveillance.VaccineSafetyService.ASSIGN);
         ALL.put("surveillance.vaccine-safety.assess", com.opeshealth.medisentria.surveillance.VaccineSafetyService.ASSESS);
         ALL.put("surveillance.vaccine-safety.outcome", com.opeshealth.medisentria.surveillance.VaccineSafetyService.OUTCOME);
+        ALL.put("surveillance.pharmacovigilance.read", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.READ);
+        ALL.put("surveillance.pharmacovigilance.report.read", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.READ);
+        ALL.put("surveillance.pharmacovigilance.product", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.REGISTER);
+        ALL.put("surveillance.pharmacovigilance.submit", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.SUBMIT);
+        ALL.put("surveillance.pharmacovigilance.triage", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.TRIAGE);
+        ALL.put("surveillance.pharmacovigilance.assign", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.ASSIGN);
+        ALL.put("surveillance.pharmacovigilance.assess", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.ASSESS);
+        ALL.put("surveillance.pharmacovigilance.outcome", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.OUTCOME);
+        ALL.put("surveillance.pharmacovigilance.threshold.propose", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.PROPOSE);
+        ALL.put("surveillance.pharmacovigilance.threshold.decide", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.DECIDE);
+        ALL.put("surveillance.pharmacovigilance.evaluate", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.EVALUATE);
+        ALL.put("surveillance.pharmacovigilance.signal.review", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.SIGNAL_REVIEW);
+        ALL.put("surveillance.pharmacovigilance.submission", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.AUTHORISE);
         ALL.put("surveillance.contacts.read", com.opeshealth.medisentria.surveillance.ContactTracingService.READ);
         ALL.put("surveillance.contacts.report.read", com.opeshealth.medisentria.surveillance.ContactTracingService.REPORT);
         ALL.put("surveillance.contacts.create", com.opeshealth.medisentria.surveillance.ContactTracingService.CREATE);
@@ -204,6 +217,16 @@ public final class Capabilities {
         ALL.put("analytics.forecasting.report.read", com.opeshealth.medisentria.analytics.ForecastingService.READ);
         ALL.put("analytics.forecasting.propose", com.opeshealth.medisentria.analytics.ForecastingService.PROPOSE);
         ALL.put("analytics.forecasting.decide", com.opeshealth.medisentria.analytics.ForecastingService.DECIDE);
+        ALL.put("analytics.research.read", com.opeshealth.medisentria.reporting.ResearchService.READ);
+        ALL.put("analytics.research.report.read", com.opeshealth.medisentria.reporting.ResearchService.READ);
+        ALL.put("analytics.research.propose", com.opeshealth.medisentria.reporting.ResearchService.PROPOSE);
+        ALL.put("analytics.research.decide", com.opeshealth.medisentria.reporting.ResearchService.DECIDE);
+        ALL.put("analytics.research.release", com.opeshealth.medisentria.reporting.ResearchService.RELEASE);
+        ALL.put("analytics.maps.read", com.opeshealth.medisentria.reporting.MapService.READ);
+        ALL.put("analytics.maps.report.read", com.opeshealth.medisentria.reporting.MapService.READ);
+        ALL.put("analytics.maps.create", com.opeshealth.medisentria.reporting.MapService.CREATE);
+        ALL.put("analytics.maps.decide", com.opeshealth.medisentria.reporting.MapService.DECIDE);
+        ALL.put("analytics.maps.export", com.opeshealth.medisentria.reporting.MapService.EXPORT);
         ALL.put("emergencies.coordination.read", EmergencyCoordinationService.READ);
         ALL.put("emergencies.coordination.report.read", EmergencyCoordinationService.READ);
         ALL.put("emergencies.coordination.open", EmergencyCoordinationService.OPEN);
@@ -226,6 +249,24 @@ public final class Capabilities {
         ALL.put("logistics.cold-chain.dispose", ColdChainService.DISPOSE);
         ALL.put("logistics.cold-chain.stock", ColdChainService.OWNER);
         ALL.put("logistics.cold-chain.decide", ColdChainService.APPROVE);
+        ALL.put("programmes.hiv.read", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").read);
+        ALL.put("programmes.hiv.report.read", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").reportRead);
+        ALL.put("programmes.hiv.enrol", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").enrol);
+        ALL.put("programmes.hiv.assign", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").assign);
+        ALL.put("programmes.hiv.record", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").record);
+        ALL.put("programmes.hiv.transfer", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").transfer);
+        ALL.put("programmes.hiv.reconcile", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").reconcile);
+        ALL.put("programmes.hiv.definitions.propose", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").define);
+        ALL.put("programmes.hiv.definitions.decide", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").decide);
+        ALL.put("programmes.tuberculosis.read", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").read);
+        ALL.put("programmes.tuberculosis.report.read", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").reportRead);
+        ALL.put("programmes.tuberculosis.enrol", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").enrol);
+        ALL.put("programmes.tuberculosis.assign", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").assign);
+        ALL.put("programmes.tuberculosis.record", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").record);
+        ALL.put("programmes.tuberculosis.transfer", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").transfer);
+        ALL.put("programmes.tuberculosis.reconcile", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").reconcile);
+        ALL.put("programmes.tuberculosis.definitions.propose", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").define);
+        ALL.put("programmes.tuberculosis.definitions.decide", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").decide);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

@@ -33,7 +33,10 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   epidemiologist: { en: 'Epidemiologist', fr: 'Épidémiologiste' },
   programme_steward: { en: 'Programme steward', fr: 'Gestionnaire de programme' },
   forecasting_analyst: { en: 'Forecasting analyst', fr: 'Analyste des prévisions' },
+  geospatial_analyst: { en: 'Geospatial analyst', fr: 'Analyste géospatial' },
   population_steward: { en: 'Population steward', fr: 'Gestionnaire des données de population' },
+  researcher: { en: 'Researcher', fr: 'Chercheur' },
+  data_governance_reviewer: { en: 'Data governance reviewer', fr: 'Réviseur de la gouvernance des données' },
   indicator_steward: { en: 'Indicator steward', fr: 'Gestionnaire d’indicateurs' },
   lab_verifier: { en: 'Laboratory verifier', fr: 'Vérificateur de laboratoire' },
   incident_commander: { en: 'Incident commander', fr: 'Commandant d’incident' },
@@ -46,12 +49,16 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   emergency_authority: { en: 'Emergency authority', fr: 'Autorité d’urgence' },
   safety_reporter: { en: 'Vaccine safety reporter', fr: 'Déclarant de sécurité vaccinale' },
   safety_assessor: { en: 'Vaccine safety assessor', fr: 'Évaluateur de sécurité vaccinale' },
+  pharmacovigilance_officer: { en: 'Pharmacovigilance officer', fr: 'Agent de pharmacovigilance' },
   reporting_officer: { en: 'Reporting officer', fr: 'Agent de rapportage' },
   report_reviewer: { en: 'Report reviewer', fr: 'Réviseur de rapports' },
   integration_admin: { en: 'Integration administrator', fr: 'Administrateur d’intégration' },
   vaccinator: { en: 'Vaccinator', fr: 'Vaccinateur' },
   epi_officer: { en: 'Immunisation programme officer', fr: 'Agent du programme de vaccination' },
   malaria_officer: { en: 'Malaria officer', fr: 'Agent du programme paludisme' },
+  hiv_programme_officer: { en: 'HIV/AIDS programme officer', fr: 'Agent du programme VIH/sida' },
+  tb_programme_officer: { en: 'Tuberculosis programme officer', fr: 'Agent du programme tuberculose' },
+  assigned_clinician: { en: 'Assigned clinician', fr: 'Clinicien assigné' },
   facility_surveillance_officer: { en: 'Facility surveillance officer', fr: 'Agent de surveillance de la formation sanitaire' },
 };
 
@@ -75,11 +82,14 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   outbreak_detection: { en: 'Outbreak detection', fr: 'Détection des épidémies' },
   programme_definitions: { en: 'Programme definitions', fr: 'Définitions de programme' },
   forecasting: { en: 'Forecasting', fr: 'Prévisions' },
+  geospatial_analysis: { en: 'Geospatial analysis', fr: 'Analyse géospatiale' },
   population_denominators: { en: 'Population denominators', fr: 'Dénominateurs de population' },
+  research_evaluation: { en: 'Research and evaluation', fr: 'Recherche et évaluation' },
   national_indicators: { en: 'National indicators', fr: 'Indicateurs nationaux' },
   laboratory_surveillance: { en: 'Laboratory surveillance', fr: 'Surveillance de laboratoire' },
   outbreak_response: { en: 'Outbreak response', fr: 'Réponse aux épidémies' },
   contact_tracing: { en: 'Contact tracing', fr: 'Traçage des contacts' },
+  pharmacovigilance: { en: 'Pharmacovigilance', fr: 'Pharmacovigilance' },
   vaccine_safety: { en: 'Vaccine safety', fr: 'Sécurité vaccinale' },
   emergency_coordination: { en: 'Emergency coordination', fr: 'Coordination des urgences' },
   vaccination_campaigns: { en: 'Vaccination campaigns', fr: 'Campagnes de vaccination' },
@@ -87,6 +97,8 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   facility_performance: { en: 'Facility performance', fr: 'Performance des formations sanitaires' },
   immunisation_programme: { en: 'Immunisation programme', fr: 'Programme de vaccination' },
   malaria_programme: { en: 'Malaria programme', fr: 'Programme paludisme' },
+  hiv_programme: { en: 'HIV/AIDS programme', fr: 'Programme VIH/sida' },
+  tb_programme: { en: 'Tuberculosis programme', fr: 'Programme tuberculose' },
 };
 
 export const STATE_LABELS: Record<string, { en: string; fr: string }> = {
@@ -106,6 +118,8 @@ export const STATE_LABELS: Record<string, { en: string; fr: string }> = {
   ADMINISTERED: { en: 'Given by a vaccinator', fr: 'Administrée par un vaccinateur' }, SOURCE_EVIDENCE: { en: 'From a source record (card)', fr: 'D’après un document source (carnet)' },
   GIVEN: { en: 'Given', fr: 'Administrée' }, NOT_YET_DUE: { en: 'Not yet due', fr: 'Pas encore due' }, DUE: { en: 'Due now', fr: 'À faire maintenant' }, OVERDUE: { en: 'Overdue', fr: 'En retard' },
   UNKNOWN_HISTORY: { en: 'History unknown', fr: 'Historique inconnu' }, WAITING_PREVIOUS_DOSE: { en: 'Waiting for the earlier dose', fr: 'En attente de la dose précédente' },
+  TRANSFER_PENDING: { en: 'Transfer awaiting acknowledgement', fr: 'Transfert en attente d’accusé' }, TRANSFERRED_OUT: { en: 'Transferred out', fr: 'Transféré' }, OUTCOME_RECORDED: { en: 'Outcome recorded', fr: 'Issue enregistrée' },
+  DISPUTED: { en: 'Disputed', fr: 'Contestée' }, MILESTONE: { en: 'Milestone', fr: 'Étape' },
   FACILITY: { en: 'Through the facility', fr: 'Par la formation sanitaire' }, OHN: { en: 'Through the health network (OHN)', fr: 'Par le réseau de santé (OHN)' },
 };
 

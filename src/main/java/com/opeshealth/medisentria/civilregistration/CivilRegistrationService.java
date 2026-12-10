@@ -277,7 +277,7 @@ public class CivilRegistrationService {
         }
         long reported = db.queryForObject("select count(*) from mort_record r where r.tenant_id=? and (select o.outcome from mort_outcome o where o.tenant_id=r.tenant_id and o.record_id=r.record_id order by o.seq desc limit 1)='DIED'", Long.class, t);
         List<UUID> died = db.queryForList("select r.record_id from mort_record r where r.tenant_id=? and (select o.outcome from mort_outcome o where o.tenant_id=r.tenant_id and o.record_id=r.record_id order by o.seq desc limit 1)='DIED'", UUID.class, t);
-        long notified = died.stream().filter(i -> Set.of("SENT", "REGISTERED", "REJECTED").contains(deathState.get(i))).count();
+        long notified = died.stream().filter(i -> deathState.containsKey(i) && Set.of("SENT", "REGISTERED", "REJECTED").contains(deathState.get(i))).count();
         long regd = died.stream().filter(i -> "REGISTERED".equals(deathState.get(i))).count();
         Map<String, Long> raw = new LinkedHashMap<>();
         raw.put("CIVIL_DEATHS_REPORTED", reported == 0 ? null : reported); raw.put("CIVIL_DEATHS_NOTIFIED", reported == 0 ? null : notified); raw.put("CIVIL_DEATHS_REGISTERED", reported == 0 ? null : regd);

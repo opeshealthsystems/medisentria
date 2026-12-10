@@ -1666,3 +1666,54 @@ test.describe('map snapshot pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('heading', { level: 1, name: 'Cartes' })).toBeVisible();
   });
 });
+
+test.describe('mortality and civil registration pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rec = {
+    recordId: ID, recordRef: 'MR-STUB-1', episodeId: ID, patientLink: 'link:stub-1', conditionCode: 'A41.9', status: 'AWAITING_CODING', outcome: 'DIED', eventTime: '2026-12-05T16:00:00Z', causeRestricted: true,
+    outcomes: [{ outcomeId: ID, outcome: 'DIED', eventTime: '2026-12-05T16:00:00Z', evidenceKind: 'FACILITY_DEATH_RECORD', evidenceRef: 'evidence:stub', sourceVersion: 1, supersedes: null, reasonCode: null, actor: 'mortofficer.synthetic', at: '2026-12-05T17:00:00Z' }],
+    certificates: [{ certificateId: ID, certifier: null, certifierRef: null, manner: null, pregnancy: null, autopsy: null, lines: [], supersedes: null, reasonCode: null, certifiedAt: '2026-12-05T18:00:00Z', current: true }],
+    codings: [], discrepancies: ['CERTIFICATE_NOT_CODED'], latestReview: null, recordedBy: 'mortofficer.synthetic', createdAt: '2026-12-05T17:00:00Z',
+  };
+  const notice = {
+    noticeId: ID, noticeRef: 'CN-STUB-1', eventType: 'DEATH', eventDate: '2026-12-05', personLink: 'link:stub-1', mortalityRecordId: ID, evidenceRef: 'evidence:stub', recipientRef: 'mock:registry', correctsNoticeId: null, supersededBy: null,
+    preparedBy: 'civilofficer.synthetic', validatedBy: 'civilsteward.synthetic', issuerRef: 'issuer:stub', state: 'SENT', officialRegistration: false, registrationReference: null, rejectionReason: null, attempts: 1,
+    events: [{ state: 'SENT', ref: 'status:202', actor: 'civilofficer.synthetic', at: '2026-12-05T19:00:00Z' }], receipts: [], createdAt: '2026-12-05T17:30:00Z',
+  };
+  const handlers = {
+    '/api/v1/surveillance/mortality/records$': (r: Route) => r.fulfill({ json: [{ recordId: ID, recordRef: 'MR-STUB-1', outcome: 'DIED', eventTime: rec.eventTime, status: 'AWAITING_CODING', discrepancies: ['CERTIFICATE_NOT_CODED'], createdAt: rec.createdAt }] }),
+    '/api/v1/surveillance/mortality/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/surveillance/mortality/report$': (r: Route) => r.fulfill({ json: { definitionVersion: 'v1', sourceWatermark: null, freshness: 'NO_DATA', figures: [{ key: 'MORTALITY_EPISODES', value: null, status: 'NOT_CONFIGURED' }, { key: 'MORTALITY_DEATHS', value: null, status: 'SUPPRESSED' }], outcomeCompletenessPercent: null, openDiscrepancies: 0, byCause: [] } }),
+    '/api/v1/integrations/civil-registration/notices$': (r: Route) => r.fulfill({ json: [{ noticeId: ID, noticeRef: 'CN-STUB-1', eventType: 'DEATH', eventDate: '2026-12-05', state: 'SENT', superseded: false, createdAt: notice.createdAt }] }),
+    '/api/v1/integrations/civil-registration/notices/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: notice }),
+    '/api/v1/integrations/civil-registration/receipts$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/integrations/civil-registration/report$': (r: Route) => r.fulfill({ json: { freshness: 'FRESH', sourceWatermark: notice.createdAt, prepared: 0, validated: 0, sendFailed: 0, pendingRegistration: 1, registered: 0, rejected: 0, oldestPendingSeconds: null, rejectedByReason: [], unmatchedReceipts: 0, conflictingReceipts: 0,
+      deathCompleteness: [{ key: 'CIVIL_DEATHS_REPORTED', value: null, status: 'SUPPRESSED' }], registeredCompletenessPercent: null } }),
+  };
+  test('the cause of death is hidden from a reader without cause access and the report never shows missing as zero', async ({ page }) => {
+    await stub(page, ['surveillance.mortality.read', 'surveillance.mortality.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/mortality');
+    await expect(page.getByRole('heading', { level: 1, name: 'Mortality surveillance' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /MR-STUB-1/ }).getByText('Awaiting coding')).toBeVisible();
+    await page.goto(`/surveillance/mortality/records/${ID}`);
+    await expect(page.getByText('The cause of death is hidden from your role.')).toBeVisible();
+    await expect(page.getByText('The current certificate is not coded')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Certify cause of death' })).toHaveCount(0);
+    await page.goto('/surveillance/mortality/reports');
+    await expect(page.getByText('Hidden (small count)').first()).toBeVisible();
+    await expect(page.getByText('Not known').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a sent notice is shown as a notification, not a registration; French labels', async ({ page }) => {
+    await stub(page, ['integrations.civil-registration.read', 'integrations.civil-registration.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/integrations/civil-registration/records/${ID}`);
+    await expect(page.getByText('No, notification only')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send notice' })).toHaveCount(0);
+    await page.goto('/integrations/civil-registration/reports');
+    await expect(page.getByText('Hidden (small count)').first()).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/integrations/civil-registration');
+    await expect(page.getByRole('heading', { level: 1, name: 'État civil' })).toBeVisible();
+  });
+});

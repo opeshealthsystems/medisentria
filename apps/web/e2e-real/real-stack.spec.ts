@@ -1650,3 +1650,87 @@ test.describe.serial('map snapshots on the real stack', () => {
     await fr.screenshot({ path: `${SHOTS}/maps-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('mortality and civil registration on the real stack', () => {
+  test('a death is certified by one person, coded by another from a named release, reviewed independently, then notified and registered only by the registry receipt', async ({ browser }) => {
+    test.setTimeout(300_000);
+    const stamp = localStamp(-1);
+    const officer = await asUser(browser, 'mortofficer.synthetic', '/surveillance/mortality');
+    await expect(officer.getByRole('heading', { level: 1, name: 'Mortality surveillance' })).toBeVisible();
+    await officer.getByLabel('Record reference', { exact: true }).fill('MR-REAL-1');
+    await officer.getByLabel('Disease episode ID', { exact: true }).fill('77777777-7777-4777-8777-777777777711');
+    await officer.getByLabel('Time of event', { exact: true }).fill(stamp);
+    await officer.getByLabel('Evidence reference', { exact: true }).fill('evidence:real-death-1');
+    await officer.getByRole('button', { name: 'Record outcome' }).click();
+    await expect(officer.getByText('Awaiting certificate').first()).toBeVisible();
+    await expect(officer.getByText('The cause of death is hidden from your role.')).toBeVisible();
+    const path = new URL(officer.url()).pathname;
+    const recordId = path.split('/').pop()!;
+    // Loss to follow-up is not a death: a death with follow-up evidence is refused.
+    await officer.goto('/surveillance/mortality');
+    await officer.getByLabel('Record reference', { exact: true }).fill('MR-REAL-2');
+    await officer.getByLabel('Disease episode ID', { exact: true }).fill('77777777-7777-4777-8777-777777777712');
+    await officer.getByLabel('Kind of evidence', { exact: true }).selectOption({ label: 'Follow-up attempt log' });
+    await officer.getByLabel('Time of event', { exact: true }).fill(stamp);
+    await officer.getByLabel('Evidence reference', { exact: true }).fill('evidence:real-visits-1');
+    await officer.getByRole('button', { name: 'Record outcome' }).click();
+    await expect(officer.getByText('death is never assumed from loss to follow-up')).toBeVisible();
+
+    const certifier = await asUser(browser, 'certifier.synthetic', path);
+    await certifier.getByLabel('Certifier credential reference', { exact: true }).fill('credential:real-cert-1');
+    await certifier.getByLabel('Part I line 1', { exact: true }).fill('Septic shock');
+    await certifier.getByLabel('Interval 1', { exact: true }).fill('2');
+    await certifier.getByRole('button', { name: 'Certify cause of death' }).click();
+    await expect(certifier.getByText('Septic shock').first()).toBeVisible();
+    await expect(certifier.getByText('Awaiting coding').first()).toBeVisible();
+    await expect(certifier.getByRole('button', { name: 'Assign code' })).toHaveCount(0);
+
+    const coder = await asUser(browser, 'mortcoder.synthetic', path);
+    await coder.getByLabel('Code set release ID', { exact: true }).fill('77777777-7777-4777-8777-777777777701');
+    await coder.getByLabel('Underlying cause code', { exact: true }).fill('Z99.9');
+    await coder.getByRole('button', { name: 'Assign code' }).click();
+    await expect(coder.getByText('a code is not in the named release')).toBeVisible();
+    await coder.getByLabel('Underlying cause code', { exact: true }).fill('A41.9');
+    await coder.getByRole('button', { name: 'Assign code' }).click();
+    await expect(coder.getByText('Sepsis, unspecified').first()).toBeVisible();
+    await coder.screenshot({ path: `${SHOTS}/mortality-record-en-desktop.png`, fullPage: true });
+
+    const reviewer = await asUser(browser, 'clinician.synthetic', path);
+    await reviewer.getByLabel('Review reference', { exact: true }).fill('review:real-mort-1');
+    await reviewer.getByRole('button', { name: 'Record review' }).click();
+    await expect(reviewer.getByText('Reviewed').first()).toBeVisible();
+    const fr = await asUser(browser, 'clinician.synthetic', path, 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Examiné').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/mortality-record-fr-mobile.png`, fullPage: true });
+
+    // Civil registration: a notification, validated by someone else, sent, and registered only by the registry's receipt.
+    const date = new Date(stamp).toISOString().slice(0, 10);
+    const civil = await asUser(browser, 'civilofficer.synthetic', '/integrations/civil-registration');
+    await expect(civil.getByRole('heading', { level: 1, name: 'Civil registration' })).toBeVisible();
+    await civil.getByLabel('Notice reference', { exact: true }).fill('CN-REAL-1');
+    await civil.getByLabel('Kind of event', { exact: true }).selectOption({ label: 'Death' });
+    await civil.getByLabel('Date of event', { exact: true }).fill(date);
+    await civil.getByLabel('Person link', { exact: true }).fill('link:syn-death-1');
+    await civil.getByLabel('Death record ID', { exact: true }).fill(recordId);
+    await civil.getByLabel('Evidence reference', { exact: true }).fill('evidence:real-cert-1');
+    await civil.getByRole('button', { name: 'Prepare notice' }).click();
+    await expect(civil.getByText('No, notification only')).toBeVisible();
+    const npath = new URL(civil.url()).pathname;
+    const steward = await asUser(browser, 'civilsteward.synthetic', npath);
+    await steward.getByLabel('Issuer reference', { exact: true }).fill('issuer:real-facility-1');
+    await steward.getByRole('button', { name: 'Validate notice' }).click();
+    await expect(steward.getByText('Validated').first()).toBeVisible();
+    const sender = await asUser(browser, 'civilofficer.synthetic', npath);
+    await sender.getByRole('button', { name: 'Send notice' }).click();
+    await expect(sender.getByText('Sent, awaiting registration').first()).toBeVisible();
+    await expect(sender.getByText('No, notification only')).toBeVisible();
+    await sender.getByLabel('Registration reference', { exact: true }).fill('CRA-REAL-0001');
+    await sender.getByRole('button', { name: 'Record receipt' }).click();
+    await expect(sender.getByText('Yes, confirmed by the registry')).toBeVisible();
+    await sender.screenshot({ path: `${SHOTS}/civil-registration-en-desktop.png`, fullPage: true });
+    const rep = await asUser(browser, 'civilsteward.synthetic', '/integrations/civil-registration/reports', 'fr');
+    await expect(rep.getByRole('heading', { level: 1 })).toContainText('État civil');
+    await rep.screenshot({ path: `${SHOTS}/civil-registration-fr-mobile.png`, fullPage: true });
+  });
+});

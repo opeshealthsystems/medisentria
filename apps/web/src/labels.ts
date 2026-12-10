@@ -48,6 +48,10 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   emergency_authority: { en: 'Emergency authority', fr: 'Autorité d’urgence' },
   safety_reporter: { en: 'Vaccine safety reporter', fr: 'Déclarant de sécurité vaccinale' },
   safety_assessor: { en: 'Vaccine safety assessor', fr: 'Évaluateur de sécurité vaccinale' },
+  death_certifier: { en: 'Death certifier', fr: 'Certificateur de décès' },
+  mortality_coder: { en: 'Cause-of-death coder', fr: 'Codeur des causes de décès' },
+  mortality_officer: { en: 'Mortality officer', fr: 'Agent de mortalité' },
+  civil_registry_officer: { en: 'Civil registration officer', fr: 'Agent d’état civil' },
   pharmacovigilance_officer: { en: 'Pharmacovigilance officer', fr: 'Agent de pharmacovigilance' },
   reporting_officer: { en: 'Reporting officer', fr: 'Agent de rapportage' },
   report_reviewer: { en: 'Report reviewer', fr: 'Réviseur de rapports' },
@@ -84,6 +88,8 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   laboratory_surveillance: { en: 'Laboratory surveillance', fr: 'Surveillance de laboratoire' },
   outbreak_response: { en: 'Outbreak response', fr: 'Réponse aux épidémies' },
   contact_tracing: { en: 'Contact tracing', fr: 'Traçage des contacts' },
+  mortality_surveillance: { en: 'Mortality surveillance', fr: 'Surveillance de la mortalité' },
+  civil_registration: { en: 'Civil registration', fr: 'État civil' },
   pharmacovigilance: { en: 'Pharmacovigilance', fr: 'Pharmacovigilance' },
   vaccine_safety: { en: 'Vaccine safety', fr: 'Sécurité vaccinale' },
   emergency_coordination: { en: 'Emergency coordination', fr: 'Coordination des urgences' },
@@ -125,5 +131,5 @@ export function parseLines(text: string): string[][] {
 
 export const KNOWN_ROLES = [
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
-  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
+  'death_certifier', 'mortality_coder', 'mortality_officer', 'civil_registry_officer', 'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
 ] as const;

@@ -67,6 +67,12 @@ const USERS = {
   'tracer2.synthetic': 'Synthetic contact tracer (second)',
   'indsteward.synthetic': 'Synthetic indicator steward',
   'popsteward.synthetic': 'Synthetic population steward',
+  'hivofficer.synthetic': 'Synthetic HIV programme officer',
+  'hivclinician.synthetic': 'Synthetic assigned clinician (HIV)',
+  'hivprivacy.synthetic': 'Synthetic privacy officer (HIV aggregates)',
+  'tbofficer.synthetic': 'Synthetic tuberculosis programme officer',
+  'tbclinician.synthetic': 'Synthetic assigned clinician (tuberculosis)',
+  'tbclinician2.synthetic': 'Synthetic assigned clinician (receiving transfers)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

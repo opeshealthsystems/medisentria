@@ -116,6 +116,67 @@ class EvidenceIntegrationTest {
         assertTrue(service.snapshot(s).counts().isEmpty());
     }
 
+    @Test void directSqlCorrectionWaitsForApplicationCorrectionAndRejectsStaleRevision() throws Exception {
+        Scope s=scope(); UUID episode=UUID.randomUUID();
+        service.append(s,episode,cmd(1,"A",false));
+        var winner=cmd(2,"B",false);
+        var stale=cmd(2,"C",false);
+        var contenderPid=new CompletableFuture<Integer>();
+        try(var pool=Executors.newSingleThreadExecutor()){
+            Future<String> pending=new TransactionTemplate(transactions).execute(status->{
+                assertEquals(winner,service.append(s,episode,winner).command());
+                int holderPid=db.queryForObject("select pg_backend_pid()",Integer.class);
+                var contender=pool.submit(()->{
+                    try {
+                        new TransactionTemplate(transactions).executeWithoutResult(otherStatus->{
+                            DatabaseScope.bind(db,s);
+                            db.queryForObject("select set_config('statement_timeout','15s',true)",String.class);
+                            contenderPid.complete(db.queryForObject("select pg_backend_pid()",Integer.class));
+                            insertEvidence(s,episode,stale);
+                        });
+                        return "unexpected-success";
+                    } catch(DataAccessException rejected) {
+                        return assertInstanceOf(java.sql.SQLException.class,rejected.getMostSpecificCause()).getSQLState();
+                    }
+                });
+                try {
+                    int pid=contenderPid.get(5,TimeUnit.SECONDS);
+                    assertNotEquals(holderPid,pid);
+                    long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+                    boolean blocked=false;
+                    do {
+                        blocked=Boolean.TRUE.equals(db.queryForObject(
+                            "select ? = any(pg_blocking_pids(?))",Boolean.class,holderPid,pid));
+                        if(!blocked) Thread.sleep(25);
+                    } while(!blocked && System.nanoTime()<deadline && !contender.isDone());
+                    assertTrue(blocked,"Direct correction must wait for the application episode lock");
+                    assertFalse(contender.isDone());
+                } catch(InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError("Interrupted while observing evidence contention",interrupted);
+                } catch(ExecutionException | TimeoutException failure) {
+                    throw new AssertionError("Direct SQL session did not start",failure);
+                }
+                return contender;
+            });
+            // The application transaction has committed before the waiting insert is resolved.
+            assertEquals("23514",pending.get(20,TimeUnit.SECONDS));
+        }
+        var history=service.history(s,episode);
+        assertEquals(2,history.size());
+        assertEquals(winner,history.getLast().command());
+        assertEquals(winner,service.append(s,episode,winner).command());
+        assertThrows(ApiErrors.Conflict.class,()->service.append(s,episode,stale));
+        var counts=service.snapshot(s).counts();
+        assertEquals(1,counts.size());
+        assertEquals("B",counts.getFirst().diseaseCode());
+        assertEquals(1,counts.getFirst().recordedCases());
+        // A valid next correction still succeeds after the rejected direct insert.
+        var next=cmd(3,"D",false);
+        assertEquals(next,service.append(s,episode,next).command());
+        assertEquals(3,service.history(s,episode).size());
+    }
+
     private void assertRevisionViolation(Scope s,UUID episode,EvidenceService.Command command,boolean createEpisode){
         var error=assertThrows(DataAccessException.class,()->new TransactionTemplate(transactions).executeWithoutResult(status->{
             DatabaseScope.bind(db,s);

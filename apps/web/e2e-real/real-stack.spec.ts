@@ -1457,6 +1457,104 @@ test.describe.serial('vaccine safety on the real stack', () => {
   });
 });
 
+test.describe.serial('programme engine journeys on the real stack (HIV and tuberculosis)', () => {
+  test('HIV: an officer enrols by opaque reference, assigns a clinician who records evidence; the privacy officer sees only protected aggregates', async ({ browser }) => {
+    const officer = await asUser(browser, 'hivofficer.synthetic', '/programmes/hiv');
+    await expect(officer.getByRole('heading', { level: 1, name: 'HIV/AIDS programme' })).toBeVisible();
+    const enrol = officer.getByRole('region', { name: 'Enrol a person' });
+    await enrol.getByLabel('Person reference', { exact: true }).fill('link:real-hiv-1');
+    await enrol.getByLabel('Facility reference', { exact: true }).fill('facility:real-1');
+    await enrol.getByLabel('Source evidence reference', { exact: true }).fill('evidence:real-referral-1');
+    await enrol.getByRole('button', { name: 'Enrol', exact: true }).click();
+    await expect(officer.getByRole('heading', { name: 'Evidence timeline' })).toBeVisible();
+    await expect(officer.getByText('link:real-hiv-1').first()).toBeVisible();
+    const path = new URL(officer.url()).pathname;
+    expect(path).not.toMatch(/\b(CORE|MS)[-_ ]?\d+/i);
+    const assign = officer.getByRole('region', { name: 'Assigned clinician' });
+    await assign.getByLabel('Clinician sign-in name', { exact: true }).fill('hivclinician.synthetic');
+    await assign.getByRole('button', { name: 'Assign', exact: true }).click();
+    await expect(officer.getByText('hivclinician.synthetic').first()).toBeVisible();
+    await officer.screenshot({ path: `${SHOTS}/programme-hiv-record-en-desktop.png`, fullPage: true });
+
+    const clinician = await asUser(browser, 'hivclinician.synthetic', path);
+    const rec = clinician.getByRole('region', { name: 'Record a milestone, outcome or loss to follow-up' });
+    await rec.getByLabel('Milestone or outcome', { exact: true }).selectOption({ label: 'Status verified with laboratory evidence' });
+    await rec.getByLabel('Evidence reference', { exact: true }).fill('evidence:real-lab-1');
+    await rec.getByRole('button', { name: 'Record', exact: true }).click();
+    await expect(clinician.getByRole('row', { name: /Status verified with laboratory evidence.*evidence:real-lab-1/ })).toBeVisible();
+    // A clinician of another programme cannot open the record.
+    const stranger = await asUser(browser, 'tbclinician.synthetic', path);
+    await expect(stranger.getByRole('heading', { name: 'Evidence timeline' })).toHaveCount(0);
+
+    const privacy = await asUser(browser, 'hivprivacy.synthetic', '/programmes/hiv');
+    await expect(privacy.getByText('You can read protected aggregate figures for this programme, but not individual records.')).toBeVisible();
+    await expect(privacy.getByText('link:real-hiv-1')).toHaveCount(0);
+    const rep = await asUser(browser, 'hivprivacy.synthetic', '/programmes/hiv/reports', 'fr');
+    await rep.setViewportSize({ width: 390, height: 844 });
+    await expect(rep.getByRole('heading', { name: 'Chiffres agrégés protégés' })).toBeVisible();
+    await expect(rep.getByText('Masqué : petit effectif').first()).toBeVisible();
+    await rep.screenshot({ path: `${SHOTS}/programme-hiv-reports-fr-mobile.png`, fullPage: true });
+  });
+
+  test('tuberculosis: confirmed episode, milestone, transfer acknowledged by the receiver (no double count), outcome reviewed by another person', async ({ browser }) => {
+    const officer = await asUser(browser, 'tbofficer.synthetic', '/programmes/tuberculosis');
+    await expect(officer.getByRole('heading', { level: 1, name: 'Tuberculosis programme' })).toBeVisible();
+    const enrol = officer.getByRole('region', { name: 'Enrol a person' });
+    await enrol.getByLabel('Confirmed episode', { exact: true }).selectOption({ label: 'link:seed-tb-1' });
+    await enrol.getByLabel('Facility reference', { exact: true }).fill('facility:real-a');
+    await enrol.getByLabel('Source evidence reference', { exact: true }).fill('evidence:real-register-1');
+    await enrol.getByRole('button', { name: 'Enrol', exact: true }).click();
+    await expect(officer.getByRole('heading', { name: 'Evidence timeline' })).toBeVisible();
+    const path = new URL(officer.url()).pathname;
+    const assign = officer.getByRole('region', { name: 'Assigned clinician' });
+    await assign.getByLabel('Clinician sign-in name', { exact: true }).fill('tbclinician.synthetic');
+    await assign.getByRole('button', { name: 'Assign', exact: true }).click();
+    await expect(officer.getByText('tbclinician.synthetic').first()).toBeVisible();
+
+    const sender = await asUser(browser, 'tbclinician.synthetic', path);
+    const rec = sender.getByRole('region', { name: 'Record a milestone, outcome or loss to follow-up' });
+    await rec.getByLabel('Milestone or outcome', { exact: true }).selectOption({ label: 'Treatment started' });
+    await rec.getByLabel('Evidence reference', { exact: true }).fill('evidence:real-start-1');
+    await rec.getByRole('button', { name: 'Record', exact: true }).click();
+    await expect(sender.getByRole('row', { name: /Treatment started.*evidence:real-start-1/ })).toBeVisible();
+    const tr = sender.getByRole('region', { name: 'Transfers' });
+    await tr.getByLabel('Receiving clinician sign-in name', { exact: true }).fill('tbclinician2.synthetic');
+    await tr.getByLabel('Receiving facility reference', { exact: true }).fill('facility:real-b');
+    await tr.getByRole('button', { name: 'Request transfer' }).click();
+    await expect(sender.getByText('Awaiting acknowledgement').first()).toBeVisible();
+
+    // Nothing changes until the named receiver acknowledges; the acknowledgement opens the receiving enrolment.
+    const receiver = await asUser(browser, 'tbclinician2.synthetic', path);
+    await receiver.getByRole('button', { name: 'Acknowledge and take over' }).click();
+    await expect(receiver.getByRole('link', { name: 'Continues an enrolment at another facility' })).toBeVisible();
+    const newPath = new URL(receiver.url()).pathname;
+    expect(newPath).not.toBe(path);
+    const out = receiver.getByRole('region', { name: 'Record a milestone, outcome or loss to follow-up' });
+    await out.getByLabel('Type', { exact: true }).selectOption({ label: 'Outcome' });
+    await out.getByLabel('Milestone or outcome', { exact: true }).selectOption({ label: 'Cured' });
+    await out.getByLabel('Evidence reference', { exact: true }).fill('evidence:real-outcome-1');
+    await out.getByRole('button', { name: 'Record', exact: true }).click();
+    await expect(receiver.getByText('Outcome recorded').first()).toBeVisible();
+    // The person who recorded the outcome is not offered its review.
+    await expect(receiver.getByRole('button', { name: 'Confirm outcome' })).toHaveCount(0);
+
+    const reviewer = await asUser(browser, 'tbofficer.synthetic', newPath);
+    const rv = reviewer.getByRole('region', { name: 'Review the latest outcome' });
+    await rv.getByLabel('Reason', { exact: true }).selectOption({ label: 'Checked against the register' });
+    await rv.getByRole('button', { name: 'Confirm outcome' }).click();
+    await expect(reviewer.getByRole('row', { name: /Cured.*evidence:real-outcome-1.*Confirmed/ })).toBeVisible();
+    // The sending enrolment no longer takes records.
+    const old = await asUser(browser, 'tbofficer.synthetic', path);
+    await expect(old.getByText('Transferred out').first()).toBeVisible();
+    await old.screenshot({ path: `${SHOTS}/programme-tb-record-en-desktop.png`, fullPage: true });
+
+    const rep = await asUser(browser, 'tbofficer.synthetic', '/programmes/tuberculosis/reports', 'fr');
+    await rep.setViewportSize({ width: 390, height: 844 });
+    await expect(rep.getByRole('heading', { name: 'Chiffres agrégés protégés' })).toBeVisible();
+    await rep.screenshot({ path: `${SHOTS}/programme-tb-reports-fr-mobile.png`, fullPage: true });
+  });
+});
+
 test.describe.serial('medicine safety on the real stack', () => {
   const form = (p: Page, button: string) => p.locator('form').filter({ has: p.getByRole('button', { name: button, exact: true }) });
   test('product reference, independent assessment, an approved threshold raising a signal for review, and a recorded (not sent) regulatory report', async ({ browser }) => {

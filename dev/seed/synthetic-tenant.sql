@@ -106,6 +106,16 @@ begin
     ('vsassessor2.synthetic','safety_assessor','vaccine_safety'),
     ('reviewer.synthetic','government_reviewer','vaccine_safety'),
     ('clinician.synthetic','clinical_reviewer','vaccine_safety'),
+    ('hivofficer.synthetic','hiv_programme_officer','hiv_programme'),
+    ('hivclinician.synthetic','assigned_clinician','hiv_programme'),
+    ('hivprivacy.synthetic','privacy_officer','hiv_programme'),
+    ('progsteward.synthetic','programme_steward','hiv_programme'),
+    ('reviewer.synthetic','government_reviewer','hiv_programme'),
+    ('tbofficer.synthetic','tb_programme_officer','tb_programme'),
+    ('tbclinician.synthetic','assigned_clinician','tb_programme'),
+    ('tbclinician2.synthetic','assigned_clinician','tb_programme'),
+    ('progsteward.synthetic','programme_steward','tb_programme'),
+    ('reviewer.synthetic','government_reviewer','tb_programme'),
     ('pvofficer.synthetic','pharmacovigilance_officer','pharmacovigilance'),
     ('pvassessor.synthetic','safety_assessor','pharmacovigilance'),
     ('reviewer.synthetic','government_reviewer','pharmacovigilance'),
@@ -207,4 +217,42 @@ begin
     values (t,rel,'http://hl7.org/fhir/sid/icd-10','2019-synthetic','WHO_ICD10','synthetic fixture, not a licensed release',repeat('0',64),'seed');
   insert into terminology_code(tenant_id,release_id,code,language,display) values (t,rel,'A41.9','en','Sepsis, unspecified'),(t,rel,'J18.9','en','Pneumonia, unspecified');
   insert into terminology_active(tenant_id,system_uri,release_id,action,approval_ref,content_sha256,actor) values (t,'http://hl7.org/fhir/sid/icd-10',rel,'PUBLISH','seed:synthetic-approval',repeat('0',64),'seed');
+-- Shared programme engine: synthetic HIV and tuberculosis programmes. Approved case policies (B24, A15), approved SYNTHETIC definitions (milestones, outcomes, indicators; labelled synthetic, not clinical guidance)
+-- and three confirmed tuberculosis episodes with fixed identifiers, standing in for the owning modules' approval flows. Synthetic.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111';
+  hp uuid := '55555555-5555-4555-8555-555555555511'; tp uuid := '55555555-5555-4555-8555-555555555512';
+  hd uuid := '55555555-5555-4555-8555-555555555501'; td uuid := '55555555-5555-4555-8555-555555555502';
+begin
+  insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,proposed_by) values (t,hp,'ICD-10-WHO','2019','B24',24,'basis:synthetic-seed','seed'),(t,tp,'ICD-10-WHO','2019','A15',24,'basis:synthetic-seed','seed');
+  insert into case_policy_event(tenant_id,policy_id,state,actor,approval_ref) values (t,hp,'APPROVED','seed-approver','seed:synthetic-approval'),(t,tp,'APPROVED','seed-approver','seed:synthetic-approval');
+  insert into pe_programme(tenant_id,programme_ref,created_by) values (t,'hiv','seed'),(t,'tuberculosis','seed');
+  insert into pe_definition(tenant_id,definition_id,programme_ref,version_label,name_en,name_fr,source_kind,policy_id,requires_episode,synthetic,proposed_by) values
+    (t,hd,'hiv','synthetic-v1','HIV/AIDS programme','Programme VIH/sida','POLICY',hp,false,true,'seed'),
+    (t,td,'tuberculosis','synthetic-v1','Tuberculosis programme','Programme tuberculose','POLICY',tp,true,true,'seed');
+  insert into pe_definition_event(tenant_id,definition_id,state,approval_ref,actor) values (t,hd,'APPROVED','seed:synthetic-approval','seed-approver'),(t,td,'APPROVED','seed:synthetic-approval','seed-approver');
+  insert into pe_code(tenant_id,definition_id,list_kind,code,label_en,label_fr,requires_evidence,ordinal) values
+    (t,hd,'MILESTONE','STATUS_VERIFIED','Status verified with laboratory evidence','Statut vérifié avec preuve de laboratoire',true,0),
+    (t,hd,'MILESTONE','ART_STARTED','Treatment started','Traitement commencé',true,1),
+    (t,hd,'MILESTONE','VIRAL_LOAD_TESTED','Viral load tested','Charge virale testée',true,2),
+    (t,hd,'MILESTONE','VIRAL_LOAD_SUPPRESSED','Viral load result recorded as suppressed','Résultat de charge virale enregistré comme supprimée',true,3),
+    (t,hd,'MILESTONE','FOLLOW_UP_VISIT','Follow-up visit','Visite de suivi',false,4),
+    (t,hd,'OUTCOME','DIED','Died','Décédé',true,0),(t,hd,'OUTCOME','CARE_ENDED','Care ended','Fin de la prise en charge',true,1),
+    (t,td,'MILESTONE','DIAGNOSTIC_EVIDENCE_RECORDED','Diagnostic evidence recorded','Preuve de diagnostic enregistrée',true,0),
+    (t,td,'MILESTONE','TREATMENT_STARTED','Treatment started','Traitement commencé',true,1),
+    (t,td,'MILESTONE','TREATMENT_REVIEW_DONE','Treatment review done','Revue du traitement faite',true,2),
+    (t,td,'MILESTONE','FOLLOW_UP_VISIT','Follow-up visit','Visite de suivi',false,3),
+    (t,td,'OUTCOME','CURED','Cured','Guéri',true,0),(t,td,'OUTCOME','TREATMENT_COMPLETED','Treatment completed','Traitement terminé',true,1),
+    (t,td,'OUTCOME','TREATMENT_FAILED','Treatment failed','Échec du traitement',true,2),(t,td,'OUTCOME','DIED','Died','Décédé',true,3),(t,td,'OUTCOME','NOT_EVALUATED','Not evaluated','Non évalué',true,4);
+  insert into pe_indicator(tenant_id,definition_id,indicator_key,label_en,label_fr,numerator,denominator,exclusions,ordinal) values
+    (t,hd,'known_status','People who know their status (verified)','Personnes connaissant leur statut (vérifié)','M:STATUS_VERIFIED','ENROLLED','',0),
+    (t,hd,'on_treatment','Of those with verified status, on treatment','Parmi les statuts vérifiés, sous traitement','M:ART_STARTED','M:STATUS_VERIFIED','',1),
+    (t,hd,'suppressed','Of those tested, viral load recorded as suppressed','Parmi les testés, charge virale supprimée','M:VIRAL_LOAD_SUPPRESSED','M:VIRAL_LOAD_TESTED','',2),
+    (t,td,'treatment_success','Treatment success among evaluated outcomes and lost to follow-up','Succès du traitement parmi les issues évaluées et les perdus de vue','O:CURED,O:TREATMENT_COMPLETED','O:*,S:LOST_TO_FOLLOW_UP','',0),
+    (t,td,'outcome_recorded','Outcome recorded among those who started treatment','Issue enregistrée parmi ceux qui ont commencé le traitement','O:*','M:TREATMENT_STARTED','',1),
+    (t,td,'follow_up_coverage','Follow-up visit among those who started treatment','Visite de suivi parmi ceux qui ont commencé le traitement','M:FOLLOW_UP_VISIT','M:TREATMENT_STARTED','',2),
+    (t,td,'lost_to_follow_up','Lost to follow-up among those who started treatment','Perdus de vue parmi ceux qui ont commencé le traitement','S:LOST_TO_FOLLOW_UP','M:TREATMENT_STARTED','',3);
+  insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by)
+    select t, ('55555555-5555-4555-8555-55555555552' || g)::uuid, 'link:seed-tb-' || g, 'ICD-10-WHO','2019','A15','seed' from generate_series(1,3) g;
+  insert into episode_correction(tenant_id,episode_id,classification,reason_code,actor) select tenant_id, episode_id, 'CONFIRMED','SEED_FIXTURE','seed' from disease_episode where tenant_id=t and patient_link like 'link:seed-tb-%';
 end $$;

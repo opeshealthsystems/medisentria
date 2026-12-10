@@ -59,6 +59,8 @@ const USERS = {
   'vsreporter.synthetic': 'Synthetic vaccine safety reporter',
   'vsassessor.synthetic': 'Synthetic vaccine safety assessor',
   'vsassessor2.synthetic': 'Synthetic vaccine safety assessor (second)',
+  'pvofficer.synthetic': 'Synthetic pharmacovigilance officer',
+  'pvassessor.synthetic': 'Synthetic medicine safety assessor',
   'gateway.synthetic': 'Synthetic API gateway',
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',
@@ -67,6 +69,11 @@ const USERS = {
   'tracer2.synthetic': 'Synthetic contact tracer (second)',
   'indsteward.synthetic': 'Synthetic indicator steward',
   'popsteward.synthetic': 'Synthetic population steward',
+  'researcher.synthetic': 'Synthetic researcher',
+  'researcher2.synthetic': 'Synthetic researcher (second)',
+  'govreviewer.synthetic': 'Synthetic data governance reviewer',
+  'geoanalyst.synthetic': 'Synthetic geospatial analyst',
+  'georeviewer.synthetic': 'Synthetic report reviewer (maps)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

@@ -1591,3 +1591,133 @@ test.describe('programme pages (stubbed API; real-API evidence is in the real-st
     await expect(page.getByRole('row', { name: /Small indicator.*Hidden: small number/ })).toBeVisible();
   });
 });
+
+test.describe('medicine safety pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rep = {
+    reportId: ID, reportRef: 'PV-STUB-1', reportType: 'ADR', patientLink: 'link:stub-1', exposure: 'LISTED_PRODUCT', productRef: 'PROD-STUB', medicineCode: 'AMOXICILLIN', batchRef: 'LOT-STUB', reactionCode: 'ANAPHYLAXIS', defectCode: null,
+    exposureStart: null, onsetTime: '2026-12-05T16:00:00Z', seriousness: 'SERIOUS', association: 'TEMPORAL_ONLY', finding: 'NOT_ASSESSED', status: 'ASSIGNED', urgency: 'URGENT', urgentCare: true, submittedBy: 'pvofficer.synthetic',
+    triagedBy: 'reviewer.synthetic', assessor: 'tester', assessedBy: null, reviewRef: null, assessedAt: null, officialOutcome: null, outcomes: [], createdAt: '2026-12-05T17:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/surveillance/pharmacovigilance/reports$': (r: Route) => r.fulfill({ json: [rep] }),
+    '/api/v1/surveillance/pharmacovigilance/reports/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rep }),
+    '/api/v1/surveillance/pharmacovigilance/products$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/surveillance/pharmacovigilance/thresholds$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/surveillance/pharmacovigilance/evaluations$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/surveillance/pharmacovigilance/report$': (r: Route) => r.fulfill({ json: { reports: 1, adr: 1, quality: 0, serious: 1, awaitingAssessment: 1, urgentAwaitingAssessment: 1, assessed: 0, meanHoursToAssessment: null, signalsForReview: 0, signalsReviewed: 0, signalsInvestigated: 0, signalsDismissed: 0, submissionsRecorded: 0, byStatus: [{ reportType: 'ADR', status: 'ASSIGNED', reports: 1 }] } }),
+  };
+  test('a serious report shows the urgent-care notice, timing is not a finding, and missing turnaround shows as no data', async ({ page }) => {
+    await stub(page, ['surveillance.pharmacovigilance.read', 'surveillance.pharmacovigilance.report.read', 'surveillance.pharmacovigilance.submit'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/pharmacovigilance');
+    await expect(page.getByRole('heading', { level: 1, name: 'Medicine safety' })).toBeVisible();
+    await expect(page.getByText('Immediate care is given by the treating clinician outside this system.')).toBeVisible();
+    await expect(page.getByRole('row', { name: /PV-STUB-1/ }).getByText('Not assessed')).toBeVisible();
+    await page.goto(`/surveillance/pharmacovigilance/records/${ID}`);
+    await expect(page.getByText('Urgent care notice').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record assessment' })).toHaveCount(0);
+    await page.goto('/surveillance/pharmacovigilance/reports');
+    await expect(page.getByText('No data yet (nothing assessed)')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the assigned assessor sees the assessment form; French labels', async ({ page }) => {
+    await stub(page, ['surveillance.pharmacovigilance.read', 'surveillance.pharmacovigilance.assess'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/pharmacovigilance/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record assessment' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record triage' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Enregistrer l’évaluation' })).toBeVisible();
+    await page.goto('/surveillance/pharmacovigilance');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sécurité des médicaments' })).toBeVisible();
+  });
+});
+
+test.describe('research and evaluation pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const OUT = '22222222-2222-2222-2222-222222222222';
+  const req = { requestId: ID, title: 'Synthetic uptake study', researchQuestion: 'Did uptake change?', protocolRef: 'protocol:SYN-1', ethicsRef: 'ethics:SYN-IRB', dataUseAgreementRef: 'dua:SYN-3', recipientRef: 'mock:ok', variables: ['IMMUNISATION_PEOPLE', 'IMMUNISATION_ACTIVE_DOSES'],
+    retentionDays: 365, expiresOn: '2027-06-30', state: 'PROPOSED', contentHash: 'd'.repeat(64), proposedBy: 'researcher', proposedAt: '2026-12-01T10:00:00Z', decidedBy: null, decisionRef: null, outputs: [{ outputId: OUT, period: '2026-11', state: 'DRAFT', createdBy: 'researcher' }] };
+  const out = { outputId: OUT, requestId: ID, period: '2026-11', level: 'AGGREGATE', definitionHash: 'e'.repeat(64), state: 'DRAFT', createdBy: 'researcher', attempts: 0,
+    figures: [{ variable: 'IMMUNISATION_PEOPLE', value: 8, status: 'OK' }, { variable: 'IMMUNISATION_ACTIVE_DOSES', value: null, status: 'SUPPRESSED' }, { variable: 'MALARIA_DEATHS', value: null, status: 'NOT_CONFIGURED' }],
+    feeds: [{ source: 'IMMUNISATION', lastReceived: '2026-12-01T09:00:00Z', freshness: 'FRESH' }] };
+  const ev = { evaluationId: ID, evaluationKey: 'uptake-evaluation', version: 1, question: 'Did coverage change?', comparisonStart: '2025-01', comparisonEnd: '2025-12', indicators: [{ indicatorId: ID, key: 'dose-coverage', version: 1, name: 'Dose coverage', state: 'PUBLISHED' }],
+    findings: 'Coverage rose.', state: 'PROPOSED', superseded: false, contentHash: 'f'.repeat(64), createdBy: 'researcher', decidedBy: null };
+  const handlers = {
+    '/api/v1/analytics/research$': (r: Route) => r.fulfill({ json: [req] }),
+    '/api/v1/analytics/research/evaluations$': (r: Route) => r.fulfill({ json: [ev] }),
+    '/api/v1/analytics/research/outputs/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: out }),
+    '/api/v1/analytics/research/report$': (r: Route) => r.fulfill({ json: { requestsByState: { APPROVED: 1, PROPOSED: 1 }, outputsByState: { RECONCILED: 1 }, evaluationsByState: { APPROVED: 1 },
+      approvedStudies: [{ requestId: ID, title: 'Synthetic uptake study', recipientRef: 'mock:ok', state: 'APPROVED', expiresOn: '2027-06-30', retentionDays: 365, outputsReleased: 1, outputsPending: 0 }], expiringWithin30Days: [], figuresSuppressed: 1, figuresNotConfigured: 2, smallCountThreshold: 5 } }),
+    '/api/v1/analytics/research/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: req }),
+  };
+  test('a reviewer sees aggregate-only wording, withheld and missing figures, and cannot decide without a reference', async ({ page }) => {
+    await stub(page, ['analytics.research.read', 'analytics.research.report.read', 'analytics.research.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/analytics/research');
+    await expect(page.getByRole('heading', { level: 1, name: 'Research and evaluation' })).toBeVisible();
+    await expect(page.getByText('This module releases aggregate figures only.', { exact: false }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save request' })).toHaveCount(0);
+    await expect(page.getByRole('cell', { name: 'Synthetic uptake study' })).toBeVisible();
+    await page.goto(`/analytics/research/records/${ID}`);
+    await expect(page.getByText('ethics:SYN-IRB')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(page.getByText('Withheld (small count)')).toBeVisible();
+    await expect(page.getByText('Not configured at the source')).toBeVisible();
+    await expect(page.getByText('It is not zero.', { exact: false })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve output' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
+    await page.goto('/analytics/research/reports');
+    await expect(page.getByText('Approved studies and data-use audit').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a researcher can propose, cannot decide, and French labels exist', async ({ page }) => {
+    await stub(page, ['analytics.research.read', 'analytics.research.propose'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/analytics/research');
+    await expect(page.getByRole('heading', { level: 1, name: 'Recherche et évaluation' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enregistrer la demande' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approuver', exact: true })).toHaveCount(0);
+  });
+});
+
+test.describe('map snapshot pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const cell = (over: object) => ({ areaCode: 'SYN-D1', areaName: 'Synthetic district one', numerator: 12, denominator: 60000, denominatorRef: ID, ratePer100k: 20, reportingFacilities: 2, status: 'OK', ...over });
+  const snap = { snapshotId: ID, geographyVersionId: ID, geographyAuthorityRef: 'authority:synthetic', geographyEffectiveFrom: '2024-01-01', level: 'DISTRICT', indicatorRef: 'CASE_SIGNALS_CLASSIFIED', conditionCode: null, periodStart: '2025-01-01', periodEnd: '2025-12-31',
+    populationYear: 2025, smallCountThreshold: 5, definitionHash: 'd'.repeat(64), contentHash: 'c'.repeat(64), unmappedSignals: 2, sourceWatermark: '2026-12-01T10:00:00Z', freshness: 'STALE', state: 'DRAFT', createdBy: 'geoanalyst', decidedBy: null,
+    cells: [cell({}), cell({ areaCode: 'SYN-D2', areaName: 'Synthetic district two', numerator: null, denominator: null, ratePer100k: null, reportingFacilities: 0, status: 'NOT_AVAILABLE' }),
+      cell({ areaCode: 'SYN-D3', areaName: 'Synthetic district three', numerator: null, ratePer100k: null, status: 'SUPPRESSED' }), cell({ areaCode: 'SYN-D4', areaName: 'Synthetic district four', denominator: null, denominatorRef: null, ratePer100k: null, status: 'UNDEFINED' })] };
+  const handlers = {
+    '/api/v1/analytics/maps$': (r: Route) => r.fulfill({ json: [{ ...snap, cells: [] }] }),
+    '/api/v1/analytics/maps/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: snap }),
+    '/api/v1/analytics/maps/report$': (r: Route) => r.fulfill({ json: { geographies: [{ versionId: ID, authorityRef: 'authority:synthetic', effectiveFrom: '2024-01-01' }], snapshotsByState: { DRAFT: 1 }, cellsByStatus: { OK: 1, NOT_AVAILABLE: 1 }, snapshotsWithUnmappedSignals: 1, smallCountThreshold: 5 } }),
+  };
+  test('a missing denominator or area is never zero, small counts are withheld, there are no pins and an approver sees the decision', async ({ page }) => {
+    await stub(page, ['analytics.maps.read', 'analytics.maps.report.read', 'analytics.maps.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/analytics/maps');
+    await expect(page.getByRole('heading', { level: 1, name: 'Maps' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Prepare snapshot' })).toHaveCount(0);
+    await page.goto(`/analytics/maps/records/${ID}`);
+    await expect(page.getByText('This snapshot only holds totals for whole administrative areas. It contains no address, coordinate or point for any person.')).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: '20 per 100,000' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Not available for this area' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Withheld: small count' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'Rate undefined: no approved population figure' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Synthetic district two/ }).getByText('Not available for this area')).toBeVisible();
+    await expect(page.getByText('Counts below 5 are withheld, and so is the rate they would reveal.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve snapshot' })).toBeDisabled();
+    await page.goto('/analytics/maps/reports');
+    await expect(page.getByText('Snapshots and area status').first()).toBeVisible();
+    await expect(page.getByText('authority:synthetic')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, ['analytics.maps.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/analytics/maps');
+    await expect(page.getByRole('heading', { level: 1, name: 'Cartes' })).toBeVisible();
+  });
+});

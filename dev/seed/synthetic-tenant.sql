@@ -94,6 +94,9 @@ begin
     ('camplead.synthetic','campaign_site_lead','vaccination_campaigns'),
     ('campepi.synthetic','epi_officer','vaccination_campaigns'),
     ('campreview.synthetic','report_reviewer','vaccination_campaigns'),
+    ('geoanalyst.synthetic','geospatial_analyst','geospatial_analysis'),
+    ('georeviewer.synthetic','report_reviewer','geospatial_analysis'),
+    ('epidemiologist.synthetic','epidemiologist','geospatial_analysis'),
     ('coldofficer.synthetic','cold_chain_officer','cold_chain_monitoring'),
     ('coldofficer2.synthetic','cold_chain_officer','cold_chain_monitoring'),
     ('stockowner.synthetic','stock_owner','cold_chain_monitoring'),
@@ -113,6 +116,13 @@ begin
     ('tbclinician2.synthetic','assigned_clinician','tb_programme'),
     ('progsteward.synthetic','programme_steward','tb_programme'),
     ('reviewer.synthetic','government_reviewer','tb_programme'),
+    ('pvofficer.synthetic','pharmacovigilance_officer','pharmacovigilance'),
+    ('pvassessor.synthetic','safety_assessor','pharmacovigilance'),
+    ('reviewer.synthetic','government_reviewer','pharmacovigilance'),
+    ('clinician.synthetic','clinical_reviewer','pharmacovigilance'),
+    ('researcher.synthetic','researcher','research_evaluation'),
+    ('researcher2.synthetic','researcher','research_evaluation'),
+    ('govreviewer.synthetic','data_governance_reviewer','research_evaluation'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();

@@ -245,6 +245,24 @@ public final class Capabilities {
         ALL.put("logistics.cold-chain.dispose", ColdChainService.DISPOSE);
         ALL.put("logistics.cold-chain.stock", ColdChainService.OWNER);
         ALL.put("logistics.cold-chain.decide", ColdChainService.APPROVE);
+        ALL.put("programmes.hiv.read", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").read);
+        ALL.put("programmes.hiv.report.read", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").reportRead);
+        ALL.put("programmes.hiv.enrol", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").enrol);
+        ALL.put("programmes.hiv.assign", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").assign);
+        ALL.put("programmes.hiv.record", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").record);
+        ALL.put("programmes.hiv.transfer", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").transfer);
+        ALL.put("programmes.hiv.reconcile", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").reconcile);
+        ALL.put("programmes.hiv.definitions.propose", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").define);
+        ALL.put("programmes.hiv.definitions.decide", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("hiv").decide);
+        ALL.put("programmes.tuberculosis.read", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").read);
+        ALL.put("programmes.tuberculosis.report.read", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").reportRead);
+        ALL.put("programmes.tuberculosis.enrol", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").enrol);
+        ALL.put("programmes.tuberculosis.assign", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").assign);
+        ALL.put("programmes.tuberculosis.record", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").record);
+        ALL.put("programmes.tuberculosis.transfer", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").transfer);
+        ALL.put("programmes.tuberculosis.reconcile", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").reconcile);
+        ALL.put("programmes.tuberculosis.definitions.propose", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").define);
+        ALL.put("programmes.tuberculosis.definitions.decide", com.opeshealth.medisentria.programmes.ProgrammeCatalogue.ALL.get("tuberculosis").decide);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

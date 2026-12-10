@@ -55,6 +55,9 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   vaccinator: { en: 'Vaccinator', fr: 'Vaccinateur' },
   epi_officer: { en: 'Immunisation programme officer', fr: 'Agent du programme de vaccination' },
   malaria_officer: { en: 'Malaria officer', fr: 'Agent du programme paludisme' },
+  hiv_programme_officer: { en: 'HIV/AIDS programme officer', fr: 'Agent du programme VIH/sida' },
+  tb_programme_officer: { en: 'Tuberculosis programme officer', fr: 'Agent du programme tuberculose' },
+  assigned_clinician: { en: 'Assigned clinician', fr: 'Clinicien assigné' },
   facility_surveillance_officer: { en: 'Facility surveillance officer', fr: 'Agent de surveillance de la formation sanitaire' },
 };
 
@@ -92,6 +95,8 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   facility_performance: { en: 'Facility performance', fr: 'Performance des formations sanitaires' },
   immunisation_programme: { en: 'Immunisation programme', fr: 'Programme de vaccination' },
   malaria_programme: { en: 'Malaria programme', fr: 'Programme paludisme' },
+  hiv_programme: { en: 'HIV/AIDS programme', fr: 'Programme VIH/sida' },
+  tb_programme: { en: 'Tuberculosis programme', fr: 'Programme tuberculose' },
 };
 
 export const STATE_LABELS: Record<string, { en: string; fr: string }> = {
@@ -111,6 +116,8 @@ export const STATE_LABELS: Record<string, { en: string; fr: string }> = {
   ADMINISTERED: { en: 'Given by a vaccinator', fr: 'Administrée par un vaccinateur' }, SOURCE_EVIDENCE: { en: 'From a source record (card)', fr: 'D’après un document source (carnet)' },
   GIVEN: { en: 'Given', fr: 'Administrée' }, NOT_YET_DUE: { en: 'Not yet due', fr: 'Pas encore due' }, DUE: { en: 'Due now', fr: 'À faire maintenant' }, OVERDUE: { en: 'Overdue', fr: 'En retard' },
   UNKNOWN_HISTORY: { en: 'History unknown', fr: 'Historique inconnu' }, WAITING_PREVIOUS_DOSE: { en: 'Waiting for the earlier dose', fr: 'En attente de la dose précédente' },
+  TRANSFER_PENDING: { en: 'Transfer awaiting acknowledgement', fr: 'Transfert en attente d’accusé' }, TRANSFERRED_OUT: { en: 'Transferred out', fr: 'Transféré' }, OUTCOME_RECORDED: { en: 'Outcome recorded', fr: 'Issue enregistrée' },
+  DISPUTED: { en: 'Disputed', fr: 'Contestée' }, MILESTONE: { en: 'Milestone', fr: 'Étape' },
   FACILITY: { en: 'Through the facility', fr: 'Par la formation sanitaire' }, OHN: { en: 'Through the health network (OHN)', fr: 'Par le réseau de santé (OHN)' },
 };
 
@@ -125,5 +132,5 @@ export function parseLines(text: string): string[][] {
 
 export const KNOWN_ROLES = [
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
-  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
+  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward', 'hiv_programme_officer', 'tb_programme_officer', 'assigned_clinician',
 ] as const;

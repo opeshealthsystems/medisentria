@@ -2344,6 +2344,45 @@ test.describe('prevention campaign pages (stubbed API; real-API evidence is in t
   });
 });
 
+test.describe('antimicrobial resistance pages (stubbed API)', () => {
+  const ob = {
+    observationId: ID, labResultId: '33333333-3333-3333-3333-333333333333', isolateRef: 'iso:STUB-1', organismCode: '112283007', antimicrobialCode: 'J01DD04', method: null, breakpointVersion: 'EUCAST-2026', interpretation: 'R',
+    collectedOn: '2026-12-01', period: '2026-12', state: 'QUARANTINED', quarantineReason: 'MISSING_METHOD', reasonCode: null, duplicate: false, counted: false, labResultEffective: true,
+    organismCodeSet: 'NO_ACTIVE_RELEASE', antimicrobialCodeSet: 'NO_ACTIVE_RELEASE', receivedBy: 'labverifier.synthetic', validatedBy: null, receivedAt: '2026-12-02T10:00:00Z', validatedAt: null, note: 'SURVEILLANCE_ONLY_NOT_TREATMENT_GUIDANCE',
+  };
+  const handlers = {
+    '/api/v1/surveillance/antimicrobial-resistance/observations(\\?.*)?$': (r: Route) => r.fulfill({ json: [ob] }),
+    '/api/v1/surveillance/antimicrobial-resistance/observations/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ob }),
+    '/api/v1/surveillance/antimicrobial-resistance/aggregates$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/surveillance/antimicrobial-resistance/report(\\?.*)?$': (r: Route) => r.fulfill({ json: { period: '2026-12', completeness: { received: 1, quarantined: 1, pendingValidation: 0, validated: 0, rejected: 0, duplicates: 0, counted: 0, completenessPercent: 0 }, approved: [], awaitingApproval: 0, note: 'SURVEILLANCE_ONLY_NOT_TREATMENT_GUIDANCE' } }),
+  };
+  test('a quarantined result is set aside, cannot be validated, and no rate is shown without approval', async ({ page }) => {
+    await stub(page, ['surveillance.antimicrobial-resistance.read', 'surveillance.antimicrobial-resistance.report.read', 'surveillance.antimicrobial-resistance.validate'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/antimicrobial-resistance');
+    await expect(page.getByRole('heading', { level: 1, name: 'Antimicrobial resistance' })).toBeVisible();
+    await expect(page.getByText('This page never recommends a treatment').first()).toBeVisible();
+    await expect(page.getByRole('row', { name: /iso:STUB-1/ }).getByText('Set aside')).toBeVisible();
+    await page.goto(`/surveillance/antimicrobial-resistance/records/${ID}`);
+    await expect(page.getByText('the test method is missing').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Validate' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reject' })).toBeVisible();
+    await page.goto('/surveillance/antimicrobial-resistance/reports');
+    await expect(page.getByText('No approved summary for this month, so no rate is shown.')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a lab verifier cannot validate; French labels', async ({ page }) => {
+    await stub(page, ['surveillance.antimicrobial-resistance.read', 'surveillance.antimicrobial-resistance.receive'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/antimicrobial-resistance/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Reject' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/surveillance/antimicrobial-resistance');
+    await expect(page.getByRole('heading', { level: 1, name: 'Résistance aux antimicrobiens' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Enregistrer le résultat' })).toBeVisible();
+  });
+});
+
 test.describe('one health surveillance pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const sig = {
     signalId: ID, signalRef: 'OH-STUB-1', sector: 'ANIMAL', sourceRef: 'source:vet-post', signalType: 'LIVESTOCK_DIE_OFF', areaCode: 'SYN-POP-D1', areaName: 'Synthetic district one', areaLevel: 'DISTRICT',

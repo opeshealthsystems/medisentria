@@ -47,7 +47,8 @@ public class LaboratoryService {
 
     private static final String VERIFIED = "exists(select 1 from lab_result_event v where v.tenant_id=r.tenant_id and v.result_id=r.result_id and v.state='VERIFIED')";
     /** The latest verified version for the specimen and test is the effective one. */
-    private static final String EFFECTIVE = VERIFIED + " and not exists(select 1 from lab_result r2 join lab_result_event v2 on v2.tenant_id=r2.tenant_id and v2.result_id=r2.result_id and v2.state='VERIFIED'"
+    /** Package-visible so consuming surveillance services (MS-22) apply the same effectiveness rule in SQL; expects the lab_result alias {@code r}. */
+    static final String EFFECTIVE = VERIFIED + " and not exists(select 1 from lab_result r2 join lab_result_event v2 on v2.tenant_id=r2.tenant_id and v2.result_id=r2.result_id and v2.state='VERIFIED'"
         + " where r2.tenant_id=r.tenant_id and r2.specimen_ref=r.specimen_ref and r2.test_code=r.test_code and r2.source_version>r.source_version)";
     private static final String SELECT = "select r.result_id,r.specimen_ref,r.test_code,r.system_uri,r.method_code,r.result_value,r.interpretation,r.result_kind,r.source_version,r.received_by,r.received_at,"
         + "(select v.state from lab_result_event v where v.tenant_id=r.tenant_id and v.result_id=r.result_id) as st,(select v.reason_code from lab_result_event v where v.tenant_id=r.tenant_id and v.result_id=r.result_id) as rc,"
@@ -71,6 +72,9 @@ public class LaboratoryService {
         if (r.isEmpty()) throw new FoundationExceptions.Missing();
         return r.getFirst();
     }
+
+    /** For consuming surveillance modules (MS-22): the result as stored, for the caller's tenant. The caller has already passed its own gate. Not found for another tenant. */
+    public ResultView resultForSurveillance(Principal p, UUID id) { Check.required(id, "resultId"); return result(p, id); }
 
     /** Receives a FINAL (first) or AMENDED (later source version) result. It stays UNVERIFIED until a lab verifier acts. */
     @Transactional

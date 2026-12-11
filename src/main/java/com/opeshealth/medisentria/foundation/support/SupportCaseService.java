@@ -238,11 +238,16 @@ public class SupportCaseService {
         if (status != null && !status.isBlank()) Check.in(status, STATES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 200) throw new IllegalArgumentException("Invalid search");
-        return db.queryForList("select case_id from sc_case where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i))
+        // Stored-column predicates run in SQL before any cap; derived status is filtered afterwards and only then capped at 200.
+        String like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return db.queryForList("select case_id from sc_case where tenant_id=? and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz)"
+                + " and (?='' or lower(ticket_ref) like ? or lower(summary) like ?) order by created_at desc", UUID.class, p.scope().tenantId(),
+                ts(from), ts(from), ts(to), ts(to), q, like, like).stream().map(i -> view(p, i))
             .filter(v -> status == null || status.isBlank() || v.status().equals(status))
-            .filter(v -> from == null || !v.createdAt().isBefore(from)).filter(v -> to == null || v.createdAt().isBefore(to))
-            .filter(v -> q.isEmpty() || v.ticketRef().toLowerCase(Locale.ROOT).contains(q) || v.summary().toLowerCase(Locale.ROOT).contains(q)).toList();
+            .limit(200).toList();
     }
+
+    private static java.sql.Timestamp ts(Instant i) { return i == null ? null : java.sql.Timestamp.from(i); }
 
     /** Response SLA and recurring incidents. Response is the first classification. Cases still unanswered past their target count as breached. Mean is null, never zero, when none responded. */
     @Transactional

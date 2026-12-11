@@ -196,6 +196,15 @@ class SupportCaseIntegrationTest extends FoundationTestBase {
         assertFalse(identity.supportSessionActive(c.as(c.privacy()), SupportCaseService.sessionRef(w.caseId(), 1), java.time.Instant.now()));
         assertFalse(svc.accessActive(c.as(c.privacy()), w.caseId(), "facility:syn-05"));
     }
+    @Test void listFiltersReachCasesBeyondTheCap() { // CORE-22-T03 (filters before cap)
+        Ctx c = ctx();
+        adminSql("insert into sc_case(tenant_id,case_id,ticket_ref,category,severity,summary,opened_by,created_at) values (?,gen_random_uuid(),'ticket:syn-needle','GENERAL','LOW','Synthetic old case',?,now()-interval '400 days')", c.tenant(), c.admin());
+        adminSql("insert into sc_case(tenant_id,case_id,ticket_ref,category,severity,summary,opened_by) select ?,gen_random_uuid(),'ticket:syn-bulk-'||g,'GENERAL','LOW','Synthetic bulk',? from generate_series(1,250) g", c.tenant(), c.admin());
+        assertEquals(200, svc.cases(c.as(c.privacy()), null, null, null, null).size(), "list stays capped");
+        assertEquals(1, svc.cases(c.as(c.privacy()), null, null, null, "needle").size(), "search reaches the old row");
+        assertEquals(1, svc.cases(c.as(c.privacy()), "OPENED", null, java.time.Instant.now().minusSeconds(300L * 86400), null).size(), "period filter reaches the old row");
+        assertEquals(0, svc.cases(c.as(c.privacy()), null, null, null, "50%").size(), "wildcards are literal");
+    }
     private String secAdmin(UUID t) { String s = subject("sec"); grant(t, s, "security_admin", "foundation_administration"); return s; }
     private String adminQuery(String sql, Object... args) {
         try (var con = admin(); var st = con.prepareStatement(sql)) {

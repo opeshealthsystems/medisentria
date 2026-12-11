@@ -171,5 +171,6 @@ class EntitlementIntegrationTest extends FoundationTestBase {
         assertEquals(522, svc.exportCsv(c.as(c.ta()), null, null).split("\\n").length, "export has every row plus header");
         String m = svc.exportCsv(c.as(c.ta()), null, "old-match");
         assertEquals(2, m.split("\\n").length); assertTrue(m.contains("org:syn-old-match"));
+        assertEquals(1, svc.list(c.as(c.ta()), null, "old-match").size(), "list filter reaches rows beyond the old 500-row pre-cap");
     }
 }

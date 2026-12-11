@@ -282,7 +282,7 @@ public class EntitlementService {
         if (status != null && !status.isBlank()) Check.in(status, STATUSES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
-        return db.queryForList("select entitlement_id from sub_entitlement where tenant_id=? order by created_at desc limit 500", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i))
+        return db.queryForList("select entitlement_id from sub_entitlement where tenant_id=? order by created_at desc", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i))
             .filter(v -> status == null || status.isBlank() || v.status().equals(status))
             .filter(v -> q.isEmpty() || v.orgRef().toLowerCase(Locale.ROOT).contains(q) || v.planRef().toLowerCase(Locale.ROOT).contains(q)
                 || (v.sponsorRef() != null && v.sponsorRef().toLowerCase(Locale.ROOT).contains(q)) || (v.contractRef() != null && v.contractRef().toLowerCase(Locale.ROOT).contains(q)))

@@ -161,6 +161,10 @@ public class HealthWorkerService {
         return new Authority(id, actionClass, r.equals("ALLOWED"), r, v.status(), v.licenceStatus());
     }
 
+    /** Reuse seam for modules that bind work to a registered worker (MS-21 community health workers): the derived record in the caller's tenant.
+     *  The calling module applies its own gate; this method does not widen access to the registry pages. */
+    public WorkerView registeredWorker(Principal p, UUID id) { return view(p, id); }
+
     @Transactional(readOnly = true)
     public WorkerView detail(Principal p, UUID id) { gate.require(p, "HEALTH_WORKER_READ", READ); return view(p, id); }
 

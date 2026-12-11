@@ -1725,6 +1725,9 @@ test.describe.serial('patient identity on the real stack', () => {
     await fr.setViewportSize({ width: 390, height: 844 });
     await expect(fr.getByText('Doublons possibles et dossiers non liés').first()).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/patient-identity-reports-fr-mobile.png`, fullPage: true });
+  });
+});
+
 test.describe.serial('health worker registry on the real stack', () => {
   test('an administrator invites, a different steward verifies with step-up, permissions are granted, and a revoked licence blocks signatures but not emergency escalation', async ({ browser }) => {
     const prac = `prac:real-${Date.now()}`;

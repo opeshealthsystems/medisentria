@@ -173,4 +173,24 @@ class OutbreakResponseIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Missing.class, () -> svc.linkCase(b.as(b.cmd()), bid, ep), "another tenant's episode");
         assertEquals(1, svc.incidents(b.as(b.district())).size()); assertEquals(1, svc.incidents(a.as(a.district())).size());
     }
+
+    @Test void pendingHandoverCanBeCancelledOnlyByTheSenderAndThenCannotBeAcknowledged() { // MS-07-T02 (handover cancellation gap)
+        Ctx c = ctx();
+        IncidentView v = open(c, c.cmd()); UUID id = v.incidentId();
+        UUID tr = UUID.randomUUID(); svc.requestTransfer(c.as(c.cmd()), id, tr, c.cmd2(), "shift_change");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.cancelTransfer(c.as(c.cmd2()), id, tr, "plan_changed"), "the receiver cannot cancel");
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.cancelTransfer(c.as(c.district()), id, tr, "plan_changed"));
+        assertEquals(1, denials(c.tenant(), "NOT_SENDING_COMMANDER"));
+        var cancelled = svc.cancelTransfer(c.as(c.cmd()), id, tr, "plan_changed");
+        assertNull(cancelled.pendingTransferId()); assertEquals(c.cmd(), cancelled.commander());
+        assertEquals(cancelled, svc.cancelTransfer(c.as(c.cmd()), id, tr, "plan_changed"), "a replay returns the same state");
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.cancelTransfer(c.as(c.cmd()), id, tr, "other_reason"));
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.acknowledgeTransfer(c.as(c.cmd2()), id, tr), "a cancelled handover cannot be acknowledged");
+        assertEquals(c.cmd(), svc.detail(c.as(c.cmd()), id).commander());
+        // A new handover is possible after cancellation; once acknowledged it can no longer be cancelled.
+        UUID tr2 = UUID.randomUUID(); svc.requestTransfer(c.as(c.cmd()), id, tr2, c.cmd2(), "shift_change");
+        svc.acknowledgeTransfer(c.as(c.cmd2()), id, tr2);
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.cancelTransfer(c.as(c.cmd()), id, tr2, "too_late"));
+        assertEquals(c.cmd2(), svc.detail(c.as(c.cmd2()), id).commander());
+    }
 }

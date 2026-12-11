@@ -49,7 +49,7 @@ public class OutbreakResponseService {
             (rs, n) -> new Object[] { rs.getString(1), rs.getObject(2, UUID.class), rs.getString(3), rs.getString("st"), rs.getString("cmd"), rs.getTimestamp(6).toInstant(), rs.getString("proto"), rs.getString("rev") }, t, id);
         if (r.isEmpty()) throw new FoundationExceptions.Missing();
         Object[] o = r.getFirst();
-        var pending = db.query("select tr.transfer_id,tr.to_commander from ob_transfer tr where tr.tenant_id=? and tr.incident_id=? and not exists(select 1 from ob_transfer_ack a where a.tenant_id=tr.tenant_id and a.transfer_id=tr.transfer_id) order by tr.created_at desc limit 1",
+        var pending = db.query("select tr.transfer_id,tr.to_commander from ob_transfer tr where tr.tenant_id=? and tr.incident_id=? and not exists(select 1 from ob_transfer_ack a where a.tenant_id=tr.tenant_id and a.transfer_id=tr.transfer_id) and not exists(select 1 from ob_transfer_cancel x where x.tenant_id=tr.tenant_id and x.transfer_id=tr.transfer_id) order by tr.created_at desc limit 1",
             (rs, n) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2) }, t, id);
         var tasks = db.query("select k.task_id,k.title,k.action_owner,k.due_at,d.outcome_ref,d.occurred_at from ob_task k left join ob_task_done d on d.tenant_id=k.tenant_id and d.task_id=k.task_id where k.tenant_id=? and k.incident_id=? order by k.created_at,k.task_id",
             (rs, n) -> { Instant due = rs.getTimestamp(4).toInstant(); boolean done = rs.getString(5) != null; return new TaskView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), due, done, !done && due.isBefore(Instant.now()), rs.getString(5), done ? rs.getTimestamp(6).toInstant() : null); }, t, id);
@@ -187,13 +187,33 @@ public class OutbreakResponseService {
         Check.required(transferId, "transferId");
         UUID t = p.scope().tenantId();
         view(p, id);
-        var tr = db.query("select tr.to_commander,exists(select 1 from ob_transfer_ack a where a.tenant_id=tr.tenant_id and a.transfer_id=tr.transfer_id) from ob_transfer tr where tr.tenant_id=? and tr.transfer_id=? and tr.incident_id=?",
-            (rs, n) -> new Object[] { rs.getString(1), rs.getBoolean(2) }, t, transferId, id);
+        var tr = db.query("select tr.to_commander,exists(select 1 from ob_transfer_ack a where a.tenant_id=tr.tenant_id and a.transfer_id=tr.transfer_id),exists(select 1 from ob_transfer_cancel x where x.tenant_id=tr.tenant_id and x.transfer_id=tr.transfer_id) from ob_transfer tr where tr.tenant_id=? and tr.transfer_id=? and tr.incident_id=?",
+            (rs, n) -> new Object[] { rs.getString(1), rs.getBoolean(2), rs.getBoolean(3) }, t, transferId, id);
         if (tr.isEmpty()) throw new FoundationExceptions.Missing();
+        if (Boolean.TRUE.equals(tr.getFirst()[2])) throw new FoundationExceptions.Conflict("TRANSFER_CANCELLED");
         if (!p.actor().equals(tr.getFirst()[0])) throw gate.reject(p, "OUTBREAK_TRANSFER_ACK", "ob_incident", id.toString(), "outbreak_response", "NOT_RECEIVING_COMMANDER");
         if (Boolean.TRUE.equals(tr.getFirst()[1])) return view(p, id);
         db.update("insert into ob_transfer_ack(tenant_id,transfer_id,actor) values (?,?,?)", t, transferId, p.actor());
         audit.record(p, "OUTBREAK_TRANSFER_ACK", "ob_incident", id.toString(), "outbreak_response", "ACKNOWLEDGED");
+        return view(p, id);
+    }
+
+    /** The sending commander withdraws a handover that has not been acknowledged; ownership never moved, and a cancelled handover can no longer be acknowledged. Replay-safe. */
+    @Transactional
+    public IncidentView cancelTransfer(Principal p, UUID id, UUID transferId, String reasonCode) {
+        gate.require(p, "OUTBREAK_TRANSFER_CANCEL", MANAGE);
+        Check.required(transferId, "transferId"); Check.match(reasonCode, Check.CODE, "reasonCode");
+        UUID t = p.scope().tenantId();
+        view(p, id);
+        var tr = db.query("select tr.from_commander,exists(select 1 from ob_transfer_ack a where a.tenant_id=tr.tenant_id and a.transfer_id=tr.transfer_id),(select x.reason_code from ob_transfer_cancel x where x.tenant_id=tr.tenant_id and x.transfer_id=tr.transfer_id) from ob_transfer tr where tr.tenant_id=? and tr.transfer_id=? and tr.incident_id=?",
+            (rs, n) -> new Object[] { rs.getString(1), rs.getBoolean(2), rs.getString(3) }, t, transferId, id);
+        if (tr.isEmpty()) throw new FoundationExceptions.Missing();
+        Object[] o = tr.getFirst();
+        if (!p.actor().equals(o[0])) throw gate.reject(p, "OUTBREAK_TRANSFER_CANCEL", "ob_incident", id.toString(), "outbreak_response", "NOT_SENDING_COMMANDER");
+        if (o[2] != null) { if (o[2].equals(reasonCode)) return view(p, id); throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
+        if (Boolean.TRUE.equals(o[1])) throw new FoundationExceptions.Conflict("TRANSFER_ALREADY_ACKNOWLEDGED");
+        db.update("insert into ob_transfer_cancel(tenant_id,transfer_id,reason_code,actor) values (?,?,?,?)", t, transferId, reasonCode, p.actor());
+        audit.record(p, "OUTBREAK_TRANSFER_CANCEL", "ob_incident", id.toString(), "outbreak_response", "CANCELLED");
         return view(p, id);
     }
 

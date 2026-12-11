@@ -146,31 +146,46 @@ public class FacilityService {
         return view(p, facilityRef);
     }
 
-    /** Register listing (latest revision of every facility in the tenant), optionally filtered by state and geography code. */
-    @Transactional(readOnly = true)
-    public List<FacilityView> register(Principal p, String state, String geographyCode) {
-        gate.require(p, "FACILITY_READ", READ);
-        if (state != null && !state.isBlank() && !STATES.contains(state)) throw new IllegalArgumentException("Invalid state");
-        if (geographyCode != null && !geographyCode.isBlank()) Check.match(geographyCode, GEO_CODE, "geographyCode");
-        DatabaseScope.bind(db, p.scope());
-        return db.query(VIEW + " order by s.official_code limit 1000", MAP, p.scope().tenantId()).stream()
-            .filter(f -> state == null || state.isBlank() || state.equals(f.state()))
-            .filter(f -> geographyCode == null || geographyCode.isBlank() || geographyCode.equals(f.geographyCode())).toList();
-    }
+    public static final int MAX_PAGE_SIZE = 500;
+    private static final int EXPORT_BATCH = 1000;
+    private static final String FILTERED = "select * from (" + VIEW + ") v where (cast(? as varchar) is null or v.state=?) and (cast(? as varchar) is null or v.geography_code=?)";
 
     /**
-     * Governed CSV export of the facility register. Contains registry facts only (no representative or submitter
-     * identities); every export is audited.
+     * Register listing (latest revision of every facility in the tenant), filtered by state and geography code in SQL before
+     * paging, so a match is never hidden behind an unrelated page cut. Pages are 0-based, ordered by official code.
+     */
+    @Transactional(readOnly = true)
+    public List<FacilityView> register(Principal p, String state, String geographyCode, int page, int size) {
+        gate.require(p, "FACILITY_READ", READ);
+        String st = blank(state), geo = blank(geographyCode);
+        if (st != null && !STATES.contains(st)) throw new IllegalArgumentException("Invalid state");
+        if (geo != null) Check.match(geo, GEO_CODE, "geographyCode");
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) throw new IllegalArgumentException("Invalid page");
+        DatabaseScope.bind(db, p.scope());
+        return db.query(FILTERED + " order by v.official_code, v.facility_ref limit ? offset ?", MAP, p.scope().tenantId(), st, st, geo, geo, size, (long) page * size);
+    }
+    @Transactional(readOnly = true)
+    public List<FacilityView> register(Principal p, String state, String geographyCode) { return register(p, state, geographyCode, 0, MAX_PAGE_SIZE); }
+    private static String blank(String v) { return v == null || v.isBlank() ? null : v; }
+
+    /**
+     * Governed CSV export of the whole facility register, read in batches so nothing is silently truncated. Contains
+     * registry facts only (no representative or submitter identities); every export is audited with its row count.
      */
     @Transactional
     public String exportCsv(Principal p) {
         gate.require(p, "FACILITY_EXPORT", READ);
         DatabaseScope.bind(db, p.scope());
-        var rows = db.query(VIEW + " order by s.official_code limit 1000", MAP, p.scope().tenantId());
         StringBuilder out = new StringBuilder("facility_ref,revision,official_code,state,registry_basis,licence_expiry,geography_code,eligible_for_official_reports\n");
-        for (FacilityView f : rows) out.append(f.facilityRef()).append(',').append(f.revision()).append(',').append(csv(f.officialCode())).append(',').append(csv(f.state()))
-            .append(',').append(csv(f.registryBasis())).append(',').append(f.licenceExpiry()).append(',').append(csv(f.geographyCode())).append(',').append(f.eligibleForOfficialReports()).append('\n');
-        audit.record(p, "FACILITY_EXPORT", "facility_register", p.scope().tenantId().toString(), "registry_management", "EXPORTED_" + rows.size());
+        long total = 0;
+        for (long offset = 0; ; offset += EXPORT_BATCH) {
+            var rows = db.query("select * from (" + VIEW + ") v order by v.official_code, v.facility_ref limit ? offset ?", MAP, p.scope().tenantId(), EXPORT_BATCH, offset);
+            for (FacilityView f : rows) out.append(f.facilityRef()).append(',').append(f.revision()).append(',').append(csv(f.officialCode())).append(',').append(csv(f.state()))
+                .append(',').append(csv(f.registryBasis())).append(',').append(f.licenceExpiry()).append(',').append(csv(f.geographyCode())).append(',').append(f.eligibleForOfficialReports()).append('\n');
+            total += rows.size();
+            if (rows.size() < EXPORT_BATCH) break;
+        }
+        audit.record(p, "FACILITY_EXPORT", "facility_register", p.scope().tenantId().toString(), "registry_management", "EXPORTED_" + total);
         return out.toString();
     }
     public static String csv(String v) {
@@ -189,9 +204,12 @@ public class FacilityService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "FACILITY_REPORT", READ);
-        var all = db.query(VIEW + " order by s.official_code limit 1000", MAP, p.scope().tenantId());
-        return new Report(all.stream().filter(FacilityView::eligibleForOfficialReports).toList(),
-            all.stream().filter(f -> "ACTIVATED".equals(f.state()) && f.daysToLicenceExpiry() <= 60).toList());
+        DatabaseScope.bind(db, p.scope());
+        // Predicates run in SQL before the cap, so an eligible or expiring facility is never hidden behind unrelated rows.
+        String active = "select * from (" + VIEW + ") v where v.state='ACTIVATED' and v.licence_expiry>=current_date";
+        var verified = db.query(active + " order by v.official_code, v.facility_ref limit 1000", MAP, p.scope().tenantId());
+        var expiring = db.query("select * from (" + VIEW + ") v where v.state='ACTIVATED' and v.licence_expiry<=current_date+60 order by v.licence_expiry, v.official_code limit 1000", MAP, p.scope().tenantId());
+        return new Report(verified, expiring);
     }
 
     private String state(Principal p, UUID ref) {

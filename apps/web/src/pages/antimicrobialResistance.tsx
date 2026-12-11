@@ -1,0 +1,184 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { reasonText } from '../codes';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface Observation {
+  observationId: string; labResultId: string; isolateRef: string; organismCode: string; antimicrobialCode: string; method: string | null; breakpointVersion: string | null; interpretation: string;
+  collectedOn: string; period: string; state: string; quarantineReason: string | null; reasonCode: string | null; duplicate: boolean; counted: boolean; labResultEffective: boolean | null;
+  organismCodeSet: string; antimicrobialCodeSet: string; receivedBy: string; validatedBy: string | null; receivedAt: string; validatedAt: string | null; note: string;
+}
+interface RateRow { organismCode: string; antimicrobialCode: string; tested: number; resistant: number; intermediate: number; susceptible: number; resistancePercent: number | null; rateNote: string }
+interface Aggregate { aggregateId: string; period: string; scopeRef: string; definitionVersion: string; sourceWatermark: string | null; observations: number; state: string; submittedBy: string; decidedBy: string | null; approvalRef: string | null; createdAt: string; rows: RateRow[] }
+interface Completeness { received: number; quarantined: number; pendingValidation: number; validated: number; rejected: number; duplicates: number; counted: number; completenessPercent: number | null }
+interface Rep { period: string; completeness: Completeness; approved: Aggregate[]; awaitingApproval: number }
+
+const A = '/surveillance/antimicrobial-resistance';
+const AREA = 'surveillanceAntimicrobialResistance' as const;
+type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
+const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
+const tone = (s: string) => (s === 'VALIDATED' || s === 'APPROVED' ? 'success' : s === 'QUARANTINED' || s === 'RETURNED' ? 'warning' : s === 'REJECTED' ? 'danger' : 'info') as 'success' | 'warning' | 'danger' | 'info';
+function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`amrs.${s}` as Key)} tone={tone(s)} />; }
+const pct = (v: number | null) => (v === null ? '—' : `${v} %`);
+const thisMonth = () => new Date().toISOString().slice(0, 7);
+
+export function AntimicrobialResistanceWorkspace() {
+  const { t, lang, can } = useSession();
+  const nav = useNavigate();
+  const key = useRequestKey();
+  const [filter, setFilter] = useState({ period: thisMonth(), status: '', search: '' });
+  const list = useLoad(() => api<Observation[]>('GET', `${A}/observations?period=${encodeURIComponent(filter.period)}${filter.status ? `&state=${filter.status}` : ''}`), [filter.period, filter.status]);
+  const recv = useAction();
+  const [f, setF] = useState({ labResultId: '', isolateRef: '', organismCode: '', antimicrobialCode: '', method: '', breakpointVersion: '', interpretation: 'R', collectedOn: new Date().toISOString().slice(0, 10) });
+  const doReceive = async () => {
+    const observationId = key.forContent(f);
+    const v = await recv.run(() => api<Observation>('POST', `${A}/observations`, { observationId, ...f, method: f.method || null, breakpointVersion: f.breakpointVersion || null }));
+    if (v) { key.done(); nav(paths.record(AREA, v.observationId)); }
+  };
+  const q = filter.search.trim().toLowerCase();
+  return (
+    <Page areaKey={AREA} kind="workspace" title={t('nav.surveillanceAntimicrobialResistance')} description={t('desc.surveillanceAntimicrobialResistance')}>
+      <p role="note" className="notice info">{t('amrNote')}</p>
+      <Section title={t('amrFilter')}>
+        <div className="row-actions">
+          <Field label={t('amrPeriod')}>{(id) => <input id={id} type="month" value={filter.period} onChange={(e) => setFilter({ ...filter, period: e.target.value })} />}</Field>
+          <Field label={t('amrStatus')}>{(id) => <select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}><option value="">{t('amrAll')}</option>{['RECEIVED', 'QUARANTINED', 'VALIDATED', 'REJECTED'].map((s) => <option key={s} value={s}>{t(`amrs.${s}` as Key)}</option>)}</select>}</Field>
+          <Field label={t('amrSearch')}>{(id) => <input id={id} type="search" value={filter.search} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />}</Field>
+        </div>
+      </Section>
+      {can('surveillance.antimicrobial-resistance.receive') && (
+        <Section title={t('amrReceive')}>
+          <Form busy={recv.busy} submitLabel={t('amrReceiveDo')} onSubmit={doReceive}>
+            <Field label={t('amrLabResult')}>{(id) => <input id={id} value={f.labResultId} onChange={(e) => setF({ ...f, labResultId: e.target.value })} required pattern="[0-9a-fA-F\-]{36}" />}</Field>
+            <Field label={t('amrIsolate')}>{(id) => <input id={id} value={f.isolateRef} onChange={(e) => setF({ ...f, isolateRef: e.target.value })} required pattern={REF} />}</Field>
+            <Field label={t('amrOrganism')} hint={t('amrOrganismHint')}>{(id) => <input id={id} value={f.organismCode} onChange={(e) => setF({ ...f, organismCode: e.target.value })} required pattern="[0-9]{6,18}" />}</Field>
+            <Field label={t('amrDrug')} hint={t('amrDrugHint')}>{(id) => <input id={id} value={f.antimicrobialCode} onChange={(e) => setF({ ...f, antimicrobialCode: e.target.value })} required pattern="[A-Z][0-9]{2}[A-Z]{2}[0-9]{2}" />}</Field>
+            <Field label={t('amrMethod')}>{(id) => <select id={id} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}><option value="">{t('amrNotGiven')}</option>{['DISK_DIFFUSION', 'BROTH_MICRODILUTION', 'GRADIENT_STRIP', 'AUTOMATED'].map((m) => <option key={m} value={m}>{t(`amrm.${m}` as Key)}</option>)}</select>}</Field>
+            <Field label={t('amrBreakpoint')}>{(id) => <input id={id} value={f.breakpointVersion} onChange={(e) => setF({ ...f, breakpointVersion: e.target.value })} pattern={REF} />}</Field>
+            <Field label={t('amrInterp')}>{(id) => <select id={id} value={f.interpretation} onChange={(e) => setF({ ...f, interpretation: e.target.value })}>{['S', 'I', 'R'].map((m) => <option key={m} value={m}>{t(`amri.${m}` as Key)}</option>)}</select>}</Field>
+            <Field label={t('amrCollected')}>{(id) => <input id={id} type="date" value={f.collectedOn} onChange={(e) => setF({ ...f, collectedOn: e.target.value })} required />}</Field>
+          </Form>{recv.status}
+        </Section>)}
+      <Section title={t('amrList')}>
+        <Async load={list}>{(rows) => {
+          const shown = rows.filter((x) => !q || `${x.isolateRef} ${x.organismCode} ${x.antimicrobialCode}`.toLowerCase().includes(q));
+          const open = rows.filter((x) => x.state === 'QUARANTINED' || x.state === 'RECEIVED').length;
+          return (<>
+            <p className="muted">{t('amrOpenExceptions', { n: open })}</p>
+            {shown.length === 0 ? <p className="muted">{t('amrNone')}</p> : (
+              <Table caption={t('amrList')} head={[t('amrIsolate'), t('amrOrganism'), t('amrDrug'), t('amrInterp'), t('amrStatus'), t('amrReceivedAt'), t('amrOpen')]}
+                rows={shown.map((x) => [x.isolateRef, x.organismCode, x.antimicrobialCode, t(`amri.${x.interpretation}` as Key), <State key="s" s={x.state} />, when(x.receivedAt, lang),
+                  <Link key={x.observationId} className="btn small" to={paths.record(AREA, x.observationId)}>{t('openRecord')}</Link>])} />)}
+          </>);
+        }}</Async>
+      </Section>
+    </Page>
+  );
+}
+
+export function AntimicrobialResistanceRecordPage({ id }: { id?: string }) {
+  const { t, lang, can } = useSession();
+  const ob = useLoad(() => api<Observation>('GET', `${A}/observations/${encodeURIComponent(id ?? '')}`), [id]);
+  const step = useAction();
+  const [cur, setCur] = useState<Observation | null>(null);
+  const [reason, setReason] = useState('');
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const v = cur ?? ob.data;
+  const go = async (decision: string) => {
+    const r = await step.run(() => api<Observation>('POST', `${A}/observations/${encodeURIComponent(id ?? '')}/validation`, { decision, reasonCode: decision === 'REJECT' ? reason : null }));
+    setConfirm(null); if (r) setCur(r);
+  };
+  return (
+    <Page areaKey={AREA} kind="record" title={t('recordTitle', { area: t('nav.surveillanceAntimicrobialResistance') })} recordLabel={v ? `${v.isolateRef} ${v.antimicrobialCode}` : undefined}>
+      <Async load={ob}>{() => null}</Async>
+      {v && (
+        <Section title={`${v.isolateRef} · ${v.organismCode} · ${v.antimicrobialCode}`}>
+          <p role="note" className="notice info">{t('amrNote')}</p>
+          {v.quarantineReason && <p role="status" className="notice warning">{t('amrQuarantined', { reason: reasonText(v.quarantineReason, lang) })}</p>}
+          {v.labResultEffective === false && <p role="status" className="notice warning">{reasonText('LAB_RESULT_SUPERSEDED', lang)}</p>}
+          <dl className="facts">
+            <dt>{t('amrStatus')}</dt><dd><State s={v.state} />{v.duplicate ? ` ${t('amrDuplicate')}` : ''}</dd>
+            <dt>{t('amrCounted')}</dt><dd>{v.counted ? t('amrYes') : t('amrNo')}</dd>
+            <dt>{t('amrOrganism')}</dt><dd>{v.organismCode} ({reasonText(v.organismCodeSet, lang)})</dd>
+            <dt>{t('amrDrug')}</dt><dd>{v.antimicrobialCode} ({reasonText(v.antimicrobialCodeSet, lang)})</dd>
+            <dt>{t('amrMethod')}</dt><dd>{v.method ? t(`amrm.${v.method}` as Key) : t('amrNotGiven')}</dd>
+            <dt>{t('amrBreakpoint')}</dt><dd>{v.breakpointVersion ?? t('amrNotGiven')}</dd>
+            <dt>{t('amrInterp')}</dt><dd>{t(`amri.${v.interpretation}` as Key)}</dd>
+            <dt>{t('amrCollected')}</dt><dd>{v.collectedOn}</dd>
+            <dt>{t('amrLabResult')}</dt><dd>{v.labResultId}</dd>
+            <dt>{t('amrReceivedAt')}</dt><dd>{when(v.receivedAt, lang)} · {v.receivedBy}</dd>
+            <dt>{t('amrValidatedAt')}</dt><dd>{v.validatedAt ? `${when(v.validatedAt, lang)} · ${v.validatedBy}` : '—'}{v.reasonCode ? ` (${v.reasonCode})` : ''}</dd>
+          </dl>
+          {(v.state === 'RECEIVED' || v.state === 'QUARANTINED') && can('surveillance.antimicrobial-resistance.validate') && (
+            <div className="row-actions" aria-live="polite">
+              {v.state === 'RECEIVED' && <button className="btn small" disabled={step.busy} onClick={() => setConfirm('VALIDATE')}>{t('amrValidate')}</button>}
+              <Field label={t('amrRejectReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>
+              <button className="btn small" disabled={!reason || step.busy} onClick={() => setConfirm('REJECT')}>{t('amrReject')}</button>
+            </div>)}
+          {confirm && (
+            <div role="dialog" aria-label={t('amrConfirm')} className="notice info">
+              <p>{t(confirm === 'VALIDATE' ? 'amrConfirmValidate' : 'amrConfirmReject')}</p>
+              <span className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => go(confirm)}>{t('amrConfirm')}</button><button className="btn small" onClick={() => setConfirm(null)}>{t('amrCancel')}</button></span>
+            </div>)}
+          {step.status}
+        </Section>)}
+    </Page>
+  );
+}
+
+function Rates({ a }: { a: Aggregate }) {
+  const { t } = useSession();
+  return (
+    <Table caption={`${a.scopeRef} · ${a.period}`} head={[t('amrOrganism'), t('amrDrug'), t('amrTested'), t('amrResistant'), t('amrIntermediate'), t('amrSusceptible'), t('amrRate')]}
+      rows={a.rows.map((r) => [r.organismCode, r.antimicrobialCode, String(r.tested), String(r.resistant), String(r.intermediate), String(r.susceptible), pct(r.resistancePercent)])} />
+  );
+}
+
+export function AntimicrobialResistanceReports() {
+  const { t, lang, can } = useSession();
+  const key = useRequestKey();
+  const [period, setPeriod] = useState(thisMonth());
+  const r = useLoad(() => api<Rep>('GET', `${A}/report?period=${encodeURIComponent(period)}`), [period]);
+  const aggs = useLoad(() => api<Aggregate[]>('GET', `${A}/aggregates`));
+  const submit = useAction(); const decide = useAction();
+  const [sf, setSf] = useState({ scopeRef: '', definitionVersion: 'FIRST_ISOLATE_MONTHLY_V1' });
+  const [approval, setApproval] = useState('');
+  const doSubmit = async () => { const body = { period, ...sf }; const aggregateId = key.forContent(body); const v = await submit.run(() => api<Aggregate>('POST', `${A}/aggregates`, { aggregateId, ...body })); if (v) { key.done(); aggs.reload(); r.reload(); } };
+  const doDecide = async (id: string, decision: string) => { const v = await decide.run(() => api<Aggregate>('POST', `${A}/aggregates/${id}/decision`, { decision, approvalRef: approval })); if (v) { aggs.reload(); r.reload(); } };
+  return (
+    <Page areaKey={AREA} kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceAntimicrobialResistance') })}>
+      <p role="note" className="notice info">{t('amrNote')}</p>
+      <Field label={t('amrPeriod')}>{(id) => <input id={id} type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />}</Field>
+      <Async load={r}>{(x) => (<>
+        <Section title={t('amrCompleteness')}>
+          <Table caption={t('amrCompleteness')} head={[t('amrWhat'), t('amrCount')]} rows={[[t('amrReceivedCount'), String(x.completeness.received)], [t('amrQuarantinedCount'), String(x.completeness.quarantined)], [t('amrPending'), String(x.completeness.pendingValidation)],
+            [t('amrValidatedCount'), String(x.completeness.validated)], [t('amrRejectedCount'), String(x.completeness.rejected)], [t('amrDuplicates'), String(x.completeness.duplicates)], [t('amrCountedCount'), String(x.completeness.counted)],
+            [t('amrCompletenessPct'), pct(x.completeness.completenessPercent)], [t('amrAwaiting'), String(x.awaitingApproval)]]} />
+        </Section>
+        <Section title={t('amrApprovedRates')}>
+          {x.approved.length === 0 ? <p className="muted">{t('amrNoApproved')}</p> : x.approved.map((a) => <Rates key={a.aggregateId} a={a} />)}
+        </Section></>)}</Async>
+      {can('surveillance.antimicrobial-resistance.aggregate.submit') && (
+        <Section title={t('amrSubmit')}>
+          <Form busy={submit.busy} submitLabel={t('amrSubmitDo')} onSubmit={doSubmit}>
+            <Field label={t('amrScope')}>{(id) => <input id={id} value={sf.scopeRef} onChange={(e) => setSf({ ...sf, scopeRef: e.target.value })} required pattern={REF} />}</Field>
+            <Field label={t('amrDefinition')}>{(id) => <select id={id} value={sf.definitionVersion} onChange={(e) => setSf({ ...sf, definitionVersion: e.target.value })}><option value="FIRST_ISOLATE_MONTHLY_V1">{t('amrDefFirstIsolate')}</option></select>}</Field>
+          </Form>{submit.status}
+        </Section>)}
+      <Section title={t('amrAggregates')}>
+        {can('surveillance.antimicrobial-resistance.aggregate.decide') && <Field label={t('amrApprovalRef')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REF} />}</Field>}
+        <Async load={aggs}>{(rows) => rows.length === 0 ? <p className="muted">{t('amrNone')}</p> : (
+          <Table caption={t('amrAggregates')} head={[t('amrPeriod'), t('amrScope'), t('amrCount'), t('amrStatus'), t('amrSubmittedAt'), t('amrActions')]}
+            rows={rows.map((a) => [a.period, a.scopeRef, String(a.observations), <State key="s" s={a.state} />, when(a.createdAt, lang),
+              a.state === 'SUBMITTED' && can('surveillance.antimicrobial-resistance.aggregate.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(a.aggregateId, 'APPROVE')}>{t('amrApprove')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(a.aggregateId, 'RETURN')}>{t('amrReturn')}</button></span> : ''])} />
+        )}</Async>{decide.status}
+      </Section>
+    </Page>
+  );
+}

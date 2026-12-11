@@ -3,6 +3,15 @@ import type { Lang } from './i18n';
 // Plain-language text for the codes the server returns. Unknown codes fall back to a readable form so nothing raw is shown as a key.
 // A unit test scans the Java sources and fails if a refusal reason used there has no entry here in both languages.
 const ACTIONS: Record<string, [string, string]> = {
+  AMR_OBSERVATION_RECEIVE: ['Recorded an antimicrobial susceptibility result', 'Résultat de sensibilité aux antimicrobiens enregistré'],
+  AMR_OBSERVATION_VALIDATE: ['Validated or rejected a susceptibility result', 'Résultat de sensibilité validé ou rejeté'],
+  AMR_OBSERVATION_READ: ['Viewed a susceptibility result', 'Consultation d’un résultat de sensibilité'],
+  AMR_OBSERVATION_LIST: ['Viewed susceptibility results', 'Consultation des résultats de sensibilité'],
+  AMR_AGGREGATE_SUBMIT: ['Submitted a resistance summary', 'Synthèse de résistance soumise'],
+  AMR_AGGREGATE_DECIDE: ['Decided on a resistance summary', 'Décision sur une synthèse de résistance'],
+  AMR_AGGREGATE_READ: ['Viewed a resistance summary', 'Consultation d’une synthèse de résistance'],
+  AMR_AGGREGATE_LIST: ['Viewed resistance summaries', 'Consultation des synthèses de résistance'],
+  AMR_REPORT: ['Viewed the antimicrobial resistance report', 'Consultation du rapport sur la résistance aux antimicrobiens'],
   LOC_RELEASE_DRAFT: ['Drafted a language and calendar release', 'Version de langues et de calendrier rédigée'],
   LOC_LABEL_ADD: ['Added a label text', 'Texte de libellé ajouté'],
   LOC_CALENDAR_ADD: ['Added a national calendar day', 'Jour du calendrier national ajouté'],
@@ -402,6 +411,16 @@ const ACTIONS: Record<string, [string, string]> = {
   BACKUP_REPORT: ['Viewed the recovery objectives report', 'Consultation du rapport des objectifs de reprise'],
 };
 const REASONS: Record<string, [string, string]> = {
+  LAB_RESULT_SUPERSEDED: ['the laboratory result was replaced by a newer verified version', 'le résultat de laboratoire a été remplacé par une version vérifiée plus récente'],
+  LAB_RESULT_NOT_VERIFIED: ['the laboratory result has not been verified', 'le résultat de laboratoire n’a pas été vérifié'],
+  NO_VALIDATED_OBSERVATIONS: ['there are no validated results for this month', 'aucun résultat validé pour ce mois'],
+  OBSERVATION_EXISTS: ['this antimicrobial is already recorded for this laboratory result', 'cet antimicrobien est déjà enregistré pour ce résultat de laboratoire'],
+  NO_ACTIVE_RELEASE: ['no published code list yet', 'aucune liste de codes publiée'],
+  NOT_IN_ACTIVE_RELEASE: ['not in the published code list', 'absent de la liste de codes publiée'],
+  IN_ACTIVE_RELEASE: ['in the published code list', 'présent dans la liste de codes publiée'],
+  MISSING_METHOD: ['the test method is missing', 'la méthode d’analyse est manquante'],
+  MISSING_BREAKPOINT_VERSION: ['the breakpoint version is missing', 'la version des seuils critiques est manquante'],
+  MISSING_METHOD_AND_BREAKPOINT: ['the test method and breakpoint version are missing', 'la méthode d’analyse et la version des seuils critiques sont manquantes'],
   UNSUPPORTED_JURISDICTION: ['only the Cameroon jurisdiction is supported', 'seule la juridiction du Cameroun est prise en charge'],
   UNSUPPORTED_TIMEZONE: ['only the Africa/Douala time zone is supported', 'seul le fuseau horaire Africa/Douala est pris en charge'],
   UNSUPPORTED_CURRENCY: ['only the CFA franc (XAF) is supported', 'seul le franc CFA (XAF) est pris en charge'],

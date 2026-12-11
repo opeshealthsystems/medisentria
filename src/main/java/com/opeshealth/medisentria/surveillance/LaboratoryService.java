@@ -72,6 +72,9 @@ public class LaboratoryService {
         return r.getFirst();
     }
 
+    /** For consuming surveillance modules (MS-22): the result as stored, for the caller's tenant. The caller has already passed its own gate. Not found for another tenant. */
+    public ResultView resultForSurveillance(Principal p, UUID id) { Check.required(id, "resultId"); return result(p, id); }
+
     /** Receives a FINAL (first) or AMENDED (later source version) result. It stays UNVERIFIED until a lab verifier acts. */
     @Transactional
     public ResultView receive(Principal p, ReceiveCommand c) {

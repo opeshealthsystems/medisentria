@@ -196,6 +196,12 @@ public final class Capabilities {
         ALL.put("surveillance.vaccine-safety.assign", com.opeshealth.medisentria.surveillance.VaccineSafetyService.ASSIGN);
         ALL.put("surveillance.vaccine-safety.assess", com.opeshealth.medisentria.surveillance.VaccineSafetyService.ASSESS);
         ALL.put("surveillance.vaccine-safety.outcome", com.opeshealth.medisentria.surveillance.VaccineSafetyService.OUTCOME);
+        ALL.put("surveillance.antimicrobial-resistance.read", com.opeshealth.medisentria.surveillance.AntimicrobialResistanceService.READ);
+        ALL.put("surveillance.antimicrobial-resistance.report.read", com.opeshealth.medisentria.surveillance.AntimicrobialResistanceService.READ);
+        ALL.put("surveillance.antimicrobial-resistance.receive", com.opeshealth.medisentria.surveillance.AntimicrobialResistanceService.RECEIVE);
+        ALL.put("surveillance.antimicrobial-resistance.validate", com.opeshealth.medisentria.surveillance.AntimicrobialResistanceService.VALIDATE);
+        ALL.put("surveillance.antimicrobial-resistance.aggregate.submit", com.opeshealth.medisentria.surveillance.AntimicrobialResistanceService.SUBMIT);
+        ALL.put("surveillance.antimicrobial-resistance.aggregate.decide", com.opeshealth.medisentria.surveillance.AntimicrobialResistanceService.APPROVE);
         ALL.put("surveillance.pharmacovigilance.read", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.READ);
         ALL.put("surveillance.pharmacovigilance.report.read", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.READ);
         ALL.put("surveillance.pharmacovigilance.product", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.REGISTER);

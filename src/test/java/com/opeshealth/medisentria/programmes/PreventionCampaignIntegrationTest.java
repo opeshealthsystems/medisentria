@@ -176,4 +176,31 @@ class PreventionCampaignIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Missing.class, () -> svc.decide(b.as(b.mgr2()), id, "APPROVE", "approval:x"));
         assertTrue(svc.campaigns(b.as(b.mgr()), null).isEmpty()); assertTrue(svc.report(b.as(b.mgr())).rounds().isEmpty());
     }
+
+    @Test void concurrentDeliveriesCannotOverdrawAndStatusFilterSeesPastTheLimit() { // Codex review: balance race and list limit
+        Ctx c = ctx(true);
+        UUID id = approved(c, "PC-RACE", "R9").campaignId();
+        UUID a = UUID.randomUUID();
+        svc.allocate(c.as(c.mgr()), id, a, "site-r", "LOT-R", c.sup(), 10);
+        java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+            var f1 = ex.submit(() -> { go.await(); return svc.deliver(c.as(c.sup()), id, a, UUID.randomUUID(), "tally:r-1", "AGGREGATE", null, 5, 8, day(1)); });
+            var f2 = ex.submit(() -> { go.await(); return svc.deliver(c.as(c.sup()), id, a, UUID.randomUUID(), "tally:r-2", "AGGREGATE", null, 5, 8, day(1)); });
+            go.countDown();
+            int ok = 0, refused = 0;
+            for (var f : List.of(f1, f2)) {
+                try { f.get(60, java.util.concurrent.TimeUnit.SECONDS); ok++; }
+                catch (java.util.concurrent.ExecutionException e) { if (e.getCause() instanceof RuntimeException) refused++; else throw new AssertionError(e); }
+                catch (Exception e) { throw new AssertionError(e); }
+            }
+            assertEquals(1, ok); assertEquals(1, refused, "the second concurrent delivery sees the first and is refused");
+        } finally { ex.shutdownNow(); }
+        assertEquals(8, svc.detail(c.as(c.mgr()), id).delivered(), "never more delivered than allocated");
+        // 250 newer planned campaigns do not hide the approved one behind the list limit.
+        for (int i = 0; i < 250; i++) plan(c, "PC-BULK-" + i, "R9");
+        var approvedList = svc.campaigns(c.as(c.mgr()), "APPROVED");
+        assertEquals(1, approvedList.size()); assertEquals(id, approvedList.getFirst().campaignId());
+        assertEquals(200, svc.campaigns(c.as(c.mgr()), "PLANNED").size());
+    }
 }

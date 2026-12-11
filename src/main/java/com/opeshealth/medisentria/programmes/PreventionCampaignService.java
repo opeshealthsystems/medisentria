@@ -88,6 +88,9 @@ public class PreventionCampaignService {
             percent(agg + ind, den), den != null && agg + ind > den, (String) o[16]);
     }
 
+    /** Serialises every state change of one campaign (approval, allocation balance, delivery, reconciliation, closure) so balance checks cannot race. */
+    private void lock(Principal p, UUID id) { db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))::text", String.class, "pc_campaign:" + p.scope().tenantId() + ":" + id); }
+
     private static void live(CampaignView v) { if (v.status().equals("CLOSED")) throw new FoundationExceptions.Conflict("INVALID_STATE_CLOSED"); }
 
     /** Plans a campaign: intervention, round and the target cohort whose approved population will be the denominator. */
@@ -119,7 +122,7 @@ public class PreventionCampaignService {
     /** Approves (or rejects) the target population and intervention. A second campaign manager with step-up; approval snapshots the approved MS-02 denominator, or is refused without one. */
     @Transactional
     public CampaignView decide(Principal p, UUID id, String decision, String approvalRef) {
-        gate.require(p, "PREVENTION_APPROVE", APPROVE);
+        gate.require(p, "PREVENTION_APPROVE", APPROVE); lock(p, id);
         Check.in(decision, Set.of("APPROVE", "REJECT"), "decision"); Check.match(approvalRef, Check.REF, "approvalRef");
         CampaignView v = view(p, id);
         String target = decision.equals("APPROVE") ? "APPROVED" : "REJECTED";
@@ -140,7 +143,7 @@ public class PreventionCampaignService {
     /** Allocates a lot quantity to a site and names the CHW supervisor who will record its deliveries. Only on an approved campaign. */
     @Transactional
     public CampaignView allocate(Principal p, UUID id, UUID allocationId, String siteRef, String lotRef, String supervisor, int quantity) {
-        gate.require(p, "PREVENTION_ALLOCATE", PLAN);
+        gate.require(p, "PREVENTION_ALLOCATE", PLAN); lock(p, id);
         Check.required(allocationId, "allocationId"); Check.match(siteRef, Check.OPAQUE, "siteRef"); Check.match(lotRef, Check.OPAQUE, "lotRef"); Check.match(supervisor, Check.OPAQUE, "supervisor");
         if (quantity < 1 || quantity > 100_000_000) throw new IllegalArgumentException("Invalid quantity");
         CampaignView v = view(p, id);
@@ -166,7 +169,7 @@ public class PreventionCampaignService {
      */
     @Transactional
     public CampaignView deliver(Principal p, UUID id, UUID allocationId, UUID deliveryId, String deliveryRef, String evidenceKind, String cohortRef, int personsReached, int quantity, LocalDate day) {
-        gate.require(p, "PREVENTION_DELIVER", DELIVER);
+        gate.require(p, "PREVENTION_DELIVER", DELIVER); lock(p, id);
         Check.required(allocationId, "allocationId"); Check.required(deliveryId, "deliveryId"); Check.match(deliveryRef, Check.REF, "deliveryRef"); Check.in(evidenceKind, Set.of("AGGREGATE", "INDIVIDUAL"), "evidenceKind");
         Check.required(day, "day");
         if (evidenceKind.equals("INDIVIDUAL")) { Check.match(cohortRef, Check.OPAQUE, "cohortRef"); if (personsReached != 1) throw new IllegalArgumentException("Invalid personsReached"); }
@@ -201,7 +204,7 @@ public class PreventionCampaignService {
     /** Reconciles one allocation: unused stock returned is declared; anything still unaccounted for is written off and needs a reason. Delivery is refused afterwards. */
     @Transactional
     public CampaignView reconcile(Principal p, UUID id, UUID allocationId, int unusedReturned, String reasonCode) {
-        gate.require(p, "PREVENTION_RECONCILE", RECONCILE);
+        gate.require(p, "PREVENTION_RECONCILE", RECONCILE); lock(p, id);
         Check.required(allocationId, "allocationId");
         if (unusedReturned < 0) throw new IllegalArgumentException("Invalid unusedReturned");
         CampaignView v = view(p, id);
@@ -225,7 +228,7 @@ public class PreventionCampaignService {
     /** Closes the campaign. Campaign manager with step-up who did not plan it; every allocation must be reconciled. */
     @Transactional
     public CampaignView close(Principal p, UUID id, String reviewRef) {
-        gate.require(p, "PREVENTION_CLOSE", CLOSE);
+        gate.require(p, "PREVENTION_CLOSE", CLOSE); lock(p, id);
         Check.match(reviewRef, Check.REF, "reviewRef");
         CampaignView v = view(p, id);
         if (v.status().equals("CLOSED")) return v;
@@ -251,7 +254,12 @@ public class PreventionCampaignService {
         gate.require(p, "PREVENTION_LIST", READ);
         if (status != null && !status.isBlank()) Check.in(status, Set.of("PLANNED", "APPROVED", "REJECTED", "CLOSED"), "status");
         List<Summary> out = new ArrayList<>();
-        for (UUID i : db.queryForList("select campaign_id from pc_campaign where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId())) {
+        String st = status == null || status.isBlank() ? null : status;
+        // The status is derived (closure > decision > planned); filter in SQL before the limit so older matches are not hidden behind newer non-matching campaigns.
+        String sql = "select c.campaign_id from pc_campaign c left join pc_approval a on a.tenant_id=c.tenant_id and a.campaign_id=c.campaign_id where c.tenant_id=? and (cast(? as text) is null or "
+            + "(case when exists (select 1 from pc_closure z where z.tenant_id=c.tenant_id and z.campaign_id=c.campaign_id) then 'CLOSED' else coalesce(a.decision,'PLANNED') end) = cast(? as text)) "
+            + "order by c.created_at desc limit 200";
+        for (UUID i : db.queryForList(sql, UUID.class, p.scope().tenantId(), st, st)) {
             CampaignView v = view(p, i);
             if (status == null || status.isBlank() || status.equals(v.status())) out.add(new Summary(v.campaignId(), v.campaignRef(), v.name(), v.interventionCode(), v.roundRef(), v.status(), v.coveragePercent()));
         }

@@ -3,6 +3,15 @@ import type { Lang } from './i18n';
 // Plain-language text for the codes the server returns. Unknown codes fall back to a readable form so nothing raw is shown as a key.
 // A unit test scans the Java sources and fails if a refusal reason used there has no entry here in both languages.
 const ACTIONS: Record<string, [string, string]> = {
+  LOC_RELEASE_DRAFT: ['Drafted a language and calendar release', 'Version de langues et de calendrier rédigée'],
+  LOC_LABEL_ADD: ['Added a label text', 'Texte de libellé ajouté'],
+  LOC_CALENDAR_ADD: ['Added a national calendar day', 'Jour du calendrier national ajouté'],
+  LOC_RELEASE_SUBMIT: ['Submitted a language release for review', 'Version de langues soumise pour examen'],
+  LOC_RELEASE_DECIDE: ['Decided on a language release', 'Décision sur une version de langues'],
+  LOC_RELEASE_ACTIVATE: ['Activated a language release', 'Version de langues activée'],
+  LOC_RELEASE_LIST: ['Viewed language releases', 'Consultation des versions de langues'],
+  LOC_RELEASE_READ: ['Viewed a language release', 'Consultation d’une version de langues'],
+  LOC_REPORT_READ: ['Viewed the missing translations report', 'Consultation du rapport des traductions manquantes'],
   ACCESS_REQUEST: ['Requested access', 'Accès demandé'],
   ACCESS_APPROVE: ['Approved access', 'Accès approuvé'],
   ACCESS_REJECT: ['Rejected access', 'Accès rejeté'],
@@ -345,6 +354,22 @@ const ACTIONS: Record<string, [string, string]> = {
   COLDCHAIN_REPORT: ['Viewed the cold chain report', 'Consultation du rapport de chaîne du froid'],
 };
 const REASONS: Record<string, [string, string]> = {
+  UNSUPPORTED_JURISDICTION: ['only the Cameroon jurisdiction is supported', 'seule la juridiction du Cameroun est prise en charge'],
+  UNSUPPORTED_TIMEZONE: ['only the Africa/Douala time zone is supported', 'seul le fuseau horaire Africa/Douala est pris en charge'],
+  UNSUPPORTED_CURRENCY: ['only the CFA franc (XAF) is supported', 'seul le franc CFA (XAF) est pris en charge'],
+  XAF_NOT_INTEGER: ['CFA franc amounts must be whole numbers', 'les montants en francs CFA doivent être des nombres entiers'],
+  MISSING_TRANSLATIONS: ['some labels have no English or no French text', 'certains libellés n’ont pas de texte en anglais ou en français'],
+  NO_LABELS: ['the release has no labels', 'la version ne contient aucun libellé'],
+  RELEASE_NOT_EDITABLE: ['the release can only be changed while drafted or returned', 'la version ne peut être modifiée qu’en brouillon ou après renvoi'],
+  RELEASE_NOT_SUBMITTED: ['the release has not been submitted for review', 'la version n’a pas été soumise pour examen'],
+  RELEASE_NOT_APPROVED: ['the release has not been approved', 'la version n’a pas été approuvée'],
+  RELEASE_VERSION_EXISTS: ['this version already exists for the policy', 'cette version existe déjà pour cette politique'],
+  LABEL_EXISTS: ['this label already has a different text; draft a new version', 'ce libellé a déjà un autre texte ; rédigez une nouvelle version'],
+  CALENDAR_DAY_EXISTS: ['this day already has different names; draft a new version', 'ce jour a déjà d’autres noms ; rédigez une nouvelle version'],
+  LABEL_ADDED: ['label added', 'libellé ajouté'],
+  CALENDAR_DAY_ADDED: ['calendar day added', 'jour du calendrier ajouté'],
+  ACTIVATED: ['activated', 'activée'],
+  RETURNED: ['returned for changes', 'renvoyée pour modification'],
   FACILITY_NOT_ACTIVE: ['the facility is not active in the registry', 'la formation sanitaire n’est pas active dans le registre'],
   OBLIGATION_EXISTS: ['an obligation already exists for this facility and month', 'une obligation existe déjà pour cette formation sanitaire et ce mois'],
   DUPLICATE_REPORT: ['this report was already counted', 'ce rapport a déjà été comptabilisé'],

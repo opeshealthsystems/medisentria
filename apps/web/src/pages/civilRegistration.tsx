@@ -43,8 +43,8 @@ function PrepareForm({ onDone }: { onDone: (id: string) => void }) {
       <Field label={t('cvEventDate')}>{(id) => <input id={id} type="date" value={f.eventDate} onChange={set('eventDate')} required />}</Field>
       <Field label={t('cvPerson')} hint={t('cvPersonHint')}>{(id) => <input id={id} value={f.personLink} onChange={set('personLink')} required pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>
       {f.eventType === 'DEATH' && <Field label={t('cvDeathRecord')}>{(id) => <input id={id} value={f.mortalityRecordId} onChange={set('mortalityRecordId')} required pattern="[0-9a-fA-F\-]{36}" />}</Field>}
-      <Field label={t('cvEvidence')}>{(id) => <input id={id} value={f.evidenceRef} onChange={set('evidenceRef')} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
-      <Field label={t('cvRecipient')} hint={t('cvRecipientHint')}>{(id) => <input id={id} value={f.recipientRef} onChange={set('recipientRef')} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+      <Field label={t('cvEvidence')}>{(id) => <input id={id} value={f.evidenceRef} onChange={set('evidenceRef')} required maxLength={120} pattern="[A-Za-z0-9_.:/#\-]{1,120}" />}</Field>
+      <Field label={t('cvRecipient')} hint={t('cvRecipientHint')}>{(id) => <input id={id} value={f.recipientRef} onChange={set('recipientRef')} required maxLength={120} pattern="[A-Za-z0-9_.:/#\-]{1,120}" />}</Field>
       {go.status}
     </Form>
   );
@@ -125,7 +125,7 @@ export function CivilRecordPage({ id }: { id?: string }) {
         {can('integrations.civil-registration.validate') && v.state === 'PREPARED' && !v.supersededBy && (
           <Section title={t('cvValidate')}>
             <Form busy={step.busy} submitLabel={t('cvValidateDo')} onSubmit={validate}>
-              <Field label={t('cvIssuer')}>{(fid) => <input id={fid} value={issuer} onChange={(e) => setIssuer(e.target.value)} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+              <Field label={t('cvIssuer')}>{(fid) => <input id={fid} value={issuer} onChange={(e) => setIssuer(e.target.value)} required maxLength={120} pattern="[A-Za-z0-9_.:/#\-]{1,120}" />}</Field>
             </Form>
           </Section>)}
         {can('integrations.civil-registration.send') && (v.state === 'VALIDATED' || v.state === 'SEND_FAILED') && !v.supersededBy && (
@@ -139,7 +139,7 @@ export function CivilRecordPage({ id }: { id?: string }) {
             <Form busy={step.busy} submitLabel={t('cvReceiptDo')} onSubmit={receive}>
               <Field label={t('cvOutcome')}>{(fid) => <select id={fid} value={rc.outcome} onChange={(e) => setRc({ ...rc, outcome: e.target.value })}><option value="REGISTERED">{t('cvo.REGISTERED')}</option><option value="REJECTED">{t('cvo.REJECTED')}</option></select>}</Field>
               {rc.outcome === 'REGISTERED'
-                ? <Field label={t('cvRegRef')}>{(fid) => <input id={fid} value={rc.registrationReference} onChange={(e) => setRc({ ...rc, registrationReference: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+                ? <Field label={t('cvRegRef')}>{(fid) => <input id={fid} value={rc.registrationReference} onChange={(e) => setRc({ ...rc, registrationReference: e.target.value })} required maxLength={120} pattern="[A-Za-z0-9_.:/#\-]{1,120}" />}</Field>
                 : <Field label={t('cvReasonCode')}>{(fid) => <input id={fid} value={rc.reasonCode} onChange={(e) => setRc({ ...rc, reasonCode: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>}
               <Field label={t('cvRegistryLink')}>{(fid) => <input id={fid} value={rc.registryPersonLink} onChange={(e) => setRc({ ...rc, registryPersonLink: e.target.value })} pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>
             </Form>

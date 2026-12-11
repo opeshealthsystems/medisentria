@@ -148,7 +148,10 @@ public class CivilRegistrationService {
 
     private void recheckDeath(Principal p, NoticeView n, String action) {
         if (n.mortalityRecordId() == null) return;
-        if (!"DIED".equals(death(p.scope().tenantId(), n.mortalityRecordId()).outcome())) throw gate.reject(p, action, "civil_notice", n.noticeId().toString(), PURPOSE_NAME, "DEATH_NO_LONGER_ESTABLISHED");
+        Death d = death(p.scope().tenantId(), n.mortalityRecordId());
+        if (!"DIED".equals(d.outcome())) throw gate.reject(p, action, "civil_notice", n.noticeId().toString(), PURPOSE_NAME, "DEATH_NO_LONGER_ESTABLISHED");
+        // A corrected death date makes the prepared notice stale: it must be corrected, not validated or sent with the old date.
+        if (!d.eventTime().atZone(ZoneOffset.UTC).toLocalDate().equals(n.eventDate())) throw gate.reject(p, action, "civil_notice", n.noticeId().toString(), PURPOSE_NAME, "EVENT_DATE_MISMATCH");
     }
 
     /** Sends a validated notice through the transport. A success status only means the registry endpoint accepted it; the notice stays a notification until a receipt arrives. */
@@ -181,10 +184,12 @@ public class CivilRegistrationService {
     public ReceiptView receive(Principal p, UUID receiptId, String noticeRef, String outcome, String registrationReference, String reasonCode, String eventType, LocalDate eventDate, String registryPersonLink) {
         gate.require(p, "CIVIL_RECEIVE", RECEIVE);
         Check.required(receiptId, "receiptId"); Check.match(noticeRef, Check.CODE, "noticeRef"); Check.in(outcome, Set.of("REGISTERED", "REJECTED"), "outcome"); Check.in(eventType, Set.of("BIRTH", "DEATH"), "eventType"); Check.required(eventDate, "eventDate");
-        if (outcome.equals("REGISTERED")) { Check.match(registrationReference, Check.REF, "registrationReference"); if (reasonCode != null) throw new IllegalArgumentException("Invalid reasonCode"); }
+        if (outcome.equals("REGISTERED")) { Check.match(registrationReference, Check.REF, "registrationReference"); if (registrationReference.length() > 120) throw new IllegalArgumentException("Invalid registrationReference"); if (reasonCode != null) throw new IllegalArgumentException("Invalid reasonCode"); }
         else { Check.match(reasonCode, Check.CODE, "reasonCode"); if (registrationReference != null) throw new IllegalArgumentException("Invalid registrationReference"); }
         if (registryPersonLink != null) Check.match(registryPersonLink, Check.OPAQUE, "registryPersonLink");
         UUID t = p.scope().tenantId();
+        // Serialise receipts per notice reference so two receipts cannot both read SENT and both apply an outcome.
+        db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))::text", String.class, "civil_receipt:" + t + ":" + noticeRef);
         String hash = sha256(String.join("|", noticeRef, outcome, String.valueOf(registrationReference), String.valueOf(reasonCode), eventType, eventDate.toString(), String.valueOf(registryPersonLink)));
         var prior = db.query("select payload_hash from civil_receipt where tenant_id=? and receipt_id=?", (rs, i) -> rs.getString(1), t, receiptId);
         if (!prior.isEmpty()) { if (prior.getFirst().equals(hash)) return receipt(t, receiptId); throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }

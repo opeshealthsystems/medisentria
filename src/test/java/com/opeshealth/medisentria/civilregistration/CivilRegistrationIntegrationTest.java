@@ -222,4 +222,25 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
         assertEquals("REGISTERED", svc.detail(a.as(a.steward()), nid).state()); assertEquals("CRA-1", svc.detail(a.as(a.steward()), nid).registrationReference());
         assertEquals(2, svc.notices(a.as(a.steward()), null).size()); assertEquals(0, svc.notices(b.as(b.steward()), null).size()); assertEquals(1, svc.quarantined(b.as(b.steward())).size()); assertEquals(0, svc.quarantined(a.as(a.steward())).size());
     }
+
+    @Test void staleDeathDateConcurrentReceiptsAndReferenceLength() { // Codex review findings
+        Ctx c = ctx();
+        RecordView rec = death(c, true);
+        var n = deathNotice(c, rec, "mock:registry");
+        mortality.correctOutcome(c.as(c.mortalityOfficer()), rec.recordId(), UUID.randomUUID(), rec.outcomes().getLast().outcomeId(), "DIED", DIED_AT.minus(3, ChronoUnit.DAYS), "FACILITY_DEATH_RECORD", "evidence:fix", 2, "entered_in_error");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.validate(c.as(c.steward()), n.noticeId(), "issuer:facility-1"), "a notice with a superseded death date is stale");
+        assertEquals(1, denials(c.tenant(), "EVENT_DATE_MISMATCH"));
+        var b = sent(c, birth(c, "link:race-1"));
+        assertThrows(IllegalArgumentException.class, () -> svc.receive(c.as(c.preparer()), UUID.randomUUID(), b.noticeRef(), "REGISTERED", "R".repeat(121), null, "BIRTH", b.eventDate(), null));
+        java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+            var f1 = ex.submit(() -> { go.await(); return svc.receive(c.as(c.preparer()), UUID.randomUUID(), b.noticeRef(), "REGISTERED", "CRA-RACE-1", null, "BIRTH", b.eventDate(), null); });
+            var f2 = ex.submit(() -> { go.await(); return svc.receive(c.as(c.preparer2()), UUID.randomUUID(), b.noticeRef(), "REJECTED", null, "evidence_incomplete", "BIRTH", b.eventDate(), null); });
+            go.countDown();
+            var r1 = f1.get(60, java.util.concurrent.TimeUnit.SECONDS); var r2 = f2.get(60, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(1, (r1.matchStatus().equals("MATCHED") ? 1 : 0) + (r2.matchStatus().equals("MATCHED") ? 1 : 0), "exactly one receipt applies; the other is a conflict");
+        } catch (Exception e) { throw new AssertionError(e); } finally { ex.shutdownNow(); }
+        assertEquals(1, adminCount("select count(*) from civil_notice_event where tenant_id=? and notice_id=? and state in ('REGISTERED','REJECTED')", c.tenant(), b.noticeId()));
+    }
 }

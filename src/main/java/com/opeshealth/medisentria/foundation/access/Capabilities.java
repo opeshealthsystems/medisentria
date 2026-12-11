@@ -382,6 +382,14 @@ public final class Capabilities {
         ALL.put("integrations.civil-registration.validate", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.VALIDATE);
         ALL.put("integrations.civil-registration.send", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.SEND);
         ALL.put("integrations.civil-registration.receipt", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.RECEIVE);
+        ALL.put("programmes.prevention-campaigns.read", com.opeshealth.medisentria.programmes.PreventionCampaignService.READ);
+        ALL.put("programmes.prevention-campaigns.report.read", com.opeshealth.medisentria.programmes.PreventionCampaignService.REPORT);
+        ALL.put("programmes.prevention-campaigns.plan", com.opeshealth.medisentria.programmes.PreventionCampaignService.PLAN);
+        ALL.put("programmes.prevention-campaigns.approve", com.opeshealth.medisentria.programmes.PreventionCampaignService.APPROVE);
+        ALL.put("programmes.prevention-campaigns.allocate", com.opeshealth.medisentria.programmes.PreventionCampaignService.PLAN);
+        ALL.put("programmes.prevention-campaigns.deliver", com.opeshealth.medisentria.programmes.PreventionCampaignService.DELIVER);
+        ALL.put("programmes.prevention-campaigns.reconcile", com.opeshealth.medisentria.programmes.PreventionCampaignService.RECONCILE);
+        ALL.put("programmes.prevention-campaigns.close", com.opeshealth.medisentria.programmes.PreventionCampaignService.CLOSE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

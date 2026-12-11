@@ -1,0 +1,193 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { reasonText } from '../codes';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface Delivery { deliveryId: string; allocationId: string; deliveryRef: string; evidenceKind: string; cohortRef: string | null; personsReached: number; quantity: number; day: string; recordedBy: string }
+interface Allocation { allocationId: string; siteRef: string; lotRef: string; supervisor: string; quantity: number; delivered: number; unusedReturned: number; writtenOff: number; unaccounted: number; reconciled: boolean; writeOffReason: string | null }
+interface Campaign {
+  campaignId: string; campaignRef: string; name: string; interventionCode: string; roundRef: string; areaCode: string; ageBand: string; sex: string; populationYear: number;
+  startsOn: string; endsOn: string; plannedBy: string; status: string; approvedBy: string | null; approvalRef: string | null; denominatorVersionId: string | null; denominator: number | null;
+  allocations: Allocation[]; deliveries: Delivery[]; allocated: number; delivered: number; personsAggregate: number; personsIndividual: number; coveragePercent: string | null;
+  reachExceedsDenominator: boolean; reviewRef: string | null;
+}
+interface Summary { campaignId: string; campaignRef: string; name: string; interventionCode: string; roundRef: string; status: string; coveragePercent: string | null }
+interface Round { roundRef: string; campaigns: number; closed: number; allocated: number; delivered: number; unusedReturned: number; writtenOff: number; unaccounted: number; personsAggregate: number; personsIndividual: number; denominator: number | null; campaignsWithoutDenominator: number; coveragePercent: string | null; deliveryVariancePercent: string | null }
+interface Exc { campaignId: string; campaignRef: string; allocationId: string | null; siteRef: string | null; lotRef: string | null; quantity: number; difference: number; code: string; reasonCode: string | null }
+interface Rep { definitionVersion: string; sourceWatermark: string | null; freshness: string; rounds: Round[]; exceptions: Exc[] }
+
+const C = '/programmes/prevention-campaigns';
+const AREA = 'programmesPreventionCampaigns' as const;
+type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+const tone = (s: string) => (s === 'APPROVED' || s === 'CLOSED' ? 'success' : s === 'REJECTED' ? 'danger' : 'info') as 'danger' | 'success' | 'info';
+function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`pcs.${s}` as Key)} tone={tone(s)} />; }
+/** A missing figure is shown as unavailable, never as zero. */
+const pct = (v: string | null, na: string) => (v === null ? na : `${v} %`);
+const REFRE = '[A-Za-z0-9_.:/#\\-]{1,200}';
+const OPAQUE = '[A-Za-z0-9_.:\\-]{1,255}';
+const CODERE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
+
+function PlanForm({ onDone }: { onDone: (id: string) => void }) {
+  const { t } = useSession();
+  const key = useRequestKey();
+  const plan = useAction();
+  const [f, setF] = useState({ campaignRef: '', name: '', interventionCode: '', roundRef: '', areaCode: '', ageBand: 'all', sex: 'all', populationYear: '', startsOn: '', endsOn: '' });
+  const go = async () => {
+    const campaignId = key.forContent(f);
+    const v = await plan.run(() => api<Campaign>('POST', `${C}/campaigns`, { campaignId, ...f, populationYear: Number(f.populationYear) }));
+    if (v) { key.done(); onDone(v.campaignId); }
+  };
+  const text = (k: keyof typeof f, label: Key, pattern?: string) => (
+    <Field label={t(label)}>{(id) => <input id={id} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} required pattern={pattern} maxLength={200} />}</Field>);
+  return (<>
+    <Form busy={plan.busy} submitLabel={t('pcPlanDo')} onSubmit={go}>
+      {text('campaignRef', 'pcRef', CODERE)}{text('name', 'pcName')}{text('interventionCode', 'pcIntervention', CODERE)}{text('roundRef', 'pcRound', CODERE)}
+      {text('areaCode', 'pcArea', CODERE)}{text('ageBand', 'pcAgeBand')}
+      <Field label={t('pcSex')}>{(id) => <select id={id} value={f.sex} onChange={(e) => setF({ ...f, sex: e.target.value })}><option value="all">{t('pcSexAll')}</option><option value="female">{t('pcSexFemale')}</option><option value="male">{t('pcSexMale')}</option></select>}</Field>
+      <Field label={t('pcYear')}>{(id) => <input id={id} type="number" min={1900} max={2200} value={f.populationYear} onChange={(e) => setF({ ...f, populationYear: e.target.value })} required />}</Field>
+      <Field label={t('pcStarts')}>{(id) => <input id={id} type="date" value={f.startsOn} onChange={(e) => setF({ ...f, startsOn: e.target.value })} required />}</Field>
+      <Field label={t('pcEnds')}>{(id) => <input id={id} type="date" value={f.endsOn} onChange={(e) => setF({ ...f, endsOn: e.target.value })} required />}</Field>
+    </Form>
+    {plan.status}
+  </>);
+}
+
+export function PreventionWorkspace() {
+  const { t, can } = useSession();
+  const nav = useNavigate();
+  const [status, setStatus] = useState('');
+  const list = useLoad(() => api<Summary[]>('GET', `${C}/campaigns${status ? `?status=${encodeURIComponent(status)}` : ''}`), [status]);
+  return (
+    <Page areaKey={AREA} kind="workspace" title={t(`nav.${AREA}`)} description={t(`desc.${AREA}`)}>
+      <p role="note" className="notice info">{t('pcNote')}</p>
+      {can('programmes.prevention-campaigns.plan') && <Section title={t('pcPlanTitle')}><PlanForm onDone={(id) => nav(paths.record(AREA, id))} /></Section>}
+      <Section title={t('pcList')}>
+        <Field label={t('pcStatus')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="">{t('pcAll')}</option>{['PLANNED', 'APPROVED', 'REJECTED', 'CLOSED'].map((s) => <option key={s} value={s}>{t(`pcs.${s}` as Key)}</option>)}</select>}</Field>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('pcNone')}</p> : (
+          <Table caption={t('pcList')} head={[t('pcRef'), t('pcName'), t('pcRound'), t('pcIntervention'), t('pcCoverage'), t('pcStatus'), t('actions')]}
+            rows={rows.map((x) => [x.campaignRef, x.name, x.roundRef, x.interventionCode, pct(x.coveragePercent, t('pcNotAvailable')), <State key="s" s={x.status} />,
+              <Link key={x.campaignId} className="btn small" to={paths.record(AREA, x.campaignId)}>{t('openRecord')}</Link>])} />)}</Async>
+      </Section>
+    </Page>
+  );
+}
+
+export function PreventionRecordPage({ id }: { id?: string }) {
+  const { t, can } = useSession();
+  const cid = encodeURIComponent(id ?? '');
+  const camp = useLoad(() => api<Campaign>('GET', `${C}/campaigns/${cid}`), [id]);
+  const step = useAction();
+  const keys = { alloc: useRequestKey(), deliver: useRequestKey() };
+  const [cur, setCur] = useState<Campaign | null>(null);
+  const [approval, setApproval] = useState('');
+  const [al, setAl] = useState({ siteRef: '', lotRef: '', supervisor: '', quantity: '' });
+  const [dv, setDv] = useState({ allocationId: '', deliveryRef: '', evidenceKind: 'AGGREGATE', cohortRef: '', personsReached: '1', quantity: '1', day: '' });
+  const [unused, setUnused] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState('');
+  const [review, setReview] = useState('');
+  const v = cur ?? camp.data;
+  const send = async (path: string, body?: unknown, after?: () => void) => { const r = await step.run(() => api<Campaign>('POST', `${C}/campaigns/${cid}/${path}`, body ?? {})); if (r) { setCur(r); after?.(); } };
+  const live = v && v.status !== 'CLOSED';
+  const na = t('pcNotAvailable');
+  const ind = dv.evidenceKind === 'INDIVIDUAL';
+  return (
+    <Page areaKey={AREA} kind="record" title={t('recordTitle', { area: t(`nav.${AREA}`) })} recordLabel={v ? `${v.campaignRef} ${v.name}` : undefined}>
+      <Async load={camp}>{() => null}</Async>
+      {v && (<>
+        <Section title={`${v.campaignRef} · ${v.name}`}>
+          <dl className="facts">
+            <dt>{t('pcStatus')}</dt><dd><State s={v.status} /></dd><dt>{t('pcIntervention')}</dt><dd>{v.interventionCode}</dd><dt>{t('pcRound')}</dt><dd>{v.roundRef}</dd>
+            <dt>{t('pcCohort')}</dt><dd>{`${v.areaCode} · ${v.ageBand} · ${v.sex} · ${v.populationYear}`}</dd><dt>{t('pcStarts')}</dt><dd>{v.startsOn}</dd><dt>{t('pcEnds')}</dt><dd>{v.endsOn}</dd>
+            <dt>{t('pcPlanner')}</dt><dd>{v.plannedBy}</dd><dt>{t('pcApprovedBy')}</dt><dd>{v.approvedBy ?? '—'}</dd>
+            <dt>{t('pcDenominator')}</dt><dd>{v.denominator === null ? na : String(v.denominator)}</dd>
+            <dt>{t('pcReachedAggregate')}</dt><dd>{v.personsAggregate}</dd><dt>{t('pcReachedIndividual')}</dt><dd>{v.personsIndividual}</dd>
+            <dt>{t('pcCoverage')}</dt><dd>{pct(v.coveragePercent, na)}</dd><dt>{t('pcReviewIs')}</dt><dd>{v.reviewRef ?? '—'}</dd>
+          </dl>
+          {v.denominator === null && <p role="note" className="notice info">{t('pcNoDenominator')}</p>}
+          {v.reachExceedsDenominator && <p role="note" className="notice info">{t('pcReachExceeds')}</p>}
+          {v.status === 'PLANNED' && can('programmes.prevention-campaigns.approve') && (<>
+            <Field label={t('pcApprovalRef')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REFRE} />}</Field>
+            <div className="row-actions">
+              <button className="btn small" disabled={!approval || step.busy} onClick={() => send('decision', { decision: 'APPROVE', approvalRef: approval })}>{t('pcApprove')}</button>
+              <button className="btn small" disabled={!approval || step.busy} onClick={() => send('decision', { decision: 'REJECT', approvalRef: approval })}>{t('pcReject')}</button>
+            </div>
+          </>)}
+          {step.status}
+        </Section>
+
+        <Section title={t('pcAllocations')}>
+          {v.allocations.length === 0 ? <p className="muted">{t('none')}</p> : (
+            <Table caption={t('pcAllocations')} head={[t('pcSite'), t('pcLot'), t('pcSupervisor'), t('pcQuantity'), t('pcDelivered'), t('pcUnused'), t('pcWrittenOff'), t('pcUnaccounted'), t('actions')]}
+              rows={v.allocations.map((a) => [a.siteRef, a.lotRef, a.supervisor, String(a.quantity), String(a.delivered), String(a.unusedReturned), String(a.writtenOff), String(a.unaccounted),
+                a.reconciled ? <StatusBadge key="r" text={t('pcReconciled')} tone="success" /> : live && can('programmes.prevention-campaigns.reconcile') ? (
+                  <span key="b" className="row-actions">
+                    <input aria-label={`${t('pcUnused')} ${a.siteRef}`} type="number" min={0} value={unused[a.allocationId] ?? ''} onChange={(e) => setUnused({ ...unused, [a.allocationId]: e.target.value })} />
+                    <button className="btn small" disabled={step.busy || unused[a.allocationId] === undefined || unused[a.allocationId] === ''} onClick={() => send('reconcile', { allocationId: a.allocationId, unusedReturned: Number(unused[a.allocationId]), reasonCode: reason || null })}>{t('pcReconcile')}</button>
+                  </span>) : ''])} />)}
+          {live && can('programmes.prevention-campaigns.reconcile') && v.allocations.some((a) => !a.reconciled) && <Field label={t('pcWriteOffReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODERE} />}</Field>}
+          {live && v.status === 'APPROVED' && can('programmes.prevention-campaigns.allocate') && (
+            <Form busy={step.busy} submitLabel={t('pcAllocate')} onSubmit={() => send('allocations', { allocationId: keys.alloc.forContent(al), ...al, quantity: Number(al.quantity) }, () => { keys.alloc.done(); setAl({ siteRef: '', lotRef: '', supervisor: '', quantity: '' }); })}>
+              <Field label={t('pcSite')}>{(fid) => <input id={fid} value={al.siteRef} onChange={(e) => setAl({ ...al, siteRef: e.target.value })} required pattern={OPAQUE} />}</Field>
+              <Field label={t('pcLot')}>{(fid) => <input id={fid} value={al.lotRef} onChange={(e) => setAl({ ...al, lotRef: e.target.value })} required pattern={OPAQUE} />}</Field>
+              <Field label={t('pcSupervisor')}>{(fid) => <input id={fid} value={al.supervisor} onChange={(e) => setAl({ ...al, supervisor: e.target.value })} required pattern={OPAQUE} />}</Field>
+              <Field label={t('pcQuantity')}>{(fid) => <input id={fid} type="number" min={1} value={al.quantity} onChange={(e) => setAl({ ...al, quantity: e.target.value })} required />}</Field>
+            </Form>)}
+        </Section>
+
+        <Section title={t('pcDeliveries')}>
+          <p role="note" className="notice info">{t('pcDeliveryNote')}</p>
+          {v.deliveries.length === 0 ? <p className="muted">{t('none')}</p> : (
+            <Table caption={t('pcDeliveries')} head={[t('pcDay'), t('pcSite'), t('pcKind'), t('pcDeliveryRef'), t('pcCohortRef'), t('pcPersons'), t('pcQuantity')]}
+              rows={v.deliveries.map((d) => [d.day, v.allocations.find((a) => a.allocationId === d.allocationId)?.siteRef ?? '', t(`pcs.${d.evidenceKind}` as Key), d.deliveryRef, d.cohortRef ?? '—', String(d.personsReached), String(d.quantity)])} />)}
+          {live && can('programmes.prevention-campaigns.deliver') && v.allocations.length > 0 && (
+            <Form busy={step.busy} submitLabel={t('pcRecord')} onSubmit={() => send('deliveries', { deliveryId: keys.deliver.forContent(dv), allocationId: dv.allocationId, deliveryRef: dv.deliveryRef, evidenceKind: dv.evidenceKind, cohortRef: ind ? dv.cohortRef : null, personsReached: ind ? 1 : Number(dv.personsReached), quantity: Number(dv.quantity), day: dv.day }, () => { keys.deliver.done(); setDv({ ...dv, deliveryRef: '', cohortRef: '', personsReached: '1', quantity: '1' }); })}>
+              <Field label={t('pcSite')}>{(fid) => <select id={fid} value={dv.allocationId} onChange={(e) => setDv({ ...dv, allocationId: e.target.value })} required><option value="">—</option>{v.allocations.map((a) => <option key={a.allocationId} value={a.allocationId}>{`${a.siteRef} / ${a.lotRef}`}</option>)}</select>}</Field>
+              <Field label={t('pcKind')}>{(fid) => <select id={fid} value={dv.evidenceKind} onChange={(e) => setDv({ ...dv, evidenceKind: e.target.value })}><option value="AGGREGATE">{t('pcs.AGGREGATE')}</option><option value="INDIVIDUAL">{t('pcs.INDIVIDUAL')}</option></select>}</Field>
+              <Field label={t('pcDeliveryRef')}>{(fid) => <input id={fid} value={dv.deliveryRef} onChange={(e) => setDv({ ...dv, deliveryRef: e.target.value })} required pattern={REFRE} />}</Field>
+              {ind ? <Field label={t('pcCohortRef')}>{(fid) => <input id={fid} value={dv.cohortRef} onChange={(e) => setDv({ ...dv, cohortRef: e.target.value })} required pattern={OPAQUE} />}</Field>
+                : <Field label={t('pcPersons')}>{(fid) => <input id={fid} type="number" min={1} value={dv.personsReached} onChange={(e) => setDv({ ...dv, personsReached: e.target.value })} required />}</Field>}
+              <Field label={t('pcQuantity')}>{(fid) => <input id={fid} type="number" min={1} value={dv.quantity} onChange={(e) => setDv({ ...dv, quantity: e.target.value })} required />}</Field>
+              <Field label={t('pcDay')}>{(fid) => <input id={fid} type="date" value={dv.day} onChange={(e) => setDv({ ...dv, day: e.target.value })} required />}</Field>
+            </Form>)}
+        </Section>
+
+        {live && v.status === 'APPROVED' && can('programmes.prevention-campaigns.close') && (
+          <Section title={t('pcClose')}>
+            <Field label={t('pcReviewRef')}>{(fid) => <input id={fid} value={review} onChange={(e) => setReview(e.target.value)} pattern={REFRE} />}</Field>
+            <div className="row-actions"><button className="btn small" disabled={!review || step.busy} onClick={() => send('close', { reviewRef: review })}>{t('pcCloseDo')}</button></div>
+          </Section>)}
+      </>)}
+    </Page>
+  );
+}
+
+export function PreventionReports() {
+  const { t, lang } = useSession();
+  const r = useLoad(() => api<Rep>('GET', `${C}/report`));
+  const na = t('pcNotAvailable');
+  return (
+    <Page areaKey={AREA} kind="reports" title={t('reportsTitle', { area: t(`nav.${AREA}`) })}>
+      <Async load={r}>{(x) => (<>
+        <Section title={t('pcByRound')}>
+          <p role="note" className="notice info">{t('pcCoverageNote')}</p>
+          <dl className="facts"><dt>{t('pcDefinition')}</dt><dd>{x.definitionVersion}</dd><dt>{t('pcFreshness')}</dt><dd>{t(`pcs.${x.freshness}` as Key)}</dd><dt>{t('pcWatermark')}</dt><dd>{x.sourceWatermark ?? na}</dd></dl>
+          {x.rounds.length === 0 ? <p className="muted">{t('pcNone')}</p> : (
+            <Table caption={t('pcByRound')} head={[t('pcRound'), t('pcCampaigns'), t('pcQuantity'), t('pcDelivered'), t('pcUnused'), t('pcWrittenOff'), t('pcUnaccounted'), t('pcReachedAggregate'), t('pcReachedIndividual'), t('pcDenominator'), t('pcCoverage'), t('pcVariance')]}
+              rows={x.rounds.map((o) => [o.roundRef, `${o.closed} / ${o.campaigns}`, String(o.allocated), String(o.delivered), String(o.unusedReturned), String(o.writtenOff), String(o.unaccounted), String(o.personsAggregate), String(o.personsIndividual),
+                o.denominator === null ? na : String(o.denominator), pct(o.coveragePercent, na), pct(o.deliveryVariancePercent, na)])} />)}
+        </Section>
+        <Section title={t('pcExceptions')}>
+          {x.exceptions.length === 0 ? <p className="muted">{t('pcNoExceptions')}</p> : (
+            <Table caption={t('pcExceptions')} head={[t('pcRef'), t('pcSite'), t('pcLot'), t('pcQuantity'), t('pcDifference'), t('what'), t('pcReason')]}
+              rows={x.exceptions.map((e) => [e.campaignRef, e.siteRef ?? '—', e.lotRef ?? '—', String(e.quantity), String(e.difference), reasonText(e.code, lang), e.reasonCode ?? '—'])} />)}
+        </Section>
+      </>)}</Async>
+    </Page>
+  );
+}

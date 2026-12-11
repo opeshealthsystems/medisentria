@@ -3,12 +3,16 @@
 // docs/ui-ux/routes.json and docs/specifications/v3.14.0/traceability.csv. No URL is generated from a code.
 // A route being listed here means it is implemented and enabled; deferred areas are deliberately absent.
 
-export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesMaternal' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'administrationLanguages' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent';
+export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesMaternal' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'administrationLanguages' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'operationsBackups' | 'surveillanceMortality' | 'programmesTuberculosis' | 'programmesHiv' | 'operationsMonitoring';
 
 
 
 
-export type GroupKey = 'overview' | 'surveillance' | 'emergencies' | 'programmes' | 'reports' | 'analytics' | 'integrations' | 'logistics' | 'administration' | 'governance';
+
+
+
+export type GroupKey = 'overview' | 'surveillance' | 'emergencies' | 'programmes' | 'reports' | 'analytics' | 'integrations' | 'logistics' | 'administration' | 'operations' | 'governance';
+
 
 
 export type IconKey = 'home' | 'user' | 'map' | 'hospital' | 'book' | 'users' | 'shield' | 'scroll' | 'activity' | 'bell' | 'bug' | 'syringe' | 'send' | 'refresh';
@@ -30,7 +34,8 @@ export interface AreaDef {
 }
 
 export const SIGN_IN_PATH = '/sign-in';
-export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'emergencies', 'logistics', 'programmes', 'reports', 'analytics', 'integrations', 'administration', 'governance'];
+export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'emergencies', 'logistics', 'programmes', 'reports', 'analytics', 'integrations', 'administration', 'operations', 'governance'];
+
 
 const cap = (ns: string, ...ops: string[]) => ops.map((o) => `${ns}.${o}`);
 
@@ -45,11 +50,15 @@ export const AREAS: readonly AreaDef[] = [
   { key: 'surveillanceOutbreaks', base: '/surveillance/outbreaks', group: 'surveillance', icon: 'bell', namespace: 'surveillance.outbreaks', requires: cap('surveillance.outbreaks', 'read', 'report.read', 'open', 'manage', 'task', 'decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'surveillanceVaccineSafety', base: '/surveillance/vaccine-safety', group: 'surveillance', icon: 'syringe', namespace: 'surveillance.vaccine-safety', requires: cap('surveillance.vaccine-safety', 'read', 'report.read', 'submit', 'triage', 'assign', 'assess', 'outcome'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'surveillancePharmacovigilance', base: '/surveillance/pharmacovigilance', group: 'surveillance', icon: 'activity', namespace: 'surveillance.pharmacovigilance', requires: cap('surveillance.pharmacovigilance', 'read', 'report.read', 'product', 'submit', 'triage', 'assign', 'assess', 'outcome', 'threshold.propose', 'threshold.decide', 'evaluate', 'signal.review', 'submission'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'surveillanceMortality', base: '/surveillance/mortality', group: 'surveillance', icon: 'scroll', namespace: 'surveillance.mortality', requires: cap('surveillance.mortality', 'read', 'report.read', 'receive', 'certify', 'code', 'review'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'surveillanceContacts', base: '/surveillance/contacts', group: 'surveillance', icon: 'users', namespace: 'surveillance.contacts', requires: cap('surveillance.contacts', 'read', 'report.read', 'create', 'assign', 'outcome', 'acknowledge', 'close'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'emergenciesCoordination', base: '/emergencies/coordination', group: 'emergencies', icon: 'bell', namespace: 'emergencies.coordination', requires: cap('emergencies.coordination', 'read', 'report.read', 'open', 'manage', 'task', 'decide', 'approve'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'logisticsColdChain', base: '/logistics/cold-chain', group: 'logistics', icon: 'shield', namespace: 'logistics.cold-chain', requires: cap('logistics.cold-chain', 'read', 'report.read', 'register', 'ingest', 'quarantine', 'dispose', 'stock', 'decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'programmesMalaria', base: '/programmes/malaria', group: 'programmes', icon: 'bug', namespace: 'programmes.malaria', requires: cap('programmes.malaria', 'read', 'link', 'reconcile', 'definitions.propose', 'definitions.decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'programmesMaternal', base: '/programmes/maternal-health', group: 'programmes', icon: 'shield', namespace: 'programmes.maternal-health', requires: cap('programmes.maternal-health', 'read', 'report.read', 'register', 'record', 'review'), inSidebar: true, hasRecords: true, hasReports: true },
+
+  { key: 'programmesTuberculosis', base: '/programmes/tuberculosis', group: 'programmes', icon: 'shield', namespace: 'programmes.tuberculosis', requires: cap('programmes.tuberculosis', 'read', 'report.read', 'enrol', 'milestone', 'verify', 'transfer', 'follow-up.assign'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'programmesHiv', base: '/programmes/hiv', group: 'programmes', icon: 'shield', namespace: 'programmes.hiv', requires: cap('programmes.hiv', 'read', 'report.read', 'enrol', 'milestone', 'verify', 'follow-up.assign'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'programmesImmunisation', base: '/programmes/immunisation', group: 'programmes', icon: 'syringe', namespace: 'programmes.immunisation', requires: cap('programmes.immunisation', 'read', 'register', 'record', 'review', 'schedules.propose', 'schedules.decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'programmesVaccinationCampaigns', base: '/programmes/vaccination-campaigns', group: 'programmes', icon: 'syringe', namespace: 'programmes.vaccination-campaigns', requires: cap('programmes.vaccination-campaigns', 'read', 'report.read', 'plan', 'evidence', 'approve', 'reconcile', 'close'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'reportsFacility', base: '/reports/facility', group: 'reports', icon: 'send', namespace: 'reports.facility', requires: cap('reports.facility', 'read', 'prepare', 'review', 'send', 'mappings.propose', 'mappings.decide'), inSidebar: true, hasRecords: true, hasReports: true },
@@ -75,9 +84,11 @@ export const AREAS: readonly AreaDef[] = [
   { key: 'regions', base: '/administrative-areas', group: 'administration', icon: 'map', namespace: 'administrative-areas', requires: cap('administrative-areas', 'read', 'import', 'publish'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'facilities', base: '/facilities', group: 'administration', icon: 'hospital', namespace: 'facilities', requires: cap('facilities', 'read', 'submit', 'review'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'codeSets', base: '/code-sets', group: 'administration', icon: 'book', namespace: 'code-sets', requires: cap('code-sets', 'read', 'import', 'publish'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'operationsBackups', base: '/operations/backups', group: 'operations', icon: 'shield', namespace: 'operations.backups', requires: cap('operations.backups', 'read', 'report.read', 'schedule', 'validate', 'restore', 'exercise'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'organisations', base: '/administration/organisations', group: 'administration', icon: 'hospital', namespace: 'administration.organisations', requires: cap('administration.organisations', 'read', 'report.read', 'request', 'verify', 'reject', 'administer'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'teamAccess', base: '/team-access', group: 'administration', icon: 'users', namespace: 'team-access', requires: cap('team-access', 'read', 'request', 'decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'accountSecurity', base: '/account-security', group: 'administration', icon: 'shield', namespace: 'account-security', requires: cap('account-security', 'read', 'invite', 'contain'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'operationsMonitoring', base: '/operations/monitoring', group: 'operations', icon: 'activity', namespace: 'operations.monitoring', requires: cap('operations.monitoring', 'read', 'report.read', 'operate', 'mitigate', 'review'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'governanceConsent', base: '/governance/consent', group: 'governance', icon: 'shield', namespace: 'governance.consent', requires: cap('governance.consent', 'read', 'report.read', 'register', 'review'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'auditTrail', base: '/audit-trail', group: 'governance', icon: 'scroll', namespace: 'audit-trail', requires: cap('audit-trail', 'read'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'account', base: '/account', group: 'overview', icon: 'user', namespace: null, requires: [], inSidebar: false, hasRecords: false, hasReports: false },

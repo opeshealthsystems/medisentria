@@ -23,6 +23,10 @@ begin
     ('midwife2.synthetic','midwife','maternal_health'),
     ('maternal.synthetic','maternal_officer','maternal_health'),
     ('privacy.synthetic','privacy_officer','maternal_health'),
+    ('hivofficer.synthetic','hiv_programme_officer','hiv_programme'),
+    ('hivclinician.synthetic','assigned_clinician','hiv_programme'),
+    ('hivclinician2.synthetic','assigned_clinician','hiv_programme'),
+    ('privacy.synthetic','privacy_officer','hiv_programme'),
     ('clinician.synthetic','clinical_reviewer','malaria_programme'),
     ('policy.synthetic','government_reviewer','malaria_programme'),
     ('reviewer.synthetic','government_reviewer','malaria_programme'),
@@ -127,11 +131,28 @@ begin
     ('idsteward.synthetic','identity_steward','patient_identity'),
     ('idsteward2.synthetic','identity_steward','patient_identity'),
     ('privacy.synthetic','privacy_officer','patient_identity'),
+    ('mortofficer.synthetic','mortality_officer','mortality_surveillance'),
+    ('certifier.synthetic','death_certifier','mortality_surveillance'),
+    ('mortcoder.synthetic','mortality_coder','mortality_surveillance'),
+    ('clinician.synthetic','clinical_reviewer','mortality_surveillance'),
     ('facadmin.synthetic','facility_admin','workforce_registry'),
     ('steward.synthetic','registry_steward','workforce_registry'),
+    ('privacy.synthetic','privacy_officer','information_governance'),
+    ('reviewer.synthetic','government_reviewer','information_governance'),
+    ('tbofficer.synthetic','tb_programme_officer','tb_programme'),
+    ('tbofficer2.synthetic','tb_programme_officer','tb_programme'),
+    ('tbclinician.synthetic','assigned_clinician','tb_programme'),
+    ('tbclinician2.synthetic','assigned_clinician','tb_programme'),
+    ('sre.synthetic','sre','system_monitoring'),
+    ('sre2.synthetic','sre','system_monitoring'),
+    ('admin.synthetic','security_admin','system_monitoring'),
     ('reportreviewer.synthetic','report_reviewer','report_export'),
     ('privacy.synthetic','privacy_officer','information_governance'),
-    ('reviewer.synthetic','government_reviewer','information_governance')) as v(subject,role,purpose)
+    ('reviewer.synthetic','government_reviewer','information_governance'),
+    ('sre.synthetic','sre','backup_recovery'),
+    ('sre2.synthetic','sre','backup_recovery'),
+    ('admin.synthetic','security_admin','backup_recovery'),
+    ('auditor.synthetic','auditor','backup_recovery')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)
@@ -206,4 +227,17 @@ begin
   insert into ob_incident(tenant_id,incident_id,incident_ref,evaluation_id,condition_code,commander,opened_by)
     values (t,'44444444-4444-4444-8444-444444444443','OB-SEED-CONTACTS','44444444-4444-4444-8444-444444444442','A98','commander.synthetic','seed');
   insert into ob_state(tenant_id,incident_id,state,actor) values (t,'44444444-4444-4444-8444-444444444443','INVESTIGATING','seed');
+end $$;
+
+-- Mortality surveillance fixtures: synthetic disease episodes and a published synthetic ICD-10 release. Fixed ids; synthetic.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111'; rel uuid := '77777777-7777-4777-8777-777777777701';
+begin
+  insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by) values
+    (t,'77777777-7777-4777-8777-777777777711','link:syn-death-1','http://hl7.org/fhir/sid/icd-10','2019','A41.9','seed'),
+    (t,'77777777-7777-4777-8777-777777777712','link:syn-death-2','http://hl7.org/fhir/sid/icd-10','2019','A41.9','seed');
+  insert into terminology_release(tenant_id,release_id,system_uri,version,edition,source_licence,content_sha256,imported_by)
+    values (t,rel,'http://hl7.org/fhir/sid/icd-10','2019-synthetic','WHO_ICD10','synthetic fixture, not a licensed release',repeat('0',64),'seed');
+  insert into terminology_code(tenant_id,release_id,code,language,display) values (t,rel,'A41.9','en','Sepsis, unspecified'),(t,rel,'J18.9','en','Pneumonia, unspecified');
+  insert into terminology_active(tenant_id,system_uri,release_id,action,approval_ref,content_sha256,actor) values (t,'http://hl7.org/fhir/sid/icd-10',rel,'PUBLISH','seed:synthetic-approval',repeat('0',64),'seed');
 end $$;

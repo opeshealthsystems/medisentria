@@ -103,7 +103,7 @@ public class CommodityService {
 
     @Transactional
     public List<ConversionView> conversions(Principal p) {
-        gate.require(p, "COMMODITY_LIST", READ);
+        gate.requireScoped(p, "COMMODITY_LIST", READ); // approved unit conversions are tenant reference data, visible to facility-scoped readers too
         return db.queryForList("select conversion_id from cm_conversion where tenant_id=? order by seq desc limit 500", UUID.class, p.scope().tenantId()).stream().map(i -> conversion(p, i)).toList();
     }
 
@@ -131,8 +131,9 @@ public class CommodityService {
     @Transactional
     public SnapshotView receive(Principal p, UUID snapshotId, String productCode, String lotRef, String locationRef, BigDecimal quantity, String unit, Instant observedAt, long sourceVersion,
                                 LocalDate expiryDate, BigDecimal avgDailyUse) {
-        gate.require(p, "COMMODITY_INGEST", OFFICER);
+        String[] scope = locations(gate.requireScoped(p, "COMMODITY_INGEST", OFFICER));
         Check.required(snapshotId, "snapshotId"); Check.match(productCode, Check.CODE, "productCode"); Check.match(lotRef, Check.OPAQUE, "lotRef"); Check.match(locationRef, Check.OPAQUE, "locationRef");
+        if (scope != null && !Arrays.asList(scope).contains(locationRef)) throw gate.reject(p, "COMMODITY_INGEST", "cm_snapshot", snapshotId.toString(), PURPOSE_NAME, "FACILITY_OUT_OF_SCOPE");
         Check.required(quantity, "quantity"); Check.match(unit, UNIT, "unit"); Check.required(observedAt, "observedAt");
         if (quantity.signum() < 0) throw new IllegalArgumentException("Invalid quantity");
         if (avgDailyUse != null && avgDailyUse.signum() < 0) throw new IllegalArgumentException("Invalid avgDailyUse");
@@ -164,7 +165,7 @@ public class CommodityService {
     /** Current positions (latest source version per product, lot and location) filtered by status, search and observation period, with an offset cursor. */
     @Transactional
     public Page positions(Principal p, String status, String search, LocalDate periodStart, LocalDate periodEnd, Integer cursor) {
-        gate.require(p, "COMMODITY_LIST", READ);
+        String[] locs = locations(gate.requireScoped(p, "COMMODITY_LIST", READ));
         if (search != null && !search.isBlank()) Check.match(search, Check.OPAQUE, "search"); else search = null;
         if (status != null && !status.isBlank()) Check.in(status, Set.of(CommodityRules.UNIT_NOT_APPROVED, CommodityRules.STALE, CommodityRules.STOCKOUT, CommodityRules.EXPIRED, CommodityRules.EXPIRY_RISK, CommodityRules.OK), "status"); else status = null;
         if (periodStart != null && periodEnd != null && periodEnd.isBefore(periodStart)) throw new IllegalArgumentException("Invalid period");
@@ -177,9 +178,9 @@ public class CommodityService {
         List<SnapshotView> rows = db.query(CURRENT_CTE + "select " + SNAP_COLS + " from st s where (?::text is null or s.status=?)"
             + " and (?::text is null or strpos(lower(s.product_code),lower(?))>0 or strpos(lower(s.lot_ref),lower(?))>0 or strpos(lower(s.location_ref),lower(?))>0)"
             + " order by s.product_code,s.location_ref,s.lot_ref,s.snapshot_id limit ? offset ?",
-            (rs, n) -> snapRow(rs, now), currentArgs(t, periodStart, periodEnd, now, status, status, search, search, search, search, size + 1, from));
+            (rs, n) -> snapRow(rs, now), currentArgs(t, periodStart, periodEnd, locs, now, status, status, search, search, search, search, size + 1, from));
         boolean more = rows.size() > size;
-        return new Page(more ? rows.subList(0, size) : rows, more ? from + size : null, watermark(t));
+        return new Page(more ? rows.subList(0, size) : rows, more ? from + size : null, watermark(t, locs));
     }
 
     /**
@@ -189,7 +190,8 @@ public class CommodityService {
      */
     private static final String CURRENT_CTE = "with cur as (select s.*, case when s.avg_daily_use>0 then trunc(s.base_quantity/s.avg_daily_use)::bigint end as dos from cm_snapshot s where s.tenant_id=?"
         + " and not exists (select 1 from cm_snapshot n where n.tenant_id=s.tenant_id and n.product_code=s.product_code and n.lot_ref=s.lot_ref and n.location_ref=s.location_ref and n.source_version>s.source_version)"
-        + " and (?::date is null or s.observed_at>=?::date) and (?::date is null or s.observed_at<(?::date + 1))),"
+        + " and (?::date is null or s.observed_at>=?::date) and (?::date is null or s.observed_at<(?::date + 1))"
+        + " and (?::text[] is null or s.location_ref = any(?::text[]))),"
         + " st as (select cur.*, case when cur.normalization<>'" + CommodityRules.NORMALIZED + "' then '" + CommodityRules.UNIT_NOT_APPROVED + "'"
         + " when cur.observed_at < ?::timestamptz - interval '" + CommodityRules.STALE_AFTER.toDays() + " days' then '" + CommodityRules.STALE + "'"
         + " when cur.base_quantity=0 then '" + CommodityRules.STOCKOUT + "'"
@@ -199,21 +201,26 @@ public class CommodityService {
         + " else '" + CommodityRules.OK + "' end as status,"
         + " case when cur.normalization<>'" + CommodityRules.NORMALIZED + "' or cur.dos is null then '" + CommodityRules.UNKNOWN + "' when cur.dos<" + CommodityRules.MIN_DAYS + " then '" + CommodityRules.UNDERSTOCK + "'"
         + " when cur.dos>" + CommodityRules.MAX_DAYS + " then '" + CommodityRules.OVERSTOCK + "' else '" + CommodityRules.ADEQUATE + "' end as health from cur) ";
-    private static Object[] currentArgs(UUID t, LocalDate periodStart, LocalDate periodEnd, Instant now, Object... rest) {
+    private static Object[] currentArgs(UUID t, LocalDate periodStart, LocalDate periodEnd, String[] locs, Instant now, Object... rest) {
         Timestamp n = Timestamp.from(now);
-        List<Object> a = new ArrayList<>(List.of(t)); a.addAll(Arrays.asList(periodStart, periodStart, periodEnd, periodEnd, n, n, n, n)); a.addAll(Arrays.asList(rest));
+        List<Object> a = new ArrayList<>(List.of(t)); a.addAll(Arrays.asList(periodStart, periodStart, periodEnd, periodEnd, locs, locs, n, n, n, n)); a.addAll(Arrays.asList(rest));
         return a.toArray();
     }
-    private Instant watermark(UUID t) {
-        Timestamp w = db.queryForObject("select max(received_at) from cm_snapshot where tenant_id=?", Timestamp.class, t);
+    private Instant watermark(UUID t, String[] locs) {
+        Timestamp w = db.queryForObject("select max(received_at) from cm_snapshot where tenant_id=? and (?::text[] is null or location_ref = any(?::text[]))", Timestamp.class, t, locs, locs);
         return w == null ? null : w.toInstant();
+    }
+    /** Facility scope from the caller's grants: null means the whole tenant; otherwise only these "facility:<id>" locations are visible. */
+    private static String[] locations(Set<UUID> facilities) {
+        return facilities == null ? null : facilities.stream().map(f -> "facility:" + f).toArray(String[]::new);
     }
 
     @Transactional
     public Detail detail(Principal p, UUID snapshotId) {
-        gate.require(p, "COMMODITY_READ", READ);
+        String[] locs = locations(gate.requireScoped(p, "COMMODITY_READ", READ));
         Check.required(snapshotId, "snapshotId");
         SnapshotView s = snapshot(p, snapshotId);
+        if (locs != null && !Arrays.asList(locs).contains(s.locationRef())) throw new FoundationExceptions.Missing(); // outside the caller's facilities: not found
         UUID t = p.scope().tenantId();
         Instant now = Instant.now();
         var history = db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and s.product_code=? and s.lot_ref=? and s.location_ref=? order by s.source_version desc limit 100",
@@ -229,6 +236,7 @@ public class CommodityService {
     private static final String RED_SQL = "select r.request_id,r.snapshot_id,s.product_code,s.lot_ref,s.location_ref,r.to_location_ref,r.base_quantity,s.base_unit,r.reason_code,r.requested_by,r.requested_at,"
         + "x.decision,x.ref,x.actor,c.receipt_ref,c.received_base_quantity,c.actor,c.outcome from cm_redistribution r join cm_snapshot s on s.tenant_id=r.tenant_id and s.snapshot_id=r.snapshot_id"
         + " left join cm_redistribution_response x on x.tenant_id=r.tenant_id and x.request_id=r.request_id left join cm_receipt c on c.tenant_id=r.tenant_id and c.request_id=r.request_id where r.tenant_id=? ";
+    private static final String RED_SCOPE = "and (?::text[] is null or s.location_ref = any(?::text[]) or r.to_location_ref = any(?::text[])) ";
     private static RedistributionView redRow(ResultSet rs) throws SQLException {
         return new RedistributionView(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getBigDecimal(7), rs.getString(8), rs.getString(9),
             rs.getString(10), rs.getTimestamp(11).toInstant(), CommodityRules.redistributionState(rs.getString(12), rs.getString(18)), rs.getString(13), rs.getString(14), rs.getString(15), rs.getBigDecimal(16), rs.getString(17));
@@ -246,15 +254,17 @@ public class CommodityService {
 
     @Transactional
     public List<RedistributionView> redistributions(Principal p) {
-        gate.require(p, "COMMODITY_LIST", READ);
-        return db.query(RED_SQL + "order by r.seq desc limit 200", (rs, n) -> redRow(rs), p.scope().tenantId());
+        String[] locs = locations(gate.requireScoped(p, "COMMODITY_LIST", READ));
+        // The facility predicate runs in SQL before the limit.
+        return db.query(RED_SQL + RED_SCOPE + "order by r.seq desc limit 200", (rs, n) -> redRow(rs), p.scope().tenantId(), locs, locs, locs);
     }
 
     /** A request to move stock from the snapshot's location. Only from the current, normalised snapshot, never more than it holds, and to an activated facility when the destination names one. */
     @Transactional
     public RedistributionView requestRedistribution(Principal p, UUID snapshotId, UUID requestId, String toLocationRef, BigDecimal baseQuantity, String reasonCode) {
-        gate.require(p, "COMMODITY_REDISTRIBUTE_REQUEST", OFFICER);
-        Check.required(snapshotId, "snapshotId"); Check.required(requestId, "requestId"); Check.match(toLocationRef, Check.OPAQUE, "toLocationRef"); Check.required(baseQuantity, "baseQuantity"); Check.match(reasonCode, Check.CODE, "reasonCode");
+        String[] scope = locations(gate.requireScoped(p, "COMMODITY_REDISTRIBUTE_REQUEST", OFFICER));
+        Check.required(snapshotId, "snapshotId");
+        if (scope != null && !Arrays.asList(scope).contains(snapshot(p, snapshotId).locationRef())) throw gate.reject(p, "COMMODITY_REDISTRIBUTE_REQUEST", "cm_snapshot", snapshotId.toString(), PURPOSE_NAME, "FACILITY_OUT_OF_SCOPE"); Check.required(requestId, "requestId"); Check.match(toLocationRef, Check.OPAQUE, "toLocationRef"); Check.required(baseQuantity, "baseQuantity"); Check.match(reasonCode, Check.CODE, "reasonCode");
         if (baseQuantity.signum() <= 0) throw new IllegalArgumentException("Invalid baseQuantity");
         UUID t = p.scope().tenantId();
         var prior = db.query("select snapshot_id,to_location_ref,base_quantity,reason_code from cm_redistribution where tenant_id=? and request_id=?",
@@ -300,11 +310,12 @@ public class CommodityService {
     /** Records the source system's receipt. A received quantity different from the request is a discrepancy, kept as such; nothing adjusts stock here. */
     @Transactional
     public RedistributionView reconcileReceipt(Principal p, UUID requestId, String receiptRef, BigDecimal receivedBaseQuantity) {
-        gate.require(p, "COMMODITY_RECEIPT", OFFICER);
+        String[] scope = locations(gate.requireScoped(p, "COMMODITY_RECEIPT", OFFICER));
         Check.required(requestId, "requestId"); Check.match(receiptRef, Check.REF, "receiptRef"); Check.required(receivedBaseQuantity, "receivedBaseQuantity");
         if (receivedBaseQuantity.signum() < 0) throw new IllegalArgumentException("Invalid receivedBaseQuantity");
         UUID t = p.scope().tenantId();
         RedistributionView v = redistribution(t, requestId);
+        if (scope != null && !Arrays.asList(scope).contains(v.toLocationRef())) throw gate.reject(p, "COMMODITY_RECEIPT", "cm_redistribution", requestId.toString(), PURPOSE_NAME, "FACILITY_OUT_OF_SCOPE");
         if (v.receiptRef() != null) {
             if (v.receiptRef().equals(receiptRef) && same(v.receivedBaseQuantity(), receivedBaseQuantity)) return v;
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
@@ -321,7 +332,7 @@ public class CommodityService {
     /** Stockouts, days of stock and expiry risk over current positions observed in the period. Snapshots in unapproved units are not counted; unknown days of stock are counted as unknown. */
     @Transactional
     public Report report(Principal p, LocalDate periodStart, LocalDate periodEnd) {
-        gate.require(p, "COMMODITY_REPORT", READ);
+        String[] locs = locations(gate.requireScoped(p, "COMMODITY_REPORT", READ));
         if (periodStart != null && periodEnd != null && periodEnd.isBefore(periodStart)) throw new IllegalArgumentException("Invalid period");
         UUID t = p.scope().tenantId();
         // Aggregates over the whole current population in SQL (no row cap). The median of days of stock matches CommodityRules.median: the mean of the two middle values, rounded down.
@@ -332,12 +343,13 @@ public class CommodityService {
             + " count(*) filter (where normalization='" + CommodityRules.NORMALIZED + "' and dos is null),"
             + " floor(percentile_cont(0.5) within group (order by dos) filter (where normalization='" + CommodityRules.NORMALIZED + "' and dos is not null))::bigint from st",
             (rs, n) -> { Object[] o = new Object[11]; for (int i = 0; i < 10; i++) o[i] = rs.getLong(i + 1); long m = rs.getLong(11); o[10] = rs.wasNull() ? null : m; return o; },
-            currentArgs(t, periodStart, periodEnd, Instant.now()));
-        long activeFacilities = db.queryForObject("select count(*) from (select distinct on (facility_ref) facility_ref,state from facility_event where tenant_id=? order by facility_ref,revision desc,seq desc) x where state='ACTIVATED'", Long.class, t);
-        long notReporting = db.queryForObject("select count(*) from (select distinct on (facility_ref) facility_ref,state from facility_event where tenant_id=? order by facility_ref,revision desc,seq desc) x where state='ACTIVATED'"
-            + " and not exists (select 1 from cm_snapshot s where s.tenant_id=? and s.location_ref='facility:'||x.facility_ref::text)", Long.class, t, t);
-        var reds = db.query(RED_SQL, (rs, n) -> redRow(rs), t);
-        return new Report(CommodityRules.DEFINITION_VERSION, watermark(t), periodStart, periodEnd, (long) agg[0], (long) agg[1], (long) agg[2], (long) agg[3],
+            currentArgs(t, periodStart, periodEnd, locs, Instant.now()));
+        String inScope = " and (?::text[] is null or ('facility:'||x.facility_ref::text) = any(?::text[]))";
+        long activeFacilities = db.queryForObject("select count(*) from (select distinct on (facility_ref) facility_ref,state from facility_event where tenant_id=? order by facility_ref,revision desc,seq desc) x where state='ACTIVATED'" + inScope, Long.class, t, locs, locs);
+        long notReporting = db.queryForObject("select count(*) from (select distinct on (facility_ref) facility_ref,state from facility_event where tenant_id=? order by facility_ref,revision desc,seq desc) x where state='ACTIVATED'" + inScope
+            + " and not exists (select 1 from cm_snapshot s where s.tenant_id=? and s.location_ref='facility:'||x.facility_ref::text)", Long.class, t, locs, locs, t);
+        var reds = db.query(RED_SQL + RED_SCOPE, (rs, n) -> redRow(rs), t, locs, locs, locs);
+        return new Report(CommodityRules.DEFINITION_VERSION, watermark(t, locs), periodStart, periodEnd, (long) agg[0], (long) agg[1], (long) agg[2], (long) agg[3],
             (long) agg[4], (long) agg[5], (long) agg[6], (long) agg[7], (long) agg[8], (long) agg[9], (Long) agg[10], activeFacilities, notReporting,
             reds.stream().filter(r -> r.state().equals(CommodityRules.REQUESTED) || r.state().equals(CommodityRules.ACCEPTED)).count(),
             reds.stream().filter(r -> r.state().equals(CommodityRules.RECONCILED)).count(), reds.stream().filter(r -> r.state().equals(CommodityRules.DISCREPANCY)).count());

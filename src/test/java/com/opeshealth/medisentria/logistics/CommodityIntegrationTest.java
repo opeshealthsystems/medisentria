@@ -234,4 +234,26 @@ class CommodityIntegrationTest extends FoundationTestBase {
         String outsider = subject("no");
         assertThrows(RuntimeException.class, () -> svc.report(other.as(outsider), null, null), "export path uses the same gate: no grant, no export");
     }
+
+    @Test void aFacilityScopedOfficerSeesIngestsAndReportsOnlyTheirFacility() { // MS-27 facility scope
+        Ctx c = ctx();
+        UUID mine = activeFacility(c.tenant()), other = activeFacility(c.tenant());
+        String local = subject("lol");
+        grant(c.tenant(), local, "logistics_officer", "commodity_monitoring", "facility:" + mine);
+        approvedConversion(c, "SYN-FAC", "BOX10", "10");
+        var a = snap(c, "SYN-FAC", "LOT-A", "facility:" + mine, "5", "BOX10", 1, today().plusDays(400), "1");
+        var b = snap(c, "SYN-FAC", "LOT-B", "facility:" + other, "0", "BOX10", 1, today().plusDays(400), "1");
+        var page = svc.positions(c.as(local), null, null, null, null, null);
+        assertEquals(1, page.items().size()); assertEquals(a.snapshotId(), page.items().getFirst().snapshotId());
+        assertEquals(2, svc.positions(c.as(c.off1()), null, null, null, null, null).items().size(), "a tenant-wide grant is unrestricted");
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), b.snapshotId()));
+        assertEquals(a.snapshotId(), svc.detail(c.as(local), a.snapshotId()).snapshot().snapshotId());
+        Report rep = svc.report(c.as(local), null, null);
+        assertEquals(1, rep.positions()); assertEquals(0, rep.stockouts(), "the other facility's stockout is not in this facility's report"); assertEquals(1, rep.activeFacilities());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.receive(c.as(local), UUID.randomUUID(), "SYN-FAC", "LOT-C", "facility:" + other, d("1"), "BOX10", ago(1), 1, null, null));
+        assertEquals(1, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"));
+        assertNotNull(svc.receive(c.as(local), UUID.randomUUID(), "SYN-FAC", "LOT-C", "facility:" + mine, d("1"), "BOX10", ago(1), 1, null, null));
+        assertFalse(svc.conversions(c.as(local)).isEmpty(), "approved conversions are tenant reference data");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.requestRedistribution(c.as(local), b.snapshotId(), UUID.randomUUID(), "facility:" + mine, d("1"), "stockout_cover"));
+    }
 }

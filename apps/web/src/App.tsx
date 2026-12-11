@@ -47,11 +47,13 @@ import { ReportsWorkspace, ReportsRecordPage, ReportsReports } from './pages/rep
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
 import { MalariaWorkspace, MalariaRecordPage, MalariaReports } from './pages/malaria';
 import { CasesWorkspace, CasesRecord, CasesReports, NotificationsWorkspace, NotificationsRecord, NotificationsReports } from './pages/surveillance';
+import { LanguagesWorkspace, LanguagesRecordPage, LanguagesReports } from './pages/languages';
 import { AuditWorkspace, AuditRecord, AuditReports } from './pages/audit';
 
 type PageFn = (props: { id?: string }) => ReactElement;
 const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   overview: { workspace: Overview },
+  administrationLanguages: { workspace: LanguagesWorkspace, record: LanguagesRecordPage, reports: LanguagesReports },
   surveillanceLaboratory: { workspace: LaboratoryWorkspace, record: LaboratoryRecordPage, reports: LaboratoryReports },
   surveillanceAlerts: { workspace: AlertsWorkspace, record: AlertsRecordPage, reports: AlertsReports },
   reportsProgrammeDefinitions: { workspace: PacksWorkspace, record: PacksRecordPage, reports: PacksReports },

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { api } from '../api';
+import { api, downloadCsv } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -19,6 +19,10 @@ export function FacilitiesWorkspace() {
   const [f, setF] = useState({ code: '', licence: '', expiry: '', area: '', rep: '' });
   const [ref, setRef] = useState('');
   const report = useLoad(() => api<Report>('GET', '/facilities/report'));
+  const [stateFilter, setStateFilter] = useState('');
+  const list = useLoad(() => api<Facility[]>('GET', `/facilities${stateFilter ? `?state=${encodeURIComponent(stateFilter)}` : ''}`), [stateFilter]);
+  const exp = useAction();
+  const [exported, setExported] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const register = async () => {
     const facilityRef = key.forContent(f);
@@ -45,6 +49,19 @@ export function FacilitiesWorkspace() {
             <Field label={t('facReference')}>{(id) => <input id={id} value={ref} onChange={(e) => setRef(e.target.value)} required pattern="[A-Za-z0-9_\-]{1,64}" />}</Field>
           </Form>
         </Section>
+        <Section title={t('facRegisterList')}>
+          <Field label={t('facFilterState')}>{(id) => <select id={id} value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
+            <option value="">{t('facAllStates')}</option>
+            {['SUBMITTED', 'DUPLICATE_FLAGGED', 'REJECTED', 'APPROVED', 'ACTIVATED', 'SUSPENDED'].map((x) => <option key={x} value={x}>{label(STATE_LABELS, x, lang)}</option>)}
+          </select>}</Field>
+          <Async load={list}>{(rows) => (
+            <Table caption={t('facRegisterList')} head={[t('facCode'), t('status'), t('facArea'), t('facExpiry'), t('actions')]}
+              rows={rows.map((v) => [v.officialCode, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={toneOf(v.state)} />, v.geographyCode, v.licenceExpiry,
+                <Link key={v.facilityRef} className="btn small" to={paths.record('facilities', v.facilityRef)}>{t('openRecord')}</Link>])} />
+          )}</Async>
+          <button className="btn small" disabled={exp.busy} onClick={async () => { if (await exp.run(() => downloadCsv('/facilities/export', 'facility-register.csv'))) setExported(true); }}>{t('exportCsv')}</button>
+          {exp.status}{exported && <p role="status" className="muted">{t('exportDone')}</p>}
+        </Section>
         <Section title={t('verified')}>
           <Async load={report}>{(r) => (
           <Table caption={t('verified')} head={[t('facCode'), t('status'), t('facExpiry'), t('actions')]}
@@ -63,8 +80,9 @@ export function FacilitiesRecord({ id }: { id?: string }) {
   const step = useAction();
   const [current, setCurrent] = useState<Facility | null>(null);
   const v = current ?? f.data;
-  const move = async (action: 'duplicate-resolution' | 'approval' | 'activation') => {
-    const r = await step.run(() => api<Facility>('POST', `/facilities/${encodeURIComponent(id ?? '')}/${action}`));
+  const [reason, setReason] = useState('LICENCE_UNDER_REVIEW');
+  const move = async (action: 'duplicate-resolution' | 'approval' | 'activation' | 'suspension') => {
+    const r = await step.run(() => api<Facility>('POST', `/facilities/${encodeURIComponent(id ?? '')}/${action}`, action === 'suspension' ? { reasonCode: reason } : undefined));
     if (r) setCurrent(r);
   };
   return (
@@ -84,6 +102,11 @@ export function FacilitiesRecord({ id }: { id?: string }) {
               <button className="btn small" disabled={step.busy} onClick={() => move('approval')}>{t('approve')}</button>
               <button className="btn small" disabled={step.busy} onClick={() => move('activation')}>{t('activate')}</button>
             </div>
+          )}
+          {can('facilities.review') && v.state === 'ACTIVATED' && (
+            <Form busy={step.busy} submitLabel={t('facSuspend')} onSubmit={() => move('suspension')}>
+              <Field label={t('facSuspendReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} required pattern="[A-Z][A-Z0-9_]{2,59}" />}</Field>
+            </Form>
           )}
           {step.status}
         </Section>

@@ -23,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class FacilityService {
     static final Pattern GEO_CODE = Pattern.compile("[A-Z0-9][A-Z0-9_.-]{1,39}");
     static final Pattern OFFICIAL_CODE = Pattern.compile("[A-Z0-9][A-Z0-9_.-]{2,49}");
+    static final Pattern SUSPEND_REASON = Pattern.compile("[A-Z][A-Z0-9_]{2,59}");
+    static final Set<String> STATES = Set.of("SUBMITTED", "DUPLICATE_FLAGGED", "REJECTED", "APPROVED", "ACTIVATED", "SUSPENDED");
     public static final Gate.Requirement REGISTRAR = Gate.Requirement.of(Set.of("facility_registrar"), Set.of("registry_management"), false);
     public static final Gate.Requirement STEWARD = Gate.Requirement.of(Set.of("registry_steward", "government_reviewer"), Set.of("registry_management"), true);
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("facility_registrar", "registry_steward", "government_reviewer"), Set.of("registry_management"), false);
@@ -125,6 +127,56 @@ public class FacilityService {
         db.update("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,?,?,?)", p.scope().tenantId(), facilityRef, f.revision(), "ACTIVATED", p.actor());
         audit.record(p, "FACILITY_ACTIVATE", "facility", facilityRef.toString(), "registry_management", "ACTIVATED");
         return view(p, facilityRef);
+    }
+
+    /**
+     * Suspend an activated facility (licence or verification concern). Suspension removes eligibility for official reports
+     * immediately and is the only way to open a correction revision of an activated facility; the correction must then be
+     * re-approved by someone other than its submitter and re-activated.
+     */
+    @Transactional
+    public FacilityView suspend(Principal p, UUID facilityRef, String reasonCode) {
+        gate.require(p, "FACILITY_SUSPEND", STEWARD);
+        Check.match(reasonCode, SUSPEND_REASON, "reasonCode");
+        FacilityView f = view(p, facilityRef);
+        if ("SUSPENDED".equals(f.state())) return f;
+        if (!"ACTIVATED".equals(f.state())) throw gate.reject(p, "FACILITY_SUSPEND", "facility", facilityRef.toString(), "registry_management", "FACILITY_NOT_ACTIVATED");
+        db.update("insert into facility_event(tenant_id,facility_ref,revision,state,reason_code,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), facilityRef, f.revision(), "SUSPENDED", reasonCode, p.actor());
+        audit.record(p, "FACILITY_SUSPEND", "facility", facilityRef.toString(), "registry_management", "SUSPENDED");
+        return view(p, facilityRef);
+    }
+
+    /** Register listing (latest revision of every facility in the tenant), optionally filtered by state and geography code. */
+    @Transactional(readOnly = true)
+    public List<FacilityView> register(Principal p, String state, String geographyCode) {
+        gate.require(p, "FACILITY_READ", READ);
+        if (state != null && !state.isBlank() && !STATES.contains(state)) throw new IllegalArgumentException("Invalid state");
+        if (geographyCode != null && !geographyCode.isBlank()) Check.match(geographyCode, GEO_CODE, "geographyCode");
+        DatabaseScope.bind(db, p.scope());
+        return db.query(VIEW + " order by s.official_code limit 1000", MAP, p.scope().tenantId()).stream()
+            .filter(f -> state == null || state.isBlank() || state.equals(f.state()))
+            .filter(f -> geographyCode == null || geographyCode.isBlank() || geographyCode.equals(f.geographyCode())).toList();
+    }
+
+    /**
+     * Governed CSV export of the facility register. Contains registry facts only (no representative or submitter
+     * identities); every export is audited.
+     */
+    @Transactional
+    public String exportCsv(Principal p) {
+        gate.require(p, "FACILITY_EXPORT", READ);
+        DatabaseScope.bind(db, p.scope());
+        var rows = db.query(VIEW + " order by s.official_code limit 1000", MAP, p.scope().tenantId());
+        StringBuilder out = new StringBuilder("facility_ref,revision,official_code,state,registry_basis,licence_expiry,geography_code,eligible_for_official_reports\n");
+        for (FacilityView f : rows) out.append(f.facilityRef()).append(',').append(f.revision()).append(',').append(csv(f.officialCode())).append(',').append(csv(f.state()))
+            .append(',').append(csv(f.registryBasis())).append(',').append(f.licenceExpiry()).append(',').append(csv(f.geographyCode())).append(',').append(f.eligibleForOfficialReports()).append('\n');
+        audit.record(p, "FACILITY_EXPORT", "facility_register", p.scope().tenantId().toString(), "registry_management", "EXPORTED_" + rows.size());
+        return out.toString();
+    }
+    public static String csv(String v) {
+        if (v == null) return "";
+        String safe = (!v.isEmpty() && "=+-@".indexOf(v.charAt(0)) >= 0) ? "'" + v : v;
+        return safe.contains(",") || safe.contains("\"") || safe.contains("\n") ? "\"" + safe.replace("\"", "\"\"") + "\"" : safe;
     }
 
     @Transactional(readOnly = true)

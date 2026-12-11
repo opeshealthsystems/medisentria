@@ -16,5 +16,11 @@ class FacilityController {
     @PostMapping("/{ref}/approval") FacilityService.FacilityView approve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID ref) { return service.approve(Principal.from(jwt), ref); }
     @PostMapping("/{ref}/activation") FacilityService.FacilityView activate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID ref) { return service.activate(Principal.from(jwt), ref); }
     @GetMapping("/{ref}") FacilityService.FacilityView get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID ref) { return service.get(Principal.from(jwt), ref); }
+    @PostMapping("/{ref}/suspension") FacilityService.FacilityView suspend(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID ref, @RequestBody SuspendBody body) { return service.suspend(Principal.from(jwt), ref, body == null ? null : body.reasonCode()); }
+    @GetMapping java.util.List<FacilityService.FacilityView> register(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String state, @RequestParam(required = false) String geographyCode) { return service.register(Principal.from(jwt), state, geographyCode); }
+    @GetMapping(value = "/export", produces = "text/csv") org.springframework.http.ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt) {
+        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=facility-register.csv").header("Cache-Control", "no-store").body(service.exportCsv(Principal.from(jwt)));
+    }
+    record SuspendBody(String reasonCode) {}
     @GetMapping("/report") FacilityService.Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
 }

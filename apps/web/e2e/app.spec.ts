@@ -66,7 +66,7 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
   const table: [RegExp, Handler][] = [
     [/\/access\/me$/, json({ subject: 'tester', roles, capabilities: caps })],
     [/\/access\/grants$/, json([grant])], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
-    [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)],
+    [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)], [/\/api\/v1\/foundation\/facilities(\?.*)?$/, json([facility])],
     [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
     [/\/terminology\/releases$/, json([release])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
     [/\/audit\/events/, json([auditRow])], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
@@ -89,6 +89,37 @@ async function signIn(page: Page, to = '/sign-in') {
 }
 const sidebar = (page: Page) => page.getByRole('navigation', { name: /main navigation|navigation principale/i });
 const links = async (page: Page) => (await sidebar(page).getByRole('link').evaluateAll((els) => els.map((e) => e.getAttribute('href')))).filter(Boolean) as string[];
+
+test.describe('facility register, suspension and governed exports', () => {
+  test('register lists facilities, filters by status and downloads the audited CSV export', async ({ page }) => {
+    const seen: string[] = [];
+    await stub(page, ['facilities.read', 'facilities.review'], {
+      '/api/v1/foundation/facilities/export$': (r) => { seen.push('export'); return r.fulfill({ status: 200, contentType: 'text/csv', body: 'facility_ref,revision\n' }); },
+    });
+    page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/api/v1/foundation/facilities') seen.push(u.search); });
+    await signIn(page);
+    await page.goto('/facilities');
+    await expect(page.getByRole('table', { name: 'Facility register' }).getByText('FAC-DEMO-1')).toBeVisible();
+    await page.getByLabel('Status').selectOption('SUSPENDED');
+    await expect.poll(() => seen).toContain('?state=SUSPENDED');
+    await page.getByRole('button', { name: 'Download CSV' }).click();
+    await expect(page.getByText('Export downloaded (recorded in the audit trail).')).toBeVisible();
+    expect(seen).toContain('export');
+  });
+
+  test('an active facility can be suspended with a reason code by a reviewer', async ({ page }) => {
+    let body: unknown = null;
+    await stub(page, ['facilities.read', 'facilities.review'], {
+      [`/facilities/${ID}$`]: (r) => r.fulfill({ status: 200, json: { ...facility, state: 'ACTIVATED', eligibleForOfficialReports: true } }),
+      [`/facilities/${ID}/suspension$`]: (r) => { body = r.request().postDataJSON(); return r.fulfill({ status: 200, json: { ...facility, state: 'SUSPENDED' } }); },
+    });
+    await signIn(page);
+    await page.goto(`/facilities/records/${ID}`);
+    await page.getByLabel('Suspension reason code').fill('LICENCE_UNDER_REVIEW');
+    await page.getByRole('button', { name: 'Suspend facility' }).click();
+    await expect.poll(() => body).toEqual({ reasonCode: 'LICENCE_UNDER_REVIEW' });
+  });
+});
 
 test.describe('routes and redirects', () => {
   test('signed-out visitors go to sign-in and return to the deep link afterwards', async ({ page }) => {

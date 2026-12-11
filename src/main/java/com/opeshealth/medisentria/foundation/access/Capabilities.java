@@ -280,6 +280,13 @@ public final class Capabilities {
         ALL.put("administration.organisations.verify", TenantLifecycleService.VERIFY);
         ALL.put("administration.organisations.reject", TenantLifecycleService.REJECT);
         ALL.put("administration.organisations.administer", TenantLifecycleService.ADMINISTER);
+        ALL.put("surveillance.mortality.read", com.opeshealth.medisentria.surveillance.MortalityService.READ);
+        ALL.put("surveillance.mortality.report.read", com.opeshealth.medisentria.surveillance.MortalityService.REPORT);
+        ALL.put("surveillance.mortality.receive", com.opeshealth.medisentria.surveillance.MortalityService.RECEIVE);
+        ALL.put("surveillance.mortality.certify", com.opeshealth.medisentria.surveillance.MortalityService.CERTIFY);
+        ALL.put("surveillance.mortality.code", com.opeshealth.medisentria.surveillance.MortalityService.CODE);
+        ALL.put("surveillance.mortality.review", com.opeshealth.medisentria.surveillance.MortalityService.REVIEW);
+        ALL.put("surveillance.mortality.cause.read", com.opeshealth.medisentria.surveillance.MortalityService.CAUSE_READ);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

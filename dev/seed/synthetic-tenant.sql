@@ -118,7 +118,7 @@ begin
     ('govreviewer.synthetic','data_governance_reviewer','research_evaluation'),
     ('reportreviewer.synthetic','report_reviewer','report_export'),
     ('locsteward.synthetic','localisation_steward','localisation'),
-    ('reviewer.synthetic','government_reviewer','localisation')) as v(subject,role,purpose)
+    ('reviewer.synthetic','government_reviewer','localisation'),
     ('registrar.synthetic','registration_officer','patient_identity'),
     ('idsteward.synthetic','identity_steward','patient_identity'),
     ('idsteward2.synthetic','identity_steward','patient_identity'),

@@ -107,6 +107,9 @@ class NcdServiceIntegrationTest extends FoundationTestBase {
         assertEquals(6L, r.cells().get(2).value()); assertEquals(6L, r.cells().get(3).value());
         assertEquals("100.0", r.followUpAdherencePercent());
         assertEquals(1, r.unverifiedMonitoring()); assertNotNull(r.sourceWatermark());
+        String csv = ncd.exportCsv(c.as(c.ncdOfficer()));
+        assertTrue(csv.startsWith("section,name,value\r\n")); assertTrue(csv.contains("summary,followUpAdherencePercent,100.0\r\n"));
+        assertFalse(csv.contains("link:"), "no patient link leaves in the export");
         // A verified outcome closes the record and removes it from the active cohort.
         UUID out = UUID.randomUUID();
         ncd.addMonitoring(c.as(c.ncdOfficer()), first, out, "OUTCOME", "evidence:transfer", "TRANSFERRED_OUT", Instant.now());

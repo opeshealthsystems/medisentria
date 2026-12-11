@@ -1666,3 +1666,42 @@ test.describe('map snapshot pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('heading', { level: 1, name: 'Cartes' })).toBeVisible();
   });
 });
+
+test.describe('HIV programme pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rec = {
+    recordId: ID, enrolmentRef: 'enrolment:stub-1', episodeId: ID, patientLink: 'link:stub-1', programmeRef: 'hiv', packId: ID, policyVersion: 'v1', caseClassification: 'CONFIRMED', stillConfirmed: true,
+    latestOutcome: null, enrolledBy: 'hivofficer.synthetic', followUp: { assignmentId: ID, assignee: 'hivclinician.synthetic', dueOn: '2026-12-01', reasonCode: 'OVERDUE', actor: 'hivofficer.synthetic', done: false, overdue: true },
+    milestones: [{ milestoneId: ID, kind: 'VIRAL_LOAD', sourceEvidence: 'evidence:lab-stub', resultCode: 'SUPPRESSED', occurredOn: '2026-12-01T10:00:00Z', actor: 'hivofficer.synthetic', verification: null, verifiedBy: null }],
+  };
+  const handlers = {
+    '/api/v1/programmes/hiv/records$': (r: Route) => r.fulfill({ json: [rec] }),
+    '/api/v1/programmes/hiv/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/programmes/hiv/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/hiv/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'hiv', definitionVersion: 'v1', suppressionThreshold: 5, suppressedPercentOfTested: null, unverifiedMilestones: 1, followUpOverdue: 1, sourceWatermark: '2026-12-01T10:00:00Z',
+      cascade: [{ indicator: 'ENROLLED_CONFIRMED', value: 6, suppressed: false }, { indicator: 'ON_TREATMENT', value: 6, suppressed: false }, { indicator: 'VIRAL_LOAD_TESTED', value: 5, suppressed: false }, { indicator: 'VIRAL_LOAD_SUPPRESSED', value: null, suppressed: true }] } }),
+  };
+  test('an officer sees overdue follow-up and cannot verify; the cascade withholds small cells', async ({ page }) => {
+    await stub(page, ['programmes.hiv.read', 'programmes.hiv.report.read', 'programmes.hiv.enrol', 'programmes.hiv.milestone', 'programmes.hiv.follow-up.assign'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/hiv');
+    await expect(page.getByRole('heading', { level: 1, name: 'HIV programme' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /enrolment:stub-1/ }).getByText('Overdue')).toBeVisible();
+    await page.goto(`/programmes/hiv/records/${ID}`);
+    await expect(page.getByText('evidence:lab-stub')).toBeVisible();
+    await expect(page.getByText('Awaiting verification')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toBeVisible();
+    await page.goto('/programmes/hiv/reports');
+    await expect(page.getByText('Withheld (small number)')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a clinician can verify; French labels', async ({ page }) => {
+    await stub(page, ['programmes.hiv.read', 'programmes.hiv.milestone', 'programmes.hiv.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/hiv/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Vérifier', exact: true })).toBeVisible();
+  });
+});

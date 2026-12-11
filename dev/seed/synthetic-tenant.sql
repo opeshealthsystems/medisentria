@@ -120,10 +120,10 @@ begin
     ('registrar.synthetic','registration_officer','patient_identity'),
     ('idsteward.synthetic','identity_steward','patient_identity'),
     ('idsteward2.synthetic','identity_steward','patient_identity'),
-    ('privacy.synthetic','privacy_officer','patient_identity')) as v(subject,role,purpose)
+    ('privacy.synthetic','privacy_officer','patient_identity'),
     ('facadmin.synthetic','facility_admin','workforce_registry'),
     ('steward.synthetic','registry_steward','workforce_registry'),
-    ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
+    ('reportreviewer.synthetic','report_reviewer','report_export'),
     ('privacy.synthetic','privacy_officer','information_governance'),
     ('reviewer.synthetic','government_reviewer','information_governance')) as v(subject,role,purpose)
   loop

@@ -3,9 +3,10 @@
 // docs/ui-ux/routes.json and docs/specifications/v3.14.0/traceability.csv. No URL is generated from a code.
 // A route being listed here means it is implemented and enabled; deferred areas are deliberately absent.
 
-export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesMaternal' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'administrationLanguages' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'operationsBackups' | 'surveillanceMortality' | 'programmesTuberculosis' | 'programmesHiv' | 'operationsMonitoring' | 'programmesNtd' | 'supportIncidents' | 'subscriptions' | 'programmesChildHealth';
+export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesMaternal' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'administrationLanguages' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'operationsBackups' | 'surveillanceMortality' | 'programmesTuberculosis' | 'programmesHiv' | 'operationsMonitoring' | 'programmesNtd' | 'supportIncidents' | 'subscriptions' | 'programmesChildHealth' | 'communityHealthWorkers' | 'programmesNcd';
 
-export type GroupKey = 'overview' | 'surveillance' | 'emergencies' | 'programmes' | 'reports' | 'analytics' | 'integrations' | 'logistics' | 'administration' | 'operations' | 'governance';
+export type GroupKey = 'overview' | 'surveillance' | 'emergencies' | 'programmes' | 'reports' | 'analytics' | 'integrations' | 'logistics' | 'community' | 'administration' | 'operations' | 'governance';
+
 
 
 
@@ -28,7 +29,7 @@ export interface AreaDef {
 }
 
 export const SIGN_IN_PATH = '/sign-in';
-export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'emergencies', 'logistics', 'programmes', 'reports', 'analytics', 'integrations', 'administration', 'operations', 'governance'];
+export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'emergencies', 'logistics', 'programmes', 'community', 'reports', 'analytics', 'integrations', 'administration', 'operations', 'governance'];
 
 
 const cap = (ns: string, ...ops: string[]) => ops.map((o) => `${ns}.${o}`);
@@ -50,6 +51,8 @@ export const AREAS: readonly AreaDef[] = [
   { key: 'logisticsColdChain', base: '/logistics/cold-chain', group: 'logistics', icon: 'shield', namespace: 'logistics.cold-chain', requires: cap('logistics.cold-chain', 'read', 'report.read', 'register', 'ingest', 'quarantine', 'dispose', 'stock', 'decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'programmesChildHealth', base: '/programmes/child-health', group: 'programmes', icon: 'shield', namespace: 'programmes.child-health', requires: cap('programmes.child-health', 'read', 'report.read', 'register', 'measure', 'verify', 'criteria.propose', 'criteria.decide', 'evaluate', 'referral.assign', 'referral.outcome'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'programmesMalaria', base: '/programmes/malaria', group: 'programmes', icon: 'bug', namespace: 'programmes.malaria', requires: cap('programmes.malaria', 'read', 'link', 'reconcile', 'definitions.propose', 'definitions.decide'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'programmesNcd', base: '/programmes/noncommunicable-diseases', group: 'programmes', icon: 'activity', namespace: 'programmes.noncommunicable-diseases', requires: cap('programmes.noncommunicable-diseases', 'read', 'report.read', 'cohort', 'enrol', 'monitoring', 'verify', 'follow-up.assign'), inSidebar: true, hasRecords: true, hasReports: true },
+
   { key: 'programmesMaternal', base: '/programmes/maternal-health', group: 'programmes', icon: 'shield', namespace: 'programmes.maternal-health', requires: cap('programmes.maternal-health', 'read', 'report.read', 'register', 'record', 'review'), inSidebar: true, hasRecords: true, hasReports: true },
 
   { key: 'programmesTuberculosis', base: '/programmes/tuberculosis', group: 'programmes', icon: 'shield', namespace: 'programmes.tuberculosis', requires: cap('programmes.tuberculosis', 'read', 'report.read', 'enrol', 'milestone', 'verify', 'transfer', 'follow-up.assign'), inSidebar: true, hasRecords: true, hasReports: true },
@@ -65,6 +68,7 @@ export const AREAS: readonly AreaDef[] = [
   { key: 'notificationsAdmin', base: '/administration/notifications', group: 'administration', icon: 'bell', namespace: 'administration.notifications', requires: cap('administration.notifications', 'read', 'report.read', 'propose', 'decide', 'operate', 'acknowledge'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'administrationLanguages', base: '/administration/languages', group: 'administration', icon: 'book', namespace: 'administration.languages', requires: cap('administration.languages', 'read', 'report.read', 'draft', 'decide', 'activate'), inSidebar: true, hasRecords: true, hasReports: true },
 
+  { key: 'communityHealthWorkers', base: '/community/health-workers', group: 'community', icon: 'users', namespace: 'community.health-workers', requires: cap('community.health-workers', 'read', 'report.read', 'assign', 'capture', 'refer', 'review'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'healthWorkers', base: '/administration/health-workers', group: 'administration', icon: 'users', namespace: 'administration.health-workers', requires: cap('administration.health-workers', 'read', 'report.read', 'invite', 'verify'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'subscriptions', base: '/administration/subscriptions', group: 'administration', icon: 'book', namespace: 'administration.subscriptions', requires: cap('administration.subscriptions', 'read', 'report.read', 'select', 'approve'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'workflows', base: '/administration/workflows', group: 'administration', icon: 'refresh', namespace: 'administration.workflows', requires: cap('administration.workflows', 'read', 'report.read', 'design', 'decide', 'start'), inSidebar: true, hasRecords: true, hasReports: true },

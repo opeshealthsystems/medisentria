@@ -373,8 +373,12 @@ public class ChildHealthService {
         LocalDate from = periodStart == null ? LocalDate.of(1900, 1, 1) : periodStart, to = periodEnd == null ? LocalDate.now().plusDays(1) : periodEnd;
         if (from.isAfter(to)) throw new IllegalArgumentException("Invalid period");
         String like = search == null || search.isBlank() ? null : "%" + search.trim().toLowerCase(Locale.ROOT).replace("%", "").replace("_", "") + "%";
-        List<RecordView> items = db.queryForList("select child_id from ch_child where tenant_id=? and created_at::date between ? and ? and (?::text is null or lower(family_name||' '||given_name) like ?) order by created_at desc limit 200",
-            UUID.class, t(p), from, to, like, like).stream().map(id -> record(p, id)).filter(r -> status == null || status.isBlank() || r.status().equals(status)).toList();
+        String st = status == null || status.isBlank() ? null : status;
+        // The status predicate is applied in SQL before the LIMIT so older matching records are not cut off.
+        // STATUS_SQL must stay in step with the Java derivation at the end of record(...).
+        List<RecordView> items = db.queryForList("select c.child_id from ch_child c where c.tenant_id=? and c.created_at::date between ? and ? and (?::text is null or lower(c.family_name||' '||c.given_name) like ?)"
+            + " and (?::text is null or " + STATUS_SQL + " = ?) order by c.created_at desc limit 200",
+            UUID.class, t(p), from, to, like, like, st, st).stream().map(id -> record(p, id)).filter(r -> st == null || r.status().equals(st)).toList();
         long unverified = db.queryForObject("select count(*) from ch_measurement m where m.tenant_id=? and not exists(select 1 from ch_measurement_verification v where v.tenant_id=m.tenant_id and v.measurement_id=m.measurement_id)", Long.class, t(p));
         long open = db.queryForObject("select count(*) from ch_referral r where r.tenant_id=? and not exists(select 1 from ch_referral_outcome o where o.tenant_id=r.tenant_id and o.referral_id=r.referral_id)", Long.class, t(p));
         return new Page(items, Instant.now(), unverified, open);
@@ -398,9 +402,15 @@ public class ChildHealthService {
                 if ("VERIFIED".equals(m.verification()) && !m.measuredOn().isBefore(start) && !m.measuredOn().isAfter(end) && m.ageAtEventMonths() < 60) sc = true;
             }
             if (sc) screened++;
-            for (ReferralView r : v.referrals()) { referred++; if ("COMPLETED".equals(r.outcome())) completed++; if (r.overdue()) overdue++; }
             if (v.immunisation().overdue() > 0) immunisationOverdue++;
         }
+        // Referral aggregates honour the reporting period: assignments by ch_referral.occurred_at, outcomes by ch_referral_outcome.occurred_at.
+        String refFrom = " from ch_referral r join ch_evaluation e on e.tenant_id=r.tenant_id and e.evaluation_id=r.evaluation_id join ch_measurement m on m.tenant_id=e.tenant_id and m.measurement_id=e.measurement_id"
+            + " join ch_child c on c.tenant_id=m.tenant_id and c.child_id=m.child_id left join ch_referral_outcome o on o.tenant_id=r.tenant_id and o.referral_id=r.referral_id"
+            + " where r.tenant_id=? and (?::text is null or c.area_code=?)";
+        referred = db.queryForObject("select count(*)" + refFrom + " and r.occurred_at::date between ? and ?", Long.class, t(p), areaCode, areaCode, start, end);
+        completed = db.queryForObject("select count(*)" + refFrom + " and o.outcome='COMPLETED' and o.occurred_at::date between ? and ?", Long.class, t(p), areaCode, areaCode, start, end);
+        overdue = db.queryForObject("select count(*)" + refFrom + " and r.occurred_at::date between ? and ? and o.referral_id is null and r.due_on < current_date", Long.class, t(p), areaCode, areaCode, start, end);
         List<Cell> cells = List.of(ChildHealthRules.cell("CHILDREN_REGISTERED", registered), ChildHealthRules.cell("CHILDREN_UNDER_FIVE", underFive),
             ChildHealthRules.cell("CHILDREN_SCREENED", screened), ChildHealthRules.cell("REFERRALS_ASSIGNED", referred), ChildHealthRules.cell("REFERRALS_COMPLETED", completed),
             ChildHealthRules.cell("REFERRALS_OVERDUE", overdue), ChildHealthRules.cell("IMMUNISATION_OVERDUE", immunisationOverdue));
@@ -414,6 +424,16 @@ public class ChildHealthService {
         return new Report(c.map(CriteriaView::versionLabel).orElse(null), c.map(CriteriaView::packVersion).orElse(null), start, end, areaCode, ChildHealthRules.SUPPRESSION_THRESHOLD, cells,
             denominator != null, denominator == null ? null : denominator.source(), denominator == null ? null : denominator.referenceYear(), coverage, completion, unverified, watermark);
     }
+
+    /** SQL form of the derived record status (alias c = ch_child); must mirror the Java derivation in record(...). */
+    private static final String STATUS_SQL = "(case"
+        + " when exists(select 1 from ch_referral r join ch_evaluation e on e.tenant_id=r.tenant_id and e.evaluation_id=r.evaluation_id join ch_measurement m on m.tenant_id=e.tenant_id and m.measurement_id=e.measurement_id"
+        + "  where r.tenant_id=c.tenant_id and m.child_id=c.child_id) then"
+        + "  case when exists(select 1 from ch_referral r join ch_evaluation e on e.tenant_id=r.tenant_id and e.evaluation_id=r.evaluation_id join ch_measurement m on m.tenant_id=e.tenant_id and m.measurement_id=e.measurement_id"
+        + "   where r.tenant_id=c.tenant_id and m.child_id=c.child_id and not exists(select 1 from ch_referral_outcome o where o.tenant_id=r.tenant_id and o.referral_id=r.referral_id)) then 'REFERRAL_OPEN' else 'REFERRAL_CLOSED' end"
+        + " when exists(select 1 from ch_measurement m join ch_measurement_verification v on v.tenant_id=m.tenant_id and v.measurement_id=m.measurement_id where m.tenant_id=c.tenant_id and m.child_id=c.child_id and v.decision='VERIFIED') then 'SCREENED'"
+        + " when exists(select 1 from ch_measurement m where m.tenant_id=c.tenant_id and m.child_id=c.child_id and not exists(select 1 from ch_measurement_verification v where v.tenant_id=m.tenant_id and v.measurement_id=m.measurement_id)) then 'AWAITING_VERIFICATION'"
+        + " else 'REGISTERED' end)";
 
     private RecordView record(Principal p, UUID id) {
         var head = db.query("select family_name,given_name,birth_date,gender,area_code,immunisation_person_id,created_by,created_at from ch_child where tenant_id=? and child_id=?",
@@ -436,6 +456,7 @@ public class ChildHealthService {
             imm = new ImmunisationStatus(true, (int) fu.stream().filter(f -> f.status().equals("OVERDUE")).count(), (int) fu.stream().filter(f -> f.status().equals("DUE")).count(),
                 (int) fu.stream().filter(f -> f.status().equals("GIVEN")).count());
         }
+        // Keep in step with STATUS_SQL (used by list to filter before LIMIT).
         String status = !refs.isEmpty() ? (refs.stream().anyMatch(r -> r.outcome() == null) ? "REFERRAL_OPEN" : "REFERRAL_CLOSED")
             : ms.stream().anyMatch(m -> "VERIFIED".equals(m.verification())) ? "SCREENED" : ms.stream().anyMatch(m -> m.verification() == null) ? "AWAITING_VERIFICATION" : "REGISTERED";
         return new RecordView(id, (String) h[0], (String) h[1], (LocalDate) h[2], (String) h[3], (String) h[4], status, ms, refs, imm, (String) h[6], (Instant) h[7]);

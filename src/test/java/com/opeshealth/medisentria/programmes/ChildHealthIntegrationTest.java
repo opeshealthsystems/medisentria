@@ -218,4 +218,34 @@ class ChildHealthIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> ch.list(a.as(subject("none")), null, null, null, null));
         assertTrue(denials(a.tenant(), "NO_ACTIVE_GRANT") >= 3);
     }
+
+    /** Codex review: the status filter must apply before the 200-row LIMIT, and referral aggregates must honour the reporting period. */
+    @Test void listStatusFilterAppliesBeforeLimitAndReferralAggregatesHonourPeriod() {
+        Ctx c = ctx(true);
+        approvedCriteria(c);
+        var reg = ch.register(c.as(c.chw()), child("Lobe", "Synold", LocalDate.now().minusMonths(20), null), null);
+        var m = muac("110", "evidence:card-old");
+        ch.recordMeasurement(c.as(c.chw()), reg.childId(), m);
+        ch.verifyMeasurement(c.as(c.clinician()), reg.childId(), m.measurementId(), "VERIFIED", "SOURCE_CHECKED");
+        UUID ev = UUID.randomUUID();
+        ch.evaluate(c.as(c.officer()), reg.childId(), m.measurementId(), ev);
+        var r = ch.assignReferral(c.as(c.officer()), reg.childId(), UUID.randomUUID(), ev, "referral:syn-period", c.chw2(), LocalDate.now().plusDays(3));
+        // 210 newer synthetic registrations push the referred child beyond the first 200 rows.
+        adminSql("insert into ch_child(tenant_id,child_id,family_name,given_name,birth_date,gender,family_key,area_code,created_by,created_at)"
+            + " select ?, gen_random_uuid(), 'Synfill', 'N'||g, current_date - 400, 'female', 'synkey'||g, 'SYN-CH-D1', 'fixture', clock_timestamp() + make_interval(secs => g) from generate_series(1,210) g", c.tenant());
+        var open = ch.list(c.as(c.officer()), "REFERRAL_OPEN", null, LocalDate.now().plusDays(1), null);
+        assertEquals(1, open.items().size(), "an older REFERRAL_OPEN record is found despite the LIMIT");
+        assertEquals(reg.childId(), open.items().getFirst().childId());
+        assertEquals(200, ch.list(c.as(c.officer()), "REGISTERED", null, LocalDate.now().plusDays(1), null).items().size());
+        ch.recordOutcome(c.as(c.chw2()), reg.childId(), r.referrals().getFirst().referralId(), "COMPLETED", "ATTENDED_FACILITY");
+        assertEquals(1, ch.list(c.as(c.officer()), "REFERRAL_CLOSED", null, LocalDate.now().plusDays(1), null).items().size());
+        // Assignment and outcome were recorded today: a period ending yesterday excludes them, one covering today includes them.
+        var before = ch.report(c.as(c.officer()), LocalDate.now().minusDays(30), LocalDate.now().minusDays(1), "SYN-CH-D1", null);
+        assertTrue(before.cells().get(2).suppressed(), "screening (measured yesterday) is still inside the earlier period");
+        assertEquals(0L, before.cells().get(3).value(), "referral assigned after the period is not counted");
+        assertEquals(0L, before.cells().get(4).value(), "outcome recorded after the period is not counted");
+        var current = ch.report(c.as(c.officer()), LocalDate.now().minusDays(1), LocalDate.now(), "SYN-CH-D1", null);
+        assertTrue(current.cells().get(3).suppressed(), "one assignment in period is counted (small cell)");
+        assertTrue(current.cells().get(4).suppressed(), "one completion in period is counted (small cell)");
+    }
 }

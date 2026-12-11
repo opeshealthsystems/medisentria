@@ -1,0 +1,25 @@
+# Audit tracker
+
+One row per merged PR/commit. HealthCore reuse column says what was reused from `third_party/healthcore` (or "none, reason").
+
+| Date | PR | Module | Commit | CI run | HealthCore reused | New code | Gaps / state |
+|---|---|---|---|---|---|---|---|
+| 2026-12-11 | (this PR) | process | - | - | n/a | Owner rules in CLAUDE.md, this tracker | - |
+
+## Module queue
+
+| Module | State | Branch |
+|---|---|---|
+| CORE-02 | IN_PROGRESS | build/claude-core02-tenant-lifecycle |
+| CORE-04 | IN_PROGRESS | build/claude-core04-health-workers |
+| CORE-05 | IN_PROGRESS | build/claude-core05-patient-identity |
+| CORE-08 | IN_PROGRESS | build/claude-core08-consent-governance |
+| CORE-24 | IN_PROGRESS | build/claude-core24-bilingual-config |
+| MS-15 | IN_PROGRESS | build/claude-ms15-hiv |
+| CORE-13, 21, 22, 23; MS-16..22, 24..28, 30 | UNSTARTED | - |
+| PR #17 evidence collision fix | to port onto main (old base, V11 clash) | build/evidence-event-collision-v3.82 |
+| 2026-12-11 | #25 | CORE-08 consent and information governance | see PR | local CI-equivalent (JDK 25, PostgreSQL 16, `gradle migrateSchema check bootJar`): pass; GitHub Actions blocked by billing | none (binding: EXCLUDE, OHN owns consent) | policies, consent refs, withdrawals, rights cases; review fixes: policy activation lock, reviewer reference on retired policies | PARTIAL: OHN adapter unwired, no Playwright |
+| 2026-12-11 | see PR | CORE-02 organisation and tenant lifecycle | see PR | local CI-equivalent: pass | concepts only (lifecycle states, suspension continuity); no code | request/verify/approve/suspend/offboard with separation of duties | PARTIAL: no provisioning, no real-stack test |
+| 2026-12-11 | see PR | CORE-04 health worker registry | see PR | local CI-equivalent: pass | concept only (credential-compliance audit); no code | invite/verify/grant/revoke/end with licence-bounded grants | PARTIAL: no national register lookup |
+| 2026-12-11 | see PR | CORE-05 patient identity and MPI | see PR | local CI-equivalent: pass | HealthCore FellegiSunterMatcher (called directly) | link/merge/split review, national link permits, correction notices; fix: audited reads writable | PARTIAL: OHN national MPI not called |
+| 2026-12-11 | see PR | CORE-24 bilingual Cameroon configuration | see PR | local CI-equivalent: pass | none (binding: NATIVE) | EN/FR label and calendar releases, Douala time, XAF rules, independent approval | PARTIAL: releases not yet consumed by app |

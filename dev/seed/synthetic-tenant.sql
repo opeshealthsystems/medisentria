@@ -94,6 +94,9 @@ begin
     ('camplead.synthetic','campaign_site_lead','vaccination_campaigns'),
     ('campepi.synthetic','epi_officer','vaccination_campaigns'),
     ('campreview.synthetic','report_reviewer','vaccination_campaigns'),
+    ('ntdofficer.synthetic','ntd_officer','ntd_programme'),
+    ('ntdofficer2.synthetic','ntd_officer','ntd_programme'),
+    ('ntdmanager.synthetic','campaign_manager','ntd_programme'),
     ('geoanalyst.synthetic','geospatial_analyst','geospatial_analysis'),
     ('tenantregistrar.synthetic','tenant_registrar','tenant_lifecycle'),
     ('tenantadmin.synthetic','tenant_admin','tenant_lifecycle'),
@@ -120,10 +123,10 @@ begin
     ('registrar.synthetic','registration_officer','patient_identity'),
     ('idsteward.synthetic','identity_steward','patient_identity'),
     ('idsteward2.synthetic','identity_steward','patient_identity'),
-    ('privacy.synthetic','privacy_officer','patient_identity')) as v(subject,role,purpose)
+    ('privacy.synthetic','privacy_officer','patient_identity'),
     ('facadmin.synthetic','facility_admin','workforce_registry'),
     ('steward.synthetic','registry_steward','workforce_registry'),
-    ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
+    ('reportreviewer.synthetic','report_reviewer','report_export'),
     ('privacy.synthetic','privacy_officer','information_governance'),
     ('reviewer.synthetic','government_reviewer','information_governance')) as v(subject,role,purpose)
   loop

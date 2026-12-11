@@ -61,6 +61,10 @@ public class PackService {
 
     private static LocalDate day(java.sql.Date d) { return d == null ? null : d.toLocalDate(); }
 
+    /** A pack by id for in-process composition by programme modules (e.g. neglected tropical diseases) that activate an ACTIVE pack. The caller enforces its own authorisation. */
+    @Transactional(readOnly = true)
+    public PackView packFor(Principal p, UUID id) { return pack(p, id); }
+
     private PackView pack(Principal p, UUID id) {
         UUID t = p.scope().tenantId();
         var heads = db.query("select k.programme_ref,k.version_label,k.environment,k.case_policy_id,k.workflow_def_id,k.form_id,k.value_set_release_id,k.report_policy_ref,k.authored_by," + STATE + " as st from pk_pack k where k.tenant_id=? and k.pack_id=?",

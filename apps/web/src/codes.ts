@@ -3,6 +3,16 @@ import type { Lang } from './i18n';
 // Plain-language text for the codes the server returns. Unknown codes fall back to a readable form so nothing raw is shown as a key.
 // A unit test scans the Java sources and fails if a refusal reason used there has no entry here in both languages.
 const ACTIONS: Record<string, [string, string]> = {
+  NTD_ACTIVATE: ['Activated a tropical disease condition package', 'Paquet de maladie tropicale activé'],
+  NTD_PACKS: ['Looked up condition packages that can be activated', 'Recherche des paquets activables'],
+  NTD_COHORT: ['Registered a case or intervention cohort', 'Cohorte de cas ou d’intervention enregistrée'],
+  NTD_CASE_LINK: ['Registered a confirmed case in a cohort', 'Cas confirmé enregistré dans une cohorte'],
+  NTD_ELIGIBLE: ['Looked up confirmed episodes that can be registered', 'Recherche des épisodes confirmés enregistrables'],
+  NTD_EVENT: ['Recorded a programme event', 'Événement de programme enregistré'],
+  NTD_VERIFY: ['Reviewed a programme event', 'Événement de programme examiné'],
+  NTD_READ: ['Viewed a tropical disease programme', 'Consultation d’un programme maladies tropicales'],
+  NTD_LIST: ['Viewed tropical disease programmes', 'Consultation des programmes maladies tropicales'],
+  NTD_REPORT: ['Viewed tropical disease programme coverage', 'Consultation de la couverture des programmes maladies tropicales'],
   CONSENT_POLICY_REGISTER: ['Registered a processing policy', 'Politique de traitement enregistrée'],
   CONSENT_POLICY_REVIEW: ['Reviewed a processing policy', 'Politique de traitement examinée'],
   CONSENT_RECORD: ['Recorded consent or a legal mandate', 'Consentement ou mandat légal enregistré'],
@@ -386,6 +396,14 @@ const ACTIONS: Record<string, [string, string]> = {
   TENANCY_REPORT: ['Viewed the onboarding and tenant health report', 'Consultation du rapport d’intégration et de santé des locataires'],
 };
 const REASONS: Record<string, [string, string]> = {
+  PACK_NOT_ACTIVE: ['the condition package is not active in programme definitions', 'le paquet de la maladie n’est pas actif dans les définitions de programme'],
+  PROGRAMME_EXISTS: ['this condition package is already activated', 'ce paquet de maladie est déjà activé'],
+  COHORT_EXISTS: ['a cohort with this reference already exists', 'une cohorte avec cette référence existe déjà'],
+  NOT_A_CASE_COHORT: ['cases can only be registered in a case cohort', 'les cas ne peuvent être enregistrés que dans une cohorte de cas'],
+  CONDITION_MISMATCH: ['the episode is for a different condition than the package', 'l’épisode concerne une autre maladie que le paquet'],
+  EVENT_KIND_NOT_FOR_COHORT: ['this kind of event does not apply to this cohort', 'ce type d’événement ne s’applique pas à cette cohorte'],
+  PACK_NOT_IN_FORCE: ['the condition package is no longer in force', 'le paquet de la maladie n’est plus en vigueur'],
+  ALREADY_REVIEWED: ['this event has already been reviewed', 'cet événement a déjà été examiné'],
   CONSENT_NOT_STATUTORY_SUBSTITUTE: ['Consent cannot replace a legal basis required by law', 'Le consentement ne peut pas remplacer une base légale exigée par la loi'],
   STATUTORY_REFERENCE_REQUIRED: ['A reference to the law or mandate is required', 'Une référence à la loi ou au mandat est obligatoire'],
   BLANKET_CONSENT_REFUSED: ['Consent must name a specific scope, not everything', 'Le consentement doit viser un périmètre précis, pas tout'],

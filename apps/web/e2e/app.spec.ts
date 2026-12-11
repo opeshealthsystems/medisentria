@@ -1699,17 +1699,24 @@ test.describe('patient identity pages (stubbed API; real-API evidence is in the 
     await expect(page.getByRole('button', { name: 'Proposer la liaison' })).toBeVisible();
     await page.goto('/identity/patients');
     await expect(page.getByRole('heading', { level: 1, name: 'Identité des patients' })).toBeVisible();
+  });
+});
+
 test.describe('health worker registry pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const w = {
     workerId: ID, practitionerRef: 'prac:stub-1', facilityRef: 'facility:stub-1', cadreCode: 'NURSE', status: 'ACTIVE', licenceRef: 'licence:stub-1', licenceExpiry: '2027-06-01', licenceStatus: 'REVOKED',
     appointmentRef: 'appointment:stub-1', verifiedBy: 'steward.synthetic', scopeRef: 'scope:ward-a', assignmentStart: '2026-12-01', assignmentEnd: '2027-03-01', revokeReason: null, invitedBy: 'facadmin.synthetic', createdAt: '2026-12-01T10:00:00Z',
     timeline: [{ kind: 'INVITED', ref: 'facility:stub-1', actor: 'facadmin.synthetic', at: '2026-12-01T10:00:00Z' }, { kind: 'LICENCE_REVOKED', ref: 'SUSPENDED', actor: 'steward.synthetic', at: '2026-12-02T10:00:00Z' }],
+  };
+  const handlers = {
     '/api/v1/administration/health-workers/workers$': (r: Route) => r.fulfill({ json: [w] }),
     '/api/v1/administration/health-workers/workers/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: w }),
     '/api/v1/administration/health-workers/workers/[0-9a-f-]{36}/authority$': (r: Route) => { const c = new URL(r.request().url()).searchParams.get('actionClass'); return r.fulfill({ json: c === 'EMERGENCY_ESCALATION' ? { actionClass: c, allowed: true, reasonCode: 'ALLOWED' } : { actionClass: c, allowed: false, reasonCode: 'LICENCE_NOT_VALID' } }); },
     '/api/v1/administration/health-workers/report$': (r: Route) => r.fulfill({ json: { workers: 1, invited: 0, verified: 0, active: 1, revoked: 0, licenceExpired: 0, licenceRevoked: 1, licenceExpiringSoon: 0, activeWithInvalidLicence: 1, assignmentsExpiringSoon: 0, assignmentsLapsed: 0, expiringDays: 30, sourceWatermark: null } }),
+  };
   test('an administrator sees a revoked licence that blocks signatures but not emergency escalation', async ({ page }) => {
     await stub(page, ['administration.health-workers.read', 'administration.health-workers.report.read', 'administration.health-workers.invite'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto('/administration/health-workers');
     await expect(page.getByRole('heading', { level: 1, name: 'Health workers' })).toBeVisible();
     await expect(page.getByRole('row', { name: /prac:stub-1/ }).getByText('Active assignment')).toBeVisible();
@@ -1721,34 +1728,92 @@ test.describe('health worker registry pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('button', { name: 'Record verification' })).toHaveCount(0);
     await page.goto('/administration/health-workers/reports');
     await expect(page.getByText('nothing recorded yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('a registry steward sees verification; French labels', async ({ page }) => {
     await stub(page, ['administration.health-workers.read', 'administration.health-workers.verify'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto(`/administration/health-workers/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Record verification' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'End assignment on departure' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('button', { name: 'Enregistrer la vérification' })).toBeVisible();
+  });
+});
+
 test.describe('organisation tenancy pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const ten = {
     requestId: ID, organisationRef: 'org:stub-district', registrationRef: 'reg:stub-1', tenantId: '44444444-4444-4444-8444-444444444441', controllerRef: 'controller:stub', requestedEntitlements: ['reporting', 'surveillance'],
     productEntitlements: [], status: 'VERIFIED', requestedBy: 'tenantregistrar.synthetic', verifiedBy: 'reviewer.synthetic', approvedBy: null, continuityRef: null,
     timeline: [{ state: 'VERIFIED', evidenceRef: 'authority:stub', secondaryRef: 'legal:stub', reasonCode: null, approvedEntitlements: null, actor: 'reviewer.synthetic', at: '2026-12-09T10:00:00Z' }], createdAt: '2026-12-08T10:00:00Z',
+  };
+  const handlers = {
     '/api/v1/administration/organisations/tenancies(\\?.*)?$': (r: Route) => r.fulfill({ json: [ten] }),
     '/api/v1/administration/organisations/tenancies/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ten }),
     '/api/v1/administration/organisations/report$': (r: Route) => r.fulfill({ json: { tenancies: 1, requested: 0, verified: 1, active: 0, suspended: 0, suspendedWithContinuity: 0, offboarded: 0, rejected: 0, meanHoursRequestToActive: null, awaitingDecision: 1, sourceWatermark: '2026-12-09T10:00:00Z' } }),
+  };
   test('an administrator sees a verified request with approval controls; missing latency is not zero', async ({ page }) => {
     await stub(page, ['administration.organisations.read', 'administration.organisations.report.read', 'administration.organisations.administer'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto('/administration/organisations');
     await expect(page.getByRole('heading', { level: 1, name: 'Organisations' })).toBeVisible();
     await expect(page.getByRole('row', { name: /org:stub-district/ }).getByText('Verified')).toBeVisible();
     await page.goto(`/administration/organisations/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record verification' })).toHaveCount(0);
     await page.goto('/administration/organisations/reports');
     await expect(page.getByText('Not available yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('a registrar cannot approve; French labels', async ({ page }) => {
     await stub(page, ['administration.organisations.read', 'administration.organisations.request'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto(`/administration/organisations/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
     await page.goto('/administration/organisations');
     await expect(page.getByRole('button', { name: 'Envoyer la demande' })).toBeVisible();
+  });
+});
+
+test.describe('neglected tropical disease pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const prog = {
+    programmeId: ID, packId: ID, programmeRef: 'lymphatic-filariasis', packVersion: 'v1', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'B74', indicatorVersion: 'ntd-2026.1',
+    status: 'ACTIVE', activatedBy: 'ntdofficer.synthetic',
+    cohorts: [{ cohortId: ID, kind: 'INTERVENTION', cohortRef: 'mda:round-1', areaCode: 'DIST-A', ageBand: 'all', sex: 'all', referenceYear: 2025, registeredBy: 'ntdmanager.synthetic', cases: [],
+      events: [{ eventId: ID, kind: 'TREATED', peopleCount: 800, eventRef: 'tally:stub-1', occurredOn: '2026-12-01', recordedBy: 'ntdmanager.synthetic', review: null, reviewer: null, reviewReason: null }],
+      approvedDenominator: null, denominatorVersionId: null, verifiedTreated: 0, coveragePercent: null }],
+  };
+  const handlers = {
+    '/api/v1/programmes/neglected-tropical-diseases/records$': (r: Route) => r.fulfill({ json: [prog] }),
+    '/api/v1/programmes/neglected-tropical-diseases/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: prog }),
+    '/api/v1/programmes/neglected-tropical-diseases/records/[0-9a-f-]{36}/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/neglected-tropical-diseases/packages$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/neglected-tropical-diseases/report$': (r: Route) => r.fulfill({ json: { sourceWatermark: 4, programmes: [{ programmeId: ID, programmeRef: 'lymphatic-filariasis', packVersion: 'v1', conditionCode: 'B74',
+      indicatorVersion: 'ntd-2026.1', status: 'ACTIVE', confirmedCases: 2, linkedNoLongerConfirmed: 0, interventionCohorts: 1, cohortsWithoutApprovedDenominator: 1, verifiedTreated: 0, unverifiedEvents: 1,
+      rejectedEvents: 0, approvedDenominator: null, coveragePercent: null, coverageAboveDenominator: 0 }] } }),
+  };
+  test('a campaign manager records events but cannot verify or activate; coverage without an approved population is not zero', async ({ page }) => {
+    await stub(page, ['programmes.neglected-tropical-diseases.read', 'programmes.neglected-tropical-diseases.report.read', 'programmes.neglected-tropical-diseases.register', 'programmes.neglected-tropical-diseases.record'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/neglected-tropical-diseases');
+    await expect(page.getByRole('heading', { level: 1, name: 'Neglected tropical diseases' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Activate condition package' })).toHaveCount(0);
+    await page.goto(`/programmes/neglected-tropical-diseases/records/${ID}`);
+    await expect(page.getByText('No approved population', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Record event' })).toBeVisible();
+    await page.goto('/programmes/neglected-tropical-diseases/reports');
+    await expect(page.getByRole('heading', { name: 'Programme coverage and verified progress' })).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('an officer sees verification controls; French labels', async ({ page }) => {
+    await stub(page, ['programmes.neglected-tropical-diseases.read', 'programmes.neglected-tropical-diseases.activate', 'programmes.neglected-tropical-diseases.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/neglected-tropical-diseases/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record event' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Vérifier', exact: true })).toBeVisible();
   });
 });

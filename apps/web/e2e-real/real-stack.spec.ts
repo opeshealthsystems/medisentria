@@ -1650,3 +1650,44 @@ test.describe.serial('map snapshots on the real stack', () => {
     await fr.screenshot({ path: `${SHOTS}/maps-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('patient identity on the real stack', () => {
+  test('a registration officer registers two sources, nothing links automatically, one steward proposes a link and a different steward approves it', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const run = Date.now().toString(36);
+    const reg = await asUser(browser, 'registrar.synthetic', '/identity/patients');
+    await expect(reg.getByRole('heading', { level: 1, name: 'Patient identity' })).toBeVisible();
+    const register = async (ns: string, ref: string, family: string) => {
+      await reg.goto('/identity/patients');
+      await reg.getByLabel('Source system', { exact: true }).fill(ns);
+      await reg.getByLabel('Reference in the source system', { exact: true }).fill(ref);
+      await reg.getByLabel('Identifier issuer', { exact: true }).last().fill('syn-nid');
+      await reg.getByLabel('Identifier value', { exact: true }).last().fill(`NID-SYN-${run}`);
+      await reg.getByLabel('Family name', { exact: true }).fill(family);
+      await reg.getByLabel('Given name', { exact: true }).fill('Mireille');
+      await reg.getByLabel('Date of birth', { exact: true }).fill('1990-04-12');
+      await reg.getByRole('button', { name: 'Register', exact: true }).click();
+      await expect(reg.getByRole('heading', { level: 1, name: 'Patient identity: details' })).toBeVisible();
+    };
+    await register(`clinic.alpha-${run}`, 'A-001', 'Synthea');
+    await register(`clinic.beta-${run}`, 'B-077', 'Syntea');
+    await expect(reg.getByText('Strong match')).toBeVisible();
+    await expect(reg.getByRole('button', { name: 'Propose link' })).toHaveCount(0);
+    const path = new URL(reg.url()).pathname;
+    const st1 = await asUser(browser, 'idsteward.synthetic', path);
+    await st1.getByLabel('Reason code', { exact: true }).fill('same_person');
+    await st1.getByLabel('Evidence reference', { exact: true }).fill('evidence:card-scan-1');
+    await st1.getByRole('button', { name: 'Propose link' }).click();
+    await expect(st1.locator('.badge', { hasText: 'Waiting for decision' }).first()).toBeVisible();
+    const st2 = await asUser(browser, 'idsteward2.synthetic', path);
+    await st2.getByLabel('Reason code', { exact: true }).fill('verified');
+    await st2.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(st2.locator('.badge', { hasText: 'Approved' }).first()).toBeVisible();
+    await expect(st2.getByText('Recorded, not sent').first()).toBeVisible();
+    await st2.screenshot({ path: `${SHOTS}/patient-identity-record-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'idsteward.synthetic', '/identity/patients/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Doublons possibles et dossiers non liés').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/patient-identity-reports-fr-mobile.png`, fullPage: true });
+  });
+});

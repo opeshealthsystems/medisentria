@@ -1666,3 +1666,38 @@ test.describe('map snapshot pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('heading', { level: 1, name: 'Cartes' })).toBeVisible();
   });
 });
+
+test.describe('patient identity pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const recA = { recordId: ID, sourceNamespace: 'clinic.alpha', sourcePatientRef: 'A-001', identifierIssuer: 'syn-nid', identifierValue: 'NID-SYN-1', familyName: 'Synthea', givenName: 'Mireille', birthDate: '1990-04-12', gender: 'female', linkId: ID, linkVersion: 1, status: 'REVIEW', nationalLinked: false, registeredBy: 'registrar.synthetic', createdAt: '2026-12-10T10:00:00Z' };
+  const OTHER = '00000000-0000-4000-8000-0000000000b2';
+  const cand = { candidateId: '00000000-0000-4000-8000-0000000000c3', recordA: ID, recordB: OTHER, score: 0.92, classification: 'AUTO_MATCH', matchEvidence: 'family=PHONETIC;given=EXACT;birthDate=EXACT;gender=SAME;phone=SAME;identifier=SAME', matcherRef: 'healthcore-mpi:FellegiSunterMatcher', state: 'OPEN', createdAt: '2026-12-10T10:01:00Z' };
+  const handlers = {
+    '/api/v1/identity/patients/records(\\?.*)?$': (r: Route) => r.fulfill({ json: { items: [recA], nextCursor: null, asOf: '2026-12-10T12:00:00Z', openCandidates: 1 } }),
+    '/api/v1/identity/patients/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { record: recA, linkMembers: [recA], candidates: [cand], changes: [], corrections: [], asOf: '2026-12-10T12:00:00Z' } }),
+    '/api/v1/identity/patients/permits$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/identity/patients/report$': (r: Route) => r.fulfill({ json: { definitionVersion: 'v1', asOf: '2026-12-10T12:00:00Z', sourceRecords: 0, links: 0, linkedRecords: 0, unmatchedSources: 0, openCandidates: 0, openAutoMatch: 0, openProbable: 0, openIdentifierOnly: 0, dismissedCandidates: 0, mergesApproved: 0, unmergesApproved: 0, changesRejected: 0, pendingChanges: 0, correctionsRecorded: 0, nationalLinks: 0, duplicateCandidatePercent: null, byNamespace: [] } }),
+  };
+  test('a registration officer sees records needing review but no link actions, and an empty report shows no rate', async ({ page }) => {
+    await stub(page, ['identity.patients.read', 'identity.patients.report.read', 'identity.patients.register'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/identity/patients');
+    await expect(page.getByRole('heading', { level: 1, name: 'Patient identity' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Synthea/ }).getByText('Needs review')).toBeVisible();
+    await page.goto(`/identity/patients/records/${ID}`);
+    await expect(page.getByText('Strong match')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Propose link' })).toHaveCount(0);
+    await page.goto('/identity/patients/reports');
+    await expect(page.getByRole('row', { name: /Possible duplicates per 100 records/ }).getByText('—')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a steward sees review actions; French labels', async ({ page }) => {
+    await stub(page, ['identity.patients.read', 'identity.patients.review', 'identity.patients.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/identity/patients/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Propose link' })).toBeDisabled();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Proposer la liaison' })).toBeVisible();
+    await page.goto('/identity/patients');
+    await expect(page.getByRole('heading', { level: 1, name: 'Identité des patients' })).toBeVisible();
+  });
+});

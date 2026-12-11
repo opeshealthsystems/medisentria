@@ -21,6 +21,7 @@ const ACTIONS: Record<string, [string, string]> = {
   COMMODITY_REDISTRIBUTE_RESPOND: ['Answered a redistribution request', 'Réponse à une demande de redistribution'],
   COMMODITY_RECEIPT: ['Reconciled a redistribution receipt', 'Réception de redistribution rapprochée'],
   COMMODITY_REPORT: ['Viewed the commodity stock report', 'Consultation du rapport de stock des produits'],
+  REPORT_EXPORT: ['Exported a report as CSV', 'Export d’un rapport au format CSV'],
   AMR_OBSERVATION_RECEIVE: ['Recorded an antimicrobial susceptibility result', 'Résultat de sensibilité aux antimicrobiens enregistré'],
   AMR_OBSERVATION_VALIDATE: ['Validated or rejected a susceptibility result', 'Résultat de sensibilité validé ou rejeté'],
   AMR_OBSERVATION_READ: ['Viewed a susceptibility result', 'Consultation d’un résultat de sensibilité'],

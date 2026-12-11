@@ -236,6 +236,34 @@ public class EntitlementService {
         return new Access(orgRef, feature, ok, r, ok && !r.equals("PROTECTED_CHANNEL") ? null : EntitlementRules.FALLBACK, best == null ? null : best.entitlementId());
     }
 
+    /**
+     * Enforcement entry point for feature modules: returns the access decision when allowed and refuses (with a denial audit) otherwise.
+     * Protected statutory/urgent channels always pass, so unpaid fees never block them.
+     */
+    @Transactional
+    public Access requireFeature(Principal p, String orgRef, String feature) {
+        Access a = access(p, orgRef, feature);
+        if (!a.allowed()) throw reject(p, "ENTITLEMENT_FEATURE_USE", orgRef + "/" + feature, a.reasonCode());
+        return a;
+    }
+
+    /** CSV export of the entitlement register (no personal data: organisation, plan and contract references only). */
+    @Transactional
+    public String exportCsv(Principal p, String status, String search) {
+        var rows = list(p, status, search);
+        audit.record(p, "ENTITLEMENT_EXPORT", "sub_entitlement", "register", PURPOSE_NAME, "EXPORTED:" + rows.size());
+        StringBuilder b = new StringBuilder("entitlement_id,org_ref,plan_ref,plan_kind,sponsor_ref,contract_ref,seats,features,valid_from,valid_to,status,payment_lapsed\n");
+        for (var v : rows) b.append(String.join(",", v.entitlementId().toString(), csv(v.orgRef()), csv(v.planRef()), v.planKind(), csv(v.sponsorRef()), csv(v.contractRef()),
+            Integer.toString(v.seats()), csv(String.join(";", v.features())), v.validFrom().toString(), v.validTo().toString(), v.status(), Boolean.toString(v.paymentLapsed()))).append('\n');
+        return b.toString();
+    }
+
+    static String csv(String v) {
+        if (v == null) return "";
+        String s = v.matches("^[=+\\-@].*") ? "'" + v : v;
+        return s.contains(",") || s.contains("\"") || s.contains("\n") ? "\"" + s.replace("\"", "\"\"") + "\"" : s;
+    }
+
     @Transactional(readOnly = true)
     public EntitlementView detail(Principal p, UUID id) { gate.require(p, "ENTITLEMENT_READ", READ); return view(p, id); }
 

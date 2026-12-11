@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * revoked in the same transaction. Invariants: no unrestricted impersonation (access is always to a named, non-wildcard scope, for at most eight hours, approved by somebody else,
  * and expires on its own); attached data must be declared redacted and free text is refused when it looks like it carries identifiers; security incidents cannot be classified
  * without a response plan reference. Tables are append-only with forced RLS; state is derived from the latest event. Native implementation (binding reuse decision: NATIVE).
- * Gaps: support access is a recorded authorisation, it does not yet mint a scoped session in the identity module; the response plan reference is not checked against a plan
+ * Support access grants mint a scoped, self-expiring session in the identity module (revoked on revoke/resolve). Gaps: the response plan reference is not checked against a plan
  * register; the redaction check is a heuristic guard, not a de-identification service.
  */
 @Service
@@ -47,7 +47,19 @@ public class SupportCaseService {
     private final JdbcTemplate db;
     private final Gate gate;
     private final AuditService audit;
-    public SupportCaseService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+    private final com.opeshealth.medisentria.foundation.identity.IdentityService identity;
+    public SupportCaseService(JdbcTemplate db, Gate gate, AuditService audit, com.opeshealth.medisentria.foundation.identity.IdentityService identity) { this.db = db; this.gate = gate; this.audit = audit; this.identity = identity; }
+
+    /** Identity session reference minted for a case's support access grant. */
+    public static String sessionRef(UUID caseId) { return "support-case:" + caseId; }
+
+    /** Whether the case's support access is currently backed by a live, scoped identity session (and the requested scope matches). */
+    @Transactional(readOnly = true)
+    public boolean accessActive(Principal p, UUID id, String scopeRef) {
+        gate.require(p, "SUPPORT_CASE_READ", READ);
+        CaseView v = view(p, id);
+        return v.accessStatus().equals("GRANTED") && scopeRef != null && scopeRef.equals(v.accessScopeRef()) && identity.supportSessionActive(p, sessionRef(id), Instant.now());
+    }
 
     /** True when free text looks like it carries an identifier (long digit runs, e-mail addresses, telephone numbers). */
     static boolean looksIdentifying(String text) { return text != null && IDENTIFIER_LIKE.matcher(text).find(); }
@@ -178,6 +190,7 @@ public class SupportCaseService {
         if (p.actor().equals(v.accessRequestedBy()) || p.actor().equals(v.openedBy())) throw refuse(p, "SUPPORT_ACCESS_APPROVE", id, "SELF_APPROVAL");
         Integer minutes = v.timeline().reversed().stream().filter(e -> e.type().equals("ACCESS_REQUESTED")).findFirst().orElseThrow().minutes();
         event(p, id, "ACCESS_GRANTED", null, null, approvalRef, v.accessScopeRef(), minutes);
+        identity.issueSupportSession(p, v.accessRequestedBy(), sessionRef(id), v.accessScopeRef(), Instant.now().plus(Duration.ofMinutes(minutes)));
         audit.record(p, "SUPPORT_ACCESS_APPROVE", "sc_case", id.toString(), "support_operations", "ACCESS_GRANTED");
         return view(p, id);
     }
@@ -191,6 +204,7 @@ public class SupportCaseService {
         if (v.accessStatus().equals("REVOKED")) return v;
         if (v.accessStatus().equals("NONE")) throw new FoundationExceptions.Conflict("INVALID_STATE_ACCESS_NONE");
         event(p, id, "ACCESS_REVOKED", null, null, reasonCode, v.accessScopeRef(), null);
+        identity.revokeSupportSession(p, sessionRef(id));
         audit.record(p, "SUPPORT_ACCESS_REVOKE", "sc_case", id.toString(), "support_operations", "ACCESS_REVOKED");
         return view(p, id);
     }
@@ -205,6 +219,7 @@ public class SupportCaseService {
         if (!v.status().equals("CLASSIFIED")) throw invalid(v);
         if (!v.accessStatus().equals("NONE") && !v.accessStatus().equals("REVOKED")) {
             event(p, id, "ACCESS_REVOKED", null, null, "CASE_RESOLVED", v.accessScopeRef(), null);
+            identity.revokeSupportSession(p, sessionRef(id));
             audit.record(p, "SUPPORT_ACCESS_REVOKE", "sc_case", id.toString(), "support_operations", "ACCESS_REVOKED");
         }
         event(p, id, "RESOLVED", null, null, closureRef, null, null);

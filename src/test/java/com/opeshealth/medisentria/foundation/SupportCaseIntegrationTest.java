@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 /** CORE-22-T01..T03 against PostgreSQL. Synthetic tickets and references only. */
 class SupportCaseIntegrationTest extends FoundationTestBase {
     @Autowired SupportCaseService svc;
+    @Autowired com.opeshealth.medisentria.foundation.identity.IdentityService identity;
 
     private record Ctx(UUID tenant, String admin, String agent, String agent2, String privacy, String both) { Principal as(String who) { return principal(tenant, who); } }
     private Ctx ctx() {
@@ -140,5 +141,44 @@ class SupportCaseIntegrationTest extends FoundationTestBase {
         var empty = svc.report(b.as(b.privacy()), null, null);
         assertEquals(0, empty.cases()); assertNull(empty.meanHoursToResponse(), "missing is never zero"); assertNull(empty.sourceWatermark());
         assertEquals(1, svc.cases(a.as(a.admin()), null, null, null, null).size());
+    }
+
+    @Test void supportAccessMintsAndRevokesScopedIdentitySession() { // CORE-22-T01/T02 (identity wiring)
+        Ctx c = ctx();
+        var v = open(c, "ACCESS");
+        UUID id = v.caseId();
+        String ref = SupportCaseService.sessionRef(id);
+        svc.classify(c.as(c.agent()), id, "ACCESS", "MEDIUM", "queue:syn-access", null);
+        svc.requestAccess(c.as(c.agent()), id, "facility:syn-02/config", 30, "justification:syn-2");
+        assertFalse(svc.accessActive(c.as(c.agent()), id, "facility:syn-02/config"), "requested is not live");
+        svc.approveAccess(c.as(c.privacy()), id, "approval:syn-2");
+        assertTrue(svc.accessActive(c.as(c.agent()), id, "facility:syn-02/config"));
+        assertFalse(svc.accessActive(c.as(c.agent()), id, "facility:syn-99"), "only the named scope");
+        assertEquals(c.agent(), adminQuery("select subject from identity_event where tenant_id=? and session_ref=? and event_type='SESSION_ISSUED'", c.tenant(), ref));
+        // Identity containment (subject suspension) ends the support session too.
+        identity.setSuspended(principal(c.tenant(), secAdmin(c.tenant()), true), c.agent(), true);
+        assertFalse(identity.supportSessionActive(c.as(c.privacy()), ref, java.time.Instant.now()), "suspension ends the support session");
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.accessActive(c.as(c.agent()), id, "facility:syn-02/config"), "suspended agent is denied outright");
+        svc.revokeAccess(c.as(c.privacy()), id, "DONE");
+        assertEquals("SESSION_REVOKED", adminQuery("select event_type from identity_event where tenant_id=? and session_ref=? order by seq desc limit 1", c.tenant(), ref));
+        svc.resolve(c.as(c.agent2()), id, "closure:syn-2");
+        assertEquals("1", adminQuery("select count(*)::text from identity_event where tenant_id=? and session_ref=? and event_type='SESSION_REVOKED'", c.tenant(), ref), "revocation idempotent");
+        // Resolve revokes the session when access is still granted (a different agent; the first is suspended).
+        var w = open(c, "ACCESS");
+        svc.classify(c.as(c.both()), w.caseId(), "ACCESS", "LOW", "queue:syn-access", null);
+        svc.requestAccess(c.as(c.agent2()), w.caseId(), "facility:syn-03", 15, "justification:syn-3");
+        svc.approveAccess(c.as(c.privacy()), w.caseId(), "approval:syn-3");
+        assertTrue(identity.supportSessionActive(c.as(c.privacy()), SupportCaseService.sessionRef(w.caseId()), java.time.Instant.now()));
+        assertFalse(identity.supportSessionActive(c.as(c.privacy()), SupportCaseService.sessionRef(w.caseId()), java.time.Instant.now().plusSeconds(16 * 60)), "expires on its own");
+        svc.resolve(c.as(c.both()), w.caseId(), "closure:syn-3");
+        assertFalse(identity.supportSessionActive(c.as(c.privacy()), SupportCaseService.sessionRef(w.caseId()), java.time.Instant.now()));
+        assertFalse(identity.supportSessionActive(principal(UUID.randomUUID(), c.privacy()), SupportCaseService.sessionRef(w.caseId()), java.time.Instant.now()), "other tenant sees nothing");
+    }
+    private String secAdmin(UUID t) { String s = subject("sec"); grant(t, s, "security_admin", "foundation_administration"); return s; }
+    private String adminQuery(String sql, Object... args) {
+        try (var con = admin(); var st = con.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) st.setObject(i + 1, args[i]);
+            var rs = st.executeQuery(); return rs.next() ? rs.getString(1) : null;
+        } catch (java.sql.SQLException ex) { throw new IllegalStateException(ex); }
     }
 }

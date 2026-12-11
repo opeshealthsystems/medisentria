@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, getToken } from '../api';
 import { reasonText } from '../codes';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
@@ -51,6 +51,12 @@ export function SubscriptionsWorkspace() {
     const v = await sel.run(() => api<Ent>('POST', `${A}/entitlements`, { entitlementId, ...body }));
     if (v) { key.done(); nav(paths.record('subscriptions', v.entitlementId)); }
   };
+  const exportCsv = async () => {
+    const q = `${A}/entitlements/export?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`;
+    const r = await fetch(`/api/v1${q}`, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+    if (!r.ok) { await sel.run(() => api('GET', q)); return; }
+    const url = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = url; a.download = 'subscriptions.csv'; a.click(); URL.revokeObjectURL(url);
+  };
   return (
     <Page areaKey="subscriptions" kind="workspace" title={t('nav.subscriptions')} description={t('desc.subscriptions')}>
       <p role="note" className="notice info">{t('subNote')}</p>
@@ -73,6 +79,7 @@ export function SubscriptionsWorkspace() {
           <Field label={t('status')}>{(id) => <select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}><option value="">{t('subAny')}</option>{['SELECTED', 'APPROVED', 'ACTIVE', 'EXPIRED'].map((s) => <option key={s} value={s}>{t(`subs.${s}` as Key)}</option>)}</select>}</Field>
           <Field label={t('subSearch')}>{(id) => <input id={id} value={filter.search} maxLength={100} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />}</Field>
         </Form>
+        <button className="btn small" onClick={exportCsv}>{t('subExport')}</button>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('subNone')}</p> : (
           <Table caption={t('subList')} head={[t('subOrg'), t('subPlan'), t('subKind'), t('subSeats'), t('status'), t('subValidity'), t('actions')]}
             rows={rows.map((x) => [x.orgRef, x.planRef, t(`subk.${x.planKind}` as Key), String(x.seats), <EStatus key="s" s={x.status} />, `${x.validFrom} – ${x.validTo}`,

@@ -224,6 +224,47 @@ class MaternalServiceIntegrationTest extends FoundationTestBase {
         assertTrue(denials(a.tenant(), "NO_ACTIVE_GRANT") >= 3);
     }
 
+    @Test void rejectedNewbornLinkAllowsReplacementAndKeepsEvidence() {
+        Ctx c = ctx(true);
+        UUID ep = approvedEpisode(c, mother(c, 0), "episode:rl");
+        UUID baby = person(c, 8, LocalDate.now().minusDays(1), "male");
+        UUID first = UUID.randomUUID();
+        mn.proposeNewbornLink(c.as(c.midwife()), ep, first, baby, "evidence:birth-wrong");
+        mn.reviewNewbornLink(c.as(c.officer()), ep, first, "REJECTED", "EVIDENCE_MISMATCH");
+        UUID second = UUID.randomUUID();
+        var v = mn.proposeNewbornLink(c.as(c.midwife()), ep, second, baby, "evidence:birth-right");
+        assertEquals(2, v.newbornLinks().size(), "the rejected link is kept as evidence");
+        assertEquals(1, adminCount("select count(*) from mn_newborn_link_review where tenant_id=? and decision='REJECTED'", c.tenant()));
+        // A second live link for the same newborn is still refused.
+        assertThrows(FoundationExceptions.Rejected.class, () -> mn.proposeNewbornLink(c.as(c.midwife()), ep, UUID.randomUUID(), baby, "evidence:birth-again"));
+        assertEquals(1, denials(c.tenant(), "NEWBORN_ALREADY_LINKED"));
+        mn.reviewNewbornLink(c.as(c.officer()), ep, second, "VERIFIED", "BIRTH_RECORD_CHECKED");
+        mn.recordEvent(c.as(c.midwife()), ep, UUID.randomUUID(), "POSTNATAL_NEWBORN", "visit:pnc-rl", baby, "SEEN", Instant.now());
+        assertThrows(Exception.class, () -> adminSql("delete from mn_newborn_link_review where tenant_id=?", c.tenant()), "append-only");
+    }
+
+    @Test void deathsAreCountedPerDistinctSubjectNotPerEvent() {
+        Ctx c = ctx(true);
+        Instant when = Instant.now().minus(Duration.ofHours(1));
+        for (int i = 0; i < 5; i++) {
+            UUID ep = approvedEpisode(c, mother(c, i), "episode:death-" + i);
+            UUID baby = person(c, i + 5, LocalDate.now().minusDays(1), "female");
+            UUID link = UUID.randomUUID();
+            mn.proposeNewbornLink(c.as(c.midwife()), ep, link, baby, "evidence:birth-d" + i);
+            mn.reviewNewbornLink(c.as(c.officer()), ep, link, "VERIFIED", "BIRTH_RECORD_CHECKED");
+            for (int k = 0; k < 2; k++) { // duplicate reports of the same death
+                UUID md = UUID.randomUUID(), nd = UUID.randomUUID();
+                mn.recordEvent(c.as(c.midwife()), ep, md, "POSTNATAL_MOTHER", "visit:md-" + i + "-" + k, null, "MATERNAL_DEATH", when);
+                mn.verifyEvent(c.as(c.officer()), ep, md, "VERIFIED", "SOURCE_CHECKED");
+                mn.recordEvent(c.as(c.midwife()), ep, nd, "POSTNATAL_NEWBORN", "visit:nd-" + i + "-" + k, baby, "NEONATAL_DEATH", when);
+                mn.verifyEvent(c.as(c.officer()), ep, nd, "VERIFIED", "SOURCE_CHECKED");
+            }
+        }
+        var r = mn.report(c.as(c.privacy()));
+        assertEquals(5L, r.indicators().get(8).value(), "five mothers, not ten events");
+        assertEquals(5L, r.indicators().get(9).value(), "five newborns, not ten events");
+    }
+
     @Test void smallCellsAreSuppressedButZeroIsShown() {
         assertEquals(new MaternalService.Cell("X", 0L, false), MaternalService.cell("X", 0));
         assertEquals(new MaternalService.Cell("X", null, true), MaternalService.cell("X", 4));

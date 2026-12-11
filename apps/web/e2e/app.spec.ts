@@ -1892,6 +1892,29 @@ test.describe('maternal and newborn health pages (stubbed API; real-API evidence
     await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Record service' })).toHaveCount(0);
   });
+  test('a possible duplicate shows candidates and a reviewer resubmits with a decision; a registrar alone cannot decide', async ({ page }) => {
+    const sent: unknown[] = [];
+    const people = {
+      ...handlers,
+      '/api/v1/programmes/maternal-health/people/candidates$': (r: Route) => r.fulfill({ json: [{ personId: ID, score: 0.8, classification: 'REVIEW', familyName: 'Abena', givenName: 'Alice', birthDate: '1985-01-01' }] }),
+      '/api/v1/programmes/maternal-health/people$': (r: Route) => {
+        const body = r.request().postDataJSON() as { decision: unknown };
+        sent.push(body.decision);
+        return body.decision ? r.fulfill({ json: { personId: ID, outcome: 'MATCHED', score: 0.8 } }) : r.fulfill({ status: 422, json: { error: 'REJECTED', reason: 'POSSIBLE_DUPLICATE_PERSON' } });
+      },
+    };
+    await stub(page, ['programmes.maternal-health.read', 'programmes.maternal-health.register', 'programmes.maternal-health.record', 'programmes.maternal-health.review'], people);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/maternal-health');
+    await page.getByLabel('Family name').fill('Abena');
+    await page.getByLabel('Given name').fill('Alice');
+    await page.getByLabel('Date of birth').fill('1985-01-01');
+    await page.getByRole('button', { name: 'Register a mother' }).last().click();
+    await expect(page.getByRole('heading', { name: 'Possible existing people' })).toBeVisible();
+    await page.getByRole('button', { name: 'This is the same person' }).click();
+    await expect(page.getByText('Already registered: this is the existing person.')).toBeVisible();
+    expect(sent).toEqual([null, { type: 'SAME', targetPersonId: ID, reasonCode: 'REVIEWED' }]);
+  });
 });
 
 test.describe('neglected tropical disease pages (stubbed API; real-API evidence is in the real-stack run)', () => {

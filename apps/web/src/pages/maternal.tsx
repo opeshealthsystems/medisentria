@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, ApiError } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -14,6 +14,7 @@ interface ReferralView { referralId: string; reasonCode: string; destinationRef:
 interface Episode { episodeId: string; episodeRef: string; motherId: string; motherName: string; programmeRef: string; packId: string; definitionVersion: string; state: string;
   expectedDelivery: string | null; expectedDeliveryBasis: string | null; proposedBy: string; decidedBy: string | null; newbornLinks: LinkView[]; events: EventView[]; referrals: ReferralView[]; exceptions: string[] }
 interface Registration { personId: string; outcome: string; score: number }
+interface Candidate { personId: string; score: number; classification: string; familyName: string; givenName: string; birthDate: string }
 interface Cell { indicator: string; value: number | null; suppressed: boolean }
 interface MnReport { programmeRef: string; definitionVersion: string | null; suppressionThreshold: number; indicators: Cell[]; unverifiedEvents: number; unverifiedNewbornLinks: number;
   referrals: number; expectedDeliveryUnknown: number; sourceWatermark: string | null }
@@ -32,19 +33,34 @@ function useCode() {
   return (c: string | null | undefined) => (c ? t(`mns.${c}` as Key) : '—');
 }
 
+type Decision = { type: 'SAME' | 'DIFFERENT'; targetPersonId: string | null; reasonCode: string };
+
 function PersonForm({ title, gender, onDone }: { title: string; gender: string; onDone: (r: Registration) => void }) {
-  const { t } = useSession();
+  const { t, can } = useSession();
   const reg = useAction();
   const key = useRequestKey();
   const [p, setP] = useState({ familyName: '', givenName: '', birthDate: '', gender, phone: '' });
-  const submit = async () => {
-    const requestId = key.forContent(p);
-    const r = await reg.run(() => api<Registration>('POST', `${M}/people`, { person: { ...p, requestId, phone: p.phone || null }, decision: null }));
-    if (r) { key.done(); onDone(r); }
+  const [reason, setReason] = useState('REVIEWED');
+  const [matches, setMatches] = useState<Candidate[] | null>(null);
+  const [matched, setMatched] = useState(false);
+  const reviewer = can('programmes.maternal-health.review');
+  // A possible duplicate is never silently created or merged: the candidates are shown and an authorised reviewer decides.
+  const submit = async (decision?: Decision) => {
+    setMatched(false);
+    const requestId = key.forContent({ p, decision: decision ?? null });
+    const person = { ...p, requestId, phone: p.phone || null };
+    const r = await reg.run(async () => {
+      try { return await api<Registration>('POST', `${M}/people`, { person, decision: decision ?? null }); }
+      catch (e) {
+        if (e instanceof ApiError && ['POSSIBLE_DUPLICATE_PERSON', 'AMBIGUOUS_PERSON'].includes(e.reason ?? '')) setMatches(await api<Candidate[]>('POST', `${M}/people/candidates`, person));
+        throw e;
+      }
+    });
+    if (r) { key.done(); setMatches(null); setMatched(r.outcome === 'MATCHED'); onDone(r); }
   };
   return (
     <>
-      <Form busy={reg.busy} submitLabel={title} onSubmit={submit}>
+      <Form busy={reg.busy} submitLabel={title} onSubmit={() => submit()}>
         <Field label={t('mnFamily')}>{(id) => <input id={id} value={p.familyName} onChange={(e) => setP({ ...p, familyName: e.target.value })} required maxLength={120} />}</Field>
         <Field label={t('mnGiven')}>{(id) => <input id={id} value={p.givenName} onChange={(e) => setP({ ...p, givenName: e.target.value })} required maxLength={120} />}</Field>
         <Field label={t('mnBirth')}>{(id) => <input id={id} type="date" value={p.birthDate} onChange={(e) => setP({ ...p, birthDate: e.target.value })} required />}</Field>
@@ -53,6 +69,19 @@ function PersonForm({ title, gender, onDone }: { title: string; gender: string; 
         <Field label={t('mnPhone')}>{(id) => <input id={id} value={p.phone} onChange={(e) => setP({ ...p, phone: e.target.value })} pattern="[0-9+ ]{6,20}" />}</Field>
       </Form>
       {reg.status}
+      {matched && <p role="status">{t('mnMatched')}</p>}
+      {matches && (
+        <div aria-live="polite">
+          <h3>{t('mnMatches')}</h3>
+          {matches.length === 0 ? <p className="muted">{t('mnNoMatches')}</p> : (
+            <Table caption={t('mnMatches')} head={[t('mnFamily'), t('mnGiven'), t('mnBirth'), t('mnScore'), t('actions')]}
+              rows={matches.map((m) => [m.familyName, m.givenName, m.birthDate, m.score.toFixed(2),
+                reviewer ? <button key={m.personId} type="button" className="btn small" disabled={reg.busy || !reason} onClick={() => submit({ type: 'SAME', targetPersonId: m.personId, reasonCode: reason })}>{t('mnSame')}</button> : ''])} />)}
+          {reviewer ? <>
+            <Field label={t('mnReason')}>{(id) => <input id={id} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>
+            <button type="button" className="btn small" disabled={reg.busy || !reason} onClick={() => submit({ type: 'DIFFERENT', targetPersonId: null, reasonCode: reason })}>{t('mnDifferent')}</button></>
+            : <p className="muted">{t('mnNeedsReviewer')}</p>}
+        </div>)}
     </>
   );
 }

@@ -32,10 +32,13 @@ create table mn_episode_event (
 create table mn_newborn_link (
  tenant_id uuid not null, link_id uuid not null, episode_id uuid not null, newborn_id uuid not null, evidence_ref varchar(200) not null,
  proposed_by varchar(255) not null, created_at timestamptz not null default clock_timestamp(),
- primary key(tenant_id,link_id), unique(tenant_id,episode_id,newborn_id),
+ primary key(tenant_id,link_id),
  foreign key(tenant_id,episode_id) references mn_episode(tenant_id,episode_id),
  foreign key(tenant_id,newborn_id) references mn_person(tenant_id,person_id)
 );
+-- Not unique: a rejected link stays as append-only evidence and a replacement proposal for the same episode and newborn is allowed.
+-- One live (unreviewed or verified) link per newborn is enforced in MaternalService under a per-newborn advisory lock.
+create index mn_newborn_link_newborn_idx on mn_newborn_link(tenant_id,newborn_id);
 create table mn_newborn_link_review (
  tenant_id uuid not null, seq bigint generated always as identity, link_id uuid not null,
  decision varchar(16) not null check(decision in ('VERIFIED','REJECTED')), reason_code varchar(60) not null,

@@ -216,6 +216,9 @@ public class MaternalService {
         }
         personName(p, newbornId);
         if (!v.state().equals("APPROVED")) throw reject(p, "MATERNAL_NEWBORN_LINK", "mn_episode", episodeId, "EPISODE_NOT_APPROVED");
+        // A newborn has at most one live (unreviewed or verified) link; rejected links stay as append-only evidence and do not block a replacement.
+        // Enforced here under a per-newborn advisory lock because the rejection lives in the review table, out of reach of a partial unique index.
+        db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))::text", String.class, "mn_newborn_link:" + p.scope().tenantId() + ":" + newbornId);
         if (newbornId.equals(v.motherId())) throw reject(p, "MATERNAL_NEWBORN_LINK", "mn_episode", episodeId, "SAME_PERSON");
         if (!db.queryForList("select 1 from mn_newborn_link l where l.tenant_id=? and l.newborn_id=? and not exists (select 1 from mn_newborn_link_review r where r.tenant_id=l.tenant_id and r.link_id=l.link_id and r.decision='REJECTED')",
             Integer.class, p.scope().tenantId(), newbornId).isEmpty())
@@ -315,7 +318,9 @@ public class MaternalService {
     @Transactional
     public Report report(Principal p) {
         gate.require(p, "MATERNAL_REPORT", REPORT);
-        long approved = 0, anc1 = 0, anc4 = 0, deliveries = 0, live = 0, still = 0, pncMother = 0, pncNewborn = 0, maternalDeaths = 0, neonatalDeaths = 0;
+        long approved = 0, anc1 = 0, anc4 = 0, deliveries = 0, live = 0, still = 0, pncMother = 0, pncNewborn = 0;
+        // Deaths are counted per distinct subject (mother, newborn), never per event, before small-cell suppression.
+        Set<UUID> maternalDeaths = new HashSet<>(), neonatalDeaths = new HashSet<>();
         long unverifiedEvents = 0, unverifiedLinks = 0, referrals = 0, eddUnknown = 0;
         for (UUID id : db.queryForList("select episode_id from mn_episode where tenant_id=?", UUID.class, p.scope().tenantId())) {
             EpisodeView v = episode(p, id);
@@ -332,8 +337,8 @@ public class MaternalService {
                 switch (e.serviceCode()) {
                     case "ANC_VISIT" -> anc++;
                     case "DELIVERY" -> { delivered = true; if (e.outcome().equals("LIVE_BIRTH")) live++; else still++; }
-                    case "POSTNATAL_MOTHER" -> { pm = true; if (e.outcome().equals("MATERNAL_DEATH")) maternalDeaths++; }
-                    case "POSTNATAL_NEWBORN" -> { pn.add(e.newbornId()); if (e.outcome().equals("NEONATAL_DEATH")) neonatalDeaths++; }
+                    case "POSTNATAL_MOTHER" -> { pm = true; if (e.outcome().equals("MATERNAL_DEATH")) maternalDeaths.add(v.motherId()); }
+                    case "POSTNATAL_NEWBORN" -> { pn.add(e.newbornId()); if (e.outcome().equals("NEONATAL_DEATH")) neonatalDeaths.add(e.newbornId()); }
                     default -> { }
                 }
             }
@@ -348,7 +353,7 @@ public class MaternalService {
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
         List<Cell> cells = List.of(cell("EPISODES_APPROVED", approved), cell("ANC_AT_LEAST_ONE", anc1), cell("ANC_AT_LEAST_FOUR", anc4), cell("DELIVERIES_VERIFIED", deliveries),
             cell("LIVE_BIRTHS", live), cell("STILLBIRTHS", still), cell("POSTNATAL_MOTHERS_SEEN", pncMother), cell("POSTNATAL_NEWBORNS_SEEN", pncNewborn),
-            cell("MATERNAL_DEATHS", maternalDeaths), cell("NEONATAL_DEATHS", neonatalDeaths));
+            cell("MATERNAL_DEATHS", maternalDeaths.size()), cell("NEONATAL_DEATHS", neonatalDeaths.size()));
         audit.record(p, "MATERNAL_REPORT", "mn_report", PROGRAMME_REF, PURPOSE_NAME, "GENERATED");
         return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), SUPPRESSION_THRESHOLD, cells, unverifiedEvents, unverifiedLinks, referrals, eddUnknown, watermark);
     }

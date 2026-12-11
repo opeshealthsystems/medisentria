@@ -338,6 +338,12 @@ public final class Capabilities {
         ALL.put("administration.organisations.verify", TenantLifecycleService.VERIFY);
         ALL.put("administration.organisations.reject", TenantLifecycleService.REJECT);
         ALL.put("administration.organisations.administer", TenantLifecycleService.ADMINISTER);
+        ALL.put("surveillance.one-health.read", com.opeshealth.medisentria.surveillance.OneHealthService.READ);
+        ALL.put("surveillance.one-health.report.read", com.opeshealth.medisentria.surveillance.OneHealthService.REPORT);
+        ALL.put("surveillance.one-health.capture", com.opeshealth.medisentria.surveillance.OneHealthService.CAPTURE);
+        ALL.put("surveillance.one-health.validate", com.opeshealth.medisentria.surveillance.OneHealthService.VALIDATE);
+        ALL.put("surveillance.one-health.refer", com.opeshealth.medisentria.surveillance.OneHealthService.REFER);
+        ALL.put("surveillance.one-health.link", com.opeshealth.medisentria.surveillance.OneHealthService.LINK);
         ALL.put("support.incidents.read", SupportCaseService.READ);
         ALL.put("support.incidents.report.read", SupportCaseService.READ);
         ALL.put("support.incidents.open", SupportCaseService.OPEN);

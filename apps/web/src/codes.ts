@@ -762,7 +762,6 @@ const REASONS: Record<string, [string, string]> = {
   CROSS_TENANT_MEMBERSHIP: ['this tenant already belongs to another organisation', 'ce locataire appartient déjà à une autre organisation'],
   TENANT_SUSPENDED: ['the tenancy is suspended and the continuity path was not cited', 'la location est suspendue et le circuit de continuité n’a pas été cité'],
   VERIFIED: ['verified', 'vérifié'],
-  ACTIVE: ['active', 'actif'],
   AMENDED: ['changed', 'modifié'],
   OFFBOARDED: ['offboarded', 'retiré du service'],
   SUSPENDED: ['suspended', 'suspendu'],

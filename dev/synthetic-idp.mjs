@@ -66,6 +66,8 @@ const USERS = {
   'epidemiologist.synthetic': 'Synthetic epidemiologist',
   'labverifier.synthetic': 'Synthetic laboratory verifier',
   'commander.synthetic': 'Synthetic incident commander',
+  'ohofficer.synthetic': 'Synthetic One Health officer',
+  'ohofficer2.synthetic': 'Synthetic One Health validator',
   'commander2.synthetic': 'Synthetic incident commander (receiving)',
   'emcoord.synthetic': 'Synthetic emergency coordinator',
   'emcoord2.synthetic': 'Synthetic emergency coordinator (fulfilment)',

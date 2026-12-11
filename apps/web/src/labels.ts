@@ -4,6 +4,7 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   death_certifier: { en: 'Death certifier', fr: 'Certificateur de décès' },
   mortality_coder: { en: 'Cause-of-death coder', fr: 'Codeur des causes de décès' },
   mortality_officer: { en: 'Mortality officer', fr: 'Agent de mortalité' },
+  one_health_officer: { en: 'One Health officer', fr: 'Agent Une seule santé' },
   registry_steward: { en: 'Registry steward', fr: 'Gestionnaire du registre' },
   chw: { en: 'Community health worker', fr: 'Agent de santé communautaire' },
   chw_supervisor: { en: 'Community health worker supervisor', fr: 'Superviseur des agents de santé communautaires' },
@@ -81,6 +82,7 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
 
 export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   mortality_surveillance: { en: 'Mortality surveillance', fr: 'Surveillance de la mortalité' },
+  one_health_surveillance: { en: 'One Health surveillance', fr: 'Surveillance Une seule santé' },
   foundation_administration: { en: 'Administration', fr: 'Administration' },
   registry_management: { en: 'Registry management', fr: 'Gestion du registre' },
   terminology_management: { en: 'Code set management', fr: 'Gestion des jeux de codes' },
@@ -180,5 +182,6 @@ export const KNOWN_ROLES = [
   'registry_steward', 'government_reviewer', 'localisation_steward', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
   'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'ncd_officer', 'assigned_clinician', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer', 'registration_officer', 'identity_steward',
-  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward', 'tenant_registrar', 'sre', 'chw', 'chw_supervisor',
+  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward', 'tenant_registrar', 'ntd_officer', 'campaign_manager',
+  'one_health_officer',
 ] as const;

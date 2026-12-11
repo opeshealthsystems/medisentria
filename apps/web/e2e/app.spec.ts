@@ -2263,3 +2263,38 @@ test.describe('mortality surveillance pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('heading', { level: 1, name: 'Surveillance de la mortalité' })).toBeVisible();
   });
 });
+
+test.describe('one health surveillance pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const sig = {
+    signalId: ID, signalRef: 'OH-STUB-1', sector: 'ANIMAL', sourceRef: 'source:vet-post', signalType: 'LIVESTOCK_DIE_OFF', areaCode: 'SYN-POP-D1', areaName: 'Synthetic district one', areaLevel: 'DISTRICT',
+    observedAt: '2026-12-05T08:00:00Z', claimedConfidence: 'MEDIUM', evidenceRef: 'evidence:photo', labResultId: null, status: 'CAPTURED', humanCaseAttribution: 'NONE', validation: null,
+    referrals: [], incidents: [], feedback: [], capturedBy: 'ohofficer.synthetic', createdAt: '2026-12-05T09:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/surveillance/one-health/signals(\\?.*)?$': (r: Route) => r.fulfill({ json: [sig] }),
+    '/api/v1/surveillance/one-health/signals/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: sig }),
+    '/api/v1/surveillance/one-health/report(\\?.*)?$': (r: Route) => r.fulfill({ json: { definitionVersion: 'one-health-report-1', sourceWatermark: null, freshness: 'NO_DATA', figures: [{ key: 'ONE_HEALTH_SIGNALS', value: null, status: 'NOT_CONFIGURED' }, { key: 'ONE_HEALTH_REFERRALS', value: null, status: 'SUPPRESSED' }], bySectorAndStatus: [] } }),
+  };
+  test('a reader sees signals without human case attribution and the report never shows missing as zero', async ({ page }) => {
+    await stub(page, ['surveillance.one-health.read', 'surveillance.one-health.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/one-health');
+    await expect(page.getByRole('heading', { level: 1, name: 'One Health surveillance' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /OH-STUB-1/ }).getByText('Awaiting validation')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Capture signal' })).toHaveCount(0);
+    await page.goto(`/surveillance/one-health/records/${ID}`);
+    await expect(page.getByText('None: signals are never attributed to a human case automatically')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record validation' })).toHaveCount(0);
+    await page.goto('/surveillance/one-health/reports');
+    await expect(page.getByText('Hidden (small count)').first()).toBeVisible();
+    await expect(page.getByText('Not known').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('one health pages in French', async ({ page }) => {
+    await stub(page, ['surveillance.one-health.read', 'surveillance.one-health.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/one-health');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Surveillance Une seule santé' })).toBeVisible();
+  });
+});

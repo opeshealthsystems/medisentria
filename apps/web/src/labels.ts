@@ -76,7 +76,6 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   ntd_officer: { en: 'Tropical disease programme officer', fr: 'Agent du programme maladies tropicales négligées' },
   campaign_manager: { en: 'Tropical disease campaign manager', fr: 'Responsable de campagne maladies tropicales' },
   child_health_officer: { en: 'Child health officer', fr: 'Agent de santé infantile' },
-  chw: { en: 'Community health worker', fr: 'Agent de santé communautaire' },
   hiv_programme_officer: { en: 'HIV programme officer', fr: 'Agent du programme VIH' },
   facility_surveillance_officer: { en: 'Facility surveillance officer', fr: 'Agent de surveillance de la formation sanitaire' },
 };

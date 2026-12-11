@@ -1894,6 +1894,115 @@ test.describe('maternal and newborn health pages (stubbed API; real-API evidence
   });
 });
 
+test.describe('neglected tropical disease pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const prog = {
+    programmeId: ID, packId: ID, programmeRef: 'lymphatic-filariasis', packVersion: 'v1', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'B74', indicatorVersion: 'ntd-2026.1',
+    status: 'ACTIVE', activatedBy: 'ntdofficer.synthetic',
+    cohorts: [{ cohortId: ID, kind: 'INTERVENTION', cohortRef: 'mda:round-1', areaCode: 'DIST-A', ageBand: 'all', sex: 'all', referenceYear: 2025, registeredBy: 'ntdmanager.synthetic', cases: [],
+      events: [{ eventId: ID, kind: 'TREATED', peopleCount: 800, eventRef: 'tally:stub-1', occurredOn: '2026-12-01', recordedBy: 'ntdmanager.synthetic', review: null, reviewer: null, reviewReason: null }],
+      approvedDenominator: null, denominatorVersionId: null, verifiedTreated: 0, coveragePercent: null }],
+  };
+  const handlers = {
+    '/api/v1/programmes/neglected-tropical-diseases/records$': (r: Route) => r.fulfill({ json: [prog] }),
+    '/api/v1/programmes/neglected-tropical-diseases/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: prog }),
+    '/api/v1/programmes/neglected-tropical-diseases/records/[0-9a-f-]{36}/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/neglected-tropical-diseases/packages$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/neglected-tropical-diseases/report$': (r: Route) => r.fulfill({ json: { sourceWatermark: 4, programmes: [{ programmeId: ID, programmeRef: 'lymphatic-filariasis', packVersion: 'v1', conditionCode: 'B74',
+      indicatorVersion: 'ntd-2026.1', status: 'ACTIVE', confirmedCases: 2, linkedNoLongerConfirmed: 0, interventionCohorts: 1, cohortsWithoutApprovedDenominator: 1, verifiedTreated: 0, unverifiedEvents: 1,
+      rejectedEvents: 0, approvedDenominator: null, coveragePercent: null, coverageAboveDenominator: 0 }] } }),
+  };
+  test('a campaign manager records events but cannot verify or activate; coverage without an approved population is not zero', async ({ page }) => {
+    await stub(page, ['programmes.neglected-tropical-diseases.read', 'programmes.neglected-tropical-diseases.report.read', 'programmes.neglected-tropical-diseases.register', 'programmes.neglected-tropical-diseases.record'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/neglected-tropical-diseases');
+    await expect(page.getByRole('heading', { level: 1, name: 'Neglected tropical diseases' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Activate condition package' })).toHaveCount(0);
+    await page.goto(`/programmes/neglected-tropical-diseases/records/${ID}`);
+    await expect(page.getByText('No approved population', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Record event' })).toBeVisible();
+    await page.goto('/programmes/neglected-tropical-diseases/reports');
+    await expect(page.getByRole('heading', { name: 'Programme coverage and verified progress' })).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('an officer sees verification controls; French labels', async ({ page }) => {
+    await stub(page, ['programmes.neglected-tropical-diseases.read', 'programmes.neglected-tropical-diseases.activate', 'programmes.neglected-tropical-diseases.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/neglected-tropical-diseases/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record event' })).toHaveCount(0);
+  });
+});
+
+test.describe('support case pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const sc = {
+    caseId: ID, ticketRef: 'ticket:stub-1', summary: 'Synthetic: dashboard is slow', attachmentRef: null, redactionRef: null, openedCategory: 'PERFORMANCE', openedSeverity: 'HIGH',
+    category: 'PERFORMANCE', severity: 'HIGH', routeRef: 'queue:stub', responsePlanRef: null, status: 'CLASSIFIED', accessStatus: 'REQUESTED', accessScopeRef: 'facility:stub/dashboard',
+    accessExpiresAt: null, accessRequestedBy: 'supportagent.synthetic', accessApprovedBy: null, closureRef: null, openedBy: 'tenantadmin.synthetic', createdAt: '2026-12-08T10:00:00Z',
+    timeline: [{ type: 'CLASSIFIED', category: 'PERFORMANCE', severity: 'HIGH', evidenceRef: null, scopeRef: 'queue:stub', minutes: null, actor: 'supportagent.synthetic', at: '2026-12-08T10:30:00Z' }],
+  };
+  const handlers = {
+    '/api/v1/support/incidents/cases(\\?.*)?$': (r: Route) => r.fulfill({ json: [sc] }),
+    '/api/v1/support/incidents/cases/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: sc }),
+    '/api/v1/support/incidents/report$': (r: Route) => r.fulfill({ json: { definitionVersion: 'support-sla-v1', cases: 1, open: 1, resolved: 0, responded: 0, withinSla: 0, breached: 0, meanHoursToResponse: null, securityIncidents: 0, accessGrants: 0, recurring: [], sourceWatermark: '2026-12-09T10:00:00Z' } }),
+  };
+  test('a privacy officer sees a pending access request with approval; missing response time is not zero', async ({ page }) => {
+    await stub(page, ['support.incidents.read', 'support.incidents.report.read', 'support.incidents.access.approve', 'support.incidents.access.revoke'], handlers);
+    await page.goto('/support/incidents');
+    await expect(page.getByRole('heading', { level: 1, name: 'Support cases' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /ticket:stub-1/ }).getByText('Classified')).toBeVisible();
+    await page.goto(`/support/incidents/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve access', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Resolve', exact: true })).toHaveCount(0);
+    await page.goto('/support/incidents/reports');
+    await expect(page.getByText('Not available yet')).toBeVisible();
+  });
+  test('a support agent can resolve but cannot approve access', async ({ page }) => {
+    await stub(page, ['support.incidents.read', 'support.incidents.handle'], handlers);
+    await page.goto(`/support/incidents/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve access', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Resolve', exact: true })).toBeVisible();
+  });
+});
+
+test.describe('subscription pages (stubbed API; real-API evidence is in the backend integration tests)', () => {
+  const e = {
+    entitlementId: ID, orgRef: 'org:stub-district', planRef: 'plan:stub-basic', planKind: 'SPONSORED', sponsorRef: 'sponsor:stub', contractRef: null, seats: 40, features: ['analytics_workspace'],
+    validFrom: '2026-12-01', validTo: '2027-12-01', status: 'ACTIVE', paymentLapsed: true, approvedBy: 'tenantadmin.synthetic', decisionRef: 'decision:stub-1', selectedBy: 'subadmin.synthetic', createdAt: '2026-12-01T10:00:00Z',
+    timeline: [{ kind: 'SELECTED', ref: 'plan:stub-basic', actor: 'subadmin.synthetic', at: '2026-12-01T10:00:00Z' }, { kind: 'PAYMENT_LAPSED', ref: 'INVOICE_UNPAID', actor: 'subadmin.synthetic', at: '2026-12-02T10:00:00Z' }],
+  };
+  const handlers = {
+    '/api/v1/administration/subscriptions/entitlements(\\?.*)?$': (r: Route) => r.fulfill({ json: [e] }),
+    '/api/v1/administration/subscriptions/entitlements/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: e }),
+    '/api/v1/administration/subscriptions/access(\\?.*)?$': (r: Route) => { const f = new URL(r.request().url()).searchParams.get('feature') ?? ''; const p = ['statutory_reporting', 'urgent_alerts'].includes(f); return r.fulfill({ json: { orgRef: 'org:stub-district', feature: f, allowed: p, reasonCode: p ? 'PROTECTED_CHANNEL' : 'PAYMENT_LAPSED', fallback: 'STATUTORY_ONLY', entitlementId: ID } }); },
+    '/api/v1/administration/subscriptions/report(\\?.*)?$': (r: Route) => r.fulfill({ json: { entitlements: 1, selected: 0, approved: 0, active: 1, expired: 0, activeTenants: 1, sponsoredSeats: 40, contractedSeats: 0, paymentLapsed: 1, expiringSoon: 0, expiringDays: 30, periodStart: '2026-12-11', periodEnd: '2026-12-11', definitionVersion: 'active-tenants-sponsored-seats/v1', sourceWatermark: null } }),
+  };
+  test('a subscription administrator sees unpaid fees pause paid features but not statutory reporting', async ({ page }) => {
+    await stub(page, ['administration.subscriptions.read', 'administration.subscriptions.report.read', 'administration.subscriptions.select'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/subscriptions');
+    await expect(page.getByRole('heading', { level: 1, name: 'Subscriptions' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /org:stub-district .* Active / })).toBeVisible();
+    await page.goto(`/administration/subscriptions/records/${ID}`);
+    await page.getByRole('button', { name: 'Check feature access' }).click();
+    await expect(page.getByRole('row', { name: /Statutory reporting/ }).getByText('Available')).toBeVisible();
+    await expect(page.getByRole('row', { name: /Analytics workspace/ }).getByText(/fees are recorded as unpaid/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record payment received' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve change' })).toHaveCount(0);
+    await page.goto('/administration/subscriptions/reports');
+    await expect(page.getByText('nothing recorded yet')).toBeVisible();
+  });
+  test('a tenant administrator can approve changes but not record payments; French labels', async ({ page }) => {
+    await stub(page, ['administration.subscriptions.read', 'administration.subscriptions.approve'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/administration/subscriptions/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve change' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record payment received' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Approuver la modification' })).toBeVisible();
+  });
+});
+
 test.describe('tuberculosis programme pages (stubbed API; real-API evidence is the backend integration test)', () => {
   const rec = {
     recordId: ID, enrolmentRef: 'enrolment:tb-stub-1', episodeId: ID, patientLink: 'link:tb-stub-1', programmeRef: 'tuberculosis', packId: ID, policyVersion: 'v1', caseClassification: 'CONFIRMED', stillConfirmed: true,

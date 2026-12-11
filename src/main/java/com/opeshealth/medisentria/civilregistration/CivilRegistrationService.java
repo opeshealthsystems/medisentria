@@ -32,11 +32,11 @@ public class CivilRegistrationService {
     static final String PURPOSE_NAME = "civil_registration";
     static final Set<String> PURPOSE = Set.of(PURPOSE_NAME);
     static final String CONTRACT = "civil-notice-v1";
-    public static final Gate.Requirement PREPARE = Gate.Requirement.of(Set.of("civil_registry_officer"), PURPOSE, false);
+    public static final Gate.Requirement PREPARE = Gate.Requirement.of(Set.of("civil_liaison", "civil_registry_officer"), PURPOSE, false);
     public static final Gate.Requirement VALIDATE = Gate.Requirement.of(Set.of("registry_steward"), PURPOSE, false);
-    public static final Gate.Requirement SEND = Gate.Requirement.of(Set.of("civil_registry_officer"), PURPOSE, false);
-    public static final Gate.Requirement RECEIVE = Gate.Requirement.of(Set.of("civil_registry_officer"), PURPOSE, false);
-    public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("civil_registry_officer", "registry_steward"), PURPOSE, false);
+    public static final Gate.Requirement SEND = Gate.Requirement.of(Set.of("civil_liaison", "civil_registry_officer"), PURPOSE, false);
+    public static final Gate.Requirement RECEIVE = Gate.Requirement.of(Set.of("civil_liaison", "civil_registry_officer"), PURPOSE, false);
+    public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("civil_liaison", "civil_registry_officer", "registry_steward"), PURPOSE, false);
 
     public record EventView(String state, String ref, String actor, Instant at) {}
     public record ReceiptView(UUID receiptId, String noticeRef, String outcome, String registrationReference, String reasonCode, String eventType, LocalDate eventDate, String registryPersonLink,

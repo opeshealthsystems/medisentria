@@ -48,13 +48,15 @@ public class MaternalService {
     public record PersonDecision(String type, UUID targetPersonId, String reasonCode) {}
     public record Candidate(UUID personId, double score, String classification, String familyName, String givenName, LocalDate birthDate) {}
     public record Registration(UUID personId, String outcome, double score) {}
-    public record EpisodeCommand(UUID episodeId, UUID motherId, String episodeRef, LocalDate expectedDelivery, String expectedDeliveryBasis) {}
+    public record EpisodeCommand(UUID episodeId, UUID motherId, String episodeRef, LocalDate expectedDelivery, String expectedDeliveryBasis, UUID facilityRef) {
+        public EpisodeCommand(UUID episodeId, UUID motherId, String episodeRef, LocalDate expectedDelivery, String expectedDeliveryBasis) { this(episodeId, motherId, episodeRef, expectedDelivery, expectedDeliveryBasis, null); }
+    }
     public record LinkView(UUID linkId, UUID newbornId, String newbornName, LocalDate newbornBirthDate, String evidenceRef, String proposedBy, String review, String reviewedBy) {}
     public record EventView(UUID eventId, String serviceCode, String visitRef, UUID newbornId, String outcome, Instant eventTime, String actor, String verification, String verifiedBy) {}
     public record ReferralView(UUID referralId, String reasonCode, String destinationRef, String actor, Instant occurredAt) {}
     public record EpisodeView(UUID episodeId, String episodeRef, UUID motherId, String motherName, String programmeRef, UUID packId, String definitionVersion,
                               String state, LocalDate expectedDelivery, String expectedDeliveryBasis, String proposedBy, String decidedBy,
-                              List<LinkView> newbornLinks, List<EventView> events, List<ReferralView> referrals, List<String> exceptions) {}
+                              List<LinkView> newbornLinks, List<EventView> events, List<ReferralView> referrals, List<String> exceptions, UUID facilityRef) {}
     public record Cell(String indicator, Long value, boolean suppressed) {}
     public record Report(String programmeRef, String definitionVersion, int suppressionThreshold, List<Cell> indicators, long unverifiedEvents,
                          long unverifiedNewbornLinks, long referrals, long expectedDeliveryUnknown, Instant sourceWatermark) {}
@@ -101,14 +103,14 @@ public class MaternalService {
     /** Possible matches for these details. The details travel in a request body, never in a URL. */
     @Transactional
     public List<Candidate> findCandidates(Principal p, PersonCommand c) {
-        gate.require(p, "MATERNAL_PERSON_CANDIDATES", REGISTER);
+        gate.requireScoped(p, "MATERNAL_PERSON_CANDIDATES", REGISTER); // identity deduplication is tenant-level
         validate(c);
         return candidates(p, c);
     }
 
     @Transactional
     public Registration registerPerson(Principal p, PersonCommand c, PersonDecision decision) {
-        gate.require(p, "MATERNAL_PERSON_REGISTER", REGISTER);
+        gate.requireScoped(p, "MATERNAL_PERSON_REGISTER", REGISTER); // identity deduplication is tenant-level
         validate(c);
         String fp = fingerprint(c);
         var prior = db.query("select fingerprint,outcome,person_id,score from mn_registration where tenant_id=? and request_id=?",
@@ -158,14 +160,17 @@ public class MaternalService {
     // ------------------------------------------------------------------ episodes
     @Transactional
     public EpisodeView openEpisode(Principal p, EpisodeCommand c) {
-        gate.require(p, "MATERNAL_EPISODE_OPEN", RECORD);
+        Set<UUID> scope = gate.requireScoped(p, "MATERNAL_EPISODE_OPEN", RECORD);
         Check.required(c, "command"); Check.required(c.episodeId(), "episodeId"); Check.required(c.motherId(), "motherId"); Check.match(c.episodeRef(), Check.REF, "episodeRef");
         if ((c.expectedDelivery() == null) != (c.expectedDeliveryBasis() == null)) throw new IllegalArgumentException("expectedDelivery and expectedDeliveryBasis go together");
         if (c.expectedDeliveryBasis() != null) Check.in(c.expectedDeliveryBasis(), BASES, "expectedDeliveryBasis");
-        var byId = db.query("select mother_id,episode_ref,expected_delivery,expected_delivery_basis from mn_episode where tenant_id=? and episode_id=?",
-            (rs, i) -> Arrays.asList(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, LocalDate.class), rs.getString(4)), p.scope().tenantId(), c.episodeId());
+        var byId = db.query("select mother_id,episode_ref,expected_delivery,expected_delivery_basis,facility_ref from mn_episode where tenant_id=? and episode_id=?",
+            (rs, i) -> Arrays.asList(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, LocalDate.class), rs.getString(4), rs.getObject(5, UUID.class)), p.scope().tenantId(), c.episodeId());
         if (!byId.isEmpty()) {
-            if (byId.getFirst().equals(Arrays.asList(c.motherId(), c.episodeRef(), c.expectedDelivery(), c.expectedDeliveryBasis()))) return episode(p, c.episodeId());
+            if (byId.getFirst().equals(Arrays.asList(c.motherId(), c.episodeRef(), c.expectedDelivery(), c.expectedDeliveryBasis(), c.facilityRef()))) {
+                if (scope != null && !scope.contains(c.facilityRef())) throw new FoundationExceptions.Missing();
+                return episode(p, c.episodeId());
+            }
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         personName(p, c.motherId());
@@ -175,10 +180,13 @@ public class MaternalService {
             String st = state(p, other);
             if (st.equals("PROPOSED") || st.equals("APPROVED")) throw reject(p, "MATERNAL_EPISODE_OPEN", "mn_person", c.motherId(), "OPEN_EPISODE_EXISTS");
         }
+        if (scope != null && (c.facilityRef() == null || !scope.contains(c.facilityRef()))) throw reject(p, "MATERNAL_EPISODE_OPEN", "mn_episode", c.episodeId(), "FACILITY_OUT_OF_SCOPE");
+        if (c.facilityRef() != null && !"ACTIVATED".equals(db.query("select state from facility_event where tenant_id=? and facility_ref=? order by revision desc, seq desc limit 1", (rs, i) -> rs.getString(1), p.scope().tenantId(), c.facilityRef()).stream().findFirst().orElse(null)))
+            throw reject(p, "MATERNAL_EPISODE_OPEN", "mn_episode", c.episodeId(), "FACILITY_NOT_ACTIVE");
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
         if (pack == null) throw reject(p, "MATERNAL_EPISODE_OPEN", "mn_episode", c.episodeId(), "NO_ACTIVE_PACK");
-        db.update("insert into mn_episode(tenant_id,episode_id,mother_id,pack_id,episode_ref,expected_delivery,expected_delivery_basis,proposed_by) values (?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), c.episodeId(), c.motherId(), pack.packId(), c.episodeRef(), c.expectedDelivery(), c.expectedDeliveryBasis(), p.actor());
+        db.update("insert into mn_episode(tenant_id,episode_id,mother_id,pack_id,episode_ref,expected_delivery,expected_delivery_basis,proposed_by,facility_ref) values (?,?,?,?,?,?,?,?,?)",
+            p.scope().tenantId(), c.episodeId(), c.motherId(), pack.packId(), c.episodeRef(), c.expectedDelivery(), c.expectedDeliveryBasis(), p.actor(), c.facilityRef());
         audit.record(p, "MATERNAL_EPISODE_OPEN", "mn_episode", c.episodeId().toString(), PURPOSE_NAME, "PROPOSED");
         return episode(p, c.episodeId());
     }
@@ -186,7 +194,7 @@ public class MaternalService {
     /** A different person approves or rejects the proposed episode; closing needs an approved episode. */
     @Transactional
     public EpisodeView decideEpisode(Principal p, UUID episodeId, String decision, String reasonCode) {
-        gate.require(p, "MATERNAL_EPISODE_DECIDE", REVIEW);
+        scopedEpisode(p, "MATERNAL_EPISODE_DECIDE", REVIEW, episodeId);
         Check.required(episodeId, "episodeId"); Check.in(decision, Set.of("APPROVED", "REJECTED", "CLOSED"), "decision"); Check.match(reasonCode, Check.CODE, "reasonCode");
         EpisodeView v = episode(p, episodeId);
         String current = v.state();
@@ -205,7 +213,7 @@ public class MaternalService {
     // ------------------------------------------------------------------ newborn link
     @Transactional
     public EpisodeView proposeNewbornLink(Principal p, UUID episodeId, UUID linkId, UUID newbornId, String evidenceRef) {
-        gate.require(p, "MATERNAL_NEWBORN_LINK", RECORD);
+        scopedEpisode(p, "MATERNAL_NEWBORN_LINK", RECORD, episodeId);
         Check.required(episodeId, "episodeId"); Check.required(linkId, "linkId"); Check.required(newbornId, "newbornId"); Check.match(evidenceRef, Check.REF, "evidenceRef");
         EpisodeView v = episode(p, episodeId);
         var prior = db.query("select episode_id,newborn_id,evidence_ref from mn_newborn_link where tenant_id=? and link_id=?",
@@ -230,7 +238,7 @@ public class MaternalService {
 
     @Transactional
     public EpisodeView reviewNewbornLink(Principal p, UUID episodeId, UUID linkId, String decision, String reasonCode) {
-        gate.require(p, "MATERNAL_NEWBORN_REVIEW", REVIEW);
+        scopedEpisode(p, "MATERNAL_NEWBORN_REVIEW", REVIEW, episodeId);
         Check.required(episodeId, "episodeId"); Check.required(linkId, "linkId"); Check.in(decision, REVIEW_DECISIONS, "decision"); Check.match(reasonCode, Check.CODE, "reasonCode");
         EpisodeView v = episode(p, episodeId);
         LinkView l = v.newbornLinks().stream().filter(x -> x.linkId().equals(linkId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
@@ -248,7 +256,7 @@ public class MaternalService {
     // ------------------------------------------------------------------ service events
     @Transactional
     public EpisodeView recordEvent(Principal p, UUID episodeId, UUID eventId, String serviceCode, String visitRef, UUID newbornId, String outcome, Instant eventTime) {
-        gate.require(p, "MATERNAL_EVENT", RECORD);
+        scopedEpisode(p, "MATERNAL_EVENT", RECORD, episodeId);
         Check.required(episodeId, "episodeId"); Check.required(eventId, "eventId"); Check.in(serviceCode, OUTCOMES.keySet(), "serviceCode");
         Check.match(visitRef, Check.REF, "visitRef"); Check.in(outcome, OUTCOMES.get(serviceCode), "outcome"); Check.required(eventTime, "eventTime");
         if (serviceCode.equals("POSTNATAL_NEWBORN") != (newbornId != null)) throw new IllegalArgumentException("newbornId is required for, and only for, newborn postnatal care");
@@ -272,7 +280,7 @@ public class MaternalService {
     /** A different person checks the service event against its source. Only verified events count in indicators. */
     @Transactional
     public EpisodeView verifyEvent(Principal p, UUID episodeId, UUID eventId, String decision, String reasonCode) {
-        gate.require(p, "MATERNAL_EVENT_VERIFY", REVIEW);
+        scopedEpisode(p, "MATERNAL_EVENT_VERIFY", REVIEW, episodeId);
         Check.required(episodeId, "episodeId"); Check.required(eventId, "eventId"); Check.in(decision, REVIEW_DECISIONS, "decision"); Check.match(reasonCode, Check.CODE, "reasonCode");
         EpisodeView v = episode(p, episodeId);
         EventView e = v.events().stream().filter(x -> x.eventId().equals(eventId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
@@ -290,7 +298,7 @@ public class MaternalService {
     // ------------------------------------------------------------------ referral
     @Transactional
     public EpisodeView refer(Principal p, UUID episodeId, UUID referralId, String reasonCode, String destinationRef) {
-        gate.require(p, "MATERNAL_REFERRAL", READ);
+        scopedEpisode(p, "MATERNAL_REFERRAL", READ, episodeId);
         Check.required(episodeId, "episodeId"); Check.required(referralId, "referralId"); Check.match(reasonCode, Check.CODE, "reasonCode"); Check.match(destinationRef, Check.REF, "destinationRef");
         EpisodeView v = episode(p, episodeId);
         var prior = db.query("select episode_id,reason_code,destination_ref from mn_referral where tenant_id=? and referral_id=?",
@@ -307,22 +315,33 @@ public class MaternalService {
 
     // ------------------------------------------------------------------ reads
     @Transactional
-    public EpisodeView detail(Principal p, UUID episodeId) { gate.require(p, "MATERNAL_READ", READ); return episode(p, episodeId); }
+    public EpisodeView detail(Principal p, UUID episodeId) { scopedEpisode(p, "MATERNAL_READ", READ, episodeId); return episode(p, episodeId); }
+
+    /** Authorises an episode-level action: a tenant-wide grant, or a facility-scope grant covering the episode's facility (otherwise: not found). */
+    private void scopedEpisode(Principal p, String action, Gate.Requirement r, UUID episodeId) {
+        Set<UUID> facilities = gate.requireScoped(p, action, r);
+        if (facilities == null) return;
+        var f = db.query("select facility_ref from mn_episode where tenant_id=? and episode_id=?", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), episodeId);
+        if (f.isEmpty() || f.getFirst() == null || !facilities.contains(f.getFirst())) throw new FoundationExceptions.Missing();
+    }
+    private static UUID[] facilityArray(Set<UUID> facilities) { return facilities == null ? null : facilities.toArray(UUID[]::new); }
 
     @Transactional
     public List<EpisodeView> list(Principal p) {
-        gate.require(p, "MATERNAL_LIST", READ);
-        return db.queryForList("select episode_id from mn_episode where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> episode(p, id)).toList();
+        UUID[] fac = facilityArray(gate.requireScoped(p, "MATERNAL_LIST", READ));
+        // The facility predicate runs in SQL before the limit.
+        return db.queryForList("select episode_id from mn_episode where tenant_id=? and (?::uuid[] is null or facility_ref = any(?::uuid[])) order by created_at desc limit 200", UUID.class, p.scope().tenantId(), fac, fac)
+            .stream().map(id -> episode(p, id)).toList();
     }
 
     @Transactional
     public Report report(Principal p) {
-        gate.require(p, "MATERNAL_REPORT", REPORT);
+        UUID[] fac = facilityArray(gate.requireScoped(p, "MATERNAL_REPORT", REPORT));
         long approved = 0, anc1 = 0, anc4 = 0, deliveries = 0, live = 0, still = 0, pncMother = 0, pncNewborn = 0;
         // Deaths are counted per distinct subject (mother, newborn), never per event, before small-cell suppression.
         Set<UUID> maternalDeaths = new HashSet<>(), neonatalDeaths = new HashSet<>();
         long unverifiedEvents = 0, unverifiedLinks = 0, referrals = 0, eddUnknown = 0;
-        for (UUID id : db.queryForList("select episode_id from mn_episode where tenant_id=?", UUID.class, p.scope().tenantId())) {
+        for (UUID id : db.queryForList("select episode_id from mn_episode where tenant_id=? and (?::uuid[] is null or facility_ref = any(?::uuid[]))", UUID.class, p.scope().tenantId(), fac, fac)) {
             EpisodeView v = episode(p, id);
             if (!v.state().equals("APPROVED") && !v.state().equals("CLOSED")) continue;
             approved++;
@@ -348,8 +367,9 @@ public class MaternalService {
             if (pm) pncMother++;
             pncNewborn += pn.size();
         }
-        Instant watermark = db.queryForObject("select greatest((select max(created_at) from mn_episode where tenant_id=?),(select max(recorded_at) from mn_service_event where tenant_id=?))",
-            (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), p.scope().tenantId(), p.scope().tenantId());
+        Instant watermark = db.queryForObject("select greatest((select max(created_at) from mn_episode where tenant_id=? and (?::uuid[] is null or facility_ref = any(?::uuid[]))),"
+            + "(select max(e.recorded_at) from mn_service_event e join mn_episode m on m.tenant_id=e.tenant_id and m.episode_id=e.episode_id where e.tenant_id=? and (?::uuid[] is null or m.facility_ref = any(?::uuid[]))))",
+            (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), p.scope().tenantId(), fac, fac, p.scope().tenantId(), fac, fac);
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
         List<Cell> cells = List.of(cell("EPISODES_APPROVED", approved), cell("ANC_AT_LEAST_ONE", anc1), cell("ANC_AT_LEAST_FOUR", anc4), cell("DELIVERIES_VERIFIED", deliveries),
             cell("LIVE_BIRTHS", live), cell("STILLBIRTHS", still), cell("POSTNATAL_MOTHERS_SEEN", pncMother), cell("POSTNATAL_NEWBORNS_SEEN", pncNewborn),
@@ -371,8 +391,8 @@ public class MaternalService {
 
     private EpisodeView episode(Principal p, UUID id) {
         UUID t = p.scope().tenantId();
-        var head = db.query("select mother_id,pack_id,episode_ref,expected_delivery,expected_delivery_basis,proposed_by from mn_episode where tenant_id=? and episode_id=?",
-            (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getObject(4, LocalDate.class), rs.getString(5), rs.getString(6) }, t, id);
+        var head = db.query("select mother_id,pack_id,episode_ref,expected_delivery,expected_delivery_basis,proposed_by,facility_ref from mn_episode where tenant_id=? and episode_id=?",
+            (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getObject(4, LocalDate.class), rs.getString(5), rs.getString(6), rs.getObject(7, UUID.class) }, t, id);
         if (head.isEmpty()) throw new FoundationExceptions.Missing();
         Object[] h = head.getFirst();
         UUID mother = (UUID) h[0], packId = (UUID) h[1];
@@ -395,6 +415,6 @@ public class MaternalService {
         if (links.stream().anyMatch(l -> l.review() == null)) exceptions.add("NEWBORN_LINK_AWAITING_REVIEW");
         if (!refs.isEmpty()) exceptions.add("REFERRED");
         return new EpisodeView(id, (String) h[2], mother, personName(p, mother), pack.programmeRef(), packId, pack.versionLabel(), state, (LocalDate) h[3], (String) h[4], (String) h[5],
-            decided.isEmpty() ? null : decided.getFirst(), links, events, refs, exceptions);
+            decided.isEmpty() ? null : decided.getFirst(), links, events, refs, exceptions, (UUID) h[6]);
     }
 }

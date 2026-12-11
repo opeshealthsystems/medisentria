@@ -57,7 +57,9 @@ public final class Capabilities {
 
     /** Capabilities of services whose services honour facility-scope grants (Gate.requireScoped). */
     static final java.util.Set<String> FACILITY_SCOPED = java.util.Set.of("logistics.commodities.read", "logistics.commodities.report.read", "logistics.commodities.ingest", "logistics.commodities.redistribute",
-        "surveillance.one-health.read", "surveillance.one-health.report.read", "surveillance.one-health.capture");
+        "surveillance.one-health.read", "surveillance.one-health.report.read", "surveillance.one-health.capture",
+        "programmes.maternal-health.read", "programmes.maternal-health.report.read", "programmes.maternal-health.register", "programmes.maternal-health.record", "programmes.maternal-health.review",
+        "integrations.civil-registration.read", "integrations.civil-registration.report.read", "integrations.civil-registration.prepare", "integrations.civil-registration.send");
     public static final Map<String, Gate.Requirement> ALL = new LinkedHashMap<>();
     static {
         ALL.put("governance.consent.read", ConsentGovernanceService.READ);

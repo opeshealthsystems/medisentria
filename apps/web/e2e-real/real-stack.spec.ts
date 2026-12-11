@@ -1665,7 +1665,7 @@ test.describe.serial('map snapshots on the real stack', () => {
     await expect(steward.getByText('Labels missing a language: nav.home')).toBeVisible();
     await steward.getByRole('button', { name: 'Submit for review' }).click();
     await expect(steward.getByRole('alert').first()).toBeVisible();
-    await steward.getByLabel('Language', { exact: true }).selectOption('fr-CM');
+    await steward.getByRole('combobox', { name: 'Language', exact: true }).selectOption('fr-CM');
     await steward.getByLabel('Text', { exact: true }).fill('Accueil');
     await steward.getByRole('button', { name: 'Add label' }).click();
     await expect(steward.getByText('Labels missing a language: nav.home')).toHaveCount(0);
@@ -1691,6 +1691,7 @@ test.describe.serial('patient identity on the real stack', () => {
   test('a registration officer registers two sources, nothing links automatically, one steward proposes a link and a different steward approves it', async ({ browser }) => {
     test.setTimeout(180_000);
     const run = Date.now().toString(36);
+    const phone = `67${String(Date.now()).slice(-7)}`;
     const reg = await asUser(browser, 'registrar.synthetic', '/identity/patients');
     await expect(reg.getByRole('heading', { level: 1, name: 'Patient identity' })).toBeVisible();
     const register = async (ns: string, ref: string, family: string) => {
@@ -1702,6 +1703,8 @@ test.describe.serial('patient identity on the real stack', () => {
       await reg.getByLabel('Family name', { exact: true }).fill(family);
       await reg.getByLabel('Given name', { exact: true }).fill('Mireille');
       await reg.getByLabel('Date of birth', { exact: true }).fill('1990-04-12');
+      // Same run-unique synthetic phone on both sources: the phonetic family variant plus agreeing phone scores 0.92, a strong match under the unchanged upstream matcher thresholds.
+      await reg.getByLabel('Phone (optional)', { exact: true }).fill(phone);
       await reg.getByRole('button', { name: 'Register', exact: true }).click();
       await expect(reg.getByRole('heading', { level: 1, name: 'Patient identity: details' })).toBeVisible();
     };
@@ -1725,6 +1728,9 @@ test.describe.serial('patient identity on the real stack', () => {
     await fr.setViewportSize({ width: 390, height: 844 });
     await expect(fr.getByText('Doublons possibles et dossiers non liés').first()).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/patient-identity-reports-fr-mobile.png`, fullPage: true });
+  });
+});
+
 test.describe.serial('health worker registry on the real stack', () => {
   test('an administrator invites, a different steward verifies with step-up, permissions are granted, and a revoked licence blocks signatures but not emergency escalation', async ({ browser }) => {
     const prac = `prac:real-${Date.now()}`;

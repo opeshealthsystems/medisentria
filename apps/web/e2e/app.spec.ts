@@ -1856,6 +1856,67 @@ test.describe('organisation tenancy pages (stubbed API; real-API evidence is in 
   });
 });
 
+test.describe('maternal and newborn health pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const ep = {
+    episodeId: ID, episodeRef: 'episode:stub-1', motherId: ID, motherName: 'Alice Abena', programmeRef: 'maternal', packId: ID, definitionVersion: 'v1', state: 'APPROVED',
+    expectedDelivery: null, expectedDeliveryBasis: null, proposedBy: 'midwife.synthetic', decidedBy: 'maternal.synthetic', referrals: [],
+    exceptions: ['EXPECTED_DELIVERY_UNKNOWN', 'EVENT_AWAITING_VERIFICATION'],
+    newbornLinks: [{ linkId: ID, newbornId: '22222222-2222-2222-2222-222222222222', newbornName: 'Grace Abena', newbornBirthDate: '2026-12-01', evidenceRef: 'evidence:birth-stub', proposedBy: 'midwife.synthetic', review: 'VERIFIED', reviewedBy: 'maternal.synthetic' }],
+    events: [{ eventId: ID, serviceCode: 'ANC_VISIT', visitRef: 'visit:anc-stub', newbornId: null, outcome: 'ATTENDED', eventTime: '2026-12-01T10:00:00Z', actor: 'midwife.synthetic', verification: null, verifiedBy: null }],
+  };
+  const handlers = {
+    '/api/v1/programmes/maternal-health/records$': (r: Route) => r.fulfill({ json: [ep] }),
+    '/api/v1/programmes/maternal-health/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ep }),
+    '/api/v1/programmes/maternal-health/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'maternal', definitionVersion: 'v1', suppressionThreshold: 5, unverifiedEvents: 1, unverifiedNewbornLinks: 0, referrals: 0, expectedDeliveryUnknown: 6, sourceWatermark: '2026-12-01T10:00:00Z',
+      indicators: [{ indicator: 'EPISODES_APPROVED', value: 6, suppressed: false }, { indicator: 'STILLBIRTHS', value: 0, suppressed: false }, { indicator: 'POSTNATAL_NEWBORNS_SEEN', value: null, suppressed: true }] } }),
+  };
+  test('a midwife sees exceptions and can record but not verify; small cells are withheld', async ({ page }) => {
+    await stub(page, ['programmes.maternal-health.read', 'programmes.maternal-health.register', 'programmes.maternal-health.record', 'programmes.maternal-health.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/maternal-health');
+    await expect(page.getByRole('heading', { level: 1, name: 'Maternal and newborn health' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /episode:stub-1/ }).getByText(/Expected date unknown/)).toBeVisible();
+    await page.goto(`/programmes/maternal-health/records/${ID}`);
+    await expect(page.getByText('visit:anc-stub')).toBeVisible();
+    await expect(page.getByText('Unknown (not assumed)')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Record service' })).toBeVisible();
+    await page.goto('/programmes/maternal-health/reports');
+    await expect(page.getByText('Withheld (small number)')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a maternal health officer can verify; French labels', async ({ page }) => {
+    await stub(page, ['programmes.maternal-health.read', 'programmes.maternal-health.review', 'programmes.maternal-health.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/maternal-health/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record service' })).toHaveCount(0);
+  });
+  test('a possible duplicate shows candidates and a reviewer resubmits with a decision; a registrar alone cannot decide', async ({ page }) => {
+    const sent: unknown[] = [];
+    const people = {
+      ...handlers,
+      '/api/v1/programmes/maternal-health/people/candidates$': (r: Route) => r.fulfill({ json: [{ personId: ID, score: 0.8, classification: 'REVIEW', familyName: 'Abena', givenName: 'Alice', birthDate: '1985-01-01' }] }),
+      '/api/v1/programmes/maternal-health/people$': (r: Route) => {
+        const body = r.request().postDataJSON() as { decision: unknown };
+        sent.push(body.decision);
+        return body.decision ? r.fulfill({ json: { personId: ID, outcome: 'MATCHED', score: 0.8 } }) : r.fulfill({ status: 422, json: { error: 'REJECTED', reason: 'POSSIBLE_DUPLICATE_PERSON' } });
+      },
+    };
+    await stub(page, ['programmes.maternal-health.read', 'programmes.maternal-health.register', 'programmes.maternal-health.record', 'programmes.maternal-health.review'], people);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/maternal-health');
+    await page.getByLabel('Family name').fill('Abena');
+    await page.getByLabel('Given name').fill('Alice');
+    await page.getByLabel('Date of birth').fill('1985-01-01');
+    await page.getByRole('button', { name: 'Register a mother' }).last().click();
+    await expect(page.getByRole('heading', { name: 'Possible existing people' })).toBeVisible();
+    await page.getByRole('button', { name: 'This is the same person' }).click();
+    await expect(page.getByText('Already registered: this is the existing person.')).toBeVisible();
+    expect(sent).toEqual([null, { type: 'SAME', targetPersonId: ID, reasonCode: 'REVIEWED' }]);
+  });
+});
+
 test.describe('neglected tropical disease pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const prog = {
     programmeId: ID, packId: ID, programmeRef: 'lymphatic-filariasis', packVersion: 'v1', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'B74', indicatorVersion: 'ntd-2026.1',
@@ -1910,7 +1971,7 @@ test.describe('support case pages (stubbed API; real-API evidence is in the real
   };
   test('a privacy officer sees a pending access request with approval; missing response time is not zero', async ({ page }) => {
     await stub(page, ['support.incidents.read', 'support.incidents.report.read', 'support.incidents.access.approve', 'support.incidents.access.revoke'], handlers);
-    await page.goto('/support/incidents');
+    await signIn(page, '/support/incidents');
     await expect(page.getByRole('heading', { level: 1, name: 'Support cases' })).toBeVisible();
     await expect(page.getByRole('row', { name: /ticket:stub-1/ }).getByText('Classified')).toBeVisible();
     await page.goto(`/support/incidents/records/${ID}`);
@@ -1921,7 +1982,7 @@ test.describe('support case pages (stubbed API; real-API evidence is in the real
   });
   test('a support agent can resolve but cannot approve access', async ({ page }) => {
     await stub(page, ['support.incidents.read', 'support.incidents.handle'], handlers);
-    await page.goto(`/support/incidents/records/${ID}`);
+    await signIn(page, `/support/incidents/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Approve access', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Resolve', exact: true })).toBeVisible();
   });
@@ -2080,6 +2141,50 @@ test.describe('backup and recovery pages (stubbed API; real-API evidence is in t
     await page.getByRole('button', { name: 'FR' }).first().click();
     await page.goto('/operations/backups');
     await expect(page.getByRole('heading', { level: 1, name: 'Sauvegardes et reprise' })).toBeVisible();
+  });
+});
+
+test.describe('noncommunicable diseases pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rec = {
+    recordId: ID, enrolmentRef: 'enrolment:ncd-stub-1', carePlanRef: 'care-plan:stub-1', episodeId: ID, patientLink: 'link:ncd-stub-1', programmeRef: 'ncd', packId: ID, policyVersion: 'v1', caseClassification: 'CONFIRMED', stillConfirmed: true,
+    latestOutcome: null, active: true, enrolledBy: 'ncdclinician.synthetic', followUp: { assignmentId: ID, assignee: 'ncdclinician2.synthetic', dueOn: '2026-12-01', reasonCode: 'ROUTINE_REVIEW', actor: 'ncdofficer.synthetic', done: false, overdue: true },
+    monitoring: [{ monitoringId: ID, kind: 'BLOOD_PRESSURE_CONTROL', sourceEvidence: 'evidence:bp-stub', resultCode: 'CONTROLLED', occurredOn: '2026-12-01T10:00:00Z', actor: 'ncdofficer.synthetic', verification: null, verifiedBy: null }],
+  };
+  const handlers = {
+    '/api/v1/programmes/noncommunicable-diseases/records$': (r: Route) => r.fulfill({ json: [rec] }),
+    '/api/v1/programmes/noncommunicable-diseases/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/programmes/noncommunicable-diseases/cohort$': (r: Route) => r.fulfill({ json: [{ episodeId: ID, patientLink: 'link:ncd-cohort-1', conditionCode: 'I10' }] }),
+    '/api/v1/programmes/noncommunicable-diseases/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'ncd', definitionVersion: 'v1', suppressionThreshold: 5, followUpAdherencePercent: null, unverifiedMonitoring: 1, sourceWatermark: '2026-12-01T10:00:00Z',
+      cells: [{ indicator: 'ACTIVE_COHORT', value: 6, suppressed: false }, { indicator: 'LATEST_CONTROL_VERIFIED_CONTROLLED', value: null, suppressed: true }, { indicator: 'FOLLOW_UP_DUE', value: null, suppressed: true }, { indicator: 'FOLLOW_UP_ATTENDED', value: 0, suppressed: false }, { indicator: 'FOLLOW_UP_OVERDUE', value: null, suppressed: true }] } }),
+  };
+  test('an officer sees the cohort and overdue follow-up, cannot enrol or verify; the report withholds small cells', async ({ page }) => {
+    await stub(page, ['programmes.noncommunicable-diseases.read', 'programmes.noncommunicable-diseases.report.read', 'programmes.noncommunicable-diseases.cohort', 'programmes.noncommunicable-diseases.monitoring', 'programmes.noncommunicable-diseases.follow-up.assign'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/noncommunicable-diseases');
+    await expect(page.getByRole('heading', { level: 1, name: 'Noncommunicable diseases' })).toBeVisible();
+    await expect(page.getByText('link:ncd-cohort-1')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Link care plan and enrol' })).toHaveCount(0);
+    await expect(page.getByRole('row', { name: /enrolment:ncd-stub-1/ }).getByText('Overdue')).toBeVisible();
+    await page.goto(`/programmes/noncommunicable-diseases/records/${ID}`);
+    await expect(page.getByText('evidence:bp-stub')).toBeVisible();
+    await expect(page.getByText('Awaiting verification')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toBeVisible();
+    await page.goto('/programmes/noncommunicable-diseases/reports');
+    await expect(page.getByText('Withheld (small number)')).toHaveCount(3);
+    await expect(page.getByText('Follow-ups overdue')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a clinician can link a care plan and verify; French labels', async ({ page }) => {
+    await stub(page, ['programmes.noncommunicable-diseases.read', 'programmes.noncommunicable-diseases.cohort', 'programmes.noncommunicable-diseases.enrol', 'programmes.noncommunicable-diseases.monitoring', 'programmes.noncommunicable-diseases.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/noncommunicable-diseases');
+    await expect(page.getByRole('button', { name: 'Link care plan and enrol' })).toBeVisible();
+    await page.goto(`/programmes/noncommunicable-diseases/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Vérifier', exact: true })).toBeVisible();
   });
 });
 

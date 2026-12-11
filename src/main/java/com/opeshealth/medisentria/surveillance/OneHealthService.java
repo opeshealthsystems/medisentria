@@ -58,6 +58,13 @@ public class OneHealthService {
     private static boolean same(Instant a, Instant b) { return a.truncatedTo(ChronoUnit.MICROS).equals(b.truncatedTo(ChronoUnit.MICROS)); }
     private static Instant ts(java.sql.Timestamp t) { return t == null ? null : t.toInstant(); }
 
+    /** SQL mirror of the status derived in {@link #view}; keep the two in step. */
+    static final String STATUS_SQL = "case when not exists(select 1 from oh_validation x where x.tenant_id=s.tenant_id and x.signal_id=s.signal_id) then 'CAPTURED'"
+        + " when exists(select 1 from oh_validation x where x.tenant_id=s.tenant_id and x.signal_id=s.signal_id and x.decision='REJECTED') then 'REJECTED'"
+        + " when exists(select 1 from oh_feedback f join oh_referral r on r.tenant_id=f.tenant_id and r.referral_id=f.referral_id where r.tenant_id=s.tenant_id and r.signal_id=s.signal_id) then 'FEEDBACK_RECEIVED'"
+        + " when exists(select 1 from oh_incident_link l where l.tenant_id=s.tenant_id and l.signal_id=s.signal_id) then 'LINKED'"
+        + " when exists(select 1 from oh_referral r where r.tenant_id=s.tenant_id and r.signal_id=s.signal_id) then 'REFERRED' else 'VALIDATED' end";
+
     private SignalView view(UUID t, UUID id) {
         var r = db.query("select s.signal_ref,s.sector,s.source_ref,s.signal_type,s.area_code,u.name,s.area_level,s.observed_at,s.confidence,s.evidence_ref,s.lab_result_id,s.captured_by,s.created_at"
             + " from oh_signal s join geography_unit u on u.tenant_id=s.tenant_id and u.version_id=s.geography_version_id and u.code=s.area_code where s.tenant_id=? and s.signal_id=?", (rs, n) -> new Object[] {
@@ -103,10 +110,13 @@ public class OneHealthService {
         if (!db.queryForList("select 1 from oh_signal where tenant_id=? and signal_ref=?", Integer.class, t, signalRef).isEmpty()) throw new FoundationExceptions.Conflict("ONE_HEALTH_SIGNAL_REF_EXISTS");
         if (observedAt.isAfter(Instant.now().plusSeconds(300))) throw reject(p, "ONE_HEALTH_CAPTURE", signalId, "ONE_HEALTH_OBSERVED_IN_FUTURE");
         LocalDate day = observedAt.atZone(ZoneOffset.UTC).toLocalDate();
-        var area = db.query("select u.version_id,u.level from geography_unit u join geography_version v on v.tenant_id=u.tenant_id and v.version_id=u.version_id"
-            + " where u.tenant_id=? and u.code=? and u.valid_from<=? and (u.valid_to is null or u.valid_to>?) and v.effective_from<=?"
-            + " and exists(select 1 from geography_event e where e.tenant_id=u.tenant_id and e.version_id=u.version_id and e.state='PUBLISHED') order by v.effective_from desc, v.imported_at desc limit 1",
-            (rs, n) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2) }, t, areaCode, day, day, day);
+        // Resolve the published version in force on the observation date first (same ordering as GeographyService.unitsAsOf), then look the unit up in it:
+        // a code retired from the current version must not fall back to an older one.
+        var version = db.query("select v.version_id from geography_version v where v.tenant_id=? and v.effective_from<=?"
+            + " and exists(select 1 from geography_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id and e.state='PUBLISHED') order by v.effective_from desc, v.imported_at desc limit 1",
+            (rs, n) -> rs.getObject(1, UUID.class), t, day);
+        var area = version.isEmpty() ? List.<Object[]>of() : db.query("select u.version_id,u.level from geography_unit u where u.tenant_id=? and u.version_id=? and u.code=? and u.valid_from<=? and (u.valid_to is null or u.valid_to>?)",
+            (rs, n) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2) }, t, version.getFirst(), areaCode, day, day);
         if (area.isEmpty()) throw reject(p, "ONE_HEALTH_CAPTURE", signalId, "ONE_HEALTH_AREA_NOT_PUBLISHED");
         String level = (String) area.getFirst()[1];
         if (!level.equals("DISTRICT") && !level.equals("HEALTH_AREA")) throw reject(p, "ONE_HEALTH_CAPTURE", signalId, "ONE_HEALTH_AREA_TOO_COARSE");
@@ -202,9 +212,11 @@ public class OneHealthService {
         if (status != null) Check.in(status, STATUSES, "status");
         if (areaCode != null) Check.match(areaCode, Check.CODE, "areaCode");
         UUID t = p.scope().tenantId();
-        var out = db.queryForList("select signal_id from oh_signal where tenant_id=? and (?::varchar is null or area_code=?) and (?::timestamptz is null or observed_at>=?) and (?::timestamptz is null or observed_at<?) order by created_at desc limit 200",
-            UUID.class, t, areaCode, areaCode, from == null ? null : Timestamp.from(from), from == null ? null : Timestamp.from(from), to == null ? null : Timestamp.from(to), to == null ? null : Timestamp.from(to))
-            .stream().map(i -> view(t, i)).filter(v -> status == null || v.status().equals(status)).toList();
+        // The status predicate runs in SQL before the limit, so a filtered page is never emptied by newer signals of another status.
+        var out = db.queryForList("select s.signal_id from oh_signal s where s.tenant_id=? and (?::varchar is null or (" + STATUS_SQL + ")=?) and (?::varchar is null or s.area_code=?)"
+            + " and (?::timestamptz is null or s.observed_at>=?) and (?::timestamptz is null or s.observed_at<?) order by s.created_at desc limit 200",
+            UUID.class, t, status, status, areaCode, areaCode, from == null ? null : Timestamp.from(from), from == null ? null : Timestamp.from(from), to == null ? null : Timestamp.from(to), to == null ? null : Timestamp.from(to))
+            .stream().map(i -> view(t, i)).toList();
         audit.record(p, "ONE_HEALTH_LIST", "oh_signal", "*", PURPOSE_NAME, "LISTED");
         return out;
     }
@@ -228,8 +240,47 @@ public class OneHealthService {
         raw.put("ONE_HEALTH_INCIDENT_LINKS", none ? null : in.stream().mapToLong(v -> v.incidents().size()).sum());
         Map<String, Long> grid = new TreeMap<>();
         for (SignalView v : in) grid.merge(v.sector() + "|" + v.status(), 1L, Long::sum);
+        List<Disclosure.Figure> figures = Disclosure.apply(raw, Disclosure.DEFAULT_THRESHOLD);
+        Set<String> hidden = complementarySuppression(grid, figures);
+        if (hidden.contains(ALL_FIGURES)) figures = figures.stream().map(f -> SIGNAL_GROUP.contains(f.key()) && "OK".equals(f.status()) ? new Disclosure.Figure(f.key(), null, "SUPPRESSED") : f).toList();
         List<Row> rows = new ArrayList<>();
-        grid.forEach((k, n) -> { boolean small = n > 0 && n < Disclosure.DEFAULT_THRESHOLD; String[] x = k.split("\\|"); rows.add(new Row(x[0], x[1], small ? null : n, small)); });
-        return new Report(DEFINITION_VERSION, watermark, Disclosure.freshness(watermark, Instant.now()), Disclosure.apply(raw, Disclosure.DEFAULT_THRESHOLD), rows);
+        grid.forEach((k, n) -> { boolean small = hidden.contains(k); String[] x = k.split("\\|"); rows.add(new Row(x[0], x[1], small ? null : n, small)); });
+        return new Report(DEFINITION_VERSION, watermark, Disclosure.freshness(watermark, Instant.now()), figures, rows);
+    }
+
+    private static final String ALL_FIGURES = "*FIGURES*";
+    private static final Set<String> SIGNAL_GROUP = Set.of("ONE_HEALTH_SIGNALS", "ONE_HEALTH_SIGNALS_VALIDATED", "ONE_HEALTH_SIGNALS_REJECTED", "ONE_HEALTH_SIGNALS_AWAITING_VALIDATION");
+    /** Which status columns each published summary figure totals. */
+    private static final Map<String, Set<String>> FIGURE_COLUMNS = Map.of(
+        "ONE_HEALTH_SIGNALS", STATUSES,
+        "ONE_HEALTH_SIGNALS_VALIDATED", Set.of("VALIDATED", "REFERRED", "LINKED", "FEEDBACK_RECEIVED"),
+        "ONE_HEALTH_SIGNALS_REJECTED", Set.of("REJECTED"),
+        "ONE_HEALTH_SIGNALS_AWAITING_VALIDATION", Set.of("CAPTURED"));
+
+    /**
+     * Complementary suppression of the sector/status grid against its published totals. Small cells are suppressed; then, for every published total (a line of cells),
+     * a line holding exactly one suppressed cell would let it be recovered by subtraction, so the smallest other non-zero cell of that line is suppressed too. If no such
+     * cell exists the totals themselves are withheld (returned as {@link #ALL_FIGURES}). Repeats until stable. Returns the suppressed cell keys.
+     */
+    static Set<String> complementarySuppression(Map<String, Long> grid, List<Disclosure.Figure> figures) {
+        Set<String> hidden = new HashSet<>();
+        grid.forEach((k, n) -> { if (n > 0 && n < Disclosure.DEFAULT_THRESHOLD) hidden.add(k); });
+        Set<String> published = new HashSet<>();
+        for (Disclosure.Figure f : figures) if ("OK".equals(f.status()) && FIGURE_COLUMNS.containsKey(f.key())) published.add(f.key());
+        boolean changed = true;
+        while (changed && !hidden.contains(ALL_FIGURES)) {
+            changed = false;
+            for (String fig : published) {
+                Set<String> cols = FIGURE_COLUMNS.get(fig);
+                List<String> line = grid.keySet().stream().filter(k -> cols.contains(k.split("\\|")[1])).toList();
+                if (line.stream().filter(hidden::contains).count() != 1) continue;
+                var next = line.stream().filter(k -> !hidden.contains(k) && grid.get(k) > 0).min(Comparator.comparing(grid::get));
+                if (next.isPresent()) hidden.add(next.get()); else hidden.add(ALL_FIGURES);
+                changed = true;
+                break;
+            }
+        }
+        return hidden;
+    }
     }
 }

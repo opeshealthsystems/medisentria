@@ -132,4 +132,53 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertTrue(svc.signals(other.as(other.commander()), null, null, null, null).isEmpty());
         assertThrows(FoundationExceptions.Missing.class, () -> svc.linkIncident(c.as(c.commander()), id, other.incident()), "an incident from another tenant");
     }
+
+    private void bulkSignals(Ctx c, int n, String sector) {
+        adminSql("insert into oh_signal(tenant_id,signal_id,signal_ref,sector,source_ref,signal_type,geography_version_id,area_code,area_level,observed_at,confidence,evidence_ref,captured_by)"
+            + " select ?,gen_random_uuid(),'OH-B'||substr(md5(random()::text),1,10),?,'source:bulk','LIVESTOCK_DIE_OFF',u.version_id,'OH-D1','DISTRICT',now()-interval '1 day','LOW','evidence:bulk','fixture'"
+            + " from geography_unit u cross join generate_series(1,?) where u.tenant_id=? and u.code='OH-D1'", c.tenant(), sector, n, c.tenant());
+    }
+
+    @Test void statusFilterAppliesBeforeTheListLimit() { // review finding: LIMIT 200 ran before the status filter
+        Ctx c = ctx();
+        var old = capture(c, "OH-D1", null);
+        svc.validate(c.as(c.officer2()), old.signalId(), "VALIDATED", "MEDIUM", "FIELD_VERIFIED");
+        bulkSignals(c, 205, "ANIMAL");
+        var validated = svc.signals(c.as(c.commander()), "VALIDATED", null, null, null);
+        assertEquals(1, validated.size(), "an older VALIDATED signal is found behind 205 newer CAPTURED ones");
+        assertEquals(old.signalId(), validated.getFirst().signalId());
+        assertEquals(200, svc.signals(c.as(c.commander()), "CAPTURED", null, null, null).size());
+        assertTrue(svc.signals(c.as(c.commander()), "REJECTED", null, null, null).isEmpty());
+    }
+
+    @Test void gridCellsCannotBeRecoveredFromPublishedTotals() { // review finding: 5 ANIMAL + 1 ENVIRONMENT with total 6 published
+        Ctx c = ctx();
+        bulkSignals(c, 5, "ANIMAL"); bulkSignals(c, 1, "ENVIRONMENT");
+        var rep = svc.report(c.as(c.officer()), null, null);
+        var total = rep.figures().stream().filter(x -> x.key().equals("ONE_HEALTH_SIGNALS")).findFirst().orElseThrow();
+        var awaiting = rep.figures().stream().filter(x -> x.key().equals("ONE_HEALTH_SIGNALS_AWAITING_VALIDATION")).findFirst().orElseThrow();
+        var env = rep.bySectorAndStatus().stream().filter(r -> r.sector().equals("ENVIRONMENT")).findFirst().orElseThrow();
+        var animal = rep.bySectorAndStatus().stream().filter(r -> r.sector().equals("ANIMAL")).findFirst().orElseThrow();
+        assertTrue(env.suppressed());
+        if (total.value() != null || awaiting.value() != null) assertTrue(animal.suppressed(), "with a total published, a single suppressed cell must have a complement");
+        assertNull(animal.signals()); assertNull(env.signals());
+        assertEquals(6L, total.value());
+        // Pure rule: two lines, each with exactly one small cell, get a complement each; a line with no candidate withholds the totals.
+        var figs = java.util.List.of(new com.opeshealth.medisentria.reporting.Disclosure.Figure("ONE_HEALTH_SIGNALS", 9L, "OK"));
+        assertEquals(java.util.Set.of("ANIMAL|CAPTURED", "HUMAN|CAPTURED"), OneHealthService.complementarySuppression(new java.util.TreeMap<>(java.util.Map.of("ANIMAL|CAPTURED", 2L, "HUMAN|CAPTURED", 7L)), figs));
+        assertTrue(OneHealthService.complementarySuppression(java.util.Map.of("ANIMAL|CAPTURED", 2L), figs).stream().anyMatch(k -> k.startsWith("*")));
+    }
+
+    @Test void retiredAreaCodeDoesNotFallBackToAnOlderVersion() { // review finding: area filtered by code before choosing the version
+        Ctx c = ctx();
+        UUID v2 = UUID.randomUUID();
+        adminSql("insert into geography_unit(tenant_id,version_id,code,level,name,parent_code,valid_from) select tenant_id,version_id,'OH-OLD','DISTRICT','Retired district','OH-R1','2020-01-01' from geography_version where tenant_id=?", c.tenant());
+        adminSql("insert into geography_version(tenant_id,version_id,country_code,authority_ref,effective_from,source_hash,imported_by) values (?,?,'CM','authority:fixture2','2021-01-01',?,'fixture')", c.tenant(), v2, "b".repeat(64));
+        adminSql("insert into geography_unit(tenant_id,version_id,code,level,name,parent_code,valid_from) values (?,?,'OH-R1','REGION','Fixture region',null,'2020-01-01'),(?,?,'OH-D1','DISTRICT','Fixture district','OH-R1','2020-01-01')", c.tenant(), v2, c.tenant(), v2);
+        adminSql("insert into geography_event(tenant_id,version_id,state,actor,approval_ref) values (?,?,'PUBLISHED','fixture','fixture:approval2')", c.tenant(), v2);
+        assertThrows(FoundationExceptions.Rejected.class, () -> capture(c, "OH-OLD", null), "a code retired in the version in force must not resolve against the older version");
+        assertEquals(1, denials(c.tenant(), "ONE_HEALTH_AREA_NOT_PUBLISHED"));
+        assertEquals("OH-D1", capture(c, "OH-D1", null).areaCode());
+        assertEquals(1, adminCount("select count(*) from oh_signal where tenant_id=? and geography_version_id=?", c.tenant(), v2), "resolved against the version in force");
+    }
 }

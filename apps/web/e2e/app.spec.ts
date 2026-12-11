@@ -1856,6 +1856,51 @@ test.describe('organisation tenancy pages (stubbed API; real-API evidence is in 
   });
 });
 
+test.describe('tuberculosis programme pages (stubbed API; real-API evidence is the backend integration test)', () => {
+  const rec = {
+    recordId: ID, enrolmentRef: 'enrolment:tb-stub-1', episodeId: ID, patientLink: 'link:tb-stub-1', programmeRef: 'tuberculosis', packId: ID, policyVersion: 'v1', caseClassification: 'CONFIRMED', stillConfirmed: true,
+    holdingFacility: 'facility:stub-a', outcome: null, enrolledBy: 'tbofficer.synthetic',
+    pendingTransfer: { transferId: ID, transferRef: 'transfer:tb-stub', fromFacility: 'facility:stub-a', toFacility: 'facility:stub-b', actor: 'tbofficer.synthetic', occurredAt: '2026-12-01T10:00:00Z', decision: null, decidedBy: null },
+    transfers: [{ transferId: ID, transferRef: 'transfer:tb-stub', fromFacility: 'facility:stub-a', toFacility: 'facility:stub-b', actor: 'tbofficer.synthetic', occurredAt: '2026-12-01T10:00:00Z', decision: null, decidedBy: null }],
+    followUp: { assignmentId: ID, assignee: 'tbclinician.synthetic', dueOn: '2026-12-01', reasonCode: 'OVERDUE', actor: 'tbofficer.synthetic', done: false, overdue: true },
+    milestones: [{ milestoneId: ID, kind: 'DIAGNOSTIC_TEST', sourceEvidence: 'evidence:tb-lab-stub', resultCode: 'POSITIVE', occurredOn: '2026-12-01T10:00:00Z', actor: 'tbofficer.synthetic', verification: null, verifiedBy: null }],
+  };
+  const handlers = {
+    '/api/v1/programmes/tuberculosis/records$': (r: Route) => r.fulfill({ json: [rec] }),
+    '/api/v1/programmes/tuberculosis/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/programmes/tuberculosis/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/tuberculosis/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'tuberculosis', definitionVersion: 'v1', suppressionThreshold: 5, treatmentSuccessPercent: null, pendingTransfers: 1, unverifiedMilestones: 1, followUpOverdue: 1, sourceWatermark: '2026-12-01T10:00:00Z',
+      indicators: [{ indicator: 'ENROLLED_CONFIRMED', value: 6, suppressed: false }, { indicator: 'OUTCOME_CURED', value: null, suppressed: true }, { indicator: 'OUTCOME_DIED', value: 0, suppressed: false }],
+      byFacility: [{ facilityRef: 'facility:stub-a', enrolled: 5, suppressed: false }, { facilityRef: 'facility:stub-b', enrolled: null, suppressed: true }] } }),
+  };
+  test('an officer sees the waiting transfer and cannot verify; the report withholds small cells', async ({ page }) => {
+    await stub(page, ['programmes.tuberculosis.read', 'programmes.tuberculosis.report.read', 'programmes.tuberculosis.enrol', 'programmes.tuberculosis.milestone', 'programmes.tuberculosis.transfer', 'programmes.tuberculosis.follow-up.assign'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/tuberculosis');
+    await expect(page.getByRole('heading', { level: 1, name: 'Tuberculosis programme' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /enrolment:tb-stub-1/ }).getByText('Overdue')).toBeVisible();
+    await page.goto(`/programmes/tuberculosis/records/${ID}`);
+    await expect(page.getByText('evidence:tb-lab-stub')).toBeVisible();
+    await expect(page.getByText('Awaiting verification')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Accept transfer' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Request transfer' })).toHaveCount(0);
+    await page.goto('/programmes/tuberculosis/reports');
+    await expect(page.getByText('Withheld (small number)').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a clinician can verify but not move records; French labels', async ({ page }) => {
+    await stub(page, ['programmes.tuberculosis.read', 'programmes.tuberculosis.milestone', 'programmes.tuberculosis.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/tuberculosis/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Accept transfer' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Vérifier', exact: true })).toBeVisible();
+  });
+});
+
 test.describe('system monitoring pages (stubbed API; real-API evidence is in the backend integration tests)', () => {
   const inc = {
     incidentId: ID, serviceRef: 'svc:stub-gateway', tenantScope: 'tenant', severity: 'SEV1', metricRef: 'metric:availability-5m', sloTarget: 0.999, observedValue: 0.95, burnRate: 50, status: 'MITIGATED',

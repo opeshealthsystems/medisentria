@@ -238,6 +238,8 @@ begin
   insert into hw_event(tenant_id,worker_id,kind,scope_ref,assignment_start,assignment_end,actor) values (t,'21212121-2121-4121-8121-212121212121','SCOPE_GRANTED','scope:catchment-syn-1',current_date,current_date+180,'facadmin.synthetic');
   insert into offline_device(tenant_id,device_ref,label,operator_subject,public_key,key_id,expires_at,enrolled_by)
     values (t,'21212121-2121-4121-8121-212121212122','Synthetic CHW phone','chw.synthetic','MCowBQYDK2VwAyEAc3ludGhldGljLWNody1waG9uZS1rZXktMDAwMDAwMDA=','syn-chw-key-1',now()+interval '90 days','seed');
+end $$;
+
 -- Mortality surveillance fixtures: synthetic disease episodes and a published synthetic ICD-10 release. Fixed ids; synthetic.
 do $$
 declare t uuid := '11111111-1111-4111-8111-111111111111'; rel uuid := '77777777-7777-4777-8777-777777777701';

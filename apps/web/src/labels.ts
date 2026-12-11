@@ -80,6 +80,7 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   programme_definitions: { en: 'Programme definitions', fr: 'Définitions de programme' },
   geospatial_analysis: { en: 'Geospatial analysis', fr: 'Analyse géospatiale' },
   tenant_lifecycle: { en: 'Organisation onboarding', fr: 'Intégration des organisations' },
+  information_governance: { en: 'Information governance', fr: 'Gouvernance de l’information' },
   population_denominators: { en: 'Population denominators', fr: 'Dénominateurs de population' },
   research_evaluation: { en: 'Research and evaluation', fr: 'Recherche et évaluation' },
   national_indicators: { en: 'National indicators', fr: 'Indicateurs nationaux' },

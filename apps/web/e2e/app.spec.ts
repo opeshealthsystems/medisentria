@@ -1667,21 +1667,49 @@ test.describe('map snapshot pages (stubbed API; real-API evidence is in the real
   });
 });
 
+test.describe('patient identity pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const recA = { recordId: ID, sourceNamespace: 'clinic.alpha', sourcePatientRef: 'A-001', identifierIssuer: 'syn-nid', identifierValue: 'NID-SYN-1', familyName: 'Synthea', givenName: 'Mireille', birthDate: '1990-04-12', gender: 'female', linkId: ID, linkVersion: 1, status: 'REVIEW', nationalLinked: false, registeredBy: 'registrar.synthetic', createdAt: '2026-12-10T10:00:00Z' };
+  const OTHER = '00000000-0000-4000-8000-0000000000b2';
+  const cand = { candidateId: '00000000-0000-4000-8000-0000000000c3', recordA: ID, recordB: OTHER, score: 0.92, classification: 'AUTO_MATCH', matchEvidence: 'family=PHONETIC;given=EXACT;birthDate=EXACT;gender=SAME;phone=SAME;identifier=SAME', matcherRef: 'healthcore-mpi:FellegiSunterMatcher', state: 'OPEN', createdAt: '2026-12-10T10:01:00Z' };
+  const handlers = {
+    '/api/v1/identity/patients/records(\\?.*)?$': (r: Route) => r.fulfill({ json: { items: [recA], nextCursor: null, asOf: '2026-12-10T12:00:00Z', openCandidates: 1 } }),
+    '/api/v1/identity/patients/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { record: recA, linkMembers: [recA], candidates: [cand], changes: [], corrections: [], asOf: '2026-12-10T12:00:00Z' } }),
+    '/api/v1/identity/patients/permits$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/identity/patients/report$': (r: Route) => r.fulfill({ json: { definitionVersion: 'v1', asOf: '2026-12-10T12:00:00Z', sourceRecords: 0, links: 0, linkedRecords: 0, unmatchedSources: 0, openCandidates: 0, openAutoMatch: 0, openProbable: 0, openIdentifierOnly: 0, dismissedCandidates: 0, mergesApproved: 0, unmergesApproved: 0, changesRejected: 0, pendingChanges: 0, correctionsRecorded: 0, nationalLinks: 0, duplicateCandidatePercent: null, byNamespace: [] } }),
+  };
+  test('a registration officer sees records needing review but no link actions, and an empty report shows no rate', async ({ page }) => {
+    await stub(page, ['identity.patients.read', 'identity.patients.report.read', 'identity.patients.register'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/identity/patients');
+    await expect(page.getByRole('heading', { level: 1, name: 'Patient identity' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Synthea/ }).getByText('Needs review')).toBeVisible();
+    await page.goto(`/identity/patients/records/${ID}`);
+    await expect(page.getByText('Strong match')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Propose link' })).toHaveCount(0);
+    await page.goto('/identity/patients/reports');
+    await expect(page.getByRole('row', { name: /Possible duplicates per 100 records/ }).getByText('—')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a steward sees review actions; French labels', async ({ page }) => {
+    await stub(page, ['identity.patients.read', 'identity.patients.review', 'identity.patients.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/identity/patients/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Propose link' })).toBeDisabled();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Proposer la liaison' })).toBeVisible();
+    await page.goto('/identity/patients');
+    await expect(page.getByRole('heading', { level: 1, name: 'Identité des patients' })).toBeVisible();
 test.describe('health worker registry pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const w = {
     workerId: ID, practitionerRef: 'prac:stub-1', facilityRef: 'facility:stub-1', cadreCode: 'NURSE', status: 'ACTIVE', licenceRef: 'licence:stub-1', licenceExpiry: '2027-06-01', licenceStatus: 'REVOKED',
     appointmentRef: 'appointment:stub-1', verifiedBy: 'steward.synthetic', scopeRef: 'scope:ward-a', assignmentStart: '2026-12-01', assignmentEnd: '2027-03-01', revokeReason: null, invitedBy: 'facadmin.synthetic', createdAt: '2026-12-01T10:00:00Z',
     timeline: [{ kind: 'INVITED', ref: 'facility:stub-1', actor: 'facadmin.synthetic', at: '2026-12-01T10:00:00Z' }, { kind: 'LICENCE_REVOKED', ref: 'SUSPENDED', actor: 'steward.synthetic', at: '2026-12-02T10:00:00Z' }],
-  };
-  const handlers = {
     '/api/v1/administration/health-workers/workers$': (r: Route) => r.fulfill({ json: [w] }),
     '/api/v1/administration/health-workers/workers/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: w }),
     '/api/v1/administration/health-workers/workers/[0-9a-f-]{36}/authority$': (r: Route) => { const c = new URL(r.request().url()).searchParams.get('actionClass'); return r.fulfill({ json: c === 'EMERGENCY_ESCALATION' ? { actionClass: c, allowed: true, reasonCode: 'ALLOWED' } : { actionClass: c, allowed: false, reasonCode: 'LICENCE_NOT_VALID' } }); },
     '/api/v1/administration/health-workers/report$': (r: Route) => r.fulfill({ json: { workers: 1, invited: 0, verified: 0, active: 1, revoked: 0, licenceExpired: 0, licenceRevoked: 1, licenceExpiringSoon: 0, activeWithInvalidLicence: 1, assignmentsExpiringSoon: 0, assignmentsLapsed: 0, expiringDays: 30, sourceWatermark: null } }),
-  };
   test('an administrator sees a revoked licence that blocks signatures but not emergency escalation', async ({ page }) => {
     await stub(page, ['administration.health-workers.read', 'administration.health-workers.report.read', 'administration.health-workers.invite'], handlers);
-    await signIn(page, '/sign-in');
     await page.goto('/administration/health-workers');
     await expect(page.getByRole('heading', { level: 1, name: 'Health workers' })).toBeVisible();
     await expect(page.getByRole('row', { name: /prac:stub-1/ }).getByText('Active assignment')).toBeVisible();
@@ -1693,15 +1721,11 @@ test.describe('health worker registry pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('button', { name: 'Record verification' })).toHaveCount(0);
     await page.goto('/administration/health-workers/reports');
     await expect(page.getByText('nothing recorded yet')).toBeVisible();
-    expect(new URL(page.url()).pathname).not.toMatch(CODE);
-  });
   test('a registry steward sees verification; French labels', async ({ page }) => {
     await stub(page, ['administration.health-workers.read', 'administration.health-workers.verify'], handlers);
-    await signIn(page, '/sign-in');
     await page.goto(`/administration/health-workers/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Record verification' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'End assignment on departure' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('button', { name: 'Enregistrer la vérification' })).toBeVisible();
 test.describe('organisation tenancy pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const ten = {

@@ -116,10 +116,14 @@ begin
     ('researcher.synthetic','researcher','research_evaluation'),
     ('researcher2.synthetic','researcher','research_evaluation'),
     ('govreviewer.synthetic','data_governance_reviewer','research_evaluation'),
+    ('reportreviewer.synthetic','report_reviewer','report_export'),
+    ('registrar.synthetic','registration_officer','patient_identity'),
+    ('idsteward.synthetic','identity_steward','patient_identity'),
+    ('idsteward2.synthetic','identity_steward','patient_identity'),
+    ('privacy.synthetic','privacy_officer','patient_identity')) as v(subject,role,purpose)
     ('facadmin.synthetic','facility_admin','workforce_registry'),
     ('steward.synthetic','registry_steward','workforce_registry'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
-    ('reportreviewer.synthetic','report_reviewer','report_export'),
     ('privacy.synthetic','privacy_officer','information_governance'),
     ('reviewer.synthetic','government_reviewer','information_governance')) as v(subject,role,purpose)
   loop

@@ -6,6 +6,8 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   facility_registrar: { en: 'Facility registrar', fr: 'Agent d’enregistrement des formations sanitaires' },
   security_admin: { en: 'Security administrator', fr: 'Administrateur de sécurité' },
   tenant_admin: { en: 'Organisation administrator', fr: 'Administrateur de l’organisation' },
+  registration_officer: { en: 'Registration officer', fr: 'Agent d’enregistrement' },
+  identity_steward: { en: 'Patient identity steward', fr: 'Gestionnaire de l’identité des patients' },
   privacy_officer: { en: 'Privacy officer', fr: 'Responsable de la confidentialité' },
   auditor: { en: 'Auditor', fr: 'Auditeur' },
   terminology_steward: { en: 'Code set steward', fr: 'Gestionnaire des jeux de codes' },
@@ -88,6 +90,7 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   laboratory_surveillance: { en: 'Laboratory surveillance', fr: 'Surveillance de laboratoire' },
   outbreak_response: { en: 'Outbreak response', fr: 'Réponse aux épidémies' },
   contact_tracing: { en: 'Contact tracing', fr: 'Traçage des contacts' },
+  patient_identity: { en: 'Patient identity', fr: 'Identité des patients' },
   pharmacovigilance: { en: 'Pharmacovigilance', fr: 'Pharmacovigilance' },
   vaccine_safety: { en: 'Vaccine safety', fr: 'Sécurité vaccinale' },
   emergency_coordination: { en: 'Emergency coordination', fr: 'Coordination des urgences' },
@@ -128,6 +131,6 @@ export function parseLines(text: string): string[][] {
 }
 
 export const KNOWN_ROLES = [
-  'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
-  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'tenant_registrar', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
+  'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer', 'registration_officer', 'identity_steward',
+  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward', 'tenant_registrar',
 ] as const;

@@ -157,4 +157,36 @@ class AntimicrobialResistanceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Missing.class, () -> svc.aggregateDetail(other.as(other.amr()), agg));
         assertEquals(0, svc.aggregates(other.as(other.amr())).size());
     }
+
+    @Test void supersededLabSourceIsNeitherCountedNorAPriorDuplicate() { // MS-22-T04 (review: amended source after validation)
+        Ctx c = ctx();
+        UUID r1 = verifiedResult(c, "spec:amend-1");
+        var old = validated(c, r1, "iso:M", ECOLI, CEFTRIAXONE, "R");
+        assertTrue(old.counted());
+        var amended = lab.receive(c.as(c.labOfficer()), new LaboratoryService.ReceiveCommand(UUID.randomUUID(), "spec:amend-1", "AST-PANEL", "https://synthetic.example/lab-tests", "AST", "panel-2", "POSITIVE", "AMENDED", 2));
+        lab.verify(c.as(c.verifier2()), amended.resultId(), "VERIFY", null);
+        var corrected = validated(c, amended.resultId(), "iso:M", ECOLI, CEFTRIAXONE, "S");
+        assertFalse(corrected.duplicate(), "the superseded observation is not the first isolate");
+        assertTrue(corrected.counted());
+        assertFalse(svc.detail(c.as(c.amr()), old.observationId()).counted(), "a superseded source is not counted");
+        var a = svc.submitAggregate(c.as(c.amr()), UUID.randomUUID(), period(), "scope:national", "FIRST_ISOLATE_MONTHLY_V1");
+        assertEquals(1, a.observations());
+        var row = a.rows().getFirst();
+        assertEquals(1, row.tested()); assertEquals(0, row.resistant()); assertEquals(1, row.susceptible());
+        assertEquals(1, svc.report(c.as(c.amr()), period()).completeness().counted());
+    }
+
+    @Test void stateFilterAppliesBeforeTheListLimit() { // MS-22-T05 (review: older pending hidden by 300 newer)
+        Ctx c = ctx();
+        UUID r1 = verifiedResult(c, "spec:queue-1");
+        var pending = svc.receive(c.as(c.verifier()), cmd(r1, "iso:P", ECOLI, CEFTRIAXONE, "AUTOMATED", "EUCAST-2026", "R"));
+        UUID r2 = verifiedResult(c, "spec:queue-2");
+        adminSql("insert into amr_observation(tenant_id,observation_id,lab_result_id,isolate_ref,organism_code,antimicrobial_code,method,breakpoint_version,interpretation,collected_on,period,quarantine_reason,received_by)"
+            + " select ?, gen_random_uuid(), ?, 'iso:bulk', '" + ECOLI + "', 'J01ZZ' || g, null, 'EUCAST-2026', 'S', current_date, ?, 'MISSING_METHOD', 'fixture' from generate_series(1,300) g",
+            c.tenant(), r2, period());
+        var received = svc.observations(c.as(c.amr()), period(), "RECEIVED");
+        assertEquals(1, received.size()); assertEquals(pending.observationId(), received.getFirst().observationId());
+        assertEquals(300, svc.observations(c.as(c.amr()), period(), "QUARANTINED").size());
+        assertEquals(300, svc.observations(c.as(c.amr()), period(), null).size(), "unfiltered list stays bounded");
+    }
 }

@@ -55,18 +55,22 @@ public class AntimicrobialResistanceService {
     private final LaboratoryService laboratory;
     public AntimicrobialResistanceService(JdbcTemplate db, Gate gate, AuditService audit, LaboratoryService laboratory) { this.db = db; this.gate = gate; this.audit = audit; this.laboratory = laboratory; }
 
+    /** The observation's laboratory source is still the effective result (not superseded by a later verified amendment). */
+    private static String labEffective(String alias) {
+        return "exists(select 1 from lab_result r where r.tenant_id=" + alias + ".tenant_id and r.result_id=" + alias + ".lab_result_id and " + LaboratoryService.EFFECTIVE + ")";
+    }
     private static final String DUP = "exists(select 1 from amr_observation o2 join amr_observation_event e2 on e2.tenant_id=o2.tenant_id and e2.observation_id=o2.observation_id and e2.state='VALIDATED'"
-        + " where o2.tenant_id=o.tenant_id and o2.isolate_ref=o.isolate_ref and o2.organism_code=o.organism_code and o2.antimicrobial_code=o.antimicrobial_code and o2.period=o.period"
+        + " where " + labEffective("o2") + " and o2.tenant_id=o.tenant_id and o2.isolate_ref=o.isolate_ref and o2.organism_code=o.organism_code and o2.antimicrobial_code=o.antimicrobial_code and o2.period=o.period"
         + " and (o2.collected_on,o2.received_at,o2.observation_id) < (o.collected_on,o.received_at,o.observation_id))";
     private static final String SELECT = "select o.observation_id,o.lab_result_id,o.isolate_ref,o.organism_code,o.antimicrobial_code,o.method,o.breakpoint_version,o.interpretation,o.collected_on,o.period,"
-        + "o.quarantine_reason,o.received_by,o.received_at,e.state as st,e.reason_code as rc,e.actor as va,e.occurred_at as vt," + DUP + " as dup"
+        + "o.quarantine_reason,o.received_by,o.received_at,e.state as st,e.reason_code as rc,e.actor as va,e.occurred_at as vt," + DUP + " as dup," + labEffective("o") + " as leff"
         + " from amr_observation o left join amr_observation_event e on e.tenant_id=o.tenant_id and e.observation_id=o.observation_id ";
 
     private record Row(UUID id, UUID lab, String isolate, String organism, String drug, String method, String breakpoint, String interp, LocalDate collected, String period, String quarantine,
-                       String receivedBy, Instant receivedAt, String st, String rc, String va, Instant vt, boolean dup) {}
+                       String receivedBy, Instant receivedAt, String st, String rc, String va, Instant vt, boolean dup, boolean labEffective) {}
     private static final org.springframework.jdbc.core.RowMapper<Row> MAP = (rs, i) -> new Row(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), rs.getString(5),
         rs.getString(6), rs.getString(7), rs.getString(8), rs.getDate(9).toLocalDate(), rs.getString(10).trim(), rs.getString(11), rs.getString(12), rs.getTimestamp(13).toInstant(), rs.getString(14), rs.getString(15),
-        rs.getString(16), rs.getTimestamp(17) == null ? null : rs.getTimestamp(17).toInstant(), rs.getBoolean(18));
+        rs.getString(16), rs.getTimestamp(17) == null ? null : rs.getTimestamp(17).toInstant(), rs.getBoolean(18), rs.getBoolean(19));
 
     private String codeSet(Principal p, String systemUri, String code) {
         var rel = db.query("select release_id from terminology_active where tenant_id=? and system_uri=? order by seq desc limit 1", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), systemUri);
@@ -78,9 +82,9 @@ public class AntimicrobialResistanceService {
         String state = r.st() != null ? r.st() : r.quarantine() != null ? "QUARANTINED" : "RECEIVED";
         Boolean eff = null;
         if (withLab) eff = laboratory.resultForSurveillance(p, r.lab()).effective();
-        boolean counted = state.equals("VALIDATED") && !r.dup();
+        boolean counted = state.equals("VALIDATED") && r.labEffective() && !r.dup();
         return new ObservationView(r.id(), r.lab(), r.isolate(), r.organism(), r.drug(), r.method(), r.breakpoint(), r.interp(), r.collected(), r.period(), state, r.quarantine(), r.rc(),
-            state.equals("VALIDATED") && r.dup(), counted, eff, codeSet(p, CodeSystems.SNOMED, r.organism()), codeSet(p, CodeSystems.ATC, r.drug()), r.receivedBy(), r.va(), r.receivedAt(), r.vt(), NOTE);
+            state.equals("VALIDATED") && r.labEffective() && r.dup(), counted, eff, codeSet(p, CodeSystems.SNOMED, r.organism()), codeSet(p, CodeSystems.ATC, r.drug()), r.receivedBy(), r.va(), r.receivedAt(), r.vt(), NOTE);
     }
 
     private Row row(Principal p, UUID id) {
@@ -149,9 +153,13 @@ public class AntimicrobialResistanceService {
         gate.require(p, "AMR_OBSERVATION_LIST", READ);
         String per = period == null || period.isBlank() ? null : Check.match(period, PERIOD, "period");
         String st = state == null || state.isBlank() ? null : Check.in(state, Set.of("RECEIVED", "QUARANTINED", "VALIDATED", "REJECTED"), "state");
-        List<Row> rows = per == null ? db.query(SELECT + "where o.tenant_id=? order by o.received_at desc limit 300", MAP, p.scope().tenantId())
-            : db.query(SELECT + "where o.tenant_id=? and o.period=? order by o.received_at desc limit 300", MAP, p.scope().tenantId(), per);
-        return rows.stream().map(r -> view(p, r, false)).filter(v -> st == null || v.state().equals(st)).toList();
+        // The state filter runs in SQL before the limit, so an older matching observation is never hidden behind newer non-matching ones.
+        String sql = SELECT + "where o.tenant_id=?" + (per == null ? "" : " and o.period=?")
+            + (st == null ? "" : " and coalesce(e.state, case when o.quarantine_reason is not null then 'QUARANTINED' else 'RECEIVED' end)=?") + " order by o.received_at desc limit 300";
+        List<Object> args = new ArrayList<>(List.of(p.scope().tenantId()));
+        if (per != null) args.add(per);
+        if (st != null) args.add(st);
+        return db.query(sql, MAP, args.toArray()).stream().map(r -> view(p, r, false)).toList();
     }
 
     private AggregateView aggregate(Principal p, UUID id, boolean rates) {
@@ -186,7 +194,7 @@ public class AntimicrobialResistanceService {
         var prior = db.query("select period,scope_ref,definition_version from amr_aggregate where tenant_id=? and aggregate_id=?", (rs, i) -> List.of(rs.getString(1).trim(), rs.getString(2), rs.getString(3)), t, id);
         if (!prior.isEmpty()) { if (prior.getFirst().equals(List.of(period, scopeRef, definitionVersion))) return aggregate(p, id, true); throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
         if (!DEFINITIONS.contains(definitionVersion)) throw gate.reject(p, "AMR_AGGREGATE_SUBMIT", "amr_aggregate", id.toString(), PURPOSE_NAME, "DEFINITION_NOT_APPROVED");
-        String counted = SELECT + "where o.tenant_id=? and o.period=? and e.state='VALIDATED' and not " + DUP;
+        String counted = SELECT + "where o.tenant_id=? and o.period=? and e.state='VALIDATED' and " + labEffective("o") + " and not " + DUP;
         List<Row> rows = db.query(counted, MAP, t, period);
         if (rows.isEmpty()) throw gate.reject(p, "AMR_AGGREGATE_SUBMIT", "amr_aggregate", id.toString(), PURPOSE_NAME, "NO_VALIDATED_OBSERVATIONS");
         Map<List<String>, int[]> by = new TreeMap<>(Comparator.comparing((List<String> k) -> k.get(0)).thenComparing(k -> k.get(1)));

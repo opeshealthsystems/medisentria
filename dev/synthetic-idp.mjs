@@ -82,6 +82,8 @@ const USERS = {
   'tenantadmin.synthetic': 'Synthetic organisation administrator',
   'sre.synthetic': 'Synthetic site reliability engineer',
   'sre2.synthetic': 'Synthetic site reliability engineer (second)',
+  'fcanalyst.synthetic': 'Synthetic forecasting analyst',
+  'fcepi.synthetic': 'Synthetic epidemiologist',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

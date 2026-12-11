@@ -38,6 +38,7 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   sre: { en: 'Site reliability engineer', fr: 'Ingénieur fiabilité des services' },
   localisation_steward: { en: 'Language and calendar steward', fr: 'Responsable des langues et du calendrier' },
   tenant_registrar: { en: 'Organisation registrar', fr: 'Agent d’enregistrement des organisations' },
+  forecasting_analyst: { en: 'Forecasting analyst', fr: 'Analyste des prévisions' },
   population_steward: { en: 'Population steward', fr: 'Gestionnaire des données de population' },
   researcher: { en: 'Researcher', fr: 'Chercheur' },
   data_governance_reviewer: { en: 'Data governance reviewer', fr: 'Réviseur de la gouvernance des données' },
@@ -89,6 +90,7 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   tenant_lifecycle: { en: 'Organisation onboarding', fr: 'Intégration des organisations' },
   system_monitoring: { en: 'System monitoring', fr: 'Supervision du système' },
   information_governance: { en: 'Information governance', fr: 'Gouvernance de l’information' },
+  forecasting: { en: 'Forecasting', fr: 'Prévisions' },
   population_denominators: { en: 'Population denominators', fr: 'Dénominateurs de population' },
   research_evaluation: { en: 'Research and evaluation', fr: 'Recherche et évaluation' },
   national_indicators: { en: 'National indicators', fr: 'Indicateurs nationaux' },
@@ -141,4 +143,5 @@ export const KNOWN_ROLES = [
   'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer', 'registration_officer', 'identity_steward',
   'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward', 'tenant_registrar', 'sre',
+  'forecasting_analyst',
 ] as const;

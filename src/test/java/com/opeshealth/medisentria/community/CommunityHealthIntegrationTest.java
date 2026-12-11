@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Base64;
 import java.util.UUID;
+import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -158,5 +159,42 @@ class CommunityHealthIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Missing.class, () -> svc.refer(b.as(b.chw()), id, "referral:b1", "APP"));
         assertThrows(FoundationExceptions.Missing.class, () -> svc.assign(b.as(b.sup()), UUID.randomUUID(), w, "catchment:c1", "household:h1", d(1)));
         assertEquals(0, svc.tasks(b.as(b.sup()), null, null).size());
+    }
+
+    @Test void referralOwnershipConcurrentCaptureAndListFiltersBeforeLimit() throws Exception { // MS-21-T03 review fixes
+        Ctx a = ctx();
+        UUID w = worker(a, a.chw(), true), w2 = worker(a, a.chw2(), true); UUID dev = device(a, a.chw());
+        UUID id = task(a, w).taskId();
+        // A worker cannot refer (or read through a replay) another worker's task; the denial is audited.
+        svc.refer(a.as(a.chw()), id, "referral:own-1", "APP");
+        long before = denials(a.tenant(), "NOT_ASSIGNED_WORKER");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.refer(a.as(a.chw2()), id, "referral:other-1", "APP"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.refer(a.as(a.chw2()), id, "referral:own-1", "APP"), "replay does not leak the task");
+        assertEquals(before + 2, denials(a.tenant(), "NOT_ASSIGNED_WORKER"));
+        assertEquals(1, svc.detail(a.as(a.sup()), id).referrals().size());
+        assertEquals(2, svc.refer(a.as(a.sup()), id, "referral:sup-1", "PHONE_FALLBACK").referrals().size(), "a supervisor may still refer");
+        // Concurrent different captures: the per-task lock lets exactly one through.
+        Instant now = Instant.now();
+        ExecutorService ex = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch go = new CountDownLatch(1);
+            var f1 = ex.submit(() -> { go.await(); return svc.captureVisit(a.as(a.chw()), id, now.minusSeconds(60), now.minusSeconds(30), dev, "VISIT_COMPLETED"); });
+            var f2 = ex.submit(() -> { go.await(); return svc.captureVisit(a.as(a.chw()), id, now.minusSeconds(50), now.minusSeconds(20), dev, "NOT_AT_HOME"); });
+            go.countDown();
+            int ok = 0, conflict = 0;
+            for (var f : java.util.List.of(f1, f2)) {
+                try { f.get(60, TimeUnit.SECONDS); ok++; } catch (ExecutionException e) { if (e.getCause() instanceof FoundationExceptions.Conflict) conflict++; else throw e; }
+            }
+            assertEquals(1, ok); assertEquals(1, conflict);
+        } finally { ex.shutdownNow(); }
+        assertEquals(1, adminCount("select count(*) from chw_event where tenant_id=? and task_id=? and kind='VISIT_CAPTURED'", a.tenant(), id));
+        // 600 newer tasks of another worker do not hide this worker's task or an older search/status match behind the limit.
+        adminSql("insert into chw_task(tenant_id,task_id,worker_id,catchment_ref,household_link,due_date,assigned_by,created_at) select ?,gen_random_uuid(),?,'catchment:bulk','household:b'||g,current_date+1,?,clock_timestamp()+g*interval '1 second' from generate_series(1,600) g",
+            a.tenant(), w2, a.sup());
+        var mine = svc.tasks(a.as(a.chw()), null, null);
+        assertEquals(1, mine.size()); assertEquals(id, mine.getFirst().taskId());
+        assertEquals(id, svc.tasks(a.as(a.sup()), "VISITED", null).getFirst().taskId());
+        assertEquals(1, svc.tasks(a.as(a.sup()), null, "catchment:syn-1").size());
+        assertEquals(200, svc.tasks(a.as(a.sup()), "ASSIGNED", null).size());
     }
 }

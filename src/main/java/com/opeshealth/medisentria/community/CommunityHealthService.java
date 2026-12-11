@@ -91,6 +91,14 @@ public class CommunityHealthService {
             t, id, kind, visit == null ? null : Timestamp.from(visit), captured == null ? null : Timestamp.from(captured), device, outcome, referral, channel, decision, actor);
     }
 
+    /** Serialises state transitions on one task: held until the transaction ends, so two concurrent writes cannot both pass the state checks. */
+    private void lock(Principal p, UUID id) { db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))::text", String.class, "chw_task:" + p.scope().tenantId() + ":" + id); }
+
+    /** A worker may act on or read only a task assigned to them; supervisors see every task in the tenant. */
+    private void requireOwner(Principal p, String action, TaskView v) {
+        if (!gate.can(p, SUPERVISE) && !p.actor().equals(v.workerRef())) throw reject(p, action, v.taskId(), "NOT_ASSIGNED_WORKER");
+    }
+
     private RuntimeException reject(Principal p, String action, UUID id, String reason) { return gate.reject(p, action, "chw_task", id.toString(), PURPOSE_NAME, reason); }
 
     /** A supervisor assigns a household visit in a catchment to an ACTIVE registered worker. Never to themselves. */
@@ -116,6 +124,7 @@ public class CommunityHealthService {
     public TaskView captureVisit(Principal p, UUID id, Instant visitTime, Instant capturedAt, UUID deviceRef, String outcomeCode) {
         gate.require(p, "CHW_VISIT_CAPTURE", WORK);
         Check.required(visitTime, "visitTime"); Check.required(capturedAt, "capturedAt"); Check.required(deviceRef, "deviceRef"); Check.in(outcomeCode, OUTCOMES, "outcomeCode");
+        lock(p, id);
         TaskView v = view(p, id);
         if (v.capturedAt() != null && v.status().equals("VISITED") && deviceRef.equals(v.deviceRef()) && outcomeCode.equals(v.outcomeCode())
             && visitTime.toEpochMilli() == v.visitTime().toEpochMilli() && capturedAt.toEpochMilli() == v.capturedAt().toEpochMilli()) return v;
@@ -139,7 +148,9 @@ public class CommunityHealthService {
     public TaskView refer(Principal p, UUID id, String referralRef, String channel) {
         gate.require(p, "CHW_REFERRAL_RAISE", REFER);
         Check.match(referralRef, Check.REF, "referralRef"); Check.in(channel, CHANNELS, "channel");
+        lock(p, id);
         TaskView v = view(p, id);
+        requireOwner(p, "CHW_REFERRAL_RAISE", v);
         var prior = v.referrals().stream().filter(r -> r.referralRef().equals(referralRef)).findFirst();
         if (prior.isPresent()) { if (prior.get().channel().equals(channel)) return v; throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
         if (!db.queryForList("select 1 from chw_event where tenant_id=? and kind='REFERRAL_RAISED' and referral_ref=?", Integer.class, p.scope().tenantId(), referralRef).isEmpty())
@@ -154,6 +165,7 @@ public class CommunityHealthService {
     public TaskView acknowledge(Principal p, UUID id, String referralRef) {
         gate.require(p, "CHW_REFERRAL_ACKNOWLEDGE", SUPERVISE);
         Check.match(referralRef, Check.REF, "referralRef");
+        lock(p, id);
         TaskView v = view(p, id);
         var r = v.referrals().stream().filter(x -> x.referralRef().equals(referralRef)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
         if (r.acknowledged()) return v;
@@ -168,6 +180,7 @@ public class CommunityHealthService {
     public TaskView review(Principal p, UUID id, String decision) {
         gate.require(p, "CHW_VISIT_REVIEW", SUPERVISE);
         Check.in(decision, DECISIONS, "decision");
+        lock(p, id);
         TaskView v = view(p, id);
         if ((v.status().equals("REVIEWED") && decision.equals("ACCEPTED")) || (v.status().equals("RETURNED") && decision.equals("RETURNED"))) return v;
         if (!v.status().equals("VISITED")) throw new FoundationExceptions.Conflict("REVIEW_NOT_PENDING");
@@ -181,7 +194,7 @@ public class CommunityHealthService {
     public TaskView detail(Principal p, UUID id) {
         gate.require(p, "CHW_TASK_READ", READ);
         TaskView v = view(p, id);
-        if (!gate.can(p, SUPERVISE) && !p.actor().equals(v.workerRef())) throw reject(p, "CHW_TASK_READ", id, "NOT_ASSIGNED_WORKER");
+        requireOwner(p, "CHW_TASK_READ", v);
         return v;
     }
 
@@ -193,11 +206,15 @@ public class CommunityHealthService {
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
         boolean sup = gate.can(p, SUPERVISE);
-        return db.queryForList("select task_id from chw_task where tenant_id=? order by created_at desc limit 500", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i))
-            .filter(v -> sup || p.actor().equals(v.workerRef()))
-            .filter(v -> status == null || status.isBlank() || v.status().equals(status))
-            .filter(v -> q.isEmpty() || v.catchmentRef().toLowerCase(Locale.ROOT).contains(q) || v.householdLink().toLowerCase(Locale.ROOT).contains(q) || v.workerRef().toLowerCase(Locale.ROOT).contains(q))
-            .limit(200).toList();
+        // Ownership, status and search are applied in SQL before the limit, so older matching tasks are never hidden behind newer non-matching ones.
+        String sql = "select k.task_id from chw_task k join hw_worker w on w.tenant_id=k.tenant_id and w.worker_id=k.worker_id"
+            + " left join lateral (select e.kind,e.decision from chw_event e where e.tenant_id=k.tenant_id and e.task_id=k.task_id and e.kind in ('VISIT_CAPTURED','REVIEWED') order by e.seq desc limit 1) s on true"
+            + " where k.tenant_id=? and (? or w.practitioner_ref=?)"
+            + " and (?='' or (case when s.kind is null then 'ASSIGNED' when s.kind='VISIT_CAPTURED' then 'VISITED' when s.decision='ACCEPTED' then 'REVIEWED' else 'RETURNED' end)=?)"
+            + " and (?='' or strpos(lower(k.catchment_ref),?)>0 or strpos(lower(k.household_link),?)>0 or strpos(lower(w.practitioner_ref),?)>0)"
+            + " order by k.created_at desc, k.task_id limit 200";
+        String st = status == null ? "" : status.trim();
+        return db.queryForList(sql, UUID.class, p.scope().tenantId(), sup, p.actor(), st, st, q, q, q, q).stream().map(i -> view(p, i)).toList();
     }
 
     /** Visits completed, referral acknowledgement and sync lag. Lag figures are null when no visit has synced (missing is never zero). */

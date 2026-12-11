@@ -120,12 +120,15 @@ begin
     ('registrar.synthetic','registration_officer','patient_identity'),
     ('idsteward.synthetic','identity_steward','patient_identity'),
     ('idsteward2.synthetic','identity_steward','patient_identity'),
-    ('privacy.synthetic','privacy_officer','patient_identity')) as v(subject,role,purpose)
+    ('privacy.synthetic','privacy_officer','patient_identity'),
     ('facadmin.synthetic','facility_admin','workforce_registry'),
     ('steward.synthetic','registry_steward','workforce_registry'),
-    ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
     ('privacy.synthetic','privacy_officer','information_governance'),
-    ('reviewer.synthetic','government_reviewer','information_governance')) as v(subject,role,purpose)
+    ('reviewer.synthetic','government_reviewer','information_governance'),
+    ('tbofficer.synthetic','tb_programme_officer','tb_programme'),
+    ('tbofficer2.synthetic','tb_programme_officer','tb_programme'),
+    ('tbclinician.synthetic','assigned_clinician','tb_programme'),
+    ('tbclinician2.synthetic','assigned_clinician','tb_programme')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

@@ -3,6 +3,16 @@ import type { Lang } from './i18n';
 // Plain-language text for the codes the server returns. Unknown codes fall back to a readable form so nothing raw is shown as a key.
 // A unit test scans the Java sources and fails if a refusal reason used there has no entry here in both languages.
 const ACTIONS: Record<string, [string, string]> = {
+  TB_ENROL: ['Linked a confirmed episode to the tuberculosis programme', 'Épisode confirmé rattaché au programme tuberculose'],
+  TB_ELIGIBLE: ['Looked up episodes that can be linked to the tuberculosis programme', 'Recherche des épisodes rattachables au programme tuberculose'],
+  TB_MILESTONE: ['Recorded a tuberculosis care milestone', 'Étape de prise en charge de la tuberculose enregistrée'],
+  TB_VERIFY: ['Verified a tuberculosis milestone against its source', 'Étape tuberculose vérifiée auprès de sa source'],
+  TB_TRANSFER: ['Requested a tuberculosis record transfer', 'Transfert d’un dossier tuberculose demandé'],
+  TB_TRANSFER_ACKNOWLEDGE: ['Acknowledged a tuberculosis record transfer', 'Accusé de réception d’un transfert de dossier tuberculose'],
+  TB_FOLLOW_UP_ASSIGN: ['Assigned a tuberculosis follow-up', 'Suivi tuberculose attribué'],
+  TB_READ: ['Viewed a tuberculosis programme record', 'Consultation d’un dossier du programme tuberculose'],
+  TB_LIST: ['Viewed tuberculosis programme records', 'Consultation des dossiers du programme tuberculose'],
+  TB_REPORT: ['Viewed the tuberculosis outcome and follow-up report', 'Consultation du rapport des issues et du suivi tuberculose'],
   CONSENT_POLICY_REGISTER: ['Registered a processing policy', 'Politique de traitement enregistrée'],
   CONSENT_POLICY_REVIEW: ['Reviewed a processing policy', 'Politique de traitement examinée'],
   CONSENT_RECORD: ['Recorded consent or a legal mandate', 'Consentement ou mandat légal enregistré'],
@@ -386,6 +396,17 @@ const ACTIONS: Record<string, [string, string]> = {
   TENANCY_REPORT: ['Viewed the onboarding and tenant health report', 'Consultation du rapport d’intégration et de santé des locataires'],
 };
 const REASONS: Record<string, [string, string]> = {
+  NO_ACTIVE_DEFINITION: ['no approved programme definition is in force today', 'aucune définition de programme approuvée n’est en vigueur aujourd’hui'],
+  EPISODE_ALREADY_LINKED: ['this episode or enrolment reference is already linked', 'cet épisode ou cette référence d’inscription est déjà rattaché'],
+  OUTCOME_RECORDED: ['the record already has a verified treatment outcome', 'le dossier a déjà une issue de traitement vérifiée'],
+  TB_TRANSFER_PENDING: ['a transfer is waiting for acknowledgement', 'un transfert attend un accusé de réception'],
+  MILESTONE_ALREADY_REVIEWED: ['this milestone has already been reviewed', 'cette étape a déjà été examinée'],
+  TRANSFER_SAME_FACILITY: ['the record is already held by that facility', 'le dossier est déjà détenu par cet établissement'],
+  TRANSFER_ALREADY_DECIDED: ['this transfer has already been acknowledged', 'ce transfert a déjà fait l’objet d’un accusé de réception'],
+  TRANSFER_SELF_ACKNOWLEDGE: ['the person who requested a transfer cannot acknowledge it', 'la personne qui a demandé le transfert ne peut pas en accuser réception'],
+  DUE_DATE_IN_PAST: ['the due date is already past', 'la date d’échéance est déjà passée'],
+  ASSIGN_TO_SELF: ['you cannot assign follow-up to yourself', 'vous ne pouvez pas vous attribuer le suivi'],
+  ASSIGNEE_NOT_CLINICIAN: ['that person is not an authorised clinician for this programme', 'cette personne n’est pas un clinicien autorisé pour ce programme'],
   CONSENT_NOT_STATUTORY_SUBSTITUTE: ['Consent cannot replace a legal basis required by law', 'Le consentement ne peut pas remplacer une base légale exigée par la loi'],
   STATUTORY_REFERENCE_REQUIRED: ['A reference to the law or mandate is required', 'Une référence à la loi ou au mandat est obligatoire'],
   BLANKET_CONSENT_REFUSED: ['Consent must name a specific scope, not everything', 'Le consentement doit viser un périmètre précis, pas tout'],

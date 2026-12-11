@@ -7,6 +7,7 @@ import com.opeshealth.medisentria.foundation.facility.FacilityService;
 import com.opeshealth.medisentria.foundation.geography.GeographyService;
 import com.opeshealth.medisentria.foundation.identity.IdentityService;
 import com.opeshealth.medisentria.foundation.terminology.TerminologyService;
+import com.opeshealth.medisentria.foundation.tenancy.TenantLifecycleService;
 import com.opeshealth.medisentria.programmes.ImmunisationService;
 import com.opeshealth.medisentria.programmes.MalariaService;
 import com.opeshealth.medisentria.notifications.NotificationService;
@@ -245,6 +246,12 @@ public final class Capabilities {
         ALL.put("logistics.cold-chain.dispose", ColdChainService.DISPOSE);
         ALL.put("logistics.cold-chain.stock", ColdChainService.OWNER);
         ALL.put("logistics.cold-chain.decide", ColdChainService.APPROVE);
+        ALL.put("administration.organisations.read", TenantLifecycleService.READ);
+        ALL.put("administration.organisations.report.read", TenantLifecycleService.READ);
+        ALL.put("administration.organisations.request", TenantLifecycleService.REQUEST);
+        ALL.put("administration.organisations.verify", TenantLifecycleService.VERIFY);
+        ALL.put("administration.organisations.reject", TenantLifecycleService.REJECT);
+        ALL.put("administration.organisations.administer", TenantLifecycleService.ADMINISTER);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

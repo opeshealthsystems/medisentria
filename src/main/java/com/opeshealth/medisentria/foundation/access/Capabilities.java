@@ -29,6 +29,7 @@ import com.opeshealth.medisentria.surveillance.EmergencyCoordinationService;
 import com.opeshealth.medisentria.surveillance.OutbreakResponseService;
 import com.opeshealth.medisentria.surveillance.OutbreakService;
 import com.opeshealth.medisentria.surveillance.SurveillanceService;
+import com.opeshealth.medisentria.workforce.HealthWorkerService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,6 +57,10 @@ public final class Capabilities {
         ALL.put("team-access.report.read", AccessService.REVIEW);
         ALL.put("team-access.request", AccessService.ADMIN);
         ALL.put("team-access.decide", AccessService.DECIDE);
+        ALL.put("administration.health-workers.read", HealthWorkerService.READ);
+        ALL.put("administration.health-workers.report.read", HealthWorkerService.READ);
+        ALL.put("administration.health-workers.invite", HealthWorkerService.ADMIN);
+        ALL.put("administration.health-workers.verify", HealthWorkerService.VERIFY);
         ALL.put("account-security.read", IdentityService.REVIEW);
         ALL.put("account-security.report.read", IdentityService.REVIEW);
         ALL.put("account-security.invite", IdentityService.ADMIN);

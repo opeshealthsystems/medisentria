@@ -113,6 +113,8 @@ begin
     ('researcher.synthetic','researcher','research_evaluation'),
     ('researcher2.synthetic','researcher','research_evaluation'),
     ('govreviewer.synthetic','data_governance_reviewer','research_evaluation'),
+    ('facadmin.synthetic','facility_admin','workforce_registry'),
+    ('steward.synthetic','registry_steward','workforce_registry'),
     ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();

@@ -78,6 +78,7 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   outbreak_detection: { en: 'Outbreak detection', fr: 'Détection des épidémies' },
   programme_definitions: { en: 'Programme definitions', fr: 'Définitions de programme' },
   geospatial_analysis: { en: 'Geospatial analysis', fr: 'Analyse géospatiale' },
+  workforce_registry: { en: 'Health worker registry', fr: 'Registre des agents de santé' },
   population_denominators: { en: 'Population denominators', fr: 'Dénominateurs de population' },
   research_evaluation: { en: 'Research and evaluation', fr: 'Recherche et évaluation' },
   national_indicators: { en: 'National indicators', fr: 'Indicateurs nationaux' },

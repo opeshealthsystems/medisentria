@@ -1821,6 +1821,46 @@ test.describe('health worker registry pages (stubbed API; real-API evidence is i
   });
 });
 
+test.describe('community health worker pages (stubbed API; real-API evidence is in the backend integration tests)', () => {
+  const task = {
+    taskId: ID, workerId: '21212121-2121-4121-8121-212121212121', workerRef: 'chw.synthetic', catchmentRef: 'catchment:stub-1', householdLink: 'household:stub-1', dueDate: '2026-12-20', status: 'VISITED',
+    visitTime: '2026-12-10T08:00:00Z', outcomeCode: 'FOLLOW_UP_NEEDED', deviceRef: '21212121-2121-4121-8121-212121212122', capturedAt: '2026-12-10T08:10:00Z', syncedAt: '2026-12-10T10:10:00Z', syncLagSeconds: 7200,
+    capturedBy: 'chw.synthetic', reviewedBy: null, assignedBy: 'chwsup.synthetic', createdAt: '2026-12-09T10:00:00Z',
+    referrals: [{ referralRef: 'referral:stub-1', channel: 'SMS_FALLBACK', raisedBy: 'chw.synthetic', raisedAt: '2026-12-10T08:05:00Z', acknowledged: false, acknowledgedBy: null, acknowledgedAt: null }],
+    timeline: [{ kind: 'ASSIGNED', ref: 'household:stub-1', actor: 'chwsup.synthetic', at: '2026-12-09T10:00:00Z' }, { kind: 'REFERRAL_RAISED', ref: 'referral:stub-1', actor: 'chw.synthetic', at: '2026-12-10T08:05:00Z' }],
+  };
+  const handlers = {
+    '/api/v1/community/health-workers/tasks(\\?.*)?$': (r: Route) => r.fulfill({ json: [task] }),
+    '/api/v1/community/health-workers/tasks/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: task }),
+    '/api/v1/community/health-workers/report$': (r: Route) => r.fulfill({ json: { tasks: 1, assigned: 0, visitsCompleted: 1, reviewed: 0, returned: 0, overdue: 0, referrals: 1, referralsAcknowledged: 0, referralsUnacknowledged: 1, referralsByFallback: 1, medianSyncLagSeconds: null, maxSyncLagSeconds: null, sourceWatermark: null } }),
+  };
+  test('a supervisor sees an unacknowledged urgent referral and review actions; missing lag is not zero', async ({ page }) => {
+    await stub(page, ['community.health-workers.read', 'community.health-workers.report.read', 'community.health-workers.assign', 'community.health-workers.refer', 'community.health-workers.review'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/community/health-workers');
+    await expect(page.getByRole('heading', { level: 1, name: 'Community health workers' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /household:stub-1/ }).getByText('Visited, awaiting review')).toBeVisible();
+    await page.goto(`/community/health-workers/records/${ID}`);
+    await expect(page.getByText('An urgent referral is waiting for acknowledgement.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record acknowledgement' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Accept visit' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record visit' })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+    await page.goto('/community/health-workers/reports');
+    await expect(page.getByRole('row', { name: /Median synchronisation delay/ }).getByText('No data yet')).toBeVisible();
+  });
+  test('a worker can refer but not review; French labels', async ({ page }) => {
+    await stub(page, ['community.health-workers.read', 'community.health-workers.capture', 'community.health-workers.refer'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/community/health-workers/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Raise referral' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Accept visit' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Record acknowledgement' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Émettre la référence' })).toBeVisible();
+  });
+});
+
 test.describe('organisation tenancy pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const ten = {
     requestId: ID, organisationRef: 'org:stub-district', registrationRef: 'reg:stub-1', tenantId: '44444444-4444-4444-8444-444444444441', controllerRef: 'controller:stub', requestedEntitlements: ['reporting', 'surveillance'],

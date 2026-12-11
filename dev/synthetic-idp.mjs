@@ -42,6 +42,8 @@ const USERS = {
   'pharmacist.synthetic': 'Synthetic pharmacist',
   'pharmacist2.synthetic': 'Synthetic second pharmacist',
   'mortofficer.synthetic': 'Synthetic mortality officer',
+  'civilofficer.synthetic': 'Synthetic civil registration officer',
+  'civilsteward.synthetic': 'Synthetic civil registry steward',
   'certifier.synthetic': 'Synthetic death certifier',
   'mortcoder.synthetic': 'Synthetic cause-of-death coder',
   'vaccinator.synthetic': 'Synthetic vaccinator',

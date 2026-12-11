@@ -376,6 +376,12 @@ public final class Capabilities {
         ALL.put("surveillance.mortality.code", com.opeshealth.medisentria.surveillance.MortalityService.CODE);
         ALL.put("surveillance.mortality.review", com.opeshealth.medisentria.surveillance.MortalityService.REVIEW);
         ALL.put("surveillance.mortality.cause.read", com.opeshealth.medisentria.surveillance.MortalityService.CAUSE_READ);
+        ALL.put("integrations.civil-registration.read", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.READ);
+        ALL.put("integrations.civil-registration.report.read", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.READ);
+        ALL.put("integrations.civil-registration.prepare", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.PREPARE);
+        ALL.put("integrations.civil-registration.validate", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.VALIDATE);
+        ALL.put("integrations.civil-registration.send", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.SEND);
+        ALL.put("integrations.civil-registration.receipt", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.RECEIVE);
         ALL.put("programmes.prevention-campaigns.read", com.opeshealth.medisentria.programmes.PreventionCampaignService.READ);
         ALL.put("programmes.prevention-campaigns.report.read", com.opeshealth.medisentria.programmes.PreventionCampaignService.REPORT);
         ALL.put("programmes.prevention-campaigns.plan", com.opeshealth.medisentria.programmes.PreventionCampaignService.PLAN);

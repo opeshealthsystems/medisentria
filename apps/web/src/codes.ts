@@ -773,6 +773,8 @@ const REASONS: Record<string, [string, string]> = {
   WITHDRAWN: ['Withdrawn', 'Retiré'],
   RETIRED: ['Retired', 'Retirée du service'],
   ACTIVE: ['Active', 'En vigueur'],
+  FACILITY_OUT_OF_SCOPE: ['this facility is outside the facilities your access covers', 'cet établissement est hors des établissements couverts par votre accès'],
+  AREA_OUT_OF_SCOPE: ['this area is outside the area of your facilities', 'cette zone est hors de la zone de vos établissements'],
   FACILITY_NOT_ACTIVE: ['the facility is not active in the registry', 'la formation sanitaire n’est pas active dans le registre'],
   OBLIGATION_EXISTS: ['an obligation already exists for this facility and month', 'une obligation existe déjà pour cette formation sanitaire et ce mois'],
   DUPLICATE_REPORT: ['this report was already counted', 'ce rapport a déjà été comptabilisé'],

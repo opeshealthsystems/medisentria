@@ -62,3 +62,17 @@ export function decodeSubject(token: string): string | null {
     return typeof json.sub === 'string' ? json.sub : null;
   } catch { return null; }
 }
+
+/** Downloads a server-generated, already-gated and suppressed report export. The server re-checks access on every call. */
+export async function downloadExport(path: string, filename: string): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch('/api/v1' + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+  } catch { throw new ApiError(0, 'NETWORK'); }
+  if (!response.ok) throw new ApiError(response.status, '');
+  const url = URL.createObjectURL(await response.blob());
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}

@@ -6,6 +6,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface Validation { decision: string; confidence: string | null; reasonCode: string; actor: string; at: string }
 interface Referral { referralId: string; authority: string; authorityRef: string; actor: string; at: string }
@@ -184,6 +185,7 @@ export function OneHealthReports() {
   const r = useLoad(() => api<Rep>('GET', `${V}/report`));
   return (
     <Page areaKey={AREA} kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceOneHealth') })}>
+      <ExportCsv path={`${V}/report/export`} filename="one-health-report.csv" />
       <Async load={r}>{(x) => (<>
         <Section title={t('ohRepSummary')}>
           <p className="muted">{t('ohRepFresh', { fresh: t(`ohfr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })} · {x.definitionVersion}</p>

@@ -32,4 +32,5 @@ class AntimicrobialResistanceController {
     @GetMapping("/aggregates/{id}") AggregateView aggregate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.aggregateDetail(Principal.from(jwt), id); }
     @PostMapping("/aggregates/{id}/decision") AggregateView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideAggregate(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period) { return service.report(Principal.from(jwt), period); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period) { return com.opeshealth.medisentria.reporting.ReportCsv.response("antimicrobial-resistance-report", service.report(Principal.from(jwt), period)); }
 }

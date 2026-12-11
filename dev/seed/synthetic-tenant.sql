@@ -166,6 +166,7 @@ begin
     ('mortcoder.synthetic','mortality_coder','mortality_surveillance'),
     ('clinician.synthetic','clinical_reviewer','mortality_surveillance'),
     ('civilofficer.synthetic','civil_registry_officer','civil_registration'),
+    ('civilofficer.synthetic','civil_liaison','civil_registration'),
     ('civilsteward.synthetic','registry_steward','civil_registration'),
     ('facadmin.synthetic','facility_admin','workforce_registry'),
     ('steward.synthetic','registry_steward','workforce_registry'),

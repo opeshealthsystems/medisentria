@@ -137,6 +137,7 @@ export function ConsentRecordPage({ id }: { id?: string }) {
           <Table caption={t('igRights')} head={[t('igSubject'), t('igCaseType'), t('status'), t('actions')]}
             rows={v.rightsCases.map((x) => [x.subjectRef, t(`igcase.${x.caseType}` as Key), x.outcome ? t(`igout.${x.outcome}` as Key) : t('igPending'),
               reviewer && !x.outcome ? <span key={x.caseId} className="row-actions">{['FULFILLED', 'RESTRICTED', 'REFUSED_LAWFUL_EVIDENCE'].map((o) => <button key={o} className="btn small" disabled={!ref || act.busy} onClick={() => run(`rights-cases/${x.caseId}/decision`, { outcome: o, decisionRef: ref })}>{t(`igout.${o}` as Key)}</button>)}</span> : '—'])} />
+          {reviewer && !author && v.status === 'RETIRED' && v.rightsCases.some((x) => !x.outcome) && <Field label={t('igReference')} hint={t('igReviewHint')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern={REF} />}</Field>}
           <p className="muted">{t('igErasureNote')}</p>
           {author && (
             <Form busy={act.busy} submitLabel={t('igCaseDo')} onSubmit={openCase}>

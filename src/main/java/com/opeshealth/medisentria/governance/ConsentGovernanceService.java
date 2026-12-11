@@ -92,6 +92,8 @@ public class ConsentGovernanceService {
     public PolicyView transition(Principal p, UUID id, String target, String approvalRef) {
         gate.require(p, "CONSENT_POLICY_REVIEW", REVIEW);
         Check.in(target, Set.of("ACTIVE", "SUSPENDED", "RETIRED"), "state"); Check.match(approvalRef, Check.REF, "approvalRef");
+        for (String lockRef : db.queryForList("select policy_ref from ig_policy where tenant_id=? and policy_id=?", String.class, p.scope().tenantId(), id))
+            db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))::text", String.class, "ig_policy:" + p.scope().tenantId() + ":" + lockRef);
         PolicyView v = view(p, id);
         if (v.status().equals(target)) return v;
         if (v.status().equals("RETIRED")) throw new FoundationExceptions.Conflict("INVALID_STATE_RETIRED");

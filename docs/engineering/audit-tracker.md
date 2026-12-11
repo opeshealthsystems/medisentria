@@ -18,3 +18,4 @@ One row per merged PR/commit. HealthCore reuse column says what was reused from 
 | MS-15 | IN_PROGRESS | build/claude-ms15-hiv |
 | CORE-13, 21, 22, 23; MS-16..22, 24..28, 30 | UNSTARTED | - |
 | PR #17 evidence collision fix | to port onto main (old base, V11 clash) | build/evidence-event-collision-v3.82 |
+| 2026-12-11 | #25 | CORE-08 consent and information governance | see PR | local CI-equivalent (JDK 25, PostgreSQL 16, `gradle migrateSchema check bootJar`): pass; GitHub Actions blocked by billing | none (binding: EXCLUDE, OHN owns consent) | policies, consent refs, withdrawals, rights cases; review fixes: policy activation lock, reviewer reference on retired policies | PARTIAL: OHN adapter unwired, no Playwright |

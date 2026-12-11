@@ -1667,6 +1667,47 @@ test.describe('map snapshot pages (stubbed API; real-API evidence is in the real
   });
 });
 
+test.describe('languages and calendar pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rel = {
+    releaseId: ID, policyRef: 'policy:cm-ui', version: '2027.1', jurisdiction: 'CM', locales: 'en-CM,fr-CM', timezone: 'Africa/Douala', currency: 'XAF', currencyMinorUnits: 0, calendarRef: 'calendar:cm-2027',
+    status: 'SUBMITTED', current: false, draftedBy: 'locsteward.synthetic', approvalRef: null, labels: [{ key: 'nav.home', locale: 'en-CM', text: 'Home', actor: 'locsteward.synthetic' }],
+    calendar: [{ day: '2027-05-20', nameEn: 'National Day', nameFr: 'Fete nationale' }], missingTranslations: ['nav.home'],
+    events: [{ state: 'SUBMITTED', reasonCode: null, approvalRef: null, actor: 'locsteward.synthetic', at: '2026-12-10T23:30:00Z', atDouala: '2026-12-11 00:30' }], createdAt: '2026-12-10T23:00:00Z', createdAtDouala: '2026-12-11 00:00',
+  };
+  const handlers = {
+    '/api/v1/administration/languages/releases(\\?.*)?$': (r: Route) => r.fulfill({ json: [rel] }),
+    '/api/v1/administration/languages/releases/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rel }),
+    '/api/v1/administration/languages/report$': (r: Route) => r.fulfill({ json: { releases: 1, active: 0, awaitingReview: 1, approvedNotActive: 0, missingTranslations: 1, policiesWithoutActive: 1, policiesDrifted: 0, rows: [{ policyRef: 'policy:cm-ui', version: '2027.1', status: 'SUBMITTED', current: false, labels: 1, missingTranslations: 1 }] } }),
+  };
+  test('the reviewer sees missing translations, Douala time and the review actions; the report lists drift', async ({ page }) => {
+    await stub(page, ['administration.languages.read', 'administration.languages.report.read', 'administration.languages.decide', 'administration.languages.activate'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/languages');
+    await expect(page.getByRole('heading', { level: 1, name: 'Languages and calendar' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /policy:cm-ui/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Draft a release' })).toHaveCount(0);
+    await page.goto(`/administration/languages/records/${ID}`);
+    await expect(page.getByText('Labels missing a language: nav.home')).toBeVisible();
+    await expect(page.getByText('2026-12-11 00:00', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add label' })).toHaveCount(0);
+    await page.goto('/administration/languages/reports');
+    await expect(page.getByText('Policies with no release in force')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the steward can draft but not decide; French labels', async ({ page }) => {
+    await stub(page, ['administration.languages.read', 'administration.languages.draft'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/languages');
+    await expect(page.getByRole('button', { name: 'Create draft' })).toBeVisible();
+    await page.goto(`/administration/languages/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/administration/languages');
+    await expect(page.getByRole('heading', { level: 1, name: 'Langues et calendrier' })).toBeVisible();
+  });
+});
+
 test.describe('patient identity pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const recA = { recordId: ID, sourceNamespace: 'clinic.alpha', sourcePatientRef: 'A-001', identifierIssuer: 'syn-nid', identifierValue: 'NID-SYN-1', familyName: 'Synthea', givenName: 'Mireille', birthDate: '1990-04-12', gender: 'female', linkId: ID, linkVersion: 1, status: 'REVIEW', nationalLinked: false, registeredBy: 'registrar.synthetic', createdAt: '2026-12-10T10:00:00Z' };
   const OTHER = '00000000-0000-4000-8000-0000000000b2';
@@ -1811,5 +1852,40 @@ test.describe('system monitoring pages (stubbed API; real-API evidence is in the
     await expect(page.getByRole('button', { name: 'Record recovery' })).toHaveCount(0);
     await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('heading', { level: 1, name: /Supervision du système/ })).toBeVisible();
+  });
+});
+
+test.describe('backup and recovery pages (stubbed API; real-API evidence is in the backend integration run)', () => {
+  const bk = {
+    backupId: ID, backupRef: 'backup:stub-1', serviceRef: 'service:stub-ledger', storageRegion: 'cm-yaounde-1', encryptionKeyRef: 'key:stub', watermark: '2026-12-09T09:30:00Z', expectedChecksum: 'sha256:stub', inventoryCount: 12,
+    status: 'VALIDATED', scheduledBy: 'sre.synthetic', validatedBy: 'admin.synthetic', restoredBy: null, restoreTarget: null, restoreTime: null, rpoMinutes: 30, rtoMinutes: null, evidenceRef: 'evidence:stub', reasonCode: null,
+    timeline: [{ state: 'VALIDATED', evidenceRef: 'evidence:stub', detailRef: 'sha256:stub', reasonCode: null, n1: 12, n2: null, startedAt: null, completedAt: null, actor: 'admin.synthetic', at: '2026-12-09T10:00:00Z' }], createdAt: '2026-12-09T10:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/operations/backups/records(\\?.*)?$': (r: Route) => r.fulfill({ json: [bk] }),
+    '/api/v1/operations/backups/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: bk }),
+    '/api/v1/operations/backups/report$': (r: Route) => r.fulfill({ json: { backups: 1, scheduled: 0, validated: 1, quarantined: 0, restored: 0, passed: 0, failed: 0, restoreSuccessRate: null, meanRpoMinutes: 30, meanRtoMinutes: null, maxRtoMinutes: null, unresolvedExceptions: 0, sourceWatermark: '2026-12-09T10:00:00Z' } }),
+  };
+  test('an SRE sees a checked backup with restore controls; missing success rate is not zero', async ({ page }) => {
+    await stub(page, ['operations.backups.read', 'operations.backups.report.read', 'operations.backups.schedule', 'operations.backups.restore'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/operations/backups');
+    await expect(page.getByRole('heading', { level: 1, name: 'Backups and recovery' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /backup:stub-1/ }).getByText('Checked')).toBeVisible();
+    await page.goto(`/operations/backups/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record restore', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record exercise' })).toHaveCount(0);
+    await page.goto('/operations/backups/reports');
+    await expect(page.getByRole('row', { name: /Exercise success rate/ }).getByText('Not available yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('an auditor cannot act; French labels', async ({ page }) => {
+    await stub(page, ['operations.backups.read', 'operations.backups.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/operations/backups/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record restore', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/operations/backups');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sauvegardes et reprise' })).toBeVisible();
   });
 });

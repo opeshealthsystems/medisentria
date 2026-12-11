@@ -64,6 +64,7 @@ const USERS = {
   'idsteward2.synthetic': 'Synthetic patient identity steward (second)',
   'pvofficer.synthetic': 'Synthetic pharmacovigilance officer',
   'pvassessor.synthetic': 'Synthetic medicine safety assessor',
+  'locsteward.synthetic': 'Synthetic language and calendar steward',
   'gateway.synthetic': 'Synthetic API gateway',
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',

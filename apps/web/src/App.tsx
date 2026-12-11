@@ -21,6 +21,7 @@ import { PatientIdentityWorkspace, PatientIdentityRecordPage, PatientIdentityRep
 import { PharmacovigilanceWorkspace, PharmacovigilanceRecordPage, PharmacovigilanceReports } from './pages/pharmacovigilance';
 import { ConsentWorkspace, ConsentRecordPage, ConsentReports } from './pages/consent';
 import { OutbreaksWorkspace, OutbreaksRecordPage, OutbreaksReports } from './pages/outbreaks';
+import { BackupsWorkspace, BackupsRecordPage, BackupsReports } from './pages/backups';
 import { OrganisationsWorkspace, OrganisationsRecordPage, OrganisationsReports } from './pages/organisations';
 import { ContactsWorkspace, ContactsRecordPage, ContactsReports } from './pages/contacts';
 import { CampaignsWorkspace, CampaignsRecordPage, CampaignsReports } from './pages/campaigns';
@@ -47,15 +48,18 @@ import { ReportsWorkspace, ReportsRecordPage, ReportsReports } from './pages/rep
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
 import { MalariaWorkspace, MalariaRecordPage, MalariaReports } from './pages/malaria';
 import { CasesWorkspace, CasesRecord, CasesReports, NotificationsWorkspace, NotificationsRecord, NotificationsReports } from './pages/surveillance';
+import { LanguagesWorkspace, LanguagesRecordPage, LanguagesReports } from './pages/languages';
 import { AuditWorkspace, AuditRecord, AuditReports } from './pages/audit';
 
 type PageFn = (props: { id?: string }) => ReactElement;
 const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   overview: { workspace: Overview },
+  administrationLanguages: { workspace: LanguagesWorkspace, record: LanguagesRecordPage, reports: LanguagesReports },
   surveillanceLaboratory: { workspace: LaboratoryWorkspace, record: LaboratoryRecordPage, reports: LaboratoryReports },
   surveillanceAlerts: { workspace: AlertsWorkspace, record: AlertsRecordPage, reports: AlertsReports },
   reportsProgrammeDefinitions: { workspace: PacksWorkspace, record: PacksRecordPage, reports: PacksReports },
   surveillanceOutbreaks: { workspace: OutbreaksWorkspace, record: OutbreaksRecordPage, reports: OutbreaksReports },
+  operationsBackups: { workspace: BackupsWorkspace, record: BackupsRecordPage, reports: BackupsReports },
   organisations: { workspace: OrganisationsWorkspace, record: OrganisationsRecordPage, reports: OrganisationsReports },
   surveillanceVaccineSafety: { workspace: VaccineSafetyWorkspace, record: VaccineSafetyRecordPage, reports: VaccineSafetyReports },
   identityPatients: { workspace: PatientIdentityWorkspace, record: PatientIdentityRecordPage, reports: PatientIdentityReports },

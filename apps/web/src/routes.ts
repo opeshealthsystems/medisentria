@@ -3,11 +3,12 @@
 // docs/ui-ux/routes.json and docs/specifications/v3.14.0/traceability.csv. No URL is generated from a code.
 // A route being listed here means it is implemented and enabled; deferred areas are deliberately absent.
 
-export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'operationsMonitoring';
+export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'operationsMonitoring' | 'operationsBackups' | 'administrationLanguages';
 
 
 
 export type GroupKey = 'overview' | 'surveillance' | 'emergencies' | 'programmes' | 'reports' | 'analytics' | 'integrations' | 'logistics' | 'administration' | 'operations' | 'governance';
+
 
 
 export type IconKey = 'home' | 'user' | 'map' | 'hospital' | 'book' | 'users' | 'shield' | 'scroll' | 'activity' | 'bell' | 'bug' | 'syringe' | 'send' | 'refresh';
@@ -30,6 +31,7 @@ export interface AreaDef {
 
 export const SIGN_IN_PATH = '/sign-in';
 export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'emergencies', 'logistics', 'programmes', 'reports', 'analytics', 'integrations', 'administration', 'operations', 'governance'];
+
 
 const cap = (ns: string, ...ops: string[]) => ops.map((o) => `${ns}.${o}`);
 
@@ -56,6 +58,8 @@ export const AREAS: readonly AreaDef[] = [
   { key: 'identityPatients', base: '/identity/patients', group: 'administration', icon: 'users', namespace: 'identity.patients', requires: cap('identity.patients', 'read', 'report.read', 'register', 'review', 'decide', 'permit'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'reportsDataQuality', base: '/reports/data-quality', group: 'administration', icon: 'shield', namespace: 'reports.data-quality', requires: cap('reports.data-quality', 'read', 'report.read', 'detect', 'correct'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'notificationsAdmin', base: '/administration/notifications', group: 'administration', icon: 'bell', namespace: 'administration.notifications', requires: cap('administration.notifications', 'read', 'report.read', 'propose', 'decide', 'operate', 'acknowledge'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'administrationLanguages', base: '/administration/languages', group: 'administration', icon: 'book', namespace: 'administration.languages', requires: cap('administration.languages', 'read', 'report.read', 'draft', 'decide', 'activate'), inSidebar: true, hasRecords: true, hasReports: true },
+
   { key: 'healthWorkers', base: '/administration/health-workers', group: 'administration', icon: 'users', namespace: 'administration.health-workers', requires: cap('administration.health-workers', 'read', 'report.read', 'invite', 'verify'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'workflows', base: '/administration/workflows', group: 'administration', icon: 'refresh', namespace: 'administration.workflows', requires: cap('administration.workflows', 'read', 'report.read', 'design', 'decide', 'start'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'forms', base: '/administration/forms', group: 'administration', icon: 'book', namespace: 'administration.forms', requires: cap('administration.forms', 'read', 'report.read', 'design', 'decide', 'submit'), inSidebar: true, hasRecords: true, hasReports: true },
@@ -71,6 +75,7 @@ export const AREAS: readonly AreaDef[] = [
   { key: 'regions', base: '/administrative-areas', group: 'administration', icon: 'map', namespace: 'administrative-areas', requires: cap('administrative-areas', 'read', 'import', 'publish'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'facilities', base: '/facilities', group: 'administration', icon: 'hospital', namespace: 'facilities', requires: cap('facilities', 'read', 'submit', 'review'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'codeSets', base: '/code-sets', group: 'administration', icon: 'book', namespace: 'code-sets', requires: cap('code-sets', 'read', 'import', 'publish'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'operationsBackups', base: '/operations/backups', group: 'operations', icon: 'shield', namespace: 'operations.backups', requires: cap('operations.backups', 'read', 'report.read', 'schedule', 'validate', 'restore', 'exercise'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'organisations', base: '/administration/organisations', group: 'administration', icon: 'hospital', namespace: 'administration.organisations', requires: cap('administration.organisations', 'read', 'report.read', 'request', 'verify', 'reject', 'administer'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'teamAccess', base: '/team-access', group: 'administration', icon: 'users', namespace: 'team-access', requires: cap('team-access', 'read', 'request', 'decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'accountSecurity', base: '/account-security', group: 'administration', icon: 'shield', namespace: 'account-security', requires: cap('account-security', 'read', 'invite', 'contain'), inSidebar: true, hasRecords: true, hasReports: true },

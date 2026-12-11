@@ -3,6 +3,19 @@ import type { Lang } from './i18n';
 // Plain-language text for the codes the server returns. Unknown codes fall back to a readable form so nothing raw is shown as a key.
 // A unit test scans the Java sources and fails if a refusal reason used there has no entry here in both languages.
 const ACTIONS: Record<string, [string, string]> = {
+  MATERNAL_PERSON_CANDIDATES: ['Looked up possible matches for a mother or newborn', 'Recherche de correspondances possibles pour une mère ou un nouveau-né'],
+  MATERNAL_PERSON_REGISTER: ['Registered a mother or newborn', 'Enregistrement d’une mère ou d’un nouveau-né'],
+  MATERNAL_PERSON_REVIEW: ['Decided whether two maternal health registrations are the same person', 'Décision sur l’identité de deux enregistrements de santé maternelle'],
+  MATERNAL_EPISODE_OPEN: ['Proposed a maternal care episode', 'Proposition d’un épisode de soins maternels'],
+  MATERNAL_EPISODE_DECIDE: ['Approved, rejected or closed a maternal care episode', 'Approbation, rejet ou clôture d’un épisode de soins maternels'],
+  MATERNAL_NEWBORN_LINK: ['Proposed a link between a newborn and a maternal episode', 'Proposition d’un lien entre un nouveau-né et un épisode maternel'],
+  MATERNAL_NEWBORN_REVIEW: ['Reviewed a newborn link against its source', 'Examen d’un lien de nouveau-né auprès de sa source'],
+  MATERNAL_EVENT: ['Recorded an antenatal, delivery or postnatal service', 'Enregistrement d’un service prénatal, d’accouchement ou postnatal'],
+  MATERNAL_EVENT_VERIFY: ['Verified a maternal or newborn service against its source', 'Vérification d’un service maternel ou néonatal auprès de sa source'],
+  MATERNAL_REFERRAL: ['Referred a mother or newborn', 'Référence d’une mère ou d’un nouveau-né'],
+  MATERNAL_READ: ['Viewed a maternal health record', 'Consultation d’un dossier de santé maternelle'],
+  MATERNAL_LIST: ['Viewed maternal health records', 'Consultation des dossiers de santé maternelle'],
+  MATERNAL_REPORT: ['Viewed the protected maternal and newborn coverage report', 'Consultation du rapport protégé de couverture maternelle et néonatale'],
   LOC_RELEASE_DRAFT: ['Drafted a language and calendar release', 'Version de langues et de calendrier rédigée'],
   LOC_LABEL_ADD: ['Added a label text', 'Texte de libellé ajouté'],
   LOC_CALENDAR_ADD: ['Added a national calendar day', 'Jour du calendrier national ajouté'],
@@ -395,6 +408,15 @@ const ACTIONS: Record<string, [string, string]> = {
   TENANCY_REPORT: ['Viewed the onboarding and tenant health report', 'Consultation du rapport d’intégration et de santé des locataires'],
 };
 const REASONS: Record<string, [string, string]> = {
+  EPISODE_REF_IN_USE: ['this episode reference is already used', 'cette référence d’épisode est déjà utilisée'],
+  OPEN_EPISODE_EXISTS: ['this mother already has an open episode', 'cette mère a déjà un épisode ouvert'],
+  NO_ACTIVE_PACK: ['no approved programme definition is in force today', 'aucune définition de programme approuvée n’est en vigueur aujourd’hui'],
+  EPISODE_NOT_APPROVED: ['the episode has not been approved', 'l’épisode n’a pas été approuvé'],
+  SAME_PERSON: ['the mother cannot be linked as her own newborn', 'la mère ne peut pas être liée comme son propre nouveau-né'],
+  NEWBORN_ALREADY_LINKED: ['this newborn is already linked to an episode', 'ce nouveau-né est déjà lié à un épisode'],
+  ALREADY_REVIEWED: ['this link has already been reviewed', 'ce lien a déjà été examiné'],
+  NEWBORN_LINK_NOT_VERIFIED: ['the newborn link has not been verified', 'le lien du nouveau-né n’a pas été vérifié'],
+  ALREADY_VERIFIED: ['this item has already been reviewed', 'cet élément a déjà été examiné'],
   UNSUPPORTED_JURISDICTION: ['only the Cameroon jurisdiction is supported', 'seule la juridiction du Cameroun est prise en charge'],
   UNSUPPORTED_TIMEZONE: ['only the Africa/Douala time zone is supported', 'seul le fuseau horaire Africa/Douala est pris en charge'],
   UNSUPPORTED_CURRENCY: ['only the CFA franc (XAF) is supported', 'seul le franc CFA (XAF) est pris en charge'],

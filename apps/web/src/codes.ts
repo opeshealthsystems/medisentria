@@ -343,6 +343,14 @@ const ACTIONS: Record<string, [string, string]> = {
   COLDCHAIN_READ: ['Viewed cold chain records', 'Consultation de la chaîne du froid'],
   COLDCHAIN_LIST: ['Viewed cold chain excursions', 'Consultation des écarts de température'],
   COLDCHAIN_REPORT: ['Viewed the cold chain report', 'Consultation du rapport de chaîne du froid'],
+  HIV_ENROL: ['Enrolled a confirmed episode in the HIV programme', 'Épisode confirmé inscrit au programme VIH'],
+  HIV_ELIGIBLE: ['Looked up episodes that can be enrolled in the HIV programme', 'Recherche des épisodes inscriptibles au programme VIH'],
+  HIV_MILESTONE: ['Recorded an HIV care milestone', 'Étape de soins VIH enregistrée'],
+  HIV_VERIFY: ['Verified an HIV care milestone against its source', 'Étape de soins VIH vérifiée auprès de sa source'],
+  HIV_FOLLOW_UP_ASSIGN: ['Assigned an HIV follow-up', 'Suivi VIH attribué'],
+  HIV_READ: ['Viewed an HIV programme record', 'Consultation d’un dossier du programme VIH'],
+  HIV_LIST: ['Viewed HIV programme records', 'Consultation des dossiers du programme VIH'],
+  HIV_REPORT: ['Viewed the protected HIV cascade report', 'Consultation du rapport protégé de la cascade VIH'],
 };
 const REASONS: Record<string, [string, string]> = {
   FACILITY_NOT_ACTIVE: ['the facility is not active in the registry', 'la formation sanitaire n’est pas active dans le registre'],
@@ -720,6 +728,14 @@ const REASONS: Record<string, [string, string]> = {
   OUT_OF_LIMITS_WITHIN_TOLERANCE: ['outside limits, within allowed time', 'hors limites, dans le délai autorisé'],
   ALERT_UNKNOWN_SENSOR: ['alert: unknown sensor', 'alerte : capteur inconnu'],
   ALERT_UNCALIBRATED_SENSOR: ['alert: sensor not calibrated', 'alerte : capteur non étalonné'],
+  NO_ACTIVE_PACK: ['no approved programme definition is in force today', 'aucune définition de programme approuvée n’est en vigueur aujourd’hui'],
+  PACK_MISMATCH: ['the episode does not match the programme definition in force', 'l’épisode ne correspond pas à la définition de programme en vigueur'],
+  DUE_DATE_PAST: ['the due date is already past', 'la date d’échéance est déjà passée'],
+  RECORD_CLOSED: ['the record already has a final outcome', 'le dossier a déjà une issue finale'],
+  SELF_ASSIGNMENT: ['you cannot assign follow-up to yourself', 'vous ne pouvez pas vous attribuer le suivi'],
+  ASSIGNEE_NOT_AUTHORISED: ['that person is not an authorised clinician for this programme', 'cette personne n’est pas un clinicien autorisé pour ce programme'],
+  ALREADY_ENROLLED: ['this episode or enrolment reference is already enrolled', 'cet épisode ou cette référence d’inscription est déjà inscrit'],
+  ALREADY_VERIFIED: ['this milestone has already been reviewed', 'cette étape a déjà été examinée'],
 };
 const EVENTS: Record<string, [string, string]> = {
   INVITED: ['Invited', 'Invité'],

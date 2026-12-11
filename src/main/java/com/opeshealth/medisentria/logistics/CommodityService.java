@@ -84,6 +84,8 @@ public class CommodityService {
         if (v.state().equals(target)) return v;
         if (!v.state().equals("PROPOSED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + v.state());
         if (p.actor().equals(v.proposedBy())) throw gate.reject(p, "COMMODITY_CONVERSION_DECIDE", "cm_conversion", conversionId.toString(), PURPOSE_NAME, "COMMODITY_PROPOSER_CANNOT_APPROVE");
+        // Serialise approvals per tenant, product and source unit so two different conversions for the same unit cannot both be approved concurrently.
+        if (target.equals("APPROVED")) db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))::text", String.class, "cm_conversion:" + p.scope().tenantId() + ":" + v.productCode() + ":" + v.fromUnit());
         if (target.equals("APPROVED") && !db.queryForList("select 1 from cm_conversion c join cm_conversion_decision d on d.tenant_id=c.tenant_id and d.conversion_id=c.conversion_id and d.decision='APPROVED' where c.tenant_id=? and c.product_code=? and c.from_unit=?",
             Integer.class, p.scope().tenantId(), v.productCode(), v.fromUnit()).isEmpty())
             throw new FoundationExceptions.Conflict("COMMODITY_CONVERSION_ALREADY_APPROVED");
@@ -147,7 +149,7 @@ public class CommodityService {
         }
         Long latest = db.queryForObject("select max(source_version) from cm_snapshot where tenant_id=? and product_code=? and lot_ref=? and location_ref=?", Long.class, t, productCode, lotRef, locationRef);
         if (latest != null && sourceVersion <= latest) throw new FoundationExceptions.Conflict("STALE_SOURCE_VERSION");
-        var conv = db.query("select c.conversion_id,c.base_unit,c.factor from cm_conversion c join cm_conversion_decision d on d.tenant_id=c.tenant_id and d.conversion_id=c.conversion_id and d.decision='APPROVED' where c.tenant_id=? and c.product_code=? and c.from_unit=?",
+        var conv = db.query("select c.conversion_id,c.base_unit,c.factor from cm_conversion c join cm_conversion_decision d on d.tenant_id=c.tenant_id and d.conversion_id=c.conversion_id and d.decision='APPROVED' where c.tenant_id=? and c.product_code=? and c.from_unit=? order by d.seq limit 1",
             (rs, n) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getBigDecimal(3) }, t, productCode, unit);
         UUID convId = conv.isEmpty() ? null : (UUID) conv.getFirst()[0];
         String baseUnit = conv.isEmpty() ? null : (String) conv.getFirst()[1];
@@ -169,19 +171,38 @@ public class CommodityService {
         int from = cursor == null ? 0 : cursor;
         if (from < 0 || from > 100_000) throw new IllegalArgumentException("Invalid cursor");
         UUID t = p.scope().tenantId();
-        List<SnapshotView> all = current(t, periodStart, periodEnd);
-        String st = status, q = search == null ? null : search.toLowerCase(Locale.ROOT);
-        List<SnapshotView> f = all.stream().filter(s -> st == null || s.status().equals(st))
-            .filter(s -> q == null || s.productCode().toLowerCase(Locale.ROOT).contains(q) || s.lotRef().toLowerCase(Locale.ROOT).contains(q) || s.locationRef().toLowerCase(Locale.ROOT).contains(q)).toList();
-        int size = 50, to = Math.min(f.size(), from + size);
-        return new Page(from >= f.size() ? List.of() : f.subList(from, to), to < f.size() ? to : null, watermark(t));
+        Instant now = Instant.now();
+        int size = 50;
+        // Filtering, ordering and paging are done in SQL over the full current population; nothing is truncated before the status/search filter.
+        List<SnapshotView> rows = db.query(CURRENT_CTE + "select " + SNAP_COLS + " from st s where (?::text is null or s.status=?)"
+            + " and (?::text is null or strpos(lower(s.product_code),lower(?))>0 or strpos(lower(s.lot_ref),lower(?))>0 or strpos(lower(s.location_ref),lower(?))>0)"
+            + " order by s.product_code,s.location_ref,s.lot_ref,s.snapshot_id limit ? offset ?",
+            (rs, n) -> snapRow(rs, now), currentArgs(t, periodStart, periodEnd, now, status, status, search, search, search, search, size + 1, from));
+        boolean more = rows.size() > size;
+        return new Page(more ? rows.subList(0, size) : rows, more ? from + size : null, watermark(t));
     }
 
-    private List<SnapshotView> current(UUID t, LocalDate periodStart, LocalDate periodEnd) {
-        Instant now = Instant.now();
-        return db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and not exists (select 1 from cm_snapshot n where n.tenant_id=s.tenant_id and n.product_code=s.product_code and n.lot_ref=s.lot_ref and n.location_ref=s.location_ref and n.source_version>s.source_version)"
-            + " and (?::date is null or s.observed_at>=?::date) and (?::date is null or s.observed_at<(?::date + 1)) order by s.product_code,s.location_ref,s.lot_ref limit 5000",
-            (rs, n) -> snapRow(rs, now), t, periodStart, periodStart, periodEnd, periodEnd);
+    /**
+     * Current positions (latest source version per product, lot and location) observed in the period, with days of stock, status and health computed in SQL by the same rules as
+     * {@link CommodityRules} (status precedence, staleness window, expiry-risk horizon, stock-health horizon), so that filters, paging and report aggregates run over the whole population.
+     * Parameters: tenant, periodStart x2, periodEnd x2, now x3.
+     */
+    private static final String CURRENT_CTE = "with cur as (select s.*, case when s.avg_daily_use>0 then trunc(s.base_quantity/s.avg_daily_use)::bigint end as dos from cm_snapshot s where s.tenant_id=?"
+        + " and not exists (select 1 from cm_snapshot n where n.tenant_id=s.tenant_id and n.product_code=s.product_code and n.lot_ref=s.lot_ref and n.location_ref=s.location_ref and n.source_version>s.source_version)"
+        + " and (?::date is null or s.observed_at>=?::date) and (?::date is null or s.observed_at<(?::date + 1))),"
+        + " st as (select cur.*, case when cur.normalization<>'" + CommodityRules.NORMALIZED + "' then '" + CommodityRules.UNIT_NOT_APPROVED + "'"
+        + " when cur.observed_at < ?::timestamptz - interval '" + CommodityRules.STALE_AFTER.toDays() + " days' then '" + CommodityRules.STALE + "'"
+        + " when cur.base_quantity=0 then '" + CommodityRules.STOCKOUT + "'"
+        + " when cur.expiry_date is not null and cur.expiry_date < (?::timestamptz at time zone 'UTC')::date then '" + CommodityRules.EXPIRED + "'"
+        + " when cur.expiry_date is not null and (cur.expiry_date - (?::timestamptz at time zone 'UTC')::date <= " + CommodityRules.EXPIRY_RISK_DAYS
+        + " or (cur.dos is not null and cur.dos > cur.expiry_date - (?::timestamptz at time zone 'UTC')::date)) then '" + CommodityRules.EXPIRY_RISK + "'"
+        + " else '" + CommodityRules.OK + "' end as status,"
+        + " case when cur.normalization<>'" + CommodityRules.NORMALIZED + "' or cur.dos is null then '" + CommodityRules.UNKNOWN + "' when cur.dos<" + CommodityRules.MIN_DAYS + " then '" + CommodityRules.UNDERSTOCK + "'"
+        + " when cur.dos>" + CommodityRules.MAX_DAYS + " then '" + CommodityRules.OVERSTOCK + "' else '" + CommodityRules.ADEQUATE + "' end as health from cur) ";
+    private static Object[] currentArgs(UUID t, LocalDate periodStart, LocalDate periodEnd, Instant now, Object... rest) {
+        Timestamp n = Timestamp.from(now);
+        List<Object> a = new ArrayList<>(List.of(t)); a.addAll(Arrays.asList(periodStart, periodStart, periodEnd, periodEnd, n, n, n, n)); a.addAll(Arrays.asList(rest));
+        return a.toArray();
     }
     private Instant watermark(UUID t) {
         Timestamp w = db.queryForObject("select max(received_at) from cm_snapshot where tenant_id=?", Timestamp.class, t);
@@ -197,8 +218,8 @@ public class CommodityService {
         Instant now = Instant.now();
         var history = db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and s.product_code=? and s.lot_ref=? and s.location_ref=? order by s.source_version desc limit 100",
             (rs, n) -> snapRow(rs, now), t, s.productCode(), s.lotRef(), s.locationRef());
-        var lots = db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and s.product_code=? and s.location_ref=? and not exists (select 1 from cm_snapshot n where n.tenant_id=s.tenant_id and n.product_code=s.product_code and n.lot_ref=s.lot_ref and n.location_ref=s.location_ref and n.source_version>s.source_version) limit 200",
-            (rs, n) -> snapRow(rs, now), t, s.productCode(), s.locationRef());
+        var lots = db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and s.product_code=? and s.location_ref=? and not exists (select 1 from cm_snapshot n where n.tenant_id=s.tenant_id and n.product_code=s.product_code and n.lot_ref=s.lot_ref and n.location_ref=s.location_ref and n.source_version>s.source_version)"
+            + " order by s.expiry_date asc nulls last, s.lot_ref, s.snapshot_id limit 200", (rs, n) -> snapRow(rs, now), t, s.productCode(), s.locationRef());
         var keyIds = history.stream().map(SnapshotView::snapshotId).toList();
         return new Detail(s, history, CommodityRules.fefo(lots, SnapshotView::lotRef, SnapshotView::expiryDate), redistributionsFor(t, keyIds));
     }
@@ -303,18 +324,21 @@ public class CommodityService {
         gate.require(p, "COMMODITY_REPORT", READ);
         if (periodStart != null && periodEnd != null && periodEnd.isBefore(periodStart)) throw new IllegalArgumentException("Invalid period");
         UUID t = p.scope().tenantId();
-        var pos = current(t, periodStart, periodEnd);
-        var counted = pos.stream().filter(s -> CommodityRules.NORMALIZED.equals(s.normalization())).toList();
-        java.util.function.Function<String, Long> st = x -> pos.stream().filter(s -> s.status().equals(x)).count();
-        var days = counted.stream().map(SnapshotView::daysOfStock).filter(Objects::nonNull).toList();
+        // Aggregates over the whole current population in SQL (no row cap). The median of days of stock matches CommodityRules.median: the mean of the two middle values, rounded down.
+        Object[] agg = db.queryForObject(CURRENT_CTE + "select count(*), count(*) filter (where normalization='" + CommodityRules.NORMALIZED + "'),"
+            + " count(*) filter (where status='" + CommodityRules.UNIT_NOT_APPROVED + "'), count(*) filter (where status='" + CommodityRules.STALE + "'), count(*) filter (where status='" + CommodityRules.STOCKOUT + "'),"
+            + " count(*) filter (where status='" + CommodityRules.EXPIRED + "'), count(*) filter (where status='" + CommodityRules.EXPIRY_RISK + "'),"
+            + " count(*) filter (where health='" + CommodityRules.UNDERSTOCK + "'), count(*) filter (where health='" + CommodityRules.OVERSTOCK + "'),"
+            + " count(*) filter (where normalization='" + CommodityRules.NORMALIZED + "' and dos is null),"
+            + " floor(percentile_cont(0.5) within group (order by dos) filter (where normalization='" + CommodityRules.NORMALIZED + "' and dos is not null))::bigint from st",
+            (rs, n) -> { Object[] o = new Object[11]; for (int i = 0; i < 10; i++) o[i] = rs.getLong(i + 1); long m = rs.getLong(11); o[10] = rs.wasNull() ? null : m; return o; },
+            currentArgs(t, periodStart, periodEnd, Instant.now()));
         long activeFacilities = db.queryForObject("select count(*) from (select distinct on (facility_ref) facility_ref,state from facility_event where tenant_id=? order by facility_ref,revision desc,seq desc) x where state='ACTIVATED'", Long.class, t);
         long notReporting = db.queryForObject("select count(*) from (select distinct on (facility_ref) facility_ref,state from facility_event where tenant_id=? order by facility_ref,revision desc,seq desc) x where state='ACTIVATED'"
             + " and not exists (select 1 from cm_snapshot s where s.tenant_id=? and s.location_ref='facility:'||x.facility_ref::text)", Long.class, t, t);
         var reds = db.query(RED_SQL, (rs, n) -> redRow(rs), t);
-        return new Report(CommodityRules.DEFINITION_VERSION, watermark(t), periodStart, periodEnd, pos.size(), counted.size(), st.apply(CommodityRules.UNIT_NOT_APPROVED), st.apply(CommodityRules.STALE),
-            st.apply(CommodityRules.STOCKOUT), st.apply(CommodityRules.EXPIRED), st.apply(CommodityRules.EXPIRY_RISK),
-            counted.stream().filter(s -> s.health().equals(CommodityRules.UNDERSTOCK)).count(), counted.stream().filter(s -> s.health().equals(CommodityRules.OVERSTOCK)).count(),
-            counted.size() - days.size(), CommodityRules.median(days), activeFacilities, notReporting,
+        return new Report(CommodityRules.DEFINITION_VERSION, watermark(t), periodStart, periodEnd, (long) agg[0], (long) agg[1], (long) agg[2], (long) agg[3],
+            (long) agg[4], (long) agg[5], (long) agg[6], (long) agg[7], (long) agg[8], (long) agg[9], (Long) agg[10], activeFacilities, notReporting,
             reds.stream().filter(r -> r.state().equals(CommodityRules.REQUESTED) || r.state().equals(CommodityRules.ACCEPTED)).count(),
             reds.stream().filter(r -> r.state().equals(CommodityRules.RECONCILED)).count(), reds.stream().filter(r -> r.state().equals(CommodityRules.DISCREPANCY)).count());
     }

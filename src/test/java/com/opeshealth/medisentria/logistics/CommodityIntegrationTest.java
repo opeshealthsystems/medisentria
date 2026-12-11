@@ -12,6 +12,10 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -160,5 +164,61 @@ class CommodityIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(other.as(other.reviewer()), s1.snapshotId()));
         assertNull(svc.report(other.as(other.reviewer()), null, null).sourceWatermark(), "no data: no watermark");
         assertThrows(IllegalArgumentException.class, () -> svc.report(c.as(c.reviewer()), today(), today().minusDays(1)));
+    }
+
+    /** Synthetic bulk fixture: current NORMALIZED positions inserted directly (privileged), lot refs L00001.. in one location. */
+    private void bulk(UUID t, String product, String loc, int fromLot, int toLot, String base, String use, String expirySql) {
+        adminSql("insert into cm_snapshot(tenant_id,snapshot_id,product_code,lot_ref,location_ref,quantity,unit,observed_at,source_version,expiry_date,avg_daily_use,base_quantity,base_unit,normalization,received_by)"
+            + " select ?,gen_random_uuid(),?,'L'||lpad(i::text,5,'0'),?,?::numeric,'TABLET',now()-interval '1 day',1," + expirySql + ",?::numeric,?::numeric,'TABLET','NORMALIZED','fixture' from generate_series(?,?) i",
+            t, product, loc, base, use, base, fromLot, toLot);
+    }
+
+    @Test void filtersPagingAndReportCoverTheWholePopulationBeyondFiveThousand() { // MS-27 review: no truncation at 5,000
+        Ctx c = ctx();
+        // 2,500 positions with 100 days of stock, 2,550 with 10 days, then 50 stockouts sorted last (L05051..L05100).
+        bulk(c.tenant(), "BULK-1", "store-b", 1, 2500, "100", "1", "null");
+        bulk(c.tenant(), "BULK-1", "store-b", 2501, 5050, "10", "1", "null");
+        bulk(c.tenant(), "BULK-1", "store-b", 5051, 5100, "0", "1", "null");
+        var out = svc.positions(c.as(c.reviewer()), "STOCKOUT", null, null, null, null);
+        assertEquals(50, out.items().size(), "stockouts past the 5,000th position are found"); assertNull(out.nextCursor());
+        assertTrue(out.items().stream().allMatch(x -> x.status().equals("STOCKOUT")));
+        assertEquals(1, svc.positions(c.as(c.reviewer()), null, "l05100", null, null, null).items().size(), "search reaches the last position");
+        var p100 = svc.positions(c.as(c.reviewer()), null, null, null, null, 5000);
+        assertEquals(50, p100.items().size()); assertEquals(5050, p100.nextCursor());
+        var last = svc.positions(c.as(c.reviewer()), null, null, null, null, 5050);
+        assertEquals(50, last.items().size()); assertNull(last.nextCursor()); assertEquals("L05100", last.items().getLast().lotRef());
+        Report rep = svc.report(c.as(c.reviewer()), null, null);
+        assertEquals(5100, rep.positions()); assertEquals(5100, rep.counted()); assertEquals(50, rep.stockouts());
+        assertEquals(2600, rep.understock()); assertEquals(0, rep.daysOfStockUnknown());
+        assertEquals(10L, rep.medianDaysOfStock(), "median over all 5,100 positions, not the first 5,000 (which would give 55)");
+    }
+
+    @Test void fefoPicksTheEarliestExpiringLotsBeforeTheLotLimit() { // MS-27 review: order before LIMIT 200
+        Ctx c = ctx();
+        // 250 lots inserted so that later-inserted lots expire earlier; the earliest-expiring lot is inserted last.
+        bulk(c.tenant(), "FEFO-1", "store-f", 1, 250, "100", "1", "(now() at time zone 'UTC')::date + (1000 - i)");
+        approvedConversion(c, "FEFO-1", "BOX10", "10");
+        var early = snap(c, "FEFO-1", "L-EARLY", "store-f", "1", "BOX10", 1, today().plusDays(100), "1");
+        var lots = svc.detail(c.as(c.reviewer()), early.snapshotId()).lotsAtLocation();
+        assertEquals(200, lots.size());
+        assertEquals("L-EARLY", lots.get(0).lotRef()); assertEquals("L00250", lots.get(1).lotRef()); assertEquals("L00051", lots.getLast().lotRef());
+    }
+
+    @Test void concurrentApprovalsOfCompetingConversionsCannotBothCommit() throws Exception { // MS-27 review: serialised approvals
+        Ctx c = ctx();
+        for (int round = 0; round < 8; round++) {
+            String product = "RACE-" + round;
+            UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+            svc.proposeConversion(c.as(c.off1()), a, product, "BOX", "TABLET", d("10"));
+            svc.proposeConversion(c.as(c.off1()), b, product, "BOX", "TABLET", d("12"));
+            var gate = new CountDownLatch(1);
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                Callable<Boolean> ra = () -> { gate.await(); try { svc.decideConversion(c.as(c.pharm1()), a, "APPROVE", "approval:a"); return true; } catch (FoundationExceptions.Conflict e) { return false; } };
+                Callable<Boolean> rb = () -> { gate.await(); try { svc.decideConversion(c.as(c.pharm2()), b, "APPROVE", "approval:b"); return true; } catch (FoundationExceptions.Conflict e) { return false; } };
+                var fa = pool.submit(ra); var fb = pool.submit(rb); gate.countDown();
+                assertNotEquals(fa.get(20, TimeUnit.SECONDS), fb.get(20, TimeUnit.SECONDS), "exactly one approval wins");
+            }
+            assertEquals(1, adminCount("select count(*) from cm_conversion c join cm_conversion_decision d on d.tenant_id=c.tenant_id and d.conversion_id=c.conversion_id and d.decision='APPROVED' where c.tenant_id=? and c.product_code=?", c.tenant(), product));
+        }
     }
 }

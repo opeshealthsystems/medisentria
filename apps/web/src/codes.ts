@@ -3,6 +3,15 @@ import type { Lang } from './i18n';
 // Plain-language text for the codes the server returns. Unknown codes fall back to a readable form so nothing raw is shown as a key.
 // A unit test scans the Java sources and fails if a refusal reason used there has no entry here in both languages.
 const ACTIONS: Record<string, [string, string]> = {
+  PREVENTION_PLAN: ['Planned a prevention campaign', 'Campagne de prévention planifiée'],
+  PREVENTION_APPROVE: ['Decided on a prevention campaign target and intervention', 'Décision sur la cible et l’intervention d’une campagne de prévention'],
+  PREVENTION_ALLOCATE: ['Allocated prevention campaign resources', 'Ressources de campagne de prévention allouées'],
+  PREVENTION_DELIVER: ['Recorded prevention delivery evidence', 'Preuve de distribution de prévention enregistrée'],
+  PREVENTION_RECONCILE: ['Reconciled a prevention campaign allocation', 'Allocation de campagne de prévention rapprochée'],
+  PREVENTION_CLOSE: ['Closed a prevention campaign', 'Campagne de prévention clôturée'],
+  PREVENTION_READ: ['Opened a prevention campaign', 'Campagne de prévention ouverte'],
+  PREVENTION_LIST: ['Viewed prevention campaigns', 'Consultation des campagnes de prévention'],
+  PREVENTION_REPORT: ['Viewed the prevention coverage report', 'Consultation du rapport de couverture de prévention'],
   COMMODITY_CONVERSION_PROPOSE: ['Proposed a unit conversion', 'Conversion d’unité proposée'],
   COMMODITY_CONVERSION_DECIDE: ['Decided on a unit conversion', 'Décision sur une conversion d’unité'],
   COMMODITY_INGEST: ['Received a stock snapshot', 'Instantané de stock reçu'],
@@ -536,6 +545,22 @@ const ACTIONS: Record<string, [string, string]> = {
   CHILD_HEALTH_REPORT: ['Viewed the child screening and referral report', 'Consultation du rapport de dépistage et de références de l’enfant'],
 };
 const REASONS: Record<string, [string, string]> = {
+  PC_CAMPAIGN_REF_EXISTS: ['this campaign reference is already used', 'cette référence de campagne est déjà utilisée'],
+  PC_PLANNER_CANNOT_APPROVE: ['the person who planned the campaign cannot approve it', 'la personne qui a planifié la campagne ne peut pas l’approuver'],
+  PC_NO_APPROVED_DENOMINATOR: ['there is no approved population estimate for the target group', 'il n’existe pas d’estimation de population approuvée pour le groupe cible'],
+  PC_NOT_APPROVED: ['the campaign target and intervention are not approved', 'la cible et l’intervention de la campagne ne sont pas approuvées'],
+  PC_ALLOCATION_EXISTS: ['this site already has an allocation from this lot', 'ce site a déjà une allocation de ce lot'],
+  PC_NOT_ASSIGNED_SUPERVISOR: ['only the supervisor named on the allocation can record deliveries', 'seul le superviseur désigné sur l’allocation peut enregistrer les distributions'],
+  PC_DAY_OUTSIDE_CAMPAIGN: ['the day is outside the campaign period', 'le jour est hors de la période de la campagne'],
+  PC_FUTURE_DATE: ['the day is in the future', 'le jour est dans le futur'],
+  PC_DUPLICATE_DELIVERY: ['this delivery or this person is already recorded in the campaign', 'cette distribution ou cette personne est déjà enregistrée dans la campagne'],
+  PC_EXCEEDS_ALLOCATED: ['more would be delivered than was allocated', 'la quantité distribuée dépasserait l’allocation'],
+  PC_RETURN_EXCEEDS_BALANCE: ['more is declared returned than remains', 'le retour déclaré dépasse le reste'],
+  PC_UNEXPLAINED_VARIANCE: ['stock not accounted for needs a write-off reason', 'le stock non justifié nécessite un motif de perte'],
+  PC_CLOSER_IS_PLANNER: ['the person who planned the campaign cannot close it', 'la personne qui a planifié la campagne ne peut pas la clôturer'],
+  PC_NO_ALLOCATIONS: ['nothing has been allocated', 'rien n’a été alloué'],
+  PC_UNRECONCILED_ALLOCATION: ['an allocation is not reconciled', 'une allocation n’est pas rapprochée'],
+  PC_REACH_EXCEEDS_DENOMINATOR: ['more people reached than the approved population', 'plus de personnes atteintes que la population approuvée'],
   COMMODITY_CONVERSION_EXISTS: ['this conversion has already been proposed', 'cette conversion a déjà été proposée'],
   COMMODITY_CONVERSION_ALREADY_APPROVED: ['this product and unit already have an approved conversion', 'ce produit et cette unité ont déjà une conversion approuvée'],
   COMMODITY_PROPOSER_CANNOT_APPROVE: ['the person who proposed the conversion cannot approve it', 'l’auteur de la proposition ne peut pas approuver la conversion'],

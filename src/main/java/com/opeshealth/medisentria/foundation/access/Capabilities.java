@@ -376,6 +376,14 @@ public final class Capabilities {
         ALL.put("surveillance.mortality.code", com.opeshealth.medisentria.surveillance.MortalityService.CODE);
         ALL.put("surveillance.mortality.review", com.opeshealth.medisentria.surveillance.MortalityService.REVIEW);
         ALL.put("surveillance.mortality.cause.read", com.opeshealth.medisentria.surveillance.MortalityService.CAUSE_READ);
+        ALL.put("programmes.prevention-campaigns.read", com.opeshealth.medisentria.programmes.PreventionCampaignService.READ);
+        ALL.put("programmes.prevention-campaigns.report.read", com.opeshealth.medisentria.programmes.PreventionCampaignService.REPORT);
+        ALL.put("programmes.prevention-campaigns.plan", com.opeshealth.medisentria.programmes.PreventionCampaignService.PLAN);
+        ALL.put("programmes.prevention-campaigns.approve", com.opeshealth.medisentria.programmes.PreventionCampaignService.APPROVE);
+        ALL.put("programmes.prevention-campaigns.allocate", com.opeshealth.medisentria.programmes.PreventionCampaignService.PLAN);
+        ALL.put("programmes.prevention-campaigns.deliver", com.opeshealth.medisentria.programmes.PreventionCampaignService.DELIVER);
+        ALL.put("programmes.prevention-campaigns.reconcile", com.opeshealth.medisentria.programmes.PreventionCampaignService.RECONCILE);
+        ALL.put("programmes.prevention-campaigns.close", com.opeshealth.medisentria.programmes.PreventionCampaignService.CLOSE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

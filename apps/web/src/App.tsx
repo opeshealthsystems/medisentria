@@ -16,6 +16,7 @@ import { AccountSecurityWorkspace, AccountSecurityRecord, AccountSecurityReports
 import { LaboratoryWorkspace, LaboratoryRecordPage, LaboratoryReports } from './pages/laboratory';
 import { AlertsWorkspace, AlertsRecordPage, AlertsReports } from './pages/alerts';
 import { PacksWorkspace, PacksRecordPage, PacksReports } from './pages/packs';
+import { CommoditiesWorkspace, CommoditiesRecordPage, CommoditiesReports } from './pages/commodities';
 import { MortalityWorkspace, MortalityRecordPage, MortalityReports } from './pages/mortality';
 import { CivilWorkspace, CivilRecordPage, CivilReports } from './pages/civilRegistration';
 import { OneHealthWorkspace, OneHealthRecordPage, OneHealthReports } from './pages/oneHealth';
@@ -84,6 +85,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   surveillancePharmacovigilance: { workspace: PharmacovigilanceWorkspace, record: PharmacovigilanceRecordPage, reports: PharmacovigilanceReports },
   surveillanceContacts: { workspace: ContactsWorkspace, record: ContactsRecordPage, reports: ContactsReports },
   emergenciesCoordination: { workspace: EmergenciesWorkspace, record: EmergenciesRecordPage, reports: EmergenciesReports },
+  logisticsCommodities: { workspace: CommoditiesWorkspace, record: CommoditiesRecordPage, reports: CommoditiesReports },
   logisticsColdChain: { workspace: ColdChainWorkspace, record: ColdChainRecordPage, reports: ColdChainReports },
   reportsExports: { workspace: ExportsWorkspace, record: ExportsRecordPage, reports: ExportsReports },
   analyticsPopulation: { workspace: PopulationWorkspace, record: PopulationRecordPage, reports: PopulationReports },

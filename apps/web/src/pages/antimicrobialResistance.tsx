@@ -7,6 +7,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface Observation {
   observationId: string; labResultId: string; isolateRef: string; organismCode: string; antimicrobialCode: string; method: string | null; breakpointVersion: string | null; interpretation: string;
@@ -155,6 +156,7 @@ export function AntimicrobialResistanceReports() {
     <Page areaKey={AREA} kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceAntimicrobialResistance') })}>
       <p role="note" className="notice info">{t('amrNote')}</p>
       <Field label={t('amrPeriod')}>{(id) => <input id={id} type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />}</Field>
+      <ExportCsv path={`${A}/report/export?period=${encodeURIComponent(period)}`} filename="antimicrobial-resistance-report.csv" />
       <Async load={r}>{(x) => (<>
         <Section title={t('amrCompleteness')}>
           <Table caption={t('amrCompleteness')} head={[t('amrWhat'), t('amrCount')]} rows={[[t('amrReceivedCount'), String(x.completeness.received)], [t('amrQuarantinedCount'), String(x.completeness.quarantined)], [t('amrPending'), String(x.completeness.pendingValidation)],

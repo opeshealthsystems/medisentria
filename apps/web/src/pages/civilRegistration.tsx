@@ -6,6 +6,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface EventView { state: string; ref: string | null; actor: string; at: string }
 interface ReceiptView { receiptId: string; noticeRef: string; outcome: string; registrationReference: string | null; reasonCode: string | null; eventType: string; eventDate: string; registryPersonLink: string | null; matchStatus: string; matchReason: string | null; noticeId: string | null; receivedAt: string }
@@ -163,6 +164,7 @@ export function CivilReports() {
   const r = useLoad(() => api<Rep>('GET', `${V}/report`));
   return (
     <Page areaKey="integrationsCivilRegistration" kind="reports" title={t('reportsTitle', { area: t('nav.integrationsCivilRegistration') })}>
+      <ExportCsv path={`${V}/report/export`} filename="civil-registration-report.csv" />
       <Async load={r}>{(x) => (<>
         <Section title={t('cvRepPending')}>
           <p className="muted">{t('cvRepFresh', { fresh: t(`mofr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })}</p>

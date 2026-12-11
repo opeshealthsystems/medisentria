@@ -343,6 +343,12 @@ public final class Capabilities {
         ALL.put("logistics.cold-chain.dispose", ColdChainService.DISPOSE);
         ALL.put("logistics.cold-chain.stock", ColdChainService.OWNER);
         ALL.put("logistics.cold-chain.decide", ColdChainService.APPROVE);
+        ALL.put("logistics.commodities.read", com.opeshealth.medisentria.logistics.CommodityService.READ);
+        ALL.put("logistics.commodities.report.read", com.opeshealth.medisentria.logistics.CommodityService.READ);
+        ALL.put("logistics.commodities.ingest", com.opeshealth.medisentria.logistics.CommodityService.OFFICER);
+        ALL.put("logistics.commodities.redistribute", com.opeshealth.medisentria.logistics.CommodityService.OFFICER);
+        ALL.put("logistics.commodities.respond", com.opeshealth.medisentria.logistics.CommodityService.PHARMACIST);
+        ALL.put("logistics.commodities.decide", com.opeshealth.medisentria.logistics.CommodityService.APPROVE);
         ALL.put("operations.backups.read", BackupRecoveryService.READ);
         ALL.put("operations.backups.report.read", BackupRecoveryService.READ);
         ALL.put("operations.backups.schedule", BackupRecoveryService.SCHEDULE);
@@ -374,6 +380,20 @@ public final class Capabilities {
         ALL.put("surveillance.mortality.code", com.opeshealth.medisentria.surveillance.MortalityService.CODE);
         ALL.put("surveillance.mortality.review", com.opeshealth.medisentria.surveillance.MortalityService.REVIEW);
         ALL.put("surveillance.mortality.cause.read", com.opeshealth.medisentria.surveillance.MortalityService.CAUSE_READ);
+        ALL.put("integrations.civil-registration.read", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.READ);
+        ALL.put("integrations.civil-registration.report.read", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.READ);
+        ALL.put("integrations.civil-registration.prepare", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.PREPARE);
+        ALL.put("integrations.civil-registration.validate", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.VALIDATE);
+        ALL.put("integrations.civil-registration.send", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.SEND);
+        ALL.put("integrations.civil-registration.receipt", com.opeshealth.medisentria.civilregistration.CivilRegistrationService.RECEIVE);
+        ALL.put("programmes.prevention-campaigns.read", com.opeshealth.medisentria.programmes.PreventionCampaignService.READ);
+        ALL.put("programmes.prevention-campaigns.report.read", com.opeshealth.medisentria.programmes.PreventionCampaignService.REPORT);
+        ALL.put("programmes.prevention-campaigns.plan", com.opeshealth.medisentria.programmes.PreventionCampaignService.PLAN);
+        ALL.put("programmes.prevention-campaigns.approve", com.opeshealth.medisentria.programmes.PreventionCampaignService.APPROVE);
+        ALL.put("programmes.prevention-campaigns.allocate", com.opeshealth.medisentria.programmes.PreventionCampaignService.PLAN);
+        ALL.put("programmes.prevention-campaigns.deliver", com.opeshealth.medisentria.programmes.PreventionCampaignService.DELIVER);
+        ALL.put("programmes.prevention-campaigns.reconcile", com.opeshealth.medisentria.programmes.PreventionCampaignService.RECONCILE);
+        ALL.put("programmes.prevention-campaigns.close", com.opeshealth.medisentria.programmes.PreventionCampaignService.CLOSE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

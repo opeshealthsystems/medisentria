@@ -2362,6 +2362,109 @@ test.describe('forecasting pages (stubbed API; real-API evidence is in the real-
   });
 });
 
+test.describe('civil registration pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const notice = {
+    noticeId: ID, noticeRef: 'CN-STUB-1', eventType: 'DEATH', eventDate: '2026-12-05', personLink: 'link:stub-1', mortalityRecordId: ID, evidenceRef: 'evidence:stub', recipientRef: 'mock:registry', correctsNoticeId: null, supersededBy: null,
+    preparedBy: 'civilofficer.synthetic', validatedBy: 'civilsteward.synthetic', issuerRef: 'issuer:stub', state: 'SENT', officialRegistration: false, registrationReference: null, rejectionReason: null, attempts: 1,
+    events: [{ state: 'SENT', ref: 'status:202', actor: 'civilofficer.synthetic', at: '2026-12-05T19:00:00Z' }], receipts: [], createdAt: '2026-12-05T17:30:00Z',
+  };
+  const handlers = {
+    '/api/v1/integrations/civil-registration/notices$': (r: Route) => r.fulfill({ json: [{ noticeId: ID, noticeRef: 'CN-STUB-1', eventType: 'DEATH', eventDate: '2026-12-05', state: 'SENT', superseded: false, createdAt: notice.createdAt }] }),
+    '/api/v1/integrations/civil-registration/notices/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: notice }),
+    '/api/v1/integrations/civil-registration/receipts$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/integrations/civil-registration/report$': (r: Route) => r.fulfill({ json: { freshness: 'FRESH', sourceWatermark: notice.createdAt, prepared: 0, validated: 0, sendFailed: 0, pendingRegistration: 1, registered: 0, rejected: 0, oldestPendingSeconds: null, rejectedByReason: [], unmatchedReceipts: 0, conflictingReceipts: 0,
+      deathCompleteness: [{ key: 'CIVIL_DEATHS_REPORTED', value: null, status: 'SUPPRESSED' }], registeredCompletenessPercent: null } }),
+  };
+  test('a sent notice is shown as a notification, not a registration; French labels', async ({ page }) => {
+    await stub(page, ['integrations.civil-registration.read', 'integrations.civil-registration.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/integrations/civil-registration/records/${ID}`);
+    await expect(page.getByText('No, notification only')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send notice' })).toHaveCount(0);
+    await page.goto('/integrations/civil-registration/reports');
+    await expect(page.getByText('Hidden (small count)').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/integrations/civil-registration');
+    await expect(page.getByRole('heading', { level: 1, name: 'État civil' })).toBeVisible();
+  });
+});
+
+test.describe('prevention campaign pages (stubbed API; real-API evidence is in the backend integration tests)', () => {
+  const camp = {
+    campaignId: ID, campaignRef: 'PC-STUB-1', name: 'Synthetic net distribution', interventionCode: 'ITN', roundRef: 'R1', areaCode: 'SYN-D1', ageBand: 'all', sex: 'all', populationYear: 2025,
+    startsOn: '2026-12-01', endsOn: '2026-12-20', plannedBy: 'pcmanager.synthetic', status: 'PLANNED', approvedBy: null, approvalRef: null, denominatorVersionId: null, denominator: null,
+    allocations: [], deliveries: [], allocated: 0, delivered: 0, personsAggregate: 0, personsIndividual: 0, coveragePercent: null, reachExceedsDenominator: false, reviewRef: null,
+  };
+  const handlers = {
+    '/api/v1/programmes/prevention-campaigns/campaigns(\\?.*)?$': (r: Route) => r.fulfill({ json: [{ campaignId: ID, campaignRef: 'PC-STUB-1', name: camp.name, interventionCode: 'ITN', roundRef: 'R1', status: 'PLANNED', coveragePercent: null }] }),
+    '/api/v1/programmes/prevention-campaigns/campaigns/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: camp }),
+    '/api/v1/programmes/prevention-campaigns/report$': (r: Route) => r.fulfill({ json: { definitionVersion: 'prevention-coverage-1', sourceWatermark: null, freshness: 'NO_DATA', rounds: [{ roundRef: 'R1', campaigns: 1, closed: 0, allocated: 0, delivered: 0, unusedReturned: 0, writtenOff: 0, unaccounted: 0, personsAggregate: 0, personsIndividual: 0, denominator: null, campaignsWithoutDenominator: 1, coveragePercent: null, deliveryVariancePercent: null }], exceptions: [] } }),
+  };
+  test('coverage is never shown as zero without an approved population and readers get no actions', async ({ page }) => {
+    await stub(page, ['programmes.prevention-campaigns.read', 'programmes.prevention-campaigns.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/prevention-campaigns');
+    await expect(page.getByRole('heading', { level: 1, name: 'Prevention campaigns' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /PC-STUB-1/ }).getByText('Not available')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Plan campaign' })).toHaveCount(0);
+    await page.goto(`/programmes/prevention-campaigns/records/${ID}`);
+    await expect(page.getByText('No approved population estimate is linked yet, so coverage is not available.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve target and intervention' })).toHaveCount(0);
+    await page.goto('/programmes/prevention-campaigns/reports');
+    await expect(page.getByText('No data received')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('prevention campaign pages in French', async ({ page }) => {
+    await stub(page, ['programmes.prevention-campaigns.read', 'programmes.prevention-campaigns.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/prevention-campaigns');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Campagnes de prévention' })).toBeVisible();
+  });
+});
+
+test.describe('medical commodity pages (stubbed API; backend evidence is in CommodityIntegrationTest)', () => {
+  const snap = { snapshotId: ID, productCode: 'ACT-20', lotRef: 'LOT-STUB', locationRef: 'store-1', quantity: 0, unit: 'BOX100', observedAt: '2026-12-08T10:00:00Z', sourceVersion: 2, expiryDate: null, avgDailyUse: null,
+    normalization: 'NORMALIZED', baseQuantity: 0, baseUnit: 'TABLET', daysOfStock: null, status: 'STOCKOUT', health: 'UNKNOWN', receivedBy: 'logofficer.synthetic', receivedAt: '2026-12-08T10:01:00Z', current: true };
+  const red = { requestId: ID, snapshotId: ID, productCode: 'ACT-20', lotRef: 'LOT-STUB', fromLocationRef: 'store-1', toLocationRef: 'store-2', baseQuantity: 100, baseUnit: 'TABLET', reasonCode: 'cover', requestedBy: 'logofficer.synthetic',
+    requestedAt: '2026-12-08T11:00:00Z', state: 'REQUESTED', responseRef: null, respondedBy: null, receiptRef: null, receivedBaseQuantity: null, receivedBy: null };
+  const handlers = {
+    '/api/v1/logistics/commodities/positions': (r: Route) => r.fulfill({ json: { items: [snap], nextCursor: null, sourceWatermark: '2026-12-08T10:01:00Z' } }),
+    '/api/v1/logistics/commodities/conversions$': (r: Route) => r.fulfill({ json: [{ conversionId: ID, productCode: 'ACT-20', fromUnit: 'BOX100', baseUnit: 'TABLET', factor: 100, proposedBy: 'logofficer.synthetic', state: 'PROPOSED', approvedBy: null, approvalRef: null }] }),
+    '/api/v1/logistics/commodities/redistributions$': (r: Route) => r.fulfill({ json: [red] }),
+    '/api/v1/logistics/commodities/snapshots/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { snapshot: snap, history: [snap], lotsAtLocation: [snap], redistributions: [red] } }),
+    '/api/v1/logistics/commodities/report': (r: Route) => r.fulfill({ json: { definitionVersion: 'commodity-stock-v1', sourceWatermark: null, periodStart: null, periodEnd: null, positions: 2, counted: 1, unitNotApproved: 1, stale: 0, stockouts: 1, expired: 0,
+      expiryRisk: 0, understock: 0, overstock: 0, daysOfStockUnknown: 1, medianDaysOfStock: null, activeFacilities: 3, activeFacilitiesNotReporting: 1, redistributionsOpen: 1, redistributionsReconciled: 0, redistributionsDiscrepancy: 0 } }),
+  };
+  test('an officer sees stockouts and unknown days of stock, but no approval or response controls', async ({ page }) => {
+    await stub(page, ['logistics.commodities.read', 'logistics.commodities.report.read', 'logistics.commodities.ingest', 'logistics.commodities.redistribute'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/logistics/commodities');
+    await expect(page.getByRole('heading', { level: 1, name: 'Medical commodities' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /LOT-STUB/ }).first().getByText('Stockout')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve conversion' })).toHaveCount(0);
+    await page.goto(`/logistics/commodities/records/${ID}`);
+    await expect(page.getByRole('heading', { name: 'Lots at this location, first expiry first' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Accept request' })).toHaveCount(0);
+    await page.goto('/logistics/commodities/reports');
+    await expect(page.getByRole('row', { name: /Median days of stock/ }).getByText('Unknown')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a pharmacist sees approval and response controls; French labels', async ({ page }) => {
+    await stub(page, ['logistics.commodities.read', 'logistics.commodities.respond', 'logistics.commodities.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/logistics/commodities');
+    await expect(page.getByRole('button', { name: 'Approve conversion' })).toBeDisabled();
+    await page.goto(`/logistics/commodities/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Accept request' })).toBeDisabled();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Accepter la demande' })).toBeVisible();
+    await page.goto('/logistics/commodities');
+    await expect(page.getByRole('heading', { level: 1, name: 'Produits médicaux' })).toBeVisible();
+  });
+});
+
 test.describe('antimicrobial resistance pages (stubbed API)', () => {
   const ob = {
     observationId: ID, labResultId: '33333333-3333-3333-3333-333333333333', isolateRef: 'iso:STUB-1', organismCode: '112283007', antimicrobialCode: 'J01DD04', method: null, breakpointVersion: 'EUCAST-2026', interpretation: 'R',

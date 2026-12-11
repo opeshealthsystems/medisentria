@@ -17,6 +17,7 @@ import { LaboratoryWorkspace, LaboratoryRecordPage, LaboratoryReports } from './
 import { AlertsWorkspace, AlertsRecordPage, AlertsReports } from './pages/alerts';
 import { PacksWorkspace, PacksRecordPage, PacksReports } from './pages/packs';
 import { MortalityWorkspace, MortalityRecordPage, MortalityReports } from './pages/mortality';
+import { OneHealthWorkspace, OneHealthRecordPage, OneHealthReports } from './pages/oneHealth';
 import { VaccineSafetyWorkspace, VaccineSafetyRecordPage, VaccineSafetyReports } from './pages/vaccineSafety';
 import { PatientIdentityWorkspace, PatientIdentityRecordPage, PatientIdentityReports } from './pages/patientIdentity';
 import { AntimicrobialResistanceWorkspace, AntimicrobialResistanceRecordPage, AntimicrobialResistanceReports } from './pages/antimicrobialResistance';
@@ -73,6 +74,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   organisations: { workspace: OrganisationsWorkspace, record: OrganisationsRecordPage, reports: OrganisationsReports },
   supportIncidents: { workspace: SupportIncidentsWorkspace, record: SupportIncidentsRecordPage, reports: SupportIncidentsReports },
   surveillanceMortality: { workspace: MortalityWorkspace, record: MortalityRecordPage, reports: MortalityReports },
+  surveillanceOneHealth: { workspace: OneHealthWorkspace, record: OneHealthRecordPage, reports: OneHealthReports },
   surveillanceVaccineSafety: { workspace: VaccineSafetyWorkspace, record: VaccineSafetyRecordPage, reports: VaccineSafetyReports },
   identityPatients: { workspace: PatientIdentityWorkspace, record: PatientIdentityRecordPage, reports: PatientIdentityReports },
   surveillanceAntimicrobialResistance: { workspace: AntimicrobialResistanceWorkspace, record: AntimicrobialResistanceRecordPage, reports: AntimicrobialResistanceReports },

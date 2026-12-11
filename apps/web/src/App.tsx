@@ -22,6 +22,7 @@ import { PatientIdentityWorkspace, PatientIdentityRecordPage, PatientIdentityRep
 import { PharmacovigilanceWorkspace, PharmacovigilanceRecordPage, PharmacovigilanceReports } from './pages/pharmacovigilance';
 import { ConsentWorkspace, ConsentRecordPage, ConsentReports } from './pages/consent';
 import { OutbreaksWorkspace, OutbreaksRecordPage, OutbreaksReports } from './pages/outbreaks';
+import { SupportIncidentsWorkspace, SupportIncidentsRecordPage, SupportIncidentsReports } from './pages/supportIncidents';
 import { BackupsWorkspace, BackupsRecordPage, BackupsReports } from './pages/backups';
 import { OrganisationsWorkspace, OrganisationsRecordPage, OrganisationsReports } from './pages/organisations';
 import { ContactsWorkspace, ContactsRecordPage, ContactsReports } from './pages/contacts';
@@ -34,6 +35,7 @@ import { ResearchWorkspace, ResearchRecordPage, ResearchReports } from './pages/
 import { MapsWorkspace, MapsRecordPage, MapsReports } from './pages/maps';
 import { MonitoringWorkspace, MonitoringRecordPage, MonitoringReports } from './pages/monitoring';
 import { HealthWorkersWorkspace, HealthWorkersRecordPage, HealthWorkersReports } from './pages/healthWorkers';
+import { SubscriptionsWorkspace, SubscriptionsRecordPage, SubscriptionsReports } from './pages/subscriptions';
 import { IndicatorsWorkspace, IndicatorsRecordPage, IndicatorsReports } from './pages/indicators';
 import { PortalWorkspace, PortalRecordPage, PortalReports } from './pages/portal';
 import { DocumentsWorkspace, DocumentsRecordPage, DocumentsReports } from './pages/documents';
@@ -65,6 +67,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   surveillanceOutbreaks: { workspace: OutbreaksWorkspace, record: OutbreaksRecordPage, reports: OutbreaksReports },
   operationsBackups: { workspace: BackupsWorkspace, record: BackupsRecordPage, reports: BackupsReports },
   organisations: { workspace: OrganisationsWorkspace, record: OrganisationsRecordPage, reports: OrganisationsReports },
+  supportIncidents: { workspace: SupportIncidentsWorkspace, record: SupportIncidentsRecordPage, reports: SupportIncidentsReports },
   surveillanceMortality: { workspace: MortalityWorkspace, record: MortalityRecordPage, reports: MortalityReports },
   surveillanceVaccineSafety: { workspace: VaccineSafetyWorkspace, record: VaccineSafetyRecordPage, reports: VaccineSafetyReports },
   identityPatients: { workspace: PatientIdentityWorkspace, record: PatientIdentityRecordPage, reports: PatientIdentityReports },
@@ -78,6 +81,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   analyticsMaps: { workspace: MapsWorkspace, record: MapsRecordPage, reports: MapsReports },
   operationsMonitoring: { workspace: MonitoringWorkspace, record: MonitoringRecordPage, reports: MonitoringReports },
   healthWorkers: { workspace: HealthWorkersWorkspace, record: HealthWorkersRecordPage, reports: HealthWorkersReports },
+  subscriptions: { workspace: SubscriptionsWorkspace, record: SubscriptionsRecordPage, reports: SubscriptionsReports },
   analyticsIndicators: { workspace: IndicatorsWorkspace, record: IndicatorsRecordPage, reports: IndicatorsReports },
   integrationsPortal: { workspace: PortalWorkspace, record: PortalRecordPage, reports: PortalReports },
   documents: { workspace: DocumentsWorkspace, record: DocumentsRecordPage, reports: DocumentsReports },

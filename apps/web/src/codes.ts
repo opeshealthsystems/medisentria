@@ -3,6 +3,14 @@ import type { Lang } from './i18n';
 // Plain-language text for the codes the server returns. Unknown codes fall back to a readable form so nothing raw is shown as a key.
 // A unit test scans the Java sources and fails if a refusal reason used there has no entry here in both languages.
 const ACTIONS: Record<string, [string, string]> = {
+  CHW_TASK_ASSIGN: ['Assigned a household visit', 'Visite à domicile attribuée'],
+  CHW_VISIT_CAPTURE: ['Recorded a household visit', 'Visite à domicile enregistrée'],
+  CHW_REFERRAL_RAISE: ['Raised an urgent referral', 'Référence urgente émise'],
+  CHW_REFERRAL_ACKNOWLEDGE: ['Recorded a referral acknowledgement', 'Accusé de réception de la référence enregistré'],
+  CHW_VISIT_REVIEW: ['Reviewed a household visit', 'Visite à domicile examinée'],
+  CHW_TASK_READ: ['Viewed a household visit', 'Consultation d’une visite à domicile'],
+  CHW_TASK_LIST: ['Viewed household visits', 'Consultation des visites à domicile'],
+  CHW_REPORT: ['Viewed the community visits report', 'Consultation du rapport des visites communautaires'],
   MONITORING_DETECT: ['Recorded a service level breach', 'Dépassement de niveau de service enregistré'],
   MONITORING_TRIAGE: ['Triaged an incident', 'Incident évalué'],
   MONITORING_MITIGATE: ['Applied an incident mitigation', 'Mesure d’incident appliquée'],
@@ -410,6 +418,16 @@ const ACTIONS: Record<string, [string, string]> = {
   BACKUP_REPORT: ['Viewed the recovery objectives report', 'Consultation du rapport des objectifs de reprise'],
 };
 const REASONS: Record<string, [string, string]> = {
+  WORKER_NOT_ACTIVE: ['the health worker does not have an active assignment in the registry', 'l’agent de santé n’a pas d’affectation active dans le registre'],
+  SELF_ASSIGNMENT: ['a supervisor cannot assign a visit to themselves', 'un superviseur ne peut pas s’attribuer une visite'],
+  NOT_ASSIGNED_WORKER: ['only the worker assigned to this visit can do this', 'seul l’agent attribué à cette visite peut le faire'],
+  DEVICE_NOT_ENROLLED: ['the device is not enrolled for this worker', 'l’appareil n’est pas enrôlé pour cet agent'],
+  DEVICE_NOT_TRUSTED: ['the device has been revoked or its enrolment has expired', 'l’appareil a été révoqué ou son enrôlement a expiré'],
+  SELF_ACKNOWLEDGEMENT: ['the person who raised the referral cannot also record its acknowledgement', 'la personne qui a émis la référence ne peut pas aussi en enregistrer l’accusé de réception'],
+  REVIEWER_IS_CAPTURER: ['the person who recorded the visit cannot also review it', 'la personne qui a enregistré la visite ne peut pas aussi l’examiner'],
+  INVALID_STATE_REVIEWED: ['the visit has already been reviewed and accepted', 'la visite a déjà été examinée et acceptée'],
+  VISIT_ALREADY_CAPTURED: ['a visit is already recorded and waiting for review', 'une visite est déjà enregistrée et attend l’examen'],
+  REVIEW_NOT_PENDING: ['there is no recorded visit waiting for review', 'aucune visite enregistrée n’attend d’examen'],
   PERSONAL_DATA_IN_TELEMETRY: ['telemetry must not contain personal, clinical or financial data', 'la télémétrie ne doit pas contenir de données personnelles, cliniques ou financières'],
   NO_SLO_BREACH: ['the observed value meets the target: there is no breach', 'la valeur observée atteint la cible : il n’y a pas de dépassement'],
   NOT_TRIAGED: ['the incident must be triaged first', 'l’incident doit d’abord être évalué'],

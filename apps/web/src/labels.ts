@@ -2,6 +2,8 @@ import type { Lang } from './i18n';
 
 export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   registry_steward: { en: 'Registry steward', fr: 'Gestionnaire du registre' },
+  chw: { en: 'Community health worker', fr: 'Agent de santé communautaire' },
+  chw_supervisor: { en: 'Community health worker supervisor', fr: 'Superviseur des agents de santé communautaires' },
   government_reviewer: { en: 'Government reviewer', fr: 'Réviseur gouvernemental' },
   facility_registrar: { en: 'Facility registrar', fr: 'Agent d’enregistrement des formations sanitaires' },
   security_admin: { en: 'Security administrator', fr: 'Administrateur de sécurité' },
@@ -85,6 +87,7 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   geospatial_analysis: { en: 'Geospatial analysis', fr: 'Analyse géospatiale' },
   localisation: { en: 'Languages and national calendar', fr: 'Langues et calendrier national' },
   workforce_registry: { en: 'Health worker registry', fr: 'Registre des agents de santé' },
+  community_health: { en: 'Community health work', fr: 'Santé communautaire' },
   backup_recovery: { en: 'Backup and recovery', fr: 'Sauvegarde et reprise' },
   tenant_lifecycle: { en: 'Organisation onboarding', fr: 'Intégration des organisations' },
   system_monitoring: { en: 'System monitoring', fr: 'Supervision du système' },
@@ -140,5 +143,5 @@ export const KNOWN_ROLES = [
   'registry_steward', 'government_reviewer', 'localisation_steward', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
   'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer', 'registration_officer', 'identity_steward',
-  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward', 'tenant_registrar', 'sre',
+  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward', 'tenant_registrar', 'sre', 'chw', 'chw_supervisor',
 ] as const;

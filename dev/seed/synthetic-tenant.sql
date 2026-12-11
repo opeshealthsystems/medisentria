@@ -125,6 +125,9 @@ begin
     ('privacy.synthetic','privacy_officer','patient_identity'),
     ('facadmin.synthetic','facility_admin','workforce_registry'),
     ('steward.synthetic','registry_steward','workforce_registry'),
+    ('chw.synthetic','chw','community_health'),
+    ('chwsup.synthetic','chw_supervisor','community_health'),
+    ('chwsup2.synthetic','chw_supervisor','community_health'),
     ('sre.synthetic','sre','system_monitoring'),
     ('sre2.synthetic','sre','system_monitoring'),
     ('admin.synthetic','security_admin','system_monitoring'),
@@ -209,4 +212,16 @@ begin
   insert into ob_incident(tenant_id,incident_id,incident_ref,evaluation_id,condition_code,commander,opened_by)
     values (t,'44444444-4444-4444-8444-444444444443','OB-SEED-CONTACTS','44444444-4444-4444-8444-444444444442','A98','commander.synthetic','seed');
   insert into ob_state(tenant_id,incident_id,state,actor) values (t,'44444444-4444-4444-8444-444444444443','INVESTIGATING','seed');
+end $$;
+
+-- Community health workers: chw.synthetic is an ACTIVE registered worker (health worker registry) with an enrolled offline device, so a supervisor can assign
+-- household visits and the worker can record them. Fixed identifiers; synthetic references only.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111';
+begin
+  insert into hw_worker(tenant_id,worker_id,practitioner_ref,facility_ref,cadre_code,invited_by) values (t,'21212121-2121-4121-8121-212121212121','chw.synthetic','facility:syn-chw','CHW','facadmin.synthetic');
+  insert into hw_event(tenant_id,worker_id,kind,licence_ref,licence_expiry,appointment_ref,actor) values (t,'21212121-2121-4121-8121-212121212121','VERIFIED','licence:syn-chw',current_date+365,'appointment:syn-chw','steward.synthetic');
+  insert into hw_event(tenant_id,worker_id,kind,scope_ref,assignment_start,assignment_end,actor) values (t,'21212121-2121-4121-8121-212121212121','SCOPE_GRANTED','scope:catchment-syn-1',current_date,current_date+180,'facadmin.synthetic');
+  insert into offline_device(tenant_id,device_ref,label,operator_subject,public_key,key_id,expires_at,enrolled_by)
+    values (t,'21212121-2121-4121-8121-212121212122','Synthetic CHW phone','chw.synthetic','MCowBQYDK2VwAyEAc3ludGhldGljLWNody1waG9uZS1rZXktMDAwMDAwMDA=','syn-chw-key-1',now()+interval '90 days','seed');
 end $$;

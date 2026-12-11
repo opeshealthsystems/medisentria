@@ -112,6 +112,11 @@ const USERS = {
   'sre2.synthetic': 'Synthetic site reliability engineer (second)',
   'fcanalyst.synthetic': 'Synthetic forecasting analyst',
   'fcepi.synthetic': 'Synthetic epidemiologist',
+  'chofficer.synthetic': 'Synthetic child health officer',
+  'chw.synthetic': 'Synthetic community health worker',
+  'chw2.synthetic': 'Synthetic community health worker (second)',
+  'chclinician.synthetic': 'Synthetic child health clinician',
+  'chclinician2.synthetic': 'Synthetic child health clinician (second)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

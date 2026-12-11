@@ -1,6 +1,8 @@
 import type { Lang } from './i18n';
 
 export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
+  logistics_officer: { en: 'Logistics officer', fr: 'Agent logistique' },
+  pharmacist: { en: 'Pharmacist', fr: 'Pharmacien' },
   death_certifier: { en: 'Death certifier', fr: 'Certificateur de décès' },
   mortality_coder: { en: 'Cause-of-death coder', fr: 'Codeur des causes de décès' },
   mortality_officer: { en: 'Mortality officer', fr: 'Agent de mortalité' },
@@ -83,6 +85,7 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
 };
 
 export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
+  commodity_monitoring: { en: 'Medical commodity monitoring', fr: 'Suivi des produits médicaux' },
   mortality_surveillance: { en: 'Mortality surveillance', fr: 'Surveillance de la mortalité' },
   one_health_surveillance: { en: 'One Health surveillance', fr: 'Surveillance Une seule santé' },
   foundation_administration: { en: 'Administration', fr: 'Administration' },
@@ -196,6 +199,6 @@ export const KNOWN_ROLES = [
   'registry_steward', 'government_reviewer', 'localisation_steward', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
   'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'amr_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer', 'registration_officer', 'identity_steward',
-  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'amr_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward', 'tenant_registrar', 'ntd_officer', 'campaign_manager',
+  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward', 'tenant_registrar', 'death_certifier', 'mortality_coder', 'mortality_officer', 'logistics_officer', 'pharmacist',
 
   'one_health_officer',] as const;

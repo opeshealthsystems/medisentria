@@ -2344,6 +2344,47 @@ test.describe('prevention campaign pages (stubbed API; real-API evidence is in t
   });
 });
 
+test.describe('medical commodity pages (stubbed API; backend evidence is in CommodityIntegrationTest)', () => {
+  const snap = { snapshotId: ID, productCode: 'ACT-20', lotRef: 'LOT-STUB', locationRef: 'store-1', quantity: 0, unit: 'BOX100', observedAt: '2026-12-08T10:00:00Z', sourceVersion: 2, expiryDate: null, avgDailyUse: null,
+    normalization: 'NORMALIZED', baseQuantity: 0, baseUnit: 'TABLET', daysOfStock: null, status: 'STOCKOUT', health: 'UNKNOWN', receivedBy: 'logofficer.synthetic', receivedAt: '2026-12-08T10:01:00Z', current: true };
+  const red = { requestId: ID, snapshotId: ID, productCode: 'ACT-20', lotRef: 'LOT-STUB', fromLocationRef: 'store-1', toLocationRef: 'store-2', baseQuantity: 100, baseUnit: 'TABLET', reasonCode: 'cover', requestedBy: 'logofficer.synthetic',
+    requestedAt: '2026-12-08T11:00:00Z', state: 'REQUESTED', responseRef: null, respondedBy: null, receiptRef: null, receivedBaseQuantity: null, receivedBy: null };
+  const handlers = {
+    '/api/v1/logistics/commodities/positions': (r: Route) => r.fulfill({ json: { items: [snap], nextCursor: null, sourceWatermark: '2026-12-08T10:01:00Z' } }),
+    '/api/v1/logistics/commodities/conversions$': (r: Route) => r.fulfill({ json: [{ conversionId: ID, productCode: 'ACT-20', fromUnit: 'BOX100', baseUnit: 'TABLET', factor: 100, proposedBy: 'logofficer.synthetic', state: 'PROPOSED', approvedBy: null, approvalRef: null }] }),
+    '/api/v1/logistics/commodities/redistributions$': (r: Route) => r.fulfill({ json: [red] }),
+    '/api/v1/logistics/commodities/snapshots/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { snapshot: snap, history: [snap], lotsAtLocation: [snap], redistributions: [red] } }),
+    '/api/v1/logistics/commodities/report': (r: Route) => r.fulfill({ json: { definitionVersion: 'commodity-stock-v1', sourceWatermark: null, periodStart: null, periodEnd: null, positions: 2, counted: 1, unitNotApproved: 1, stale: 0, stockouts: 1, expired: 0,
+      expiryRisk: 0, understock: 0, overstock: 0, daysOfStockUnknown: 1, medianDaysOfStock: null, activeFacilities: 3, activeFacilitiesNotReporting: 1, redistributionsOpen: 1, redistributionsReconciled: 0, redistributionsDiscrepancy: 0 } }),
+  };
+  test('an officer sees stockouts and unknown days of stock, but no approval or response controls', async ({ page }) => {
+    await stub(page, ['logistics.commodities.read', 'logistics.commodities.report.read', 'logistics.commodities.ingest', 'logistics.commodities.redistribute'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/logistics/commodities');
+    await expect(page.getByRole('heading', { level: 1, name: 'Medical commodities' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /LOT-STUB/ }).first().getByText('Stockout')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve conversion' })).toHaveCount(0);
+    await page.goto(`/logistics/commodities/records/${ID}`);
+    await expect(page.getByRole('heading', { name: 'Lots at this location, first expiry first' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Accept request' })).toHaveCount(0);
+    await page.goto('/logistics/commodities/reports');
+    await expect(page.getByRole('row', { name: /Median days of stock/ }).getByText('Unknown')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a pharmacist sees approval and response controls; French labels', async ({ page }) => {
+    await stub(page, ['logistics.commodities.read', 'logistics.commodities.respond', 'logistics.commodities.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/logistics/commodities');
+    await expect(page.getByRole('button', { name: 'Approve conversion' })).toBeDisabled();
+    await page.goto(`/logistics/commodities/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Accept request' })).toBeDisabled();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Accepter la demande' })).toBeVisible();
+    await page.goto('/logistics/commodities');
+    await expect(page.getByRole('heading', { level: 1, name: 'Produits médicaux' })).toBeVisible();
+  });
+});
+
 test.describe('antimicrobial resistance pages (stubbed API)', () => {
   const ob = {
     observationId: ID, labResultId: '33333333-3333-3333-3333-333333333333', isolateRef: 'iso:STUB-1', organismCode: '112283007', antimicrobialCode: 'J01DD04', method: null, breakpointVersion: 'EUCAST-2026', interpretation: 'R',

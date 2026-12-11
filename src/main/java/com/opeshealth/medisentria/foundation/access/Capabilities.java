@@ -339,6 +339,12 @@ public final class Capabilities {
         ALL.put("logistics.cold-chain.dispose", ColdChainService.DISPOSE);
         ALL.put("logistics.cold-chain.stock", ColdChainService.OWNER);
         ALL.put("logistics.cold-chain.decide", ColdChainService.APPROVE);
+        ALL.put("logistics.commodities.read", com.opeshealth.medisentria.logistics.CommodityService.READ);
+        ALL.put("logistics.commodities.report.read", com.opeshealth.medisentria.logistics.CommodityService.READ);
+        ALL.put("logistics.commodities.ingest", com.opeshealth.medisentria.logistics.CommodityService.OFFICER);
+        ALL.put("logistics.commodities.redistribute", com.opeshealth.medisentria.logistics.CommodityService.OFFICER);
+        ALL.put("logistics.commodities.respond", com.opeshealth.medisentria.logistics.CommodityService.PHARMACIST);
+        ALL.put("logistics.commodities.decide", com.opeshealth.medisentria.logistics.CommodityService.APPROVE);
         ALL.put("operations.backups.read", BackupRecoveryService.READ);
         ALL.put("operations.backups.report.read", BackupRecoveryService.READ);
         ALL.put("operations.backups.schedule", BackupRecoveryService.SCHEDULE);

@@ -1650,3 +1650,44 @@ test.describe.serial('map snapshots on the real stack', () => {
     await fr.screenshot({ path: `${SHOTS}/maps-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+test.describe.serial('health worker registry on the real stack', () => {
+  test('an administrator invites, a different steward verifies with step-up, permissions are granted, and a revoked licence blocks signatures but not emergency escalation', async ({ browser }) => {
+    test.setTimeout(180_000);
+    const prac = `prac:real-${Date.now()}`;
+    const admin = await asUser(browser, 'facadmin.synthetic', '/administration/health-workers');
+    await expect(admin.getByRole('heading', { level: 1, name: 'Health workers' })).toBeVisible();
+    await admin.getByLabel('Practitioner reference', { exact: true }).fill(prac);
+    await admin.getByLabel('Facility reference', { exact: true }).fill('facility:real-1');
+    await admin.getByLabel('Cadre', { exact: true }).fill('NURSE');
+    await admin.getByRole('button', { name: 'Invite', exact: true }).click();
+    await expect(admin.getByText('This worker has only been invited. Their registration and appointment are not verified yet.')).toBeVisible();
+    await expect(admin.getByRole('button', { name: 'Record verification' })).toHaveCount(0);
+    await expect(admin.getByRole('button', { name: 'Grant', exact: true })).toHaveCount(0);
+    const path = new URL(admin.url()).pathname;
+    const steward = await asUser(browser, 'steward.synthetic', path);
+    const exp = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+    await steward.getByLabel('Licence reference', { exact: true }).fill('licence:real-1');
+    await steward.getByLabel('Licence expiry', { exact: true }).fill(exp);
+    await steward.getByLabel('Facility appointment reference', { exact: true }).fill('appointment:real-1');
+    await steward.getByRole('button', { name: 'Record verification' }).click();
+    await expect(steward.locator('.badge', { hasText: 'Verified, no assignment' }).first()).toBeVisible();
+    await admin.goto(path);
+    await admin.getByLabel('Permission scope', { exact: true }).fill('scope:ward-a');
+    await admin.getByLabel('Assignment end', { exact: true }).fill(new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10));
+    await admin.getByRole('button', { name: 'Grant', exact: true }).click();
+    await expect(admin.locator('.badge', { hasText: 'Active assignment' }).first()).toBeVisible();
+    await steward.goto(path);
+    await steward.getByLabel('Reason', { exact: true }).fill('SUSPENDED');
+    await steward.getByRole('button', { name: 'Record licence revoked' }).click();
+    await expect(steward.locator('.badge', { hasText: 'Revoked' }).first()).toBeVisible();
+    await steward.getByRole('button', { name: 'Check what this worker may do' }).click();
+    await expect(steward.getByText('the professional licence is expired or revoked')).toBeVisible();
+    await expect(steward.getByRole('row', { name: /Essential emergency escalation/ }).getByText('Allowed')).toBeVisible();
+    await steward.screenshot({ path: `${SHOTS}/health-workers-record-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'facadmin.synthetic', '/administration/health-workers/reports', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Anomalies de titres et affectations arrivant à échéance').first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/health-workers-reports-fr-mobile.png`, fullPage: true });
+  });
+});

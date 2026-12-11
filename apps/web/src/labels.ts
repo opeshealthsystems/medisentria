@@ -53,7 +53,7 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   lab_verifier: { en: 'Laboratory verifier', fr: 'Vérificateur de laboratoire' },
   incident_commander: { en: 'Incident commander', fr: 'Commandant d’incident' },
   contact_tracer: { en: 'Contact tracer', fr: 'Agent de traçage des contacts' },
-  campaign_manager: { en: 'Prevention campaign manager', fr: 'Responsable de campagne de prévention' },
+  campaign_manager: { en: 'Campaign manager', fr: 'Responsable de campagne' },
   chw_supervisor: { en: 'Community health worker supervisor', fr: 'Superviseur des agents de santé communautaire' },
   campaign_planner: { en: 'Campaign planner', fr: 'Planificateur de campagne' },
   campaign_site_lead: { en: 'Campaign site lead', fr: 'Responsable de site de campagne' },
@@ -71,7 +71,6 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   epi_officer: { en: 'Immunisation programme officer', fr: 'Agent du programme de vaccination' },
   malaria_officer: { en: 'Malaria officer', fr: 'Agent du programme paludisme' },
   ntd_officer: { en: 'Tropical disease programme officer', fr: 'Agent du programme maladies tropicales négligées' },
-  campaign_manager: { en: 'Tropical disease campaign manager', fr: 'Responsable de campagne maladies tropicales' },
   hiv_programme_officer: { en: 'HIV programme officer', fr: 'Agent du programme VIH' },
   facility_surveillance_officer: { en: 'Facility surveillance officer', fr: 'Agent de surveillance de la formation sanitaire' },
 };
@@ -169,7 +168,7 @@ export function parseLines(text: string): string[][] {
 }
 
 export const KNOWN_ROLES = [
-  'campaign_manager', 'chw_supervisor', 'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
+  'chw_supervisor', 'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
   'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'hiv_programme_officer', 'assigned_clinician', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer', 'registration_officer', 'identity_steward', 'sre',
   'registry_steward', 'government_reviewer', 'localisation_steward', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',

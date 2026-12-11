@@ -3,6 +3,14 @@ import type { Lang } from './i18n';
 // Plain-language text for the codes the server returns. Unknown codes fall back to a readable form so nothing raw is shown as a key.
 // A unit test scans the Java sources and fails if a refusal reason used there has no entry here in both languages.
 const ACTIONS: Record<string, [string, string]> = {
+  MONITORING_DETECT: ['Recorded a service level breach', 'Dépassement de niveau de service enregistré'],
+  MONITORING_TRIAGE: ['Triaged an incident', 'Incident évalué'],
+  MONITORING_MITIGATE: ['Applied an incident mitigation', 'Mesure d’incident appliquée'],
+  MONITORING_VERIFY: ['Verified recovery from an incident', 'Rétablissement après incident vérifié'],
+  MONITORING_REVIEW: ['Published an internal incident review', 'Revue interne d’incident publiée'],
+  MONITORING_READ: ['Viewed an incident', 'Consultation d’un incident'],
+  MONITORING_LIST: ['Viewed incidents', 'Consultation des incidents'],
+  MONITORING_REPORT: ['Viewed the service level report', 'Consultation du rapport de niveau de service'],
   LOC_RELEASE_DRAFT: ['Drafted a language and calendar release', 'Version de langues et de calendrier rédigée'],
   LOC_LABEL_ADD: ['Added a label text', 'Texte de libellé ajouté'],
   LOC_CALENDAR_ADD: ['Added a national calendar day', 'Jour du calendrier national ajouté'],
@@ -402,6 +410,22 @@ const ACTIONS: Record<string, [string, string]> = {
   BACKUP_REPORT: ['Viewed the recovery objectives report', 'Consultation du rapport des objectifs de reprise'],
 };
 const REASONS: Record<string, [string, string]> = {
+  PERSONAL_DATA_IN_TELEMETRY: ['telemetry must not contain personal, clinical or financial data', 'la télémétrie ne doit pas contenir de données personnelles, cliniques ou financières'],
+  NO_SLO_BREACH: ['the observed value meets the target: there is no breach', 'la valeur observée atteint la cible : il n’y a pas de dépassement'],
+  NOT_TRIAGED: ['the incident must be triaged first', 'l’incident doit d’abord être évalué'],
+  MITIGATION_NOT_AUTHORISED: ['this mitigation is not on the authorised list', 'cette mesure ne figure pas dans la liste autorisée'],
+  NOT_MITIGATED: ['no mitigation has been applied yet', 'aucune mesure n’a encore été appliquée'],
+  VERIFIER_IS_MITIGATOR: ['the person who applied the mitigation cannot verify the recovery', 'la personne qui a appliqué la mesure ne peut pas vérifier le rétablissement'],
+  RECOVERY_NOT_DEMONSTRATED: ['the measured value does not meet the target', 'la valeur mesurée n’atteint pas la cible'],
+  RECOVERY_NOT_VERIFIED: ['recovery must be verified before the review is published', 'le rétablissement doit être vérifié avant la publication de la revue'],
+  ALREADY_MITIGATED: ['a different mitigation was already recorded', 'une autre mesure a déjà été enregistrée'],
+  ALREADY_RECOVERED: ['a different recovery was already recorded', 'un autre rétablissement a déjà été enregistré'],
+  ALREADY_REVIEWED: ['a different review was already published', 'une autre revue a déjà été publiée'],
+  DETECTED: ['breach detected', 'dépassement détecté'],
+  TRIAGED: ['triaged', 'évalué'],
+  MITIGATED: ['mitigation applied', 'mesure appliquée'],
+  RECOVERED: ['recovery verified', 'rétablissement vérifié'],
+  REVIEWED: ['review published', 'revue publiée'],
   UNSUPPORTED_JURISDICTION: ['only the Cameroon jurisdiction is supported', 'seule la juridiction du Cameroun est prise en charge'],
   UNSUPPORTED_TIMEZONE: ['only the Africa/Douala time zone is supported', 'seul le fuseau horaire Africa/Douala est pris en charge'],
   UNSUPPORTED_CURRENCY: ['only the CFA franc (XAF) is supported', 'seul le franc CFA (XAF) est pris en charge'],

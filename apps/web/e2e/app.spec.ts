@@ -1817,6 +1817,44 @@ test.describe('organisation tenancy pages (stubbed API; real-API evidence is in 
   });
 });
 
+test.describe('system monitoring pages (stubbed API; real-API evidence is in the backend integration tests)', () => {
+  const inc = {
+    incidentId: ID, serviceRef: 'svc:stub-gateway', tenantScope: 'tenant', severity: 'SEV1', metricRef: 'metric:availability-5m', sloTarget: 0.999, observedValue: 0.95, burnRate: 50, status: 'MITIGATED',
+    blastRadius: 'MULTI_TENANT', affectedServices: 3, incidentOwner: 'sre.synthetic', mitigation: 'ROLLBACK', changeRef: 'change:stub-1', mitigatedBy: 'sre.synthetic',
+    recoveryRef: null, recoveredValue: null, recoveredBy: null, reviewRef: null, detectedBy: 'sre.synthetic', detectedAt: '2026-12-11T10:00:00Z', minutesToRecover: null,
+    timeline: [{ kind: 'DETECTED', ref: 'metric:availability-5m', actor: 'sre.synthetic', at: '2026-12-11T10:00:00Z' }, { kind: 'MITIGATED', ref: 'ROLLBACK', actor: 'sre.synthetic', at: '2026-12-11T10:10:00Z' }],
+  };
+  const handlers = {
+    '/api/v1/operations/monitoring/incidents(\\?.*)?$': (r: Route) => r.fulfill({ json: [inc] }),
+    '/api/v1/operations/monitoring/incidents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: inc }),
+    '/api/v1/operations/monitoring/report(\\?.*)?$': (r: Route) => r.fulfill({ json: { incidents: 1, open: 1, bySeverity: { SEV1: 1, SEV2: 0, SEV3: 0, SEV4: 0 },
+      services: [{ serviceRef: 'svc:stub-gateway', incidents: 1, open: 1, worstBurnRate: 50, lowestObservedValue: 0.95, meanMinutesToRecover: null }],
+      resources: { heapUsedBytes: 104857600, heapMaxBytes: 1073741824, availableProcessors: 4, systemLoadAverage: null, uptimeSeconds: 600, measuredAt: '2026-12-11T10:20:00Z' }, sourceWatermark: null } }),
+  };
+  test('an SRE sees a mitigated incident with recovery verification; missing recovery time is not zero', async ({ page }) => {
+    await stub(page, ['operations.monitoring.read', 'operations.monitoring.report.read', 'operations.monitoring.operate', 'operations.monitoring.mitigate'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/operations/monitoring');
+    await expect(page.getByRole('heading', { level: 1, name: 'System monitoring' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /svc:stub-gateway/ }).getByText('Mitigation applied')).toBeVisible();
+    await page.goto(`/operations/monitoring/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record recovery' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Publish review' })).toHaveCount(0);
+    await page.goto('/operations/monitoring/reports');
+    await expect(page.getByText('no recovery yet')).toBeVisible();
+    await expect(page.getByText('nothing recorded yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a security administrator cannot operate; French labels', async ({ page }) => {
+    await stub(page, ['operations.monitoring.read', 'operations.monitoring.review'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/operations/monitoring/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record recovery' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: /Supervision du système/ })).toBeVisible();
+  });
+});
+
 test.describe('backup and recovery pages (stubbed API; real-API evidence is in the backend integration run)', () => {
   const bk = {
     backupId: ID, backupRef: 'backup:stub-1', serviceRef: 'service:stub-ledger', storageRegion: 'cm-yaounde-1', encryptionKeyRef: 'key:stub', watermark: '2026-12-09T09:30:00Z', expectedChecksum: 'sha256:stub', inventoryCount: 12,

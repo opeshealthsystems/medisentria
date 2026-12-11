@@ -92,6 +92,8 @@ const USERS = {
   'georeviewer.synthetic': 'Synthetic report reviewer (maps)',
   'tenantregistrar.synthetic': 'Synthetic organisation registrar',
   'tenantadmin.synthetic': 'Synthetic organisation administrator',
+  'supportagent.synthetic': 'Synthetic support agent',
+  'supportagent2.synthetic': 'Synthetic support agent (second)',
   'sre.synthetic': 'Synthetic site reliability engineer',
   'sre2.synthetic': 'Synthetic site reliability engineer (second)',
   'nobody.synthetic': 'Synthetic user with no grants',

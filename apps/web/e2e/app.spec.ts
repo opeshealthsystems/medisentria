@@ -2144,6 +2144,50 @@ test.describe('backup and recovery pages (stubbed API; real-API evidence is in t
   });
 });
 
+test.describe('noncommunicable diseases pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rec = {
+    recordId: ID, enrolmentRef: 'enrolment:ncd-stub-1', carePlanRef: 'care-plan:stub-1', episodeId: ID, patientLink: 'link:ncd-stub-1', programmeRef: 'ncd', packId: ID, policyVersion: 'v1', caseClassification: 'CONFIRMED', stillConfirmed: true,
+    latestOutcome: null, active: true, enrolledBy: 'ncdclinician.synthetic', followUp: { assignmentId: ID, assignee: 'ncdclinician2.synthetic', dueOn: '2026-12-01', reasonCode: 'ROUTINE_REVIEW', actor: 'ncdofficer.synthetic', done: false, overdue: true },
+    monitoring: [{ monitoringId: ID, kind: 'BLOOD_PRESSURE_CONTROL', sourceEvidence: 'evidence:bp-stub', resultCode: 'CONTROLLED', occurredOn: '2026-12-01T10:00:00Z', actor: 'ncdofficer.synthetic', verification: null, verifiedBy: null }],
+  };
+  const handlers = {
+    '/api/v1/programmes/noncommunicable-diseases/records$': (r: Route) => r.fulfill({ json: [rec] }),
+    '/api/v1/programmes/noncommunicable-diseases/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/programmes/noncommunicable-diseases/cohort$': (r: Route) => r.fulfill({ json: [{ episodeId: ID, patientLink: 'link:ncd-cohort-1', conditionCode: 'I10' }] }),
+    '/api/v1/programmes/noncommunicable-diseases/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'ncd', definitionVersion: 'v1', suppressionThreshold: 5, followUpAdherencePercent: null, unverifiedMonitoring: 1, sourceWatermark: '2026-12-01T10:00:00Z',
+      cells: [{ indicator: 'ACTIVE_COHORT', value: 6, suppressed: false }, { indicator: 'LATEST_CONTROL_VERIFIED_CONTROLLED', value: null, suppressed: true }, { indicator: 'FOLLOW_UP_DUE', value: null, suppressed: true }, { indicator: 'FOLLOW_UP_ATTENDED', value: 0, suppressed: false }, { indicator: 'FOLLOW_UP_OVERDUE', value: null, suppressed: true }] } }),
+  };
+  test('an officer sees the cohort and overdue follow-up, cannot enrol or verify; the report withholds small cells', async ({ page }) => {
+    await stub(page, ['programmes.noncommunicable-diseases.read', 'programmes.noncommunicable-diseases.report.read', 'programmes.noncommunicable-diseases.cohort', 'programmes.noncommunicable-diseases.monitoring', 'programmes.noncommunicable-diseases.follow-up.assign'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/noncommunicable-diseases');
+    await expect(page.getByRole('heading', { level: 1, name: 'Noncommunicable diseases' })).toBeVisible();
+    await expect(page.getByText('link:ncd-cohort-1')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Link care plan and enrol' })).toHaveCount(0);
+    await expect(page.getByRole('row', { name: /enrolment:ncd-stub-1/ }).getByText('Overdue')).toBeVisible();
+    await page.goto(`/programmes/noncommunicable-diseases/records/${ID}`);
+    await expect(page.getByText('evidence:bp-stub')).toBeVisible();
+    await expect(page.getByText('Awaiting verification')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toBeVisible();
+    await page.goto('/programmes/noncommunicable-diseases/reports');
+    await expect(page.getByText('Withheld (small number)')).toHaveCount(3);
+    await expect(page.getByText('Follow-ups overdue')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a clinician can link a care plan and verify; French labels', async ({ page }) => {
+    await stub(page, ['programmes.noncommunicable-diseases.read', 'programmes.noncommunicable-diseases.cohort', 'programmes.noncommunicable-diseases.enrol', 'programmes.noncommunicable-diseases.monitoring', 'programmes.noncommunicable-diseases.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/noncommunicable-diseases');
+    await expect(page.getByRole('button', { name: 'Link care plan and enrol' })).toBeVisible();
+    await page.goto(`/programmes/noncommunicable-diseases/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Vérifier', exact: true })).toBeVisible();
+  });
+});
+
 test.describe('mortality surveillance pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const rec = {
     recordId: ID, recordRef: 'MR-STUB-1', episodeId: ID, patientLink: 'link:stub-1', conditionCode: 'A41.9', status: 'AWAITING_CODING', outcome: 'DIED', eventTime: '2026-12-05T16:00:00Z', causeRestricted: true,

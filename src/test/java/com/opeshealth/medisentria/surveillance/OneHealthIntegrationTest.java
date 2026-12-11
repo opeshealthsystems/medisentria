@@ -1,0 +1,135 @@
+package com.opeshealth.medisentria.surveillance;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.opeshealth.medisentria.foundation.FoundationExceptions;
+import com.opeshealth.medisentria.foundation.FoundationTestBase;
+import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.surveillance.OneHealthService.*;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/** MS-26-T01..T03 against PostgreSQL. Geography, laboratory results and outbreak incidents are privileged fixtures standing in for CORE-01, MS-09 and MS-07. Synthetic data only. */
+class OneHealthIntegrationTest extends FoundationTestBase {
+    @Autowired OneHealthService svc;
+
+    private record Ctx(UUID tenant, String officer, String officer2, String commander, String outsider, UUID lab, UUID incident) { Principal as(String who) { return principal(tenant, who); } }
+    private Ctx ctx() {
+        UUID t = UUID.randomUUID(), v = UUID.randomUUID(), lab = UUID.randomUUID(), th = UUID.randomUUID(), ev = UUID.randomUUID(), inc = UUID.randomUUID();
+        adminSql("insert into geography_version(tenant_id,version_id,country_code,authority_ref,effective_from,source_hash,imported_by) values (?,?,'CM','authority:fixture','2020-01-01',?,'fixture')", t, v, "a".repeat(64));
+        adminSql("insert into geography_unit(tenant_id,version_id,code,level,name,parent_code,valid_from) values (?,?,'OH-R1','REGION','Fixture region',null,'2020-01-01'),(?,?,'OH-D1','DISTRICT','Fixture district','OH-R1','2020-01-01'),(?,?,'OH-H1','HEALTH_AREA','Fixture health area','OH-D1','2020-01-01')", t, v, t, v, t, v);
+        adminSql("insert into geography_event(tenant_id,version_id,state,actor,approval_ref) values (?,?,'PUBLISHED','fixture','fixture:approval')", t, v);
+        adminSql("insert into lab_result(tenant_id,result_id,specimen_ref,test_code,system_uri,method_code,result_value,interpretation,result_kind,source_version,received_by) values (?,?,'specimen:water-1','RVF-PCR','http://loinc.org','PCR','detected','POSITIVE','FINAL',1,'fixture')", t, lab);
+        adminSql("insert into od_threshold(tenant_id,threshold_id,condition_code,window_days,min_cases,min_completeness_percent,version_label,proposed_by) values (?,?,'A92.4',14,1,1,?,'fixture')", t, th, "v" + th.toString().substring(0, 6));
+        adminSql("insert into od_evaluation(tenant_id,evaluation_id,threshold_id,as_of,window_start,case_count,completeness_percent,outcome,evaluated_by) values (?,?,?,current_date,current_date-13,3,100.0,'THRESHOLD_EXCEEDED','fixture')", t, ev, th);
+        adminSql("insert into ob_incident(tenant_id,incident_id,incident_ref,evaluation_id,condition_code,commander,opened_by) values (?,?,?,?,'A92.4','fixture','fixture')", t, inc, "OB-" + inc.toString().substring(0, 8), ev);
+        Ctx c = new Ctx(t, subject("oho"), subject("oho"), subject("cmd"), subject("out"), lab, inc);
+        grant(t, c.officer(), "one_health_officer", "one_health_surveillance"); grant(t, c.officer2(), "one_health_officer", "one_health_surveillance");
+        grant(t, c.commander(), "incident_commander", "one_health_surveillance"); grant(t, c.outsider(), "epi_officer", "immunisation_programme");
+        return c;
+    }
+    private static final Instant SEEN = Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+    private static String ref() { return "OH-" + UUID.randomUUID().toString().substring(0, 8); }
+    private SignalView capture(Ctx c, String area, UUID lab) { return svc.capture(c.as(c.officer()), UUID.randomUUID(), ref(), "ANIMAL", "source:vet-post-1", "LIVESTOCK_DIE_OFF", area, SEEN, "MEDIUM", "evidence:photo-1", lab); }
+
+    @Test void captureValidateReferLinkFeedbackAndReport() { // MS-26-T01
+        Ctx c = ctx();
+        UUID id = UUID.randomUUID();
+        var s = svc.capture(c.as(c.officer()), id, "OH-0001", "ENVIRONMENT", "source:water-board", "WATER_CONTAMINATION", "OH-H1", SEEN, "MEDIUM", "evidence:sample-log", c.lab());
+        assertEquals("CAPTURED", s.status()); assertEquals("HEALTH_AREA", s.areaLevel()); assertEquals("Fixture health area", s.areaName()); assertEquals("NONE", s.humanCaseAttribution());
+        assertEquals(s, svc.capture(c.as(c.officer()), id, "OH-0001", "ENVIRONMENT", "source:water-board", "WATER_CONTAMINATION", "OH-H1", SEEN, "MEDIUM", "evidence:sample-log", c.lab()), "replay");
+        var v = svc.validate(c.as(c.officer2()), id, "VALIDATED", "HIGH", "LAB_CONFIRMED");
+        assertEquals("VALIDATED", v.status()); assertEquals("HIGH", v.validation().confidence());
+        UUID ref = UUID.randomUUID();
+        var r = svc.refer(c.as(c.officer()), id, ref, "WATER", "authority:water-1");
+        assertEquals("REFERRED", r.status()); assertEquals(1, r.referrals().size());
+        var l = svc.linkIncident(c.as(c.commander()), id, c.incident());
+        assertEquals("LINKED", l.status()); assertEquals(c.incident(), l.incidents().getFirst().incidentId()); assertEquals("NONE", l.humanCaseAttribution(), "an incident link never attributes a human case");
+        var f = svc.feedback(c.as(c.officer()), id, UUID.randomUUID(), ref, "ACTION_TAKEN", "feedback:water-1");
+        assertEquals("FEEDBACK_RECEIVED", f.status());
+        assertEquals("FEEDBACK_RECEIVED", svc.detail(c.as(c.commander()), id).status());
+        assertEquals(1, svc.signals(c.as(c.commander()), null, null, null, null).size());
+        assertEquals(1, svc.signals(c.as(c.commander()), "FEEDBACK_RECEIVED", "OH-H1", null, null).size());
+        assertEquals(0, svc.signals(c.as(c.commander()), "CAPTURED", null, null, null).size());
+        assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and action='ONE_HEALTH_VIEW' and decision='ALLOW'", c.tenant()) >= 1);
+        var rep = svc.report(c.as(c.commander()), null, null);
+        assertEquals("FRESH", rep.freshness());
+        assertEquals("SUPPRESSED", rep.figures().stream().filter(x -> x.key().equals("ONE_HEALTH_SIGNALS")).findFirst().orElseThrow().status(), "one signal is a small cell");
+        assertTrue(rep.bySectorAndStatus().getFirst().suppressed());
+    }
+
+    @Test void reportNeverShowsMissingAsZero() { // MS-26-T01 (report)
+        Ctx c = ctx();
+        var empty = svc.report(c.as(c.officer()), null, null);
+        assertEquals("NO_DATA", empty.freshness()); assertNull(empty.sourceWatermark());
+        assertEquals("NOT_CONFIGURED", empty.figures().stream().filter(x -> x.key().equals("ONE_HEALTH_SIGNALS")).findFirst().orElseThrow().status());
+        for (int i = 0; i < 6; i++) { var s = capture(c, "OH-D1", null); svc.validate(c.as(c.officer2()), s.signalId(), "VALIDATED", "MEDIUM", "FIELD_VERIFIED"); }
+        var rep = svc.report(c.as(c.officer()), null, null);
+        assertEquals(6L, rep.figures().stream().filter(x -> x.key().equals("ONE_HEALTH_SIGNALS")).findFirst().orElseThrow().value());
+        assertEquals(6L, rep.figures().stream().filter(x -> x.key().equals("ONE_HEALTH_SIGNALS_VALIDATED")).findFirst().orElseThrow().value());
+        assertEquals(0L, rep.figures().stream().filter(x -> x.key().equals("ONE_HEALTH_SIGNALS_AWAITING_VALIDATION")).findFirst().orElseThrow().value());
+        assertEquals(6L, rep.bySectorAndStatus().getFirst().signals());
+        var future = svc.report(c.as(c.officer()), Instant.now().plus(1, ChronoUnit.DAYS), null);
+        assertEquals(0L, future.figures().stream().filter(x -> x.key().equals("ONE_HEALTH_SIGNALS")).findFirst().orElseThrow().value(), "an empty period is a real zero because the source exists");
+    }
+
+    @Test void precisionIndependenceAndValidationInvariants() { // MS-26-T02
+        Ctx c = ctx();
+        assertThrows(FoundationExceptions.Rejected.class, () -> capture(c, "OH-R1", null));
+        assertEquals(1, denials(c.tenant(), "ONE_HEALTH_AREA_TOO_COARSE"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> capture(c, "UNKNOWN-AREA", null));
+        assertEquals(1, denials(c.tenant(), "ONE_HEALTH_AREA_NOT_PUBLISHED"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.capture(c.as(c.officer()), UUID.randomUUID(), ref(), "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-D1", Instant.now().plus(2, ChronoUnit.DAYS), "LOW", "evidence:x", null));
+        assertEquals(1, denials(c.tenant(), "ONE_HEALTH_OBSERVED_IN_FUTURE"));
+        assertThrows(FoundationExceptions.Missing.class, () -> capture(c, "OH-D1", UUID.randomUUID()), "an unknown lab result");
+        assertThrows(IllegalArgumentException.class, () -> svc.capture(c.as(c.officer()), UUID.randomUUID(), ref(), "PLANT", "source:x", "X", "OH-D1", SEEN, "LOW", "evidence:x", null));
+        assertEquals(0, adminCount("select count(*) from oh_signal where tenant_id=?", c.tenant()), "refusals leave nothing behind");
+        var s = capture(c, "OH-D1", null);
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.validate(c.as(c.officer()), s.signalId(), "VALIDATED", "MEDIUM", "SELF"));
+        assertEquals(1, denials(c.tenant(), "ONE_HEALTH_VALIDATOR_IS_CAPTURER"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.validate(c.as(c.officer2()), s.signalId(), "VALIDATED", "HIGH", "NO_LAB"));
+        assertEquals(1, denials(c.tenant(), "ONE_HEALTH_HIGH_CONFIDENCE_NEEDS_LAB"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.refer(c.as(c.officer()), s.signalId(), UUID.randomUUID(), "ANIMAL_HEALTH", "authority:vet"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.linkIncident(c.as(c.commander()), s.signalId(), c.incident()));
+        assertEquals(2, denials(c.tenant(), "ONE_HEALTH_VALIDATION_REQUIRED"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.feedback(c.as(c.officer()), s.signalId(), UUID.randomUUID(), UUID.randomUUID(), "CONFIRMED", "feedback:x"));
+        assertEquals(1, denials(c.tenant(), "ONE_HEALTH_REFERRAL_REQUIRED"));
+        var rej = svc.validate(c.as(c.commander()), s.signalId(), "REJECTED", null, "SOURCE_UNRELIABLE");
+        assertEquals("REJECTED", rej.status());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.refer(c.as(c.officer()), s.signalId(), UUID.randomUUID(), "ANIMAL_HEALTH", "authority:vet"), "a rejected signal cannot be referred");
+        assertThrows(Exception.class, () -> adminSql("update oh_signal set confidence='HIGH' where tenant_id=?", c.tenant()), "append-only");
+        assertEquals(0, adminCount("select count(*) from information_schema.columns where table_name like 'oh\\_%' and (column_name like '%patient%' or column_name like '%case%')"), "no human case attribution column exists");
+    }
+
+    @Test void replaysConflictsRolesAndTenantIsolation() { // MS-26-T03
+        Ctx c = ctx();
+        UUID id = UUID.randomUUID();
+        svc.capture(c.as(c.officer()), id, "OH-R-1", "HUMAN", "source:clinic", "CLUSTER_FEVER", "OH-D1", SEEN, "LOW", "evidence:x", null);
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.capture(c.as(c.officer()), id, "OH-R-1", "HUMAN", "source:clinic", "CLUSTER_FEVER", "OH-D1", SEEN, "MEDIUM", "evidence:x", null));
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.capture(c.as(c.officer()), UUID.randomUUID(), "OH-R-1", "HUMAN", "source:clinic", "CLUSTER_FEVER", "OH-D1", SEEN, "LOW", "evidence:x", null));
+        var v = svc.validate(c.as(c.officer2()), id, "VALIDATED", "LOW", "OK");
+        assertEquals(v, svc.validate(c.as(c.officer2()), id, "VALIDATED", "LOW", "OK"));
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.validate(c.as(c.officer2()), id, "REJECTED", null, "OK"));
+        UUID rid = UUID.randomUUID();
+        svc.refer(c.as(c.officer()), id, rid, "HUMAN_HEALTH", "authority:moh");
+        assertEquals(1, svc.refer(c.as(c.officer()), id, rid, "HUMAN_HEALTH", "authority:moh").referrals().size(), "replay");
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.refer(c.as(c.officer()), id, rid, "WILDLIFE", "authority:moh"));
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.refer(c.as(c.officer()), id, UUID.randomUUID(), "HUMAN_HEALTH", "authority:moh2"));
+        svc.linkIncident(c.as(c.commander()), id, c.incident());
+        assertEquals(1, svc.linkIncident(c.as(c.commander()), id, c.incident()).incidents().size());
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.linkIncident(c.as(c.commander()), id, UUID.randomUUID()));
+        // Roles: the officer cannot link incidents, the commander cannot capture, an outsider cannot read.
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.linkIncident(c.as(c.officer()), id, c.incident()));
+        assertThrows(FoundationExceptions.Denied.class, () -> capture(new Ctx(c.tenant(), c.commander(), c.officer2(), c.commander(), c.outsider(), c.lab(), c.incident()), "OH-D1", null));
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.detail(c.as(c.outsider()), id));
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.report(c.as(c.outsider()), null, null));
+        // Tenant isolation.
+        Ctx other = ctx();
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(other.as(other.commander()), id));
+        assertTrue(svc.signals(other.as(other.commander()), null, null, null, null).isEmpty());
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.linkIncident(c.as(c.commander()), id, other.incident()), "an incident from another tenant");
+    }
+}

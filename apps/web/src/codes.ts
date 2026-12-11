@@ -3,6 +3,14 @@ import type { Lang } from './i18n';
 // Plain-language text for the codes the server returns. Unknown codes fall back to a readable form so nothing raw is shown as a key.
 // A unit test scans the Java sources and fails if a refusal reason used there has no entry here in both languages.
 const ACTIONS: Record<string, [string, string]> = {
+  ONE_HEALTH_CAPTURE: ['Captured a One Health signal', 'Signal Une seule santé saisi'],
+  ONE_HEALTH_VALIDATE: ['Validated a One Health signal', 'Signal Une seule santé validé'],
+  ONE_HEALTH_REFER: ['Referred a signal to an authority', 'Signal orienté vers une autorité'],
+  ONE_HEALTH_LINK_INCIDENT: ['Linked a signal to an incident', 'Signal lié à un incident'],
+  ONE_HEALTH_FEEDBACK: ['Recorded authority feedback', 'Retour de l’autorité enregistré'],
+  ONE_HEALTH_VIEW: ['Opened a One Health signal', 'Signal Une seule santé ouvert'],
+  ONE_HEALTH_LIST: ['Viewed One Health signals', 'Consultation des signaux Une seule santé'],
+  ONE_HEALTH_REPORT: ['Viewed the cross-sector signals report', 'Consultation du rapport des signaux intersectoriels'],
   MORTALITY_RECEIVE: ['Recorded verified outcome evidence', 'Preuve vérifiée d’issue enregistrée'],
   MORTALITY_CORRECT: ['Corrected an outcome', 'Issue corrigée'],
   MORTALITY_CERTIFY: ['Certified a cause of death', 'Cause de décès certifiée'],
@@ -437,6 +445,16 @@ const ACTIONS: Record<string, [string, string]> = {
   BACKUP_REPORT: ['Viewed the recovery objectives report', 'Consultation du rapport des objectifs de reprise'],
 };
 const REASONS: Record<string, [string, string]> = {
+  ONE_HEALTH_SIGNAL_REF_EXISTS: ['this signal reference is already used', 'cette référence de signal est déjà utilisée'],
+  ONE_HEALTH_OBSERVED_IN_FUTURE: ['the observation time is in the future', 'l’heure d’observation est dans le futur'],
+  ONE_HEALTH_AREA_NOT_PUBLISHED: ['the area is not in a published geography', 'la zone ne figure pas dans une géographie publiée'],
+  ONE_HEALTH_AREA_TOO_COARSE: ['the location must be a district or health area', 'le lieu doit être un district ou une aire de santé'],
+  ONE_HEALTH_ALREADY_VALIDATED: ['this signal has already been validated', 'ce signal a déjà été validé'],
+  ONE_HEALTH_VALIDATOR_IS_CAPTURER: ['the person who captured a signal cannot validate it', 'la personne qui a saisi un signal ne peut pas le valider'],
+  ONE_HEALTH_HIGH_CONFIDENCE_NEEDS_LAB: ['high confidence needs a laboratory result', 'une confiance élevée exige un résultat de laboratoire'],
+  ONE_HEALTH_VALIDATION_REQUIRED: ['the signal must be validated first', 'le signal doit d’abord être validé'],
+  ONE_HEALTH_ALREADY_REFERRED: ['this signal is already referred to that authority', 'ce signal est déjà orienté vers cette autorité'],
+  ONE_HEALTH_REFERRAL_REQUIRED: ['feedback must answer a referral of this signal', 'le retour doit répondre à une orientation de ce signal'],
   STALE_SOURCE_VERSION: ['the source version is not newer than the current one', 'la version de la source n’est pas plus récente que l’actuelle'],
   DEATH_NOT_ASSUMED_FROM_LOSS_TO_FOLLOW_UP: ['death is never assumed from loss to follow-up', 'le décès n’est jamais présumé d’une perte de vue'],
   DEATH_EVIDENCE_REQUIRED: ['a death needs death evidence', 'un décès exige une preuve de décès'],

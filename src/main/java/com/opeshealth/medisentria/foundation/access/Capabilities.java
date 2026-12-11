@@ -1,6 +1,7 @@
 package com.opeshealth.medisentria.foundation.access;
 
 import com.opeshealth.medisentria.foundation.Gate;
+import com.opeshealth.medisentria.governance.ConsentGovernanceService;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.foundation.audit.AuditReviewService;
 import com.opeshealth.medisentria.foundation.facility.FacilityService;
@@ -44,6 +45,10 @@ public final class Capabilities {
 
     public static final Map<String, Gate.Requirement> ALL = new LinkedHashMap<>();
     static {
+        ALL.put("governance.consent.read", ConsentGovernanceService.READ);
+        ALL.put("governance.consent.report.read", ConsentGovernanceService.READ);
+        ALL.put("governance.consent.register", ConsentGovernanceService.AUTHOR);
+        ALL.put("governance.consent.review", ConsentGovernanceService.REVIEW);
         ALL.put("administrative-areas.read", GeographyService.READ);
         ALL.put("administrative-areas.report.read", GeographyService.READ);
         ALL.put("administrative-areas.import", GeographyService.STEWARD);

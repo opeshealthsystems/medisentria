@@ -49,4 +49,5 @@ class PharmacovigilanceController {
         return service.recordSubmission(Principal.from(jwt), id, b.submissionId(), b.authorityRef(), b.contractVersion(), b.approvalRef());
     }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt) { return com.opeshealth.medisentria.reporting.ReportCsv.response("pharmacovigilance-report", service.report(Principal.from(jwt))); }
 }

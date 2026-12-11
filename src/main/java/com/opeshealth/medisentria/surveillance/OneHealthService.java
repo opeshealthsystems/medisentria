@@ -282,5 +282,4 @@ public class OneHealthService {
         }
         return hidden;
     }
-    }
 }

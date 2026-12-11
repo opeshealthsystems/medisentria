@@ -200,4 +200,3 @@ export const KNOWN_ROLES = [
   'one_health_officer',
 ] as const;
 
-  'one_health_officer',] as const;

@@ -46,6 +46,7 @@ import { DashboardWorkspace, DashboardRecordPage, DashboardReports } from './pag
 import { PerformanceWorkspace, PerformanceRecordPage, PerformanceReports } from './pages/performance';
 import { ReportsWorkspace, ReportsRecordPage, ReportsReports } from './pages/reporting';
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
+import { ChildHealthWorkspace, ChildHealthRecordPage, ChildHealthReports } from './pages/childHealth';
 import { MalariaWorkspace, MalariaRecordPage, MalariaReports } from './pages/malaria';
 import { CasesWorkspace, CasesRecord, CasesReports, NotificationsWorkspace, NotificationsRecord, NotificationsReports } from './pages/surveillance';
 import { LanguagesWorkspace, LanguagesRecordPage, LanguagesReports } from './pages/languages';
@@ -96,6 +97,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   reportsFacilityPerformance: { workspace: PerformanceWorkspace, record: PerformanceRecordPage, reports: PerformanceReports },
   programmesVaccinationCampaigns: { workspace: CampaignsWorkspace, record: CampaignsRecordPage, reports: CampaignsReports },
   programmesImmunisation: { workspace: ImmunisationWorkspace, record: ImmunisationRecordPage, reports: ImmunisationReports },
+  programmesChildHealth: { workspace: ChildHealthWorkspace, record: ChildHealthRecordPage, reports: ChildHealthReports },
   programmesMalaria: { workspace: MalariaWorkspace, record: MalariaRecordPage, reports: MalariaReports },
   surveillanceNotifications: { workspace: NotificationsWorkspace, record: NotificationsRecord, reports: NotificationsReports },
 };

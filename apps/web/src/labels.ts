@@ -60,6 +60,9 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   vaccinator: { en: 'Vaccinator', fr: 'Vaccinateur' },
   epi_officer: { en: 'Immunisation programme officer', fr: 'Agent du programme de vaccination' },
   malaria_officer: { en: 'Malaria officer', fr: 'Agent du programme paludisme' },
+  child_health_officer: { en: 'Child health officer', fr: 'Agent de santé infantile' },
+  chw: { en: 'Community health worker', fr: 'Agent de santé communautaire' },
+  assigned_clinician: { en: 'Assigned clinician', fr: 'Clinicien assigné' },
   facility_surveillance_officer: { en: 'Facility surveillance officer', fr: 'Agent de surveillance de la formation sanitaire' },
 };
 
@@ -104,9 +107,17 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   facility_performance: { en: 'Facility performance', fr: 'Performance des formations sanitaires' },
   immunisation_programme: { en: 'Immunisation programme', fr: 'Programme de vaccination' },
   malaria_programme: { en: 'Malaria programme', fr: 'Programme paludisme' },
+  child_health_programme: { en: 'Child health and nutrition', fr: 'Santé et nutrition de l’enfant' },
 };
 
 export const STATE_LABELS: Record<string, { en: string; fr: string }> = {
+  AWAITING_VERIFICATION: { en: 'Awaiting verification', fr: 'En attente de vérification' }, SCREENED: { en: 'Checked', fr: 'Dépisté' },
+  REFERRAL_OPEN: { en: 'Referral open', fr: 'Référence en cours' }, REFERRAL_CLOSED: { en: 'Referral closed', fr: 'Référence clôturée' },
+  WEIGHT: { en: 'Weight', fr: 'Poids' }, LENGTH_HEIGHT: { en: 'Length or height', fr: 'Taille' }, MUAC: { en: 'Mid-upper arm circumference', fr: 'Périmètre brachial' },
+  HEAD_CIRCUMFERENCE: { en: 'Head circumference', fr: 'Périmètre crânien' }, BILATERAL_OEDEMA: { en: 'Bilateral oedema', fr: 'Œdème bilatéral' },
+  NO_CRITERION_MET: { en: 'No approved criterion met', fr: 'Aucun critère approuvé atteint' },
+  NOT_COMPLETED: { en: 'Not completed', fr: 'Non effectuée' }, DECLINED: { en: 'Declined', fr: 'Refusée' },
+  REGISTERED: { en: 'Registered', fr: 'Enregistré' }, COMPLETED: { en: 'Completed', fr: 'Effectuée' },
   REQUESTED: { en: 'Requested', fr: 'Demandé' }, APPROVED: { en: 'Approved', fr: 'Approuvé' }, REJECTED: { en: 'Rejected', fr: 'Rejeté' },
   REVOKED: { en: 'Withdrawn', fr: 'Retiré' }, EXPIRED: { en: 'Expired', fr: 'Expiré' }, SUBMITTED: { en: 'Submitted', fr: 'Envoyée' },
   VERIFIED: { en: 'Verified', fr: 'Vérifiée' }, ACTIVE: { en: 'Active', fr: 'Active' }, DRAFT: { en: 'Draft', fr: 'Brouillon' },
@@ -138,7 +149,7 @@ export function parseLines(text: string): string[][] {
 export const KNOWN_ROLES = [
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer', 'registration_officer', 'identity_steward', 'sre',
   'registry_steward', 'government_reviewer', 'localisation_steward', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
-  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
+  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'child_health_officer', 'chw', 'assigned_clinician', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer', 'registration_officer', 'identity_steward',
   'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward', 'tenant_registrar', 'sre',
 ] as const;

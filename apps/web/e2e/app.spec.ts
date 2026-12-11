@@ -1667,6 +1667,54 @@ test.describe('map snapshot pages (stubbed API; real-API evidence is in the real
   });
 });
 
+test.describe('child health pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const child = {
+    childId: ID, familyName: 'Stubfamily', givenName: 'Stubchild', birthDate: '2025-06-01', gender: 'female', areaCode: 'SYN-CH-D1', status: 'REFERRAL_OPEN', createdBy: 'chw.synthetic', createdAt: '2026-12-01T10:00:00Z',
+    immunisation: { linked: true, overdue: 1, due: 0, given: 3 },
+    measurements: [
+      { measurementId: ID, measurementCode: 'MUAC', measurement: 110, unit: 'mm', measurementMethod: 'TAPE', sourceEvidence: 'evidence:card-stub', measuredOn: '2026-12-01', ageAtEventMonths: 18, actor: 'chw.synthetic',
+        verification: 'VERIFIED', verifiedBy: 'chclinician.synthetic', evaluationId: ID, classification: 'NO_CRITERION_MET', criteriaVersion: 'syn-1' },
+      { measurementId: '22222222-2222-2222-2222-222222222222', measurementCode: 'WEIGHT', measurement: 9.5, unit: 'kg', measurementMethod: 'SCALE', sourceEvidence: 'evidence:scale-stub', measuredOn: '2026-12-02', ageAtEventMonths: 18,
+        actor: 'chw.synthetic', verification: null, verifiedBy: null, evaluationId: null, classification: null, criteriaVersion: null }],
+    referrals: [{ referralId: ID, evaluationId: ID, referralRef: 'referral:stub-1', assignee: 'chw2.synthetic', dueOn: '2026-12-05', actor: 'chofficer.synthetic', outcome: null, outcomeBy: null, overdue: true }],
+  };
+  const handlers = {
+    '/api/v1/programmes/child-health/records(\\?.*)?$': (r: Route) => r.fulfill({ json: { items: [child], asOf: '2026-12-10T10:00:00Z', unverifiedMeasurements: 1, openReferrals: 1 } }),
+    '/api/v1/programmes/child-health/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: child }),
+    '/api/v1/programmes/child-health/report(\\?.*)?$': (r: Route) => r.fulfill({ json: { definitionVersion: 'syn-1', packVersion: 'v1', periodStart: '2025-12-10', periodEnd: '2026-12-10', areaCode: null, suppressionThreshold: 5,
+      denominatorAvailable: false, denominatorSource: null, denominatorYear: null, screeningCoveragePercent: null, referralCompletionPercent: null, unverifiedMeasurements: 1, sourceWatermark: '2026-12-01T10:00:00Z',
+      cells: [{ indicator: 'CHILDREN_REGISTERED', value: 7, suppressed: false }, { indicator: 'CHILDREN_UNDER_FIVE', value: 7, suppressed: false }, { indicator: 'CHILDREN_SCREENED', value: 6, suppressed: false },
+        { indicator: 'REFERRALS_ASSIGNED', value: null, suppressed: true }, { indicator: 'REFERRALS_COMPLETED', value: 0, suppressed: false }, { indicator: 'REFERRALS_OVERDUE', value: null, suppressed: true }, { indicator: 'IMMUNISATION_OVERDUE', value: 0, suppressed: false }] } }),
+  };
+  test('a community health worker records evidence but cannot verify; the report withholds small cells and never shows a missing denominator as zero', async ({ page }) => {
+    await stub(page, ['programmes.child-health.read', 'programmes.child-health.report.read', 'programmes.child-health.register', 'programmes.child-health.measure', 'programmes.child-health.referral.outcome'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/child-health');
+    await expect(page.getByRole('heading', { level: 1, name: 'Child health and nutrition' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Stubfamily/ }).getByText('Referral open')).toBeVisible();
+    await page.goto(`/programmes/child-health/records/${ID}`);
+    await expect(page.getByText('evidence:scale-stub')).toBeVisible();
+    await expect(page.getByText('Awaiting verification').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Record measurement' })).toBeVisible();
+    await expect(page.getByText('1 overdue, 0 due now, 3 given')).toBeVisible();
+    await page.goto('/programmes/child-health/reports');
+    await expect(page.getByText('Withheld (small number)').first()).toBeVisible();
+    await expect(page.getByText('Not available for this area and year')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a clinician can verify and evaluate; French labels', async ({ page }) => {
+    await stub(page, ['programmes.child-health.read', 'programmes.child-health.verify', 'programmes.child-health.evaluate'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/child-health/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record measurement' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Assign referral' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Vérifier', exact: true })).toBeVisible();
+  });
+});
+
 test.describe('languages and calendar pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const rel = {
     releaseId: ID, policyRef: 'policy:cm-ui', version: '2027.1', jurisdiction: 'CM', locales: 'en-CM,fr-CM', timezone: 'Africa/Douala', currency: 'XAF', currencyMinorUnits: 0, calendarRef: 'calendar:cm-2027',

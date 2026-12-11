@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
  * exposure under a purpose reference, assign a tracer, the assigned tracer records outcomes, a SYMPTOMATIC outcome always records an escalation to the incident commander, and once the
  * set's retention date passes (or closure is recorded) the contacts are restricted to the privacy officer. Invariants: a tracer sees only contacts assigned to them; no operation lists
  * contacts across incidents (reads are per incident or per assigned contact, and the report is aggregate only). Gap: the purpose is a reference supplied by the commander, not yet checked
- * against a governed purpose register; small counts are not yet suppressed in the aggregate report.
+ * against a governed purpose register; the operational report is unsuppressed for authorised roles; the publishable report applies small-count and differencing suppression.
  */
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
@@ -242,4 +242,20 @@ public class ContactTracingService {
         Double rate = c[1] == 0 ? null : Math.round(c[2] * 1000.0 / c[1]) / 10.0;
         return new Report(s[0], s[1], c[0], c[1], c[2], c[3], (Long) e[0], (Long) e[1], rate, mean);
     }
+    /** Publishable form of the report: small non-zero counts and the counts they could be recovered from are suppressed (null, never zero); rates are withheld when their inputs are. */
+    public record PublishedReport(List<com.opeshealth.medisentria.reporting.Disclosure.Figure> figures, Double completionPercent, Double meanEscalationHours, int threshold) {}
+
+    @Transactional(readOnly = true)
+    public PublishedReport publishedReport(Principal p) {
+        Report r = report(p);
+        var raw = new java.util.LinkedHashMap<String, Long>();
+        raw.put("CONTACTS", r.contacts()); raw.put("CONTACTS_ASSIGNED", r.assigned()); raw.put("CONTACTS_FOLLOWED_UP", r.followedUp()); raw.put("CONTACTS_UNREACHABLE", r.unreachable());
+        raw.put("CONTACT_ESCALATIONS", r.escalations()); raw.put("CONTACT_ESCALATIONS_ACKNOWLEDGED", r.escalationsAcknowledged());
+        int th = com.opeshealth.medisentria.reporting.Disclosure.DEFAULT_THRESHOLD;
+        var figs = com.opeshealth.medisentria.reporting.Disclosure.apply(raw, th);
+        java.util.function.Predicate<String> ok = k -> figs.stream().anyMatch(f -> f.key().equals(k) && "OK".equals(f.status()));
+        return new PublishedReport(figs, ok.test("CONTACTS_FOLLOWED_UP") && ok.test("CONTACTS_ASSIGNED") ? r.completionPercent() : null,
+            ok.test("CONTACT_ESCALATIONS_ACKNOWLEDGED") ? r.meanEscalationHours() : null, th);
+    }
+
 }

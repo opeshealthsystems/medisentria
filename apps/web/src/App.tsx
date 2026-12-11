@@ -30,6 +30,7 @@ import { ExportsWorkspace, ExportsRecordPage, ExportsReports } from './pages/exp
 import { PopulationWorkspace, PopulationRecordPage, PopulationReports } from './pages/population';
 import { ResearchWorkspace, ResearchRecordPage, ResearchReports } from './pages/research';
 import { MapsWorkspace, MapsRecordPage, MapsReports } from './pages/maps';
+import { MonitoringWorkspace, MonitoringRecordPage, MonitoringReports } from './pages/monitoring';
 import { HealthWorkersWorkspace, HealthWorkersRecordPage, HealthWorkersReports } from './pages/healthWorkers';
 import { IndicatorsWorkspace, IndicatorsRecordPage, IndicatorsReports } from './pages/indicators';
 import { PortalWorkspace, PortalRecordPage, PortalReports } from './pages/portal';
@@ -66,6 +67,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   analyticsPopulation: { workspace: PopulationWorkspace, record: PopulationRecordPage, reports: PopulationReports },
   analyticsResearch: { workspace: ResearchWorkspace, record: ResearchRecordPage, reports: ResearchReports },
   analyticsMaps: { workspace: MapsWorkspace, record: MapsRecordPage, reports: MapsReports },
+  operationsMonitoring: { workspace: MonitoringWorkspace, record: MonitoringRecordPage, reports: MonitoringReports },
   healthWorkers: { workspace: HealthWorkersWorkspace, record: HealthWorkersRecordPage, reports: HealthWorkersReports },
   analyticsIndicators: { workspace: IndicatorsWorkspace, record: IndicatorsRecordPage, reports: IndicatorsReports },
   integrationsPortal: { workspace: PortalWorkspace, record: PortalRecordPage, reports: PortalReports },

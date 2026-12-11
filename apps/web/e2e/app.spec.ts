@@ -1699,17 +1699,24 @@ test.describe('patient identity pages (stubbed API; real-API evidence is in the 
     await expect(page.getByRole('button', { name: 'Proposer la liaison' })).toBeVisible();
     await page.goto('/identity/patients');
     await expect(page.getByRole('heading', { level: 1, name: 'Identité des patients' })).toBeVisible();
+  });
+});
+
 test.describe('health worker registry pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const w = {
     workerId: ID, practitionerRef: 'prac:stub-1', facilityRef: 'facility:stub-1', cadreCode: 'NURSE', status: 'ACTIVE', licenceRef: 'licence:stub-1', licenceExpiry: '2027-06-01', licenceStatus: 'REVOKED',
     appointmentRef: 'appointment:stub-1', verifiedBy: 'steward.synthetic', scopeRef: 'scope:ward-a', assignmentStart: '2026-12-01', assignmentEnd: '2027-03-01', revokeReason: null, invitedBy: 'facadmin.synthetic', createdAt: '2026-12-01T10:00:00Z',
     timeline: [{ kind: 'INVITED', ref: 'facility:stub-1', actor: 'facadmin.synthetic', at: '2026-12-01T10:00:00Z' }, { kind: 'LICENCE_REVOKED', ref: 'SUSPENDED', actor: 'steward.synthetic', at: '2026-12-02T10:00:00Z' }],
+  };
+  const handlers = {
     '/api/v1/administration/health-workers/workers$': (r: Route) => r.fulfill({ json: [w] }),
     '/api/v1/administration/health-workers/workers/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: w }),
     '/api/v1/administration/health-workers/workers/[0-9a-f-]{36}/authority$': (r: Route) => { const c = new URL(r.request().url()).searchParams.get('actionClass'); return r.fulfill({ json: c === 'EMERGENCY_ESCALATION' ? { actionClass: c, allowed: true, reasonCode: 'ALLOWED' } : { actionClass: c, allowed: false, reasonCode: 'LICENCE_NOT_VALID' } }); },
     '/api/v1/administration/health-workers/report$': (r: Route) => r.fulfill({ json: { workers: 1, invited: 0, verified: 0, active: 1, revoked: 0, licenceExpired: 0, licenceRevoked: 1, licenceExpiringSoon: 0, activeWithInvalidLicence: 1, assignmentsExpiringSoon: 0, assignmentsLapsed: 0, expiringDays: 30, sourceWatermark: null } }),
+  };
   test('an administrator sees a revoked licence that blocks signatures but not emergency escalation', async ({ page }) => {
     await stub(page, ['administration.health-workers.read', 'administration.health-workers.report.read', 'administration.health-workers.invite'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto('/administration/health-workers');
     await expect(page.getByRole('heading', { level: 1, name: 'Health workers' })).toBeVisible();
     await expect(page.getByRole('row', { name: /prac:stub-1/ }).getByText('Active assignment')).toBeVisible();
@@ -1721,34 +1728,88 @@ test.describe('health worker registry pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('button', { name: 'Record verification' })).toHaveCount(0);
     await page.goto('/administration/health-workers/reports');
     await expect(page.getByText('nothing recorded yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('a registry steward sees verification; French labels', async ({ page }) => {
     await stub(page, ['administration.health-workers.read', 'administration.health-workers.verify'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto(`/administration/health-workers/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Record verification' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'End assignment on departure' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('button', { name: 'Enregistrer la vérification' })).toBeVisible();
+  });
+});
+
 test.describe('organisation tenancy pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const ten = {
     requestId: ID, organisationRef: 'org:stub-district', registrationRef: 'reg:stub-1', tenantId: '44444444-4444-4444-8444-444444444441', controllerRef: 'controller:stub', requestedEntitlements: ['reporting', 'surveillance'],
     productEntitlements: [], status: 'VERIFIED', requestedBy: 'tenantregistrar.synthetic', verifiedBy: 'reviewer.synthetic', approvedBy: null, continuityRef: null,
     timeline: [{ state: 'VERIFIED', evidenceRef: 'authority:stub', secondaryRef: 'legal:stub', reasonCode: null, approvedEntitlements: null, actor: 'reviewer.synthetic', at: '2026-12-09T10:00:00Z' }], createdAt: '2026-12-08T10:00:00Z',
+  };
+  const handlers = {
     '/api/v1/administration/organisations/tenancies(\\?.*)?$': (r: Route) => r.fulfill({ json: [ten] }),
     '/api/v1/administration/organisations/tenancies/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ten }),
     '/api/v1/administration/organisations/report$': (r: Route) => r.fulfill({ json: { tenancies: 1, requested: 0, verified: 1, active: 0, suspended: 0, suspendedWithContinuity: 0, offboarded: 0, rejected: 0, meanHoursRequestToActive: null, awaitingDecision: 1, sourceWatermark: '2026-12-09T10:00:00Z' } }),
+  };
   test('an administrator sees a verified request with approval controls; missing latency is not zero', async ({ page }) => {
     await stub(page, ['administration.organisations.read', 'administration.organisations.report.read', 'administration.organisations.administer'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto('/administration/organisations');
     await expect(page.getByRole('heading', { level: 1, name: 'Organisations' })).toBeVisible();
     await expect(page.getByRole('row', { name: /org:stub-district/ }).getByText('Verified')).toBeVisible();
     await page.goto(`/administration/organisations/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record verification' })).toHaveCount(0);
     await page.goto('/administration/organisations/reports');
     await expect(page.getByText('Not available yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('a registrar cannot approve; French labels', async ({ page }) => {
     await stub(page, ['administration.organisations.read', 'administration.organisations.request'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto(`/administration/organisations/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
     await page.goto('/administration/organisations');
     await expect(page.getByRole('button', { name: 'Envoyer la demande' })).toBeVisible();
+  });
+});
+
+test.describe('system monitoring pages (stubbed API; real-API evidence is in the backend integration tests)', () => {
+  const inc = {
+    incidentId: ID, serviceRef: 'svc:stub-gateway', tenantScope: 'tenant', severity: 'SEV1', metricRef: 'metric:availability-5m', sloTarget: 0.999, observedValue: 0.95, burnRate: 50, status: 'MITIGATED',
+    blastRadius: 'MULTI_TENANT', affectedServices: 3, incidentOwner: 'sre.synthetic', mitigation: 'ROLLBACK', changeRef: 'change:stub-1', mitigatedBy: 'sre.synthetic',
+    recoveryRef: null, recoveredValue: null, recoveredBy: null, reviewRef: null, detectedBy: 'sre.synthetic', detectedAt: '2026-12-11T10:00:00Z', minutesToRecover: null,
+    timeline: [{ kind: 'DETECTED', ref: 'metric:availability-5m', actor: 'sre.synthetic', at: '2026-12-11T10:00:00Z' }, { kind: 'MITIGATED', ref: 'ROLLBACK', actor: 'sre.synthetic', at: '2026-12-11T10:10:00Z' }],
+  };
+  const handlers = {
+    '/api/v1/operations/monitoring/incidents(\\?.*)?$': (r: Route) => r.fulfill({ json: [inc] }),
+    '/api/v1/operations/monitoring/incidents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: inc }),
+    '/api/v1/operations/monitoring/report(\\?.*)?$': (r: Route) => r.fulfill({ json: { incidents: 1, open: 1, bySeverity: { SEV1: 1, SEV2: 0, SEV3: 0, SEV4: 0 },
+      services: [{ serviceRef: 'svc:stub-gateway', incidents: 1, open: 1, worstBurnRate: 50, lowestObservedValue: 0.95, meanMinutesToRecover: null }],
+      resources: { heapUsedBytes: 104857600, heapMaxBytes: 1073741824, availableProcessors: 4, systemLoadAverage: null, uptimeSeconds: 600, measuredAt: '2026-12-11T10:20:00Z' }, sourceWatermark: null } }),
+  };
+  test('an SRE sees a mitigated incident with recovery verification; missing recovery time is not zero', async ({ page }) => {
+    await stub(page, ['operations.monitoring.read', 'operations.monitoring.report.read', 'operations.monitoring.operate', 'operations.monitoring.mitigate'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/operations/monitoring');
+    await expect(page.getByRole('heading', { level: 1, name: 'System monitoring' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /svc:stub-gateway/ }).getByText('Mitigation applied')).toBeVisible();
+    await page.goto(`/operations/monitoring/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record recovery' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Publish review' })).toHaveCount(0);
+    await page.goto('/operations/monitoring/reports');
+    await expect(page.getByText('no recovery yet')).toBeVisible();
+    await expect(page.getByText('nothing recorded yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a security administrator cannot operate; French labels', async ({ page }) => {
+    await stub(page, ['operations.monitoring.read', 'operations.monitoring.review'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/operations/monitoring/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record recovery' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: /Supervision du système/ })).toBeVisible();
   });
 });

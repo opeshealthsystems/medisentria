@@ -12,7 +12,9 @@ import com.opeshealth.medisentria.foundation.tenancy.TenantLifecycleService;
 import com.opeshealth.medisentria.operations.BackupRecoveryService;
 import com.opeshealth.medisentria.programmes.ImmunisationService;
 import com.opeshealth.medisentria.programmes.ChildHealthService;
+import com.opeshealth.medisentria.programmes.HivService;
 import com.opeshealth.medisentria.programmes.MalariaService;
+import com.opeshealth.medisentria.programmes.TuberculosisService;
 import com.opeshealth.medisentria.notifications.NotificationService;
 import com.opeshealth.medisentria.documents.DocumentService;
 import com.opeshealth.medisentria.exchange.ExchangeService;
@@ -111,6 +113,19 @@ public final class Capabilities {
         ALL.put("programmes.child-health.evaluate", ChildHealthService.EVALUATE);
         ALL.put("programmes.child-health.referral.assign", ChildHealthService.REFER);
         ALL.put("programmes.child-health.referral.outcome", ChildHealthService.OUTCOME);
+        ALL.put("programmes.tuberculosis.read", TuberculosisService.READ);
+        ALL.put("programmes.tuberculosis.report.read", TuberculosisService.REPORT);
+        ALL.put("programmes.tuberculosis.enrol", TuberculosisService.ENROL);
+        ALL.put("programmes.tuberculosis.milestone", TuberculosisService.RECORD);
+        ALL.put("programmes.tuberculosis.verify", TuberculosisService.VERIFY);
+        ALL.put("programmes.tuberculosis.transfer", TuberculosisService.TRANSFER);
+        ALL.put("programmes.tuberculosis.follow-up.assign", TuberculosisService.ASSIGN);
+        ALL.put("programmes.hiv.read", HivService.READ);
+        ALL.put("programmes.hiv.report.read", HivService.REPORT);
+        ALL.put("programmes.hiv.enrol", HivService.ENROL);
+        ALL.put("programmes.hiv.milestone", HivService.RECORD);
+        ALL.put("programmes.hiv.verify", HivService.VERIFY);
+        ALL.put("programmes.hiv.follow-up.assign", HivService.ASSIGN);
         ALL.put("programmes.immunisation.read", ImmunisationService.READ);
         ALL.put("programmes.immunisation.report.read", ImmunisationService.READ);
         ALL.put("programmes.immunisation.register", ImmunisationService.REGISTER);
@@ -297,6 +312,13 @@ public final class Capabilities {
         ALL.put("administration.organisations.verify", TenantLifecycleService.VERIFY);
         ALL.put("administration.organisations.reject", TenantLifecycleService.REJECT);
         ALL.put("administration.organisations.administer", TenantLifecycleService.ADMINISTER);
+        ALL.put("surveillance.mortality.read", com.opeshealth.medisentria.surveillance.MortalityService.READ);
+        ALL.put("surveillance.mortality.report.read", com.opeshealth.medisentria.surveillance.MortalityService.REPORT);
+        ALL.put("surveillance.mortality.receive", com.opeshealth.medisentria.surveillance.MortalityService.RECEIVE);
+        ALL.put("surveillance.mortality.certify", com.opeshealth.medisentria.surveillance.MortalityService.CERTIFY);
+        ALL.put("surveillance.mortality.code", com.opeshealth.medisentria.surveillance.MortalityService.CODE);
+        ALL.put("surveillance.mortality.review", com.opeshealth.medisentria.surveillance.MortalityService.REVIEW);
+        ALL.put("surveillance.mortality.cause.read", com.opeshealth.medisentria.surveillance.MortalityService.CAUSE_READ);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

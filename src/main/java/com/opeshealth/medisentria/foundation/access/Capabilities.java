@@ -287,6 +287,12 @@ public final class Capabilities {
         ALL.put("programmes.vaccination-campaigns.approve", com.opeshealth.medisentria.programmes.VaccinationCampaignService.APPROVE);
         ALL.put("programmes.vaccination-campaigns.reconcile", com.opeshealth.medisentria.programmes.VaccinationCampaignService.RECONCILE);
         ALL.put("programmes.vaccination-campaigns.close", com.opeshealth.medisentria.programmes.VaccinationCampaignService.CLOSE);
+        ALL.put("programmes.neglected-tropical-diseases.read", com.opeshealth.medisentria.programmes.NtdService.READ);
+        ALL.put("programmes.neglected-tropical-diseases.report.read", com.opeshealth.medisentria.programmes.NtdService.READ);
+        ALL.put("programmes.neglected-tropical-diseases.activate", com.opeshealth.medisentria.programmes.NtdService.ACTIVATE);
+        ALL.put("programmes.neglected-tropical-diseases.register", com.opeshealth.medisentria.programmes.NtdService.REGISTER);
+        ALL.put("programmes.neglected-tropical-diseases.record", com.opeshealth.medisentria.programmes.NtdService.RECORD);
+        ALL.put("programmes.neglected-tropical-diseases.verify", com.opeshealth.medisentria.programmes.NtdService.VERIFY);
         ALL.put("logistics.cold-chain.read", ColdChainService.READ);
         ALL.put("logistics.cold-chain.report.read", ColdChainService.READ);
         ALL.put("logistics.cold-chain.register", ColdChainService.OFFICER);

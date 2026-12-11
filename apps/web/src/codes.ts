@@ -3,6 +3,16 @@ import type { Lang } from './i18n';
 // Plain-language text for the codes the server returns. Unknown codes fall back to a readable form so nothing raw is shown as a key.
 // A unit test scans the Java sources and fails if a refusal reason used there has no entry here in both languages.
 const ACTIONS: Record<string, [string, string]> = {
+  NTD_ACTIVATE: ['Activated a tropical disease condition package', 'Paquet de maladie tropicale activé'],
+  NTD_PACKS: ['Looked up condition packages that can be activated', 'Recherche des paquets activables'],
+  NTD_COHORT: ['Registered a case or intervention cohort', 'Cohorte de cas ou d’intervention enregistrée'],
+  NTD_CASE_LINK: ['Registered a confirmed case in a cohort', 'Cas confirmé enregistré dans une cohorte'],
+  NTD_ELIGIBLE: ['Looked up confirmed episodes that can be registered', 'Recherche des épisodes confirmés enregistrables'],
+  NTD_EVENT: ['Recorded a programme event', 'Événement de programme enregistré'],
+  NTD_VERIFY: ['Reviewed a programme event', 'Événement de programme examiné'],
+  NTD_READ: ['Viewed a tropical disease programme', 'Consultation d’un programme maladies tropicales'],
+  NTD_LIST: ['Viewed tropical disease programmes', 'Consultation des programmes maladies tropicales'],
+  NTD_REPORT: ['Viewed tropical disease programme coverage', 'Consultation de la couverture des programmes maladies tropicales'],
   SUPPORT_CASE_OPEN: ['Opened a support case', 'Demande d’assistance ouverte'],
   SUPPORT_CASE_CLASSIFY: ['Classified and routed a support case', 'Demande d’assistance classée et orientée'],
   SUPPORT_ACCESS_REQUEST: ['Asked for time-limited support access', 'Accès d’assistance limité dans le temps demandé'],
@@ -457,6 +467,14 @@ const ACTIONS: Record<string, [string, string]> = {
   BACKUP_REPORT: ['Viewed the recovery objectives report', 'Consultation du rapport des objectifs de reprise'],
 };
 const REASONS: Record<string, [string, string]> = {
+  PACK_NOT_ACTIVE: ['the condition package is not active in programme definitions', 'le paquet de la maladie n’est pas actif dans les définitions de programme'],
+  PROGRAMME_EXISTS: ['this condition package is already activated', 'ce paquet de maladie est déjà activé'],
+  COHORT_EXISTS: ['a cohort with this reference already exists', 'une cohorte avec cette référence existe déjà'],
+  NOT_A_CASE_COHORT: ['cases can only be registered in a case cohort', 'les cas ne peuvent être enregistrés que dans une cohorte de cas'],
+  CONDITION_MISMATCH: ['the episode is for a different condition than the package', 'l’épisode concerne une autre maladie que le paquet'],
+  EVENT_KIND_NOT_FOR_COHORT: ['this kind of event does not apply to this cohort', 'ce type d’événement ne s’applique pas à cette cohorte'],
+  PACK_NOT_IN_FORCE: ['the condition package is no longer in force', 'le paquet de la maladie n’est plus en vigueur'],
+  ALREADY_REVIEWED: ['this event has already been reviewed', 'cet événement a déjà été examiné'],
   ACCESS_ALREADY_OPEN: ['support access is already requested or granted for this case', 'un accès d’assistance est déjà demandé ou accordé pour cette demande'],
   ACCESS_TOO_LONG: ['support access can last at most eight hours', 'un accès d’assistance dure au plus huit heures'],
   ATTACHMENT_NOT_REDACTED: ['an attachment must cite its redaction reference', 'une pièce jointe doit citer sa référence de caviardage'],
@@ -545,7 +563,6 @@ const REASONS: Record<string, [string, string]> = {
   RECOVERY_NOT_VERIFIED: ['recovery must be verified before the review is published', 'le rétablissement doit être vérifié avant la publication de la revue'],
   ALREADY_MITIGATED: ['a different mitigation was already recorded', 'une autre mesure a déjà été enregistrée'],
   ALREADY_RECOVERED: ['a different recovery was already recorded', 'un autre rétablissement a déjà été enregistré'],
-  ALREADY_REVIEWED: ['a different review was already published', 'une autre revue a déjà été publiée'],
   DETECTED: ['breach detected', 'dépassement détecté'],
   TRIAGED: ['triaged', 'évalué'],
   MITIGATED: ['mitigation applied', 'mesure appliquée'],

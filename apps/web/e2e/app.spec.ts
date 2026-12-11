@@ -1856,6 +1856,46 @@ test.describe('organisation tenancy pages (stubbed API; real-API evidence is in 
   });
 });
 
+test.describe('neglected tropical disease pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const prog = {
+    programmeId: ID, packId: ID, programmeRef: 'lymphatic-filariasis', packVersion: 'v1', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'B74', indicatorVersion: 'ntd-2026.1',
+    status: 'ACTIVE', activatedBy: 'ntdofficer.synthetic',
+    cohorts: [{ cohortId: ID, kind: 'INTERVENTION', cohortRef: 'mda:round-1', areaCode: 'DIST-A', ageBand: 'all', sex: 'all', referenceYear: 2025, registeredBy: 'ntdmanager.synthetic', cases: [],
+      events: [{ eventId: ID, kind: 'TREATED', peopleCount: 800, eventRef: 'tally:stub-1', occurredOn: '2026-12-01', recordedBy: 'ntdmanager.synthetic', review: null, reviewer: null, reviewReason: null }],
+      approvedDenominator: null, denominatorVersionId: null, verifiedTreated: 0, coveragePercent: null }],
+  };
+  const handlers = {
+    '/api/v1/programmes/neglected-tropical-diseases/records$': (r: Route) => r.fulfill({ json: [prog] }),
+    '/api/v1/programmes/neglected-tropical-diseases/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: prog }),
+    '/api/v1/programmes/neglected-tropical-diseases/records/[0-9a-f-]{36}/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/neglected-tropical-diseases/packages$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/neglected-tropical-diseases/report$': (r: Route) => r.fulfill({ json: { sourceWatermark: 4, programmes: [{ programmeId: ID, programmeRef: 'lymphatic-filariasis', packVersion: 'v1', conditionCode: 'B74',
+      indicatorVersion: 'ntd-2026.1', status: 'ACTIVE', confirmedCases: 2, linkedNoLongerConfirmed: 0, interventionCohorts: 1, cohortsWithoutApprovedDenominator: 1, verifiedTreated: 0, unverifiedEvents: 1,
+      rejectedEvents: 0, approvedDenominator: null, coveragePercent: null, coverageAboveDenominator: 0 }] } }),
+  };
+  test('a campaign manager records events but cannot verify or activate; coverage without an approved population is not zero', async ({ page }) => {
+    await stub(page, ['programmes.neglected-tropical-diseases.read', 'programmes.neglected-tropical-diseases.report.read', 'programmes.neglected-tropical-diseases.register', 'programmes.neglected-tropical-diseases.record'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/neglected-tropical-diseases');
+    await expect(page.getByRole('heading', { level: 1, name: 'Neglected tropical diseases' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Activate condition package' })).toHaveCount(0);
+    await page.goto(`/programmes/neglected-tropical-diseases/records/${ID}`);
+    await expect(page.getByText('No approved population', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Record event' })).toBeVisible();
+    await page.goto('/programmes/neglected-tropical-diseases/reports');
+    await expect(page.getByRole('heading', { name: 'Programme coverage and verified progress' })).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('an officer sees verification controls; French labels', async ({ page }) => {
+    await stub(page, ['programmes.neglected-tropical-diseases.read', 'programmes.neglected-tropical-diseases.activate', 'programmes.neglected-tropical-diseases.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/neglected-tropical-diseases/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record event' })).toHaveCount(0);
+  });
+});
+
 test.describe('support case pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const sc = {
     caseId: ID, ticketRef: 'ticket:stub-1', summary: 'Synthetic: dashboard is slow', attachmentRef: null, redactionRef: null, openedCategory: 'PERFORMANCE', openedSeverity: 'HIGH',

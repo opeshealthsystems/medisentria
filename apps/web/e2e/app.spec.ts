@@ -1699,17 +1699,24 @@ test.describe('patient identity pages (stubbed API; real-API evidence is in the 
     await expect(page.getByRole('button', { name: 'Proposer la liaison' })).toBeVisible();
     await page.goto('/identity/patients');
     await expect(page.getByRole('heading', { level: 1, name: 'Identité des patients' })).toBeVisible();
+  });
+});
+
 test.describe('health worker registry pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const w = {
     workerId: ID, practitionerRef: 'prac:stub-1', facilityRef: 'facility:stub-1', cadreCode: 'NURSE', status: 'ACTIVE', licenceRef: 'licence:stub-1', licenceExpiry: '2027-06-01', licenceStatus: 'REVOKED',
     appointmentRef: 'appointment:stub-1', verifiedBy: 'steward.synthetic', scopeRef: 'scope:ward-a', assignmentStart: '2026-12-01', assignmentEnd: '2027-03-01', revokeReason: null, invitedBy: 'facadmin.synthetic', createdAt: '2026-12-01T10:00:00Z',
     timeline: [{ kind: 'INVITED', ref: 'facility:stub-1', actor: 'facadmin.synthetic', at: '2026-12-01T10:00:00Z' }, { kind: 'LICENCE_REVOKED', ref: 'SUSPENDED', actor: 'steward.synthetic', at: '2026-12-02T10:00:00Z' }],
+  };
+  const handlers = {
     '/api/v1/administration/health-workers/workers$': (r: Route) => r.fulfill({ json: [w] }),
     '/api/v1/administration/health-workers/workers/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: w }),
     '/api/v1/administration/health-workers/workers/[0-9a-f-]{36}/authority$': (r: Route) => { const c = new URL(r.request().url()).searchParams.get('actionClass'); return r.fulfill({ json: c === 'EMERGENCY_ESCALATION' ? { actionClass: c, allowed: true, reasonCode: 'ALLOWED' } : { actionClass: c, allowed: false, reasonCode: 'LICENCE_NOT_VALID' } }); },
     '/api/v1/administration/health-workers/report$': (r: Route) => r.fulfill({ json: { workers: 1, invited: 0, verified: 0, active: 1, revoked: 0, licenceExpired: 0, licenceRevoked: 1, licenceExpiringSoon: 0, activeWithInvalidLicence: 1, assignmentsExpiringSoon: 0, assignmentsLapsed: 0, expiringDays: 30, sourceWatermark: null } }),
+  };
   test('an administrator sees a revoked licence that blocks signatures but not emergency escalation', async ({ page }) => {
     await stub(page, ['administration.health-workers.read', 'administration.health-workers.report.read', 'administration.health-workers.invite'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto('/administration/health-workers');
     await expect(page.getByRole('heading', { level: 1, name: 'Health workers' })).toBeVisible();
     await expect(page.getByRole('row', { name: /prac:stub-1/ }).getByText('Active assignment')).toBeVisible();
@@ -1721,34 +1728,88 @@ test.describe('health worker registry pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('button', { name: 'Record verification' })).toHaveCount(0);
     await page.goto('/administration/health-workers/reports');
     await expect(page.getByText('nothing recorded yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('a registry steward sees verification; French labels', async ({ page }) => {
     await stub(page, ['administration.health-workers.read', 'administration.health-workers.verify'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto(`/administration/health-workers/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Record verification' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'End assignment on departure' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('button', { name: 'Enregistrer la vérification' })).toBeVisible();
+  });
+});
+
 test.describe('organisation tenancy pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const ten = {
     requestId: ID, organisationRef: 'org:stub-district', registrationRef: 'reg:stub-1', tenantId: '44444444-4444-4444-8444-444444444441', controllerRef: 'controller:stub', requestedEntitlements: ['reporting', 'surveillance'],
     productEntitlements: [], status: 'VERIFIED', requestedBy: 'tenantregistrar.synthetic', verifiedBy: 'reviewer.synthetic', approvedBy: null, continuityRef: null,
     timeline: [{ state: 'VERIFIED', evidenceRef: 'authority:stub', secondaryRef: 'legal:stub', reasonCode: null, approvedEntitlements: null, actor: 'reviewer.synthetic', at: '2026-12-09T10:00:00Z' }], createdAt: '2026-12-08T10:00:00Z',
+  };
+  const handlers = {
     '/api/v1/administration/organisations/tenancies(\\?.*)?$': (r: Route) => r.fulfill({ json: [ten] }),
     '/api/v1/administration/organisations/tenancies/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ten }),
     '/api/v1/administration/organisations/report$': (r: Route) => r.fulfill({ json: { tenancies: 1, requested: 0, verified: 1, active: 0, suspended: 0, suspendedWithContinuity: 0, offboarded: 0, rejected: 0, meanHoursRequestToActive: null, awaitingDecision: 1, sourceWatermark: '2026-12-09T10:00:00Z' } }),
+  };
   test('an administrator sees a verified request with approval controls; missing latency is not zero', async ({ page }) => {
     await stub(page, ['administration.organisations.read', 'administration.organisations.report.read', 'administration.organisations.administer'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto('/administration/organisations');
     await expect(page.getByRole('heading', { level: 1, name: 'Organisations' })).toBeVisible();
     await expect(page.getByRole('row', { name: /org:stub-district/ }).getByText('Verified')).toBeVisible();
     await page.goto(`/administration/organisations/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record verification' })).toHaveCount(0);
     await page.goto('/administration/organisations/reports');
     await expect(page.getByText('Not available yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('a registrar cannot approve; French labels', async ({ page }) => {
     await stub(page, ['administration.organisations.read', 'administration.organisations.request'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto(`/administration/organisations/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
     await page.goto('/administration/organisations');
     await expect(page.getByRole('button', { name: 'Envoyer la demande' })).toBeVisible();
+  });
+});
+
+test.describe('subscription pages (stubbed API; real-API evidence is in the backend integration tests)', () => {
+  const e = {
+    entitlementId: ID, orgRef: 'org:stub-district', planRef: 'plan:stub-basic', planKind: 'SPONSORED', sponsorRef: 'sponsor:stub', contractRef: null, seats: 40, features: ['analytics_workspace'],
+    validFrom: '2026-12-01', validTo: '2027-12-01', status: 'ACTIVE', paymentLapsed: true, approvedBy: 'tenantadmin.synthetic', decisionRef: 'decision:stub-1', selectedBy: 'subadmin.synthetic', createdAt: '2026-12-01T10:00:00Z',
+    timeline: [{ kind: 'SELECTED', ref: 'plan:stub-basic', actor: 'subadmin.synthetic', at: '2026-12-01T10:00:00Z' }, { kind: 'PAYMENT_LAPSED', ref: 'INVOICE_UNPAID', actor: 'subadmin.synthetic', at: '2026-12-02T10:00:00Z' }],
+  };
+  const handlers = {
+    '/api/v1/administration/subscriptions/entitlements(\\?.*)?$': (r: Route) => r.fulfill({ json: [e] }),
+    '/api/v1/administration/subscriptions/entitlements/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: e }),
+    '/api/v1/administration/subscriptions/access(\\?.*)?$': (r: Route) => { const f = new URL(r.request().url()).searchParams.get('feature') ?? ''; const p = ['statutory_reporting', 'urgent_alerts'].includes(f); return r.fulfill({ json: { orgRef: 'org:stub-district', feature: f, allowed: p, reasonCode: p ? 'PROTECTED_CHANNEL' : 'PAYMENT_LAPSED', fallback: 'STATUTORY_ONLY', entitlementId: ID } }); },
+    '/api/v1/administration/subscriptions/report(\\?.*)?$': (r: Route) => r.fulfill({ json: { entitlements: 1, selected: 0, approved: 0, active: 1, expired: 0, activeTenants: 1, sponsoredSeats: 40, contractedSeats: 0, paymentLapsed: 1, expiringSoon: 0, expiringDays: 30, periodStart: '2026-12-11', periodEnd: '2026-12-11', definitionVersion: 'active-tenants-sponsored-seats/v1', sourceWatermark: null } }),
+  };
+  test('a subscription administrator sees unpaid fees pause paid features but not statutory reporting', async ({ page }) => {
+    await stub(page, ['administration.subscriptions.read', 'administration.subscriptions.report.read', 'administration.subscriptions.select'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/subscriptions');
+    await expect(page.getByRole('heading', { level: 1, name: 'Subscriptions' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /org:stub-district .* Active / })).toBeVisible();
+    await page.goto(`/administration/subscriptions/records/${ID}`);
+    await page.getByRole('button', { name: 'Check feature access' }).click();
+    await expect(page.getByRole('row', { name: /Statutory reporting/ }).getByText('Available')).toBeVisible();
+    await expect(page.getByRole('row', { name: /Analytics workspace/ }).getByText(/fees are recorded as unpaid/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record payment received' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve change' })).toHaveCount(0);
+    await page.goto('/administration/subscriptions/reports');
+    await expect(page.getByText('nothing recorded yet')).toBeVisible();
+  });
+  test('a tenant administrator can approve changes but not record payments; French labels', async ({ page }) => {
+    await stub(page, ['administration.subscriptions.read', 'administration.subscriptions.approve'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/administration/subscriptions/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve change' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record payment received' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Approuver la modification' })).toBeVisible();
   });
 });

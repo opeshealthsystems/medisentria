@@ -24,6 +24,8 @@ const USERS = {
   'reporter.synthetic': 'Synthetic reporting officer',
   'reportreviewer.synthetic': 'Synthetic report reviewer',
   'facadmin.synthetic': 'Synthetic facility administrator',
+  'subadmin.synthetic': 'Synthetic subscription administrator',
+  'subadmin2.synthetic': 'Synthetic subscription administrator (second)',
   'analyst.synthetic': 'Synthetic analyst',
   'national.synthetic': 'Synthetic national programme officer',
   'devadmin.synthetic': 'Synthetic device administrator',

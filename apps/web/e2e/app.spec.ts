@@ -2436,6 +2436,7 @@ test.describe('medical commodity pages (stubbed API; backend evidence is in Comm
     '/api/v1/logistics/commodities/snapshots/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { snapshot: snap, history: [snap], lotsAtLocation: [snap], redistributions: [red] } }),
     '/api/v1/logistics/commodities/report': (r: Route) => r.fulfill({ json: { definitionVersion: 'commodity-stock-v1', sourceWatermark: null, periodStart: null, periodEnd: null, positions: 2, counted: 1, unitNotApproved: 1, stale: 0, stockouts: 1, expired: 0,
       expiryRisk: 0, understock: 0, overstock: 0, daysOfStockUnknown: 1, medianDaysOfStock: null, activeFacilities: 3, activeFacilitiesNotReporting: 1, redistributionsOpen: 1, redistributionsReconciled: 0, redistributionsDiscrepancy: 0 } }),
+    '/api/v1/logistics/commodities/report/export$': (r: Route) => r.fulfill({ status: 200, contentType: 'text/csv', headers: { 'Content-Disposition': 'attachment; filename="commodity-report.csv"' }, body: 'field,value\n"positions","2"\n' }),
   };
   test('an officer sees stockouts and unknown days of stock, but no approval or response controls', async ({ page }) => {
     await stub(page, ['logistics.commodities.read', 'logistics.commodities.report.read', 'logistics.commodities.ingest', 'logistics.commodities.redistribute'], handlers);
@@ -2449,6 +2450,9 @@ test.describe('medical commodity pages (stubbed API; backend evidence is in Comm
     await expect(page.getByRole('button', { name: 'Accept request' })).toHaveCount(0);
     await page.goto('/logistics/commodities/reports');
     await expect(page.getByRole('row', { name: /Median days of stock/ }).getByText('Unknown')).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export report (CSV)' }).click();
+    expect((await download).suggestedFilename()).toBe('commodity-report.csv');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a pharmacist sees approval and response controls; French labels', async ({ page }) => {

@@ -296,9 +296,12 @@ public class MortalityService {
         gate.require(p, "MORTALITY_LIST", READ);
         UUID t = p.scope().tenantId();
         List<Summary> out = new ArrayList<>();
-        for (UUID id : db.queryForList("select record_id from mort_record where tenant_id=? order by created_at desc limit 300", UUID.class, t)) {
+        // The status is derived per record, so the cap is applied after the status filter: an older matching record is never hidden behind newer non-matching ones.
+        boolean filtered = status != null && !status.isBlank();
+        for (UUID id : db.queryForList("select record_id from mort_record where tenant_id=? order by created_at desc" + (filtered ? "" : " limit 300"), UUID.class, t)) {
+            if (out.size() >= 300) break;
             State s = state(t, id);
-            if (status != null && !status.isBlank() && !s.status().equals(status)) continue;
+            if (filtered && !s.status().equals(status)) continue;
             out.add(new Summary(id, s.head().recordRef(), s.outcome().outcome(), s.outcome().eventTime(), s.status(), s.discrepancies(), s.head().createdAt()));
         }
         audit.record(p, "MORTALITY_LIST", "mort_record", "list", PURPOSE_NAME, "LISTED");

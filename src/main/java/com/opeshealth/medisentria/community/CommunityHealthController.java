@@ -29,5 +29,6 @@ class CommunityHealthController {
     @PostMapping("/tasks/{id}/referrals/acknowledge") TaskView ack(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AckBody b) { return service.acknowledge(Principal.from(jwt), id, b.referralRef()); }
     @PostMapping("/tasks/{id}/review") TaskView review(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReviewBody b) { return service.review(Principal.from(jwt), id, b.decision()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt) { return com.opeshealth.medisentria.reporting.ReportCsv.response("community-health-workers-report", service.report(Principal.from(jwt))); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt) { return exporter.csv(Principal.from(jwt), "community-health-workers-report", "community_health", () -> service.report(Principal.from(jwt))); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

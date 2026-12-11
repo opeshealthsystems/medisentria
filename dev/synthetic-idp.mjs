@@ -20,6 +20,8 @@ const USERS = {
   'malaria.synthetic': 'Synthetic malaria officer',
   'clinician.synthetic': 'Synthetic clinical reviewer',
   'mortofficer.synthetic': 'Synthetic mortality officer',
+  'civilofficer.synthetic': 'Synthetic civil registration officer',
+  'civilsteward.synthetic': 'Synthetic civil registry steward',
   'certifier.synthetic': 'Synthetic death certifier',
   'mortcoder.synthetic': 'Synthetic cause-of-death coder',
   'vaccinator.synthetic': 'Synthetic vaccinator',

@@ -1887,3 +1887,31 @@ test.describe('mortality surveillance pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('heading', { level: 1, name: 'Surveillance de la mortalité' })).toBeVisible();
   });
 });
+
+test.describe('civil registration pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const notice = {
+    noticeId: ID, noticeRef: 'CN-STUB-1', eventType: 'DEATH', eventDate: '2026-12-05', personLink: 'link:stub-1', mortalityRecordId: ID, evidenceRef: 'evidence:stub', recipientRef: 'mock:registry', correctsNoticeId: null, supersededBy: null,
+    preparedBy: 'civilofficer.synthetic', validatedBy: 'civilsteward.synthetic', issuerRef: 'issuer:stub', state: 'SENT', officialRegistration: false, registrationReference: null, rejectionReason: null, attempts: 1,
+    events: [{ state: 'SENT', ref: 'status:202', actor: 'civilofficer.synthetic', at: '2026-12-05T19:00:00Z' }], receipts: [], createdAt: '2026-12-05T17:30:00Z',
+  };
+  const handlers = {
+    '/api/v1/integrations/civil-registration/notices$': (r: Route) => r.fulfill({ json: [{ noticeId: ID, noticeRef: 'CN-STUB-1', eventType: 'DEATH', eventDate: '2026-12-05', state: 'SENT', superseded: false, createdAt: notice.createdAt }] }),
+    '/api/v1/integrations/civil-registration/notices/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: notice }),
+    '/api/v1/integrations/civil-registration/receipts$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/integrations/civil-registration/report$': (r: Route) => r.fulfill({ json: { freshness: 'FRESH', sourceWatermark: notice.createdAt, prepared: 0, validated: 0, sendFailed: 0, pendingRegistration: 1, registered: 0, rejected: 0, oldestPendingSeconds: null, rejectedByReason: [], unmatchedReceipts: 0, conflictingReceipts: 0,
+      deathCompleteness: [{ key: 'CIVIL_DEATHS_REPORTED', value: null, status: 'SUPPRESSED' }], registeredCompletenessPercent: null } }),
+  };
+  test('a sent notice is shown as a notification, not a registration; French labels', async ({ page }) => {
+    await stub(page, ['integrations.civil-registration.read', 'integrations.civil-registration.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/integrations/civil-registration/records/${ID}`);
+    await expect(page.getByText('No, notification only')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send notice' })).toHaveCount(0);
+    await page.goto('/integrations/civil-registration/reports');
+    await expect(page.getByText('Hidden (small count)').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/integrations/civil-registration');
+    await expect(page.getByRole('heading', { level: 1, name: 'État civil' })).toBeVisible();
+  });
+});

@@ -195,13 +195,13 @@ class CommodityIntegrationTest extends FoundationTestBase {
 
     @Test void fefoPicksTheEarliestExpiringLotsBeforeTheLotLimit() { // MS-27 review: order before LIMIT 200
         Ctx c = ctx();
-        // 250 lots inserted so that later-inserted lots expire earlier; the earliest-expiring lot is inserted last.
+        // 250 lots inserted so that later-inserted lots expire earlier; the earliest-expiring lot is inserted last. L-EARLY plus the 199 earliest bulk lots (L00250..L00052) fill the 200.
         bulk(c.tenant(), "FEFO-1", "store-f", 1, 250, "100", "1", "(now() at time zone 'UTC')::date + (1000 - i)");
         approvedConversion(c, "FEFO-1", "BOX10", "10");
         var early = snap(c, "FEFO-1", "L-EARLY", "store-f", "1", "BOX10", 1, today().plusDays(100), "1");
         var lots = svc.detail(c.as(c.reviewer()), early.snapshotId()).lotsAtLocation();
         assertEquals(200, lots.size());
-        assertEquals("L-EARLY", lots.get(0).lotRef()); assertEquals("L00250", lots.get(1).lotRef()); assertEquals("L00051", lots.getLast().lotRef());
+        assertEquals("L-EARLY", lots.get(0).lotRef()); assertEquals("L00250", lots.get(1).lotRef()); assertEquals("L00052", lots.getLast().lotRef());
     }
 
     @Test void concurrentApprovalsOfCompetingConversionsCannotBothCommit() throws Exception { // MS-27 review: serialised approvals

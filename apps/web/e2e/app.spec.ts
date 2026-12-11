@@ -2009,3 +2009,37 @@ test.describe('mortality surveillance pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('heading', { level: 1, name: 'Surveillance de la mortalité' })).toBeVisible();
   });
 });
+
+test.describe('prevention campaign pages (stubbed API; real-API evidence is in the backend integration tests)', () => {
+  const camp = {
+    campaignId: ID, campaignRef: 'PC-STUB-1', name: 'Synthetic net distribution', interventionCode: 'ITN', roundRef: 'R1', areaCode: 'SYN-D1', ageBand: 'all', sex: 'all', populationYear: 2025,
+    startsOn: '2026-12-01', endsOn: '2026-12-20', plannedBy: 'pcmanager.synthetic', status: 'PLANNED', approvedBy: null, approvalRef: null, denominatorVersionId: null, denominator: null,
+    allocations: [], deliveries: [], allocated: 0, delivered: 0, personsAggregate: 0, personsIndividual: 0, coveragePercent: null, reachExceedsDenominator: false, reviewRef: null,
+  };
+  const handlers = {
+    '/api/v1/programmes/prevention-campaigns/campaigns(\\?.*)?$': (r: Route) => r.fulfill({ json: [{ campaignId: ID, campaignRef: 'PC-STUB-1', name: camp.name, interventionCode: 'ITN', roundRef: 'R1', status: 'PLANNED', coveragePercent: null }] }),
+    '/api/v1/programmes/prevention-campaigns/campaigns/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: camp }),
+    '/api/v1/programmes/prevention-campaigns/report$': (r: Route) => r.fulfill({ json: { definitionVersion: 'prevention-coverage-1', sourceWatermark: null, freshness: 'NO_DATA', rounds: [{ roundRef: 'R1', campaigns: 1, closed: 0, allocated: 0, delivered: 0, unusedReturned: 0, writtenOff: 0, unaccounted: 0, personsAggregate: 0, personsIndividual: 0, denominator: null, campaignsWithoutDenominator: 1, coveragePercent: null, deliveryVariancePercent: null }], exceptions: [] } }),
+  };
+  test('coverage is never shown as zero without an approved population and readers get no actions', async ({ page }) => {
+    await stub(page, ['programmes.prevention-campaigns.read', 'programmes.prevention-campaigns.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/prevention-campaigns');
+    await expect(page.getByRole('heading', { level: 1, name: 'Prevention campaigns' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /PC-STUB-1/ }).getByText('Not available')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Plan campaign' })).toHaveCount(0);
+    await page.goto(`/programmes/prevention-campaigns/records/${ID}`);
+    await expect(page.getByText('No approved population estimate is linked yet, so coverage is not available.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve target and intervention' })).toHaveCount(0);
+    await page.goto('/programmes/prevention-campaigns/reports');
+    await expect(page.getByText('No data received')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('prevention campaign pages in French', async ({ page }) => {
+    await stub(page, ['programmes.prevention-campaigns.read', 'programmes.prevention-campaigns.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/prevention-campaigns');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Campagnes de prévention' })).toBeVisible();
+  });
+});

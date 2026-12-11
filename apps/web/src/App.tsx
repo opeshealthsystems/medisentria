@@ -26,6 +26,7 @@ import { BackupsWorkspace, BackupsRecordPage, BackupsReports } from './pages/bac
 import { OrganisationsWorkspace, OrganisationsRecordPage, OrganisationsReports } from './pages/organisations';
 import { ContactsWorkspace, ContactsRecordPage, ContactsReports } from './pages/contacts';
 import { CampaignsWorkspace, CampaignsRecordPage, CampaignsReports } from './pages/campaigns';
+import { PreventionWorkspace, PreventionRecordPage, PreventionReports } from './pages/prevention';
 import { EmergenciesWorkspace, EmergenciesRecordPage, EmergenciesReports } from './pages/emergencies';
 import { ColdChainWorkspace, ColdChainRecordPage, ColdChainReports } from './pages/coldChain';
 import { ExportsWorkspace, ExportsRecordPage, ExportsReports } from './pages/exports';
@@ -99,6 +100,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   reportsFacility: { workspace: ReportsWorkspace, record: ReportsRecordPage, reports: ReportsReports },
   reportsFacilityPerformance: { workspace: PerformanceWorkspace, record: PerformanceRecordPage, reports: PerformanceReports },
   programmesVaccinationCampaigns: { workspace: CampaignsWorkspace, record: CampaignsRecordPage, reports: CampaignsReports },
+  programmesPreventionCampaigns: { workspace: PreventionWorkspace, record: PreventionRecordPage, reports: PreventionReports },
   programmesImmunisation: { workspace: ImmunisationWorkspace, record: ImmunisationRecordPage, reports: ImmunisationReports },
   programmesMalaria: { workspace: MalariaWorkspace, record: MalariaRecordPage, reports: MalariaReports },
   programmesTuberculosis: { workspace: TbWorkspace, record: TbRecordPage, reports: TbReports },

@@ -1,12 +1,14 @@
 package com.opeshealth.medisentria.foundation.access;
 
 import com.opeshealth.medisentria.foundation.Gate;
+import com.opeshealth.medisentria.governance.ConsentGovernanceService;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.foundation.audit.AuditReviewService;
 import com.opeshealth.medisentria.foundation.facility.FacilityService;
 import com.opeshealth.medisentria.foundation.geography.GeographyService;
 import com.opeshealth.medisentria.foundation.identity.IdentityService;
 import com.opeshealth.medisentria.foundation.terminology.TerminologyService;
+import com.opeshealth.medisentria.foundation.tenancy.TenantLifecycleService;
 import com.opeshealth.medisentria.programmes.ImmunisationService;
 import com.opeshealth.medisentria.programmes.MalariaService;
 import com.opeshealth.medisentria.notifications.NotificationService;
@@ -29,6 +31,7 @@ import com.opeshealth.medisentria.surveillance.EmergencyCoordinationService;
 import com.opeshealth.medisentria.surveillance.OutbreakResponseService;
 import com.opeshealth.medisentria.surveillance.OutbreakService;
 import com.opeshealth.medisentria.surveillance.SurveillanceService;
+import com.opeshealth.medisentria.workforce.HealthWorkerService;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,6 +47,10 @@ public final class Capabilities {
 
     public static final Map<String, Gate.Requirement> ALL = new LinkedHashMap<>();
     static {
+        ALL.put("governance.consent.read", ConsentGovernanceService.READ);
+        ALL.put("governance.consent.report.read", ConsentGovernanceService.READ);
+        ALL.put("governance.consent.register", ConsentGovernanceService.AUTHOR);
+        ALL.put("governance.consent.review", ConsentGovernanceService.REVIEW);
         ALL.put("administrative-areas.read", GeographyService.READ);
         ALL.put("administrative-areas.report.read", GeographyService.READ);
         ALL.put("administrative-areas.import", GeographyService.STEWARD);
@@ -56,6 +63,10 @@ public final class Capabilities {
         ALL.put("team-access.report.read", AccessService.REVIEW);
         ALL.put("team-access.request", AccessService.ADMIN);
         ALL.put("team-access.decide", AccessService.DECIDE);
+        ALL.put("administration.health-workers.read", HealthWorkerService.READ);
+        ALL.put("administration.health-workers.report.read", HealthWorkerService.READ);
+        ALL.put("administration.health-workers.invite", HealthWorkerService.ADMIN);
+        ALL.put("administration.health-workers.verify", HealthWorkerService.VERIFY);
         ALL.put("account-security.read", IdentityService.REVIEW);
         ALL.put("account-security.report.read", IdentityService.REVIEW);
         ALL.put("account-security.invite", IdentityService.ADMIN);
@@ -202,6 +213,12 @@ public final class Capabilities {
         ALL.put("administration.languages.draft", com.opeshealth.medisentria.administration.LocalisationService.DRAFT);
         ALL.put("administration.languages.decide", com.opeshealth.medisentria.administration.LocalisationService.DECIDE);
         ALL.put("administration.languages.activate", com.opeshealth.medisentria.administration.LocalisationService.DECIDE);
+        ALL.put("identity.patients.read", com.opeshealth.medisentria.patients.PatientIdentityService.READ);
+        ALL.put("identity.patients.report.read", com.opeshealth.medisentria.patients.PatientIdentityService.READ);
+        ALL.put("identity.patients.register", com.opeshealth.medisentria.patients.PatientIdentityService.REGISTER);
+        ALL.put("identity.patients.review", com.opeshealth.medisentria.patients.PatientIdentityService.STEWARD);
+        ALL.put("identity.patients.decide", com.opeshealth.medisentria.patients.PatientIdentityService.DECIDE);
+        ALL.put("identity.patients.permit", com.opeshealth.medisentria.patients.PatientIdentityService.PERMIT);
         ALL.put("surveillance.contacts.read", com.opeshealth.medisentria.surveillance.ContactTracingService.READ);
         ALL.put("surveillance.contacts.report.read", com.opeshealth.medisentria.surveillance.ContactTracingService.REPORT);
         ALL.put("surveillance.contacts.create", com.opeshealth.medisentria.surveillance.ContactTracingService.CREATE);
@@ -250,6 +267,12 @@ public final class Capabilities {
         ALL.put("logistics.cold-chain.dispose", ColdChainService.DISPOSE);
         ALL.put("logistics.cold-chain.stock", ColdChainService.OWNER);
         ALL.put("logistics.cold-chain.decide", ColdChainService.APPROVE);
+        ALL.put("administration.organisations.read", TenantLifecycleService.READ);
+        ALL.put("administration.organisations.report.read", TenantLifecycleService.READ);
+        ALL.put("administration.organisations.request", TenantLifecycleService.REQUEST);
+        ALL.put("administration.organisations.verify", TenantLifecycleService.VERIFY);
+        ALL.put("administration.organisations.reject", TenantLifecycleService.REJECT);
+        ALL.put("administration.organisations.administer", TenantLifecycleService.ADMINISTER);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

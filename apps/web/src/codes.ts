@@ -3,6 +3,16 @@ import type { Lang } from './i18n';
 // Plain-language text for the codes the server returns. Unknown codes fall back to a readable form so nothing raw is shown as a key.
 // A unit test scans the Java sources and fails if a refusal reason used there has no entry here in both languages.
 const ACTIONS: Record<string, [string, string]> = {
+  CONSENT_POLICY_REGISTER: ['Registered a processing policy', 'Politique de traitement enregistrée'],
+  CONSENT_POLICY_REVIEW: ['Reviewed a processing policy', 'Politique de traitement examinée'],
+  CONSENT_RECORD: ['Recorded consent or a legal mandate', 'Consentement ou mandat légal enregistré'],
+  CONSENT_WITHDRAW: ['Recorded a consent withdrawal', 'Retrait de consentement enregistré'],
+  CONSENT_NOTICE_ACK: ['Recorded a withdrawal receipt', 'Accusé de réception du retrait enregistré'],
+  RIGHTS_CASE_OPEN: ['Opened a rights request', 'Demande d’exercice de droits ouverte'],
+  RIGHTS_CASE_DECIDE: ['Decided a rights request', 'Décision sur une demande d’exercice de droits'],
+  CONSENT_POLICY_READ: ['Viewed a processing policy', 'Consultation d’une politique de traitement'],
+  CONSENT_POLICY_LIST: ['Viewed processing policies', 'Consultation des politiques de traitement'],
+  CONSENT_POLICY_REPORT: ['Viewed the policy inventory', 'Consultation de l’inventaire des politiques'],
   ACCESS_REQUEST: ['Requested access', 'Accès demandé'],
   ACCESS_APPROVE: ['Approved access', 'Accès approuvé'],
   ACCESS_REJECT: ['Rejected access', 'Accès rejeté'],
@@ -345,6 +355,20 @@ const ACTIONS: Record<string, [string, string]> = {
   COLDCHAIN_REPORT: ['Viewed the cold chain report', 'Consultation du rapport de chaîne du froid'],
 };
 const REASONS: Record<string, [string, string]> = {
+  CONSENT_NOT_STATUTORY_SUBSTITUTE: ['Consent cannot replace a legal basis required by law', 'Le consentement ne peut pas remplacer une base légale exigée par la loi'],
+  STATUTORY_REFERENCE_REQUIRED: ['A reference to the law or mandate is required', 'Une référence à la loi ou au mandat est obligatoire'],
+  BLANKET_CONSENT_REFUSED: ['Consent must name a specific scope, not everything', 'Le consentement doit viser un périmètre précis, pas tout'],
+  REVIEWER_IS_AUTHOR: ['The person who prepared this cannot also approve it', 'La personne qui a préparé ceci ne peut pas aussi l’approuver'],
+  POLICY_NOT_ACTIVE: ['The policy is not active', 'La politique n’est pas active'],
+  MANDATE_NOT_WITHDRAWABLE: ['A legal mandate cannot be withdrawn like consent', 'Un mandat légal ne peut pas être retiré comme un consentement'],
+  ERASURE_OF_LAWFUL_EVIDENCE: ['Evidence held under a legal basis cannot be erased; restrict it instead', 'Une preuve détenue sur base légale ne peut pas être effacée ; restreignez-la'],
+  ALREADY_DECIDED: ['This has already been decided', 'Une décision a déjà été prise'],
+  SOURCE_REF_EXISTS: ['This source reference is already recorded', 'Cette référence source est déjà enregistrée'],
+  RESTRICTED: ['Restricted', 'Restreint'],
+  REFUSED_LAWFUL_EVIDENCE: ['Refused: lawful evidence is kept', 'Refusé : la preuve légale est conservée'],
+  WITHDRAWN: ['Withdrawn', 'Retiré'],
+  RETIRED: ['Retired', 'Retirée du service'],
+  ACTIVE: ['Active', 'En vigueur'],
   FACILITY_NOT_ACTIVE: ['the facility is not active in the registry', 'la formation sanitaire n’est pas active dans le registre'],
   OBLIGATION_EXISTS: ['an obligation already exists for this facility and month', 'une obligation existe déjà pour cette formation sanitaire et ce mois'],
   DUPLICATE_REPORT: ['this report was already counted', 'ce rapport a déjà été comptabilisé'],

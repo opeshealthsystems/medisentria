@@ -182,7 +182,7 @@ public class PatientIdentityService {
     }
 
     /** Exact issuer identifier search. The value travels in a request body, never in a URL. No fuzzy matching here. */
-    @Transactional(readOnly = true)
+    @Transactional
     public SearchResult search(Principal p, String issuer, String value) {
         gate.require(p, "MPI_SEARCH", READ);
         Check.match(issuer, Check.CODE, "identifierIssuer"); Check.match(value, Check.OPAQUE, "identifierValue");
@@ -224,7 +224,7 @@ public class PatientIdentityService {
         return new PageOf(List.copyOf(rows), next, Instant.now(), open == null ? 0 : open);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Detail detail(Principal p, UUID recordId) {
         gate.require(p, "MPI_RECORD_READ", READ);
         UUID t = p.scope().tenantId();

@@ -23,7 +23,7 @@ class TuberculosisController {
     TuberculosisController(TuberculosisService service) { this.service = service; }
 
     @PostMapping("/records") TuberculosisService.RecordView enrol(@AuthenticationPrincipal Jwt jwt, @RequestBody EnrolBody b) { return service.enrol(Principal.from(jwt), b.recordId(), b.episodeId(), b.enrolmentRef(), b.facilityRef()); }
-    @GetMapping("/records") List<TuberculosisService.RecordView> records(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping("/records") List<TuberculosisService.RecordView> records(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "0") int page) { return service.list(Principal.from(jwt), page); }
     @GetMapping("/records/{id}") TuberculosisService.RecordView record(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/records/{id}/milestones") TuberculosisService.RecordView milestone(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody MilestoneBody b) { return service.addMilestone(Principal.from(jwt), id, b.milestoneId(), b.kind(), b.sourceEvidence(), b.resultCode(), b.occurredOn()); }
     @PostMapping("/records/{id}/milestones/{milestoneId}/verification") TuberculosisService.RecordView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID milestoneId, @RequestBody DecisionBody b) { return service.verifyMilestone(Principal.from(jwt), id, milestoneId, b.decision(), b.reasonCode()); }

@@ -131,7 +131,7 @@ public class MalariaService {
         }
         if (occurredOn.isAfter(Instant.now().plusSeconds(300))) throw gate.reject(p, "MALARIA_EVIDENCE", "malaria_record", recordId.toString(), "malaria_programme", "FUTURE_DATE");
         db.update("insert into malaria_evidence(tenant_id,evidence_id,record_id,kind,evidence_ref,result_code,occurred_on,actor) values (?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), evidenceId, recordId, kind, evidenceRef, resultCode, java.sql.Timestamp.from(occurredOn), p.actor());
+            p.scope().tenantId(), evidenceId, recordId, kind, evidenceRef, resultCode, java.sql.Timestamp.from(occurredOn.truncatedTo(java.time.temporal.ChronoUnit.MICROS)), p.actor());
         audit.record(p, "MALARIA_EVIDENCE", "malaria_record", recordId.toString(), "malaria_programme", kind);
         return record(p, recordId);
     }

@@ -40,7 +40,7 @@ public class NtdService {
     public record EventView(UUID eventId, String kind, int peopleCount, String eventRef, LocalDate occurredOn, String recordedBy, String review, String reviewer, String reviewReason) {}
     public record CaseView(UUID caseId, UUID episodeId, String patientLink, String classification, boolean stillConfirmed, String linkedBy) {}
     public record CohortView(UUID cohortId, String kind, String cohortRef, String areaCode, String ageBand, String sex, Integer referenceYear, String registeredBy,
-                             List<CaseView> cases, List<EventView> events, Long approvedDenominator, UUID denominatorVersionId, long verifiedTreated, String coveragePercent) {}
+                             List<CaseView> cases, List<EventView> events, Long approvedDenominator, UUID denominatorVersionId, long verifiedTreated, String coveragePercent, String facilityRef) {}
     public record ProgrammeView(UUID programmeId, UUID packId, String programmeRef, String packVersion, String codeSystem, String codeVersion, String conditionCode,
                                 String indicatorVersion, String status, String activatedBy, List<CohortView> cohorts) {}
     public record PackOption(UUID packId, String programmeRef, String versionLabel, String conditionCode) {}
@@ -56,7 +56,9 @@ public class NtdService {
     private final PackService packs;
     private final EpisodeService episodes;
     private final PopulationService population;
-    public NtdService(JdbcTemplate db, Gate gate, AuditService audit, PackService packs, EpisodeService episodes, PopulationService population) {
+    private final ProgrammeFacility facilities;
+    public NtdService(JdbcTemplate db, Gate gate, AuditService audit, PackService packs, EpisodeService episodes, PopulationService population, ProgrammeFacility facilities) {
+        this.facilities = facilities;
         this.db = db; this.gate = gate; this.audit = audit; this.packs = packs; this.episodes = episodes; this.population = population;
     }
 
@@ -91,9 +93,11 @@ public class NtdService {
         gate.require(p, "NTD_PACKS", ACTIVATE);
         UUID t = p.scope().tenantId();
         List<PackOption> out = new ArrayList<>();
-        for (UUID id : db.queryForList("select k.pack_id from pk_pack k where k.tenant_id=? and not exists (select 1 from ntd_programme n where n.tenant_id=k.tenant_id and n.pack_id=k.pack_id) order by k.created_at desc limit 200", UUID.class, t)) {
+        // "In force" is derived by the pack engine, so packs are read batch by batch until enough are found; none is lost behind a cap.
+        for (UUID id : ProgrammePaging.collect(db, "select k.pack_id from pk_pack k where k.tenant_id=? and not exists (select 1 from ntd_programme n where n.tenant_id=k.tenant_id and n.pack_id=k.pack_id)"
+            + " order by k.created_at desc, k.pack_id limit ? offset ?", List.of(t), id -> inForce(packs.packFor(p, id)), ProgrammePaging.PAGE)) {
             var v = packs.packFor(p, id);
-            if (inForce(v)) out.add(new PackOption(id, v.programmeRef(), v.versionLabel(), v.diseaseCode()));
+            out.add(new PackOption(id, v.programmeRef(), v.versionLabel(), v.diseaseCode()));
         }
         return out;
     }
@@ -107,7 +111,12 @@ public class NtdService {
     // ------------------------------------------------------------------ cohorts
     @Transactional
     public ProgrammeView registerCohort(Principal p, UUID programmeId, UUID cohortId, String kind, String cohortRef, String areaCode, String ageBand, String sex, Integer referenceYear) {
-        gate.require(p, "NTD_COHORT", REGISTER);
+        return registerCohort(p, programmeId, cohortId, kind, cohortRef, areaCode, ageBand, sex, referenceYear, null);
+    }
+
+    @Transactional
+    public ProgrammeView registerCohort(Principal p, UUID programmeId, UUID cohortId, String kind, String cohortRef, String areaCode, String ageBand, String sex, Integer referenceYear, String facilityRef) {
+        Set<String> scopes = gate.requireScopes(p, "NTD_COHORT", REGISTER);
         Check.required(programmeId, "programmeId"); Check.required(cohortId, "cohortId"); Check.in(kind, COHORT_KINDS, "kind"); Check.match(cohortRef, Check.REF, "cohortRef");
         boolean intervention = kind.equals("INTERVENTION");
         if (intervention) {
@@ -117,28 +126,31 @@ public class NtdService {
             if (referenceYear == null || referenceYear < 1950 || referenceYear > 2100) throw new IllegalArgumentException("Invalid referenceYear");
         } else if (areaCode != null || ageBand != null || sex != null || referenceYear != null) throw new IllegalArgumentException("Invalid areaCode");
         UUID t = p.scope().tenantId();
-        ProgrammeView v = programme(p, programmeId);
+        ProgrammeView v = filtered(programme(p, programmeId), scopes);
         var existing = db.query("select programme_id,kind,cohort_ref,area_code,age_band,sex,reference_year from ntd_cohort where tenant_id=? and cohort_id=?",
             (rs, i) -> Arrays.asList(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), (Integer) rs.getObject(7)), t, cohortId);
         if (!existing.isEmpty()) {
-            if (existing.getFirst().equals(Arrays.asList(programmeId, kind, cohortRef, areaCode, ageBand, sex, referenceYear))) return v;
+            if (existing.getFirst().equals(Arrays.asList(programmeId, kind, cohortRef, areaCode, ageBand, sex, referenceYear)) && Objects.equals(facilities.current(p, "ntd", cohortId), facilityRef)) return v;
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         requireInForce(p, "NTD_COHORT", v);
+        String fp = facilities.problem(p, scopes, facilityRef);
+        if (fp != null) throw gate.reject(p, "NTD_COHORT", "ntd_cohort", cohortId.toString(), PURPOSE_NAME, fp);
         if (!db.queryForList("select 1 from ntd_cohort where tenant_id=? and programme_id=? and cohort_ref=?", Integer.class, t, programmeId, cohortRef).isEmpty()) throw new FoundationExceptions.Conflict("COHORT_EXISTS");
         db.update("insert into ntd_cohort(tenant_id,cohort_id,programme_id,kind,cohort_ref,area_code,age_band,sex,reference_year,registered_by) values (?,?,?,?,?,?,?,?,?,?)",
             t, cohortId, programmeId, kind, cohortRef, areaCode, ageBand, sex, referenceYear, p.actor());
+        if (facilityRef != null) facilities.place(p, "ntd", cohortId, facilityRef);
         audit.record(p, "NTD_COHORT", "ntd_cohort", cohortId.toString(), PURPOSE_NAME, kind);
-        return programme(p, programmeId);
+        return filtered(programme(p, programmeId), scopes);
     }
 
     /** Registers a confirmed case in a CASE cohort: the episode must match the package's exact code and be CONFIRMED by the shared episode engine now. */
     @Transactional
     public ProgrammeView linkCase(Principal p, UUID programmeId, UUID cohortId, UUID caseId, UUID episodeId) {
-        gate.require(p, "NTD_CASE_LINK", REGISTER);
+        Set<String> scopes = gate.requireScopes(p, "NTD_CASE_LINK", REGISTER);
         Check.required(programmeId, "programmeId"); Check.required(cohortId, "cohortId"); Check.required(caseId, "caseId"); Check.required(episodeId, "episodeId");
         UUID t = p.scope().tenantId();
-        ProgrammeView v = programme(p, programmeId);
+        ProgrammeView v = filtered(programme(p, programmeId), scopes);
         CohortView c = v.cohorts().stream().filter(x -> x.cohortId().equals(cohortId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
         var existing = db.query("select cohort_id,episode_id from ntd_case where tenant_id=? and case_id=?", (rs, i) -> new UUID[] { rs.getObject(1, UUID.class), rs.getObject(2, UUID.class) }, t, caseId);
         if (!existing.isEmpty()) {
@@ -155,7 +167,7 @@ public class NtdService {
         if (!"CONFIRMED".equals(e.effectiveClassification())) throw gate.reject(p, "NTD_CASE_LINK", "disease_episode", episodeId.toString(), PURPOSE_NAME, "EPISODE_NOT_CONFIRMED");
         db.update("insert into ntd_case(tenant_id,case_id,cohort_id,episode_id,linked_by) values (?,?,?,?,?)", t, caseId, cohortId, episodeId, p.actor());
         audit.record(p, "NTD_CASE_LINK", "ntd_cohort", ref, PURPOSE_NAME, "LINKED");
-        return programme(p, programmeId);
+        return filtered(programme(p, programmeId), scopes);
     }
 
     /** Confirmed episodes for the programme's exact condition not yet in any of its cohorts. */
@@ -164,11 +176,12 @@ public class NtdService {
         gate.require(p, "NTD_ELIGIBLE", REGISTER);
         ProgrammeView v = programme(p, programmeId);
         List<Eligible> out = new ArrayList<>();
-        for (UUID id : db.queryForList("select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+        for (UUID id : ProgrammePaging.collect(db, "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
             + " and not exists (select 1 from ntd_case c join ntd_cohort h on h.tenant_id=c.tenant_id and h.cohort_id=c.cohort_id where c.tenant_id=e.tenant_id and c.episode_id=e.episode_id and h.programme_id=?)"
-            + " order by e.opened_at desc limit 200", UUID.class, p.scope().tenantId(), v.codeSystem(), v.codeVersion(), v.conditionCode(), programmeId)) {
+            + " order by e.opened_at desc, e.episode_id limit ? offset ?", List.of(p.scope().tenantId(), v.codeSystem(), v.codeVersion(), v.conditionCode(), programmeId),
+            id -> "CONFIRMED".equals(episodes.episodeFor(p, id).effectiveClassification()), ProgrammePaging.PAGE)) {
             var e = episodes.episodeFor(p, id);
-            if ("CONFIRMED".equals(e.effectiveClassification())) out.add(new Eligible(id, e.conditionCode(), e.patientLink()));
+            out.add(new Eligible(id, e.conditionCode(), e.patientLink()));
         }
         return out;
     }
@@ -176,13 +189,13 @@ public class NtdService {
     // ------------------------------------------------------------------ events
     @Transactional
     public ProgrammeView recordEvent(Principal p, UUID programmeId, UUID cohortId, UUID eventId, String kind, Integer peopleCount, String eventRef, LocalDate occurredOn) {
-        gate.require(p, "NTD_EVENT", RECORD);
+        Set<String> scopes = gate.requireScopes(p, "NTD_EVENT", RECORD);
         Check.required(programmeId, "programmeId"); Check.required(cohortId, "cohortId"); Check.required(eventId, "eventId"); Check.match(eventRef, Check.REF, "eventRef"); Check.required(occurredOn, "occurredOn");
         Check.required(kind, "kind");
         if (!INTERVENTION_EVENTS.contains(kind) && !CASE_EVENTS.contains(kind)) throw new IllegalArgumentException("Invalid kind");
         if (peopleCount == null || peopleCount < 0 || peopleCount > MAX_COUNT) throw new IllegalArgumentException("Invalid peopleCount");
         UUID t = p.scope().tenantId();
-        ProgrammeView v = programme(p, programmeId);
+        ProgrammeView v = filtered(programme(p, programmeId), scopes);
         CohortView c = v.cohorts().stream().filter(x -> x.cohortId().equals(cohortId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
         var existing = db.query("select cohort_id,kind,people_count,event_ref,occurred_on from ntd_event where tenant_id=? and event_id=?",
             (rs, i) -> Arrays.asList(rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getString(4), rs.getObject(5, LocalDate.class)), t, eventId);
@@ -197,16 +210,16 @@ public class NtdService {
         db.update("insert into ntd_event(tenant_id,event_id,cohort_id,kind,people_count,event_ref,occurred_on,recorded_by) values (?,?,?,?,?,?,?,?)",
             t, eventId, cohortId, kind, peopleCount, eventRef, occurredOn, p.actor());
         audit.record(p, "NTD_EVENT", "ntd_cohort", ref, PURPOSE_NAME, kind);
-        return programme(p, programmeId);
+        return filtered(programme(p, programmeId), scopes);
     }
 
     /** Independent verification of a recorded event. Only VERIFIED events count towards coverage and verified progress. */
     @Transactional
     public ProgrammeView reviewEvent(Principal p, UUID programmeId, UUID eventId, UUID reviewId, String decision, String reasonCode) {
-        gate.require(p, "NTD_VERIFY", VERIFY);
+        Set<String> scopes = gate.requireScopes(p, "NTD_VERIFY", VERIFY);
         Check.required(programmeId, "programmeId"); Check.required(eventId, "eventId"); Check.required(reviewId, "reviewId"); Check.in(decision, DECISIONS, "decision"); Check.match(reasonCode, Check.CODE, "reasonCode");
         UUID t = p.scope().tenantId();
-        ProgrammeView v = programme(p, programmeId);
+        ProgrammeView v = filtered(programme(p, programmeId), scopes);
         EventView e = v.cohorts().stream().flatMap(c -> c.events().stream()).filter(x -> x.eventId().equals(eventId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
         String target = decision.equals("VERIFY") ? "VERIFIED" : "REJECTED";
         var existing = db.query("select event_id,decision,reason_code from ntd_event_review where tenant_id=? and review_id=?", (rs, i) -> Arrays.asList(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3)), t, reviewId);
@@ -218,26 +231,39 @@ public class NtdService {
         if (e.recordedBy().equals(p.actor())) throw gate.reject(p, "NTD_VERIFY", "ntd_event", eventId.toString(), PURPOSE_NAME, "SELF_VERIFICATION");
         db.update("insert into ntd_event_review(tenant_id,review_id,event_id,decision,reason_code,reviewer) values (?,?,?,?,?,?)", t, reviewId, eventId, target, reasonCode, p.actor());
         audit.record(p, "NTD_VERIFY", "ntd_event", eventId.toString(), PURPOSE_NAME, target);
-        return programme(p, programmeId);
+        return filtered(programme(p, programmeId), scopes);
     }
 
     // ------------------------------------------------------------------ reads
     @Transactional(readOnly = true)
-    public ProgrammeView detail(Principal p, UUID programmeId) { gate.require(p, "NTD_READ", READ); return programme(p, programmeId); }
+    public ProgrammeView detail(Principal p, UUID programmeId) {
+        Set<String> scopes = gate.requireScopes(p, "NTD_READ", READ); // binds the tenant before any read
+        return filtered(programme(p, programmeId), scopes);
+    }
+
+    /** Facility scope: callers with only facility grants see the programme with just the cohorts placed at their facilities. */
+    static ProgrammeView filtered(ProgrammeView v, Set<String> scopes) {
+        if (scopes.contains(Gate.TENANT)) return v;
+        return new ProgrammeView(v.programmeId(), v.packId(), v.programmeRef(), v.packVersion(), v.codeSystem(), v.codeVersion(), v.conditionCode(), v.indicatorVersion(), v.status(),
+            v.activatedBy(), v.cohorts().stream().filter(c -> Gate.covers(scopes, c.facilityRef())).toList());
+    }
 
     @Transactional(readOnly = true)
-    public List<ProgrammeView> list(Principal p) {
-        gate.require(p, "NTD_LIST", READ);
-        return db.queryForList("select programme_id from ntd_programme where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> programme(p, id)).toList();
+    public List<ProgrammeView> list(Principal p) { return list(p, 0); }
+
+    @Transactional(readOnly = true)
+    public List<ProgrammeView> list(Principal p, int page) {
+        Set<String> scopes = gate.requireScopes(p, "NTD_LIST", READ);
+        return db.queryForList("select programme_id from ntd_programme where tenant_id=? order by created_at desc, programme_id limit ? offset ?", UUID.class, p.scope().tenantId(), ProgrammePaging.PAGE, ProgrammePaging.offset(page)).stream().map(id -> filtered(programme(p, id), scopes)).toList();
     }
 
     @Transactional(readOnly = true)
     public Report report(Principal p) {
-        gate.require(p, "NTD_REPORT", READ);
+        Set<String> scopes = gate.requireScopes(p, "NTD_REPORT", READ);
         UUID t = p.scope().tenantId();
         List<ProgrammeRow> rows = new ArrayList<>();
         for (UUID id : db.queryForList("select programme_id from ntd_programme where tenant_id=? order by created_at", UUID.class, t)) {
-            ProgrammeView v = programme(p, id);
+            ProgrammeView v = filtered(programme(p, id), scopes);
             long confirmed = 0, notConfirmed = 0, cohorts = 0, noDenominator = 0, treated = 0, unverified = 0, rejected = 0, above = 0; Long denominator = null; long treatedWithDenominator = 0;
             for (CohortView c : v.cohorts()) {
                 for (CaseView k : c.cases()) { if (k.stillConfirmed()) confirmed++; else notConfirmed++; }
@@ -285,7 +311,7 @@ public class NtdService {
                 if (d != null) { denominator = d.population(); denominatorVersion = d.versionId(); }
             }
             cohorts.add(new CohortView(cid, (String) c[1], (String) c[2], (String) c[3], (String) c[4], (String) c[5], (Integer) c[6], (String) c[7], cases, events,
-                denominator, denominatorVersion, verifiedTreated, percent(verifiedTreated, denominator)));
+                denominator, denominatorVersion, verifiedTreated, percent(verifiedTreated, denominator), facilities.current(p, "ntd", cid)));
         }
         String status = inForce(pack) ? "ACTIVE" : "PACK_NOT_IN_FORCE";
         return new ProgrammeView(id, packId, pack.programmeRef(), pack.versionLabel(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode(), (String) head.getFirst()[1], status,
@@ -304,5 +330,11 @@ public class NtdService {
         return ProgrammeCsv.of(List.of("programmeRef", "packVersion", "conditionCode", "indicatorVersion", "status", "confirmedCases", "linkedNoLongerConfirmed",
             "interventionCohorts", "cohortsWithoutApprovedDenominator", "verifiedTreated", "unverifiedEvents", "rejectedEvents", "approvedDenominator", "coveragePercent",
             "coverageAboveDenominator"), rows);
+    }
+
+    /** Facilities the caller may choose when placing a record; same grants as placing one. */
+    @Transactional(readOnly = true)
+    public List<ProgrammeFacility.Option> facilityOptions(Principal p, int page) {
+        return facilities.options(p, gate.requireScopes(p, "NTD_FACILITIES", REGISTER), page);
     }
 }

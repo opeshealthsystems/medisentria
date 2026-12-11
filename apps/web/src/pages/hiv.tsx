@@ -4,6 +4,7 @@ import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
+import { FacilityPicker } from '../components/FacilityPicker';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
@@ -34,11 +35,12 @@ export function HivWorkspace() {
   const key = useRequestKey();
   const [pick, setPick] = useState('');
   const [ref, setRef] = useState('');
+  const [facility, setFacility] = useState('');
   const records = useLoad(() => api<HivRecord[]>('GET', `${H}/records`));
   const eligible = useLoad(() => (can('programmes.hiv.enrol') ? api<Eligible[]>('GET', `${H}/eligible-episodes`) : Promise.resolve([] as Eligible[])));
   const submit = async () => {
-    const recordId = key.forContent({ pick, ref });
-    const v = await enrol.run(() => api<HivRecord>('POST', `${H}/records`, { recordId, episodeId: pick, enrolmentRef: ref }));
+    const recordId = key.forContent({ pick, ref, facility });
+    const v = await enrol.run(() => api<HivRecord>('POST', `${H}/records`, { recordId, episodeId: pick, enrolmentRef: ref, facilityRef: facility || null }));
     if (v) { key.done(); nav(paths.record('programmesHiv', v.recordId)); }
   };
   return (
@@ -53,6 +55,7 @@ export function HivWorkspace() {
                   {rows.map((e) => <option key={e.episodeId} value={e.episodeId}>{e.patientLink}</option>)}
                 </select>)}</Field>
               <Field label={t('hivEnrolRef')}>{(id) => <input id={id} value={ref} onChange={(e) => setRef(e.target.value)} required pattern={REF} />}</Field>
+              <FacilityPicker base={H} value={facility} onChange={setFacility} />
             </Form>)}</Async>
           {enrol.status}
         </Section>

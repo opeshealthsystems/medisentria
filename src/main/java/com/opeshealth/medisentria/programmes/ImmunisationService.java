@@ -252,7 +252,7 @@ public class ImmunisationService {
             }
         }
         db.update("insert into imm_dose(tenant_id,dose_id,person_id,schedule_id,vaccine_code,dose_number,administered_at,batch_ref,facility_ref,source,evidence_ref,recorded_by) values (?,?,?,?,?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), c.doseId(), personId, sch.scheduleId(), c.vaccineCode(), c.doseNumber(), java.sql.Timestamp.from(c.administeredAt()), c.batchRef() == null || c.batchRef().isBlank() ? null : c.batchRef(), c.facilityRef(), c.source(), c.evidenceRef(), p.actor());
+            p.scope().tenantId(), c.doseId(), personId, sch.scheduleId(), c.vaccineCode(), c.doseNumber(), java.sql.Timestamp.from(c.administeredAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS)), c.batchRef() == null || c.batchRef().isBlank() ? null : c.batchRef(), c.facilityRef(), c.source(), c.evidenceRef(), p.actor());
         audit.record(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", c.vaccineCode() + "#" + c.doseNumber());
         return person(p, personId);
     }

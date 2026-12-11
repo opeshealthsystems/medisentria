@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, getToken } from '../api';
@@ -87,7 +88,7 @@ export function DocumentsRecordPage({ id }: { id?: string }) {
             {v.state === 'QUARANTINED' && can('documents.upload') && <button className="btn small" disabled={step.busy} onClick={() => run('scan', {})}>{t('docScan')}</button>}
             {v.state === 'CLEAN' && can('documents.read') && <button className="btn small" disabled={step.busy} onClick={download}>{t('docDownload')}</button>}
             {v.state !== 'DISPOSED' && can('documents.privacy') && <button className="btn small" disabled={!text || step.busy} onClick={() => run('hold', { place: !v.legalHold, reference: text })}>{v.legalHold ? t('docReleaseHold') : t('docPlaceHold')}</button>}
-            {v.state !== 'DISPOSED' && can('documents.dispose') && <button className="btn small" disabled={!text || step.busy} onClick={() => run('disposal', { approvalRef: text })}>{t('docDispose')}</button>}
+            {v.state !== 'DISPOSED' && can('documents.dispose') && <ConfirmButton label={t('docDispose')} disabled={!text || step.busy} onConfirm={() => run('disposal', { approvalRef: text })} />}
           </div>
           {step.status}
         </Section>)}

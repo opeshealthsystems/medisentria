@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api';
@@ -166,7 +167,7 @@ export function ImmunisationRecordPage({ id }: { id?: string }) {
             <Table caption={t('imDoses')} head={[t('imVaccine'), t('imDose'), t('imWhen'), t('imSource'), t('imEvidence'), t('actions')]}
               rows={v.doses.map((d) => [d.vaccineCode, String(d.doseNumber), when(d.administeredAt, lang), label(STATE_LABELS, d.source, lang), d.evidenceRef,
                 d.voided ? <span key="v" className="muted">{t('imVoided')}</span>
-                  : can('programmes.immunisation.review') ? <button key={d.doseId} className="btn small" disabled={voidAct.busy || !voidReason} onClick={() => withdraw(d.doseId)}>{t('imVoid')}</button> : ''])} />
+                  : can('programmes.immunisation.review') ? <ConfirmButton key={d.doseId} label={t('imVoid')} disabled={voidAct.busy || !voidReason} onConfirm={() => withdraw(d.doseId)} /> : ''])} />
             {voidAct.status}</>}
           {can('programmes.immunisation.record') && (
             <Form busy={add.busy} submitLabel={t('imRecord')} onSubmit={submit}>

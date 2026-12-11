@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -114,8 +115,8 @@ export function HealthWorkersRecordPage({ id }: { id?: string }) {
           <Section title={t('hwEnd2')}>
             <Field label={t('hwReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>
             <div className="row-actions">
-              {steward && v.licenceStatus !== 'UNVERIFIED' && v.licenceStatus !== 'REVOKED' && <button className="btn small" disabled={!reason || step.busy} onClick={() => post('licence-revocation', { reasonCode: reason })}>{t('hwRevokeLicence')}</button>}
-              {admin && <button className="btn small" disabled={!reason || step.busy} onClick={() => post('revoke', { reasonCode: reason })}>{t('hwRevoke')}</button>}
+              {steward && v.licenceStatus !== 'UNVERIFIED' && v.licenceStatus !== 'REVOKED' && <ConfirmButton label={t('hwRevokeLicence')} disabled={!reason || step.busy} onConfirm={() => post('licence-revocation', { reasonCode: reason })} />}
+              {admin && <ConfirmButton label={t('hwRevoke')} disabled={!reason || step.busy} onConfirm={() => post('revoke', { reasonCode: reason })} />}
             </div>
           </Section>)}
         {step.status}

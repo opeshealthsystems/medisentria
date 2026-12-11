@@ -491,8 +491,10 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(fio.getByText('device version accepted')).toBeVisible();
     await admin.getByLabel('Reference for this action', { exact: true }).fill('reason:real-lost');
     await admin.getByRole('button', { name: 'Revoke device' }).click();
+    await admin.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(admin.getByText('Revoked, wipe outstanding').first()).toBeVisible();
     await admin.getByRole('button', { name: 'Confirm secure wipe' }).click();
+    await admin.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(admin.getByText('Revoked and wiped').first()).toBeVisible();
     const refused = await call('POST', `/api/v1/synchronisation/devices/${deviceRef}/batches`, { transactions: [tx(5, 'subject:real-1', 2, 'DRAFT', 'after revoke', Date.now())] });
     expect(refused.status).toBe(422);
@@ -637,6 +639,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     const list = await asUser(browser, 'clinician.synthetic', '/administration/forms');
     await list.getByLabel('Approval reference', { exact: true }).fill('approval:real-form-retire');
     await list.getByRole('row', { name: /FEVER_VISIT_REAL/ }).getByRole('button', { name: 'Retire' }).click();
+    await list.getByRole('row', { name: /FEVER_VISIT_REAL/ }).getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(list.getByText('Retired').first()).toBeVisible();
     await collector.reload();
     await expect(collector.getByText('This version is retired')).toBeVisible();
@@ -708,9 +711,11 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await privacy.getByRole('button', { name: 'Place legal hold' }).click();
     await expect(privacy.getByText('Legal hold').first()).toBeVisible();
     await privacy.getByRole('button', { name: 'Dispose' }).click();
+    await privacy.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(privacy.getByRole('alert')).toContainText('legal hold prevents disposal');
     await privacy.getByRole('button', { name: 'Release legal hold' }).click();
     await privacy.getByRole('button', { name: 'Dispose' }).click();
+    await privacy.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(privacy.getByRole('alert')).toContainText('retention period has not ended');
     await privacy.screenshot({ path: `${SHOTS}/document-record-en-desktop.png`, fullPage: true });
     const fr = await asUser(browser, 'privacy.synthetic', '/documents/reports', 'fr');
@@ -758,6 +763,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await admin.reload();
     await admin.getByLabel('Reference for this action', { exact: true }).fill('approval:real-revoke');
     await admin.getByRole('button', { name: 'Revoke client' }).click();
+    await admin.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(admin.getByText('Revoked').first()).toBeVisible();
     expect((await verify(secret)).allowed).toBe(false);
     const fr = await asUser(browser, 'exadmin.synthetic', '/integrations/developer-portal/reports', 'fr');
@@ -1610,6 +1616,7 @@ test.describe.serial('research and evaluation on the real stack', () => {
     await reviewer.goto(path);
     await reviewer.getByLabel('Reference for this action', { exact: true }).first().fill('approval:real-revoke-1');
     await reviewer.getByRole('button', { name: 'Withdraw access' }).click();
+    await reviewer.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(reviewer.locator('.badge', { hasText: 'Access withdrawn' }).first()).toBeVisible();
 
     const fr = await asUser(browser, 'researcher.synthetic', '/analytics/research/reports', 'fr');
@@ -1761,6 +1768,7 @@ test.describe.serial('health worker registry on the real stack', () => {
     await steward.goto(path);
     await steward.getByLabel('Reason', { exact: true }).fill('SUSPENDED');
     await steward.getByRole('button', { name: 'Record licence revoked' }).click();
+    await steward.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(steward.locator('.badge', { hasText: 'Revoked' }).first()).toBeVisible();
     await steward.getByRole('button', { name: 'Check what this worker may do' }).click();
     await expect(steward.getByText('the professional licence is expired or revoked')).toBeVisible();
@@ -1831,6 +1839,7 @@ test.describe.serial('forecasting on the real stack', () => {
     await reviewer.getByLabel('Reference for this action', { exact: true }).fill('approval:real-fc-2');
     await reviewer.getByLabel('Reason for suspension', { exact: true }).fill('error above tolerance');
     await reviewer.getByRole('button', { name: 'Suspend model', exact: true }).click();
+    await reviewer.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(reviewer.locator('.badge', { hasText: 'Suspended' }).first()).toBeVisible();
     await analyst.goto(runPath);
     await expect(analyst.getByText('The model was suspended, so its forecasts are withheld.')).toBeVisible();

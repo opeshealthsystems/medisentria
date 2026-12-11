@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -110,8 +111,8 @@ export function ConsentRecordPage({ id }: { id?: string }) {
             <Field label={t('igReference')} hint={t('igReviewHint')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern={REF} />}</Field>
             <div className="row-actions" aria-live="polite">
               {v.status !== 'ACTIVE' && <button className="btn small" disabled={!ref || act.busy} onClick={() => run('state', { state: 'ACTIVE', approvalRef: ref })}>{t('igActivate')}</button>}
-              {v.status === 'ACTIVE' && <button className="btn small" disabled={!ref || act.busy} onClick={() => run('state', { state: 'SUSPENDED', approvalRef: ref })}>{t('igSuspend')}</button>}
-              <button className="btn small" disabled={!ref || act.busy} onClick={() => run('state', { state: 'RETIRED', approvalRef: ref })}>{t('igRetire')}</button>
+              {v.status === 'ACTIVE' && <ConfirmButton label={t('igSuspend')} disabled={!ref || act.busy} onConfirm={() => run('state', { state: 'SUSPENDED', approvalRef: ref })} />}
+              <ConfirmButton label={t('igRetire')} disabled={!ref || act.busy} onConfirm={() => run('state', { state: 'RETIRED', approvalRef: ref })} />
             </div></>)}
           {act.status}
         </Section>

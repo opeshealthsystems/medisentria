@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -82,7 +83,7 @@ export function PortalRecordPage({ id }: { id?: string }) {
               <button className="btn small" disabled={!text || step.busy} onClick={() => run('conformance', { passed: true, suiteRef: text })}>{t('ptRecordPass')}</button>
               <button className="btn small" disabled={!text || step.busy} onClick={() => run('decision', { decision: 'APPROVE', approvalRef: text })}>{t('approve')}</button>
               <button className="btn small" disabled={!text || step.busy} onClick={() => run('decision', { decision: 'REJECT', approvalRef: text })}>{t('reject')}</button></>)}
-            {can('integrations.developer-portal.decide') && ['SANDBOX_ACTIVE', 'APPROVED'].includes(v.state) && <button className="btn small" disabled={!text || step.busy} onClick={() => run('decision', { decision: 'REVOKE', approvalRef: text })}>{t('ptRevoke')}</button>}
+            {can('integrations.developer-portal.decide') && ['SANDBOX_ACTIVE', 'APPROVED'].includes(v.state) && <ConfirmButton label={t('ptRevoke')} disabled={!text || step.busy} onConfirm={() => run('decision', { decision: 'REVOKE', approvalRef: text })} />}
           </div>
           {step.status}
         </Section>)}

@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -42,7 +43,7 @@ export function AccountSecurityWorkspace() {
         <Section title={t('suspend')}>
           <Field label={t('grantSubject')}>{(id) => <input id={id} value={sub} onChange={(e) => setSub(e.target.value)} />}</Field>
           <div className="row-actions">
-            <button className="btn" disabled={!sub || susp.busy} onClick={async () => { await susp.run(() => api('POST', '/identity/suspensions', { subject: sub, suspended: true })); report.reload(); }}>{t('suspend')}</button>
+            <ConfirmButton label={t('suspend')} disabled={!sub || susp.busy} onConfirm={async () => { await susp.run(() => api('POST', '/identity/suspensions', { subject: sub, suspended: true })); report.reload(); }} />
             <button className="btn" disabled={!sub || susp.busy} onClick={async () => { await susp.run(() => api('POST', '/identity/suspensions', { subject: sub, suspended: false })); report.reload(); }}>{t('reactivate')}</button>
           </div>{susp.status}
         </Section>

@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -107,7 +108,7 @@ export function IndicatorsRecordPage({ id }: { id?: string }) {
             {v.state === 'DRAFT' && can('analytics.indicators.decide') && (<>
               <button className="btn small" disabled={!ref || step.busy} onClick={() => run('decision', { decision: 'PUBLISH', approvalRef: ref })}>{t('indiPublish')}</button>
               <button className="btn small" disabled={!ref || step.busy} onClick={() => run('decision', { decision: 'REJECT', approvalRef: ref })}>{t('reject')}</button></>)}
-            {v.state === 'PUBLISHED' && can('analytics.indicators.decide') && <button className="btn small" disabled={!ref || step.busy} onClick={() => run('retirement', { approvalRef: ref })}>{t('indiRetire')}</button>}
+            {v.state === 'PUBLISHED' && can('analytics.indicators.decide') && <ConfirmButton label={t('indiRetire')} disabled={!ref || step.busy} onConfirm={() => run('retirement', { approvalRef: ref })} />}
           </div>
           {step.status}
         </Section>

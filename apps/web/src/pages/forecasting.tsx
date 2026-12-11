@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -196,7 +197,7 @@ function ModelRecord({ model, reload }: { model: Model; reload: () => void }) {
         <div className="row-actions" aria-live="polite">
           {model.state === 'PROPOSED' && <><button className="btn small" disabled={!ref || step.busy} onClick={() => run('APPROVE')}>{t('fcApprove')}</button>
             <button className="btn small" disabled={!ref || step.busy} onClick={() => run('REJECT')}>{t('reject')}</button></>}
-          {model.state === 'APPROVED' && <button className="btn small" disabled={!ref || !why.trim() || step.busy} onClick={() => run('SUSPEND')}>{t('fcSuspend')}</button>}
+          {model.state === 'APPROVED' && <ConfirmButton label={t('fcSuspend')} disabled={!ref || !why.trim() || step.busy} onConfirm={() => run('SUSPEND')} />}
         </div></>)}
       {step.status}
     </Section>

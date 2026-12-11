@@ -2538,3 +2538,36 @@ test.describe('one health surveillance pages (stubbed API; real-API evidence is 
     await expect(page.getByRole('heading', { level: 1, name: 'Surveillance Une seule santé' })).toBeVisible();
   });
 });
+
+test.describe('confirmation before actions that cannot be undone (stubbed API: wiring only)', () => {
+  test('withdrawing access asks first; "Keep as is" sends nothing, "Confirm" sends the decision; French text', async ({ page }) => {
+    const decided: unknown[] = [];
+    const approved = { ...grant, state: 'APPROVED' };
+    await stub(page, everything, {
+      '/access/grants$': (r) => r.fulfill({ json: [approved] }),
+      '/access/grants/.*/decision$': (r) => { decided.push(r.request().postDataJSON()); return r.fulfill({ json: { ...approved, state: 'REVOKED' } }); },
+    });
+    await signIn(page, `/sign-in?returnTo=/team-access/records/${ID}`);
+    await expect(page).toHaveURL(new RegExp(`/team-access/records/${ID}$`));
+    await page.getByLabel('Approval reference').fill('approval:revoke-1');
+    await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Please confirm: Withdraw.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Confirm', exact: true })).toBeFocused();
+    await page.getByRole('button', { name: 'Keep as is' }).click();
+    expect(decided).toHaveLength(0);
+    await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(0);
+    expect(decided).toHaveLength(0);
+    await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect.poll(() => decided.length).toBe(1);
+    expect(decided[0]).toMatchObject({ decision: 'REVOKE', approvalRef: 'approval:revoke-1' });
+    await page.getByRole('button', { name: 'FR' }).click();
+    await page.getByRole('button', { name: 'Retirer', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Confirmer', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ne rien changer' })).toBeVisible();
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(sideways).toBe(false);
+  });
+});

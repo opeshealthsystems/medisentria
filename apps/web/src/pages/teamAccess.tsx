@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -84,7 +85,7 @@ export function TeamAccessRecord({ id }: { id?: string }) {
             <div className="row-actions">
               {g.state === 'REQUESTED' && <><button className="btn small" disabled={!approval || decide.busy} onClick={() => act('APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act('REJECT')}>{t('reject')}</button></>}
-              {g.state === 'APPROVED' && <button className="btn small" disabled={!approval || decide.busy} onClick={() => act('REVOKE')}>{t('revoke')}</button>}
+              {g.state === 'APPROVED' && <ConfirmButton label={t('revoke')} disabled={!approval || decide.busy} onConfirm={() => act('REVOKE')} />}
             </div>
             {decide.status}
           </>}

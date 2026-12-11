@@ -38,4 +38,6 @@ class ChildHealthController {
     @PostMapping("/records/{id}/referrals/{referralId}/outcome") ChildHealthService.RecordView outcome(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID referralId, @RequestBody OutcomeBody b) { return service.recordOutcome(Principal.from(jwt), id, referralId, b.outcome(), b.reasonCode()); }
     @GetMapping("/report") ChildHealthService.Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) LocalDate periodStart, @RequestParam(required = false) LocalDate periodEnd,
         @RequestParam(required = false) String areaCode, @RequestParam(required = false) Integer year) { return service.report(Principal.from(jwt), periodStart, periodEnd, areaCode, year); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) LocalDate periodStart, @RequestParam(required = false) LocalDate periodEnd,
+        @RequestParam(required = false) String areaCode, @RequestParam(required = false) Integer year) { return com.opeshealth.medisentria.reporting.ReportCsv.response("child-health-report", service.report(Principal.from(jwt), periodStart, periodEnd, areaCode, year)); }
 }

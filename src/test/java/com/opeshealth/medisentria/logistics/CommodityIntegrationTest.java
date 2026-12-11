@@ -221,4 +221,17 @@ class CommodityIntegrationTest extends FoundationTestBase {
             assertEquals(1, adminCount("select count(*) from cm_conversion c join cm_conversion_decision d on d.tenant_id=c.tenant_id and d.conversion_id=c.conversion_id and d.decision='APPROVED' where c.tenant_id=? and c.product_code=?", c.tenant(), product));
         }
     }
+
+    @Test void reportExportCarriesTheSameGatedSuppressedFigures() { // MS-27 export
+        Ctx c = ctx();
+        approvedConversion(c, "SYN-EXP", "BOX10", "10");
+        snap(c, "SYN-EXP", "LOT-E", "facility:" + activeFacility(c.tenant()), "5", "BOX10", 1, today().plusDays(400), "1");
+        Report rep = svc.report(c.as(c.reviewer()), null, null);
+        String csv = com.opeshealth.medisentria.reporting.ReportCsv.toCsv(rep);
+        assertTrue(csv.startsWith("field,value\n"));
+        assertTrue(csv.contains("\"activeFacilities\",\"" + rep.activeFacilities() + "\""));
+        Ctx other = ctx();
+        String outsider = subject("no");
+        assertThrows(RuntimeException.class, () -> svc.report(other.as(outsider), null, null), "export path uses the same gate: no grant, no export");
+    }
 }

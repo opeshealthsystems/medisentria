@@ -1,0 +1,240 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { paths } from '../routes';
+import { useSession } from '../session';
+
+interface Conversion { conversionId: string; productCode: string; fromUnit: string; baseUnit: string; factor: number; proposedBy: string; state: string; approvedBy: string | null; approvalRef: string | null }
+interface Snapshot {
+  snapshotId: string; productCode: string; lotRef: string; locationRef: string; quantity: number; unit: string; observedAt: string; sourceVersion: number; expiryDate: string | null; avgDailyUse: number | null;
+  normalization: string; baseQuantity: number | null; baseUnit: string | null; daysOfStock: number | null; status: string; health: string; receivedBy: string; receivedAt: string; current: boolean;
+}
+interface Redistribution {
+  requestId: string; snapshotId: string; productCode: string; lotRef: string; fromLocationRef: string; toLocationRef: string; baseQuantity: number; baseUnit: string | null; reasonCode: string; requestedBy: string; requestedAt: string;
+  state: string; responseRef: string | null; respondedBy: string | null; receiptRef: string | null; receivedBaseQuantity: number | null; receivedBy: string | null;
+}
+interface Detail { snapshot: Snapshot; history: Snapshot[]; lotsAtLocation: Snapshot[]; redistributions: Redistribution[] }
+interface PageData { items: Snapshot[]; nextCursor: number | null; sourceWatermark: string | null }
+interface Rep {
+  definitionVersion: string; sourceWatermark: string | null; periodStart: string | null; periodEnd: string | null; positions: number; counted: number; unitNotApproved: number; stale: number; stockouts: number; expired: number;
+  expiryRisk: number; understock: number; overstock: number; daysOfStockUnknown: number; medianDaysOfStock: number | null; activeFacilities: number; activeFacilitiesNotReporting: number;
+  redistributionsOpen: number; redistributionsReconciled: number; redistributionsDiscrepancy: number;
+}
+
+const C = '/logistics/commodities';
+type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+const REF = '[A-Za-z0-9_.:\\-]{1,255}';
+const NOTE = '[A-Za-z0-9_.:/#\\-]{1,200}';
+const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
+const UNIT = '[A-Za-z0-9_]{1,30}';
+const STATUSES = ['UNIT_NOT_APPROVED', 'STALE', 'STOCKOUT', 'EXPIRED', 'EXPIRY_RISK', 'OK'] as const;
+const tone = (s: string): 'danger' | 'warning' | 'success' | 'info' => (['STOCKOUT', 'EXPIRED', 'DISCREPANCY', 'REJECTED', 'DECLINED', 'UNDERSTOCK'].includes(s) ? 'danger'
+  : ['STALE', 'EXPIRY_RISK', 'UNIT_NOT_APPROVED', 'PROPOSED', 'REQUESTED', 'OVERSTOCK', 'UNKNOWN'].includes(s) ? 'warning'
+    : ['OK', 'APPROVED', 'ACCEPTED', 'RECONCILED', 'ADEQUATE', 'NORMALIZED'].includes(s) ? 'success' : 'info');
+function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`cmds.${s}` as Key)} tone={tone(s)} />; }
+const num = (v: number | null | undefined, unit?: string | null) => (v === null || v === undefined ? '—' : `${v}${unit ? ` ${unit}` : ''}`);
+
+function Text({ label, value, set, pattern, type, required = true }: { label: string; value: string; set: (v: string) => void; pattern?: string; type?: string; required?: boolean }) {
+  return <Field label={label}>{(id) => <input id={id} type={type} value={value} onChange={(e) => set(e.target.value)} required={required} pattern={pattern} step={type === 'number' ? 'any' : undefined} />}</Field>;
+}
+
+function SnapshotForm({ onDone }: { onDone: () => void }) {
+  const { t } = useSession(); const key = useRequestKey(); const act = useAction();
+  const empty = { productCode: '', lotRef: '', locationRef: '', quantity: '', unit: '', observedAt: '', sourceVersion: '', expiryDate: '', avgDailyUse: '' };
+  const [f, setF] = useState(empty);
+  return (
+    <Form busy={act.busy} submitLabel={t('cmdReceiveDo')} onSubmit={async () => {
+      const body = { snapshotId: key.forContent(f), productCode: f.productCode, lotRef: f.lotRef, locationRef: f.locationRef, quantity: Number(f.quantity), unit: f.unit, observedAt: new Date(f.observedAt).toISOString(),
+        sourceVersion: Number(f.sourceVersion), expiryDate: f.expiryDate || null, avgDailyUse: f.avgDailyUse === '' ? null : Number(f.avgDailyUse) };
+      if (await act.run(() => api<Snapshot>('POST', `${C}/snapshots`, body))) { key.done(); setF(empty); onDone(); }
+    }}>
+      <Text label={t('cmdProduct')} value={f.productCode} set={(v) => setF({ ...f, productCode: v })} pattern={CODE} />
+      <Text label={t('cmdLot')} value={f.lotRef} set={(v) => setF({ ...f, lotRef: v })} pattern={REF} />
+      <Text label={t('cmdLocation')} value={f.locationRef} set={(v) => setF({ ...f, locationRef: v })} pattern={REF} />
+      <Text label={t('cmdQuantity')} value={f.quantity} set={(v) => setF({ ...f, quantity: v })} type="number" />
+      <Text label={t('cmdUnit')} value={f.unit} set={(v) => setF({ ...f, unit: v })} pattern={UNIT} />
+      <Text label={t('cmdObservedAt')} value={f.observedAt} set={(v) => setF({ ...f, observedAt: v })} type="datetime-local" />
+      <Text label={t('cmdSourceVersion')} value={f.sourceVersion} set={(v) => setF({ ...f, sourceVersion: v })} type="number" />
+      <Text label={t('cmdExpiry')} value={f.expiryDate} set={(v) => setF({ ...f, expiryDate: v })} type="date" required={false} />
+      <Text label={t('cmdDailyUse')} value={f.avgDailyUse} set={(v) => setF({ ...f, avgDailyUse: v })} type="number" required={false} />
+      {act.status}
+    </Form>
+  );
+}
+
+function ConversionForm({ onDone }: { onDone: () => void }) {
+  const { t } = useSession(); const key = useRequestKey(); const act = useAction();
+  const empty = { productCode: '', fromUnit: '', baseUnit: '', factor: '' };
+  const [f, setF] = useState(empty);
+  return (
+    <Form busy={act.busy} submitLabel={t('cmdConversionDo')} onSubmit={async () => {
+      if (await act.run(() => api<Conversion>('POST', `${C}/conversions`, { conversionId: key.forContent(f), ...f, factor: Number(f.factor) }))) { key.done(); setF(empty); onDone(); }
+    }}>
+      <Text label={t('cmdProduct')} value={f.productCode} set={(v) => setF({ ...f, productCode: v })} pattern={CODE} />
+      <Text label={t('cmdFromUnit')} value={f.fromUnit} set={(v) => setF({ ...f, fromUnit: v })} pattern={UNIT} />
+      <Text label={t('cmdBaseUnit')} value={f.baseUnit} set={(v) => setF({ ...f, baseUnit: v })} pattern={UNIT} />
+      <Text label={t('cmdFactor')} value={f.factor} set={(v) => setF({ ...f, factor: v })} type="number" />
+      {act.status}
+    </Form>
+  );
+}
+
+export function CommoditiesWorkspace() {
+  const { t, lang, can } = useSession();
+  const [filter, setFilter] = useState({ status: '', search: '', periodStart: '', periodEnd: '' });
+  const [applied, setApplied] = useState(filter);
+  const [cursor, setCursor] = useState<number | null>(null);
+  const qs = new URLSearchParams(Object.entries({ ...applied, cursor: cursor === null ? '' : String(cursor) }).filter(([, v]) => v !== '')).toString();
+  const positions = useLoad(() => api<PageData>('GET', `${C}/positions${qs ? `?${qs}` : ''}`), [qs]);
+  const conversions = useLoad(() => api<Conversion[]>('GET', `${C}/conversions`));
+  const redistributions = useLoad(() => api<Redistribution[]>('GET', `${C}/redistributions`));
+  const decide = useAction();
+  const [approval, setApproval] = useState('');
+  const judge = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<Conversion>('POST', `${C}/conversions/${id}/decision`, { decision, approvalRef: approval }))) conversions.reload(); };
+  return (
+    <Page areaKey="logisticsCommodities" kind="workspace" title={t('nav.logisticsCommodities')} description={t('desc.logisticsCommodities')}>
+      <p role="note" className="notice info">{t('cmdNote')}</p>
+      <Section title={t('cmdPositions')}>
+        <form className="filters" onSubmit={(e) => { e.preventDefault(); setCursor(null); setApplied(filter); }}>
+          <Field label={t('cmdStatus')}>{(id) => (
+            <select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}>
+              <option value="">{t('cmdAll')}</option>
+              {STATUSES.map((s) => <option key={s} value={s}>{t(`cmds.${s}` as Key)}</option>)}
+            </select>)}</Field>
+          <Text label={t('cmdSearch')} value={filter.search} set={(v) => setFilter({ ...filter, search: v })} pattern={REF} required={false} />
+          <Text label={t('cmdPeriodStart')} value={filter.periodStart} set={(v) => setFilter({ ...filter, periodStart: v })} type="date" required={false} />
+          <Text label={t('cmdPeriodEnd')} value={filter.periodEnd} set={(v) => setFilter({ ...filter, periodEnd: v })} type="date" required={false} />
+          <button className="btn" type="submit">{t('cmdApply')}</button>
+        </form>
+        <Async load={positions}>{(pg) => (<>
+          <p className="muted">{t('cmdWatermark')}: {pg.sourceWatermark ? when(pg.sourceWatermark, lang) : t('cmdNoData')}</p>
+          {pg.items.length === 0 ? <p className="muted">{t('cmdNoPositions')}</p> : (
+            <Table caption={t('cmdPositions')} head={[t('cmdProduct'), t('cmdLot'), t('cmdLocation'), t('cmdBaseQuantity'), t('cmdDaysOfStock'), t('cmdExpiry'), t('cmdStatus'), t('actions')]}
+              rows={pg.items.map((s) => [s.productCode, s.lotRef, s.locationRef, num(s.baseQuantity, s.baseUnit), s.daysOfStock === null ? t('cmdUnknown') : String(s.daysOfStock), s.expiryDate ?? '—', <State key="s" s={s.status} />,
+                <Link key={s.snapshotId} className="btn small" to={paths.record('logisticsCommodities', s.snapshotId)}>{t('openRecord')}</Link>])} />)}
+          {pg.nextCursor !== null && <button className="btn" onClick={() => setCursor(pg.nextCursor)}>{t('cmdMore')}</button>}
+        </>)}</Async>
+      </Section>
+      {can('logistics.commodities.ingest') && <Section title={t('cmdReceive')}><SnapshotForm onDone={positions.reload} /></Section>}
+      <Section title={t('cmdRedistributions')}>
+        <Async load={redistributions}>{(rows) => (rows.length === 0 ? <p className="muted">{t('cmdNoRedistributions')}</p> : (
+          <Table caption={t('cmdRedistributions')} head={[t('cmdProduct'), t('cmdLot'), t('cmdFrom'), t('cmdTo'), t('cmdBaseQuantity'), t('cmdStatus'), t('actions')]}
+            rows={rows.map((r) => [r.productCode, r.lotRef, r.fromLocationRef, r.toLocationRef, num(r.baseQuantity, r.baseUnit), <State key="s" s={r.state} />,
+              <Link key={r.requestId} className="btn small" to={paths.record('logisticsCommodities', r.snapshotId)}>{t('openRecord')}</Link>])} />))}</Async>
+      </Section>
+      <Section title={t('cmdConversions')}>
+        <p role="note" className="notice info">{t('cmdConversionNote')}</p>
+        <Async load={conversions}>{(rows) => (<>
+          <Table caption={t('cmdConversions')} head={[t('cmdProduct'), t('cmdFromUnit'), t('cmdBaseUnit'), t('cmdFactor'), t('cmdStatus'), t('actions')]}
+            rows={rows.map((c) => [c.productCode, c.fromUnit, c.baseUnit, String(c.factor), <State key="s" s={c.state} />,
+              c.state === 'PROPOSED' && can('logistics.commodities.decide') ? (<span key="a" className="row-actions">
+                <button className="btn small" disabled={!approval || decide.busy} onClick={() => judge(c.conversionId, 'APPROVE')}>{t('cmdApprove')}</button>
+                <button className="btn small" disabled={!approval || decide.busy} onClick={() => judge(c.conversionId, 'REJECT')}>{t('cmdReject')}</button>
+              </span>) : c.approvalRef ?? ''])} />
+          {can('logistics.commodities.decide') && rows.some((c) => c.state === 'PROPOSED') && <Text label={t('cmdApprovalRef')} value={approval} set={setApproval} pattern={NOTE} required={false} />}
+          {decide.status}
+        </>)}</Async>
+        {can('logistics.commodities.ingest') && <ConversionForm onDone={conversions.reload} />}
+      </Section>
+    </Page>
+  );
+}
+
+export function CommoditiesRecordPage({ id }: { id?: string }) {
+  const { t, lang, can } = useSession();
+  const sid = encodeURIComponent(id ?? '');
+  const d = useLoad(() => api<Detail>('GET', `${C}/snapshots/${sid}`), [id]);
+  const step = useAction(); const key = useRequestKey();
+  const [req, setReq] = useState({ toLocationRef: '', baseQuantity: '', reasonCode: '' });
+  const [resp, setResp] = useState<Record<string, string>>({});
+  const [rcpt, setRcpt] = useState<Record<string, { ref: string; qty: string }>>({});
+  const send = async (path: string, body: unknown, after?: () => void) => { if (await step.run(() => api<Redistribution>('POST', `${C}/${path}`, body))) { after?.(); d.reload(); } };
+  const v = d.data;
+  return (
+    <Page areaKey="logisticsCommodities" kind="record" title={t('recordTitle', { area: t('nav.logisticsCommodities') })} recordLabel={v ? `${v.snapshot.productCode} · ${v.snapshot.lotRef}` : undefined}>
+      <Async load={d}>{() => null}</Async>
+      {v && (<>
+        <Section title={`${v.snapshot.productCode} · ${v.snapshot.lotRef} · ${v.snapshot.locationRef}`}>
+          <dl className="facts">
+            <dt>{t('cmdStatus')}</dt><dd><State s={v.snapshot.status} /></dd>
+            <dt>{t('cmdQuantity')}</dt><dd>{num(v.snapshot.quantity, v.snapshot.unit)}</dd>
+            <dt>{t('cmdBaseQuantity')}</dt><dd>{num(v.snapshot.baseQuantity, v.snapshot.baseUnit)} · <State s={v.snapshot.normalization} /></dd>
+            <dt>{t('cmdDaysOfStock')}</dt><dd>{v.snapshot.daysOfStock === null ? t('cmdUnknown') : String(v.snapshot.daysOfStock)} · <State s={v.snapshot.health} /></dd>
+            <dt>{t('cmdExpiry')}</dt><dd>{v.snapshot.expiryDate ?? '—'}</dd>
+            <dt>{t('cmdObservedAt')}</dt><dd>{when(v.snapshot.observedAt, lang)}</dd>
+            <dt>{t('cmdSourceVersion')}</dt><dd>{v.snapshot.sourceVersion}{v.snapshot.current ? '' : ` (${t('cmdSuperseded')})`}</dd>
+            <dt>{t('cmdReceivedBy')}</dt><dd>{v.snapshot.receivedBy} · {when(v.snapshot.receivedAt, lang)}</dd>
+          </dl>
+          {step.status}
+        </Section>
+        <Section title={t('cmdHistory')}>
+          <Table caption={t('cmdHistory')} head={[t('cmdSourceVersion'), t('cmdQuantity'), t('cmdObservedAt'), t('cmdStatus')]}
+            rows={v.history.map((h) => [String(h.sourceVersion), num(h.quantity, h.unit), when(h.observedAt, lang), <State key="s" s={h.status} />])} />
+        </Section>
+        <Section title={t('cmdFefo')}>
+          <Table caption={t('cmdFefo')} head={[t('cmdLot'), t('cmdExpiry'), t('cmdBaseQuantity'), t('cmdStatus')]}
+            rows={v.lotsAtLocation.map((l) => [l.lotRef, l.expiryDate ?? '—', num(l.baseQuantity, l.baseUnit), <State key="s" s={l.status} />])} />
+        </Section>
+        <Section title={t('cmdRedistributions')}>
+          <p role="note" className="notice info">{t('cmdRedistributionNote')}</p>
+          <Table caption={t('cmdRedistributions')} head={[t('cmdTo'), t('cmdBaseQuantity'), t('cmdReason'), t('cmdRequestedBy'), t('cmdStatus'), t('cmdReference')]}
+            rows={v.redistributions.map((r) => [r.toLocationRef, num(r.baseQuantity, r.baseUnit), r.reasonCode, r.requestedBy, <State key="s" s={r.state} />,
+              [r.responseRef, r.receiptRef && `${r.receiptRef} (${num(r.receivedBaseQuantity)})`].filter(Boolean).join(' · ')])} />
+          {v.redistributions.map((r) => (<div key={r.requestId}>
+            {can('logistics.commodities.respond') && r.state === 'REQUESTED' && (<>
+              <Text label={t('cmdResponseRef')} value={resp[r.requestId] ?? ''} set={(x) => setResp({ ...resp, [r.requestId]: x })} pattern={NOTE} required={false} />
+              <div className="row-actions">
+                <button className="btn small" disabled={!resp[r.requestId] || step.busy} onClick={() => send(`redistributions/${r.requestId}/response`, { decision: 'ACCEPT', ref: resp[r.requestId] })}>{t('cmdAccept')}</button>
+                <button className="btn small" disabled={!resp[r.requestId] || step.busy} onClick={() => send(`redistributions/${r.requestId}/response`, { decision: 'DECLINE', ref: resp[r.requestId] })}>{t('cmdDecline')}</button>
+              </div>
+            </>)}
+            {can('logistics.commodities.redistribute') && r.state === 'ACCEPTED' && (
+              <Form busy={step.busy} submitLabel={t('cmdReceiptDo')} onSubmit={() => send(`redistributions/${r.requestId}/receipt`, { receiptRef: rcpt[r.requestId]?.ref, receivedBaseQuantity: Number(rcpt[r.requestId]?.qty) })}>
+                <Text label={t('cmdReceiptRef')} value={rcpt[r.requestId]?.ref ?? ''} set={(x) => setRcpt({ ...rcpt, [r.requestId]: { ref: x, qty: rcpt[r.requestId]?.qty ?? '' } })} pattern={NOTE} />
+                <Text label={t('cmdReceivedQuantity')} value={rcpt[r.requestId]?.qty ?? ''} set={(x) => setRcpt({ ...rcpt, [r.requestId]: { ref: rcpt[r.requestId]?.ref ?? '', qty: x } })} type="number" />
+              </Form>)}
+          </div>))}
+          {can('logistics.commodities.redistribute') && v.snapshot.current && v.snapshot.normalization === 'NORMALIZED' && (
+            <Form busy={step.busy} submitLabel={t('cmdRequestDo')} onSubmit={() => send(`snapshots/${sid}/redistributions`, { requestId: key.forContent(req), toLocationRef: req.toLocationRef, baseQuantity: Number(req.baseQuantity), reasonCode: req.reasonCode },
+              () => { key.done(); setReq({ toLocationRef: '', baseQuantity: '', reasonCode: '' }); })}>
+              <Text label={t('cmdTo')} value={req.toLocationRef} set={(x) => setReq({ ...req, toLocationRef: x })} pattern={REF} />
+              <Text label={t('cmdBaseQuantity')} value={req.baseQuantity} set={(x) => setReq({ ...req, baseQuantity: x })} type="number" />
+              <Text label={t('cmdReason')} value={req.reasonCode} set={(x) => setReq({ ...req, reasonCode: x })} pattern={CODE} />
+            </Form>)}
+        </Section>
+      </>)}
+    </Page>
+  );
+}
+
+export function CommoditiesReports() {
+  const { t, lang } = useSession();
+  const [period, setPeriod] = useState({ periodStart: '', periodEnd: '' });
+  const [applied, setApplied] = useState(period);
+  const qs = new URLSearchParams(Object.entries(applied).filter(([, v]) => v !== '')).toString();
+  const r = useLoad(() => api<Rep>('GET', `${C}/report${qs ? `?${qs}` : ''}`), [qs]);
+  return (
+    <Page areaKey="logisticsCommodities" kind="reports" title={t('reportsTitle', { area: t('nav.logisticsCommodities') })}>
+      <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied(period); }}>
+        <Text label={t('cmdPeriodStart')} value={period.periodStart} set={(v) => setPeriod({ ...period, periodStart: v })} type="date" required={false} />
+        <Text label={t('cmdPeriodEnd')} value={period.periodEnd} set={(v) => setPeriod({ ...period, periodEnd: v })} type="date" required={false} />
+        <button className="btn" type="submit">{t('cmdApply')}</button>
+      </form>
+      <Async load={r}>{(x) => (
+        <Section title={t('cmdSummary')}>
+          <p className="muted">{t('cmdDefinition')}: {x.definitionVersion} · {t('cmdWatermark')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : t('cmdNoData')}</p>
+          <Table caption={t('cmdSummary')} head={[t('what'), '#']} rows={[
+            [t('cmdRepPositions'), `${x.counted} / ${x.positions}`], [t('cmdRepUnitNotApproved'), String(x.unitNotApproved)], [t('cmdRepStale'), String(x.stale)],
+            [t('cmdRepStockouts'), String(x.stockouts)], [t('cmdRepExpired'), String(x.expired)], [t('cmdRepExpiryRisk'), String(x.expiryRisk)],
+            [t('cmdRepUnderstock'), String(x.understock)], [t('cmdRepOverstock'), String(x.overstock)], [t('cmdRepDaysUnknown'), String(x.daysOfStockUnknown)],
+            [t('cmdRepMedianDays'), x.medianDaysOfStock === null ? t('cmdUnknown') : String(x.medianDaysOfStock)],
+            [t('cmdRepNotReporting'), `${x.activeFacilitiesNotReporting} / ${x.activeFacilities}`],
+            [t('cmdRepOpen'), String(x.redistributionsOpen)], [t('cmdRepReconciled'), String(x.redistributionsReconciled)], [t('cmdRepDiscrepancy'), String(x.redistributionsDiscrepancy)]]} />
+          <p role="note" className="notice info">{t('cmdExportNote')}</p>
+        </Section>)}</Async>
+    </Page>
+  );
+}

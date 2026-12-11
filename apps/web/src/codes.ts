@@ -3,6 +3,15 @@ import type { Lang } from './i18n';
 // Plain-language text for the codes the server returns. Unknown codes fall back to a readable form so nothing raw is shown as a key.
 // A unit test scans the Java sources and fails if a refusal reason used there has no entry here in both languages.
 const ACTIONS: Record<string, [string, string]> = {
+  COMMODITY_CONVERSION_PROPOSE: ['Proposed a unit conversion', 'Conversion d’unité proposée'],
+  COMMODITY_CONVERSION_DECIDE: ['Decided on a unit conversion', 'Décision sur une conversion d’unité'],
+  COMMODITY_INGEST: ['Received a stock snapshot', 'Instantané de stock reçu'],
+  COMMODITY_LIST: ['Viewed commodity stock', 'Consultation du stock de produits'],
+  COMMODITY_READ: ['Opened a stock record', 'Dossier de stock ouvert'],
+  COMMODITY_REDISTRIBUTE_REQUEST: ['Requested a redistribution', 'Redistribution demandée'],
+  COMMODITY_REDISTRIBUTE_RESPOND: ['Answered a redistribution request', 'Réponse à une demande de redistribution'],
+  COMMODITY_RECEIPT: ['Reconciled a redistribution receipt', 'Réception de redistribution rapprochée'],
+  COMMODITY_REPORT: ['Viewed the commodity stock report', 'Consultation du rapport de stock des produits'],
   MORTALITY_RECEIVE: ['Recorded verified outcome evidence', 'Preuve vérifiée d’issue enregistrée'],
   MORTALITY_CORRECT: ['Corrected an outcome', 'Issue corrigée'],
   MORTALITY_CERTIFY: ['Certified a cause of death', 'Cause de décès certifiée'],
@@ -437,6 +446,15 @@ const ACTIONS: Record<string, [string, string]> = {
   BACKUP_REPORT: ['Viewed the recovery objectives report', 'Consultation du rapport des objectifs de reprise'],
 };
 const REASONS: Record<string, [string, string]> = {
+  COMMODITY_CONVERSION_EXISTS: ['this conversion has already been proposed', 'cette conversion a déjà été proposée'],
+  COMMODITY_CONVERSION_ALREADY_APPROVED: ['this product and unit already have an approved conversion', 'ce produit et cette unité ont déjà une conversion approuvée'],
+  COMMODITY_PROPOSER_CANNOT_APPROVE: ['the person who proposed the conversion cannot approve it', 'l’auteur de la proposition ne peut pas approuver la conversion'],
+  COMMODITY_SNAPSHOT_SUPERSEDED: ['a newer source version exists for this lot', 'une version source plus récente existe pour ce lot'],
+  COMMODITY_UNIT_NOT_APPROVED: ['the unit of this snapshot has no approved conversion', 'l’unité de cet instantané n’a pas de conversion approuvée'],
+  COMMODITY_QUANTITY_EXCEEDS_STOCK: ['the quantity is more than the reported stock', 'la quantité dépasse le stock déclaré'],
+  COMMODITY_DESTINATION_NOT_ACTIVE: ['the destination facility is not active in the registry', 'la formation de destination n’est pas active dans le registre'],
+  COMMODITY_REQUESTER_CANNOT_RESPOND: ['the requester cannot answer their own request', 'le demandeur ne peut pas répondre à sa propre demande'],
+  COMMODITY_NOT_ACCEPTED: ['the request has not been accepted', 'la demande n’a pas été acceptée'],
   STALE_SOURCE_VERSION: ['the source version is not newer than the current one', 'la version de la source n’est pas plus récente que l’actuelle'],
   DEATH_NOT_ASSUMED_FROM_LOSS_TO_FOLLOW_UP: ['death is never assumed from loss to follow-up', 'le décès n’est jamais présumé d’une perte de vue'],
   DEATH_EVIDENCE_REQUIRED: ['a death needs death evidence', 'un décès exige une preuve de décès'],

@@ -35,6 +35,7 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   epidemiologist: { en: 'Epidemiologist', fr: 'Épidémiologiste' },
   programme_steward: { en: 'Programme steward', fr: 'Gestionnaire de programme' },
   geospatial_analyst: { en: 'Geospatial analyst', fr: 'Analyste géospatial' },
+  sre: { en: 'Site reliability engineer', fr: 'Ingénieur de fiabilité des sites' },
   localisation_steward: { en: 'Language and calendar steward', fr: 'Responsable des langues et du calendrier' },
   tenant_registrar: { en: 'Organisation registrar', fr: 'Agent d’enregistrement des organisations' },
   population_steward: { en: 'Population steward', fr: 'Gestionnaire des données de population' },
@@ -84,6 +85,7 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   geospatial_analysis: { en: 'Geospatial analysis', fr: 'Analyse géospatiale' },
   localisation: { en: 'Languages and national calendar', fr: 'Langues et calendrier national' },
   workforce_registry: { en: 'Health worker registry', fr: 'Registre des agents de santé' },
+  backup_recovery: { en: 'Backup and recovery', fr: 'Sauvegarde et reprise' },
   tenant_lifecycle: { en: 'Organisation onboarding', fr: 'Intégration des organisations' },
   information_governance: { en: 'Information governance', fr: 'Gouvernance de l’information' },
   population_denominators: { en: 'Population denominators', fr: 'Dénominateurs de population' },
@@ -133,6 +135,7 @@ export function parseLines(text: string): string[][] {
 }
 
 export const KNOWN_ROLES = [
+  'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer', 'registration_officer', 'identity_steward', 'sre',
   'registry_steward', 'government_reviewer', 'localisation_steward', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
   'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer', 'registration_officer', 'identity_steward',

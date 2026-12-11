@@ -127,7 +127,11 @@ begin
     ('steward.synthetic','registry_steward','workforce_registry'),
     ('reportreviewer.synthetic','report_reviewer','report_export'),
     ('privacy.synthetic','privacy_officer','information_governance'),
-    ('reviewer.synthetic','government_reviewer','information_governance')) as v(subject,role,purpose)
+    ('reviewer.synthetic','government_reviewer','information_governance'),
+    ('sre.synthetic','sre','backup_recovery'),
+    ('sre2.synthetic','sre','backup_recovery'),
+    ('admin.synthetic','security_admin','backup_recovery'),
+    ('auditor.synthetic','auditor','backup_recovery')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

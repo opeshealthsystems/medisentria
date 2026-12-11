@@ -1666,3 +1666,44 @@ test.describe('map snapshot pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('heading', { level: 1, name: 'Cartes' })).toBeVisible();
   });
 });
+
+test.describe('languages and calendar pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rel = {
+    releaseId: ID, policyRef: 'policy:cm-ui', version: '2027.1', jurisdiction: 'CM', locales: 'en-CM,fr-CM', timezone: 'Africa/Douala', currency: 'XAF', currencyMinorUnits: 0, calendarRef: 'calendar:cm-2027',
+    status: 'SUBMITTED', current: false, draftedBy: 'locsteward.synthetic', approvalRef: null, labels: [{ key: 'nav.home', locale: 'en-CM', text: 'Home', actor: 'locsteward.synthetic' }],
+    calendar: [{ day: '2027-05-20', nameEn: 'National Day', nameFr: 'Fete nationale' }], missingTranslations: ['nav.home'],
+    events: [{ state: 'SUBMITTED', reasonCode: null, approvalRef: null, actor: 'locsteward.synthetic', at: '2026-12-10T23:30:00Z', atDouala: '2026-12-11 00:30' }], createdAt: '2026-12-10T23:00:00Z', createdAtDouala: '2026-12-11 00:00',
+  };
+  const handlers = {
+    '/api/v1/administration/languages/releases(\\?.*)?$': (r: Route) => r.fulfill({ json: [rel] }),
+    '/api/v1/administration/languages/releases/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rel }),
+    '/api/v1/administration/languages/report$': (r: Route) => r.fulfill({ json: { releases: 1, active: 0, awaitingReview: 1, approvedNotActive: 0, missingTranslations: 1, policiesWithoutActive: 1, policiesDrifted: 0, rows: [{ policyRef: 'policy:cm-ui', version: '2027.1', status: 'SUBMITTED', current: false, labels: 1, missingTranslations: 1 }] } }),
+  };
+  test('the reviewer sees missing translations, Douala time and the review actions; the report lists drift', async ({ page }) => {
+    await stub(page, ['administration.languages.read', 'administration.languages.report.read', 'administration.languages.decide', 'administration.languages.activate'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/languages');
+    await expect(page.getByRole('heading', { level: 1, name: 'Languages and calendar' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /policy:cm-ui/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Draft a release' })).toHaveCount(0);
+    await page.goto(`/administration/languages/records/${ID}`);
+    await expect(page.getByText('Labels missing a language: nav.home')).toBeVisible();
+    await expect(page.getByText('2026-12-11 00:00', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add label' })).toHaveCount(0);
+    await page.goto('/administration/languages/reports');
+    await expect(page.getByText('Policies with no release in force')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the steward can draft but not decide; French labels', async ({ page }) => {
+    await stub(page, ['administration.languages.read', 'administration.languages.draft'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/languages');
+    await expect(page.getByRole('button', { name: 'Create draft' })).toBeVisible();
+    await page.goto(`/administration/languages/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/administration/languages');
+    await expect(page.getByRole('heading', { level: 1, name: 'Langues et calendrier' })).toBeVisible();
+  });
+});

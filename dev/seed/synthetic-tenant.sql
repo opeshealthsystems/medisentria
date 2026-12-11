@@ -113,7 +113,9 @@ begin
     ('researcher.synthetic','researcher','research_evaluation'),
     ('researcher2.synthetic','researcher','research_evaluation'),
     ('govreviewer.synthetic','data_governance_reviewer','research_evaluation'),
-    ('reportreviewer.synthetic','report_reviewer','report_export')) as v(subject,role,purpose)
+    ('reportreviewer.synthetic','report_reviewer','report_export'),
+    ('locsteward.synthetic','localisation_steward','localisation'),
+    ('reviewer.synthetic','government_reviewer','localisation')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

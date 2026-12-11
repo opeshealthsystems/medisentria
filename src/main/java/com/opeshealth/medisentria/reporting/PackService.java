@@ -61,8 +61,7 @@ public class PackService {
 
     private static LocalDate day(java.sql.Date d) { return d == null ? null : d.toLocalDate(); }
 
-    /** A pack by id for in-process composition by programme modules (e.g. neglected tropical diseases) that activate an ACTIVE pack. The caller enforces its own authorisation. */
-    @Transactional(readOnly = true)
+    /** One pack for in-process composition by programme modules. The caller enforces its own authorisation. */
     public PackView packFor(Principal p, UUID id) { return pack(p, id); }
 
     private PackView pack(Principal p, UUID id) {
@@ -268,11 +267,17 @@ public class PackService {
     @Transactional(readOnly = true)
     public ActiveAt activeAt(Principal p, String programmeRef, LocalDate date) {
         gate.require(p, "PACK_ACTIVE_AT", READ);
+        return new ActiveAt(programmeRef, date, activePackFor(p, programmeRef, date));
+    }
+
+    /** The pack in force for a programme on a date, for in-process composition by programme modules. The caller enforces its own authorisation. Null when none. */
+    @Transactional(readOnly = true)
+    public PackView activePackFor(Principal p, String programmeRef, LocalDate date) {
         Check.match(programmeRef, Check.CODE, "programmeRef"); Check.required(date, "date");
         java.sql.Date d = java.sql.Date.valueOf(date);
         var rows = db.queryForList("select a.pack_id from pk_pack_event a join pk_pack k on k.tenant_id=a.tenant_id and k.pack_id=a.pack_id where a.tenant_id=? and k.programme_ref=? and a.state='ACTIVE' and a.effective_from<=?"
             + " and not exists (select 1 from pk_pack_event r where r.tenant_id=a.tenant_id and r.pack_id=a.pack_id and r.state='RETIRED' and r.effective_to<=?) order by a.effective_from desc, a.seq desc limit 1", UUID.class, p.scope().tenantId(), programmeRef, d, d);
-        return new ActiveAt(programmeRef, date, rows.isEmpty() ? null : pack(p, rows.getFirst()));
+        return rows.isEmpty() ? null : pack(p, rows.getFirst());
     }
 
     /** The approved or published governed pieces a pack may reference, so the people drafting packs can choose them without holding the owning modules' roles. */

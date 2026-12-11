@@ -268,6 +268,15 @@ class PreventionCampaignIntegrationTest extends FoundationTestBase {
         assertEquals(2, svc.report(c.as(c.mgr())).rounds().size());
     }
 
+    @Test void supervisorStillSeesOlderAssignedCampaignsBehindTheListLimit() { // Codex review PR #58: scope filter applied before the limit
+        Ctx c = ctx(true);
+        UUID mine = approved(c, "PC-OLD", "RO").campaignId();
+        svc.allocate(c.as(c.mgr()), mine, UUID.randomUUID(), site(c, "o"), "LOT-1", c.sup(), 10);
+        for (int i = 0; i < 210; i++) plan(c, "PC-NEW-" + i, "RO");
+        assertEquals(List.of(mine), svc.campaigns(c.as(c.sup()), null).stream().map(Summary::campaignId).toList());
+        assertEquals(List.of(mine), svc.campaigns(c.as(c.sup()), "APPROVED").stream().map(Summary::campaignId).toList());
+    }
+
     @Test void coverageExportIsApprovedBeforeReleaseAndCarriesNoPersons() { // MS-28 P03 governed export
         Ctx c = ctx(true);
         UUID none = UUID.randomUUID();

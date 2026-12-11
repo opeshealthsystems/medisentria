@@ -311,8 +311,10 @@ public class PreventionCampaignService {
         // The status is derived (closure > decision > planned); filter in SQL before the limit so older matches are not hidden behind newer non-matching campaigns.
         String sql = "select c.campaign_id from pc_campaign c left join pc_approval a on a.tenant_id=c.tenant_id and a.campaign_id=c.campaign_id where c.tenant_id=? and (cast(? as text) is null or "
             + "(case when exists (select 1 from pc_closure z where z.tenant_id=c.tenant_id and z.campaign_id=c.campaign_id) then 'CLOSED' else coalesce(a.decision,'PLANNED') end) = cast(? as text)) "
+            // Scope is applied before the limit too: a supervisor's assigned campaigns are never hidden behind newer unassigned ones.
+            + "and (cast(? as boolean) or exists (select 1 from pc_allocation x where x.tenant_id=c.tenant_id and x.campaign_id=c.campaign_id and x.supervisor=?)) "
             + "order by c.created_at desc limit 200";
-        for (UUID i : db.queryForList(sql, UUID.class, p.scope().tenantId(), st, st)) {
+        for (UUID i : db.queryForList(sql, UUID.class, p.scope().tenantId(), st, st, wide, p.actor())) {
             CampaignView v = view(p, i);
             if (!wide && !assigned(p, v)) continue;
             if (status == null || status.isBlank() || status.equals(v.status())) out.add(new Summary(v.campaignId(), v.campaignRef(), v.name(), v.interventionCode(), v.roundRef(), v.status(), v.coveragePercent()));

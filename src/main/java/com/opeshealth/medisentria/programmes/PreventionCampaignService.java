@@ -20,7 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
  * without one the campaign cannot be approved. Invariants: no duplicate delivery (a delivery reference is used once per campaign and an INDIVIDUAL cohort member is reached once per
  * campaign); AGGREGATE and INDIVIDUAL evidence are kept and reported apart; no fabricated coverage (coverage is null, never zero, without an approved denominator, and a campaign
  * whose reach exceeds its denominator is flagged). Delivery is recorded only by the CHW supervisor the allocation names. All tables are append-only.
- * Gaps: site and lot references are opaque (not yet linked to the facility registry or a stock ledger); a wrong delivery line cannot yet be voided.
+ * Sites are activated facilities of the CORE-03 registry ("facility:<id>"). A wrong delivery line is voided (append-only, with a reason) and leaves the totals. A CHW supervisor sees only
+ * the campaigns holding an allocation assigned to them; campaign managers see the tenant. The coverage report is released outside the product only as a governed export: an aggregate
+ * snapshot requested for a recipient and approved by a different campaign manager with step-up. Gap: lot references are still opaque (no campaign stock ledger).
  */
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
@@ -34,9 +36,17 @@ public class PreventionCampaignService {
     public static final Gate.Requirement CLOSE = Gate.Requirement.of(Set.of("campaign_manager"), PURPOSE, true);
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("campaign_manager", "chw_supervisor"), PURPOSE, false);
     public static final Gate.Requirement REPORT = Gate.Requirement.of(Set.of("campaign_manager", "chw_supervisor"), PURPOSE, false);
+    public static final Gate.Requirement VOID = Gate.Requirement.of(Set.of("campaign_manager"), PURPOSE, false);
+    public static final Gate.Requirement EXPORT_REQUEST = Gate.Requirement.of(Set.of("campaign_manager"), PURPOSE, false);
+    public static final Gate.Requirement EXPORT_DECIDE = Gate.Requirement.of(Set.of("campaign_manager"), PURPOSE, true);
+    /** Holders of this see every campaign of the tenant; anyone else (a CHW supervisor) sees only campaigns with an allocation assigned to them. */
+    static final Gate.Requirement TENANT_WIDE = Gate.Requirement.of(Set.of("campaign_manager"), PURPOSE, false);
     public static final String DEFINITION_VERSION = "prevention-coverage-1";
 
-    public record DeliveryView(UUID deliveryId, UUID allocationId, String deliveryRef, String evidenceKind, String cohortRef, int personsReached, int quantity, LocalDate day, String recordedBy) {}
+    public record DeliveryView(UUID deliveryId, UUID allocationId, String deliveryRef, String evidenceKind, String cohortRef, int personsReached, int quantity, LocalDate day, String recordedBy,
+        boolean voided, String voidReason) {}
+    public record ExportView(UUID exportId, String recipientRef, String definitionVersion, String contentHash, Instant sourceWatermark, String requestedBy, String state, String decidedBy, String approvalRef) {}
+    public record ExportFile(String fileName, String contentHash, String content) {}
     public record AllocationView(UUID allocationId, String siteRef, String lotRef, String supervisor, int quantity, int delivered, int unusedReturned, int writtenOff, int unaccounted,
         boolean reconciled, String writeOffReason) {}
     public record CampaignView(UUID campaignId, String campaignRef, String name, String interventionCode, String roundRef, String areaCode, String ageBand, String sex, int populationYear,
@@ -67,8 +77,11 @@ public class PreventionCampaignService {
                 rs.getObject(16) == null ? null : rs.getLong(16), rs.getString(17) }, t, id);
         if (r.isEmpty()) throw new FoundationExceptions.Missing();
         Object[] o = r.getFirst();
-        var deliveries = db.query("select delivery_id,allocation_id,delivery_ref,evidence_kind,cohort_ref,persons_reached,quantity,day,recorded_by from pc_delivery where tenant_id=? and campaign_id=? order by day,created_at,delivery_id",
-            (rs, n) -> new DeliveryView(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), rs.getString(5), rs.getInt(6), rs.getInt(7), rs.getObject(8, LocalDate.class), rs.getString(9)), t, id);
+        var all = db.query("select d.delivery_id,d.allocation_id,d.delivery_ref,d.evidence_kind,d.cohort_ref,d.persons_reached,d.quantity,d.day,d.recorded_by,v.seq is not null,v.reason_code from pc_delivery d "
+            + "left join pc_delivery_void v on v.tenant_id=d.tenant_id and v.delivery_id=d.delivery_id where d.tenant_id=? and d.campaign_id=? order by d.day,d.created_at,d.delivery_id",
+            (rs, n) -> new DeliveryView(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4), rs.getString(5), rs.getInt(6), rs.getInt(7), rs.getObject(8, LocalDate.class), rs.getString(9),
+                rs.getBoolean(10), rs.getString(11)), t, id);
+        var deliveries = all.stream().filter(d -> !d.voided()).toList();
         var allocations = db.query("select a.allocation_id,a.site_ref,a.lot_ref,a.supervisor,a.quantity,x.unused_returned,x.written_off,x.reason_code,x.seq is not null from pc_allocation a "
             + "left join pc_reconciliation x on x.tenant_id=a.tenant_id and x.allocation_id=a.allocation_id where a.tenant_id=? and a.campaign_id=? order by a.created_at,a.allocation_id",
             (rs, n) -> {
@@ -84,8 +97,24 @@ public class PreventionCampaignService {
         long agg = deliveries.stream().filter(d -> d.evidenceKind().equals("AGGREGATE")).mapToLong(DeliveryView::personsReached).sum();
         long ind = deliveries.stream().filter(d -> d.evidenceKind().equals("INDIVIDUAL")).count();
         return new CampaignView(id, (String) o[0], (String) o[1], (String) o[2], (String) o[3], (String) o[4], (String) o[5], (String) o[6], (Integer) o[7], (LocalDate) o[8], (LocalDate) o[9],
-            (String) o[10], status, (String) o[12], (String) o[13], den == null ? null : (UUID) o[14], den, allocations, deliveries, allocated, delivered, agg, ind,
+            (String) o[10], status, (String) o[12], (String) o[13], den == null ? null : (UUID) o[14], den, allocations, all, allocated, delivered, agg, ind,
             percent(agg + ind, den), den != null && agg + ind > den, (String) o[16]);
+    }
+
+    private boolean tenantWide(Principal p) { return gate.can(p, TENANT_WIDE); }
+    private static boolean assigned(Principal p, CampaignView v) { return v.allocations().stream().anyMatch(a -> a.supervisor().equals(p.actor())); }
+    /** A campaign outside the caller's scope is reported as missing, so its existence is not disclosed. */
+    private CampaignView scoped(Principal p, UUID id) {
+        CampaignView v = view(p, id);
+        if (!tenantWide(p) && !assigned(p, v)) throw new FoundationExceptions.Missing();
+        return v;
+    }
+    private boolean activeFacility(UUID t, String siteRef) {
+        if (!siteRef.startsWith("facility:")) return false;
+        UUID f;
+        try { f = UUID.fromString(siteRef.substring(9)); } catch (IllegalArgumentException e) { return false; }
+        if (!f.toString().equals(siteRef.substring(9))) return false;
+        return "ACTIVATED".equals(db.query("select state from facility_event where tenant_id=? and facility_ref=? order by revision desc, seq desc limit 1", (rs, n) -> rs.getString(1), t, f).stream().findFirst().orElse(null));
     }
 
     /** Serialises every state change of one campaign (approval, allocation balance, delivery, reconciliation, closure) so balance checks cannot race. */
@@ -157,6 +186,7 @@ public class PreventionCampaignService {
         live(v);
         if (!v.status().equals("APPROVED")) throw gate.reject(p, "PREVENTION_ALLOCATE", "pc_campaign", id.toString(), PURPOSE_NAME, "PC_NOT_APPROVED");
         if (v.allocations().stream().anyMatch(a -> a.siteRef().equals(siteRef) && a.lotRef().equals(lotRef))) throw new FoundationExceptions.Conflict("PC_ALLOCATION_EXISTS");
+        if (!activeFacility(p.scope().tenantId(), siteRef)) throw gate.reject(p, "PREVENTION_ALLOCATE", "pc_campaign", id.toString(), PURPOSE_NAME, "PC_SITE_NOT_ACTIVE_FACILITY");
         db.update("insert into pc_allocation(tenant_id,allocation_id,campaign_id,site_ref,lot_ref,supervisor,quantity,allocated_by) values (?,?,?,?,?,?,?,?)",
             p.scope().tenantId(), allocationId, id, siteRef, lotRef, supervisor, quantity, p.actor());
         audit.record(p, "PREVENTION_ALLOCATE", "pc_campaign", id.toString(), PURPOSE_NAME, "ALLOCATED");
@@ -192,12 +222,34 @@ public class PreventionCampaignService {
         if (day.isBefore(v.startsOn()) || day.isAfter(v.endsOn())) throw gate.reject(p, "PREVENTION_DELIVER", "pc_allocation", allocationId.toString(), PURPOSE_NAME, "PC_DAY_OUTSIDE_CAMPAIGN");
         if (day.isAfter(LocalDate.now(ZoneOffset.UTC).plusDays(1))) throw gate.reject(p, "PREVENTION_DELIVER", "pc_allocation", allocationId.toString(), PURPOSE_NAME, "PC_FUTURE_DATE");
         String cr = cohortRef;
-        if (v.deliveries().stream().anyMatch(d -> d.deliveryRef().equals(deliveryRef) || (cr != null && cr.equals(d.cohortRef()))))
+        if (v.deliveries().stream().anyMatch(d -> d.deliveryRef().equals(deliveryRef) || (!d.voided() && cr != null && cr.equals(d.cohortRef()))))
             throw gate.reject(p, "PREVENTION_DELIVER", "pc_allocation", allocationId.toString(), PURPOSE_NAME, "PC_DUPLICATE_DELIVERY");
         if (a.delivered() + quantity > a.quantity()) throw gate.reject(p, "PREVENTION_DELIVER", "pc_allocation", allocationId.toString(), PURPOSE_NAME, "PC_EXCEEDS_ALLOCATED");
         db.update("insert into pc_delivery(tenant_id,delivery_id,campaign_id,allocation_id,delivery_ref,evidence_kind,cohort_ref,persons_reached,quantity,day,recorded_by) values (?,?,?,?,?,?,?,?,?,?,?)",
             p.scope().tenantId(), deliveryId, id, allocationId, deliveryRef, evidenceKind, cohortRef, personsReached, quantity, day, p.actor());
         audit.record(p, "PREVENTION_DELIVER", "pc_campaign", id.toString(), PURPOSE_NAME, evidenceKind);
+        return view(p, id);
+    }
+
+    /**
+     * Voids a wrong delivery line: a campaign manager records a reason; the line stays visible but leaves the totals, and its cohort member may be recorded again (under a new delivery
+     * reference). Refused once the allocation is reconciled or the campaign is closed.
+     */
+    @Transactional
+    public CampaignView voidDelivery(Principal p, UUID id, UUID deliveryId, String reasonCode) {
+        gate.require(p, "PREVENTION_VOID", VOID); lock(p, id);
+        Check.required(deliveryId, "deliveryId"); Check.match(reasonCode, Check.CODE, "reasonCode");
+        CampaignView v = view(p, id);
+        DeliveryView d = v.deliveries().stream().filter(x -> x.deliveryId().equals(deliveryId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
+        if (d.voided()) {
+            if (reasonCode.equals(d.voidReason())) return v;
+            throw new FoundationExceptions.Conflict("INVALID_STATE_VOIDED");
+        }
+        live(v);
+        if (v.allocations().stream().anyMatch(a -> a.allocationId().equals(d.allocationId()) && a.reconciled()))
+            throw gate.reject(p, "PREVENTION_VOID", "pc_delivery", deliveryId.toString(), PURPOSE_NAME, "PC_ALLOCATION_RECONCILED");
+        db.update("insert into pc_delivery_void(tenant_id,delivery_id,reason_code,actor) values (?,?,?,?)", p.scope().tenantId(), deliveryId, reasonCode, p.actor());
+        audit.record(p, "PREVENTION_VOID", "pc_campaign", id.toString(), PURPOSE_NAME, "VOIDED");
         return view(p, id);
     }
 
@@ -244,7 +296,7 @@ public class PreventionCampaignService {
     @Transactional
     public CampaignView detail(Principal p, UUID id) {
         gate.require(p, "PREVENTION_READ", READ);
-        CampaignView v = view(p, id);
+        CampaignView v = scoped(p, id);
         audit.record(p, "PREVENTION_READ", "pc_campaign", id.toString(), PURPOSE_NAME, "VIEWED");
         return v;
     }
@@ -255,12 +307,14 @@ public class PreventionCampaignService {
         if (status != null && !status.isBlank()) Check.in(status, Set.of("PLANNED", "APPROVED", "REJECTED", "CLOSED"), "status");
         List<Summary> out = new ArrayList<>();
         String st = status == null || status.isBlank() ? null : status;
+        boolean wide = tenantWide(p);
         // The status is derived (closure > decision > planned); filter in SQL before the limit so older matches are not hidden behind newer non-matching campaigns.
         String sql = "select c.campaign_id from pc_campaign c left join pc_approval a on a.tenant_id=c.tenant_id and a.campaign_id=c.campaign_id where c.tenant_id=? and (cast(? as text) is null or "
             + "(case when exists (select 1 from pc_closure z where z.tenant_id=c.tenant_id and z.campaign_id=c.campaign_id) then 'CLOSED' else coalesce(a.decision,'PLANNED') end) = cast(? as text)) "
             + "order by c.created_at desc limit 200";
         for (UUID i : db.queryForList(sql, UUID.class, p.scope().tenantId(), st, st)) {
             CampaignView v = view(p, i);
+            if (!wide && !assigned(p, v)) continue;
             if (status == null || status.isBlank() || status.equals(v.status())) out.add(new Summary(v.campaignId(), v.campaignRef(), v.name(), v.interventionCode(), v.roundRef(), v.status(), v.coveragePercent()));
         }
         audit.record(p, "PREVENTION_LIST", "pc_campaign", "list", PURPOSE_NAME, "VIEWED");
@@ -271,8 +325,16 @@ public class PreventionCampaignService {
     @Transactional
     public Report report(Principal p) {
         gate.require(p, "PREVENTION_REPORT", REPORT);
+        Report r = build(p);
+        audit.record(p, "PREVENTION_REPORT", "pc_campaign", "report", PURPOSE_NAME, "VIEWED");
+        return r;
+    }
+
+    private Report build(Principal p) {
         UUID t = p.scope().tenantId();
-        var all = db.queryForList("select campaign_id from pc_campaign where tenant_id=?", UUID.class, t).stream().map(i -> view(p, i)).filter(c -> !c.status().equals("REJECTED")).toList();
+        boolean wide = tenantWide(p);
+        var all = db.queryForList("select campaign_id from pc_campaign where tenant_id=?", UUID.class, t).stream().map(i -> view(p, i)).filter(c -> !c.status().equals("REJECTED"))
+            .filter(c -> wide || assigned(p, c)).toList();
         Map<String, List<CampaignView>> byRound = new TreeMap<>();
         for (CampaignView c : all) byRound.computeIfAbsent(c.roundRef(), k -> new ArrayList<>()).add(c);
         List<RoundRow> rounds = new ArrayList<>();
@@ -300,8 +362,89 @@ public class PreventionCampaignService {
             }
             if (c.reachExceedsDenominator()) ex.add(new ExceptionRow(c.campaignId(), c.campaignRef(), null, null, null, c.denominator(), c.personsAggregate() + c.personsIndividual() - c.denominator(), "PC_REACH_EXCEEDS_DENOMINATOR", null));
         }
-        Instant watermark = db.queryForObject("select max(created_at) from pc_delivery where tenant_id=?", (rs, n) -> rs.getObject(1, java.time.OffsetDateTime.class) == null ? null : rs.getObject(1, java.time.OffsetDateTime.class).toInstant(), t);
-        audit.record(p, "PREVENTION_REPORT", "pc_campaign", "report", PURPOSE_NAME, "VIEWED");
+        Instant watermark = all.isEmpty() ? null : db.queryForObject("select max(created_at) from pc_delivery where tenant_id=? and campaign_id = any(?)",
+            (rs, n) -> rs.getObject(1, java.time.OffsetDateTime.class) == null ? null : rs.getObject(1, java.time.OffsetDateTime.class).toInstant(), t,
+            all.stream().map(CampaignView::campaignId).toArray(UUID[]::new));
         return new Report(DEFINITION_VERSION, watermark, Disclosure.freshness(watermark, Instant.now()), rounds, ex);
+    }
+
+    // ---- Governed export of the coverage report (aggregate round rows only; never cohort or person references). ----
+
+    static String csv(Report r) {
+        StringBuilder b = new StringBuilder("definition_version,source_watermark,round_ref,campaigns,closed,allocated,delivered,unused_returned,written_off,unaccounted,persons_aggregate,persons_individual,denominator,campaigns_without_denominator,coverage_percent,delivery_variance_percent\n");
+        for (RoundRow x : r.rounds()) {
+            b.append(String.join(",", r.definitionVersion(), r.sourceWatermark() == null ? "" : r.sourceWatermark().toString(), x.roundRef(), String.valueOf(x.campaigns()), String.valueOf(x.closed()),
+                String.valueOf(x.allocated()), String.valueOf(x.delivered()), String.valueOf(x.unusedReturned()), String.valueOf(x.writtenOff()), String.valueOf(x.unaccounted()),
+                String.valueOf(x.personsAggregate()), String.valueOf(x.personsIndividual()), x.denominator() == null ? "" : String.valueOf(x.denominator()), String.valueOf(x.campaignsWithoutDenominator()),
+                x.coveragePercent() == null ? "" : x.coveragePercent(), x.deliveryVariancePercent() == null ? "" : x.deliveryVariancePercent())).append('\n');
+        }
+        return b.toString();
+    }
+
+    private Optional<ExportView> export(UUID t, UUID exportId) {
+        return db.query("select e.export_id,e.recipient_ref,e.definition_version,e.content_hash,e.source_watermark,e.requested_by,d.decision,d.actor,d.approval_ref from pc_export e "
+            + "left join pc_export_decision d on d.tenant_id=e.tenant_id and d.export_id=e.export_id where e.tenant_id=? and e.export_id=?",
+            (rs, n) -> new ExportView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4),
+                rs.getObject(5, java.time.OffsetDateTime.class) == null ? null : rs.getObject(5, java.time.OffsetDateTime.class).toInstant(), rs.getString(6),
+                rs.getString(7) == null ? "REQUESTED" : rs.getString(7), rs.getString(8), rs.getString(9)), t, exportId).stream().findFirst();
+    }
+
+    /** Freezes the current tenant-wide coverage report as an export for a recipient; nothing leaves the product until a different campaign manager approves it. */
+    @Transactional
+    public ExportView requestExport(Principal p, UUID exportId, String recipientRef) {
+        gate.require(p, "PREVENTION_EXPORT_REQUEST", EXPORT_REQUEST);
+        Check.required(exportId, "exportId"); Check.match(recipientRef, Check.REF, "recipientRef");
+        UUID t = p.scope().tenantId();
+        var prior = export(t, exportId);
+        if (prior.isPresent()) {
+            if (prior.get().recipientRef().equals(recipientRef) && prior.get().requestedBy().equals(p.actor())) return prior.get();
+            throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
+        }
+        Report r = build(p);
+        if (r.rounds().isEmpty()) throw gate.reject(p, "PREVENTION_EXPORT_REQUEST", "pc_export", exportId.toString(), PURPOSE_NAME, "PC_EXPORT_NO_DATA");
+        String content = csv(r);
+        db.update("insert into pc_export(tenant_id,export_id,recipient_ref,definition_version,content_hash,content,source_watermark,requested_by) values (?,?,?,?,?,?,?,?)",
+            t, exportId, recipientRef, r.definitionVersion(), com.opeshealth.medisentria.reporting.ExportService.sha256(content), content,
+            r.sourceWatermark() == null ? null : java.sql.Timestamp.from(r.sourceWatermark()), p.actor());
+        audit.record(p, "PREVENTION_EXPORT_REQUEST", "pc_export", exportId.toString(), PURPOSE_NAME, "REQUESTED");
+        return export(t, exportId).orElseThrow();
+    }
+
+    /** Approves or rejects an export: a campaign manager other than the requester, with step-up. */
+    @Transactional
+    public ExportView decideExport(Principal p, UUID exportId, String decision, String approvalRef) {
+        gate.require(p, "PREVENTION_EXPORT_DECIDE", EXPORT_DECIDE);
+        Check.in(decision, Set.of("APPROVE", "REJECT"), "decision"); Check.match(approvalRef, Check.REF, "approvalRef");
+        UUID t = p.scope().tenantId();
+        db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))::text", String.class, "pc_export:" + t + ":" + exportId);
+        ExportView e = export(t, exportId).orElseThrow(FoundationExceptions.Missing::new);
+        String target = decision.equals("APPROVE") ? "APPROVED" : "REJECTED";
+        if (e.state().equals(target) && approvalRef.equals(e.approvalRef())) return e;
+        if (!e.state().equals("REQUESTED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + e.state());
+        if (p.actor().equals(e.requestedBy())) throw gate.reject(p, "PREVENTION_EXPORT_DECIDE", "pc_export", exportId.toString(), PURPOSE_NAME, "PC_REQUESTER_CANNOT_APPROVE_EXPORT");
+        db.update("insert into pc_export_decision(tenant_id,export_id,decision,approval_ref,actor) values (?,?,?,?,?)", t, exportId, target, approvalRef, p.actor());
+        audit.record(p, "PREVENTION_EXPORT_DECIDE", "pc_export", exportId.toString(), PURPOSE_NAME, target);
+        return export(t, exportId).orElseThrow();
+    }
+
+    @Transactional
+    public List<ExportView> exports(Principal p) {
+        gate.require(p, "PREVENTION_EXPORT_LIST", EXPORT_REQUEST);
+        UUID t = p.scope().tenantId();
+        var out = db.queryForList("select export_id from pc_export where tenant_id=? order by created_at desc limit 200", UUID.class, t).stream().map(i -> export(t, i).orElseThrow()).toList();
+        audit.record(p, "PREVENTION_EXPORT_LIST", "pc_export", "list", PURPOSE_NAME, "VIEWED");
+        return out;
+    }
+
+    /** Releases the frozen snapshot of an approved export; refused before approval or after rejection. Every release is audited. */
+    @Transactional
+    public ExportFile downloadExport(Principal p, UUID exportId) {
+        gate.require(p, "PREVENTION_EXPORT_DOWNLOAD", EXPORT_REQUEST);
+        UUID t = p.scope().tenantId();
+        ExportView e = export(t, exportId).orElseThrow(FoundationExceptions.Missing::new);
+        if (!e.state().equals("APPROVED")) throw gate.reject(p, "PREVENTION_EXPORT_DOWNLOAD", "pc_export", exportId.toString(), PURPOSE_NAME, "PC_EXPORT_NOT_APPROVED");
+        String content = db.queryForObject("select content from pc_export where tenant_id=? and export_id=?", String.class, t, exportId);
+        audit.record(p, "PREVENTION_EXPORT_DOWNLOAD", "pc_export", exportId.toString(), PURPOSE_NAME, "RELEASED");
+        return new ExportFile("prevention-coverage-" + exportId + ".csv", e.contentHash(), content);
     }
 }

@@ -50,7 +50,7 @@ public class NcdService {
     public record Eligible(UUID episodeId, String patientLink, String conditionCode) {}
     public record Cell(String indicator, Long value, boolean suppressed) {}
     public record Report(String programmeRef, String definitionVersion, int suppressionThreshold, List<Cell> cells, String followUpAdherencePercent,
-                         long unverifiedMonitoring, long followUpOverdue, Instant sourceWatermark) {}
+                         long unverifiedMonitoring, Instant sourceWatermark) {}
 
     private final JdbcTemplate db;
     private final Gate gate;
@@ -93,7 +93,8 @@ public class NcdService {
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3) }, p.scope().tenantId(), recordId);
         if (!byId.isEmpty()) {
             Object[] o = byId.getFirst();
-            if (o[0].equals(episodeId) && o[1].equals(enrolmentRef) && o[2].equals(carePlanRef)) return record(p, recordId);
+            // A replay returns the record only to someone who may read it now (same rule as detail()).
+            if (o[0].equals(episodeId) && o[1].equals(enrolmentRef) && o[2].equals(carePlanRef)) return restricted(p, "NCD_ENROL", recordId);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         if (!db.queryForList("select 1 from ncd_enrolment where tenant_id=? and (episode_id=? or enrolment_ref=?)", Integer.class, p.scope().tenantId(), episodeId, enrolmentRef).isEmpty())
@@ -212,10 +213,9 @@ public class NcdService {
             for (MonitoringView m : v.monitoring()) if (m.verification() == null) unverified++;
             if (!v.active()) continue;
             activeCohort++;
-            String lastControl = null;
-            for (MonitoringView m : v.monitoring())
-                if ("VERIFIED".equals(m.verification()) && (m.kind().equals("BLOOD_PRESSURE_CONTROL") || m.kind().equals("GLYCAEMIC_CONTROL"))) lastControl = m.resultCode();
-            if ("CONTROLLED".equals(lastControl)) controlled++;
+            // Latest by clinical date (occurred_on), not by entry order; ties broken by monitoring id so the choice is deterministic.
+            MonitoringView lastControl = latestVerifiedControl(v.monitoring());
+            if (lastControl != null && "CONTROLLED".equals(lastControl.resultCode())) controlled++;
             for (FollowUpView f : followUps(p, id)) {
                 if (f.done()) { due++; attended++; } else if (f.overdue()) { due++; overdue++; }
             }
@@ -223,11 +223,26 @@ public class NcdService {
         Instant watermark = db.queryForObject("select greatest((select max(created_at) from ncd_enrolment where tenant_id=?),(select max(recorded_at) from ncd_monitoring where tenant_id=?),(select max(occurred_at) from ncd_follow_up where tenant_id=?))",
             (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), t, t, t);
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
-        List<Cell> cells = List.of(cell("ACTIVE_COHORT", activeCohort), cell("LATEST_CONTROL_VERIFIED_CONTROLLED", controlled), cell("FOLLOW_UP_DUE", due), cell("FOLLOW_UP_ATTENDED", attended));
+        List<Cell> cells = new ArrayList<>(List.of(cell("ACTIVE_COHORT", activeCohort), cell("LATEST_CONTROL_VERIFIED_CONTROLLED", controlled)));
+        cells.addAll(followUpCells(due, attended, overdue));
+        cells = List.copyOf(cells);
         // Missing is never zero: no due follow-up gives no adherence figure; a withheld cell gives none either, since a percentage would reveal it.
         String pct = cells.get(2).suppressed() || cells.get(3).suppressed() || due == 0 ? null : String.format(Locale.ROOT, "%.1f", 100.0 * attended / due);
         audit.record(p, "NCD_REPORT", "ncd_report", PROGRAMME_REF, PURPOSE_NAME, "GENERATED");
-        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), SUPPRESSION_THRESHOLD, cells, pct, unverified, overdue, watermark);
+        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), SUPPRESSION_THRESHOLD, cells, pct, unverified, watermark);
+    }
+
+    static MonitoringView latestVerifiedControl(List<MonitoringView> ms) {
+        return ms.stream()
+            .filter(m -> "VERIFIED".equals(m.verification()) && (m.kind().equals("BLOOD_PRESSURE_CONTROL") || m.kind().equals("GLYCAEMIC_CONTROL")))
+            .max(Comparator.comparing(MonitoringView::occurredOn).thenComparing(MonitoringView::monitoringId)).orElse(null);
+    }
+
+    /** due = attended + overdue, so the three are disclosed together: if any is withheld, every non-zero one is withheld (complementary suppression). */
+    static List<Cell> followUpCells(long due, long attended, long overdue) {
+        List<Cell> g = List.of(cell("FOLLOW_UP_DUE", due), cell("FOLLOW_UP_ATTENDED", attended), cell("FOLLOW_UP_OVERDUE", overdue));
+        if (g.stream().noneMatch(Cell::suppressed)) return g;
+        return g.stream().map(c -> c.suppressed() || c.value() == 0 ? c : new Cell(c.indicator(), null, true)).toList();
     }
 
     /** Small cells (1 to threshold-1) are withheld; zero is a true zero and is shown. */
@@ -253,9 +268,9 @@ public class NcdService {
             (rs, i) -> {
                 Instant assignedAt = rs.getTimestamp(6).toInstant();
                 LocalDate dueOn = rs.getDate(3).toLocalDate();
-                // Done once a verified attended visit is recorded after the assignment.
+                // Done once a verified attended visit took place (occurred_on) on or after the assignment; a late entry of an earlier visit does not count.
                 boolean done = db.queryForObject("select count(*) from ncd_monitoring m join ncd_monitoring_review r on r.tenant_id=m.tenant_id and r.monitoring_id=m.monitoring_id and r.decision='VERIFIED'"
-                    + " where m.tenant_id=? and m.record_id=? and m.kind='MONITORING_VISIT' and m.result_code='ATTENDED' and m.recorded_at>=?", Long.class, t, id, java.sql.Timestamp.from(assignedAt)) > 0;
+                    + " where m.tenant_id=? and m.record_id=? and m.kind='MONITORING_VISIT' and m.result_code='ATTENDED' and m.occurred_on>=?", Long.class, t, id, java.sql.Timestamp.from(assignedAt)) > 0;
                 return new FollowUpView(rs.getObject(1, UUID.class), rs.getString(2), dueOn, rs.getString(4), rs.getString(5), done, !done && dueOn.isBefore(LocalDate.now()));
             }, t, id);
     }

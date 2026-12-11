@@ -202,4 +202,56 @@ class NcdServiceIntegrationTest extends FoundationTestBase {
         assertEquals(new NcdService.Cell("X", null, true), NcdService.cell("X", 4));
         assertEquals(new NcdService.Cell("X", 5L, false), NcdService.cell("X", 5));
     }
+
+    @Test void replayOfEnrolmentIsAuthorisedLikeDetail() {
+        Ctx c = ctx(true);
+        UUID ep = episode(c, "link:rp1", "CONFIRMED", CODE), rec = UUID.randomUUID();
+        ncd.enrol(c.as(c.clinician()), rec, ep, "enrolment:rp1", "care-plan:rp1");
+        long before = denials(c.tenant(), "NCD_NOT_ASSIGNED");
+        assertThrows(FoundationExceptions.Denied.class, () -> ncd.enrol(c.as(c.clinician2()), rec, ep, "enrolment:rp1", "care-plan:rp1"), "an unassigned clinician cannot read a record by replaying");
+        assertEquals(before + 1, denials(c.tenant(), "NCD_NOT_ASSIGNED"));
+        assertEquals(rec, ncd.enrol(c.as(c.clinician()), rec, ep, "enrolment:rp1", "care-plan:rp1").recordId());
+    }
+
+    @Test void followUpOverdueIsSuppressedWithItsGroup() {
+        // due = attended + overdue: a withheld member must not be derivable from the others.
+        var g = NcdService.followUpCells(7, 4, 3);
+        assertTrue(g.stream().allMatch(NcdService.Cell::suppressed));
+        assertEquals(List.of("FOLLOW_UP_DUE", "FOLLOW_UP_ATTENDED", "FOLLOW_UP_OVERDUE"), g.stream().map(NcdService.Cell::indicator).toList());
+        g = NcdService.followUpCells(10, 8, 2);
+        assertTrue(g.stream().allMatch(NcdService.Cell::suppressed), "a small overdue count withholds due and attended too");
+        g = NcdService.followUpCells(3, 0, 3);
+        assertEquals(new NcdService.Cell("FOLLOW_UP_ATTENDED", 0L, false), g.get(1), "a true zero stays shown");
+        assertTrue(g.get(0).suppressed() && g.get(2).suppressed());
+        g = NcdService.followUpCells(12, 6, 6);
+        assertEquals(List.of(12L, 6L, 6L), g.stream().map(NcdService.Cell::value).toList());
+        assertTrue(g.stream().noneMatch(NcdService.Cell::suppressed));
+        // End-to-end: the report carries no raw overdue total.
+        Ctx c = ctx(true);
+        assertEquals(5, ncd.report(c.as(c.ncdOfficer())).cells().size());
+    }
+
+    @Test void latestControlIsChosenByClinicalDate() {
+        Instant t0 = Instant.parse("2026-11-01T10:00:00Z");
+        UUID a = UUID.fromString("00000000-0000-0000-0000-000000000001"), b = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        var later = new NcdService.MonitoringView(a, "BLOOD_PRESSURE_CONTROL", "evidence:a", "CONTROLLED", t0.plusSeconds(3600), "x", "VERIFIED", "y");
+        var earlierEnteredLast = new NcdService.MonitoringView(b, "BLOOD_PRESSURE_CONTROL", "evidence:b", "NOT_CONTROLLED", t0, "x", "VERIFIED", "y");
+        assertEquals("CONTROLLED", NcdService.latestVerifiedControl(List.of(later, earlierEnteredLast)).resultCode(), "a late entry of an older result is not the latest");
+        var tie = new NcdService.MonitoringView(b, "GLYCAEMIC_CONTROL", "evidence:b", "NOT_CONTROLLED", t0.plusSeconds(3600), "x", "VERIFIED", "y");
+        assertEquals(b, NcdService.latestVerifiedControl(List.of(later, tie)).monitoringId());
+        assertEquals(b, NcdService.latestVerifiedControl(List.of(tie, later)).monitoringId(), "ties are broken deterministically, not by order");
+    }
+
+    @Test void followUpNeedsAVisitThatTookPlaceAfterTheAssignment() {
+        Ctx c = ctx(true);
+        UUID ep = episode(c, "link:fu1", "CONFIRMED", CODE), rec = UUID.randomUUID();
+        ncd.enrol(c.as(c.clinician()), rec, ep, "enrolment:fu1", "care-plan:fu1");
+        ncd.assignFollowUp(c.as(c.ncdOfficer()), rec, UUID.randomUUID(), c.clinician2(), LocalDate.now().plusDays(3), "ROUTINE_REVIEW");
+        UUID old = UUID.randomUUID();
+        ncd.addMonitoring(c.as(c.clinician2()), rec, old, "MONITORING_VISIT", "evidence:old-visit", "ATTENDED", Instant.now().minus(Duration.ofDays(2)));
+        assertFalse(ncd.verifyMonitoring(c.as(c.clinician()), rec, old, "VERIFIED", "SOURCE_CHECKED").followUp().done(), "an earlier visit entered late does not complete the follow-up");
+        UUID fresh = UUID.randomUUID();
+        ncd.addMonitoring(c.as(c.clinician2()), rec, fresh, "MONITORING_VISIT", "evidence:new-visit", "ATTENDED", Instant.now());
+        assertTrue(ncd.verifyMonitoring(c.as(c.clinician()), rec, fresh, "VERIFIED", "SOURCE_CHECKED").followUp().done());
+    }
 }

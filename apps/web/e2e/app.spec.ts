@@ -1667,6 +1667,86 @@ test.describe('map snapshot pages (stubbed API; real-API evidence is in the real
   });
 });
 
+test.describe('HIV programme pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rec = {
+    recordId: ID, enrolmentRef: 'enrolment:stub-1', episodeId: ID, patientLink: 'link:stub-1', programmeRef: 'hiv', packId: ID, policyVersion: 'v1', caseClassification: 'CONFIRMED', stillConfirmed: true,
+    latestOutcome: null, enrolledBy: 'hivofficer.synthetic', followUp: { assignmentId: ID, assignee: 'hivclinician.synthetic', dueOn: '2026-12-01', reasonCode: 'OVERDUE', actor: 'hivofficer.synthetic', done: false, overdue: true },
+    milestones: [{ milestoneId: ID, kind: 'VIRAL_LOAD', sourceEvidence: 'evidence:lab-stub', resultCode: 'SUPPRESSED', occurredOn: '2026-12-01T10:00:00Z', actor: 'hivofficer.synthetic', verification: null, verifiedBy: null }],
+  };
+  const handlers = {
+    '/api/v1/programmes/hiv/records$': (r: Route) => r.fulfill({ json: [rec] }),
+    '/api/v1/programmes/hiv/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/programmes/hiv/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/hiv/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'hiv', definitionVersion: 'v1', suppressionThreshold: 5, suppressedPercentOfTested: null, unverifiedMilestones: 1, followUpOverdue: 1, sourceWatermark: '2026-12-01T10:00:00Z',
+      cascade: [{ indicator: 'ENROLLED_CONFIRMED', value: 6, suppressed: false }, { indicator: 'ON_TREATMENT', value: 6, suppressed: false }, { indicator: 'VIRAL_LOAD_TESTED', value: 5, suppressed: false }, { indicator: 'VIRAL_LOAD_SUPPRESSED', value: null, suppressed: true }] } }),
+  };
+  test('an officer sees overdue follow-up and cannot verify; the cascade withholds small cells', async ({ page }) => {
+    await stub(page, ['programmes.hiv.read', 'programmes.hiv.report.read', 'programmes.hiv.enrol', 'programmes.hiv.milestone', 'programmes.hiv.follow-up.assign'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/hiv');
+    await expect(page.getByRole('heading', { level: 1, name: 'HIV programme' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /enrolment:stub-1/ }).getByText('Overdue')).toBeVisible();
+    await page.goto(`/programmes/hiv/records/${ID}`);
+    await expect(page.getByText('evidence:lab-stub')).toBeVisible();
+    await expect(page.getByText('Awaiting verification')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toBeVisible();
+    await page.goto('/programmes/hiv/reports');
+    await expect(page.getByText('Withheld (small number)')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a clinician can verify; French labels', async ({ page }) => {
+    await stub(page, ['programmes.hiv.read', 'programmes.hiv.milestone', 'programmes.hiv.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/hiv/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Vérifier', exact: true })).toBeVisible();
+  });
+});
+
+test.describe('languages and calendar pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rel = {
+    releaseId: ID, policyRef: 'policy:cm-ui', version: '2027.1', jurisdiction: 'CM', locales: 'en-CM,fr-CM', timezone: 'Africa/Douala', currency: 'XAF', currencyMinorUnits: 0, calendarRef: 'calendar:cm-2027',
+    status: 'SUBMITTED', current: false, draftedBy: 'locsteward.synthetic', approvalRef: null, labels: [{ key: 'nav.home', locale: 'en-CM', text: 'Home', actor: 'locsteward.synthetic' }],
+    calendar: [{ day: '2027-05-20', nameEn: 'National Day', nameFr: 'Fete nationale' }], missingTranslations: ['nav.home'],
+    events: [{ state: 'SUBMITTED', reasonCode: null, approvalRef: null, actor: 'locsteward.synthetic', at: '2026-12-10T23:30:00Z', atDouala: '2026-12-11 00:30' }], createdAt: '2026-12-10T23:00:00Z', createdAtDouala: '2026-12-11 00:00',
+  };
+  const handlers = {
+    '/api/v1/administration/languages/releases(\\?.*)?$': (r: Route) => r.fulfill({ json: [rel] }),
+    '/api/v1/administration/languages/releases/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rel }),
+    '/api/v1/administration/languages/report$': (r: Route) => r.fulfill({ json: { releases: 1, active: 0, awaitingReview: 1, approvedNotActive: 0, missingTranslations: 1, policiesWithoutActive: 1, policiesDrifted: 0, rows: [{ policyRef: 'policy:cm-ui', version: '2027.1', status: 'SUBMITTED', current: false, labels: 1, missingTranslations: 1 }] } }),
+  };
+  test('the reviewer sees missing translations, Douala time and the review actions; the report lists drift', async ({ page }) => {
+    await stub(page, ['administration.languages.read', 'administration.languages.report.read', 'administration.languages.decide', 'administration.languages.activate'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/languages');
+    await expect(page.getByRole('heading', { level: 1, name: 'Languages and calendar' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /policy:cm-ui/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Draft a release' })).toHaveCount(0);
+    await page.goto(`/administration/languages/records/${ID}`);
+    await expect(page.getByText('Labels missing a language: nav.home')).toBeVisible();
+    await expect(page.getByText('2026-12-11 00:00', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add label' })).toHaveCount(0);
+    await page.goto('/administration/languages/reports');
+    await expect(page.getByText('Policies with no release in force')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the steward can draft but not decide; French labels', async ({ page }) => {
+    await stub(page, ['administration.languages.read', 'administration.languages.draft'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/administration/languages');
+    await expect(page.getByRole('button', { name: 'Create draft' })).toBeVisible();
+    await page.goto(`/administration/languages/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/administration/languages');
+    await expect(page.getByRole('heading', { level: 1, name: 'Langues et calendrier' })).toBeVisible();
+  });
+});
+
 test.describe('patient identity pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const recA = { recordId: ID, sourceNamespace: 'clinic.alpha', sourcePatientRef: 'A-001', identifierIssuer: 'syn-nid', identifierValue: 'NID-SYN-1', familyName: 'Synthea', givenName: 'Mireille', birthDate: '1990-04-12', gender: 'female', linkId: ID, linkVersion: 1, status: 'REVIEW', nationalLinked: false, registeredBy: 'registrar.synthetic', createdAt: '2026-12-10T10:00:00Z' };
   const OTHER = '00000000-0000-4000-8000-0000000000b2';
@@ -1699,17 +1779,24 @@ test.describe('patient identity pages (stubbed API; real-API evidence is in the 
     await expect(page.getByRole('button', { name: 'Proposer la liaison' })).toBeVisible();
     await page.goto('/identity/patients');
     await expect(page.getByRole('heading', { level: 1, name: 'Identité des patients' })).toBeVisible();
+  });
+});
+
 test.describe('health worker registry pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const w = {
     workerId: ID, practitionerRef: 'prac:stub-1', facilityRef: 'facility:stub-1', cadreCode: 'NURSE', status: 'ACTIVE', licenceRef: 'licence:stub-1', licenceExpiry: '2027-06-01', licenceStatus: 'REVOKED',
     appointmentRef: 'appointment:stub-1', verifiedBy: 'steward.synthetic', scopeRef: 'scope:ward-a', assignmentStart: '2026-12-01', assignmentEnd: '2027-03-01', revokeReason: null, invitedBy: 'facadmin.synthetic', createdAt: '2026-12-01T10:00:00Z',
     timeline: [{ kind: 'INVITED', ref: 'facility:stub-1', actor: 'facadmin.synthetic', at: '2026-12-01T10:00:00Z' }, { kind: 'LICENCE_REVOKED', ref: 'SUSPENDED', actor: 'steward.synthetic', at: '2026-12-02T10:00:00Z' }],
+  };
+  const handlers = {
     '/api/v1/administration/health-workers/workers$': (r: Route) => r.fulfill({ json: [w] }),
     '/api/v1/administration/health-workers/workers/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: w }),
     '/api/v1/administration/health-workers/workers/[0-9a-f-]{36}/authority$': (r: Route) => { const c = new URL(r.request().url()).searchParams.get('actionClass'); return r.fulfill({ json: c === 'EMERGENCY_ESCALATION' ? { actionClass: c, allowed: true, reasonCode: 'ALLOWED' } : { actionClass: c, allowed: false, reasonCode: 'LICENCE_NOT_VALID' } }); },
     '/api/v1/administration/health-workers/report$': (r: Route) => r.fulfill({ json: { workers: 1, invited: 0, verified: 0, active: 1, revoked: 0, licenceExpired: 0, licenceRevoked: 1, licenceExpiringSoon: 0, activeWithInvalidLicence: 1, assignmentsExpiringSoon: 0, assignmentsLapsed: 0, expiringDays: 30, sourceWatermark: null } }),
+  };
   test('an administrator sees a revoked licence that blocks signatures but not emergency escalation', async ({ page }) => {
     await stub(page, ['administration.health-workers.read', 'administration.health-workers.report.read', 'administration.health-workers.invite'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto('/administration/health-workers');
     await expect(page.getByRole('heading', { level: 1, name: 'Health workers' })).toBeVisible();
     await expect(page.getByRole('row', { name: /prac:stub-1/ }).getByText('Active assignment')).toBeVisible();
@@ -1721,33 +1808,49 @@ test.describe('health worker registry pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('button', { name: 'Record verification' })).toHaveCount(0);
     await page.goto('/administration/health-workers/reports');
     await expect(page.getByText('nothing recorded yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('a registry steward sees verification; French labels', async ({ page }) => {
     await stub(page, ['administration.health-workers.read', 'administration.health-workers.verify'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto(`/administration/health-workers/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Record verification' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'End assignment on departure' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('button', { name: 'Enregistrer la vérification' })).toBeVisible();
+  });
+});
+
 test.describe('organisation tenancy pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const ten = {
     requestId: ID, organisationRef: 'org:stub-district', registrationRef: 'reg:stub-1', tenantId: '44444444-4444-4444-8444-444444444441', controllerRef: 'controller:stub', requestedEntitlements: ['reporting', 'surveillance'],
     productEntitlements: [], status: 'VERIFIED', requestedBy: 'tenantregistrar.synthetic', verifiedBy: 'reviewer.synthetic', approvedBy: null, continuityRef: null,
     timeline: [{ state: 'VERIFIED', evidenceRef: 'authority:stub', secondaryRef: 'legal:stub', reasonCode: null, approvedEntitlements: null, actor: 'reviewer.synthetic', at: '2026-12-09T10:00:00Z' }], createdAt: '2026-12-08T10:00:00Z',
+  };
+  const handlers = {
     '/api/v1/administration/organisations/tenancies(\\?.*)?$': (r: Route) => r.fulfill({ json: [ten] }),
     '/api/v1/administration/organisations/tenancies/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ten }),
     '/api/v1/administration/organisations/report$': (r: Route) => r.fulfill({ json: { tenancies: 1, requested: 0, verified: 1, active: 0, suspended: 0, suspendedWithContinuity: 0, offboarded: 0, rejected: 0, meanHoursRequestToActive: null, awaitingDecision: 1, sourceWatermark: '2026-12-09T10:00:00Z' } }),
+  };
   test('an administrator sees a verified request with approval controls; missing latency is not zero', async ({ page }) => {
     await stub(page, ['administration.organisations.read', 'administration.organisations.report.read', 'administration.organisations.administer'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto('/administration/organisations');
     await expect(page.getByRole('heading', { level: 1, name: 'Organisations' })).toBeVisible();
     await expect(page.getByRole('row', { name: /org:stub-district/ }).getByText('Verified')).toBeVisible();
     await page.goto(`/administration/organisations/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record verification' })).toHaveCount(0);
     await page.goto('/administration/organisations/reports');
     await expect(page.getByText('Not available yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('a registrar cannot approve; French labels', async ({ page }) => {
     await stub(page, ['administration.organisations.read', 'administration.organisations.request'], handlers);
+    await signIn(page, '/sign-in');
     await page.goto(`/administration/organisations/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
     await page.goto('/administration/organisations');
     await expect(page.getByRole('button', { name: 'Envoyer la demande' })).toBeVisible();
   });
@@ -1795,5 +1898,78 @@ test.describe('tuberculosis programme pages (stubbed API; real-API evidence is t
     await expect(page.getByRole('button', { name: 'Assign follow-up' })).toHaveCount(0);
     await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('button', { name: 'Vérifier', exact: true })).toBeVisible();
+  });
+});
+
+test.describe('system monitoring pages (stubbed API; real-API evidence is in the backend integration tests)', () => {
+  const inc = {
+    incidentId: ID, serviceRef: 'svc:stub-gateway', tenantScope: 'tenant', severity: 'SEV1', metricRef: 'metric:availability-5m', sloTarget: 0.999, observedValue: 0.95, burnRate: 50, status: 'MITIGATED',
+    blastRadius: 'MULTI_TENANT', affectedServices: 3, incidentOwner: 'sre.synthetic', mitigation: 'ROLLBACK', changeRef: 'change:stub-1', mitigatedBy: 'sre.synthetic',
+    recoveryRef: null, recoveredValue: null, recoveredBy: null, reviewRef: null, detectedBy: 'sre.synthetic', detectedAt: '2026-12-11T10:00:00Z', minutesToRecover: null,
+    timeline: [{ kind: 'DETECTED', ref: 'metric:availability-5m', actor: 'sre.synthetic', at: '2026-12-11T10:00:00Z' }, { kind: 'MITIGATED', ref: 'ROLLBACK', actor: 'sre.synthetic', at: '2026-12-11T10:10:00Z' }],
+  };
+  const handlers = {
+    '/api/v1/operations/monitoring/incidents(\\?.*)?$': (r: Route) => r.fulfill({ json: [inc] }),
+    '/api/v1/operations/monitoring/incidents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: inc }),
+    '/api/v1/operations/monitoring/report(\\?.*)?$': (r: Route) => r.fulfill({ json: { incidents: 1, open: 1, bySeverity: { SEV1: 1, SEV2: 0, SEV3: 0, SEV4: 0 },
+      services: [{ serviceRef: 'svc:stub-gateway', incidents: 1, open: 1, worstBurnRate: 50, lowestObservedValue: 0.95, meanMinutesToRecover: null }],
+      resources: { heapUsedBytes: 104857600, heapMaxBytes: 1073741824, availableProcessors: 4, systemLoadAverage: null, uptimeSeconds: 600, measuredAt: '2026-12-11T10:20:00Z' }, sourceWatermark: null } }),
+  };
+  test('an SRE sees a mitigated incident with recovery verification; missing recovery time is not zero', async ({ page }) => {
+    await stub(page, ['operations.monitoring.read', 'operations.monitoring.report.read', 'operations.monitoring.operate', 'operations.monitoring.mitigate'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/operations/monitoring');
+    await expect(page.getByRole('heading', { level: 1, name: 'System monitoring' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /svc:stub-gateway/ }).getByText('Mitigation applied')).toBeVisible();
+    await page.goto(`/operations/monitoring/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record recovery' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Publish review' })).toHaveCount(0);
+    await page.goto('/operations/monitoring/reports');
+    await expect(page.getByText('no recovery yet')).toBeVisible();
+    await expect(page.getByText('nothing recorded yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a security administrator cannot operate; French labels', async ({ page }) => {
+    await stub(page, ['operations.monitoring.read', 'operations.monitoring.review'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/operations/monitoring/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record recovery' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: /Supervision du système/ })).toBeVisible();
+  });
+});
+
+test.describe('backup and recovery pages (stubbed API; real-API evidence is in the backend integration run)', () => {
+  const bk = {
+    backupId: ID, backupRef: 'backup:stub-1', serviceRef: 'service:stub-ledger', storageRegion: 'cm-yaounde-1', encryptionKeyRef: 'key:stub', watermark: '2026-12-09T09:30:00Z', expectedChecksum: 'sha256:stub', inventoryCount: 12,
+    status: 'VALIDATED', scheduledBy: 'sre.synthetic', validatedBy: 'admin.synthetic', restoredBy: null, restoreTarget: null, restoreTime: null, rpoMinutes: 30, rtoMinutes: null, evidenceRef: 'evidence:stub', reasonCode: null,
+    timeline: [{ state: 'VALIDATED', evidenceRef: 'evidence:stub', detailRef: 'sha256:stub', reasonCode: null, n1: 12, n2: null, startedAt: null, completedAt: null, actor: 'admin.synthetic', at: '2026-12-09T10:00:00Z' }], createdAt: '2026-12-09T10:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/operations/backups/records(\\?.*)?$': (r: Route) => r.fulfill({ json: [bk] }),
+    '/api/v1/operations/backups/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: bk }),
+    '/api/v1/operations/backups/report$': (r: Route) => r.fulfill({ json: { backups: 1, scheduled: 0, validated: 1, quarantined: 0, restored: 0, passed: 0, failed: 0, restoreSuccessRate: null, meanRpoMinutes: 30, meanRtoMinutes: null, maxRtoMinutes: null, unresolvedExceptions: 0, sourceWatermark: '2026-12-09T10:00:00Z' } }),
+  };
+  test('an SRE sees a checked backup with restore controls; missing success rate is not zero', async ({ page }) => {
+    await stub(page, ['operations.backups.read', 'operations.backups.report.read', 'operations.backups.schedule', 'operations.backups.restore'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/operations/backups');
+    await expect(page.getByRole('heading', { level: 1, name: 'Backups and recovery' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /backup:stub-1/ }).getByText('Checked')).toBeVisible();
+    await page.goto(`/operations/backups/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record restore', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record exercise' })).toHaveCount(0);
+    await page.goto('/operations/backups/reports');
+    await expect(page.getByRole('row', { name: /Exercise success rate/ }).getByText('Not available yet')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('an auditor cannot act; French labels', async ({ page }) => {
+    await stub(page, ['operations.backups.read', 'operations.backups.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/operations/backups/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Record restore', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/operations/backups');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sauvegardes et reprise' })).toBeVisible();
   });
 });

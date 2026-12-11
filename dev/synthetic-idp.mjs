@@ -22,6 +22,9 @@ const USERS = {
   'tbofficer2.synthetic': 'Synthetic second TB programme officer',
   'tbclinician.synthetic': 'Synthetic TB assigned clinician',
   'tbclinician2.synthetic': 'Synthetic second TB assigned clinician',
+  'hivofficer.synthetic': 'Synthetic HIV programme officer',
+  'hivclinician.synthetic': 'Synthetic assigned clinician',
+  'hivclinician2.synthetic': 'Synthetic second assigned clinician',
   'clinician.synthetic': 'Synthetic clinical reviewer',
   'vaccinator.synthetic': 'Synthetic vaccinator',
   'integration.synthetic': 'Synthetic integration administrator',
@@ -68,6 +71,7 @@ const USERS = {
   'idsteward2.synthetic': 'Synthetic patient identity steward (second)',
   'pvofficer.synthetic': 'Synthetic pharmacovigilance officer',
   'pvassessor.synthetic': 'Synthetic medicine safety assessor',
+  'locsteward.synthetic': 'Synthetic language and calendar steward',
   'gateway.synthetic': 'Synthetic API gateway',
   'epi.synthetic': 'Synthetic immunisation programme officer',
   'policy.synthetic': 'Synthetic government reviewer (policy)',
@@ -83,6 +87,8 @@ const USERS = {
   'georeviewer.synthetic': 'Synthetic report reviewer (maps)',
   'tenantregistrar.synthetic': 'Synthetic organisation registrar',
   'tenantadmin.synthetic': 'Synthetic organisation administrator',
+  'sre.synthetic': 'Synthetic site reliability engineer',
+  'sre2.synthetic': 'Synthetic site reliability engineer (second)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

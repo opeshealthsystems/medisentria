@@ -19,6 +19,10 @@ begin
     ('policy.synthetic','government_reviewer','disease_surveillance'),
     ('reviewer.synthetic','government_reviewer','disease_surveillance'),
     ('malaria.synthetic','malaria_officer','malaria_programme'),
+    ('hivofficer.synthetic','hiv_programme_officer','hiv_programme'),
+    ('hivclinician.synthetic','assigned_clinician','hiv_programme'),
+    ('hivclinician2.synthetic','assigned_clinician','hiv_programme'),
+    ('privacy.synthetic','privacy_officer','hiv_programme'),
     ('clinician.synthetic','clinical_reviewer','malaria_programme'),
     ('policy.synthetic','government_reviewer','malaria_programme'),
     ('reviewer.synthetic','government_reviewer','malaria_programme'),
@@ -117,6 +121,8 @@ begin
     ('researcher2.synthetic','researcher','research_evaluation'),
     ('govreviewer.synthetic','data_governance_reviewer','research_evaluation'),
     ('reportreviewer.synthetic','report_reviewer','report_export'),
+    ('locsteward.synthetic','localisation_steward','localisation'),
+    ('reviewer.synthetic','government_reviewer','localisation'),
     ('registrar.synthetic','registration_officer','patient_identity'),
     ('idsteward.synthetic','identity_steward','patient_identity'),
     ('idsteward2.synthetic','identity_steward','patient_identity'),
@@ -129,6 +135,16 @@ begin
     ('tbofficer2.synthetic','tb_programme_officer','tb_programme'),
     ('tbclinician.synthetic','assigned_clinician','tb_programme'),
     ('tbclinician2.synthetic','assigned_clinician','tb_programme')) as v(subject,role,purpose)
+    ('sre.synthetic','sre','system_monitoring'),
+    ('sre2.synthetic','sre','system_monitoring'),
+    ('admin.synthetic','security_admin','system_monitoring'),
+    ('reportreviewer.synthetic','report_reviewer','report_export'),
+    ('privacy.synthetic','privacy_officer','information_governance'),
+    ('reviewer.synthetic','government_reviewer','information_governance'),
+    ('sre.synthetic','sre','backup_recovery'),
+    ('sre2.synthetic','sre','backup_recovery'),
+    ('admin.synthetic','security_admin','backup_recovery'),
+    ('auditor.synthetic','auditor','backup_recovery')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

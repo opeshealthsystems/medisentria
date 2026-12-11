@@ -37,6 +37,8 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   geospatial_analyst: { en: 'Geospatial analyst', fr: 'Analyste géospatial' },
   tb_programme_officer: { en: 'TB programme officer', fr: 'Agent du programme tuberculose' },
   assigned_clinician: { en: 'Assigned clinician', fr: 'Clinicien assigné' },
+  sre: { en: 'Site reliability engineer', fr: 'Ingénieur fiabilité des services' },
+  localisation_steward: { en: 'Language and calendar steward', fr: 'Responsable des langues et du calendrier' },
   tenant_registrar: { en: 'Organisation registrar', fr: 'Agent d’enregistrement des organisations' },
   population_steward: { en: 'Population steward', fr: 'Gestionnaire des données de population' },
   researcher: { en: 'Researcher', fr: 'Chercheur' },
@@ -60,6 +62,8 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   vaccinator: { en: 'Vaccinator', fr: 'Vaccinateur' },
   epi_officer: { en: 'Immunisation programme officer', fr: 'Agent du programme de vaccination' },
   malaria_officer: { en: 'Malaria officer', fr: 'Agent du programme paludisme' },
+  hiv_programme_officer: { en: 'HIV programme officer', fr: 'Agent du programme VIH' },
+  assigned_clinician: { en: 'Assigned clinician', fr: 'Clinicien assigné' },
   facility_surveillance_officer: { en: 'Facility surveillance officer', fr: 'Agent de surveillance de la formation sanitaire' },
 };
 
@@ -84,8 +88,11 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   programme_definitions: { en: 'Programme definitions', fr: 'Définitions de programme' },
   geospatial_analysis: { en: 'Geospatial analysis', fr: 'Analyse géospatiale' },
   tb_programme: { en: 'Tuberculosis programme', fr: 'Programme tuberculose' },
+  localisation: { en: 'Languages and national calendar', fr: 'Langues et calendrier national' },
   workforce_registry: { en: 'Health worker registry', fr: 'Registre des agents de santé' },
+  backup_recovery: { en: 'Backup and recovery', fr: 'Sauvegarde et reprise' },
   tenant_lifecycle: { en: 'Organisation onboarding', fr: 'Intégration des organisations' },
+  system_monitoring: { en: 'System monitoring', fr: 'Supervision du système' },
   information_governance: { en: 'Information governance', fr: 'Gouvernance de l’information' },
   population_denominators: { en: 'Population denominators', fr: 'Dénominateurs de population' },
   research_evaluation: { en: 'Research and evaluation', fr: 'Recherche et évaluation' },
@@ -102,6 +109,7 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   facility_performance: { en: 'Facility performance', fr: 'Performance des formations sanitaires' },
   immunisation_programme: { en: 'Immunisation programme', fr: 'Programme de vaccination' },
   malaria_programme: { en: 'Malaria programme', fr: 'Programme paludisme' },
+  hiv_programme: { en: 'HIV programme', fr: 'Programme VIH' },
 };
 
 export const STATE_LABELS: Record<string, { en: string; fr: string }> = {
@@ -122,6 +130,17 @@ export const STATE_LABELS: Record<string, { en: string; fr: string }> = {
   GIVEN: { en: 'Given', fr: 'Administrée' }, NOT_YET_DUE: { en: 'Not yet due', fr: 'Pas encore due' }, DUE: { en: 'Due now', fr: 'À faire maintenant' }, OVERDUE: { en: 'Overdue', fr: 'En retard' },
   UNKNOWN_HISTORY: { en: 'History unknown', fr: 'Historique inconnu' }, WAITING_PREVIOUS_DOSE: { en: 'Waiting for the earlier dose', fr: 'En attente de la dose précédente' },
   FACILITY: { en: 'Through the facility', fr: 'Par la formation sanitaire' }, OHN: { en: 'Through the health network (OHN)', fr: 'Par le réseau de santé (OHN)' },
+  TREATMENT_START: { en: 'Treatment started', fr: 'Début du traitement' },
+  VIRAL_LOAD: { en: 'Viral load result', fr: 'Résultat de charge virale' },
+  FOLLOW_UP_VISIT: { en: 'Follow-up visit', fr: 'Visite de suivi' },
+  STARTED: { en: 'Started', fr: 'Commencé' },
+  SUPPRESSED: { en: 'Suppressed', fr: 'Supprimée' },
+  NOT_SUPPRESSED: { en: 'Not suppressed', fr: 'Non supprimée' },
+  INVALID_SAMPLE: { en: 'Invalid sample', fr: 'Échantillon invalide' },
+  ATTENDED: { en: 'Attended', fr: 'Présent' },
+  MISSED: { en: 'Missed', fr: 'Manqué' },
+  TRANSFERRED_OUT: { en: 'Transferred out', fr: 'Transféré' },
+  STOPPED_TREATMENT: { en: 'Stopped treatment', fr: 'Traitement arrêté' },
 };
 
 export function label(map: Record<string, { en: string; fr: string }>, value: string, lang: Lang): string {
@@ -134,6 +153,11 @@ export function parseLines(text: string): string[][] {
 }
 
 export const KNOWN_ROLES = [
+  'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
+  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'hiv_programme_officer', 'assigned_clinician', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
+  'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer', 'registration_officer', 'identity_steward', 'sre',
+  'registry_steward', 'government_reviewer', 'localisation_steward', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer',
+  'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward',
   'registry_steward', 'government_reviewer', 'facility_registrar', 'security_admin', 'tenant_admin', 'privacy_officer', 'registration_officer', 'identity_steward',
   'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'tb_programme_officer', 'assigned_clinician', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward', 'tenant_registrar',
 ] as const;

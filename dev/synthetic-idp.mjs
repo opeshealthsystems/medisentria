@@ -79,6 +79,8 @@ const USERS = {
   'georeviewer.synthetic': 'Synthetic report reviewer (maps)',
   'tenantregistrar.synthetic': 'Synthetic organisation registrar',
   'tenantadmin.synthetic': 'Synthetic organisation administrator',
+  'supportagent.synthetic': 'Synthetic support agent',
+  'supportagent2.synthetic': 'Synthetic support agent (second)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

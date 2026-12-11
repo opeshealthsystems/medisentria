@@ -1752,3 +1752,34 @@ test.describe('organisation tenancy pages (stubbed API; real-API evidence is in 
     await expect(page.getByRole('button', { name: 'Envoyer la demande' })).toBeVisible();
   });
 });
+
+test.describe('support case pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const sc = {
+    caseId: ID, ticketRef: 'ticket:stub-1', summary: 'Synthetic: dashboard is slow', attachmentRef: null, redactionRef: null, openedCategory: 'PERFORMANCE', openedSeverity: 'HIGH',
+    category: 'PERFORMANCE', severity: 'HIGH', routeRef: 'queue:stub', responsePlanRef: null, status: 'CLASSIFIED', accessStatus: 'REQUESTED', accessScopeRef: 'facility:stub/dashboard',
+    accessExpiresAt: null, accessRequestedBy: 'supportagent.synthetic', accessApprovedBy: null, closureRef: null, openedBy: 'tenantadmin.synthetic', createdAt: '2026-12-08T10:00:00Z',
+    timeline: [{ type: 'CLASSIFIED', category: 'PERFORMANCE', severity: 'HIGH', evidenceRef: null, scopeRef: 'queue:stub', minutes: null, actor: 'supportagent.synthetic', at: '2026-12-08T10:30:00Z' }],
+  };
+  const handlers = {
+    '/api/v1/support/incidents/cases(\\?.*)?$': (r: Route) => r.fulfill({ json: [sc] }),
+    '/api/v1/support/incidents/cases/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: sc }),
+    '/api/v1/support/incidents/report$': (r: Route) => r.fulfill({ json: { definitionVersion: 'support-sla-v1', cases: 1, open: 1, resolved: 0, responded: 0, withinSla: 0, breached: 0, meanHoursToResponse: null, securityIncidents: 0, accessGrants: 0, recurring: [], sourceWatermark: '2026-12-09T10:00:00Z' } }),
+  };
+  test('a privacy officer sees a pending access request with approval; missing response time is not zero', async ({ page }) => {
+    await stub(page, ['support.incidents.read', 'support.incidents.report.read', 'support.incidents.access.approve', 'support.incidents.access.revoke'], handlers);
+    await page.goto('/support/incidents');
+    await expect(page.getByRole('heading', { level: 1, name: 'Support cases' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /ticket:stub-1/ }).getByText('Classified')).toBeVisible();
+    await page.goto(`/support/incidents/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve access', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Resolve', exact: true })).toHaveCount(0);
+    await page.goto('/support/incidents/reports');
+    await expect(page.getByText('Not available yet')).toBeVisible();
+  });
+  test('a support agent can resolve but cannot approve access', async ({ page }) => {
+    await stub(page, ['support.incidents.read', 'support.incidents.handle'], handlers);
+    await page.goto(`/support/incidents/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve access', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Resolve', exact: true })).toBeVisible();
+  });
+});

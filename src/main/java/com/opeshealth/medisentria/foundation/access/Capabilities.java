@@ -9,6 +9,7 @@ import com.opeshealth.medisentria.foundation.geography.GeographyService;
 import com.opeshealth.medisentria.foundation.identity.IdentityService;
 import com.opeshealth.medisentria.foundation.terminology.TerminologyService;
 import com.opeshealth.medisentria.foundation.tenancy.TenantLifecycleService;
+import com.opeshealth.medisentria.foundation.support.SupportCaseService;
 import com.opeshealth.medisentria.programmes.ImmunisationService;
 import com.opeshealth.medisentria.programmes.MalariaService;
 import com.opeshealth.medisentria.notifications.NotificationService;
@@ -268,6 +269,12 @@ public final class Capabilities {
         ALL.put("administration.organisations.verify", TenantLifecycleService.VERIFY);
         ALL.put("administration.organisations.reject", TenantLifecycleService.REJECT);
         ALL.put("administration.organisations.administer", TenantLifecycleService.ADMINISTER);
+        ALL.put("support.incidents.read", SupportCaseService.READ);
+        ALL.put("support.incidents.report.read", SupportCaseService.READ);
+        ALL.put("support.incidents.open", SupportCaseService.OPEN);
+        ALL.put("support.incidents.handle", SupportCaseService.HANDLE);
+        ALL.put("support.incidents.access.approve", SupportCaseService.APPROVE_ACCESS);
+        ALL.put("support.incidents.access.revoke", SupportCaseService.REVOKE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

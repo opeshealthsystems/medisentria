@@ -51,6 +51,8 @@ import { PerformanceWorkspace, PerformanceRecordPage, PerformanceReports } from 
 import { ReportsWorkspace, ReportsRecordPage, ReportsReports } from './pages/reporting';
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
 import { MalariaWorkspace, MalariaRecordPage, MalariaReports } from './pages/malaria';
+import { NcdWorkspace, NcdRecordPage, NcdReports } from './pages/ncd';
+import { MaternalWorkspace, MaternalRecordPage, MaternalReports } from './pages/maternal';
 import { NtdWorkspace, NtdRecordPage, NtdReports } from './pages/ntd';
 import { TbWorkspace, TbRecordPage, TbReports } from './pages/tuberculosis';
 import { HivWorkspace, HivRecordPage, HivReports } from './pages/hiv';
@@ -108,6 +110,8 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   programmesVaccinationCampaigns: { workspace: CampaignsWorkspace, record: CampaignsRecordPage, reports: CampaignsReports },
   programmesImmunisation: { workspace: ImmunisationWorkspace, record: ImmunisationRecordPage, reports: ImmunisationReports },
   programmesMalaria: { workspace: MalariaWorkspace, record: MalariaRecordPage, reports: MalariaReports },
+  programmesNcd: { workspace: NcdWorkspace, record: NcdRecordPage, reports: NcdReports },
+  programmesMaternal: { workspace: MaternalWorkspace, record: MaternalRecordPage, reports: MaternalReports },
   programmesNtd: { workspace: NtdWorkspace, record: NtdRecordPage, reports: NtdReports },
   programmesTuberculosis: { workspace: TbWorkspace, record: TbRecordPage, reports: TbReports },
   programmesHiv: { workspace: HivWorkspace, record: HivRecordPage, reports: HivReports },

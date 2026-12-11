@@ -36,7 +36,6 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   programme_steward: { en: 'Programme steward', fr: 'Gestionnaire de programme' },
   geospatial_analyst: { en: 'Geospatial analyst', fr: 'Analyste géospatial' },
   sre: { en: 'Site reliability engineer', fr: 'Ingénieur fiabilité des services' },
-  sre: { en: 'Site reliability engineer', fr: 'Ingénieur de fiabilité des sites' },
   localisation_steward: { en: 'Language and calendar steward', fr: 'Responsable des langues et du calendrier' },
   tenant_registrar: { en: 'Organisation registrar', fr: 'Agent d’enregistrement des organisations' },
   population_steward: { en: 'Population steward', fr: 'Gestionnaire des données de population' },

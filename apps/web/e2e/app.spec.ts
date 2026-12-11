@@ -1910,7 +1910,7 @@ test.describe('support case pages (stubbed API; real-API evidence is in the real
   };
   test('a privacy officer sees a pending access request with approval; missing response time is not zero', async ({ page }) => {
     await stub(page, ['support.incidents.read', 'support.incidents.report.read', 'support.incidents.access.approve', 'support.incidents.access.revoke'], handlers);
-    await page.goto('/support/incidents');
+    await signIn(page, '/support/incidents');
     await expect(page.getByRole('heading', { level: 1, name: 'Support cases' })).toBeVisible();
     await expect(page.getByRole('row', { name: /ticket:stub-1/ }).getByText('Classified')).toBeVisible();
     await page.goto(`/support/incidents/records/${ID}`);
@@ -1921,7 +1921,7 @@ test.describe('support case pages (stubbed API; real-API evidence is in the real
   });
   test('a support agent can resolve but cannot approve access', async ({ page }) => {
     await stub(page, ['support.incidents.read', 'support.incidents.handle'], handlers);
-    await page.goto(`/support/incidents/records/${ID}`);
+    await signIn(page, `/support/incidents/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Approve access', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Resolve', exact: true })).toBeVisible();
   });

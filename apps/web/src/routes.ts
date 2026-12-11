@@ -3,16 +3,13 @@
 // docs/ui-ux/routes.json and docs/specifications/v3.14.0/traceability.csv. No URL is generated from a code.
 // A route being listed here means it is implemented and enabled; deferred areas are deliberately absent.
 
-export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'programmesNtd' | 'operationsBackups' | 'administrationLanguages' | 'surveillanceMortality' | 'integrationsCivilRegistration' | 'programmesTuberculosis' | 'programmesHiv' | 'operationsMonitoring' | 'supportIncidents' | 'subscriptions' | 'communityHealthWorkers' | 'programmesMaternal' | 'programmesNcd' | 'surveillanceOneHealth';
+export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'programmesNtd' | 'operationsBackups' | 'administrationLanguages' | 'surveillanceMortality' | 'integrationsCivilRegistration' | 'programmesTuberculosis' | 'programmesHiv' | 'operationsMonitoring' | 'supportIncidents' | 'subscriptions' | 'communityHealthWorkers' | 'programmesMaternal' | 'programmesNcd' | 'surveillanceOneHealth' | 'programmesChildHealth';
 
 
 
 
+export type GroupKey = 'overview' | 'surveillance' | 'emergencies' | 'programmes' | 'reports' | 'analytics' | 'integrations' | 'logistics' | 'community' | 'administration' | 'operations' | 'governance';
 
-
-
-
-export type GroupKey = 'overview' | 'surveillance' | 'emergencies' | 'programmes' | 'reports' | 'analytics' | 'integrations' | 'logistics' | 'administration' | 'operations' | 'governance' | 'community';
 
 
 
@@ -58,6 +55,7 @@ export const AREAS: readonly AreaDef[] = [
   { key: 'surveillanceContacts', base: '/surveillance/contacts', group: 'surveillance', icon: 'users', namespace: 'surveillance.contacts', requires: cap('surveillance.contacts', 'read', 'report.read', 'create', 'assign', 'outcome', 'acknowledge', 'close'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'emergenciesCoordination', base: '/emergencies/coordination', group: 'emergencies', icon: 'bell', namespace: 'emergencies.coordination', requires: cap('emergencies.coordination', 'read', 'report.read', 'open', 'manage', 'task', 'decide', 'approve'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'logisticsColdChain', base: '/logistics/cold-chain', group: 'logistics', icon: 'shield', namespace: 'logistics.cold-chain', requires: cap('logistics.cold-chain', 'read', 'report.read', 'register', 'ingest', 'quarantine', 'dispose', 'stock', 'decide'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'programmesChildHealth', base: '/programmes/child-health', group: 'programmes', icon: 'shield', namespace: 'programmes.child-health', requires: cap('programmes.child-health', 'read', 'report.read', 'register', 'measure', 'verify', 'criteria.propose', 'criteria.decide', 'evaluate', 'referral.assign', 'referral.outcome'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'programmesMalaria', base: '/programmes/malaria', group: 'programmes', icon: 'bug', namespace: 'programmes.malaria', requires: cap('programmes.malaria', 'read', 'link', 'reconcile', 'definitions.propose', 'definitions.decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'programmesNcd', base: '/programmes/noncommunicable-diseases', group: 'programmes', icon: 'activity', namespace: 'programmes.noncommunicable-diseases', requires: cap('programmes.noncommunicable-diseases', 'read', 'report.read', 'cohort', 'enrol', 'monitoring', 'verify', 'follow-up.assign'), inSidebar: true, hasRecords: true, hasReports: true },
 

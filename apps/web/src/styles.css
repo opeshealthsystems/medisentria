@@ -125,3 +125,9 @@ td { font-variant-numeric:tabular-nums; }
 .area-tile.band-mid { background:var(--color-warning-bg); }
 .area-tile.band-high { background:var(--color-danger-bg); }
 .area-tile.band-none { background:var(--color-disabled-bg); border-style:dashed; }
+
+/* Filter bars on list pages: wrap on small screens, align with form controls. */
+.filters { display:flex; flex-wrap:wrap; gap:var(--space-3); align-items:end; margin:0 0 var(--space-4); }
+.filters > * { min-width:0; max-width:100%; }
+/* Page that failed to render: keeps the shell usable. */
+.page-error { max-width:var(--form-max); }

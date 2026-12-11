@@ -7,6 +7,7 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface LinkView { linkId: string; newbornId: string; newbornName: string; newbornBirthDate: string; evidenceRef: string; proposedBy: string; review: string | null; reviewedBy: string | null }
 interface EventView { eventId: string; serviceCode: string; visitRef: string; newbornId: string | null; outcome: string; eventTime: string; actor: string; verification: string | null; verifiedBy: string | null }
@@ -253,6 +254,7 @@ export function MaternalReports() {
   return (
     <Page areaKey="programmesMaternal" kind="reports" title={t('reportsTitle', { area: t('nav.programmesMaternal') })}>
       <p className="muted">{t('mnRepHelp')}</p>
+      <ExportCsv path={`${M}/report/export`} filename="maternal-health-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('mnRepTitle')}>
           <Table caption={t('mnRepTitle')} head={[t('what'), '#']} rows={[

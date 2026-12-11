@@ -6,6 +6,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface EventView { kind: string; ref: string | null; actor: string; at: string }
 interface Referral { referralRef: string; channel: string; raisedBy: string; raisedAt: string; acknowledged: boolean; acknowledgedBy: string | null; acknowledgedAt: string | null }
@@ -135,6 +136,7 @@ export function CommunityHealthReports() {
   const r = useLoad(() => api<Rep>('GET', `${A}/report`));
   return (
     <Page areaKey="communityHealthWorkers" kind="reports" title={t('reportsTitle', { area: t('nav.communityHealthWorkers') })}>
+      <ExportCsv path={`${A}/report/export`} filename="community-health-workers-report.csv" />
       <Async load={r}>{(x) => (
         <Section title={t('chwSummary')}>
           <p className="muted">{t('chwWatermark')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : t('chwNoData')}</p>

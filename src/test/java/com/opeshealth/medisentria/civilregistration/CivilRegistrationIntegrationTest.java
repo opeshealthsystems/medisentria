@@ -27,7 +27,7 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
     private Ctx ctx() {
         UUID t = UUID.randomUUID();
         Ctx c = new Ctx(t, subject("prep"), subject("prep"), subject("stew"), subject("off"), subject("cer"), subject("out"), subject("mof"));
-        grant(t, c.preparer(), "civil_registry_officer", "civil_registration"); grant(t, c.preparer2(), "civil_registry_officer", "civil_registration"); grant(t, c.steward(), "registry_steward", "civil_registration"); grant(t, c.officer(), "civil_registry_officer", "civil_registration");
+        grant(t, c.preparer(), "civil_liaison", "civil_registration"); grant(t, c.preparer2(), "civil_registry_officer", "civil_registration"); grant(t, c.steward(), "registry_steward", "civil_registration"); grant(t, c.officer(), "civil_registry_officer", "civil_registration");
         grant(t, c.certifier(), "death_certifier", "mortality_surveillance"); grant(t, c.mortalityOfficer(), "mortality_officer", "mortality_surveillance"); grant(t, c.outsider(), "epi_officer", "immunisation_programme");
         return c;
     }

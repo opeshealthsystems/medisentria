@@ -83,7 +83,7 @@ public class HivService {
     }
 
     /** Confirmed episodes matching the active pack that are not yet enrolled. */
-    @Transactional(readOnly = true)
+    @Transactional
     public List<Eligible> eligible(Principal p) {
         gate.require(p, "HIV_ELIGIBLE", ENROL);
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
@@ -169,16 +169,16 @@ public class HivService {
     }
 
     // ------------------------------------------------------------------ reads
-    @Transactional(readOnly = true)
+    @Transactional
     public RecordView detail(Principal p, UUID recordId) { gate.require(p, "HIV_READ", READ); return record(p, recordId); }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<RecordView> list(Principal p) {
         gate.require(p, "HIV_LIST", READ);
         return db.queryForList("select record_id from hiv_enrolment where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> record(p, id)).toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Report report(Principal p) {
         gate.require(p, "HIV_REPORT", REPORT);
         long enrolled = 0, onTreatment = 0, vlTested = 0, vlSuppressed = 0, unverified = 0, overdue = 0;

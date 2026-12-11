@@ -47,6 +47,9 @@ class HivServiceIntegrationTest extends FoundationTestBase {
         UUID pol = UUID.randomUUID();
         svc.proposePolicy(principal(t, pro), new PolicyCommand(pol, SYSTEM, VERSION, CODE, 24, "basis", 30));
         svc.decidePolicy(principal(t, apr), pol, "APPROVE", "approval:syn");
+        UUID other = UUID.randomUUID(); // an approved rule for a different condition, so its signals are classifiable (not quarantined)
+        svc.proposePolicy(principal(t, pro), new PolicyCommand(other, SYSTEM, VERSION, "A00", 24, "basis", 30));
+        svc.decidePolicy(principal(t, apr), other, "APPROVE", "approval:syn-other");
         if (withPack) {
             UUID wf = UUID.randomUUID(), fm = UUID.randomUUID(), rel = UUID.randomUUID();
             adminSql("insert into wf_definition(tenant_id,def_id,workflow_key,version,proposed_by) values (?,?,?,1,'fixture')", t, wf, "wf" + wf.toString().substring(0, 8));

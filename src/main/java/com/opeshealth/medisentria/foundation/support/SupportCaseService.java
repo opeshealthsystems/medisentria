@@ -50,15 +50,16 @@ public class SupportCaseService {
     private final com.opeshealth.medisentria.foundation.identity.IdentityService identity;
     public SupportCaseService(JdbcTemplate db, Gate gate, AuditService audit, com.opeshealth.medisentria.foundation.identity.IdentityService identity) { this.db = db; this.gate = gate; this.audit = audit; this.identity = identity; }
 
-    /** Identity session reference minted for a case's support access grant. */
-    public static String sessionRef(UUID caseId) { return "support-case:" + caseId; }
+    /** Identity session reference minted for one support access grant: distinct per grant (the n-th grant of the case), stable for replays of that grant. */
+    public static String sessionRef(UUID caseId, int grantNumber) { return "support-case:" + caseId + ":" + grantNumber; }
+    static String sessionRef(CaseView v) { return sessionRef(v.caseId(), (int) v.timeline().stream().filter(e -> e.type().equals("ACCESS_GRANTED")).count()); }
 
     /** Whether the case's support access is currently backed by a live, scoped identity session (and the requested scope matches). */
     @Transactional(readOnly = true)
     public boolean accessActive(Principal p, UUID id, String scopeRef) {
         gate.require(p, "SUPPORT_CASE_READ", READ);
         CaseView v = view(p, id);
-        return v.accessStatus().equals("GRANTED") && scopeRef != null && scopeRef.equals(v.accessScopeRef()) && identity.supportSessionActive(p, sessionRef(id), Instant.now());
+        return v.accessStatus().equals("GRANTED") && scopeRef != null && scopeRef.equals(v.accessScopeRef()) && identity.supportSessionActive(p, sessionRef(v), Instant.now());
     }
 
     /** True when free text looks like it carries an identifier (long digit runs, e-mail addresses, telephone numbers). */
@@ -190,7 +191,7 @@ public class SupportCaseService {
         if (p.actor().equals(v.accessRequestedBy()) || p.actor().equals(v.openedBy())) throw refuse(p, "SUPPORT_ACCESS_APPROVE", id, "SELF_APPROVAL");
         Integer minutes = v.timeline().reversed().stream().filter(e -> e.type().equals("ACCESS_REQUESTED")).findFirst().orElseThrow().minutes();
         event(p, id, "ACCESS_GRANTED", null, null, approvalRef, v.accessScopeRef(), minutes);
-        identity.issueSupportSession(p, v.accessRequestedBy(), sessionRef(id), v.accessScopeRef(), Instant.now().plus(Duration.ofMinutes(minutes)));
+        identity.issueSupportSession(p, v.accessRequestedBy(), sessionRef(view(p, id)), v.accessScopeRef(), Instant.now().plus(Duration.ofMinutes(minutes)));
         audit.record(p, "SUPPORT_ACCESS_APPROVE", "sc_case", id.toString(), "support_operations", "ACCESS_GRANTED");
         return view(p, id);
     }
@@ -204,7 +205,7 @@ public class SupportCaseService {
         if (v.accessStatus().equals("REVOKED")) return v;
         if (v.accessStatus().equals("NONE")) throw new FoundationExceptions.Conflict("INVALID_STATE_ACCESS_NONE");
         event(p, id, "ACCESS_REVOKED", null, null, reasonCode, v.accessScopeRef(), null);
-        identity.revokeSupportSession(p, sessionRef(id));
+        identity.revokeSupportSession(p, sessionRef(v));
         audit.record(p, "SUPPORT_ACCESS_REVOKE", "sc_case", id.toString(), "support_operations", "ACCESS_REVOKED");
         return view(p, id);
     }
@@ -219,7 +220,7 @@ public class SupportCaseService {
         if (!v.status().equals("CLASSIFIED")) throw invalid(v);
         if (!v.accessStatus().equals("NONE") && !v.accessStatus().equals("REVOKED")) {
             event(p, id, "ACCESS_REVOKED", null, null, "CASE_RESOLVED", v.accessScopeRef(), null);
-            identity.revokeSupportSession(p, sessionRef(id));
+            identity.revokeSupportSession(p, sessionRef(v));
             audit.record(p, "SUPPORT_ACCESS_REVOKE", "sc_case", id.toString(), "support_operations", "ACCESS_REVOKED");
         }
         event(p, id, "RESOLVED", null, null, closureRef, null, null);

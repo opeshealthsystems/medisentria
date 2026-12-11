@@ -250,7 +250,16 @@ public class EntitlementService {
     /** CSV export of the entitlement register (no personal data: organisation, plan and contract references only). */
     @Transactional
     public String exportCsv(Principal p, String status, String search) {
-        var rows = list(p, status, search);
+        gate.require(p, "ENTITLEMENT_LIST", READ);
+        if (status != null && !status.isBlank()) Check.in(status, STATUSES, "status");
+        String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
+        if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
+        // Full register, no row cap: filters apply over every entitlement of the tenant.
+        var rows = db.queryForList("select entitlement_id from sub_entitlement where tenant_id=? order by created_at desc", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i))
+            .filter(v -> status == null || status.isBlank() || v.status().equals(status))
+            .filter(v -> q.isEmpty() || v.orgRef().toLowerCase(Locale.ROOT).contains(q) || v.planRef().toLowerCase(Locale.ROOT).contains(q)
+                || (v.sponsorRef() != null && v.sponsorRef().toLowerCase(Locale.ROOT).contains(q)) || (v.contractRef() != null && v.contractRef().toLowerCase(Locale.ROOT).contains(q)))
+            .toList();
         audit.record(p, "ENTITLEMENT_EXPORT", "sub_entitlement", "register", PURPOSE_NAME, "EXPORTED:" + rows.size());
         StringBuilder b = new StringBuilder("entitlement_id,org_ref,plan_ref,plan_kind,sponsor_ref,contract_ref,seats,features,valid_from,valid_to,status,payment_lapsed\n");
         for (var v : rows) b.append(String.join(",", v.entitlementId().toString(), csv(v.orgRef()), csv(v.planRef()), v.planKind(), csv(v.sponsorRef()), csv(v.contractRef()),

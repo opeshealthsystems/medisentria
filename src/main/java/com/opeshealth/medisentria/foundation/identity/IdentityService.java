@@ -117,9 +117,10 @@ public class IdentityService {
         var exp = (java.sql.Timestamp) rows.getFirst().get("expires_at");
         if (exp == null || !now.isBefore(exp.toInstant())) return false;
         String subject = (String) rows.getFirst().get("subject"); long seq = ((Number) rows.getFirst().get("seq")).longValue();
-        var later = db.queryForList("select event_type from identity_event where tenant_id=? and subject=? and seq>? and event_type in ('SUSPENDED','REACTIVATED','SUBJECT_REVOKED') order by seq", String.class, tenantId, subject, seq);
-        if (later.contains("SUBJECT_REVOKED")) return false;
-        return later.isEmpty() || !later.getLast().equals("SUSPENDED");
+        // Latest suspension state regardless of when the session was issued (as Gate.sessionProblem does); subject revocation since issue.
+        var status = db.queryForList("select event_type from identity_event where tenant_id=? and subject=? and event_type in ('SUSPENDED','REACTIVATED') order by seq desc limit 1", String.class, tenantId, subject);
+        if (!status.isEmpty() && status.getFirst().equals("SUSPENDED")) return false;
+        return db.queryForList("select 1 from identity_event where tenant_id=? and subject=? and seq>? and event_type='SUBJECT_REVOKED' limit 1", Integer.class, tenantId, subject, seq).isEmpty();
     }
 
     /** Containment after a stolen token or device: takes effect for new requests immediately. Needs step-up. */

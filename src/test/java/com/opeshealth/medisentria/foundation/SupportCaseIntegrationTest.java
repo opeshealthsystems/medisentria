@@ -147,7 +147,7 @@ class SupportCaseIntegrationTest extends FoundationTestBase {
         Ctx c = ctx();
         var v = open(c, "ACCESS");
         UUID id = v.caseId();
-        String ref = SupportCaseService.sessionRef(id);
+        String ref = SupportCaseService.sessionRef(id, 1);
         svc.classify(c.as(c.agent()), id, "ACCESS", "MEDIUM", "queue:syn-access", null);
         svc.requestAccess(c.as(c.agent()), id, "facility:syn-02/config", 30, "justification:syn-2");
         assertFalse(svc.accessActive(c.as(c.agent()), id, "facility:syn-02/config"), "requested is not live");
@@ -168,11 +168,33 @@ class SupportCaseIntegrationTest extends FoundationTestBase {
         svc.classify(c.as(c.both()), w.caseId(), "ACCESS", "LOW", "queue:syn-access", null);
         svc.requestAccess(c.as(c.agent2()), w.caseId(), "facility:syn-03", 15, "justification:syn-3");
         svc.approveAccess(c.as(c.privacy()), w.caseId(), "approval:syn-3");
-        assertTrue(identity.supportSessionActive(c.as(c.privacy()), SupportCaseService.sessionRef(w.caseId()), java.time.Instant.now()));
-        assertFalse(identity.supportSessionActive(c.as(c.privacy()), SupportCaseService.sessionRef(w.caseId()), java.time.Instant.now().plusSeconds(16 * 60)), "expires on its own");
+        assertTrue(identity.supportSessionActive(c.as(c.privacy()), SupportCaseService.sessionRef(w.caseId(), 1), java.time.Instant.now()));
+        assertFalse(identity.supportSessionActive(c.as(c.privacy()), SupportCaseService.sessionRef(w.caseId(), 1), java.time.Instant.now().plusSeconds(16 * 60)), "expires on its own");
         svc.resolve(c.as(c.both()), w.caseId(), "closure:syn-3");
-        assertFalse(identity.supportSessionActive(c.as(c.privacy()), SupportCaseService.sessionRef(w.caseId()), java.time.Instant.now()));
-        assertFalse(identity.supportSessionActive(principal(UUID.randomUUID(), c.privacy()), SupportCaseService.sessionRef(w.caseId()), java.time.Instant.now()), "other tenant sees nothing");
+        assertFalse(identity.supportSessionActive(c.as(c.privacy()), SupportCaseService.sessionRef(w.caseId(), 1), java.time.Instant.now()));
+        assertFalse(identity.supportSessionActive(principal(UUID.randomUUID(), c.privacy()), SupportCaseService.sessionRef(w.caseId(), 1), java.time.Instant.now()), "other tenant sees nothing");
+    }
+    @Test void supportSessionPerGrantAndLatestSuspensionState() { // CORE-22-T02 (review findings)
+        Ctx c = ctx();
+        var v = open(c, "ACCESS"); UUID id = v.caseId();
+        svc.classify(c.as(c.agent()), id, "ACCESS", "LOW", "queue:syn", null);
+        svc.requestAccess(c.as(c.agent()), id, "facility:syn-04", 30, "justification:syn-4");
+        svc.approveAccess(c.as(c.privacy()), id, "approval:syn-4a");
+        // After the first grant ends, re-request and approve: a new, distinct, live session.
+        assertFalse(identity.supportSessionActive(c.as(c.privacy()), SupportCaseService.sessionRef(id, 1), java.time.Instant.now().plusSeconds(31 * 60)), "first grant expires");
+        svc.revokeAccess(c.as(c.privacy()), id, "EXPIRED_SYN");
+        svc.requestAccess(c.as(c.agent()), id, "facility:syn-04", 30, "justification:syn-4b");
+        svc.approveAccess(c.as(c.privacy()), id, "approval:syn-4b");
+        assertEquals("1", adminQuery("select count(*)::text from identity_event where tenant_id=? and session_ref=? and event_type='SESSION_ISSUED'", c.tenant(), SupportCaseService.sessionRef(id, 2)));
+        assertTrue(svc.accessActive(c.as(c.privacy()), id, "facility:syn-04"), "second grant gets its own live session");
+        // A subject suspended before the grant is not live, even though the suspension predates issuance.
+        var w = open(c, "ACCESS");
+        svc.classify(c.as(c.agent2()), w.caseId(), "ACCESS", "LOW", "queue:syn", null);
+        svc.requestAccess(c.as(c.agent2()), w.caseId(), "facility:syn-05", 30, "justification:syn-5");
+        identity.setSuspended(principal(c.tenant(), secAdmin(c.tenant()), true), c.agent2(), true);
+        svc.approveAccess(c.as(c.privacy()), w.caseId(), "approval:syn-5");
+        assertFalse(identity.supportSessionActive(c.as(c.privacy()), SupportCaseService.sessionRef(w.caseId(), 1), java.time.Instant.now()));
+        assertFalse(svc.accessActive(c.as(c.privacy()), w.caseId(), "facility:syn-05"));
     }
     private String secAdmin(UUID t) { String s = subject("sec"); grant(t, s, "security_admin", "foundation_administration"); return s; }
     private String adminQuery(String sql, Object... args) {

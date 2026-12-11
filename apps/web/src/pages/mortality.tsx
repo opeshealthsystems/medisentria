@@ -6,6 +6,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface OutcomeView { outcomeId: string; outcome: string; eventTime: string; evidenceKind: string; evidenceRef: string; sourceVersion: number; supersedes: string | null; reasonCode: string | null; actor: string; at: string }
 interface LineView { section: string; lineNo: number; text: string; intervalValue: number | null; intervalUnit: string | null }
@@ -231,6 +232,7 @@ export function MortalityReports() {
   const r = useLoad(() => api<Rep>('GET', `${V}/report`));
   return (
     <Page areaKey="surveillanceMortality" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceMortality') })}>
+      <ExportCsv path={`${V}/report/export`} filename="mortality-report.csv" />
       <Async load={r}>{(x) => (<>
         <Section title={t('moRepSummary')}>
           <p className="muted">{t('moRepFresh', { fresh: t(`mofr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })} · {x.definitionVersion}</p>

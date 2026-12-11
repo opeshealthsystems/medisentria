@@ -29,4 +29,5 @@ class MortalityController {
     @PostMapping("/records/{id}/reviews") RecordView review(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReviewBody b) { return service.review(Principal.from(jwt), id, b.reviewId(), b.finding(), b.reviewRef()); }
     @GetMapping("/definition") MccdDefinition.Definition definition(@AuthenticationPrincipal Jwt jwt) { return service.definition(Principal.from(jwt)); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) { return service.report(Principal.from(jwt), from, to); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) { return com.opeshealth.medisentria.reporting.ReportCsv.response("mortality-report", service.report(Principal.from(jwt), from, to)); }
 }

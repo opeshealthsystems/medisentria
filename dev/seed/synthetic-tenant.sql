@@ -134,7 +134,7 @@ begin
     ('tbofficer.synthetic','tb_programme_officer','tb_programme'),
     ('tbofficer2.synthetic','tb_programme_officer','tb_programme'),
     ('tbclinician.synthetic','assigned_clinician','tb_programme'),
-    ('tbclinician2.synthetic','assigned_clinician','tb_programme')) as v(subject,role,purpose)
+    ('tbclinician2.synthetic','assigned_clinician','tb_programme'),
     ('sre.synthetic','sre','system_monitoring'),
     ('sre2.synthetic','sre','system_monitoring'),
     ('admin.synthetic','security_admin','system_monitoring'),

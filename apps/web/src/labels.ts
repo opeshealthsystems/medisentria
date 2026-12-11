@@ -63,7 +63,6 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   epi_officer: { en: 'Immunisation programme officer', fr: 'Agent du programme de vaccination' },
   malaria_officer: { en: 'Malaria officer', fr: 'Agent du programme paludisme' },
   hiv_programme_officer: { en: 'HIV programme officer', fr: 'Agent du programme VIH' },
-  assigned_clinician: { en: 'Assigned clinician', fr: 'Clinicien assigné' },
   facility_surveillance_officer: { en: 'Facility surveillance officer', fr: 'Agent de surveillance de la formation sanitaire' },
 };
 

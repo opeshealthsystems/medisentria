@@ -6,6 +6,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface Conversion { conversionId: string; productCode: string; fromUnit: string; baseUnit: string; factor: number; proposedBy: string; state: string; approvedBy: string | null; approvalRef: string | null }
 interface Snapshot {
@@ -223,6 +224,7 @@ export function CommoditiesReports() {
         <Text label={t('cmdPeriodEnd')} value={period.periodEnd} set={(v) => setPeriod({ ...period, periodEnd: v })} type="date" required={false} />
         <button className="btn" type="submit">{t('cmdApply')}</button>
       </form>
+      <ExportCsv path={`${C}/report/export${qs ? `?${qs}` : ''}`} filename="commodity-report.csv" />
       <Async load={r}>{(x) => (
         <Section title={t('cmdSummary')}>
           <p className="muted">{t('cmdDefinition')}: {x.definitionVersion} · {t('cmdWatermark')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : t('cmdNoData')}</p>

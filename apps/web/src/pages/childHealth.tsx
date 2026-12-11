@@ -8,6 +8,7 @@ import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface Measurement { measurementId: string; measurementCode: string; measurement: number; unit: string; measurementMethod: string; sourceEvidence: string; measuredOn: string;
   ageAtEventMonths: number; actor: string; verification: string | null; verifiedBy: string | null; evaluationId: string | null; classification: string | null; criteriaVersion: string | null }
@@ -212,6 +213,7 @@ export function ChildHealthReports() {
         <Field label={t('chPeriodEnd')}>{(id) => <input id={id} type="date" value={q.periodEnd} onChange={(e) => setQ({ ...q, periodEnd: e.target.value })} />}</Field>
         <Field label={t('chArea')}>{(id) => <input id={id} value={q.areaCode} onChange={(e) => setQ({ ...q, areaCode: e.target.value })} pattern={CODE} />}</Field>
       </Form>
+      <ExportCsv path={`${C}/report/export${qs ? `?${qs}` : ''}`} filename="child-health-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('chRepTitle')}>
           <Table caption={t('chRepTitle')} head={[t('what'), '#']} rows={[

@@ -20,7 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Invariants: no unnecessary household member details (the household is an opaque link; outcomes are codes, no free text); local encrypted device;
  * never delay urgent referral (a referral is accepted in any state, including before capture or after review, through the app or a fallback channel,
  * and needs no supervisor action first). A supervisor other than the capturer reviews. Missing is never zero: report lag is null when nothing synced.
- * Gaps: catchment and household are opaque references (no national roster integration); the HealthCore chw-homecare iCCM triage is excluded by binding
+ * Catchments are published CORE-01 geography areas (geo:<code>, below region level) and captured visits must carry the enrolled device's Ed25519 signature.
+ * Gaps: the household is an opaque reference (no national roster integration); the HealthCore chw-homecare iCCM triage is excluded by binding
  * decision (clinical content must be governed configuration); referral acknowledgement is recorded by a supervisor, not by the receiving facility.
  */
 @Service
@@ -99,6 +100,34 @@ public class CommunityHealthService {
         if (!gate.can(p, SUPERVISE) && !p.actor().equals(v.workerRef())) throw reject(p, action, v.taskId(), "NOT_ASSIGNED_WORKER");
     }
 
+    /** Catchments are real areas: "geo:<code>" naming a unit of the published geography version in force today, below region level. */
+    private UUID catchmentVersion(Principal p, UUID taskId, String catchmentRef) {
+        if (!catchmentRef.startsWith(CATCHMENT_PREFIX)) throw reject(p, "CHW_TASK_ASSIGN", taskId, "CATCHMENT_NOT_GEOGRAPHY");
+        String code = catchmentRef.substring(CATCHMENT_PREFIX.length());
+        UUID t = p.scope().tenantId(); LocalDate today = LocalDate.now(java.time.ZoneOffset.UTC);
+        var version = db.query("select v.version_id from geography_version v where v.tenant_id=? and v.effective_from<=?"
+            + " and exists(select 1 from geography_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id and e.state='PUBLISHED') order by v.effective_from desc, v.imported_at desc limit 1",
+            (rs, n) -> rs.getObject(1, UUID.class), t, today);
+        var level = version.isEmpty() ? List.<String>of() : db.queryForList("select level from geography_unit where tenant_id=? and version_id=? and code=? and valid_from<=? and (valid_to is null or valid_to>?)",
+            String.class, t, version.getFirst(), code, today, today);
+        if (level.isEmpty()) throw reject(p, "CHW_TASK_ASSIGN", taskId, "CATCHMENT_NOT_PUBLISHED");
+        if (Set.of("COUNTRY", "REGION").contains(level.getFirst())) throw reject(p, "CHW_TASK_ASSIGN", taskId, "CATCHMENT_TOO_COARSE");
+        return version.getFirst();
+    }
+    static final String CATCHMENT_PREFIX = "geo:";
+
+    /** The exact text the enrolled device signs (Ed25519) for one captured visit. */
+    public static String visitSigningText(UUID taskId, Instant visitTime, Instant capturedAt, UUID deviceRef, String outcomeCode) {
+        return String.join("|", "chw-visit-v1", taskId.toString(), String.valueOf(visitTime.toEpochMilli()), String.valueOf(capturedAt.toEpochMilli()), deviceRef.toString(), outcomeCode);
+    }
+    private static boolean signatureValid(String publicKeyB64, String text, String signatureB64) {
+        try {
+            var key = java.security.KeyFactory.getInstance("Ed25519").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(publicKeyB64)));
+            var s = java.security.Signature.getInstance("Ed25519"); s.initVerify(key); s.update(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return s.verify(java.util.Base64.getDecoder().decode(signatureB64));
+        } catch (Exception e) { return false; }
+    }
+
     private RuntimeException reject(Principal p, String action, UUID id, String reason) { return gate.reject(p, action, "chw_task", id.toString(), PURPOSE_NAME, reason); }
 
     /** A supervisor assigns a household visit in a catchment to an ACTIVE registered worker. Never to themselves. */
@@ -114,16 +143,18 @@ public class CommunityHealthService {
         var w = workers.registeredWorker(p, workerId);
         if (!w.status().equals("ACTIVE")) throw gate.reject(p, "CHW_TASK_ASSIGN", "hw_worker", workerId.toString(), PURPOSE_NAME, "WORKER_NOT_ACTIVE");
         if (p.actor().equals(w.practitionerRef())) throw gate.reject(p, "CHW_TASK_ASSIGN", "hw_worker", workerId.toString(), PURPOSE_NAME, "SELF_ASSIGNMENT");
-        db.update("insert into chw_task(tenant_id,task_id,worker_id,catchment_ref,household_link,due_date,assigned_by) values (?,?,?,?,?,?,?)", t, taskId, workerId, catchmentRef, householdLink, Date.valueOf(dueDate), p.actor());
+        UUID version = catchmentVersion(p, taskId, catchmentRef);
+        db.update("insert into chw_task(tenant_id,task_id,worker_id,catchment_ref,household_link,due_date,assigned_by,geography_version_id) values (?,?,?,?,?,?,?,?)", t, taskId, workerId, catchmentRef, householdLink, Date.valueOf(dueDate), p.actor(), version);
         audit.record(p, "CHW_TASK_ASSIGN", "chw_task", taskId.toString(), PURPOSE_NAME, "ASSIGNED");
         return view(p, taskId);
     }
 
     /** The assigned worker records the minimum visit data captured on their enrolled device. capturedAt is the device time; the server receipt time gives the sync lag. */
     @Transactional
-    public TaskView captureVisit(Principal p, UUID id, Instant visitTime, Instant capturedAt, UUID deviceRef, String outcomeCode) {
+    public TaskView captureVisit(Principal p, UUID id, Instant visitTime, Instant capturedAt, UUID deviceRef, String outcomeCode, String signature) {
         gate.require(p, "CHW_VISIT_CAPTURE", WORK);
         Check.required(visitTime, "visitTime"); Check.required(capturedAt, "capturedAt"); Check.required(deviceRef, "deviceRef"); Check.in(outcomeCode, OUTCOMES, "outcomeCode");
+        Check.required(signature, "signature"); if (signature.length() > 200) throw new IllegalArgumentException("Invalid signature");
         lock(p, id);
         TaskView v = view(p, id);
         if (v.capturedAt() != null && v.status().equals("VISITED") && deviceRef.equals(v.deviceRef()) && outcomeCode.equals(v.outcomeCode())
@@ -134,11 +165,14 @@ public class CommunityHealthService {
         Instant now = Instant.now();
         if (visitTime.isAfter(capturedAt) || capturedAt.isAfter(now.plus(FUTURE_SKEW))) throw new IllegalArgumentException("Invalid capturedAt");
         UUID t = p.scope().tenantId();
-        var dev = db.query("select d.operator_subject,d.expires_at," + DEVICE_STATE + " from offline_device d where d.tenant_id=? and d.device_ref=?",
-            (rs, n) -> new Object[] { rs.getString(1), rs.getTimestamp(2).toInstant(), rs.getString(3) }, t, deviceRef);
+        var dev = db.query("select d.operator_subject,d.expires_at," + DEVICE_STATE + ",d.public_key from offline_device d where d.tenant_id=? and d.device_ref=?",
+            (rs, n) -> new Object[] { rs.getString(1), rs.getTimestamp(2).toInstant(), rs.getString(3), rs.getString(4) }, t, deviceRef);
         if (dev.isEmpty() || !p.actor().equals(dev.getFirst()[0])) throw reject(p, "CHW_VISIT_CAPTURE", id, "DEVICE_NOT_ENROLLED");
         if (!"ENROLLED".equals(dev.getFirst()[2]) || ((Instant) dev.getFirst()[1]).isBefore(now)) throw reject(p, "CHW_VISIT_CAPTURE", id, "DEVICE_NOT_TRUSTED");
-        insertEvent(t, id, "VISIT_CAPTURED", visitTime, capturedAt, deviceRef, outcomeCode, null, null, null, p.actor());
+        // The capture is accepted only if the enrolled device signed exactly these values: a session token alone cannot forge an offline capture.
+        if (!signatureValid((String) dev.getFirst()[3], visitSigningText(id, visitTime, capturedAt, deviceRef, outcomeCode), signature)) throw reject(p, "CHW_VISIT_CAPTURE", id, "BAD_SIGNATURE");
+        db.update("insert into chw_event(tenant_id,task_id,kind,visit_time,captured_at,device_ref,outcome_code,actor,device_signature) values (?,?,'VISIT_CAPTURED',?,?,?,?,?,?)",
+            t, id, Timestamp.from(visitTime), Timestamp.from(capturedAt), deviceRef, outcomeCode, p.actor(), signature);
         audit.record(p, "CHW_VISIT_CAPTURE", "chw_task", id.toString(), PURPOSE_NAME, "VISIT_CAPTURED");
         return view(p, id);
     }

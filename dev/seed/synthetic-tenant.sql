@@ -282,6 +282,9 @@ begin
   insert into hw_event(tenant_id,worker_id,kind,scope_ref,assignment_start,assignment_end,actor) values (t,'21212121-2121-4121-8121-212121212121','SCOPE_GRANTED','scope:catchment-syn-1',current_date,current_date+180,'facadmin.synthetic');
   insert into offline_device(tenant_id,device_ref,label,operator_subject,public_key,key_id,expires_at,enrolled_by)
     values (t,'21212121-2121-4121-8121-212121212122','Synthetic CHW phone','chw.synthetic','MCowBQYDK2VwAyEAc3ludGhldGljLWNody1waG9uZS1rZXktMDAwMDAwMDA=','syn-chw-key-1',now()+interval '90 days','seed');
+  -- A second synthetic phone whose (synthetic, test-only) private key is held by the real-stack spec, so it can sign a visit exactly as the device would.
+  insert into offline_device(tenant_id,device_ref,label,operator_subject,public_key,key_id,expires_at,enrolled_by)
+    values (t,'21212121-2121-4121-8121-212121212123','Synthetic CHW phone (signing)','chw.synthetic','MCowBQYDK2VwAyEACGMpm2irlXYldZNkXpIjtWhvsShGZrK6GVTn0t23SmI=','syn-chw-key-2',now()+interval '90 days','seed');
 end $$;
 
 -- Mortality surveillance fixtures: synthetic disease episodes and a published synthetic ICD-10 release. Fixed ids; synthetic.

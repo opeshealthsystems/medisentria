@@ -329,17 +329,20 @@ public class ForecastingService {
         Map<String, Long> byState = new LinkedHashMap<>();
         for (String s : List.of("PROPOSED", "APPROVED", "REJECTED", "SUSPENDED")) byState.put(s, 0L);
         List<ModelAccuracy> acc = new ArrayList<>();
-        long flagged = 0, runs = 0, visibleRuns = 0, monitored = 0;
-        for (UUID id : db.queryForList("select model_id from fc_model where tenant_id=? order by created_at, model_id limit 200", UUID.class, t)) {
-            ModelHead h = model(t, id);
+        long flagged = 0, runs = 0, visibleRuns = 0, monitored = 0, models = 0;
+        // Totals cover every model of the tenant (one query, no limit); only the per-model accuracy detail is capped at 200 rows.
+        Map<UUID, Object[]> mon = new java.util.HashMap<>();
+        db.query("select model_id, count(*), avg(mae), avg(interval_coverage) from fc_monitoring where tenant_id=? group by model_id",
+            (org.springframework.jdbc.core.RowCallbackHandler) rs -> mon.put(rs.getObject(1, UUID.class), new Object[] {rs.getLong(2), rs.getBigDecimal(3), rs.getBigDecimal(4)}), t);
+        for (ModelHead h : db.query(MODEL_HEAD + "where m.tenant_id=? order by m.created_at, m.model_id", ForecastingService::modelRow, t)) {
+            models++;
             byState.merge(h.state(), 1L, Long::sum);
             if (h.flagged()) flagged++;
-            var m = db.query("select count(*), avg(mae), avg(interval_coverage) from fc_monitoring where tenant_id=? and model_id=?",
-                (rs, n) -> new Object[] {rs.getLong(1), rs.getBigDecimal(2), rs.getBigDecimal(3)}, t, id).getFirst();
-            long mon = (Long) m[0];
-            runs += h.runs(); monitored += mon; if (h.state().equals("APPROVED")) visibleRuns += h.runs();
-            acc.add(new ModelAccuracy(h.id(), h.key(), h.version(), h.state(), h.flagged(), h.tolerance(), h.runs(), mon, m[1] == null ? null : ((BigDecimal) m[1]).doubleValue(), m[2] == null ? null : ((BigDecimal) m[2]).doubleValue(), h.limits()));
+            Object[] m = mon.getOrDefault(h.id(), new Object[] {0L, null, null});
+            long mc = (Long) m[0];
+            runs += h.runs(); monitored += mc; if (h.state().equals("APPROVED")) visibleRuns += h.runs();
+            if (acc.size() < 200) acc.add(new ModelAccuracy(h.id(), h.key(), h.version(), h.state(), h.flagged(), h.tolerance(), h.runs(), mc, m[1] == null ? null : ((BigDecimal) m[1]).doubleValue(), m[2] == null ? null : ((BigDecimal) m[2]).doubleValue(), h.limits()));
         }
-        return new Report(acc.size(), byState, flagged, runs, visibleRuns, monitored, runs - monitored, acc, indicators.watermarks(p), DISCLAIMER_CODE, DISCLAIMER_TEXT);
+        return new Report(models, byState, flagged, runs, visibleRuns, monitored, runs - monitored, acc, indicators.watermarks(p), DISCLAIMER_CODE, DISCLAIMER_TEXT);
     }
 }

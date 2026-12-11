@@ -168,4 +168,12 @@ class ForecastingServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> svc.report(c.as(subject("none"))));
         assertTrue(denials(c.tenant(), "NO_ACTIVE_GRANT") >= 5);
     }
+
+    @Test void reportTotalsCoverMoreThanTwoHundredModels() { // Codex review: totals not capped by the detail limit
+        Ctx c = ctx();
+        adminSql("insert into fc_model(tenant_id,model_id,model_key,model_version,indicator_key,season_length,max_horizon,purpose,inputs,assumptions,known_limits,holdout_start,holdout_end,validation_mae,validation_coverage,validation_note,tolerance_mae,content_hash,created_by) "
+            + "select ?,gen_random_uuid(),'seasonal_naive','1.0.'||g,'synthetic_indicator',4,4,'synthetic','synthetic','synthetic','synthetic',date '2025-01-01',date '2025-03-01',1,80,'synthetic',2,md5(g::text)||md5(g::text),'fixture' from generate_series(1,250) g", c.tenant());
+        var rep = svc.report(c.as(c.epi()));
+        assertEquals(250, rep.models()); assertEquals(250L, rep.modelsByState().get("PROPOSED")); assertEquals(200, rep.accuracy().size(), "only the detail list is capped");
+    }
 }

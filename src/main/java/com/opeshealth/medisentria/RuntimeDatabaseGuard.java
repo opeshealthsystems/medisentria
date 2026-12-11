@@ -20,6 +20,18 @@ class RuntimeDatabaseGuard implements InitializingBean {
                 and not exists(select 1 from pg_auth_members m where m.member=r.oid)
                 and current_setting('row_security')='on'
                 and current_schema()='public'
+                and current_setting('session_replication_role')='origin'
+                and exists(select 1 from pg_class c
+                    join pg_trigger t on t.tgrelid=c.oid
+                    join pg_proc p on p.oid=t.tgfoid
+                    where c.relnamespace='public'::regnamespace
+                        and c.relname='episode_evidence' and c.relkind='r'
+                        and t.tgname='require_next_evidence_revision'
+                        and not t.tgisinternal and t.tgenabled in ('O','A')
+                        and t.tgtype=7 and t.tgqual is null and t.tgnargs=0
+                        and p.pronamespace='public'::regnamespace
+                        and p.proname='require_next_episode_evidence_revision'
+                        and not p.prosecdef)
                 and not has_schema_privilege(current_user,'public','CREATE')
                 and not has_database_privilege(current_user,current_database(),'CREATE')
                 and (select count(*)=2 and bool_and(c.relrowsecurity and c.relforcerowsecurity and c.relowner<>r.oid)
@@ -36,6 +48,6 @@ class RuntimeDatabaseGuard implements InitializingBean {
                 and not has_table_privilege(current_user,'public.flyway_schema_history','INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
             from pg_roles r where r.rolname=current_user
             """,Boolean.class);
-        if (!Boolean.TRUE.equals(safe)) throw new IllegalStateException("Restricted MEDISENTRIA database role and forced RLS required");
+        if (!Boolean.TRUE.equals(safe)) throw new IllegalStateException("Restricted MEDISENTRIA database role, forced RLS and active evidence revision trigger required");
     }
 }

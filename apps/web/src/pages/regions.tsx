@@ -57,7 +57,7 @@ export function RegionsWorkspace() {
           <Field label={t('regAsOf')}>{(id) => <input id={id} type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} required />}</Field>
         </Form>
         {look.status}
-        {asOf && <button className="btn small" disabled={exp.busy} onClick={() => exp.run(() => downloadCsv(`/geography/units/export?asOf=${encodeURIComponent(asOf)}`, `geography-units-${asOf}.csv`))}>{t('exportCsv')}</button>}
+        {asOf && <button className="btn small" disabled={exp.busy} onClick={() => exp.run(() => downloadCsv(`/geography/units/export?asOf=${encodeURIComponent(asOf)}`, `geography-units-${asOf}.csv`))}>{t('downloadCsvLabel')}</button>}
         {exp.status}
         <Table caption={t('regAsOf')} head={[t('colLevel'), t('csCode'), t('colName'), t('colParent')]} rows={units.map((u) => [u.level, u.code, u.name, u.parentCode ?? ''])} />
       </Section>

@@ -59,7 +59,7 @@ export function FacilitiesWorkspace() {
               rows={(Array.isArray(rows) ? rows : []).map((v) => [v.officialCode, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={toneOf(v.state)} />, v.geographyCode, v.licenceExpiry,
                 <Link key={v.facilityRef} className="btn small" to={paths.record('facilities', v.facilityRef)}>{t('openRecord')}</Link>])} />
           )}</Async>
-          <button className="btn small" disabled={exp.busy} onClick={async () => { if (await exp.run(() => downloadCsv('/facilities/export', 'facility-register.csv'))) setExported(true); }}>{t('exportCsv')}</button>
+          <button className="btn small" disabled={exp.busy} onClick={async () => { if (await exp.run(() => downloadCsv('/facilities/export', 'facility-register.csv'))) setExported(true); }}>{t('downloadCsvLabel')}</button>
           {exp.status}{exported && <p role="status" className="muted">{t('exportDone')}</p>}
         </Section>
         <Section title={t('verified')}>

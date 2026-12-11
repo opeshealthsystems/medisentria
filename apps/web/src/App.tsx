@@ -35,6 +35,7 @@ import { PopulationWorkspace, PopulationRecordPage, PopulationReports } from './
 import { ResearchWorkspace, ResearchRecordPage, ResearchReports } from './pages/research';
 import { MapsWorkspace, MapsRecordPage, MapsReports } from './pages/maps';
 import { MonitoringWorkspace, MonitoringRecordPage, MonitoringReports } from './pages/monitoring';
+import { CommunityHealthWorkspace, CommunityHealthRecordPage, CommunityHealthReports } from './pages/communityHealth';
 import { HealthWorkersWorkspace, HealthWorkersRecordPage, HealthWorkersReports } from './pages/healthWorkers';
 import { SubscriptionsWorkspace, SubscriptionsRecordPage, SubscriptionsReports } from './pages/subscriptions';
 import { IndicatorsWorkspace, IndicatorsRecordPage, IndicatorsReports } from './pages/indicators';
@@ -51,6 +52,8 @@ import { PerformanceWorkspace, PerformanceRecordPage, PerformanceReports } from 
 import { ReportsWorkspace, ReportsRecordPage, ReportsReports } from './pages/reporting';
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
 import { MalariaWorkspace, MalariaRecordPage, MalariaReports } from './pages/malaria';
+import { NcdWorkspace, NcdRecordPage, NcdReports } from './pages/ncd';
+import { MaternalWorkspace, MaternalRecordPage, MaternalReports } from './pages/maternal';
 import { NtdWorkspace, NtdRecordPage, NtdReports } from './pages/ntd';
 import { TbWorkspace, TbRecordPage, TbReports } from './pages/tuberculosis';
 import { HivWorkspace, HivRecordPage, HivReports } from './pages/hiv';
@@ -82,6 +85,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   analyticsResearch: { workspace: ResearchWorkspace, record: ResearchRecordPage, reports: ResearchReports },
   analyticsMaps: { workspace: MapsWorkspace, record: MapsRecordPage, reports: MapsReports },
   operationsMonitoring: { workspace: MonitoringWorkspace, record: MonitoringRecordPage, reports: MonitoringReports },
+  communityHealthWorkers: { workspace: CommunityHealthWorkspace, record: CommunityHealthRecordPage, reports: CommunityHealthReports },
   healthWorkers: { workspace: HealthWorkersWorkspace, record: HealthWorkersRecordPage, reports: HealthWorkersReports },
   subscriptions: { workspace: SubscriptionsWorkspace, record: SubscriptionsRecordPage, reports: SubscriptionsReports },
   analyticsIndicators: { workspace: IndicatorsWorkspace, record: IndicatorsRecordPage, reports: IndicatorsReports },
@@ -108,6 +112,8 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   programmesVaccinationCampaigns: { workspace: CampaignsWorkspace, record: CampaignsRecordPage, reports: CampaignsReports },
   programmesImmunisation: { workspace: ImmunisationWorkspace, record: ImmunisationRecordPage, reports: ImmunisationReports },
   programmesMalaria: { workspace: MalariaWorkspace, record: MalariaRecordPage, reports: MalariaReports },
+  programmesNcd: { workspace: NcdWorkspace, record: NcdRecordPage, reports: NcdReports },
+  programmesMaternal: { workspace: MaternalWorkspace, record: MaternalRecordPage, reports: MaternalReports },
   programmesNtd: { workspace: NtdWorkspace, record: NtdRecordPage, reports: NtdReports },
   programmesTuberculosis: { workspace: TbWorkspace, record: TbRecordPage, reports: TbReports },
   programmesHiv: { workspace: HivWorkspace, record: HivRecordPage, reports: HivReports },

@@ -455,6 +455,8 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await admin.getByLabel('Public key', { exact: true }).fill(pub);
     await admin.getByLabel('Valid until', { exact: true }).fill(localStamp(30));
     await admin.getByRole('button', { name: 'Enrol device' }).click();
+    // Wait for the new device's own record: the list can already show other enrolled (seeded) devices as Active.
+    await admin.waitForURL(/\/synchronisation\/records\/[0-9a-f-]{36}$/);
     await expect(admin.getByText('Active').first()).toBeVisible();
     const path = new URL(admin.url()).pathname;
     const deviceRef = path.split('/').pop() as string;

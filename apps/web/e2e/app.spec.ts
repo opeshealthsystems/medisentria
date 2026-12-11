@@ -1821,6 +1821,46 @@ test.describe('health worker registry pages (stubbed API; real-API evidence is i
   });
 });
 
+test.describe('community health worker pages (stubbed API; real-API evidence is in the backend integration tests)', () => {
+  const task = {
+    taskId: ID, workerId: '21212121-2121-4121-8121-212121212121', workerRef: 'chw.synthetic', catchmentRef: 'catchment:stub-1', householdLink: 'household:stub-1', dueDate: '2026-12-20', status: 'VISITED',
+    visitTime: '2026-12-10T08:00:00Z', outcomeCode: 'FOLLOW_UP_NEEDED', deviceRef: '21212121-2121-4121-8121-212121212122', capturedAt: '2026-12-10T08:10:00Z', syncedAt: '2026-12-10T10:10:00Z', syncLagSeconds: 7200,
+    capturedBy: 'chw.synthetic', reviewedBy: null, assignedBy: 'chwsup.synthetic', createdAt: '2026-12-09T10:00:00Z',
+    referrals: [{ referralRef: 'referral:stub-1', channel: 'SMS_FALLBACK', raisedBy: 'chw.synthetic', raisedAt: '2026-12-10T08:05:00Z', acknowledged: false, acknowledgedBy: null, acknowledgedAt: null }],
+    timeline: [{ kind: 'ASSIGNED', ref: 'household:stub-1', actor: 'chwsup.synthetic', at: '2026-12-09T10:00:00Z' }, { kind: 'REFERRAL_RAISED', ref: 'referral:stub-1', actor: 'chw.synthetic', at: '2026-12-10T08:05:00Z' }],
+  };
+  const handlers = {
+    '/api/v1/community/health-workers/tasks(\\?.*)?$': (r: Route) => r.fulfill({ json: [task] }),
+    '/api/v1/community/health-workers/tasks/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: task }),
+    '/api/v1/community/health-workers/report$': (r: Route) => r.fulfill({ json: { tasks: 1, assigned: 0, visitsCompleted: 1, reviewed: 0, returned: 0, overdue: 0, referrals: 1, referralsAcknowledged: 0, referralsUnacknowledged: 1, referralsByFallback: 1, medianSyncLagSeconds: null, maxSyncLagSeconds: null, sourceWatermark: null } }),
+  };
+  test('a supervisor sees an unacknowledged urgent referral and review actions; missing lag is not zero', async ({ page }) => {
+    await stub(page, ['community.health-workers.read', 'community.health-workers.report.read', 'community.health-workers.assign', 'community.health-workers.refer', 'community.health-workers.review'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/community/health-workers');
+    await expect(page.getByRole('heading', { level: 1, name: 'Community health workers' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /household:stub-1/ }).getByText('Visited, awaiting review')).toBeVisible();
+    await page.goto(`/community/health-workers/records/${ID}`);
+    await expect(page.getByText('An urgent referral is waiting for acknowledgement.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record acknowledgement' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Accept visit' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record visit' })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+    await page.goto('/community/health-workers/reports');
+    await expect(page.getByRole('row', { name: /Median synchronisation delay/ }).getByText('No data yet')).toBeVisible();
+  });
+  test('a worker can refer but not review; French labels', async ({ page }) => {
+    await stub(page, ['community.health-workers.read', 'community.health-workers.capture', 'community.health-workers.refer'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/community/health-workers/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Raise referral' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Accept visit' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Record acknowledgement' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Émettre la référence' })).toBeVisible();
+  });
+});
+
 test.describe('organisation tenancy pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const ten = {
     requestId: ID, organisationRef: 'org:stub-district', registrationRef: 'reg:stub-1', tenantId: '44444444-4444-4444-8444-444444444441', controllerRef: 'controller:stub', requestedEntitlements: ['reporting', 'surveillance'],
@@ -2141,6 +2181,50 @@ test.describe('backup and recovery pages (stubbed API; real-API evidence is in t
     await page.getByRole('button', { name: 'FR' }).first().click();
     await page.goto('/operations/backups');
     await expect(page.getByRole('heading', { level: 1, name: 'Sauvegardes et reprise' })).toBeVisible();
+  });
+});
+
+test.describe('noncommunicable diseases pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rec = {
+    recordId: ID, enrolmentRef: 'enrolment:ncd-stub-1', carePlanRef: 'care-plan:stub-1', episodeId: ID, patientLink: 'link:ncd-stub-1', programmeRef: 'ncd', packId: ID, policyVersion: 'v1', caseClassification: 'CONFIRMED', stillConfirmed: true,
+    latestOutcome: null, active: true, enrolledBy: 'ncdclinician.synthetic', followUp: { assignmentId: ID, assignee: 'ncdclinician2.synthetic', dueOn: '2026-12-01', reasonCode: 'ROUTINE_REVIEW', actor: 'ncdofficer.synthetic', done: false, overdue: true },
+    monitoring: [{ monitoringId: ID, kind: 'BLOOD_PRESSURE_CONTROL', sourceEvidence: 'evidence:bp-stub', resultCode: 'CONTROLLED', occurredOn: '2026-12-01T10:00:00Z', actor: 'ncdofficer.synthetic', verification: null, verifiedBy: null }],
+  };
+  const handlers = {
+    '/api/v1/programmes/noncommunicable-diseases/records$': (r: Route) => r.fulfill({ json: [rec] }),
+    '/api/v1/programmes/noncommunicable-diseases/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/programmes/noncommunicable-diseases/cohort$': (r: Route) => r.fulfill({ json: [{ episodeId: ID, patientLink: 'link:ncd-cohort-1', conditionCode: 'I10' }] }),
+    '/api/v1/programmes/noncommunicable-diseases/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'ncd', definitionVersion: 'v1', suppressionThreshold: 5, followUpAdherencePercent: null, unverifiedMonitoring: 1, sourceWatermark: '2026-12-01T10:00:00Z',
+      cells: [{ indicator: 'ACTIVE_COHORT', value: 6, suppressed: false }, { indicator: 'LATEST_CONTROL_VERIFIED_CONTROLLED', value: null, suppressed: true }, { indicator: 'FOLLOW_UP_DUE', value: null, suppressed: true }, { indicator: 'FOLLOW_UP_ATTENDED', value: 0, suppressed: false }, { indicator: 'FOLLOW_UP_OVERDUE', value: null, suppressed: true }] } }),
+  };
+  test('an officer sees the cohort and overdue follow-up, cannot enrol or verify; the report withholds small cells', async ({ page }) => {
+    await stub(page, ['programmes.noncommunicable-diseases.read', 'programmes.noncommunicable-diseases.report.read', 'programmes.noncommunicable-diseases.cohort', 'programmes.noncommunicable-diseases.monitoring', 'programmes.noncommunicable-diseases.follow-up.assign'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/noncommunicable-diseases');
+    await expect(page.getByRole('heading', { level: 1, name: 'Noncommunicable diseases' })).toBeVisible();
+    await expect(page.getByText('link:ncd-cohort-1')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Link care plan and enrol' })).toHaveCount(0);
+    await expect(page.getByRole('row', { name: /enrolment:ncd-stub-1/ }).getByText('Overdue')).toBeVisible();
+    await page.goto(`/programmes/noncommunicable-diseases/records/${ID}`);
+    await expect(page.getByText('evidence:bp-stub')).toBeVisible();
+    await expect(page.getByText('Awaiting verification')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toBeVisible();
+    await page.goto('/programmes/noncommunicable-diseases/reports');
+    await expect(page.getByText('Withheld (small number)')).toHaveCount(3);
+    await expect(page.getByText('Follow-ups overdue')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a clinician can link a care plan and verify; French labels', async ({ page }) => {
+    await stub(page, ['programmes.noncommunicable-diseases.read', 'programmes.noncommunicable-diseases.cohort', 'programmes.noncommunicable-diseases.enrol', 'programmes.noncommunicable-diseases.monitoring', 'programmes.noncommunicable-diseases.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/noncommunicable-diseases');
+    await expect(page.getByRole('button', { name: 'Link care plan and enrol' })).toBeVisible();
+    await page.goto(`/programmes/noncommunicable-diseases/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Vérifier', exact: true })).toBeVisible();
   });
 });
 

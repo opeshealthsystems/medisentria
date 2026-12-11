@@ -14,7 +14,7 @@ const BASE = '/api/v1/foundation';
 export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(((path.startsWith('/surveillance/') || path.startsWith('/emergencies/') || path.startsWith('/logistics/') || path.startsWith('/programmes/') || path.startsWith('/reports/') || path.startsWith('/dashboard/') || path.startsWith('/synchronisation/') || path.startsWith('/administration/') || path.startsWith('/integrations/') || path.startsWith('/documents') || path.startsWith('/analytics/') || path.startsWith('/identity/') || path.startsWith('/governance/') || path.startsWith('/support/') || path.startsWith('/integrations/')) ? '/api/v1' : BASE) + path, {
+    response = await fetch(((path.startsWith('/surveillance/') || path.startsWith('/operations/') || path.startsWith('/emergencies/') || path.startsWith('/logistics/') || path.startsWith('/programmes/') || path.startsWith('/reports/') || path.startsWith('/dashboard/') || path.startsWith('/synchronisation/') || path.startsWith('/administration/') || path.startsWith('/integrations/') || path.startsWith('/documents') || path.startsWith('/analytics/') || path.startsWith('/identity/') || path.startsWith('/governance/') || path.startsWith('/support/') || path.startsWith('/integrations/')) ? '/api/v1' : BASE) + path, {
       method,
       headers: { Authorization: `Bearer ${getToken() ?? ''}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),

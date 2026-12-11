@@ -1973,3 +1973,39 @@ test.describe('backup and recovery pages (stubbed API; real-API evidence is in t
     await expect(page.getByRole('heading', { level: 1, name: 'Sauvegardes et reprise' })).toBeVisible();
   });
 });
+
+test.describe('mortality surveillance pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rec = {
+    recordId: ID, recordRef: 'MR-STUB-1', episodeId: ID, patientLink: 'link:stub-1', conditionCode: 'A41.9', status: 'AWAITING_CODING', outcome: 'DIED', eventTime: '2026-12-05T16:00:00Z', causeRestricted: true,
+    outcomes: [{ outcomeId: ID, outcome: 'DIED', eventTime: '2026-12-05T16:00:00Z', evidenceKind: 'FACILITY_DEATH_RECORD', evidenceRef: 'evidence:stub', sourceVersion: 1, supersedes: null, reasonCode: null, actor: 'mortofficer.synthetic', at: '2026-12-05T17:00:00Z' }],
+    certificates: [{ certificateId: ID, certifier: null, certifierRef: null, manner: null, pregnancy: null, autopsy: null, lines: [], supersedes: null, reasonCode: null, certifiedAt: '2026-12-05T18:00:00Z', current: true }],
+    codings: [], discrepancies: ['CERTIFICATE_NOT_CODED'], latestReview: null, recordedBy: 'mortofficer.synthetic', createdAt: '2026-12-05T17:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/surveillance/mortality/records$': (r: Route) => r.fulfill({ json: [{ recordId: ID, recordRef: 'MR-STUB-1', outcome: 'DIED', eventTime: rec.eventTime, status: 'AWAITING_CODING', discrepancies: ['CERTIFICATE_NOT_CODED'], createdAt: rec.createdAt }] }),
+    '/api/v1/surveillance/mortality/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/surveillance/mortality/report$': (r: Route) => r.fulfill({ json: { definitionVersion: 'v1', sourceWatermark: null, freshness: 'NO_DATA', figures: [{ key: 'MORTALITY_EPISODES', value: null, status: 'NOT_CONFIGURED' }, { key: 'MORTALITY_DEATHS', value: null, status: 'SUPPRESSED' }], outcomeCompletenessPercent: null, openDiscrepancies: 0, byCause: [] } }),
+  };
+  test('the cause of death is hidden from a reader without cause access and the report never shows missing as zero', async ({ page }) => {
+    await stub(page, ['surveillance.mortality.read', 'surveillance.mortality.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/mortality');
+    await expect(page.getByRole('heading', { level: 1, name: 'Mortality surveillance' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /MR-STUB-1/ }).getByText('Awaiting coding')).toBeVisible();
+    await page.goto(`/surveillance/mortality/records/${ID}`);
+    await expect(page.getByText('The cause of death is hidden from your role.')).toBeVisible();
+    await expect(page.getByText('The current certificate is not coded')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Certify cause of death' })).toHaveCount(0);
+    await page.goto('/surveillance/mortality/reports');
+    await expect(page.getByText('Hidden (small count)').first()).toBeVisible();
+    await expect(page.getByText('Not known').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('mortality pages in French', async ({ page }) => {
+    await stub(page, ['surveillance.mortality.read', 'surveillance.mortality.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/mortality');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Surveillance de la mortalité' })).toBeVisible();
+  });
+});

@@ -26,30 +26,70 @@ class EvidenceService {
         DatabaseScope.bind(db,scope);
         db.update("insert into episode(tenant_id,facility_id,episode_id) values (?,?,?) on conflict do nothing",scope.tenantId(),scope.facilityId(),episode);
         db.queryForObject("select episode_id from episode where tenant_id=? and facility_id=? and episode_id=? for update",UUID.class,scope.tenantId(),scope.facilityId(),episode);
+        // Legacy chains may predate V2026121150. Validate the entire scoped chain under the
+        // same episode lock before accepting either a replay or a new correction.
+        // Positive unique revision numbers are guaranteed by the existing primary key/check.
+        boolean invalid=Boolean.TRUE.equals(db.queryForObject("""
+            select count(*)<>coalesce(max(revision),0)
+                or count(*) filter (where retracted)>1
+                or coalesce(min(revision) filter (where retracted)=1,false)
+                or coalesce(max(revision) filter (where retracted)<>max(revision),false)
+            from episode_evidence where tenant_id=? and facility_id=? and episode_id=?
+            """,Boolean.class,scope.tenantId(),scope.facilityId(),episode));
+        if(invalid) throw new ApiErrors.Conflict();
         var replay=db.query("select "+COLUMNS+" from episode_evidence where tenant_id=? and facility_id=? and event_id=?",MAP,scope.tenantId(),scope.facilityId(),command.eventId());
         Evidence next=new Evidence(episode,command,scope.actor());
         if(!replay.isEmpty()) { if(replay.getFirst().equals(next)) return next; throw new ApiErrors.Conflict(); }
         var previous=db.query("select "+COLUMNS+" from episode_evidence where tenant_id=? and facility_id=? and episode_id=? order by revision desc limit 1",MAP,scope.tenantId(),scope.facilityId(),episode);
         if(previous.isEmpty()) { if(command.revision()!=1 || command.retracted()) throw new ApiErrors.Conflict(); }
         else { Command last=previous.getFirst().command(); if(last.retracted() || command.revision()!=Math.addExact(last.revision(),1)) throw new ApiErrors.Conflict(); }
-        db.update("insert into episode_evidence(tenant_id,facility_id,episode_id,revision,event_id,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor) values (?,?,?,?,?,?,?,?,?,?,?,?)",scope.tenantId(),scope.facilityId(),episode,command.revision(),command.eventId(),command.codeSystem(),command.codeVersion(),command.diseaseCode(),command.recordedClassification(),command.evidenceRef(),command.retracted(),scope.actor());
+        // Different episodes hold different row locks; the scoped event constraint arbitrates
+        // a simultaneous reuse of the same event ID. Never swallow other constraint failures.
+        int inserted=db.update("insert into episode_evidence(tenant_id,facility_id,episode_id,revision,event_id,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor) values (?,?,?,?,?,?,?,?,?,?,?,?) on conflict (tenant_id,facility_id,event_id) do nothing",scope.tenantId(),scope.facilityId(),episode,command.revision(),command.eventId(),command.codeSystem(),command.codeVersion(),command.diseaseCode(),command.recordedClassification(),command.evidenceRef(),command.retracted(),scope.actor());
+        // A conflict here is not a legitimate same-episode replay: those are resolved
+        // under the episode lock above. Throwing rolls back the newly created episode too.
+        if(inserted!=1) throw new ApiErrors.Conflict();
         return next;
     }
     @Transactional(readOnly=true)
     public List<Evidence> history(Scope s,UUID episode){
         DatabaseScope.bind(db,s);
         var history=db.query("select "+COLUMNS+" from episode_evidence where tenant_id=? and facility_id=? and episode_id=? order by revision",MAP,s.tenantId(),s.facilityId(),episode);
-        if(history.isEmpty()) throw new ApiErrors.Missing(); return List.copyOf(history);
+        if(history.isEmpty()) throw new ApiErrors.Missing();
+        for(int i=0;i<history.size();i++){
+            Command c=history.get(i).command();
+            if(c.revision()!=i+1 || (c.retracted() && (i==0 || i!=history.size()-1)))
+                throw new ApiErrors.Conflict();
+        }
+        return List.copyOf(history);
     }
     // Adapted HealthCore recorded-row counts: a recorded classification is NOT verified laboratory evidence.
     @Transactional(readOnly=true)
     public Snapshot snapshot(Scope s){
         DatabaseScope.bind(db,s);
         var rows=db.query("""
-            select code_system,code_version,disease_code,count(*) as n,count(*) filter (where recorded_classification='CONFIRMED') as confirmed
-            from (select distinct on (episode_id) * from episode_evidence where tenant_id=? and facility_id=? order by episode_id,revision desc) latest
-            where not retracted group by code_system,code_version,disease_code order by code_system,code_version,disease_code
-            """,(rs,i)->new Count(rs.getString(1),rs.getString(2),rs.getString(3),rs.getLong(4),rs.getLong(5)),s.tenantId(),s.facilityId());
+            with ranked as (
+                select code_system,code_version,disease_code,recorded_classification,retracted,revision,
+                    row_number() over(partition by episode_id order by revision desc) as latest_rank,
+                    count(*) over(partition by episode_id) as revision_count
+                from episode_evidence where tenant_id=? and facility_id=?
+            ), invalid_chain as (
+                select 1 from ranked
+                where revision::bigint<>revision_count-latest_rank+1
+                    or (retracted and (latest_rank<>1 or revision=1))
+                limit 1
+            )
+            select code_system,code_version,disease_code,count(*) as n,
+                count(*) filter (where recorded_classification='CONFIRMED') as confirmed,false as invalid
+            from ranked where latest_rank=1 and not retracted
+            group by code_system,code_version,disease_code
+            union all
+            select null,null,null,0::bigint,0::bigint,true where exists(select 1 from invalid_chain)
+            order by code_system,code_version,disease_code
+            """,(rs,i)->{
+                if(rs.getBoolean("invalid")) throw new ApiErrors.Conflict();
+                return new Count(rs.getString(1),rs.getString(2),rs.getString(3),rs.getLong(4),rs.getLong(5));
+            },s.tenantId(),s.facilityId());
         return new Snapshot(List.copyOf(rows),"RECORDED_ROWS_ONLY_LAB_AND_ALERTS_UNVERIFIED");
     }
 }

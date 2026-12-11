@@ -294,6 +294,13 @@ public class ImmunisationService {
         return db.queryForList("select person_id from imm_person where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> person(p, id)).toList();
     }
 
+    /** Dose follow-up status of a registered person, for in-process composition (child health). The caller enforces its own authorisation. Empty when the person is unknown in this tenant. */
+    @Transactional(readOnly = true)
+    public Optional<List<FollowUp>> followUpFor(Principal p, UUID personId) {
+        if (personId == null || db.queryForList("select 1 from imm_person where tenant_id=? and person_id=?", Integer.class, p.scope().tenantId(), personId).isEmpty()) return Optional.empty();
+        return Optional.of(person(p, personId).followUp());
+    }
+
     private PersonView person(Principal p, UUID id) {
         PersonRow r = personRow(p, id);
         Optional<ScheduleView> sch = inForce(p);

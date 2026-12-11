@@ -1,0 +1,229 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { label, STATE_LABELS } from '../labels';
+import { paths } from '../routes';
+import { useSession } from '../session';
+import type { Key } from '../i18n';
+
+interface Measurement { measurementId: string; measurementCode: string; measurement: number; unit: string; measurementMethod: string; sourceEvidence: string; measuredOn: string;
+  ageAtEventMonths: number; actor: string; verification: string | null; verifiedBy: string | null; evaluationId: string | null; classification: string | null; criteriaVersion: string | null }
+interface Referral { referralId: string; evaluationId: string; referralRef: string; assignee: string; dueOn: string; actor: string; outcome: string | null; outcomeBy: string | null; overdue: boolean }
+interface Immunisation { linked: boolean; overdue: number; due: number; given: number }
+interface ChildRecord { childId: string; familyName: string; givenName: string; birthDate: string; gender: string; areaCode: string; status: string;
+  measurements: Measurement[]; referrals: Referral[]; immunisation: Immunisation; createdBy: string; createdAt: string }
+interface PageOf { items: ChildRecord[]; asOf: string; unverifiedMeasurements: number; openReferrals: number }
+interface Candidate { childId: string; score: number; classification: string; familyName: string; givenName: string; birthDate: string }
+interface Registration { childId: string; outcome: string; score: number }
+interface Cell { indicator: string; value: number | null; suppressed: boolean }
+interface ChReport { definitionVersion: string | null; packVersion: string | null; periodStart: string; periodEnd: string; areaCode: string | null; suppressionThreshold: number; cells: Cell[];
+  denominatorAvailable: boolean; denominatorSource: string | null; denominatorYear: number | null; screeningCoveragePercent: string | null; referralCompletionPercent: string | null;
+  unverifiedMeasurements: number; sourceWatermark: string | null }
+
+const C = '/programmes/child-health';
+const UNITS: Record<string, string[]> = { WEIGHT: ['kg', 'g'], LENGTH_HEIGHT: ['cm'], MUAC: ['mm', 'cm'], HEAD_CIRCUMFERENCE: ['cm'], BILATERAL_OEDEMA: ['grade'] };
+const STATUSES = ['REGISTERED', 'AWAITING_VERIFICATION', 'SCREENED', 'REFERRAL_OPEN', 'REFERRAL_CLOSED'];
+const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
+const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
+const st = (lang: 'en' | 'fr', v: string) => label(STATE_LABELS, v, lang);
+
+export function ChildHealthWorkspace() {
+  const { t, lang, can } = useSession();
+  const nav = useNavigate();
+  const reg = useAction();
+  const key = useRequestKey();
+  const [filter, setFilter] = useState({ status: '', periodStart: '', periodEnd: '', search: '' });
+  const [applied, setApplied] = useState(filter);
+  const [f, setF] = useState({ familyName: '', givenName: '', birthDate: '', gender: 'female', areaCode: '' });
+  const [candidates, setCandidates] = useState<Candidate[] | null>(null);
+  const qs = new URLSearchParams(Object.entries(applied).filter(([, v]) => v)).toString();
+  const records = useLoad(() => api<PageOf>('GET', `${C}/records${qs ? `?${qs}` : ''}`), [qs]);
+  const body = (requestId: string) => ({ requestId, ...f });
+  const submit = async (decision?: { type: 'SAME' | 'DIFFERENT'; targetChildId?: string }) => {
+    const requestId = key.forContent({ f, decision });
+    const x = await reg.run(() => api<Registration>('POST', `${C}/records`, { child: body(requestId), decision: decision ? { ...decision, reasonCode: 'REVIEWED_IN_PERSON' } : null }));
+    if (x) { key.done(); nav(paths.record('programmesChildHealth', x.childId)); return; }
+    if (can('programmes.child-health.register')) {
+      const c = await api<Candidate[]>('POST', `${C}/candidates`, body(requestId)).catch(() => null);
+      if (c && c.length > 0) setCandidates(c);
+    }
+  };
+  const reviewer = can('programmes.child-health.criteria.propose');
+  return (
+    <Page areaKey="programmesChildHealth" kind="workspace" title={t('nav.programmesChildHealth')} description={t('desc.programmesChildHealth')}>
+      <Section title={t('chFilter')}>
+        <Form busy={false} submitLabel={t('chApply')} onSubmit={() => setApplied(filter)}>
+          <Field label={t('status')}>{(id) => <select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}>
+            <option value="">—</option>{STATUSES.map((s) => <option key={s} value={s}>{st(lang, s)}</option>)}</select>}</Field>
+          <Field label={t('chPeriodStart')}>{(id) => <input id={id} type="date" value={filter.periodStart} onChange={(e) => setFilter({ ...filter, periodStart: e.target.value })} />}</Field>
+          <Field label={t('chPeriodEnd')}>{(id) => <input id={id} type="date" value={filter.periodEnd} onChange={(e) => setFilter({ ...filter, periodEnd: e.target.value })} />}</Field>
+          <Field label={t('chSearch')}>{(id) => <input id={id} value={filter.search} maxLength={120} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />}</Field>
+        </Form>
+      </Section>
+      {can('programmes.child-health.register') && (
+        <Section title={t('chRegister')}>
+          <Form busy={reg.busy} submitLabel={t('chRegister')} onSubmit={() => submit()}>
+            <Field label={t('chFamily')}>{(id) => <input id={id} value={f.familyName} maxLength={120} onChange={(e) => setF({ ...f, familyName: e.target.value })} required />}</Field>
+            <Field label={t('chGiven')}>{(id) => <input id={id} value={f.givenName} maxLength={120} onChange={(e) => setF({ ...f, givenName: e.target.value })} required />}</Field>
+            <Field label={t('chBirth')}>{(id) => <input id={id} type="date" value={f.birthDate} onChange={(e) => setF({ ...f, birthDate: e.target.value })} required />}</Field>
+            <Field label={t('chGender')}>{(id) => <select id={id} value={f.gender} onChange={(e) => setF({ ...f, gender: e.target.value })}>
+              {['female', 'male', 'other', 'unknown'].map((g) => <option key={g} value={g}>{t(`chg.${g}` as Key)}</option>)}</select>}</Field>
+            <Field label={t('chArea')}>{(id) => <input id={id} value={f.areaCode} onChange={(e) => setF({ ...f, areaCode: e.target.value })} required pattern={CODE} />}</Field>
+          </Form>
+          {reg.status}
+          {candidates && (
+            <Table caption={t('chCandidates')} head={[t('chFamily'), t('chGiven'), t('chBirth'), t('chScore'), t('actions')]}
+              rows={candidates.map((c) => [c.familyName, c.givenName, c.birthDate, c.score.toFixed(2),
+                reviewer ? <span key="a" className="row-actions"><button className="btn small" onClick={() => submit({ type: 'SAME', targetChildId: c.childId })}>{t('chSame')}</button>
+                  <button className="btn small" onClick={() => submit({ type: 'DIFFERENT' })}>{t('chDifferent')}</button></span> : t('chNeedsReview')])} />)}
+        </Section>
+      )}
+      <Section title={t('chList')}>
+        <Async load={records}>{(p) => (<>
+          <p className="muted">{t('chFreshness', { when: when(p.asOf, lang), unverified: String(p.unverifiedMeasurements), open: String(p.openReferrals) })}</p>
+          <Table caption={t('chList')} head={[t('chChild'), t('chBirth'), t('chArea'), t('status'), t('actions')]}
+            rows={p.items.map((r) => [`${r.familyName} ${r.givenName}`, r.birthDate, r.areaCode,
+              <StatusBadge key="s" text={st(lang, r.status)} tone={toneOf(r.status === 'REFERRAL_OPEN' ? 'PENDING' : r.status === 'AWAITING_VERIFICATION' ? 'PENDING' : 'ACTIVE')} />,
+              <Link key={r.childId} className="btn small" to={paths.record('programmesChildHealth', r.childId)}>{t('openRecord')}</Link>])} />
+        </>)}</Async>
+      </Section>
+    </Page>
+  );
+}
+
+export function ChildHealthRecordPage({ id }: { id?: string }) {
+  const { t, lang, can, subject } = useSession();
+  const rid = encodeURIComponent(id ?? '');
+  const rec = useLoad(() => api<ChildRecord>('GET', `${C}/records/${rid}`), [id]);
+  const add = useAction(), verify = useAction(), evaluate = useAction(), refer = useAction(), outcome = useAction();
+  const addKey = useRequestKey(), refKey = useRequestKey();
+  const [current, setCurrent] = useState<ChildRecord | null>(null);
+  const [m, setM] = useState({ measurementCode: 'MUAC', measurement: '', unit: 'mm', measurementMethod: '', sourceEvidence: '', measuredOn: '' });
+  const [reason, setReason] = useState('SOURCE_CHECKED');
+  const [r, setR] = useState({ evaluationId: '', referralRef: '', assignee: '', dueOn: '' });
+  const [o, setO] = useState({ outcome: 'COMPLETED', reasonCode: 'ATTENDED_FACILITY' });
+  const v = current ?? rec.data;
+  const submitMeasurement = async () => {
+    const measurementId = addKey.forContent(m);
+    const x = await add.run(() => api<ChildRecord>('POST', `${C}/records/${rid}/measurements`, { ...m, measurement: Number(m.measurement), measurementId }));
+    if (x) { addKey.done(); setCurrent(x); }
+  };
+  const decide = async (mid: string, decision: 'VERIFIED' | 'REJECTED') => {
+    const x = await verify.run(() => api<ChildRecord>('POST', `${C}/records/${rid}/measurements/${encodeURIComponent(mid)}/verification`, { decision, reasonCode: reason }));
+    if (x) setCurrent(x);
+  };
+  const runEvaluation = async (mid: string) => {
+    const x = await evaluate.run(() => api<ChildRecord>('POST', `${C}/records/${rid}/measurements/${encodeURIComponent(mid)}/evaluation`, { evaluationId: crypto.randomUUID() }));
+    if (x) setCurrent(x);
+  };
+  const submitReferral = async () => {
+    const referralId = refKey.forContent(r);
+    const x = await refer.run(() => api<ChildRecord>('POST', `${C}/records/${rid}/referrals`, { ...r, referralId }));
+    if (x) { refKey.done(); setCurrent(x); }
+  };
+  const submitOutcome = async (referralId: string) => {
+    const x = await outcome.run(() => api<ChildRecord>('POST', `${C}/records/${rid}/referrals/${encodeURIComponent(referralId)}/outcome`, o));
+    if (x) setCurrent(x);
+  };
+  const referable = v ? v.measurements.filter((x) => x.evaluationId && x.classification && x.classification !== 'NO_CRITERION_MET' && !v.referrals.some((y) => y.evaluationId === x.evaluationId)) : [];
+  return (
+    <Page areaKey="programmesChildHealth" kind="record" title={t('recordTitle', { area: t('nav.programmesChildHealth') })} recordLabel={v ? `${v.familyName} ${v.givenName}` : undefined}>
+      <Async load={rec}>{() => null}</Async>
+      {v && (<>
+        <Section title={`${v.familyName} ${v.givenName}`}>
+          <dl className="facts">
+            <dt>{t('chBirth')}</dt><dd>{v.birthDate}</dd>
+            <dt>{t('chArea')}</dt><dd>{v.areaCode}</dd>
+            <dt>{t('status')}</dt><dd>{st(lang, v.status)}</dd>
+            <dt>{t('chImmunisation')}</dt><dd>{v.immunisation.linked ? t('chImmSummary', { overdue: String(v.immunisation.overdue), due: String(v.immunisation.due), given: String(v.immunisation.given) }) : t('chImmNotLinked')}</dd>
+          </dl>
+        </Section>
+        <Section title={t('chMeasurements')}>
+          <p className="muted">{t('chNoManualClass')}</p>
+          {can('programmes.child-health.verify') && <Field label={t('chVerifyReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>}
+          {v.measurements.length === 0 ? <p className="muted">{t('chNoMeasurements')}</p> : (
+            <Table caption={t('chMeasurements')} head={[t('chKind'), t('chValue'), t('chMethod'), t('chSource'), t('chAge'), t('chVerification'), t('chClassification')]}
+              rows={v.measurements.map((x) => [st(lang, x.measurementCode), `${x.measurement} ${x.unit}`, x.measurementMethod, x.sourceEvidence, t('chMonths', { n: String(x.ageAtEventMonths) }),
+                x.verification ? <StatusBadge key="s" text={st(lang, x.verification)} tone={x.verification === 'VERIFIED' ? 'success' : 'danger'} />
+                  : can('programmes.child-health.verify')
+                    ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(x.measurementId, 'VERIFIED')}>{t('chVerify')}</button>
+                      <button className="btn small" disabled={verify.busy} onClick={() => decide(x.measurementId, 'REJECTED')}>{t('chReject')}</button></span>
+                    : <StatusBadge key="p" text={t('chPending')} tone={toneOf('PENDING')} />,
+                x.classification ? `${st(lang, x.classification)} (${x.criteriaVersion ?? ''})`
+                  : x.verification === 'VERIFIED' && can('programmes.child-health.evaluate')
+                    ? <button key="e" className="btn small" disabled={evaluate.busy} onClick={() => runEvaluation(x.measurementId)}>{t('chEvaluate')}</button> : '—'])} />)}
+          {verify.status}{evaluate.status}
+          {can('programmes.child-health.measure') && (
+            <Form busy={add.busy} submitLabel={t('chAddMeasurement')} onSubmit={submitMeasurement}>
+              <Field label={t('chKind')}>{(fid) => <select id={fid} value={m.measurementCode} onChange={(e) => setM({ ...m, measurementCode: e.target.value, unit: UNITS[e.target.value][0] })}>
+                {Object.keys(UNITS).map((k) => <option key={k} value={k}>{st(lang, k)}</option>)}</select>}</Field>
+              <Field label={t('chValue')}>{(fid) => <input id={fid} type="number" step="0.001" min="0" value={m.measurement} onChange={(e) => setM({ ...m, measurement: e.target.value })} required />}</Field>
+              <Field label={t('chUnit')}>{(fid) => <select id={fid} value={m.unit} onChange={(e) => setM({ ...m, unit: e.target.value })}>
+                {UNITS[m.measurementCode].map((u) => <option key={u} value={u}>{u}</option>)}</select>}</Field>
+              <Field label={t('chMethod')}>{(fid) => <input id={fid} value={m.measurementMethod} onChange={(e) => setM({ ...m, measurementMethod: e.target.value })} required pattern={CODE} />}</Field>
+              <Field label={t('chSource')}>{(fid) => <input id={fid} value={m.sourceEvidence} onChange={(e) => setM({ ...m, sourceEvidence: e.target.value })} required pattern={REF} />}</Field>
+              <Field label={t('chMeasuredOn')}>{(fid) => <input id={fid} type="date" value={m.measuredOn} onChange={(e) => setM({ ...m, measuredOn: e.target.value })} required />}</Field>
+            </Form>)}
+          {add.status}
+        </Section>
+        <Section title={t('chReferrals')}>
+          {v.referrals.length === 0 ? <p className="muted">{t('chNoReferrals')}</p> : (
+            <Table caption={t('chReferrals')} head={[t('chReferralRef'), t('chAssignee'), t('chDue'), t('chOutcome')]}
+              rows={v.referrals.map((x) => [x.referralRef, x.assignee, x.dueOn,
+                x.outcome ? st(lang, x.outcome)
+                  : can('programmes.child-health.referral.outcome') && subject === x.assignee
+                    ? <button key="o" className="btn small" disabled={outcome.busy} onClick={() => submitOutcome(x.referralId)}>{t('chRecordOutcome')}</button>
+                    : <StatusBadge key="w" text={x.overdue ? t('chOverdue') : t('chOpen')} tone={x.overdue ? 'danger' : toneOf('PENDING')} />])} />)}
+          {can('programmes.child-health.referral.outcome') && v.referrals.some((x) => !x.outcome) && (<>
+            <Field label={t('chOutcome')}>{(fid) => <select id={fid} value={o.outcome} onChange={(e) => setO({ ...o, outcome: e.target.value })}>
+              {['COMPLETED', 'NOT_COMPLETED', 'DECLINED'].map((x) => <option key={x} value={x}>{st(lang, x)}</option>)}</select>}</Field>
+            <Field label={t('sigReason')}>{(fid) => <input id={fid} value={o.reasonCode} onChange={(e) => setO({ ...o, reasonCode: e.target.value })} pattern={CODE} />}</Field>
+          </>)}
+          {outcome.status}
+          {can('programmes.child-health.referral.assign') && referable.length > 0 && (
+            <Form busy={refer.busy} submitLabel={t('chAssign')} onSubmit={submitReferral}>
+              <Field label={t('chClassification')}>{(fid) => <select id={fid} value={r.evaluationId} onChange={(e) => setR({ ...r, evaluationId: e.target.value })} required>
+                <option value="">—</option>{referable.map((x) => <option key={x.evaluationId!} value={x.evaluationId!}>{`${st(lang, x.classification!)} · ${x.measuredOn}`}</option>)}</select>}</Field>
+              <Field label={t('chReferralRef')}>{(fid) => <input id={fid} value={r.referralRef} onChange={(e) => setR({ ...r, referralRef: e.target.value })} required pattern={REF} />}</Field>
+              <Field label={t('chAssignee')}>{(fid) => <input id={fid} value={r.assignee} onChange={(e) => setR({ ...r, assignee: e.target.value })} required />}</Field>
+              <Field label={t('chDue')}>{(fid) => <input id={fid} type="date" value={r.dueOn} onChange={(e) => setR({ ...r, dueOn: e.target.value })} required />}</Field>
+            </Form>)}
+          {refer.status}
+        </Section>
+      </>)}
+    </Page>
+  );
+}
+
+export function ChildHealthReports() {
+  const { t, lang } = useSession();
+  const [q, setQ] = useState({ periodStart: '', periodEnd: '', areaCode: '' });
+  const [applied, setApplied] = useState(q);
+  const qs = new URLSearchParams(Object.entries(applied).filter(([, v]) => v)).toString();
+  const report = useLoad(() => api<ChReport>('GET', `${C}/report${qs ? `?${qs}` : ''}`), [qs]);
+  return (
+    <Page areaKey="programmesChildHealth" kind="reports" title={t('reportsTitle', { area: t('nav.programmesChildHealth') })}>
+      <p className="muted">{t('chRepHelp')}</p>
+      <Form busy={false} submitLabel={t('chApply')} onSubmit={() => setApplied(q)}>
+        <Field label={t('chPeriodStart')}>{(id) => <input id={id} type="date" value={q.periodStart} onChange={(e) => setQ({ ...q, periodStart: e.target.value })} />}</Field>
+        <Field label={t('chPeriodEnd')}>{(id) => <input id={id} type="date" value={q.periodEnd} onChange={(e) => setQ({ ...q, periodEnd: e.target.value })} />}</Field>
+        <Field label={t('chArea')}>{(id) => <input id={id} value={q.areaCode} onChange={(e) => setQ({ ...q, areaCode: e.target.value })} pattern={CODE} />}</Field>
+      </Form>
+      <Async load={report}>{(r) => (
+        <Section title={t('chRepTitle')}>
+          <Table caption={t('chRepTitle')} head={[t('what'), '#']} rows={[
+            ...r.cells.map((c) => [t(`chc.${c.indicator}` as Key), c.suppressed ? t('chRepWithheld') : String(c.value)]),
+            [t('chRepCoverage'), r.screeningCoveragePercent ?? t('repNoData')],
+            [t('chRepDenominator'), r.denominatorAvailable ? `${r.denominatorSource ?? ''} (${r.denominatorYear ?? ''})` : t('chRepNoDenominator')],
+            [t('chRepCompletion'), r.referralCompletionPercent ?? t('repNoData')],
+            [t('chRepUnverified'), String(r.unverifiedMeasurements)],
+            [t('chRepVersion'), r.definitionVersion ? `${r.definitionVersion} / ${r.packVersion ?? ''}` : t('repNoData')],
+            [t('chRepPeriod'), `${r.periodStart} – ${r.periodEnd}`],
+            [t('chRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
+        </Section>)}</Async>
+    </Page>
+  );
+}

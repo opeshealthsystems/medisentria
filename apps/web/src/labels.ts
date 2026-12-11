@@ -77,6 +77,7 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   maternal_officer: { en: 'Maternal health officer', fr: 'Agent de santé maternelle' },
   ntd_officer: { en: 'Tropical disease programme officer', fr: 'Agent du programme maladies tropicales négligées' },
   campaign_manager: { en: 'Tropical disease campaign manager', fr: 'Responsable de campagne maladies tropicales' },
+  child_health_officer: { en: 'Child health officer', fr: 'Agent de santé infantile' },
   hiv_programme_officer: { en: 'HIV programme officer', fr: 'Agent du programme VIH' },
   facility_surveillance_officer: { en: 'Facility surveillance officer', fr: 'Agent de surveillance de la formation sanitaire' },
 };
@@ -131,10 +132,18 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   ncd_programme: { en: 'Noncommunicable diseases programme', fr: 'Programme des maladies non transmissibles' },
   maternal_health: { en: 'Maternal and newborn health', fr: 'Santé maternelle et néonatale' },
   ntd_programme: { en: 'Neglected tropical diseases programme', fr: 'Programme maladies tropicales négligées' },
+  child_health_programme: { en: 'Child health and nutrition', fr: 'Santé et nutrition de l’enfant' },
   hiv_programme: { en: 'HIV programme', fr: 'Programme VIH' },
 };
 
 export const STATE_LABELS: Record<string, { en: string; fr: string }> = {
+  AWAITING_VERIFICATION: { en: 'Awaiting verification', fr: 'En attente de vérification' },
+  REFERRAL_OPEN: { en: 'Referral open', fr: 'Référence en cours' }, REFERRAL_CLOSED: { en: 'Referral closed', fr: 'Référence clôturée' },
+  WEIGHT: { en: 'Weight', fr: 'Poids' }, LENGTH_HEIGHT: { en: 'Length or height', fr: 'Taille' }, MUAC: { en: 'Mid-upper arm circumference', fr: 'Périmètre brachial' },
+  HEAD_CIRCUMFERENCE: { en: 'Head circumference', fr: 'Périmètre crânien' }, BILATERAL_OEDEMA: { en: 'Bilateral oedema', fr: 'Œdème bilatéral' },
+  NO_CRITERION_MET: { en: 'No approved criterion met', fr: 'Aucun critère approuvé atteint' },
+  NOT_COMPLETED: { en: 'Not completed', fr: 'Non effectuée' }, DECLINED: { en: 'Declined', fr: 'Refusée' },
+  REGISTERED: { en: 'Registered', fr: 'Enregistré' }, COMPLETED: { en: 'Completed', fr: 'Effectuée' },
   REQUESTED: { en: 'Requested', fr: 'Demandé' }, APPROVED: { en: 'Approved', fr: 'Approuvé' }, REJECTED: { en: 'Rejected', fr: 'Rejeté' },
   REVOKED: { en: 'Withdrawn', fr: 'Retiré' }, EXPIRED: { en: 'Expired', fr: 'Expiré' }, SUBMITTED: { en: 'Submitted', fr: 'Envoyée' },
   VERIFIED: { en: 'Verified', fr: 'Vérifiée' }, ACTIVE: { en: 'Active', fr: 'Active' }, DRAFT: { en: 'Draft', fr: 'Brouillon' },

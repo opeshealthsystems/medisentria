@@ -120,6 +120,8 @@ const USERS = {
   'supportagent2.synthetic': 'Synthetic support agent (second)',
   'sre.synthetic': 'Synthetic site reliability engineer',
   'sre2.synthetic': 'Synthetic site reliability engineer (second)',
+  'fcanalyst.synthetic': 'Synthetic forecasting analyst',
+  'fcepi.synthetic': 'Synthetic epidemiologist',
   'chofficer.synthetic': 'Synthetic child health officer',
   'chw.synthetic': 'Synthetic community health worker',
   'chw2.synthetic': 'Synthetic community health worker (second)',

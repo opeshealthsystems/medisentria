@@ -191,7 +191,10 @@ begin
     ('sre.synthetic','sre','backup_recovery'),
     ('sre2.synthetic','sre','backup_recovery'),
     ('admin.synthetic','security_admin','backup_recovery'),
-    ('auditor.synthetic','auditor','backup_recovery')) as v(subject,role,purpose)
+    ('auditor.synthetic','auditor','backup_recovery'),
+    ('fcanalyst.synthetic','forecasting_analyst','forecasting'),
+    ('fcepi.synthetic','epidemiologist','forecasting'),
+    ('reportreviewer.synthetic','report_reviewer','forecasting')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

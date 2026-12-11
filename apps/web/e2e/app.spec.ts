@@ -119,7 +119,7 @@ test.describe('routes and redirects', () => {
   test('unknown, coded, deferred and malformed addresses show a translated 404', async ({ page }) => {
     await stub(page, everything);
     await signIn(page);
-    for (const bad of ['/nothing-here', '/CORE-03', '/facilities/records/..%2F..%2Fadmin', '/analytics/forecasting', '/facilities/unknown-tab']) {
+    for (const bad of ['/nothing-here', '/CORE-03', '/facilities/records/..%2F..%2Fadmin', '/identity/unused-area', '/facilities/unknown-tab']) {
       await page.goto(bad);
       await expect(page.getByRole('heading', { level: 1, name: 'Page not found' }), bad).toBeVisible();
     }
@@ -2307,6 +2307,58 @@ test.describe('mortality surveillance pages (stubbed API; real-API evidence is i
     await page.goto('/surveillance/mortality');
     await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('heading', { level: 1, name: 'Surveillance de la mortalité' })).toBeVisible();
+  });
+});
+
+test.describe('forecasting pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const model = { modelId: ID, modelKey: 'seasonal-naive', modelVersion: '1.0.0', indicatorKey: 'MALARIA_TESTED', seasonLength: 4, maxHorizon: 4, purpose: 'Weekly outlook', inputs: 'weekly series', assumptions: 'next season repeats the last',
+    knownLimits: 'cannot anticipate a change', holdoutStart: '2025-06-01', holdoutEnd: '2025-08-31', validationMae: 3.5, validationCoverage: 78, validationNote: 'held out', toleranceMae: 5, state: 'APPROVED', flagged: true, contentHash: 'd'.repeat(64),
+    proposedBy: 'fcanalyst', proposedAt: '2026-12-01T10:00:00Z', decidedBy: 'reviewer', suspensionReason: null, runCount: 1, monitoring: [] };
+  const run = { runId: ID, modelId: ID, modelKey: 'seasonal-naive', modelVersion: '1.0.0', modelState: 'APPROVED', seriesId: ID, indicatorKey: 'MALARIA_TESTED', unit: 'WEEK', horizon: 2, levelPercent: 80, visible: true, withheldReason: null,
+    periods: ['2025-04-28', '2025-05-05'], point: [112, 113], lower: [112, 113], upper: [116, 117], inputPoints: 16, completenessPercent: 100, sourceWatermark: null, seriesHash: 'e'.repeat(64), disclaimerCode: 'NOT_GUIDANCE',
+    disclaimer: 'x', createdBy: 'fcanalyst', createdAt: '2026-12-02T10:00:00Z', monitoring: null };
+  const base = '/api/v1/analytics/forecasting';
+  const handlers = (r: object) => ({
+    [`${base}/models$`]: (x: Route) => x.fulfill({ json: [model] }),
+    [`${base}/series$`]: (x: Route) => x.fulfill({ json: [] }),
+    [`${base}/runs$`]: (x: Route) => x.fulfill({ json: [run] }),
+    [`${base}/records/[0-9a-f-]{36}$`]: (x: Route) => x.fulfill({ json: r }),
+    [`${base}/report$`]: (x: Route) => x.fulfill({ json: { models: 1, modelsByState: { APPROVED: 1 }, flaggedModels: 1, runs: 1, visibleRuns: 1, monitoredRuns: 0, unmonitoredRuns: 1,
+      accuracy: [{ modelId: ID, modelKey: 'seasonal-naive', modelVersion: '1.0.0', state: 'APPROVED', flagged: true, toleranceMae: 5, runs: 1, monitoredRuns: 0, meanAbsoluteError: null, meanIntervalCoverage: null, knownLimits: 'cannot anticipate a change' }],
+      sourceWatermarks: { MALARIA: null } } }),
+  });
+  const caps = ['analytics.forecasting.read', 'analytics.forecasting.report.read'];
+  test('the disclaimer is always shown, a flagged model is labelled and a forecast shows its interval', async ({ page }) => {
+    await stub(page, caps, handlers({ kind: 'RUN', model: null, run }));
+    await signIn(page, '/sign-in');
+    await page.goto('/analytics/forecasting');
+    await expect(page.getByRole('heading', { level: 1, name: 'Forecasting' })).toBeVisible();
+    await expect(page.getByText('It is not a confirmed outbreak and it is not clinical or public-health guidance.')).toBeVisible();
+    await expect(page.getByText('Flagged: error above tolerance').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Propose model' })).toHaveCount(0);
+    await page.goto(`/analytics/forecasting/records/${ID}`);
+    await expect(page.getByText('It is not a confirmed outbreak and it is not clinical or public-health guidance.').first()).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Upper bound' })).toBeVisible();
+    await expect(page.getByRole('cell', { name: '116' })).toBeVisible();
+    await expect(page.getByText('Not known: the source had no data')).toBeVisible();
+    await page.goto('/analytics/forecasting/reports');
+    await expect(page.getByText('Accuracy and limits by model').first()).toBeVisible();
+    await expect(page.getByText('Not compared').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a suspended model shows no forecast values', async ({ page }) => {
+    await stub(page, caps, handlers({ kind: 'RUN', model: null, run: { ...run, modelState: 'SUSPENDED', visible: false, withheldReason: 'MODEL_SUSPENDED', point: null, lower: null, upper: null } }));
+    await signIn(page, '/sign-in');
+    await page.goto(`/analytics/forecasting/records/${ID}`);
+    await expect(page.getByText('The model was suspended, so its forecasts are withheld.')).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Upper bound' })).toHaveCount(0);
+  });
+  test('French labels', async ({ page }) => {
+    await stub(page, caps, handlers({ kind: 'RUN', model: null, run }));
+    await signIn(page, '/sign-in');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/analytics/forecasting');
+    await expect(page.getByRole('heading', { level: 1, name: 'Prévisions' })).toBeVisible();
   });
 });
 

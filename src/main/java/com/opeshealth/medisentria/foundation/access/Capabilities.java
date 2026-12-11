@@ -208,6 +208,11 @@ public final class Capabilities {
         ALL.put("surveillance.pharmacovigilance.evaluate", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.EVALUATE);
         ALL.put("surveillance.pharmacovigilance.signal.review", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.SIGNAL_REVIEW);
         ALL.put("surveillance.pharmacovigilance.submission", com.opeshealth.medisentria.surveillance.PharmacovigilanceService.AUTHORISE);
+        ALL.put("administration.languages.read", com.opeshealth.medisentria.administration.LocalisationService.READ);
+        ALL.put("administration.languages.report.read", com.opeshealth.medisentria.administration.LocalisationService.READ);
+        ALL.put("administration.languages.draft", com.opeshealth.medisentria.administration.LocalisationService.DRAFT);
+        ALL.put("administration.languages.decide", com.opeshealth.medisentria.administration.LocalisationService.DECIDE);
+        ALL.put("administration.languages.activate", com.opeshealth.medisentria.administration.LocalisationService.DECIDE);
         ALL.put("identity.patients.read", com.opeshealth.medisentria.patients.PatientIdentityService.READ);
         ALL.put("identity.patients.report.read", com.opeshealth.medisentria.patients.PatientIdentityService.READ);
         ALL.put("identity.patients.register", com.opeshealth.medisentria.patients.PatientIdentityService.REGISTER);

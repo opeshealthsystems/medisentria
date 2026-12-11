@@ -1,0 +1,39 @@
+package com.opeshealth.medisentria.foundation.entitlement;
+
+import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.foundation.entitlement.EntitlementService.*;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/administration/subscriptions")
+class EntitlementController {
+    record SelectBody(UUID entitlementId, String orgRef, String planRef, String planKind, String sponsorRef, String contractRef, int seats, List<String> features, LocalDate validFrom, LocalDate validTo) {}
+    record DecisionBody(String decisionRef) {}
+    record RenewBody(LocalDate validTo, String contractRef) {}
+    record ChangeBody(int seats, List<String> features, String decisionRef) {}
+    record ReasonBody(String reasonCode) {}
+    private final EntitlementService service;
+    EntitlementController(EntitlementService service) { this.service = service; }
+
+    @PostMapping("/entitlements") EntitlementView select(@AuthenticationPrincipal Jwt jwt, @RequestBody SelectBody b) {
+        return service.select(Principal.from(jwt), b.entitlementId(), b.orgRef(), b.planRef(), b.planKind(), b.sponsorRef(), b.contractRef(), b.seats(), b.features(), b.validFrom(), b.validTo());
+    }
+    @GetMapping("/entitlements") List<EntitlementView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search) { return service.list(Principal.from(jwt), status, search); }
+    @GetMapping("/entitlements/{id}") EntitlementView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
+    @PostMapping("/entitlements/{id}/approve") EntitlementView approve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.approve(Principal.from(jwt), id, b.decisionRef()); }
+    @PostMapping("/entitlements/{id}/activate") EntitlementView activate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.activate(Principal.from(jwt), id); }
+    @PostMapping("/entitlements/{id}/renew") EntitlementView renew(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody RenewBody b) { return service.renew(Principal.from(jwt), id, b.validTo(), b.contractRef()); }
+    @PostMapping("/entitlements/{id}/change") EntitlementView change(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ChangeBody b) { return service.change(Principal.from(jwt), id, b.seats(), b.features(), b.decisionRef()); }
+    @PostMapping("/entitlements/{id}/payment-lapse") EntitlementView lapse(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReasonBody b) { return service.recordPaymentLapse(Principal.from(jwt), id, b.reasonCode()); }
+    @PostMapping("/entitlements/{id}/payment-restore") EntitlementView restore(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.restorePayment(Principal.from(jwt), id); }
+    @PostMapping("/entitlements/{id}/expire") EntitlementView expire(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReasonBody b) { return service.expire(Principal.from(jwt), id, b.reasonCode()); }
+    @GetMapping("/access") Access access(@AuthenticationPrincipal Jwt jwt, @RequestParam String orgRef, @RequestParam String feature) { return service.access(Principal.from(jwt), orgRef, feature); }
+    @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodStart,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodEnd) { return service.report(Principal.from(jwt), periodStart, periodEnd); }
+}

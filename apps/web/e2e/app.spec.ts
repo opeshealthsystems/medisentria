@@ -1703,5 +1703,28 @@ test.describe('health worker registry pages (stubbed API; real-API evidence is i
     await expect(page.getByRole('button', { name: 'End assignment on departure' })).toHaveCount(0);
     await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('button', { name: 'Enregistrer la vérification' })).toBeVisible();
+test.describe('organisation tenancy pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const ten = {
+    requestId: ID, organisationRef: 'org:stub-district', registrationRef: 'reg:stub-1', tenantId: '44444444-4444-4444-8444-444444444441', controllerRef: 'controller:stub', requestedEntitlements: ['reporting', 'surveillance'],
+    productEntitlements: [], status: 'VERIFIED', requestedBy: 'tenantregistrar.synthetic', verifiedBy: 'reviewer.synthetic', approvedBy: null, continuityRef: null,
+    timeline: [{ state: 'VERIFIED', evidenceRef: 'authority:stub', secondaryRef: 'legal:stub', reasonCode: null, approvedEntitlements: null, actor: 'reviewer.synthetic', at: '2026-12-09T10:00:00Z' }], createdAt: '2026-12-08T10:00:00Z',
+    '/api/v1/administration/organisations/tenancies(\\?.*)?$': (r: Route) => r.fulfill({ json: [ten] }),
+    '/api/v1/administration/organisations/tenancies/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ten }),
+    '/api/v1/administration/organisations/report$': (r: Route) => r.fulfill({ json: { tenancies: 1, requested: 0, verified: 1, active: 0, suspended: 0, suspendedWithContinuity: 0, offboarded: 0, rejected: 0, meanHoursRequestToActive: null, awaitingDecision: 1, sourceWatermark: '2026-12-09T10:00:00Z' } }),
+  test('an administrator sees a verified request with approval controls; missing latency is not zero', async ({ page }) => {
+    await stub(page, ['administration.organisations.read', 'administration.organisations.report.read', 'administration.organisations.administer'], handlers);
+    await page.goto('/administration/organisations');
+    await expect(page.getByRole('heading', { level: 1, name: 'Organisations' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /org:stub-district/ }).getByText('Verified')).toBeVisible();
+    await page.goto(`/administration/organisations/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
+    await page.goto('/administration/organisations/reports');
+    await expect(page.getByText('Not available yet')).toBeVisible();
+  test('a registrar cannot approve; French labels', async ({ page }) => {
+    await stub(page, ['administration.organisations.read', 'administration.organisations.request'], handlers);
+    await page.goto(`/administration/organisations/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    await page.goto('/administration/organisations');
+    await expect(page.getByRole('button', { name: 'Envoyer la demande' })).toBeVisible();
   });
 });

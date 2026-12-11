@@ -779,7 +779,6 @@ const REASONS: Record<string, [string, string]> = {
   CANDIDATE_NOT_OPEN: ['This possible duplicate has already been resolved.', 'Ce doublon possible a déjà été traité.'],
   LINK_VERSION_CHANGED: ['The patient link changed since you looked. Reload and review again.', 'La liaison du patient a changé depuis votre consultation. Rechargez et vérifiez à nouveau.'],
   CHANGE_PENDING: ['Another change to this patient link is waiting for a decision.', 'Une autre modification de cette liaison attend une décision.'],
-  ALREADY_DECIDED: ['This change has already been decided.', 'Cette modification a déjà fait l’objet d’une décision.'],
   NATIONAL_LINK_CONFLICT: ['The two records carry different national links.', 'Les deux dossiers portent des liens nationaux différents.'],
   PERMIT_EXISTS: ['A permit already exists for this source.', 'Une autorisation existe déjà pour cette source.'],
   NATIONAL_LINK_EXISTS: ['This patient already has a different national link.', 'Ce patient a déjà un autre lien national.'],

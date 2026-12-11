@@ -193,4 +193,23 @@ class OutbreakResponseIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.cancelTransfer(c.as(c.cmd()), id, tr2, "too_late"));
         assertEquals(c.cmd2(), svc.detail(c.as(c.cmd2()), id).commander());
     }
+
+    @Test void concurrentWithdrawalAndAcknowledgementExactlyOneWins() { // MS-07-T03 (race between handover terminal events)
+        Ctx c = ctx();
+        for (int round = 0; round < 8; round++) {
+            UUID id = open(c, c.cmd()).incidentId(), tr = UUID.randomUUID();
+            svc.requestTransfer(c.as(c.cmd()), id, tr, c.cmd2(), "shift_change");
+            var start = new java.util.concurrent.CountDownLatch(1);
+            var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+            try {
+                var ack = pool.submit(() -> { start.await(); try { svc.acknowledgeTransfer(c.as(c.cmd2()), id, tr); return true; } catch (FoundationExceptions.Conflict e) { return false; } });
+                var cancel = pool.submit(() -> { start.await(); try { svc.cancelTransfer(c.as(c.cmd()), id, tr, "plan_changed"); return true; } catch (FoundationExceptions.Conflict e) { return false; } });
+                start.countDown();
+                boolean acked = ack.get(30, java.util.concurrent.TimeUnit.SECONDS), cancelled = cancel.get(30, java.util.concurrent.TimeUnit.SECONDS);
+                assertTrue(acked ^ cancelled, "exactly one terminal event wins");
+                var v = svc.detail(c.as(c.reviewer()), id);
+                assertEquals(acked ? c.cmd2() : c.cmd(), v.commander(), "command follows the winner"); assertNull(v.pendingTransferId());
+            } catch (Exception e) { throw new AssertionError(e); } finally { pool.shutdownNow(); }
+        }
+    }
 }

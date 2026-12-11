@@ -38,7 +38,7 @@ public class OutbreakResponseService {
     public OutbreakResponseService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
 
     private static final String STATE = "coalesce((select s.state from ob_state s where s.tenant_id=i.tenant_id and s.incident_id=i.incident_id order by s.seq desc limit 1),'OPEN')";
-    private static final String COMMANDER = "coalesce((select tr.to_commander from ob_transfer_ack a join ob_transfer tr on tr.tenant_id=a.tenant_id and tr.transfer_id=a.transfer_id where a.tenant_id=i.tenant_id and tr.incident_id=i.incident_id order by a.seq desc limit 1), i.commander)";
+    private static final String COMMANDER = "coalesce((select tr.to_commander from ob_transfer_ack a join ob_transfer tr on tr.tenant_id=a.tenant_id and tr.transfer_id=a.transfer_id where a.tenant_id=i.tenant_id and tr.incident_id=i.incident_id and not exists(select 1 from ob_transfer_cancel x where x.tenant_id=tr.tenant_id and x.transfer_id=tr.transfer_id) order by a.seq desc limit 1), i.commander)";
 
     private IncidentView view(Principal p, UUID id) {
         UUID t = p.scope().tenantId();
@@ -187,6 +187,7 @@ public class OutbreakResponseService {
         Check.required(transferId, "transferId");
         UUID t = p.scope().tenantId();
         view(p, id);
+        lockTransfer(t, transferId);
         var tr = db.query("select tr.to_commander,exists(select 1 from ob_transfer_ack a where a.tenant_id=tr.tenant_id and a.transfer_id=tr.transfer_id),exists(select 1 from ob_transfer_cancel x where x.tenant_id=tr.tenant_id and x.transfer_id=tr.transfer_id) from ob_transfer tr where tr.tenant_id=? and tr.transfer_id=? and tr.incident_id=?",
             (rs, n) -> new Object[] { rs.getString(1), rs.getBoolean(2), rs.getBoolean(3) }, t, transferId, id);
         if (tr.isEmpty()) throw new FoundationExceptions.Missing();
@@ -198,6 +199,9 @@ public class OutbreakResponseService {
         return view(p, id);
     }
 
+    /** Serialises the terminal events of one handover (acknowledgement, withdrawal): both take this lock and re-read state under it, so exactly one can win. */
+    private void lockTransfer(UUID tenant, UUID transferId) { db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))::text", String.class, "ob_transfer:" + tenant + ":" + transferId); }
+
     /** The sending commander withdraws a handover that has not been acknowledged; ownership never moved, and a cancelled handover can no longer be acknowledged. Replay-safe. */
     @Transactional
     public IncidentView cancelTransfer(Principal p, UUID id, UUID transferId, String reasonCode) {
@@ -205,6 +209,7 @@ public class OutbreakResponseService {
         Check.required(transferId, "transferId"); Check.match(reasonCode, Check.CODE, "reasonCode");
         UUID t = p.scope().tenantId();
         view(p, id);
+        lockTransfer(t, transferId);
         var tr = db.query("select tr.from_commander,exists(select 1 from ob_transfer_ack a where a.tenant_id=tr.tenant_id and a.transfer_id=tr.transfer_id),(select x.reason_code from ob_transfer_cancel x where x.tenant_id=tr.tenant_id and x.transfer_id=tr.transfer_id) from ob_transfer tr where tr.tenant_id=? and tr.transfer_id=? and tr.incident_id=?",
             (rs, n) -> new Object[] { rs.getString(1), rs.getBoolean(2), rs.getString(3) }, t, transferId, id);
         if (tr.isEmpty()) throw new FoundationExceptions.Missing();

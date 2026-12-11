@@ -21,19 +21,21 @@ public class AccessService {
     public static final Set<String> ROLES = Set.of("epidemiologist", "partner_developer", "api_gateway", "document_officer", "exchange_client", "form_admin", "data_collector", "workflow_admin", "notification_admin", "communications_reviewer", "assigned_officer", "data_steward", "facility_data_officer", "device_admin", "device_operator", "facility_integration_officer", "national_programme_officer", "registry_steward", "government_reviewer", "facility_registrar", "security_admin",
         "tenant_admin", "privacy_officer", "terminology_steward", "clinical_reviewer", "auditor", "surveillance_officer", "district_officer",
         "malaria_officer", "incident_commander", "facility_surveillance_officer", "vaccinator", "epi_officer",
-        "reporting_officer", "report_reviewer", "integration_admin", "facility_admin", "analyst", "lab_verifier", "programme_steward", "contact_tracer", "indicator_steward", "emergency_coordinator", "emergency_authority", "population_steward", "campaign_planner", "campaign_site_lead", "cold_chain_officer", "stock_owner", "safety_assessor", "safety_reporter", "pharmacovigilance_officer", "data_governance_reviewer", "researcher", "geospatial_analyst", "ncd_officer", "assigned_clinician", "registration_officer", "identity_steward", "tenant_registrar", "sre", "localisation_steward");
-    public static final Set<String> PURPOSES = Set.of("foundation_administration", "registry_management", "terminology_management", "audit_review", "disease_surveillance", "malaria_programme", "immunisation_programme", "government_reporting", "facility_performance", "national_dashboard", "offline_operations", "data_quality", "communication", "workflow_operations", "form_collection", "data_exchange", "document_management", "api_access", "report_export", "outbreak_detection", "laboratory_surveillance", "outbreak_response", "programme_definitions", "contact_tracing", "national_indicators", "emergency_coordination", "population_denominators", "vaccination_campaigns", "cold_chain_monitoring", "vaccine_safety", "pharmacovigilance", "research_evaluation", "geospatial_analysis", "ncd_programme", "patient_identity", "workforce_registry", "tenant_lifecycle", "information_governance", "system_monitoring", "backup_recovery", "localisation");
+        "reporting_officer", "report_reviewer", "integration_admin", "facility_admin", "analyst", "lab_verifier", "programme_steward", "contact_tracer", "indicator_steward", "emergency_coordinator", "emergency_authority", "population_steward", "campaign_planner", "campaign_site_lead", "cold_chain_officer", "stock_owner", "safety_assessor", "safety_reporter", "pharmacovigilance_officer", "data_governance_reviewer", "researcher", "geospatial_analyst", "ncd_officer", "assigned_clinician", "registration_officer", "identity_steward", "tenant_registrar", "sre", "localisation_steward", "death_certifier", "hiv_programme_officer", "mortality_coder", "mortality_officer", "tb_programme_officer");
+    public static final Set<String> PURPOSES = Set.of("foundation_administration", "registry_management", "terminology_management", "audit_review", "disease_surveillance", "malaria_programme", "immunisation_programme", "government_reporting", "facility_performance", "national_dashboard", "offline_operations", "data_quality", "communication", "workflow_operations", "form_collection", "data_exchange", "document_management", "api_access", "report_export", "outbreak_detection", "laboratory_surveillance", "outbreak_response", "programme_definitions", "contact_tracing", "national_indicators", "emergency_coordination", "population_denominators", "vaccination_campaigns", "cold_chain_monitoring", "vaccine_safety", "pharmacovigilance", "research_evaluation", "geospatial_analysis", "ncd_programme", "patient_identity", "workforce_registry", "tenant_lifecycle", "information_governance", "system_monitoring", "backup_recovery", "localisation", "hiv_programme", "mortality_surveillance");
     /** Separation of duties: a subject may not hold both roles of a pair at the same time. */
-    static final Map<String, Set<String>> CONFLICTS = Map.of(
-        "registry_steward", Set.of("government_reviewer"),
-        "government_reviewer", Set.of("registry_steward", "facility_registrar"),
-        "facility_registrar", Set.of("government_reviewer"),
-        "security_admin", Set.of("auditor"),
-        "auditor", Set.of("security_admin"),
-        "terminology_steward", Set.of("clinical_reviewer"),
-        "clinical_reviewer", Set.of("terminology_steward"),
-        "researcher", Set.of("data_governance_reviewer"),
-        "data_governance_reviewer", Set.of("researcher"));
+    static final Map<String, Set<String>> CONFLICTS = Map.ofEntries(
+        Map.entry("registry_steward", Set.of("government_reviewer")),
+        Map.entry("government_reviewer", Set.of("registry_steward", "facility_registrar")),
+        Map.entry("facility_registrar", Set.of("government_reviewer")),
+        Map.entry("security_admin", Set.of("auditor")),
+        Map.entry("auditor", Set.of("security_admin")),
+        Map.entry("terminology_steward", Set.of("clinical_reviewer")),
+        Map.entry("clinical_reviewer", Set.of("terminology_steward")),
+        Map.entry("death_certifier", Set.of("mortality_coder")),
+        Map.entry("mortality_coder", Set.of("death_certifier")),
+        Map.entry("researcher", Set.of("data_governance_reviewer")),
+        Map.entry("data_governance_reviewer", Set.of("researcher")));
     private static final Pattern SCOPE = Pattern.compile("tenant|facility:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
     static final Duration MAX_DURATION = Duration.ofDays(366);
     public static final Gate.Requirement ADMIN = Gate.Requirement.of(Set.of("security_admin", "tenant_admin"), Set.of("foundation_administration"), false);

@@ -1667,6 +1667,45 @@ test.describe('map snapshot pages (stubbed API; real-API evidence is in the real
   });
 });
 
+test.describe('HIV programme pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rec = {
+    recordId: ID, enrolmentRef: 'enrolment:stub-1', episodeId: ID, patientLink: 'link:stub-1', programmeRef: 'hiv', packId: ID, policyVersion: 'v1', caseClassification: 'CONFIRMED', stillConfirmed: true,
+    latestOutcome: null, enrolledBy: 'hivofficer.synthetic', followUp: { assignmentId: ID, assignee: 'hivclinician.synthetic', dueOn: '2026-12-01', reasonCode: 'OVERDUE', actor: 'hivofficer.synthetic', done: false, overdue: true },
+    milestones: [{ milestoneId: ID, kind: 'VIRAL_LOAD', sourceEvidence: 'evidence:lab-stub', resultCode: 'SUPPRESSED', occurredOn: '2026-12-01T10:00:00Z', actor: 'hivofficer.synthetic', verification: null, verifiedBy: null }],
+  };
+  const handlers = {
+    '/api/v1/programmes/hiv/records$': (r: Route) => r.fulfill({ json: [rec] }),
+    '/api/v1/programmes/hiv/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/programmes/hiv/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/hiv/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'hiv', definitionVersion: 'v1', suppressionThreshold: 5, suppressedPercentOfTested: null, unverifiedMilestones: 1, followUpOverdue: 1, sourceWatermark: '2026-12-01T10:00:00Z',
+      cascade: [{ indicator: 'ENROLLED_CONFIRMED', value: 6, suppressed: false }, { indicator: 'ON_TREATMENT', value: 6, suppressed: false }, { indicator: 'VIRAL_LOAD_TESTED', value: 5, suppressed: false }, { indicator: 'VIRAL_LOAD_SUPPRESSED', value: null, suppressed: true }] } }),
+  };
+  test('an officer sees overdue follow-up and cannot verify; the cascade withholds small cells', async ({ page }) => {
+    await stub(page, ['programmes.hiv.read', 'programmes.hiv.report.read', 'programmes.hiv.enrol', 'programmes.hiv.milestone', 'programmes.hiv.follow-up.assign'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/hiv');
+    await expect(page.getByRole('heading', { level: 1, name: 'HIV programme' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /enrolment:stub-1/ }).getByText('Overdue')).toBeVisible();
+    await page.goto(`/programmes/hiv/records/${ID}`);
+    await expect(page.getByText('evidence:lab-stub')).toBeVisible();
+    await expect(page.getByText('Awaiting verification')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toBeVisible();
+    await page.goto('/programmes/hiv/reports');
+    await expect(page.getByText('Withheld (small number)')).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a clinician can verify; French labels', async ({ page }) => {
+    await stub(page, ['programmes.hiv.read', 'programmes.hiv.milestone', 'programmes.hiv.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/hiv/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Vérifier', exact: true })).toBeVisible();
+  });
+});
+
 test.describe('languages and calendar pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const rel = {
     releaseId: ID, policyRef: 'policy:cm-ui', version: '2027.1', jurisdiction: 'CM', locales: 'en-CM,fr-CM', timezone: 'Africa/Douala', currency: 'XAF', currencyMinorUnits: 0, calendarRef: 'calendar:cm-2027',
@@ -1817,6 +1856,51 @@ test.describe('organisation tenancy pages (stubbed API; real-API evidence is in 
   });
 });
 
+test.describe('tuberculosis programme pages (stubbed API; real-API evidence is the backend integration test)', () => {
+  const rec = {
+    recordId: ID, enrolmentRef: 'enrolment:tb-stub-1', episodeId: ID, patientLink: 'link:tb-stub-1', programmeRef: 'tuberculosis', packId: ID, policyVersion: 'v1', caseClassification: 'CONFIRMED', stillConfirmed: true,
+    holdingFacility: 'facility:stub-a', outcome: null, enrolledBy: 'tbofficer.synthetic',
+    pendingTransfer: { transferId: ID, transferRef: 'transfer:tb-stub', fromFacility: 'facility:stub-a', toFacility: 'facility:stub-b', actor: 'tbofficer.synthetic', occurredAt: '2026-12-01T10:00:00Z', decision: null, decidedBy: null },
+    transfers: [{ transferId: ID, transferRef: 'transfer:tb-stub', fromFacility: 'facility:stub-a', toFacility: 'facility:stub-b', actor: 'tbofficer.synthetic', occurredAt: '2026-12-01T10:00:00Z', decision: null, decidedBy: null }],
+    followUp: { assignmentId: ID, assignee: 'tbclinician.synthetic', dueOn: '2026-12-01', reasonCode: 'OVERDUE', actor: 'tbofficer.synthetic', done: false, overdue: true },
+    milestones: [{ milestoneId: ID, kind: 'DIAGNOSTIC_TEST', sourceEvidence: 'evidence:tb-lab-stub', resultCode: 'POSITIVE', occurredOn: '2026-12-01T10:00:00Z', actor: 'tbofficer.synthetic', verification: null, verifiedBy: null }],
+  };
+  const handlers = {
+    '/api/v1/programmes/tuberculosis/records$': (r: Route) => r.fulfill({ json: [rec] }),
+    '/api/v1/programmes/tuberculosis/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/programmes/tuberculosis/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/tuberculosis/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'tuberculosis', definitionVersion: 'v1', suppressionThreshold: 5, treatmentSuccessPercent: null, pendingTransfers: 1, unverifiedMilestones: 1, followUpOverdue: 1, sourceWatermark: '2026-12-01T10:00:00Z',
+      indicators: [{ indicator: 'ENROLLED_CONFIRMED', value: 6, suppressed: false }, { indicator: 'OUTCOME_CURED', value: null, suppressed: true }, { indicator: 'OUTCOME_DIED', value: 0, suppressed: false }],
+      byFacility: [{ facilityRef: 'facility:stub-a', enrolled: 5, suppressed: false }, { facilityRef: 'facility:stub-b', enrolled: null, suppressed: true }] } }),
+  };
+  test('an officer sees the waiting transfer and cannot verify; the report withholds small cells', async ({ page }) => {
+    await stub(page, ['programmes.tuberculosis.read', 'programmes.tuberculosis.report.read', 'programmes.tuberculosis.enrol', 'programmes.tuberculosis.milestone', 'programmes.tuberculosis.transfer', 'programmes.tuberculosis.follow-up.assign'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/tuberculosis');
+    await expect(page.getByRole('heading', { level: 1, name: 'Tuberculosis programme' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /enrolment:tb-stub-1/ }).getByText('Overdue')).toBeVisible();
+    await page.goto(`/programmes/tuberculosis/records/${ID}`);
+    await expect(page.getByText('evidence:tb-lab-stub')).toBeVisible();
+    await expect(page.getByText('Awaiting verification')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Accept transfer' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Request transfer' })).toHaveCount(0);
+    await page.goto('/programmes/tuberculosis/reports');
+    await expect(page.getByText('Withheld (small number)').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a clinician can verify but not move records; French labels', async ({ page }) => {
+    await stub(page, ['programmes.tuberculosis.read', 'programmes.tuberculosis.milestone', 'programmes.tuberculosis.verify'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/tuberculosis/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Accept transfer' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Assign follow-up' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('button', { name: 'Vérifier', exact: true })).toBeVisible();
+  });
+});
+
 test.describe('system monitoring pages (stubbed API; real-API evidence is in the backend integration tests)', () => {
   const inc = {
     incidentId: ID, serviceRef: 'svc:stub-gateway', tenantScope: 'tenant', severity: 'SEV1', metricRef: 'metric:availability-5m', sloTarget: 0.999, observedValue: 0.95, burnRate: 50, status: 'MITIGATED',
@@ -1930,5 +2014,41 @@ test.describe('noncommunicable diseases pages (stubbed API; real-API evidence is
     await expect(page.getByRole('button', { name: 'Assign follow-up' })).toHaveCount(0);
     await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('button', { name: 'Vérifier', exact: true })).toBeVisible();
+  });
+});
+
+test.describe('mortality surveillance pages (stubbed API; real-API evidence is in the real-stack run)', () => {
+  const rec = {
+    recordId: ID, recordRef: 'MR-STUB-1', episodeId: ID, patientLink: 'link:stub-1', conditionCode: 'A41.9', status: 'AWAITING_CODING', outcome: 'DIED', eventTime: '2026-12-05T16:00:00Z', causeRestricted: true,
+    outcomes: [{ outcomeId: ID, outcome: 'DIED', eventTime: '2026-12-05T16:00:00Z', evidenceKind: 'FACILITY_DEATH_RECORD', evidenceRef: 'evidence:stub', sourceVersion: 1, supersedes: null, reasonCode: null, actor: 'mortofficer.synthetic', at: '2026-12-05T17:00:00Z' }],
+    certificates: [{ certificateId: ID, certifier: null, certifierRef: null, manner: null, pregnancy: null, autopsy: null, lines: [], supersedes: null, reasonCode: null, certifiedAt: '2026-12-05T18:00:00Z', current: true }],
+    codings: [], discrepancies: ['CERTIFICATE_NOT_CODED'], latestReview: null, recordedBy: 'mortofficer.synthetic', createdAt: '2026-12-05T17:00:00Z',
+  };
+  const handlers = {
+    '/api/v1/surveillance/mortality/records$': (r: Route) => r.fulfill({ json: [{ recordId: ID, recordRef: 'MR-STUB-1', outcome: 'DIED', eventTime: rec.eventTime, status: 'AWAITING_CODING', discrepancies: ['CERTIFICATE_NOT_CODED'], createdAt: rec.createdAt }] }),
+    '/api/v1/surveillance/mortality/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
+    '/api/v1/surveillance/mortality/report$': (r: Route) => r.fulfill({ json: { definitionVersion: 'v1', sourceWatermark: null, freshness: 'NO_DATA', figures: [{ key: 'MORTALITY_EPISODES', value: null, status: 'NOT_CONFIGURED' }, { key: 'MORTALITY_DEATHS', value: null, status: 'SUPPRESSED' }], outcomeCompletenessPercent: null, openDiscrepancies: 0, byCause: [] } }),
+  };
+  test('the cause of death is hidden from a reader without cause access and the report never shows missing as zero', async ({ page }) => {
+    await stub(page, ['surveillance.mortality.read', 'surveillance.mortality.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/mortality');
+    await expect(page.getByRole('heading', { level: 1, name: 'Mortality surveillance' })).toBeVisible();
+    await expect(page.getByRole('row', { name: /MR-STUB-1/ }).getByText('Awaiting coding')).toBeVisible();
+    await page.goto(`/surveillance/mortality/records/${ID}`);
+    await expect(page.getByText('The cause of death is hidden from your role.')).toBeVisible();
+    await expect(page.getByText('The current certificate is not coded')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Certify cause of death' })).toHaveCount(0);
+    await page.goto('/surveillance/mortality/reports');
+    await expect(page.getByText('Hidden (small count)').first()).toBeVisible();
+    await expect(page.getByText('Not known').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('mortality pages in French', async ({ page }) => {
+    await stub(page, ['surveillance.mortality.read', 'surveillance.mortality.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/mortality');
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Surveillance de la mortalité' })).toBeVisible();
   });
 });

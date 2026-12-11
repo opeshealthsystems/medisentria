@@ -20,6 +20,7 @@ import { VaccineSafetyWorkspace, VaccineSafetyRecordPage, VaccineSafetyReports }
 import { PharmacovigilanceWorkspace, PharmacovigilanceRecordPage, PharmacovigilanceReports } from './pages/pharmacovigilance';
 import { ConsentWorkspace, ConsentRecordPage, ConsentReports } from './pages/consent';
 import { OutbreaksWorkspace, OutbreaksRecordPage, OutbreaksReports } from './pages/outbreaks';
+import { OrganisationsWorkspace, OrganisationsRecordPage, OrganisationsReports } from './pages/organisations';
 import { ContactsWorkspace, ContactsRecordPage, ContactsReports } from './pages/contacts';
 import { CampaignsWorkspace, CampaignsRecordPage, CampaignsReports } from './pages/campaigns';
 import { EmergenciesWorkspace, EmergenciesRecordPage, EmergenciesReports } from './pages/emergencies';
@@ -52,6 +53,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   surveillanceAlerts: { workspace: AlertsWorkspace, record: AlertsRecordPage, reports: AlertsReports },
   reportsProgrammeDefinitions: { workspace: PacksWorkspace, record: PacksRecordPage, reports: PacksReports },
   surveillanceOutbreaks: { workspace: OutbreaksWorkspace, record: OutbreaksRecordPage, reports: OutbreaksReports },
+  organisations: { workspace: OrganisationsWorkspace, record: OrganisationsRecordPage, reports: OrganisationsReports },
   surveillanceVaccineSafety: { workspace: VaccineSafetyWorkspace, record: VaccineSafetyRecordPage, reports: VaccineSafetyReports },
   surveillancePharmacovigilance: { workspace: PharmacovigilanceWorkspace, record: PharmacovigilanceRecordPage, reports: PharmacovigilanceReports },
   surveillanceContacts: { workspace: ContactsWorkspace, record: ContactsRecordPage, reports: ContactsReports },

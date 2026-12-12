@@ -1138,6 +1138,7 @@ const REASONS: Record<string, [string, string]> = {
   DEVICE_REVOKED: ['the device was ended', 'l’appareil a été terminé'],
   SUBJECT_REVOKED: ['all sessions of this person were ended', 'toutes les sessions de cette personne ont été terminées'],
   SELF_APPROVAL: ['you cannot approve your own request', 'vous ne pouvez pas approuver votre propre demande'],
+  SUPERSEDED_VERSION: ['a newer version of this case definition is already approved, so this one can no longer come into force', 'une version plus récente de cette définition de cas est déjà approuvée ; celle-ci ne peut plus entrer en vigueur'],
   SELF_SUSPENSION: ['you cannot suspend your own account', 'vous ne pouvez pas suspendre votre propre compte'],
   SEPARATION_OF_DUTIES: ['this role cannot be combined with another role held', 'ce rôle ne peut pas être combiné avec un autre rôle détenu'],
   GRANT_TOO_LONG: ['the access period is too long', 'la période d’accès est trop longue'],

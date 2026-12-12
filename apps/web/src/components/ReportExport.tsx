@@ -27,7 +27,7 @@ export function ReportExport({ path, filename }: { path: string; filename: strin
   return (
     <div className="actions">
       <p className="muted">{t('reportExportHelp')}</p>
-      <button type="button" onClick={() => { void download(); }} disabled={step.busy}>{t('reportExportCsv')}</button>
+      <button type="button" className="btn" onClick={() => { void download(); }} disabled={step.busy}>{t('reportExportCsv')}</button>
       {step.status}
     </div>
   );

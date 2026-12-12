@@ -23,6 +23,7 @@ class TerminologyController {
         return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=code-set-release-impact.csv")
             .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportImpactCsv(Principal.from(jwt), id));
     }
+    @GetMapping("/releases/{id}") TerminologyService.ReleaseView release(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.releaseById(Principal.from(jwt), id); }
     @GetMapping("/releases/{id}/impact") TerminologyService.Impact impact(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.impact(Principal.from(jwt), id); }
     @PostMapping("/releases/{id}/publication") TerminologyService.ReleaseView publish(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ApprovalBody body) { return service.publish(Principal.from(jwt), id, body.approvalRef()); }
     @PostMapping("/rollbacks") TerminologyService.ReleaseView rollback(@AuthenticationPrincipal Jwt jwt, @RequestBody RollbackBody body) { return service.rollback(Principal.from(jwt), body.systemUri(), body.approvalRef()); }

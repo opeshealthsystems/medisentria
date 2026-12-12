@@ -128,7 +128,7 @@ function PurposeSection({ onRetention }: { onRetention: () => void }) {
       <p className="muted">{t('ctPuHelp')}</p>
       {can('surveillance.contacts.purposes.propose') && (
         <Form busy={propose.busy} submitLabel={t('ctPuPropose')} onSubmit={submit}>
-          <Field label={t('ctPurpose')}>{(id) => <input id={id} value={f.purposeRef} onChange={set('purposeRef')} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+          <Field label={t('ctPuRef')}>{(id) => <input id={id} value={f.purposeRef} onChange={set('purposeRef')} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
           <Field label={t('ctPuDescription')}>{(id) => <textarea id={id} value={f.description} onChange={set('description')} required maxLength={2000} rows={3} />}</Field>
           <Field label={t('ctPuLegal')}>{(id) => <input id={id} value={f.legalBasis} onChange={set('legalBasis')} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
           <Field label={t('ctPuMaxDays')}>{(id) => <input id={id} type="number" min={1} max={3650} value={f.maxRetentionDays} onChange={set('maxRetentionDays')} required />}</Field>

@@ -35,7 +35,9 @@ class NcdServiceIntegrationTest extends FoundationTestBase {
         Principal as(String who) { return principal(tenant, who); }
     }
 
-    private Ctx ctx(boolean withPack) {
+    private Ctx ctx(boolean withPack) { return ctx(withPack, false); }
+
+    private Ctx ctx(boolean withPack, boolean withDiabetes) {
         UUID t = UUID.randomUUID();
         String pro = subject("pol"), apr = subject("apr"), off = subject("off"), dis = subject("dis"), no = subject("ncdo"), cl = subject("clin"), cl2 = subject("clin2");
         String stew = subject("stew"), sign = subject("sign"), gov = subject("gov");
@@ -65,6 +67,15 @@ class NcdServiceIntegrationTest extends FoundationTestBase {
             packs.clinicalSignOff(principal(t, sign), pack, "approval:clinical:ncd");
             packs.authorityApproval(principal(t, gov), pack, "approval:authority:ncd");
             packs.activate(principal(t, stew), pack, "approval:activate:ncd", LocalDate.now());
+            if (withDiabetes) { // a second condition with its own governed pack
+                UUID dm = UUID.randomUUID();
+                packs.draft(principal(t, stew), new DraftCommand(dm, "ncd-diabetes", "v1", "SYNTHETIC", other, wf, fm, rel, "report-policy:ncd-adherence",
+                    List.of(new FixtureDef("f1", "Diabetes notified in time", SYSTEM, VERSION, "E11", 12, true, true), new FixtureDef("f2", "Other condition", SYSTEM, VERSION, CODE, null, false, null))));
+                packs.runFixtures(principal(t, stew), dm, UUID.randomUUID());
+                packs.clinicalSignOff(principal(t, sign), dm, "approval:clinical:dm");
+                packs.authorityApproval(principal(t, gov), dm, "approval:authority:dm");
+                packs.activate(principal(t, stew), dm, "approval:activate:dm", LocalDate.now());
+            }
         }
         return new Ctx(t, off, dis, no, cl, cl2);
     }
@@ -308,5 +319,31 @@ class NcdServiceIntegrationTest extends FoundationTestBase {
         assertEquals(200, ncd.list(c.as(c.ncdOfficer())).size());
         assertEquals(11, ncd.list(c.as(c.ncdOfficer()), 1).size());
         assertTrue(ncd.eligible(c.as(c.ncdOfficer())).stream().anyMatch(e -> e.episodeId().equals(confirmedLeft)));
+    }
+
+    @Test void severalConditionsEachUnderTheirOwnPackAreEnrolledAndReportedSeparately() { // MS-18 gap closure: more than one condition
+        Ctx c = ctx(true, true);
+        for (int i = 0; i < 6; i++) episode(c, "link:ht" + i, "CONFIRMED", CODE);
+        for (int i = 0; i < 5; i++) episode(c, "link:dm" + i, "CONFIRMED", "E11");
+        UUID suspectedDm = episode(c, "link:dm-s", "SUSPECTED", "E11");
+        var cohort = ncd.eligible(c.as(c.ncdOfficer()));
+        assertEquals(11, cohort.size(), "both conditions are identified, and only confirmed episodes");
+        int i = 0;
+        for (var e : cohort) {
+            var v = ncd.enrol(c.as(c.clinician()), UUID.randomUUID(), e.episodeId(), "enrolment:multi-" + i, "care-plan:multi-" + i++);
+            assertEquals(e.conditionCode().equals("E11") ? "ncd-diabetes" : "ncd", v.programmeRef(), "each record keeps its own condition pack");
+        }
+        assertThrows(FoundationExceptions.Rejected.class, () -> ncd.enrol(c.as(c.clinician()), UUID.randomUUID(), suspectedDm, "enrolment:dm-s", "care-plan:dm-s"));
+        var r = ncd.report(c.as(c.ncdOfficer()));
+        assertEquals(11L, r.cells().getFirst().value());
+        assertEquals(List.of("E11", CODE), r.activeByCondition().stream().map(NcdService.Cell::indicator).toList());
+        assertEquals(5L, r.activeByCondition().get(0).value()); assertEquals(6L, r.activeByCondition().get(1).value());
+        assertTrue(ncd.exportCsv(c.as(c.ncdOfficer())).contains("condition,E11,5\r\n"));
+    }
+
+    @Test void oneWithheldConditionCellIsProtectedFromSubtraction() {
+        var g = NcdService.conditionCells(new java.util.TreeMap<>(java.util.Map.of("A", 2L, "B", 9L, "C", 30L, "D", 0L)));
+        assertTrue(g.get(0).suppressed()); assertTrue(g.get(1).suppressed(), "the next smallest is withheld too");
+        assertEquals(30L, g.get(2).value()); assertEquals(0L, g.get(3).value());
     }
 }

@@ -16,7 +16,7 @@ interface NcdRecord { recordId: string; enrolmentRef: string; carePlanRef: strin
   caseClassification: string | null; stillConfirmed: boolean; latestOutcome: string | null; active: boolean; monitoring: Monitoring[]; followUp: FollowUp | null; enrolledBy: string }
 interface Eligible { episodeId: string; patientLink: string; conditionCode: string }
 interface Cell { indicator: string; value: number | null; suppressed: boolean }
-interface NcdReport { programmeRef: string; definitionVersion: string | null; suppressionThreshold: number; cells: Cell[]; followUpAdherencePercent: string | null;
+interface NcdReport { programmeRef: string; definitionVersion: string | null; suppressionThreshold: number; cells: Cell[]; followUpAdherencePercent: string | null; activeByCondition?: Cell[];
   unverifiedMonitoring: number; sourceWatermark: string | null }
 
 const N = '/programmes/noncommunicable-diseases';
@@ -175,6 +175,8 @@ export function NcdReports() {
             [t('ncdRepAdherence'), r.followUpAdherencePercent ? `${r.followUpAdherencePercent} %` : t('repNoData')],
             [t('ncdRepUnverified'), String(r.unverifiedMonitoring)],
             [t('ncdRepVersion'), r.definitionVersion ?? t('repNoData')], [t('ncdRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
+          <Table caption={t('ncdRepByCondition')} head={[t('ncdRepCondition'), '#']}
+            rows={(r.activeByCondition ?? []).map((c) => [c.indicator, c.suppressed ? t('ncdRepWithheld') : String(c.value)])} />
         </Section>)}</Async>
     </Page>
   );

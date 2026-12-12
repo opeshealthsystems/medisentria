@@ -18,5 +18,8 @@ class GeographyController {
     @PostMapping("/versions/{versionId}/publication") GeographyService.VersionView publish(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID versionId, @RequestBody PublishBody body) { return service.publish(Principal.from(jwt), versionId, body.approvalRef()); }
     @GetMapping("/versions/{versionId}/comparison") GeographyService.Comparison compare(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID versionId) { return service.compare(Principal.from(jwt), versionId); }
     @GetMapping("/units") List<GeographyService.UnitView> asOf(@AuthenticationPrincipal Jwt jwt, @RequestParam LocalDate asOf) { return service.asOf(Principal.from(jwt), asOf); }
+    @GetMapping(value = "/units/export", produces = "text/csv") org.springframework.http.ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt, @RequestParam LocalDate asOf) {
+        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=geography-units.csv").header("Cache-Control", "no-store").body(service.exportCsv(Principal.from(jwt), asOf));
+    }
     @GetMapping("/report") GeographyService.Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
 }

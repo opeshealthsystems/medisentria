@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, downloadCsv } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -153,6 +153,7 @@ export function ConsentRecordPage({ id }: { id?: string }) {
 export function ConsentReports() {
   const { t } = useSession();
   const r = useLoad(() => api<Rep>('GET', `${R}/report`));
+  const exp = useAction();
   return (
     <Page areaKey="governanceConsent" kind="reports" title={t('reportsTitle', { area: t('nav.governanceConsent') })}>
       <Async load={r}>{(x) => (
@@ -162,6 +163,8 @@ export function ConsentReports() {
             [t('igRepConsents'), String(x.consents)], [t('igRepWithdrawn'), String(x.withdrawn)], [t('igRepNoticesPending'), String(x.noticesPending)],
             [t('igRepRightsOpen'), String(x.rightsOpen)], [t('igRepRightsDecided'), String(x.rightsDecided)], [t('igRepErasureRestricted'), String(x.erasureRestricted)]]} />
           <p className="muted">{t('igExportNote')}</p>
+          <button className="btn small" disabled={exp.busy} onClick={() => exp.run(() => downloadCsv(`${R}/export`, 'consent-policies.csv'))}>{t('downloadCsvLabel')}</button>
+          {exp.status}
         </Section>)}</Async>
     </Page>
   );

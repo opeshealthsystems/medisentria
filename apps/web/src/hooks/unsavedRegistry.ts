@@ -8,7 +8,14 @@ export const clearUnsaved = (): void => { for (const s of sources) s.current = f
 export const submitting = new Set<Flag>();
 export const markSubmitting = (f: Flag): void => { submitting.add(f); };
 /** Called when an action settles: success clears the submitted forms, failure leaves them dirty. */
-export function settleSubmit(ok: boolean): void {
-  if (ok) for (const f of submitting) f.current = false;
+export function settleSubmit(ok: boolean, now: number = Date.now()): void {
+  if (ok) { for (const f of submitting) f.current = false; successAt = now; }
   submitting.clear();
 }
+/**
+ * A page may navigate on its own right after a successful save (for example to the new record). That navigation is the
+ * result of the person's action, so it is not interrupted even if another form on the page still holds unsaved edits.
+ */
+let successAt = -Infinity;
+const AFTER_SUCCESS_MS = 1500;
+export const justSaved = (now: number = Date.now()): boolean => now - successAt < AFTER_SUCCESS_MS;

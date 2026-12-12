@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { useSession } from '../session';
 
-import { anyUnsaved, clearUnsaved, sources, type Flag } from './unsavedRegistry';
+import { anyUnsaved, clearUnsaved, justSaved, sources, type Flag } from './unsavedRegistry';
 
 /** Whether leaving should be confirmed: only with unsaved changes and a destination that is a different page or view. */
 export function shouldBlock(dirty: boolean, from: { pathname: string; search: string }, to: { pathname: string; search: string }): boolean {
@@ -27,7 +27,7 @@ export function useUnsavedChanges(dirty: boolean | Flag) {
 /** In-app navigation asks a translated confirmation; closing or reloading the tab uses the browser's own prompt. */
 export function UnsavedChangesGuard() {
   const { t } = useSession();
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => shouldBlock(anyUnsaved(), currentLocation, nextLocation));
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => !justSaved() && shouldBlock(anyUnsaved(), currentLocation, nextLocation));
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
     if (window.confirm(t('unsavedConfirm'))) { clearUnsaved(); blocker.proceed(); } else blocker.reset();

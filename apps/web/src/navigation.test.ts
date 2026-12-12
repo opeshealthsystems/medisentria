@@ -4,7 +4,7 @@ import { GROUP_ORDER, matchPath } from './routes';
 import { isoDate, oneOf, pageNumber, parseFilters, validFilter, writeFilters } from './hooks/useUrlFilters';
 import { endSessionUrl, tokenPasteAllowed } from './oidc';
 import { shouldBlock } from './hooks/useUnsavedChanges';
-import { anyUnsaved, clearUnsaved, markSubmitting, settleSubmit, sources } from './hooks/unsavedRegistry';
+import { anyUnsaved, clearUnsaved, justSaved, markSubmitting, settleSubmit, sources } from './hooks/unsavedRegistry';
 import { dictionaries } from './i18n';
 
 describe('canonical and legacy redirects', () => {
@@ -123,6 +123,13 @@ describe('unsaved changes', () => {
     expect(f.current).toBe(false);
     sources.delete(f);
   });
+  it('the page may navigate on its own right after a successful save, not later', () => {
+    settleSubmit(true, 10_000);
+    expect(justSaved(10_500)).toBe(true);
+    expect(justSaved(20_000)).toBe(false);
+    settleSubmit(false, 30_000);
+    expect(justSaved(30_100)).toBe(false);
+  });
 });
 
 describe('session expiry during use', () => {
@@ -152,6 +159,18 @@ describe('session expiry during use', () => {
     expect(expired).toHaveBeenCalledTimes(1);
     expect(mod.explain(new mod.ApiError(401, ''), 'en')).toBe(dictionaries.en.sessionEnded);
     expect(mod.explain(new mod.ApiError(403, ''), 'en')).toBe(dictionaries.en.errDenied);
+    mod.onSessionExpired(null);
+  });
+  it('a browser abort (leaving the page mid-request) is a network failure and keeps the session', async () => {
+    const mod = await import('./api');
+    mod.setToken('header.payload.sig');
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new DOMException('aborted', 'AbortError'))));
+    const expired = vi.fn();
+    mod.onSessionExpired(expired);
+    await expect(mod.api('GET', '/access/me')).rejects.toMatchObject({ status: 0 });
+    expect(mod.getToken()).toBe('header.payload.sig');
+    expect(store.get('medisentria.notice')).toBeUndefined();
+    expect(expired).not.toHaveBeenCalled();
     mod.onSessionExpired(null);
   });
   it('a 403 is a refusal, not the end of the session', async () => {

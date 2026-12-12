@@ -31,11 +31,14 @@ export function sessionExpired(): void {
 }
 /** Wraps fetch with the shared abort signal and the 401 handling. Aborted requests surface as 401, never as network failures. */
 export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const signal = inflight.signal;
   let response: Response;
   try {
-    response = await fetch(url, { ...init, signal: inflight.signal });
-  } catch (e) {
-    if (e instanceof DOMException && e.name === 'AbortError') throw new ApiError(401, 'SESSION_ENDED');
+    response = await fetch(url, { ...init, signal });
+  } catch {
+    // Only our own abort (the session ended) is a 401. A browser abort, for example leaving the page mid-request, is a
+    // network failure: it must never end the session.
+    if (signal.aborted) throw new ApiError(401, 'SESSION_ENDED');
     throw new ApiError(0, 'NETWORK');
   }
   if (response.status === 401) { sessionExpired(); throw new ApiError(401, 'SESSION_ENDED'); }

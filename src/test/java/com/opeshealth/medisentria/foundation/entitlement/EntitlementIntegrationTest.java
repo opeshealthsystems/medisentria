@@ -139,4 +139,38 @@ class EntitlementIntegrationTest extends FoundationTestBase {
         var empty = svc.report(b.as(b.ta()), null, null);
         assertEquals(0, empty.entitlements()); assertNull(empty.sourceWatermark(), "nothing recorded: no watermark rather than a zero time");
     }
+
+    @Test void featureEnforcementAndCsvExport() { // CORE-13-T01/T02 (consumer API and export)
+        Ctx c = ctx();
+        UUID id = UUID.randomUUID();
+        svc.select(c.as(c.sub()), id, "org:syn-exp-1", "plan:district-basic", "SPONSORED", "sponsor:moh-syn", null, 10, List.of("bulk_export"), d(-1), d(30));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.requireFeature(c.as(c.ta()), "org:syn-exp-1", "bulk_export"), "not active yet");
+        assertTrue(svc.requireFeature(c.as(c.ta()), "org:syn-exp-1", "urgent_alerts").allowed(), "protected channels always pass");
+        svc.approve(c.as(c.ta()), id, "decision:syn-exp"); svc.activate(c.as(c.sub()), id);
+        assertTrue(svc.requireFeature(c.as(c.ta()), "org:syn-exp-1", "bulk_export").allowed());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.requireFeature(c.as(c.ta()), "org:syn-exp-1", "api_access"), "feature not in plan");
+        svc.recordPaymentLapse(c.as(c.sub()), id, "UNPAID_SYN");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.requireFeature(c.as(c.ta()), "org:syn-exp-1", "bulk_export"), "lapsed payment blocks commercial features");
+        assertTrue(svc.requireFeature(c.as(c.ta()), "org:syn-exp-1", "statutory_reporting").allowed(), "but never statutory channels");
+        String csv = svc.exportCsv(c.as(c.ta()), null, null);
+        String[] lines = csv.split("\n");
+        assertEquals(2, lines.length);
+        assertTrue(lines[0].startsWith("entitlement_id,org_ref,plan_ref"));
+        assertTrue(lines[1].contains("org:syn-exp-1") && lines[1].contains("ACTIVE") && lines[1].endsWith(",true"));
+        assertEquals("'=cmd", EntitlementService.csv("=cmd"));
+        assertEquals("\"a,b\"", EntitlementService.csv("a,b"));
+        Ctx other = ctx();
+        assertEquals(1, svc.exportCsv(other.as(other.ta()), null, null).split("\n").length, "tenant isolation: header only");
+    }
+
+    @Test void exportCoversWholeRegisterBeyondListCap() { // CORE-13-T01 (review finding)
+        Ctx c = ctx();
+        adminSql("insert into sub_entitlement(tenant_id,entitlement_id,org_ref,plan_ref,plan_kind,sponsor_ref,seats,features,valid_from,valid_to,selected_by,created_at) values (?,gen_random_uuid(),'org:syn-old-match','plan:district-basic','SPONSORED','sponsor:moh-syn',1,'api_access',current_date-1,current_date+30,'fixture',now()-interval '400 days')", c.tenant());
+        adminSql("insert into sub_entitlement(tenant_id,entitlement_id,org_ref,plan_ref,plan_kind,sponsor_ref,seats,features,valid_from,valid_to,selected_by) select ?,gen_random_uuid(),'org:syn-bulk-'||g,'plan:district-basic','SPONSORED','sponsor:moh-syn',1,'api_access',current_date-1,current_date+30,'fixture' from generate_series(1,520) g", c.tenant());
+        assertEquals(200, svc.list(c.as(c.ta()), null, null).size(), "interactive list stays capped");
+        assertEquals(522, svc.exportCsv(c.as(c.ta()), null, null).split("\\n").length, "export has every row plus header");
+        String m = svc.exportCsv(c.as(c.ta()), null, "old-match");
+        assertEquals(2, m.split("\\n").length); assertTrue(m.contains("org:syn-old-match"));
+        assertEquals(1, svc.list(c.as(c.ta()), null, "old-match").size(), "list filter reaches rows beyond the old 500-row pre-cap");
+    }
 }

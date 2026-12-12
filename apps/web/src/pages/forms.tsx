@@ -2,7 +2,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { parseLines } from '../labels';
@@ -94,7 +94,7 @@ export function FormsRecordPage({ id }: { id?: string }) {
           <Table caption={t('fmFields')} head={[t('fmFieldId'), t('fmType'), t('fmRequired'), t('fmLabel'), t('fmBranch')]}
             rows={(v.fields ?? []).map((f) => [f.id, t(`fmt.${f.type}` as Key), f.required ? t('fmYes') : t('fmNo'), label(f), f.showIfField ? `${f.showIfField} = ${f.showIfValue}` : '—'])} />
         </Section>
-        {v.state === 'RETIRED' && <p role="status" className="notice warning">{t('fmRetiredNote')}</p>}
+        {v.state === 'RETIRED' && <Notice kind="warning" role="status">{t('fmRetiredNote')}</Notice>}
         {v.state === 'APPROVED' && can('administration.forms.submit') && (
           <Section title={t('fmFill')}>
             <Form busy={submit.busy} submitLabel={t('fmSubmit')} onSubmit={go}>
@@ -122,7 +122,7 @@ export function FormsReports() {
   return (
     <Page areaKey="forms" kind="reports" title={t('reportsTitle', { area: t('nav.forms') })}>
       <Async load={r}>{(x) => (<>
-        <Section title={t('fmByState')}><Table caption={t('fmByState')} head={[t('status'), '#']} rows={Object.entries(x.formsByState ?? {}).map(([k, n]) => [t(`fms.${k}` as Key), String(n)])} /></Section>
+        <Section title={t('fmByState')}><Table caption={t('fmByState')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.formsByState ?? {}).map(([k, n]) => [t(`fms.${k}` as Key), String(n)])} /></Section>
         <Section title={t('fmUse')}><Table caption={t('fmUse')} head={[t('fmKey'), t('fmResponses')]} rows={Object.entries(x.responsesByVersion ?? {}).map(([k, n]) => [k, String(n)])} /></Section>
         <Section title={t('fmPending')}>{(x.proposedNotPublished ?? []).length === 0 ? <p className="muted">{t('fmNone')}</p> : <ul>{(x.proposedNotPublished ?? []).map((k) => <li key={k}>{k}</li>)}</ul>}</Section>
       </>)}</Async>

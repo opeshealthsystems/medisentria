@@ -117,7 +117,7 @@ export function TeamAccessReports() {
         {exp.status}
       </p>}
       <Async load={report}>{(r) => <>
-        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), '#']} rows={Object.entries(r.deniedAccessesByReason ?? {}).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
+        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), t('sumCount')]} numeric={[1]} rows={Object.entries(r.deniedAccessesByReason ?? {}).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
         <Section title={t('expiring')}><Table caption={t('expiring')} head={[t('grantSubject'), t('grantRole'), t('grantTo')]}
           rows={(r.expiringWithin30Days ?? []).map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), when(g.validTo, lang)])} /></Section>
       </>}</Async>

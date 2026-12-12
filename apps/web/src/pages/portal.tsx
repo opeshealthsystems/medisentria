@@ -2,7 +2,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -75,7 +75,7 @@ export function PortalRecordPage({ id }: { id?: string }) {
             <dt>{t('status')}</dt><dd><State s={v.state} /></dd><dt>{t('ptEnv')}</dt><dd>{t(`ptenv.${v.environment}` as Key)}</dd><dt>{t('ptScopes')}</dt><dd>{(v.scopes ?? []).join(', ')}</dd>
             <dt>{t('ptRate')}</dt><dd>{v.rateLimitPerMinute}</dd><dt>{t('ptCredentials')}</dt><dd>{v.activeCredentials}</dd><dt>{t('ptConformance')}</dt><dd>{v.conformancePassed ? t('ptPassed') : t('ptNotPassed')}</dd>
           </dl>
-          {secret && <p role="alert" className="notice warning">{t('ptSecretOnce')} <code>{secret}</code></p>}
+          {secret && <Notice kind="warning" role="alert">{t('ptSecretOnce')} <code>{secret}</code></Notice>}
           <Field label={t('ptReference')}>{(fid) => <input id={fid} value={text} onChange={(e) => setText(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
           <div className="row-actions" aria-live="polite">
             {can('integrations.developer-portal.register') && ['SANDBOX_ACTIVE', 'APPROVED'].includes(v.state) && <button className="btn small" disabled={step.busy} onClick={issue}>{t('ptIssue')}</button>}
@@ -97,9 +97,9 @@ export function PortalReports() {
   return (
     <Page areaKey="integrationsPortal" kind="reports" title={t('reportsTitle', { area: t('nav.integrationsPortal') })}>
       <Async load={r}>{(x) => (<>
-        <Section title={t('ptReadiness')}><Table caption={t('ptReadiness')} head={[t('status'), '#']} rows={Object.entries(x.liveReadiness ?? {}).map(([k, n]) => [t(`ptr.${k}` as Key), String(n)])} /></Section>
-        <Section title={t('ptClients')}><Table caption={t('ptClients')} head={[t('status'), '#']} rows={Object.entries(x.clientsByState ?? {}).map(([k, n]) => [k, String(n)])} /></Section>
-        <Section title={t('ptUsage')}><Table caption={t('ptUsage')} head={[t('ptOutcome'), '#']} rows={Object.entries(x.usageByOutcome ?? {}).map(([k, n]) => [t(`ptu.${k}` as Key), String(n)])} /></Section>
+        <Section title={t('ptReadiness')}><Table caption={t('ptReadiness')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.liveReadiness ?? {}).map(([k, n]) => [t(`ptr.${k}` as Key), String(n)])} /></Section>
+        <Section title={t('ptClients')}><Table caption={t('ptClients')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.clientsByState ?? {}).map(([k, n]) => [k, String(n)])} /></Section>
+        <Section title={t('ptUsage')}><Table caption={t('ptUsage')} head={[t('ptOutcome'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.usageByOutcome ?? {}).map(([k, n]) => [t(`ptu.${k}` as Key), String(n)])} /></Section>
       </>)}</Async>
     </Page>
   );

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -79,7 +79,7 @@ export function PerformanceRecordPage({ id }: { id?: string }) {
             <dt>{t('perfReceived')}</dt><dd>{(v.receipts ?? []).length} / {v.expected}</dd>
             <dt>{t('perfDue')}</dt><dd>{when(v.dueAt, lang)}</dd>
           </dl>
-          {!v.eligible && <p role="status" className="notice warning">{t('perfNotEligible')}</p>}
+          {!v.eligible && <Notice kind="warning" role="status">{t('perfNotEligible')}</Notice>}
           {v.status === 'NO_REPORT_RECEIVED' && <p className="muted">{t('perfNoReportNote')}</p>}
         </Section>
         <Section title={t('perfReceipts')}>

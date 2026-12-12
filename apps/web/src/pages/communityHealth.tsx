@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -39,7 +39,7 @@ export function CommunityHealthWorkspace() {
   const doAssign = async () => { const taskId = key.forContent(f); const v = await assign.run(() => api<Task>('POST', `${A}/tasks`, { taskId, ...f })); if (v) { key.done(); nav(paths.record('communityHealthWorkers', v.taskId)); } };
   return (
     <Page areaKey="communityHealthWorkers" kind="workspace" title={t('nav.communityHealthWorkers')} description={t('desc.communityHealthWorkers')}>
-      <p role="note" className="notice info">{t('chwNote')}</p>
+      <Notice kind="info" role="note">{t('chwNote')}</Notice>
       {can('community.health-workers.assign') && (
         <Section title={t('chwAssign')}>
           <Form busy={assign.busy} submitLabel={t('chwAssignDo')} onSubmit={doAssign}>
@@ -89,7 +89,7 @@ export function CommunityHealthRecordPage({ id }: { id?: string }) {
       <Async load={w}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.catchmentRef} · ${v.householdLink}`}>
-          {(v.referrals ?? []).some((r) => !r.acknowledged) && <p role="status" className="notice warning">{t('chwOpenReferral')}</p>}
+          {(v.referrals ?? []).some((r) => !r.acknowledged) && <Notice kind="warning" role="status">{t('chwOpenReferral')}</Notice>}
           <dl className="facts">
             <dt>{t('status')}</dt><dd><TStatus s={v.status} /></dd>
             <dt>{t('chwWorker')}</dt><dd>{v.workerRef}</dd>
@@ -147,7 +147,7 @@ export function CommunityHealthReports() {
       <Async load={r}>{(x) => (
         <Section title={t('chwSummary')}>
           <p className="muted">{t('chwWatermark')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : t('chwNoData')}</p>
-          <Table caption={t('chwSummary')} head={[t('what'), '#']} rows={[[t('chwrTasks'), String(x.tasks)], [t('chws.ASSIGNED'), String(x.assigned)], [t('chwrOverdue'), String(x.overdue)],
+          <Table caption={t('chwSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('chwrTasks'), String(x.tasks)], [t('chws.ASSIGNED'), String(x.assigned)], [t('chwrOverdue'), String(x.overdue)],
             [t('chwrVisits'), String(x.visitsCompleted)], [t('chws.REVIEWED'), String(x.reviewed)], [t('chws.RETURNED'), String(x.returned)],
             [t('chwReferrals'), String(x.referrals)], [t('chwAcknowledged'), String(x.referralsAcknowledged)], [t('chwAwaiting'), String(x.referralsUnacknowledged)], [t('chwrFallback'), String(x.referralsByFallback)],
             [t('chwrLagMedian'), lag(x.medianSyncLagSeconds, t('chwNoData'))], [t('chwrLagMax'), lag(x.maxSyncLagSeconds, t('chwNoData'))]]} />

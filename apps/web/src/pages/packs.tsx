@@ -2,7 +2,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { parseLines } from '../labels';
@@ -56,7 +56,7 @@ export function PacksWorkspace() {
   const opts = (xs: RefItem[] | undefined) => (xs ?? []).map((x) => <option key={x.id} value={x.id}>{x.label}</option>);
   return (
     <Page areaKey="reportsProgrammeDefinitions" kind="workspace" title={t('nav.reportsProgrammeDefinitions')} description={t('desc.reportsProgrammeDefinitions')}>
-      <p role="note" className="notice info">{t('pkNote')}</p>
+      <Notice kind="info" role="note">{t('pkNote')}</Notice>
       {can('reports.programme-definitions.draft') && (
         <Section title={t('pkDraft')}>
           <Async load={refs}>{(r) => (
@@ -84,7 +84,7 @@ export function PacksWorkspace() {
           <Field label={t('pkProgramme')}>{(id) => <input id={id} value={q.programmeRef} onChange={(e) => setQ({ ...q, programmeRef: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
           <Field label={t('pkDate')}>{(id) => <input id={id} type="date" value={q.date} onChange={(e) => setQ({ ...q, date: e.target.value })} required />}</Field>
         </Form>{look.status}
-        {found && <p role="status" className="notice info">{found.pack ? t('pkInForce', { programme: found.pack.programmeRef, version: found.pack.versionLabel, date: found.date }) : t('pkNoPack')}</p>}
+        {found && <Notice kind="info" role="status">{found.pack ? t('pkInForce', { programme: found.pack.programmeRef, version: found.pack.versionLabel, date: found.date }) : t('pkNoPack')}</Notice>}
       </Section>
     </Page>
   );
@@ -108,8 +108,8 @@ export function PacksRecordPage({ id }: { id?: string }) {
       <Async load={pk}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.programmeRef} · ${v.versionLabel}`}>
-          {v.run && !v.run?.passed && <p role="alert" className="notice error">{t('pkRunFail', { n: v.run?.failed, m: v.run?.total })}</p>}
-          {v.run && v.run?.passed && <p role="status" className="notice success">{t('pkRunPass')}</p>}
+          {v.run && !v.run?.passed && <Notice kind="error" role="alert">{t('pkRunFail', { n: v.run?.failed, m: v.run?.total })}</Notice>}
+          {v.run && v.run?.passed && <Notice kind="success" role="status">{t('pkRunPass')}</Notice>}
           <dl className="facts">
             <dt>{t('status')}</dt><dd><State s={v.state} /></dd><dt>{t('pkEnv')}</dt><dd>{t(`pke.${v.environment}` as Key)}</dd>
             <dt>{t('pkPolicy')}</dt><dd>{v.diseaseCode} ({v.codeSystem} {v.codeVersion}, {v.notifyWithinHours} h)</dd>
@@ -159,7 +159,7 @@ export function PacksReports() {
     <Page areaKey="reportsProgrammeDefinitions" kind="reports" title={t('reportsTitle', { area: t('nav.reportsProgrammeDefinitions') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('pkSummary')}>
-          <Table caption={t('pkSummary')} head={[t('what'), '#']} rows={[[t('pkTotal'), String(x.packs)], ...Object.entries(x.byState ?? {}).map(([s, n]) => [t(`pks.${s}` as Key), String(n)]), [t('pkRuns'), String(x.fixtureRuns)], [t('pkFailedRuns'), String(x.failedFixtureRuns)]]} />
+          <Table caption={t('pkSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('pkTotal'), String(x.packs)], ...Object.entries(x.byState ?? {}).map(([s, n]) => [t(`pks.${s}` as Key), String(n)]), [t('pkRuns'), String(x.fixtureRuns)], [t('pkFailedRuns'), String(x.failedFixtureRuns)]]} />
         </Section>
         <Section title={t('pkActiveHdr')}>
           {(x.active ?? []).length === 0 ? <p className="muted">{t('pkNone')}</p> : (

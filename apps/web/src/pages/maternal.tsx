@@ -259,7 +259,7 @@ export function MaternalReports() {
       <ExportCsv path={`${M}/report/export`} filename="maternal-health-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('mnRepTitle')}>
-          <Table caption={t('mnRepTitle')} head={[t('what'), '#']} rows={[
+          <Table caption={t('mnRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...(r.indicators ?? []).map((c) => [t(`mni.${c.indicator}` as Key), c.suppressed ? t('mnRepWithheld') : String(c.value)]),
             [t('mnRepUnverified'), String(r.unverifiedEvents)], [t('mnRepLinks'), String(r.unverifiedNewbornLinks)], [t('mnRepReferrals'), String(r.referrals)],
             [t('mnRepEddUnknown'), String(r.expectedDeliveryUnknown)],

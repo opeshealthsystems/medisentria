@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { parseLines } from '../labels';
@@ -42,7 +42,7 @@ export function CommsWorkspace() {
   const doAck = async (id: string) => { const v = await ack.run(() => api<Message>('POST', `${N}/messages/${id}/acknowledgement`, {})); if (v) inbox.reload(); };
   return (
     <Page areaKey="notificationsAdmin" kind="workspace" title={t('nav.notificationsAdmin')} description={t('desc.notificationsAdmin')}>
-      <p role="note" className="notice info">{t('ntTestRoute')}</p>
+      <Notice kind="info" role="note">{t('ntTestRoute')}</Notice>
       {can('administration.notifications.acknowledge') && (
         <Section title={t('ntInbox')}>
           <Async load={inbox}>{(rows) => rows.length === 0 ? <p className="muted">{t('ntNone')}</p> : (
@@ -119,7 +119,7 @@ export function CommsRecordPage({ id }: { id?: string }) {
       <Async load={m}>{() => null}</Async>
       {v && (<>
         <Section title={v.recipientRef}>
-          <p role="note" className="notice info">{t('ntTestRoute')}</p>
+          <Notice kind="info" role="note">{t('ntTestRoute')}</Notice>
           <dl className="facts">
             <dt>{t('status')}</dt><dd><State s={v.state} /></dd>
             <dt>{t('ntChannel')}</dt><dd>{t(`ntch.${v.channel}` as Key)}</dd>
@@ -127,7 +127,7 @@ export function CommsRecordPage({ id }: { id?: string }) {
             <dt>{t('ntExpires')}</dt><dd>{when(v.expiresAt, lang)}</dd>
             <dt>{t('ntAckBy')}</dt><dd>{v.ackBy ? when(v.ackBy, lang) : '—'}</dd>
           </dl>
-          {v.state === 'SENT' && <p role="status" className="notice info">{t('ntSentNotAck')}</p>}
+          {v.state === 'SENT' && <Notice kind="info" role="status">{t('ntSentNotAck')}</Notice>}
           {can('administration.notifications.operate') && (<>
             <div className="row-actions" aria-live="polite">
               {['QUEUED', 'FAILED'].includes(v.state) && <button className="btn small" disabled={step.busy} onClick={() => run('dispatch', { attemptId: key.forContent({ id, n: (v.attempts ?? []).length }) })}>{t('ntSend')}</button>}
@@ -156,7 +156,7 @@ export function CommsReports() {
     <Page areaKey="notificationsAdmin" kind="reports" title={t('reportsTitle', { area: t('nav.notificationsAdmin') })}>
       <Async load={r}>{(x) => (
         <Section title={t('ntSummary')}>
-          <Table caption={t('ntSummary')} head={[t('what'), '#']} rows={[
+          <Table caption={t('ntSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             [t('ntFailures'), String(x.deliveryFailures)], [t('ntOnTime'), String(x.acknowledgedOnTime)], [t('ntLate'), String(x.acknowledgedLate)], [t('ntOverdue'), String(x.overdueUnacknowledged)],
             ...Object.entries(x.byState ?? {}).map(([k, n]) => [t(`ntst.${k}` as Key), String(n)])]} />
         </Section>)}</Async>

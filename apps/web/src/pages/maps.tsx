@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -110,7 +110,7 @@ export function MapsRecordPage({ id }: { id?: string }) {
       <Async load={snap}>{() => null}</Async>
       {v && (<>
         <Section title={`${t(`maplevel.${v.level}` as Key)} · ${v.periodStart} – ${v.periodEnd}`}>
-          <p role="note" className="notice info">{t('mapNoPins')}</p>
+          <Notice kind="info" role="note">{t('mapNoPins')}</Notice>
           <dl className="facts">
             <dt>{t('status')}</dt><dd><State s={v.state} /></dd>
             <dt>{t('mapIndicator')}</dt><dd>{t(`mapind.${v.indicatorRef}` as Key)}{v.conditionCode ? ` · ${v.conditionCode}` : ''}</dd>
@@ -152,7 +152,7 @@ export function MapsReports() {
     <Page areaKey="analyticsMaps" kind="reports" title={t('reportsTitle', { area: t('nav.analyticsMaps') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('mapSummary')}>
-          <Table caption={t('mapSummary')} head={[t('mapMeasure'), '#']} rows={[
+          <Table caption={t('mapSummary')} head={[t('mapMeasure'), t('sumValue')]} numeric={[1]} rows={[
             ...Object.entries(x.snapshotsByState ?? {}).map(([k, n]) => [t(`mapstate.${k}` as Key), String(n)]),
             ...Object.entries(x.cellsByStatus ?? {}).map(([k, n]) => [t(`mapcell.${k}` as Key), String(n)]),
             [t('mapUnmappedSnapshots'), String(x.snapshotsWithUnmappedSignals)]]} />

@@ -7,11 +7,14 @@ import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { dictionaries, type Key, type Lang } from '../i18n';
 
 interface Version { versionId: string; countryCode: string; authorityRef: string; effectiveFrom: string; status: string; unitCount: number }
 interface Report { versions: Version[]; unmappedFacilities: number; unmappedFacilityRefs: string[] }
 interface Unit { level: string; code: string; name: string; parentCode: string | null }
 interface Comparison { added: string[]; removed: string[]; changed: string[] }
+
+const levelName = (level: string, lang: Lang): string => dictionaries[lang][`maplevel.${level}` as Key] ?? level;
 
 export function RegionsWorkspace() {
   const { t, lang, can } = useSession();
@@ -40,7 +43,7 @@ export function RegionsWorkspace() {
             <Field label={t('regCountry')}>{(id) => <input id={id} value={f.country} onChange={set('country')} required maxLength={2} />}</Field>
             <Field label={t('regAuthority')}>{(id) => <input id={id} value={f.authority} onChange={set('authority')} required />}</Field>
             <Field label={t('regEffective')}>{(id) => <input id={id} type="date" value={f.effective} onChange={set('effective')} required />}</Field>
-            <Field label={t('regUnits')}>{(id) => <textarea id={id} rows={6} value={f.units} onChange={set('units')} required placeholder="REGION, CE, Centre, , 2020-01-01" />}</Field>
+            <Field label={t('regUnits')}>{(id) => <textarea id={id} rows={6} value={f.units} onChange={set('units')} required placeholder={t('regUnitsExample')} />}</Field>
           </Form>
           {imp.status}
         </Section>
@@ -59,7 +62,7 @@ export function RegionsWorkspace() {
         {look.status}
         {asOf && <button className="btn small" disabled={exp.busy} onClick={() => exp.run(() => downloadCsv(`/geography/units/export?asOf=${encodeURIComponent(asOf)}`, `geography-units-${asOf}.csv`))}>{t('downloadCsvLabel')}</button>}
         {exp.status}
-        <Table caption={t('regAsOf')} head={[t('colLevel'), t('csCode'), t('colName'), t('colParent')]} rows={units.map((u) => [u.level, u.code, u.name, u.parentCode ?? ''])} />
+        <Table caption={t('regAsOf')} head={[t('colLevel'), t('csCode'), t('colName'), t('colParent')]} rows={units.map((u) => [levelName(u.level, lang), u.code, u.name, u.parentCode ?? ''])} />
       </Section>
     </Page>
   );
@@ -105,7 +108,7 @@ export function RegionsReports() {
     <Page areaKey="regions" kind="reports" title={t('reportsTitle', { area: t('nav.regions') })}>
       <p className="muted">{t('sourceNote')}</p>
       <Async load={report}>{(r) => <>
-        <Section title={t('versions')}><Table caption={t('versions')} head={[t('regAuthority'), t('regEffective'), t('status'), '#']}
+        <Section title={t('versions')}><Table caption={t('versions')} head={[t('regAuthority'), t('regEffective'), t('status'), t('sumCount')]} numeric={[3]}
           rows={(r.versions ?? []).map((v) => [v.authorityRef, v.effectiveFrom, label(STATE_LABELS, v.status, lang), String(v.unitCount)])} /></Section>
         <Section title={t('unmapped')}><p><strong>{r.unmappedFacilities}</strong></p></Section>
       </>}</Async>

@@ -68,7 +68,7 @@ export function MortalityWorkspace() {
   const list = useLoad(() => api<Summary[]>('GET', `${V}/records${status ? `?status=${status}` : ''}`), [status]);
   return (
     <Page areaKey="surveillanceMortality" kind="workspace" title={t('nav.surveillanceMortality')} description={t('desc.surveillanceMortality')}>
-      <p role="note" className="notice info">{t('moNote')}</p>
+      <Notice kind="info" role="note">{t('moNote')}</Notice>
       {can('surveillance.mortality.receive') && <Section title={t('moReceiveTitle')}><ReceiveForm onDone={(id) => nav(paths.record('surveillanceMortality', id))} /></Section>}
       <Section title={t('moRecords')}>
         <Field label={t('moFilter')}>{(id) => (
@@ -110,11 +110,12 @@ function CertifyForm({ rid, cur, onDone }: { rid: string; cur: CertView | undefi
       {pick('pregnancy', ['NOT_APPLICABLE', 'NOT_PREGNANT', 'PREGNANT_AT_DEATH', 'WITHIN_42_DAYS', 'DAYS_43_TO_1_YEAR', 'UNKNOWN'], 'mop', 'moPregnancy')}
       {pick('autopsy', ['NOT_DONE', 'DONE_FINDINGS_USED', 'DONE_FINDINGS_PENDING', 'UNKNOWN'], 'moa', 'moAutopsy')}
       {p1.map((l, i) => (
-        <div key={i} className="row">
+        <fieldset key={i} className="field-row">
+          <legend>{t('moPart1Legend', { n: String(i + 1) })}</legend>
           <Field label={t('moPart1Line', { n: String(i + 1) })}>{(id) => <input id={id} value={l.text} maxLength={300} onChange={(e) => setP1(p1.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} />}</Field>
           <Field label={t('moInterval', { n: String(i + 1) })}>{(id) => <input id={id} type="number" min={0} value={l.value} onChange={(e) => setP1(p1.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />}</Field>
           <Field label={t('moUnit', { n: String(i + 1) })}>{(id) => <select id={id} value={l.unit} onChange={(e) => setP1(p1.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))}>{['MINUTES', 'HOURS', 'DAYS', 'WEEKS', 'MONTHS', 'YEARS'].map((u) => <option key={u} value={u}>{t(`mou.${u}` as Key)}</option>)}</select>}</Field>
-        </div>))}
+        </fieldset>))}
       {p2.map((l, i) => (
         <Field key={i} label={t('moPart2Line', { n: String(i + 1) })}>{(id) => <input id={id} value={l.text} maxLength={300} onChange={(e) => setP2(p2.map((x, j) => (j === i ? { text: e.target.value } : x)))} />}</Field>))}
       {cur && <Field label={t('moReason')}>{(id) => <input id={id} value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>}
@@ -172,7 +173,7 @@ export function MortalityRecordPage({ id }: { id?: string }) {
     <Page areaKey="surveillanceMortality" kind="record" title={t('recordTitle', { area: t('nav.surveillanceMortality') })} recordLabel={v?.recordRef}>
       <Async load={rec}>{() => null}</Async>
       {v && (<>
-        <p role="note" className="notice info">{t('moNote')}</p>
+        <Notice kind="info" role="note">{t('moNote')}</Notice>
         <Section title={v.recordRef}>
           <dl className="facts">
             <dt>{t('moStage')}</dt><dd><Stage s={v.status} /></dd>
@@ -182,7 +183,7 @@ export function MortalityRecordPage({ id }: { id?: string }) {
             <dt>{t('moCondition')}</dt><dd>{v.conditionCode ?? '—'}</dd>
           </dl>
           {v.outcome === 'LOST_TO_FOLLOW_UP' && <p className="muted">{t('moLostNote')}</p>}
-          {v.causeRestricted && <p role="note" className="notice info">{t('moRestricted')}</p>}
+          {v.causeRestricted && <Notice kind="info" role="note">{t('moRestricted')}</Notice>}
           {step.status}
         </Section>
         <Section title={t('moExceptions')}>
@@ -236,7 +237,7 @@ export function MortalityReports() {
       <Async load={r}>{(x) => (<>
         <Section title={t('moRepSummary')}>
           <p className="muted">{t('moRepFresh', { fresh: t(`mofr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })} · {x.definitionVersion}</p>
-          <Table caption={t('moRepSummary')} head={[t('what'), '#']}
+          <Table caption={t('moRepSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]}
             rows={[...(x.figures ?? []).map((f) => [t(`mofig.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`mofs.${f.status}` as Key)]),
               [t('moRepCompleteness'), x.outcomeCompletenessPercent === null ? t('moUnknown') : `${x.outcomeCompletenessPercent}%`], [t('moRepOpen'), String(x.openDiscrepancies)]]} />
           <p className="muted">{t('moRepNote')}</p>

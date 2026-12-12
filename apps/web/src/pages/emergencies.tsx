@@ -2,7 +2,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -52,7 +52,7 @@ export function EmergenciesWorkspace() {
   const list = useLoad(() => api<Emergency[]>('GET', `${E}/emergencies`));
   return (
     <Page areaKey="emergenciesCoordination" kind="workspace" title={t('nav.emergenciesCoordination')} description={t('desc.emergenciesCoordination')}>
-      <p role="note" className="notice info">{t('ecNote')}</p>
+      <Notice kind="info" role="note">{t('ecNote')}</Notice>
       <Async load={list}>{(rows) => (<>
         {can('emergencies.coordination.open') && <Section title={t('ecOpenTitle')}><OpenForm onDone={(id) => nav(paths.record('emergenciesCoordination', id))} /></Section>}
         <Section title={t('ecList')}>
@@ -150,7 +150,7 @@ export function EmergenciesRecordPage({ id }: { id?: string }) {
         </Section>
 
         <Section title={t('ecComms')}>
-          <p role="note" className="notice info">{t('ecCommNote')}</p>
+          <Notice kind="info" role="note">{t('ecCommNote')}</Notice>
           {(v.communications ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('ecComms')} head={[t('ecAudience'), t('ecTextRef'), t('ecAuthor'), t('ecStatus'), t('actions')]}
               rows={(v.communications ?? []).map((c) => [c.audience, c.textRef, c.author, <State key="s" s={c.state} />,
@@ -182,7 +182,7 @@ export function EmergenciesReports() {
     <Page areaKey="emergenciesCoordination" kind="reports" title={t('reportsTitle', { area: t('nav.emergenciesCoordination') })}>
       <Async load={r}>{(x) => (
         <Section title={t('ecSummary')}>
-          <Table caption={t('ecSummary')} head={[t('what'), '#']} rows={[[t('ecRepOpen'), String(x.open)], [t('ecRepL1'), String(x.level1)], [t('ecRepL2'), String(x.level2)], [t('ecRepL3'), String(x.level3)], [t('ecRepUndeclared'), String(x.undeclared)],
+          <Table caption={t('ecSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('ecRepOpen'), String(x.open)], [t('ecRepL1'), String(x.level1)], [t('ecRepL2'), String(x.level2)], [t('ecRepL3'), String(x.level3)], [t('ecRepUndeclared'), String(x.undeclared)],
             [t('ecRepEscalations'), String(x.escalationsPending)], [t('ecRepClosed'), String(x.closed)], [t('ecRepResUnfulfilled'), `${x.resourcesUnfulfilled} / ${x.resourceRequests}`], [t('ecRepOverdue'), `${x.actionsOverdue} / ${x.actions}`],
             [t('ecRepIssued'), String(x.communicationsIssued)], [t('ecRepPending'), String(x.communicationsPendingApproval)]]} />
         </Section>)}</Async>

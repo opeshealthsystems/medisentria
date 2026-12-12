@@ -1,6 +1,18 @@
 export type Lang = 'en' | 'fr';
 
 const en = {
+  'moPart1Legend': 'Part I, line {n}',
+  'sumItem': 'Item',
+  'sumCount': 'Count',
+  'sumValue': 'Value',
+  'nothingWaiting': 'Nothing waiting.',
+  'epCandidate': 'Episode {n} (reference {ref})',
+  'csed.WHO_ICD10': 'WHO ICD-10',
+  'csed.ICD10_CM': 'ICD-10-CM',
+  'csed.STANDARD': 'Standard',
+  'regUnitsExample': 'Example: REGION, CE, Centre, , 2020-01-01',
+  'csConceptsExample': 'Example: B50.9, Plasmodium falciparum malaria, en',
+  'ovGroupOther': 'Other',
   'confirmAsk': 'Please confirm: {action}. This cannot be undone from this page.',
   'confirmDo': 'Confirm',
   'confirmCancel': 'Keep as is',
@@ -3822,6 +3834,18 @@ const en = {
 export type Key = keyof typeof en;
 
 const fr: Record<Key, string> = {
+  'moPart1Legend': 'Partie I, ligne {n}',
+  'sumItem': 'Élément',
+  'sumCount': 'Nombre',
+  'sumValue': 'Valeur',
+  'nothingWaiting': 'Rien en attente.',
+  'epCandidate': 'Épisode {n} (référence {ref})',
+  'csed.WHO_ICD10': 'CIM-10 de l\u2019OMS',
+  'csed.ICD10_CM': 'CIM-10-CM',
+  'csed.STANDARD': 'Standard',
+  'regUnitsExample': 'Exemple : REGION, CE, Centre, , 2020-01-01',
+  'csConceptsExample': 'Exemple : B50.9, Paludisme à Plasmodium falciparum, fr',
+  'ovGroupOther': 'Autres',
   'confirmAsk': 'Veuillez confirmer : {action}. Cette action ne peut pas être annulée depuis cette page.',
   'confirmDo': 'Confirmer',
   'confirmCancel': 'Ne rien changer',

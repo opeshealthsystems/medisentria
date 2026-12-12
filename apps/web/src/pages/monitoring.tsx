@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -43,7 +43,7 @@ export function MonitoringWorkspace() {
   };
   return (
     <Page areaKey="operationsMonitoring" kind="workspace" title={t('nav.operationsMonitoring')} description={t('desc.operationsMonitoring')}>
-      <p role="note" className="notice info">{t('monNote')}</p>
+      <Notice kind="info" role="note">{t('monNote')}</Notice>
       {can('operations.monitoring.operate') && (
         <Section title={t('monDetect')}>
           <Form busy={detect.busy} submitLabel={t('monDetectDo')} onSubmit={doDetect}>
@@ -161,7 +161,7 @@ export function MonitoringReports() {
       <Async load={r}>{(x) => (<>
         <Section title={t('monSummary')}>
           <p className="muted">{t('monWatermark')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : t('monNoData')}</p>
-          <Table caption={t('monSummary')} head={[t('what'), '#']} rows={[[t('monrIncidents'), String(x.incidents)], [t('monrOpen'), String(x.open)],
+          <Table caption={t('monSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('monrIncidents'), String(x.incidents)], [t('monrOpen'), String(x.open)],
             ...SEVERITIES.map((s) => [t(`monsev.${s}` as Key), String(x.bySeverity?.[s] ?? 0)])]} />
         </Section>
         <Section title={t('monServices')}>

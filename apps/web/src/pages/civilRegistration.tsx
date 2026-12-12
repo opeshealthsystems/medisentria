@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -60,7 +60,7 @@ export function CivilWorkspace() {
   const rc = useLoad(() => api<ReceiptView[]>('GET', `${V}/receipts`));
   return (
     <Page areaKey="integrationsCivilRegistration" kind="workspace" title={t('nav.integrationsCivilRegistration')} description={t('desc.integrationsCivilRegistration')}>
-      <p role="note" className="notice info">{t('cvNote')}</p>
+      <Notice kind="info" role="note">{t('cvNote')}</Notice>
       {can('integrations.civil-registration.prepare') && <Section title={t('cvPrepareTitle')}><PrepareForm onDone={(id) => nav(paths.record('integrationsCivilRegistration', id))} /></Section>}
       <Section title={t('cvNotices')}>
         <Field label={t('cvFilter')}>{(id) => (
@@ -106,7 +106,7 @@ export function CivilRecordPage({ id }: { id?: string }) {
     <Page areaKey="integrationsCivilRegistration" kind="record" title={t('recordTitle', { area: t('nav.integrationsCivilRegistration') })} recordLabel={v?.noticeRef}>
       <Async load={rec}>{() => null}</Async>
       {v && (<>
-        <p role="note" className="notice info">{t('cvNote')}</p>
+        <Notice kind="info" role="note">{t('cvNote')}</Notice>
         <Section title={v.noticeRef}>
           <dl className="facts">
             <dt>{t('cvStage')}</dt><dd><Stage s={v.state} /></dd>
@@ -121,7 +121,7 @@ export function CivilRecordPage({ id }: { id?: string }) {
             <dt>{t('cvAttempts')}</dt><dd>{v.attempts}</dd>
           </dl>
           {v.supersededBy && <p className="muted">{t('cvSupersededNote')}</p>}
-          {v.rejectionReason && <p role="alert" className="notice warning">{t('cvRejected', { reason: v.rejectionReason })}</p>}
+          {v.rejectionReason && <Notice kind="warning" role="alert">{t('cvRejected', { reason: v.rejectionReason })}</Notice>}
           {step.status}
         </Section>
         {can('integrations.civil-registration.validate') && v.state === 'PREPARED' && !v.supersededBy && (
@@ -169,16 +169,16 @@ export function CivilReports() {
       <Async load={r}>{(x) => (<>
         <Section title={t('cvRepPending')}>
           <p className="muted">{t('cvRepFresh', { fresh: t(`mofr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })}</p>
-          <Table caption={t('cvRepPending')} head={[t('what'), '#']}
+          <Table caption={t('cvRepPending')} head={[t('sumItem'), t('sumCount')]} numeric={[1]}
             rows={[[t('cvs.PREPARED'), String(x.prepared)], [t('cvs.VALIDATED'), String(x.validated)], [t('cvs.SEND_FAILED'), String(x.sendFailed)], [t('cvRepPendingReg'), String(x.pendingRegistration)], [t('cvs.REGISTERED'), String(x.registered)],
               [t('cvRepRejected'), String(x.rejected)], [t('cvRepOldest'), x.oldestPendingSeconds === null ? t('moUnknown') : `${Math.round(x.oldestPendingSeconds / 3600)} h`], [t('cvRepUnmatched'), String(x.unmatchedReceipts)], [t('cvRepConflicts'), String(x.conflictingReceipts)]]} />
         </Section>
         <Section title={t('cvRepRejectedBy')}>
           {(x.rejectedByReason ?? []).length === 0 ? <p className="muted">{t('cvNone')}</p> : (
-            <Table caption={t('cvRepRejectedBy')} head={[t('cvReasonCode'), '#']} rows={(x.rejectedByReason ?? []).map((b) => [b.reasonCode, b.suppressed ? t('mofs.SUPPRESSED') : String(b.notices)])} />)}
+            <Table caption={t('cvRepRejectedBy')} head={[t('cvReasonCode'), t('sumCount')]} numeric={[1]} rows={(x.rejectedByReason ?? []).map((b) => [b.reasonCode, b.suppressed ? t('mofs.SUPPRESSED') : String(b.notices)])} />)}
         </Section>
         <Section title={t('cvRepCompleteness')}>
-          <Table caption={t('cvRepCompleteness')} head={[t('what'), '#']}
+          <Table caption={t('cvRepCompleteness')} head={[t('sumItem'), t('sumCount')]} numeric={[1]}
             rows={[...(x.deathCompleteness ?? []).map((f) => [t(`cvfig.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`mofs.${f.status}` as Key)]), [t('cvRepPercent'), x.registeredCompletenessPercent === null ? t('moUnknown') : `${x.registeredCompletenessPercent}%`]]} />
           <p className="muted">{t('cvRepNote')}</p>
         </Section>

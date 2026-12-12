@@ -87,8 +87,7 @@ export function FacilitiesRecord({ id }: { id?: string }) {
   };
   return (
     <Page areaKey="facilities" kind="record" title={t('recordTitle', { area: t('nav.facilities') })} recordLabel={v?.officialCode}>
-      {f.error && <div role="alert" className="notice error">{f.error} <button className="btn small" onClick={f.reload}>{t('retry')}</button></div>}
-      {f.loading && <p className="muted" role="status">{t('loading')}</p>}
+      {!current && <Async load={f}>{() => null}</Async>}
       {v && (
         <Section title={v.officialCode}>
           <dl className="facts">

@@ -2,7 +2,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, getToken } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -35,7 +35,7 @@ export function DocumentsWorkspace() {
   };
   return (
     <Page areaKey="documents" kind="workspace" title={t('nav.documents')} description={t('desc.documents')}>
-      <p role="note" className="notice info">{t('docTestScanner')}</p>
+      <Notice kind="info" role="note">{t('docTestScanner')}</Notice>
       {can('documents.upload') && (
         <Section title={t('docUpload')}>
           <p className="muted">{t('docUploadHelp')}</p>
@@ -81,8 +81,8 @@ export function DocumentsRecordPage({ id }: { id?: string }) {
             <dt>{t('status')}</dt><dd><State d={v} /></dd><dt>{t('docClass')}</dt><dd>{t(`docc.${v.classification}` as Key)}</dd><dt>{t('docType')}</dt><dd>{v.contentType}</dd>
             <dt>{t('docRetention')}</dt><dd>{v.retentionUntil}</dd><dt>{t('docSize')}</dt><dd>{v.sizeBytes} B</dd><dt>{t('docHash')}</dt><dd><code>{v.sha256}</code></dd><dt>{t('docUploaded')}</dt><dd>{when(v.createdAt, lang)}</dd>
           </dl>
-          {v.state === 'QUARANTINED' && <p role="status" className="notice warning">{t('docQuarantineNote')}</p>}
-          {v.state === 'INFECTED' && <p role="alert" className="notice danger">{t('docInfectedNote')}</p>}
+          {v.state === 'QUARANTINED' && <Notice kind="warning" role="status">{t('docQuarantineNote')}</Notice>}
+          {v.state === 'INFECTED' && <Notice kind="danger" role="alert">{t('docInfectedNote')}</Notice>}
           <Field label={t('docReference')}>{(fid) => <input id={fid} value={text} onChange={(e) => setText(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
           <div className="row-actions" aria-live="polite">
             {v.state === 'QUARANTINED' && can('documents.upload') && <button className="btn small" disabled={step.busy} onClick={() => run('scan', {})}>{t('docScan')}</button>}
@@ -103,7 +103,7 @@ export function DocumentsReports() {
     <Page areaKey="documents" kind="reports" title={t('reportsTitle', { area: t('nav.documents') })}>
       <Async load={r}>{(x) => (
         <Section title={t('docExceptions')}>
-          <Table caption={t('docExceptions')} head={[t('what'), '#']} rows={[[t('docQuarantined'), String(x.quarantined)], [t('docInfected'), String(x.infected)], [t('docHeldPast'), String(x.heldPastRetention)], [t('docExpired'), String(x.retentionExpiredNotDisposed)],
+          <Table caption={t('docExceptions')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('docQuarantined'), String(x.quarantined)], [t('docInfected'), String(x.infected)], [t('docHeldPast'), String(x.heldPastRetention)], [t('docExpired'), String(x.retentionExpiredNotDisposed)],
             ...Object.entries(x.byState ?? {}).map(([k, n]) => [t(`docs.${k}` as Key), String(n)])]} />
         </Section>)}</Async>
     </Page>

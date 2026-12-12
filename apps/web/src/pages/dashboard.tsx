@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -42,16 +42,16 @@ export function DashboardWorkspace() {
   return (
     <Page areaKey="dashboard" kind="workspace" title={t('nav.dashboard')} description={t('desc.dashboard')}>
       <Async load={d}>{(x) => (<>
-        <p role="note" className="notice info">{t('dashAggregateNote', { n: String(x.smallCellThreshold) })}</p>
-        {(x.feeds ?? []).some((f) => f.freshness !== 'FRESH') && <p role="status" className="notice warning">{t('dashStaleWarning')}</p>}
+        <Notice kind="info" role="note">{t('dashAggregateNote', { n: String(x.smallCellThreshold) })}</Notice>
+        {(x.feeds ?? []).some((f) => f.freshness !== 'FRESH') && <Notice kind="warning" role="status">{t('dashStaleWarning')}</Notice>}
         <Section title={t('dashFigures')}><Figures figures={x.figures ?? []} /><p className="muted">{t('dashAsOf', { when: when(x.generatedAt, lang) })}</p></Section>
         <Section title={t('dashFeeds')}><Feeds feeds={x.feeds ?? []} /></Section>
         <Section title={t('dashQueues')}>
-          <ul>
+          {can('dashboard.snapshot.generate') || can('reports.facility-performance.read') || can('surveillance.notifications.read') ? <ul>
             {can('dashboard.snapshot.generate') && <li><Link to={paths.area('dashboard') + '/reports'}>{t('dashQueueSnapshots')}</Link></li>}
             {can('reports.facility-performance.read') && <li><Link to={paths.area('reportsFacilityPerformance')}>{t('dashQueuePerformance')}</Link></li>}
             {can('surveillance.notifications.read') && <li><Link to={paths.area('surveillanceNotifications')}>{t('dashQueueNotifications')}</Link></li>}
-          </ul>
+          </ul> : <p className="muted">{t('nothingWaiting')}</p>}
         </Section>
       </>)}</Async>
     </Page>
@@ -77,7 +77,7 @@ export function DashboardRecordPage({ id }: { id?: string }) {
             <dt>{t('status')}</dt><dd><StatusBadge text={t(`dashst.${v.state}` as Key)} tone={v.state === 'APPROVED' ? 'success' : v.state === 'REJECTED' ? 'danger' : 'info'} /></dd>
             <dt>{t('dashThreshold')}</dt><dd>{v.smallCellThreshold}</dd><dt>{t('dashExports')}</dt><dd>{v.exports}</dd>
           </dl>
-          {v.hasStaleOrSilentFeed && <p role="status" className="notice warning">{t('dashStaleWarning')}</p>}
+          {v.hasStaleOrSilentFeed && <Notice kind="warning" role="status">{t('dashStaleWarning')}</Notice>}
           {v.state === 'DRAFT' && can('dashboard.snapshot.review') && (
             <div className="row-actions">
               <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>

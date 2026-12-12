@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -36,7 +36,7 @@ export function HealthWorkersWorkspace() {
   const doInvite = async () => { const workerId = key.forContent(f); const v = await invite.run(() => api<Worker>('POST', `${A}/workers`, { workerId, ...f })); if (v) { key.done(); nav(paths.record('healthWorkers', v.workerId)); } };
   return (
     <Page areaKey="healthWorkers" kind="workspace" title={t('nav.healthWorkers')} description={t('desc.healthWorkers')}>
-      <p role="note" className="notice info">{t('hwNote')}</p>
+      <Notice kind="info" role="note">{t('hwNote')}</Notice>
       {can('administration.health-workers.invite') && (
         <Section title={t('hwInvite')}>
           <Form busy={invite.busy} submitLabel={t('hwInviteDo')} onSubmit={doInvite}>
@@ -78,7 +78,7 @@ export function HealthWorkersRecordPage({ id }: { id?: string }) {
       <Async load={w}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.practitionerRef} · ${v.facilityRef}`}>
-          {v.status === 'INVITED' && <p role="status" className="notice warning">{t('hwInvitedNote')}</p>}
+          {v.status === 'INVITED' && <Notice kind="warning" role="status">{t('hwInvitedNote')}</Notice>}
           <dl className="facts">
             <dt>{t('status')}</dt><dd><WStatus s={v.status} /></dd>
             <dt>{t('hwCadre')}</dt><dd>{v.cadreCode}</dd>
@@ -137,7 +137,7 @@ export function HealthWorkersReports() {
       <Async load={r}>{(x) => (
         <Section title={t('hwSummary')}>
           <p className="muted">{t('hwWatermark')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : t('hwNoData')}</p>
-          <Table caption={t('hwSummary')} head={[t('what'), '#']} rows={[[t('hwrWorkers'), String(x.workers)], [t('hws.INVITED'), String(x.invited)], [t('hws.VERIFIED'), String(x.verified)], [t('hws.ACTIVE'), String(x.active)], [t('hws.REVOKED'), String(x.revoked)],
+          <Table caption={t('hwSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('hwrWorkers'), String(x.workers)], [t('hws.INVITED'), String(x.invited)], [t('hws.VERIFIED'), String(x.verified)], [t('hws.ACTIVE'), String(x.active)], [t('hws.REVOKED'), String(x.revoked)],
             [t('hwrExpired'), String(x.licenceExpired)], [t('hwrLicRevoked'), String(x.licenceRevoked)], [t('hwrExpiring', { n: x.expiringDays }), String(x.licenceExpiringSoon)], [t('hwrActiveInvalid'), String(x.activeWithInvalidLicence)],
             [t('hwrAsgExpiring', { n: x.expiringDays }), String(x.assignmentsExpiringSoon)], [t('hwrAsgLapsed'), String(x.assignmentsLapsed)]]} />
         </Section>)}</Async>

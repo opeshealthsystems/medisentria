@@ -2,7 +2,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -29,7 +29,7 @@ const tone = (s: string) => (s === 'APPROVED' ? 'success' : s === 'REJECTED' ? '
 const day = (iso: string, lang: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(lang, { timeZone: 'UTC' });
 const indicator = (t: T, k: string) => t(`fcind.${k}` as Key);
 
-function Disclaimer() { const { t } = useSession(); return <p role="note" className="notice warning">{t('fcDisclaimer')}</p>; }
+function Disclaimer() { const { t } = useSession(); return <Notice kind="warning" role="note">{t('fcDisclaimer')}</Notice>; }
 function ModelState({ m }: { m: { state: string; flagged: boolean } }) {
   const { t } = useSession();
   return <span><StatusBadge text={t(`fcstate.${m.state}` as Key)} tone={tone(m.state)} /> {m.flagged && <StatusBadge text={t('fcFlagged')} tone="danger" />}</span>;
@@ -132,7 +132,7 @@ export function ForecastingWorkspace() {
             <Field label={t('fcDescription')}>{(id) => <input id={id} value={s.description} maxLength={300} onChange={(e) => setS({ ...s, description: e.target.value })} required />}</Field>
             <Field label={t('fcValues')} hint={t('fcValuesHint')}>{(id) => <textarea id={id} rows={5} value={s.values} onChange={(e) => setS({ ...s, values: e.target.value })} required />}</Field>
           </Form>)}
-        {badValues && <p role="alert" className="notice error">{t('fcValuesHint')}</p>}{sAct.status}
+        {badValues && <Notice kind="error" role="alert">{t('fcValuesHint')}</Notice>}{sAct.status}
       </Section>
       {can('analytics.forecasting.propose') && (
         <Section title={t('fcRun')}>
@@ -240,7 +240,7 @@ function RunRecord({ run, reload }: { run: Run; reload: () => void }) {
       {run.visible && run.point && run.lower && run.upper ? (
         <Table caption={t('fcRuns')} head={[t('fcPeriod'), t('fcPoint'), t('fcLower'), t('fcUpper')]}
           rows={(run.periods ?? []).map((d, i) => [day(d, lang), String(run.point?.[i]), String(run.lower?.[i]), String(run.upper?.[i])])} />
-      ) : <p role="note" className="notice warning">{t(`fcwithheld.${run.withheldReason ?? 'MODEL_SUSPENDED'}` as Key)}</p>}
+      ) : <Notice kind="warning" role="note">{t(`fcwithheld.${run.withheldReason ?? 'MODEL_SUSPENDED'}` as Key)}</Notice>}
     </Section>
     <Section title={t('fcMonitoring')}>
       {run.monitoring ? <MonitorTable x={run.monitoring} /> : <p className="muted">{t('fcMonitoringNone')}</p>}
@@ -249,7 +249,7 @@ function RunRecord({ run, reload }: { run: Run; reload: () => void }) {
         <Form busy={act.busy} submitLabel={t('fcMonitorDo')} onSubmit={submit}>
           <Field label={t('fcActuals')} hint={t('fcMonitorHelp')}>{(id) => <textarea id={id} rows={3} value={text} onChange={(e) => setText(e.target.value)} required />}</Field>
         </Form>
-        {bad && <p role="alert" className="notice error">{t('fcMonitorHelp')}</p>}{act.status}</>)}
+        {bad && <Notice kind="error" role="alert">{t('fcMonitorHelp')}</Notice>}{act.status}</>)}
     </Section>
   </>);
 }
@@ -275,7 +275,7 @@ export function ForecastingReports() {
       <Disclaimer />
       <Async load={r}>{(x) => (<>
         <Section title={t('fcSummary')}>
-          <Table caption={t('fcSummary')} head={[t('what'), '#']} rows={[
+          <Table caption={t('fcSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             [t('fcModelsTotal'), String(x.models)], ...['PROPOSED', 'APPROVED', 'REJECTED', 'SUSPENDED'].map((s) => [t(`fcstate.${s}` as Key), String(x.modelsByState?.[s] ?? 0)]),
             [t('fcFlaggedCount'), String(x.flaggedModels)], [t('fcRunsTotal'), String(x.runs)], [t('fcRunsVisible'), String(x.visibleRuns)], [t('fcRunsMonitored'), String(x.monitoredRuns)], [t('fcRunsUnmonitored'), String(x.unmonitoredRuns)]]} />
         </Section>

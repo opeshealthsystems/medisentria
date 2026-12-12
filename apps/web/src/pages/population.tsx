@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { parseLines } from '../labels';
@@ -70,7 +70,7 @@ export function PopulationWorkspace() {
               {found.projectionMethod && <><dt>{t('popProjMethod')}</dt><dd>{found.projectionMethod}</dd></>}
             </dl>
             {found.versionId && <Link className="btn small" to={paths.record('analyticsPopulation', found.versionId)}>{t('openRecord')}</Link>}
-          </div>) : <p role="note" className="notice info">{t('popNotAvailable')}</p>)}
+          </div>) : <Notice kind="info" role="note">{t('popNotAvailable')}</Notice>)}
       </Section>
       {can('analytics.population.propose') && (
         <Section title={t('popCreate')}>
@@ -111,7 +111,7 @@ export function PopulationRecordPage({ id }: { id?: string }) {
       <Async load={ver}>{() => null}</Async>
       {v && (<>
         <Section title={`${t(`popkind.${v.kind}` as Key)} · ${v.referenceYear}`}>
-          {v.projection && <p role="note" className="notice warning">{t('popProjectionNote', { method: v.projectionMethod ?? '' })}</p>}
+          {v.projection && <Notice kind="warning" role="note">{t('popProjectionNote', { method: v.projectionMethod ?? '' })}</Notice>}
           <dl className="facts">
             <dt>{t('status')}</dt><dd><State x={v} /></dd>
             <dt>{t('popSource')}</dt><dd>{v.source}</dd>
@@ -133,7 +133,7 @@ export function PopulationRecordPage({ id }: { id?: string }) {
           {step.status}
         </Section>
         <Section title={t('popLines')}>
-          {(v.lines ?? []).some((l) => l.suppressed) && <p role="note" className="notice info">{t('popThresholdNote', { n: 5 })}</p>}
+          {(v.lines ?? []).some((l) => l.suppressed) && <Notice kind="info" role="note">{t('popThresholdNote', { n: 5 })}</Notice>}
           <Table caption={t('popLines')} head={[t('popArea'), t('popBand'), t('popSex'), t('popPopulation'), t('popLower'), t('popUpper')]}
             rows={(v.lines ?? []).map((l) => [l.areaCode, bandText(t, l.ageBand), sexText(t, l.sex), l.suppressed ? t('popWithheldShort') : String(l.population), l.suppressed ? '—' : String(l.ciLower), l.suppressed ? '—' : String(l.ciUpper)])} />
         </Section>
@@ -150,7 +150,7 @@ export function PopulationReports() {
     <Page areaKey="analyticsPopulation" kind="reports" title={t('reportsTitle', { area: t('nav.analyticsPopulation') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('popSummary')}>
-          <Table caption={t('popSummary')} head={[t('what'), '#']} rows={[
+          <Table caption={t('popSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             [t('popCoverage'), x.totalAreas === 0 ? t('popNoGeography') : `${x.coveredAreas} / ${x.totalAreas} (${x.coveragePercent}%)`],
             [t('popPending'), String(x.pendingVersions)], [t('popApprovedCurrent'), String(x.approvedVersions)], [t('popReplacedCount'), String(x.supersededVersions)], [t('popRejectedCount'), String(x.rejectedVersions)]]} />
           <p className="muted">{t('popThresholdNote', { n: x.smallCountThreshold })}</p>

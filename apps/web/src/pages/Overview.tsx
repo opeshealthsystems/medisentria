@@ -6,19 +6,28 @@ import { paths, sidebar } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
 
+/** One short line per tile: the first sentence of the area description; CSS clamps it to a single line. */
+const firstSentence = (text: string): string => text.split(/(?<=[.!?])\s/)[0];
+
 export function Overview() {
   const { t, capabilities } = useSession();
-  const areas = sidebar(capabilities).flatMap((g) => g.items).filter((a) => a.key !== 'overview');
+  const groups = sidebar(capabilities).map((g) => ({ ...g, items: (g.items ?? []).filter((a) => a.key !== 'overview') })).filter((g) => (g.items ?? []).length > 0);
+  const count = groups.reduce((n, g) => n + (g.items ?? []).length, 0);
   return (
-    <Page areaKey="overview" kind="workspace" title={areas.length ? t('overviewTitle') : t('noAccessTitle')} description={areas.length ? t('overviewBody') : undefined}>
-      {areas.length === 0 && <Notice kind="info">{t('noAccessBody')}</Notice>}
-      <div className="grid">
-        {areas.map((a) => (
-          <Link key={a.key} to={paths.area(a.key)} className="card tile">
-            <h2><Icon name={a.icon} /> {t(`nav.${a.key}` as Key)}</h2><p className="muted">{t(`desc.${a.key}` as Key)}</p>
-          </Link>
-        ))}
-      </div>
+    <Page areaKey="overview" kind="workspace" title={count ? t('overviewTitle') : t('noAccessTitle')} description={count ? t('overviewBody') : undefined}>
+      {count === 0 && <Notice kind="info">{t('noAccessBody')}</Notice>}
+      {groups.map((g) => (
+        <section key={g.group} className="tile-group" aria-labelledby={`ov-${g.group}`}>
+          <h2 id={`ov-${g.group}`}>{t(`group.${g.group}` as Key)}</h2>
+          <div className="grid">
+            {(g.items ?? []).map((a) => (
+              <Link key={a.key} to={paths.area(a.key)} className="card tile">
+                <h3><Icon name={a.icon} /> {t(`nav.${a.key}` as Key)}</h3><p className="muted tile-text">{firstSentence(t(`desc.${a.key}` as Key))}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ))}
     </Page>
   );
 }

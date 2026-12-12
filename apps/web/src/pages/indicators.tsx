@@ -2,7 +2,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -114,7 +114,7 @@ export function IndicatorsRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('indiFixtures')}>
           <p className="muted">{t('indiFixturesHelp')}</p>
-          {(v.fixtures ?? []).length === 0 && <p role="note" className="notice info">{t('indiNoFixtures')}</p>}
+          {(v.fixtures ?? []).length === 0 && <Notice kind="info" role="note">{t('indiNoFixtures')}</Notice>}
           <Table caption={t('indiFixtures')} head={[t('indiFixtureLabel'), t('indiSampleNum'), t('indiSampleDen'), t('indiSampleEx'), t('indiExpected'), t('indiActual'), t('status')]}
             rows={(v.fixtures ?? []).map((x) => [x.label, show(x.numerator), show(x.denominator), String(x.exclusions), x.expectedStatus === 'VALUE' ? String(x.expectedValue) : t('indires.UNDEFINED'), x.actualStatus === 'VALUE' ? String(x.actualValue) : t('indires.UNDEFINED'),
               <StatusBadge key="p" text={x.passed ? t('indiPassed') : t('indiFailed')} tone={x.passed ? 'success' : 'danger'} />])} />
@@ -142,8 +142,8 @@ export function IndicatorsRecordPage({ id }: { id?: string }) {
               rows={rows.map((s) => [s.period, <Result key="r" s={s} />, s.status === 'VALUE' ? String(s.numerator) : '—', s.status === 'VALUE' ? String(s.denominator) : '—',
                 (s.feeds ?? []).map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ')])} />
           )}</Async>
-          {snaps.data?.some((s) => s.status === 'UNDEFINED') && <p role="note" className="notice info">{t('indiUndefinedNote')}</p>}
-          {snaps.data?.some((s) => s.status === 'SUPPRESSED') && <p role="note" className="notice info">{t('indiSuppressedNote')}</p>}
+          {snaps.data?.some((s) => s.status === 'UNDEFINED') && <Notice kind="info" role="note">{t('indiUndefinedNote')}</Notice>}
+          {snaps.data?.some((s) => s.status === 'SUPPRESSED') && <Notice kind="info" role="note">{t('indiSuppressedNote')}</Notice>}
         </Section>
       </>)}
     </Page>
@@ -157,7 +157,7 @@ export function IndicatorsReports() {
     <Page areaKey="analyticsIndicators" kind="reports" title={t('reportsTitle', { area: t('nav.analyticsIndicators') })}>
       <Async load={r}>{(x) => (
         <Section title={t('indiSummary')}>
-          <Table caption={t('indiSummary')} head={[t('what'), '#']} rows={[[t('indistate.DRAFT'), String(x.drafts)], [t('indistate.PUBLISHED'), String(x.published)], [t('indistate.RETIRED'), String(x.retired)], [t('indistate.REJECTED'), String(x.rejected)],
+          <Table caption={t('indiSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('indistate.DRAFT'), String(x.drafts)], [t('indistate.PUBLISHED'), String(x.published)], [t('indistate.RETIRED'), String(x.retired)], [t('indistate.REJECTED'), String(x.rejected)],
             [t('indiSnapshots'), String(x.snapshots)], [t('indires.UNDEFINED'), String(x.undefined)], [t('indires.SUPPRESSED'), String(x.suppressed)]]} />
         </Section>)}</Async>
     </Page>

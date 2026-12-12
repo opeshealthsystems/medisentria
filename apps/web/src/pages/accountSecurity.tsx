@@ -172,7 +172,7 @@ export function AccountSecurityReports() {
       </p>}
       <Async load={report}>{(r) => <>
         <Section title={t('sessionsRegistered')}><p><strong>{r.registeredSessions}</strong></p></Section>
-        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), '#']} rows={Object.entries(r.deniedByReason ?? {}).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
+        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), t('sumCount')]} numeric={[1]} rows={Object.entries(r.deniedByReason ?? {}).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
         <Section title={t('securityEvents')}><Table caption={t('securityEvents')} head={[t('when'), t('who'), t('what')]}
           rows={(r.revocationsAndSuspensions ?? []).map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang)])} /></Section>
       </>}</Async>

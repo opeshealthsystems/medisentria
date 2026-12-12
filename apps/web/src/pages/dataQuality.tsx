@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Section, StatusBadge, Table, useAction, when } from '../components/ui';
+import { Async, Field, Section, StatusBadge, Table, useAction, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -23,7 +23,7 @@ export function QualityWorkspace() {
   const run = async () => { const r = await detect.run(() => api<{ newIssues: number; alreadyKnown: number }>('POST', `${Q}/detections`, {})); if (r) { setFound(t('dqFound', { n: String(r.newIssues), k: String(r.alreadyKnown) })); list.reload(); } };
   return (
     <Page areaKey="reportsDataQuality" kind="workspace" title={t('nav.reportsDataQuality')} description={t('desc.reportsDataQuality')}>
-      <p role="note" className="notice info">{t('dqNote')}</p>
+      <Notice kind="info" role="note">{t('dqNote')}</Notice>
       {can('reports.data-quality.detect') && (
         <Section title={t('dqDetect')}>
           <div className="row-actions"><button className="btn" disabled={detect.busy} onClick={run}>{t('dqDetectDo')}</button></div>
@@ -84,12 +84,12 @@ export function QualityReports() {
       <Async load={r}>{(x) => (<>
         <Section title={t('dqUnresolved')}>
           {Object.keys(x.unresolvedByRule ?? {}).length === 0 ? <p className="muted">{t('dqNone')}</p> : (
-            <Table caption={t('dqUnresolved')} head={[t('dqRule'), '#']} rows={Object.entries(x.unresolvedByRule ?? {}).map(([k, n]) => [t(`dqr.${k}` as Key), String(n)])} />)}
-          <Table caption={t('dqBySeverity')} head={[t('dqSeverity'), '#']} rows={Object.entries(x.unresolvedBySeverity ?? {}).map(([k, n]) => [t(`dqv.${k}` as Key), String(n)])} />
+            <Table caption={t('dqUnresolved')} head={[t('dqRule'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.unresolvedByRule ?? {}).map(([k, n]) => [t(`dqr.${k}` as Key), String(n)])} />)}
+          <Table caption={t('dqBySeverity')} head={[t('dqSeverity'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.unresolvedBySeverity ?? {}).map(([k, n]) => [t(`dqv.${k}` as Key), String(n)])} />
           <p>{t('dqResolved')}: {x.resolved}</p>
         </Section>
         <Section title={t('dqTrend')}>
-          <Table caption={t('dqTrend')} head={[t('perfPeriod'), '#']} rows={Object.entries(x.detectedByMonth ?? {}).map(([k, n]) => [k, String(n)])} />
+          <Table caption={t('dqTrend')} head={[t('perfPeriod'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.detectedByMonth ?? {}).map(([k, n]) => [k, String(n)])} />
         </Section>
       </>)}</Async>
     </Page>

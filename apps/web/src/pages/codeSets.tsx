@@ -8,6 +8,7 @@ import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { dictionaries, type Key, type Lang } from '../i18n';
 
 interface Release { releaseId: string; systemUri: string; version: string; edition: string; status: string; conceptCount: number; mappingCount: number; sourceLicence: string; contentSha256: string }
 interface Impact { added: string[]; removed: string[]; displayChanged: string[]; unmappedCodes: string[] }
@@ -19,6 +20,7 @@ export const SYSTEMS: [string, string][] = [
   ['http://www.whocc.no/atc', 'ATC'], ['http://hl7.org/fhir/sid/cvx', 'CVX'],
 ];
 const systemName = (uri: string) => SYSTEMS.find(([u]) => u === uri)?.[1] ?? uri;
+const editionName = (edition: string, lang: Lang): string => dictionaries[lang][`csed.${edition}` as Key] ?? edition;
 const editionOf = (system: string) => (system.endsWith('/icd-10') ? 'WHO_ICD10' : system.endsWith('/icd-10-cm') ? 'ICD10_CM' : 'STANDARD');
 
 interface Pointer { seq: number; action: string; releaseId: string; previousReleaseId: string | null; approvalRef: string; actor: string; occurredAt: string }
@@ -49,7 +51,7 @@ export function CodeSetsWorkspace() {
             <Field label={t('csSystem')}>{(id) => <select id={id} value={f.system} onChange={set('system')}>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
             <Field label={t('csVersion')}>{(id) => <input id={id} value={f.version} onChange={set('version')} required />}</Field>
             <Field label={t('csLicence')}>{(id) => <input id={id} value={f.licence} onChange={set('licence')} required />}</Field>
-            <Field label={t('csConcepts')}>{(id) => <textarea id={id} rows={5} value={f.concepts} onChange={set('concepts')} required placeholder="B50.9, Plasmodium falciparum malaria, en" />}</Field>
+            <Field label={t('csConcepts')}>{(id) => <textarea id={id} rows={5} value={f.concepts} onChange={set('concepts')} required placeholder={t('csConceptsExample')} />}</Field>
           </Form>
           {imp.status}
         </Section>
@@ -57,7 +59,7 @@ export function CodeSetsWorkspace() {
       <Section title={t('csReleases')}>
         <Async load={releases}>{(list) => (
         <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('actions')]}
-          rows={list.map((r) => [systemName(r.systemUri), r.version, r.edition, <StatusBadge key="s" text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} />,
+          rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), <StatusBadge key="s" text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} />,
             <Link key={r.releaseId} className="btn small" to={paths.record('codeSets', r.releaseId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>
@@ -89,7 +91,7 @@ export function CodeSetsRecord({ id }: { id?: string }) {
       {r && (
         <Section title={`${systemName(r.systemUri)} ${r.version}`}>
           <dl className="facts">
-            <dt>{t('csSystem')}</dt><dd>{systemName(r.systemUri)}</dd><dt>{t('csEdition')}</dt><dd>{r.edition}</dd><dt>{t('csLicence')}</dt><dd>{r.sourceLicence}</dd>
+            <dt>{t('csSystem')}</dt><dd>{systemName(r.systemUri)}</dd><dt>{t('csEdition')}</dt><dd>{editionName(r.edition, lang)}</dd><dt>{t('csLicence')}</dt><dd>{r.sourceLicence}</dd>
             <dt>{t('status')}</dt><dd><StatusBadge text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} /></dd>
             <dt>{t('integrityDigest')}</dt><dd className="mono">{r.contentSha256}</dd>
           </dl>
@@ -132,8 +134,8 @@ export function CodeSetsReports() {
       <p className="muted">{t('sourceNote')}</p>
       <Section title={t('csReleases')}>
         <Async load={releases}>{(list) => (
-        <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), '#', t('integrityDigest')]}
-          rows={list.map((r) => [systemName(r.systemUri), r.version, r.edition, label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256?.slice(0, 12)}…</span>])} />
+        <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('sumCount'), t('integrityDigest')]} numeric={[4]}
+          rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256?.slice(0, 12)}…</span>])} />
         )}</Async>
       </Section>
     </Page>

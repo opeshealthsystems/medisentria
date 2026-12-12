@@ -2,7 +2,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -36,10 +36,10 @@ export function SyncWorkspace() {
     <Page areaKey="synchronisation" kind="workspace" title={t('nav.synchronisation')} description={t('desc.synchronisation')}>
       <Async load={rep}>{(r) => (
         <>
-          {r.conflictsOpen > 0 && <p role="status" className="notice warning">{t('syncOpenConflicts', { n: String(r.conflictsOpen) })}</p>}
-          {r.wipeOutstanding > 0 && <p role="status" className="notice warning">{t('syncWipeOutstanding', { n: String(r.wipeOutstanding) })}</p>}
+          {r.conflictsOpen > 0 && <Notice kind="warning" role="status">{t('syncOpenConflicts', { n: String(r.conflictsOpen) })}</Notice>}
+          {r.wipeOutstanding > 0 && <Notice kind="warning" role="status">{t('syncWipeOutstanding', { n: String(r.wipeOutstanding) })}</Notice>}
         </>)}</Async>
-      <p role="note" className="notice info">{t('syncNotOfflineReady')}</p>
+      <Notice kind="info" role="note">{t('syncNotOfflineReady')}</Notice>
       {can('synchronisation.enroll') && (
         <Section title={t('syncEnrol')}>
           <p className="muted">{t('syncEnrolHelp')}</p>
@@ -87,7 +87,7 @@ export function SyncRecordPage({ id }: { id?: string }) {
             {['ENROLLED', 'EXPIRED'].includes(v.state) && can('synchronisation.revoke') && <ConfirmButton label={t('syncRevoke')} disabled={!ref || step.busy} onConfirm={() => device('revocation', { reasonRef: ref })} />}
             {v.state === 'REVOKED' && can('synchronisation.revoke') && <ConfirmButton label={t('syncWipe')} disabled={!ref || step.busy} onConfirm={() => device('wipe-confirmation', { evidenceRef: ref })} />}
           </div>
-          {v.state === 'REVOKED' && <p role="status" className="notice warning">{t('syncWipeNote')}</p>}
+          {v.state === 'REVOKED' && <Notice kind="warning" role="status">{t('syncWipeNote')}</Notice>}
           {step.status}
         </Section>
         <Section title={t('syncTransactions')}>
@@ -115,14 +115,14 @@ export function SyncReports() {
     <Page areaKey="synchronisation" kind="reports" title={t('reportsTitle', { area: t('nav.synchronisation') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('syncBacklog')}>
-          <Table caption={t('syncBacklog')} head={[t('what'), '#']} rows={[
+          <Table caption={t('syncBacklog')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             [t('syncTotal'), String(x.transactions)], [t('syncApplied'), String(x.applied)], [t('syncConflictsOpen'), String(x.conflictsOpen)],
             [t('syncOldest'), age(x.maxBacklogSeconds)], [t('syncWipeOut'), String(x.wipeOutstanding)]]} />
         </Section>
         <Section title={t('syncRejected')}>
           {Object.keys(x.rejectedByReason ?? {}).length === 0 ? <p className="muted">{t('syncNone')}</p> : (
-            <Table caption={t('syncRejected')} head={[t('perfReason'), '#']} rows={Object.entries(x.rejectedByReason ?? {}).map(([k, n]) => [reasonLabel(t, k), String(n)])} />)}
-          <Table caption={t('syncDeviceStates')} head={[t('status'), '#']} rows={Object.entries(x.devicesByState ?? {}).map(([k, n]) => [t(`syncd.${k}` as Key), String(n)])} />
+            <Table caption={t('syncRejected')} head={[t('perfReason'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.rejectedByReason ?? {}).map(([k, n]) => [reasonLabel(t, k), String(n)])} />)}
+          <Table caption={t('syncDeviceStates')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.devicesByState ?? {}).map(([k, n]) => [t(`syncd.${k}` as Key), String(n)])} />
           {(x.rejectedDevices ?? []).length > 0 && <ul>{(x.rejectedDevices ?? []).map((d) => <li key={d}><Link to={paths.record('synchronisation', d)}>{t('syncRevokedDevice')}</Link></li>)}</ul>}
         </Section>
       </>)}</Async>

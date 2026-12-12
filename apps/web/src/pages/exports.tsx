@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -27,7 +27,7 @@ export function ExportsWorkspace() {
   const submit = async () => { const exportId = key.forContent(f); const v = await create.run(() => api<Exp>('POST', E, { exportId, level: 'AGGREGATE', ...f })); if (v) { key.done(); nav(paths.record('reportsExports', v.exportId)); } };
   return (
     <Page areaKey="reportsExports" kind="workspace" title={t('nav.reportsExports')} description={t('desc.reportsExports')}>
-      <p role="note" className="notice info">{t('expTestRoute')}</p>
+      <Notice kind="info" role="note">{t('expTestRoute')}</Notice>
       {can('reports.exports.create') && (
         <Section title={t('expCreate')}>
           <p className="muted">{t('expCreateHelp')}</p>
@@ -62,9 +62,9 @@ export function ExportsRecordPage({ id }: { id?: string }) {
       <Async load={exp}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.period} · ${v.recipientRef} · r${v.revision}`}>
-          <p role="note" className="notice info">{t('expTestRoute')}</p>
+          <Notice kind="info" role="note">{t('expTestRoute')}</Notice>
           <dl className="facts"><dt>{t('status')}</dt><dd><State x={v} /></dd><dt>{t('expHash')}</dt><dd><code>{v.definitionHash}</code></dd><dt>{t('expAttempts')}</dt><dd>{v.attempts}</dd></dl>
-          {v.state === 'SENT' && <p role="status" className="notice info">{t('expSentNote')}</p>}
+          {v.state === 'SENT' && <Notice kind="info" role="status">{t('expSentNote')}</Notice>}
           <Field label={t('expReference')}>{(fid) => <input id={fid} value={text} onChange={(e) => setText(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
           <div className="row-actions" aria-live="polite">
             {v.state === 'DRAFT' && !v.superseded && can('reports.exports.decide') && (<>
@@ -92,7 +92,7 @@ export function ExportsReports() {
     <Page areaKey="reportsExports" kind="reports" title={t('reportsTitle', { area: t('nav.reportsExports') })}>
       <Async load={r}>{(x) => (
         <Section title={t('expSummary')}>
-          <Table caption={t('expSummary')} head={[t('what'), '#']} rows={[[t('exps.DRAFT'), String(x.drafts)], [t('exps.APPROVED'), String(x.approved)], [t('exps.SENT'), String(x.sent)], [t('exps.RECONCILED'), String(x.reconciled)], [t('exps.SEND_FAILED'), String(x.sendFailed)], [t('exps.REJECTED'), String(x.rejected)], [t('expSuperseded'), String(x.supersededRevisions)]]} />
+          <Table caption={t('expSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('exps.DRAFT'), String(x.drafts)], [t('exps.APPROVED'), String(x.approved)], [t('exps.SENT'), String(x.sent)], [t('exps.RECONCILED'), String(x.reconciled)], [t('exps.SEND_FAILED'), String(x.sendFailed)], [t('exps.REJECTED'), String(x.rejected)], [t('expSuperseded'), String(x.supersededRevisions)]]} />
         </Section>)}</Async>
     </Page>
   );

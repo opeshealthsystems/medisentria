@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, getToken } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -59,7 +59,7 @@ export function SubscriptionsWorkspace() {
   };
   return (
     <Page areaKey="subscriptions" kind="workspace" title={t('nav.subscriptions')} description={t('desc.subscriptions')}>
-      <p role="note" className="notice info">{t('subNote')}</p>
+      <Notice kind="info" role="note">{t('subNote')}</Notice>
       {can('administration.subscriptions.select') && (
         <Section title={t('subSelect')}>
           <Form busy={sel.busy} submitLabel={t('subSelectDo')} onSubmit={doSelect}>
@@ -111,7 +111,7 @@ export function SubscriptionsRecordPage({ id }: { id?: string }) {
       <Async load={w}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.orgRef} · ${v.planRef}`}>
-          {v.paymentLapsed && <p role="status" className="notice warning">{t('subLapsedNote')}</p>}
+          {v.paymentLapsed && <Notice kind="warning" role="status">{t('subLapsedNote')}</Notice>}
           <dl className="facts">
             <dt>{t('status')}</dt><dd><EStatus s={v.status} /></dd>
             <dt>{t('subKind')}</dt><dd>{t(`subk.${v.planKind}` as Key)}</dd>
@@ -187,7 +187,7 @@ export function SubscriptionsReports() {
       <Async load={r}>{(x) => (
         <Section title={t('subSummary')}>
           <p className="muted">{t('subWatermark')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : t('subNoData')} · {t('subDefinition')}: {x.definitionVersion} · {x.periodStart} – {x.periodEnd}</p>
-          <Table caption={t('subSummary')} head={[t('what'), '#']} rows={[[t('subrActiveTenants'), String(x.activeTenants)], [t('subrSponsoredSeats'), String(x.sponsoredSeats)], [t('subrContractedSeats'), String(x.contractedSeats)],
+          <Table caption={t('subSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('subrActiveTenants'), String(x.activeTenants)], [t('subrSponsoredSeats'), String(x.sponsoredSeats)], [t('subrContractedSeats'), String(x.contractedSeats)],
             [t('subrEntitlements'), String(x.entitlements)], [t('subs.SELECTED'), String(x.selected)], [t('subs.APPROVED'), String(x.approved)], [t('subs.ACTIVE'), String(x.active)], [t('subs.EXPIRED'), String(x.expired)],
             [t('subrLapsed'), String(x.paymentLapsed)], [t('subrExpiring', { n: x.expiringDays }), String(x.expiringSoon)]]} />
         </Section>)}</Async>

@@ -309,7 +309,8 @@ public class PackService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "PACK_REPORT", READ);
-        var all = db.queryForList("select pack_id from pk_pack where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> pack(p, i)).toList();
+        // The report covers every pack of the tenant: an active pack older than the newest 200 must still be counted and listed (the 200 cap applies to the list page only).
+        var all = db.queryForList("select pack_id from pk_pack where tenant_id=? order by created_at desc", UUID.class, p.scope().tenantId()).stream().map(i -> pack(p, i)).toList();
         Map<String, Long> byState = new TreeMap<>(); List<ActiveRow> active = new ArrayList<>(); List<ApprovalRow> approvals = new ArrayList<>();
         for (PackView v : all) {
             byState.merge(v.state(), 1L, Long::sum);

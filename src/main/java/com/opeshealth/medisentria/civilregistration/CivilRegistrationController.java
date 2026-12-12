@@ -12,14 +12,14 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/integrations/civil-registration")
 class CivilRegistrationController {
-    record PrepareBody(UUID noticeId, String noticeRef, String eventType, LocalDate eventDate, String personLink, UUID mortalityRecordId, String evidenceRef, String recipientRef, UUID correctsNoticeId) {}
+    record PrepareBody(UUID noticeId, String noticeRef, String eventType, LocalDate eventDate, String personLink, UUID mortalityRecordId, String evidenceRef, String recipientRef, UUID correctsNoticeId, UUID facilityRef) {}
     record ValidateBody(String issuerRef) {}
     record SendBody(UUID attemptId) {}
     record ReceiptBody(UUID receiptId, String noticeRef, String outcome, String registrationReference, String reasonCode, String eventType, LocalDate eventDate, String registryPersonLink) {}
     private final CivilRegistrationService service;
     CivilRegistrationController(CivilRegistrationService service) { this.service = service; }
 
-    @PostMapping("/notices") NoticeView prepare(@AuthenticationPrincipal Jwt jwt, @RequestBody PrepareBody b) { return service.prepare(Principal.from(jwt), b.noticeId(), b.noticeRef(), b.eventType(), b.eventDate(), b.personLink(), b.mortalityRecordId(), b.evidenceRef(), b.recipientRef(), b.correctsNoticeId()); }
+    @PostMapping("/notices") NoticeView prepare(@AuthenticationPrincipal Jwt jwt, @RequestBody PrepareBody b) { return service.prepare(Principal.from(jwt), b.noticeId(), b.noticeRef(), b.eventType(), b.eventDate(), b.personLink(), b.mortalityRecordId(), b.evidenceRef(), b.recipientRef(), b.correctsNoticeId(), b.facilityRef()); }
     @GetMapping("/notices") List<Summary> notices(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String state) { return service.notices(Principal.from(jwt), state); }
     @GetMapping("/notices/{id}") NoticeView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/notices/{id}/validation") NoticeView validate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ValidateBody b) { return service.validate(Principal.from(jwt), id, b.issuerRef()); }

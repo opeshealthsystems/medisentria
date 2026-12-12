@@ -34,6 +34,22 @@ class TerminologyRegisterIntegrationTest extends FoundationTestBase {
         assertThrows(IllegalArgumentException.class, () -> terminology.releases(principal(tenant, steward), null, "BOGUS"));
     }
 
+    @Test void filtersApplyBeforeTheListLimitSoOldActiveReleasesStayVisible() { // CORE-09-T01 (review finding)
+        UUID tenant = UUID.randomUUID(); String steward = subject("tst"), reviewer = subject("clr");
+        grant(tenant, steward, "terminology_steward", "terminology_management");
+        grant(tenant, reviewer, "clinical_reviewer", "terminology_management");
+        UUID old = UUID.randomUUID();
+        terminology.importRelease(principal(tenant, steward), who(old, "1990", "Malaria"));
+        terminology.publish(principal(tenant, reviewer), old, "approval:old");
+        for (int i = 0; i < 205; i++) {
+            UUID id = UUID.randomUUID();
+            adminSql("insert into terminology_release(tenant_id,release_id,system_uri,version,edition,source_licence,content_sha256,imported_by,imported_at) values (?,?,?,?,?,?,?,?,now()+interval '1 minute')",
+                tenant, id, CodeSystems.SNOMED, "synthetic-" + i, "INTERNATIONAL", "synthetic-licence:test", "0".repeat(64), steward);
+        }
+        assertEquals(List.of(old), terminology.releases(principal(tenant, steward), CodeSystems.ICD10_WHO, "ACTIVE").stream().map(TerminologyService.ReleaseView::releaseId).toList());
+        assertEquals(List.of(old), terminology.releases(principal(tenant, steward), null, "ACTIVE").stream().map(TerminologyService.ReleaseView::releaseId).toList());
+    }
+
     @Test void publicationHistoryKeepsEveryPointerWithApprovalAndPrevious() { // CORE-09-T02
         UUID tenant = UUID.randomUUID(); String steward = subject("tst"), reviewer = subject("clr");
         grant(tenant, steward, "terminology_steward", "terminology_management");

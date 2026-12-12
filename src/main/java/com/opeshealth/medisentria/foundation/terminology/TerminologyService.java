@@ -159,7 +159,13 @@ public class TerminologyService {
         String st = status == null || status.isBlank() ? null : Check.in(status, STATUSES, "status");
         String sys = systemUri == null || systemUri.isBlank() ? null : systemUri;
         if (sys != null && !CodeSystems.known(sys)) throw new IllegalArgumentException("Unknown code system");
-        return releases(p).stream().filter(r -> (sys == null || r.systemUri().equals(sys)) && (st == null || r.status().equals(st))).toList();
+        gate.require(p, "TERMINOLOGY_LIST", READ);
+        // System and computed status are filtered in SQL before the limit, so older matching releases are never cut off.
+        return db.query("select x.release_id from (select r.release_id, r.system_uri, r.imported_at,"
+            + " case when r.release_id=(select a.release_id from terminology_active a where a.tenant_id=r.tenant_id and a.system_uri=r.system_uri order by a.seq desc limit 1) then 'ACTIVE'"
+            + " when exists(select 1 from terminology_active a where a.tenant_id=r.tenant_id and a.release_id=r.release_id) then 'SUPERSEDED' else 'IMPORTED' end as status"
+            + " from terminology_release r where r.tenant_id=?) x where (?::text is null or x.system_uri=?) and (?::text is null or x.status=?) order by x.imported_at desc limit 200",
+            (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), sys, sys, st, st).stream().map(id -> release(p.scope(), id)).toList();
     }
 
     /** CORE-09-P02: every publish/rollback pointer for a code system, oldest first, with approval and previous release. */

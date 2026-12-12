@@ -16,6 +16,7 @@ class GeographyController {
     GeographyController(GeographyService service) { this.service = service; }
     @PostMapping("/versions") GeographyService.VersionView importVersion(@AuthenticationPrincipal Jwt jwt, @RequestBody GeographyService.ImportCommand body) { return service.importVersion(Principal.from(jwt), body); }
     @PostMapping("/versions/{versionId}/publication") GeographyService.VersionView publish(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID versionId, @RequestBody PublishBody body) { return service.publish(Principal.from(jwt), versionId, body.approvalRef()); }
+    @GetMapping("/versions/{versionId}") GeographyService.VersionView version(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID versionId) { return service.versionById(Principal.from(jwt), versionId); }
     @GetMapping("/versions/{versionId}/comparison") GeographyService.Comparison compare(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID versionId) { return service.compare(Principal.from(jwt), versionId); }
     @GetMapping("/units") List<GeographyService.UnitView> asOf(@AuthenticationPrincipal Jwt jwt, @RequestParam LocalDate asOf) { return service.asOf(Principal.from(jwt), asOf); }
     @GetMapping(value = "/units/export", produces = "text/csv") org.springframework.http.ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt, @RequestParam LocalDate asOf) {

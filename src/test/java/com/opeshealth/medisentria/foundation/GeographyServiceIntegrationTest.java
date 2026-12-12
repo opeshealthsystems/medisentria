@@ -85,4 +85,21 @@ class GeographyServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> geography.asOf(principal(tenant, stranger), LocalDate.of(2030, 1, 1)));
         assertEquals(2, denials(tenant, "NO_ACTIVE_GRANT"));
     }
+
+    @Test void exportReflectsBoundariesInForceOnTheDateAndIsAudited() { // CORE-01-T01 / T03: governed export
+        Actors a = actors(); Actors other = actors(); UUID v1 = UUID.randomUUID(), v2 = UUID.randomUUID();
+        geography.importVersion(principal(a.tenant(), a.steward()), new ImportCommand(v1, "CM", "authority:synthetic-1", D2024, units("District, One")));
+        geography.publish(principal(a.tenant(), a.reviewer()), v1, "approval:g1");
+        geography.importVersion(principal(a.tenant(), a.steward()), new ImportCommand(v2, "CM", "authority:synthetic-2", D2025, units("District Two")));
+        geography.publish(principal(a.tenant(), a.reviewer()), v2, "approval:g2");
+        String old = geography.exportCsv(principal(a.tenant(), a.steward()), LocalDate.of(2024, 6, 1));
+        String[] lines = old.split("\n");
+        assertEquals("level,code,name,parent_code,valid_from,valid_to", lines[0]);
+        assertEquals(4, lines.length);
+        assertTrue(old.contains("\"District, One\""), "commas are quoted");
+        assertTrue(geography.exportCsv(principal(a.tenant(), a.reviewer()), LocalDate.of(2025, 6, 1)).contains("District Two"));
+        assertEquals(2, adminCount("select count(*) from audit_event where tenant_id=? and action='GEOGRAPHY_EXPORT'", a.tenant()));
+        assertEquals(1, geography.exportCsv(principal(other.tenant(), other.steward()), LocalDate.of(2025, 6, 1)).split("\n").length, "other tenant sees nothing");
+        assertThrows(FoundationExceptions.Denied.class, () -> geography.exportCsv(principal(a.tenant(), subject("nobody")), LocalDate.of(2025, 6, 1)));
+    }
 }

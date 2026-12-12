@@ -120,6 +120,7 @@ export function OutbreaksRecordPage({ id }: { id?: string }) {
             {v.pendingTransferId ? (<>
               <p role="status" className="notice info">{t('obWaiting', { who: v.pendingTransferTo ?? '' })}</p>
               {manage && subject === v.pendingTransferTo && <div className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => send(`transfers/${v.pendingTransferId}/acknowledge`)}>{t('obAck')}</button></div>}
+              {manage && subject === v.commander && <div className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => send(`transfers/${v.pendingTransferId}/cancel`, { reasonCode: 'withdrawn_by_sender' })}>{t('obCancelTransfer')}</button></div>}
             </>) : manage && (
               <Form busy={step.busy} submitLabel={t('obTransferDo')} onSubmit={() => send('transfers', { transferId: transferKey.forContent(tr), ...tr }, () => { transferKey.done(); setTr({ toCommander: '', reasonCode: '' }); })}>
                 <Field label={t('obToCommander')}>{(fid) => <input id={fid} value={tr.toCommander} onChange={(e) => setTr({ ...tr, toCommander: e.target.value })} required pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>

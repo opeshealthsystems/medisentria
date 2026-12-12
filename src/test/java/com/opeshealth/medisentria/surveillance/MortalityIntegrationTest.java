@@ -255,4 +255,17 @@ class MortalityIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Missing.class, () -> svc.code(b.as(b.coder()), bRid, UUID.randomUUID(), bCert, a.release(), null, null, "A41.9", null), "a release of another tenant");
         assertEquals(1, svc.records(a.as(a.reviewer()), null).size()); assertEquals(r.recordId(), svc.records(a.as(a.reviewer()), null).getFirst().recordId());
     }
+
+    @Test void statusFilterFindsAnOlderMatchingRecordBeyondTheListCap() { // list cap applied after the filter
+        Ctx c = ctx();
+        var old = fullyCoded(c);
+        assertEquals("CODED", old.status());
+        adminSql("with e as (insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by) select ?, gen_random_uuid(), 'link:cap-'||g, ?, '2019', 'A41.9', 'fixture' from generate_series(1,305) g returning episode_id),"
+            + " r as (insert into mort_record(tenant_id,record_id,record_ref,episode_id,patient_link,recorded_by,created_at) select ?, gen_random_uuid(), 'CAP-'||substr(episode_id::text,1,13), episode_id, 'link:cap', 'fixture', clock_timestamp()+interval '1 minute' from e returning record_id)"
+            + " insert into mort_outcome(tenant_id,outcome_id,record_id,outcome,event_time,evidence_kind,evidence_ref,source_version,actor) select ?, gen_random_uuid(), record_id, 'DISCHARGED_ALIVE', now()-interval '1 day', 'FACILITY_DISCHARGE_RECORD', 'evidence:x', 1, 'fixture' from r",
+            c.tenant(), ICD10, c.tenant(), c.tenant());
+        var coded = svc.records(c.as(c.officer()), "CODED");
+        assertEquals(1, coded.size()); assertEquals(old.recordId(), coded.getFirst().recordId());
+        assertEquals(300, svc.records(c.as(c.officer()), null).size(), "the unfiltered list keeps its cap");
+    }
 }

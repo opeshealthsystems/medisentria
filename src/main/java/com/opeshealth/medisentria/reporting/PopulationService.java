@@ -22,7 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
  * is proposed by a data steward and decided once by a different person with step-up; only APPROVED versions are denominators; nothing is edited, a correction is a NEW version that names the one it
  * supersedes, covers every cell of it and is approved separately (the old version is retained and no longer used); a projection is labelled as one and states its method; a zero or missing
  * estimate is never returned (approvedDenominator gives null); every shown aggregate under the small-count threshold is suppressed (Disclosure.DEFAULT_THRESHOLD).
- * Gap: the area must be in force in the published geography today; the geography version that was current for the reference year is not recorded per estimate.
+ * The areas must be in force in the published geography today, and the geography version used for that check is recorded per estimate.
+ * Gap: the geography version current for the reference year itself is not checked.
  */
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
@@ -41,7 +42,7 @@ public class PopulationService {
     public record LineView(String areaCode, String ageBand, String sex, Long population, Long ciLower, Long ciUpper, boolean suppressed) {}
     public record VersionView(UUID versionId, int referenceYear, String kind, boolean projection, String source, String method, String projectionMethod, BigDecimal confidenceLevel,
                               UUID supersedesVersionId, String supersessionReason, String state, boolean superseded, String contentHash, int lineCount, String proposedBy, Instant proposedAt,
-                              String decidedBy, List<LineView> lines) {}
+                              String decidedBy, List<LineView> lines, UUID geographyVersionId) {}
     /** What another module receives: the real estimate (never zero) with its provenance. Callers apply disclosure to their own outputs. */
     public record Denominator(UUID versionId, String areaCode, String ageBand, String sex, int referenceYear, String kind, String source, String method, String projectionMethod,
                               BigDecimal confidenceLevel, long population, long ciLower, long ciUpper) {}
@@ -81,7 +82,8 @@ public class PopulationService {
         Head h = head(t, id);
         List<LineView> lines = withLines ? PopulationRules.disclose(cells(t, id), Disclosure.DEFAULT_THRESHOLD).stream().map(PopulationService::line).toList() : List.of();
         return new VersionView(h.id(), h.year(), h.kind(), h.kind().equals("PROJECTION"), h.source(), h.method(), h.projectionMethod(), h.confidence(), h.supersedes(), h.reason(), h.state(), h.superseded(), h.hash(), h.lines(),
-            h.createdBy(), h.createdAt(), h.decidedBy(), lines);
+            h.createdBy(), h.createdAt(), h.decidedBy(), lines,
+            db.queryForList("select geography_version_id from pop_version_geography where tenant_id=? and version_id=?", UUID.class, t, id).stream().findFirst().orElse(null));
     }
     private static String header(ProposeCommand c, BigDecimal conf) {
         return String.join("|", String.valueOf(c.referenceYear()), c.kind(), c.source().trim(), c.method().trim(), c.projectionMethod() == null ? "" : c.projectionMethod().trim(), conf.toPlainString(),
@@ -117,7 +119,8 @@ public class PopulationService {
         String ref = c.versionId().toString();
         int thisYear = LocalDate.now(ZoneOffset.UTC).getYear();
         if (!projection && c.referenceYear() > thisYear) throw gate.reject(p, "POPULATION_PROPOSE", "pop_version", ref, "population_denominators", "ESTIMATE_FOR_FUTURE_YEAR");
-        Set<String> inForce = geography.effectiveCodes(p.scope(), LocalDate.now(ZoneOffset.UTC));
+        UUID geoVersion = geography.publishedVersionAsOf(p.scope(), LocalDate.now(ZoneOffset.UTC));
+        Set<String> inForce = geography.effectiveCodes(p.scope(), geoVersion, LocalDate.now(ZoneOffset.UTC));
         if (!inForce.containsAll(cells.stream().map(Cell::areaCode).collect(java.util.stream.Collectors.toSet()))) throw gate.reject(p, "POPULATION_PROPOSE", "pop_version", ref, "population_denominators", "GEOGRAPHY_NOT_EFFECTIVE");
         if (c.supersedesVersionId() != null) {
             var old = head(t, c.supersedesVersionId());
@@ -132,6 +135,7 @@ public class PopulationService {
             c.supersedesVersionId() == null ? null : c.supersessionReason().trim(), hash, cells.size(), p.actor());
         db.batchUpdate("insert into pop_line(tenant_id,version_id,area_code,age_band,sex,population,ci_lower,ci_upper) values (?,?,?,?,?,?,?,?)", cells, 500,
             (ps, x) -> { ps.setObject(1, t); ps.setObject(2, c.versionId()); ps.setString(3, x.areaCode()); ps.setString(4, x.ageBand()); ps.setString(5, x.sex()); ps.setLong(6, x.population()); ps.setLong(7, x.ciLower()); ps.setLong(8, x.ciUpper()); });
+        if (geoVersion != null) db.update("insert into pop_version_geography(tenant_id,version_id,geography_version_id) values (?,?,?)", t, c.versionId(), geoVersion);
         audit.record(p, "POPULATION_PROPOSE", "pop_version", ref, "population_denominators", c.kind());
         return view(t, c.versionId(), true);
     }

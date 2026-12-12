@@ -167,4 +167,23 @@ class ContactTracingIntegrationTest extends FoundationTestBase {
         assertEquals(0, rep.contacts()); assertNull(rep.completionPercent(), "no assigned contacts means no rate, not zero"); assertNull(rep.meanEscalationHours());
         assertEquals(1, svc.report(a.as(a.district())).contacts());
     }
+
+    @Test void publishedReportSuppressesSmallCountsAndDifferencingGroups() { // MS-08-T03 (small-count suppression gap)
+        Ctx c = ctx();
+        UUID inc = incident(c, "INVESTIGATING");
+        ContactView a = contact(c, inc, "HOUSEHOLD"), b = contact(c, inc, "HEALTHCARE");
+        assign(c, a, c.tracer()); assign(c, b, c.tracer()); outcome(c, a, c.tracer(), "REACHED");
+        var pub = svc.publishedReport(c.as(c.district()));
+        assertEquals(5, pub.threshold());
+        for (var f : pub.figures()) if (f.key().startsWith("CONTACTS")) { assertEquals("SUPPRESSED", f.status(), f.key()); assertNull(f.value()); }
+        var esc = pub.figures().stream().filter(f -> f.key().equals("CONTACT_ESCALATIONS")).findFirst().orElseThrow();
+        assertEquals("OK", esc.status(), "a true zero is published as zero"); assertEquals(0L, esc.value());
+        assertNull(pub.completionPercent(), "a rate over suppressed counts is withheld");
+        for (int i = 0; i < 4; i++) assign(c, contact(c, inc, "HOUSEHOLD"), c.tracer());
+        var big = svc.publishedReport(c.as(c.district()));
+        var contacts = big.figures().stream().filter(f -> f.key().equals("CONTACTS")).findFirst().orElseThrow();
+        assertEquals("SUPPRESSED", contacts.status(), "a total is suppressed with its small parts so they cannot be recovered by subtraction");
+        assertEquals(6, svc.report(c.as(c.district())).contacts(), "the operational report for authorised roles is unchanged");
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.publishedReport(c.as(c.tracer())));
+    }
 }

@@ -37,6 +37,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.2.1'
+          cache-read-only: false
       - name: Provision isolated synthetic runtime login
         run: |
           docker exec "${{ job.services.postgres.id }}" psql -U product_ci -d product_ci -v ON_ERROR_STOP=1 -c "CREATE ROLE medisentria_runtime LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT PASSWORD 'synthetic-runtime-ci-only';"

@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/surveillance/antimicrobial-resistance")
 class AntimicrobialResistanceController {
-    record ReceiveBody(UUID observationId, UUID labResultId, String isolateRef, String organismCode, String antimicrobialCode, String method, String breakpointVersion, String interpretation, LocalDate collectedOn) {}
+    record ReceiveBody(UUID observationId, UUID labResultId, String isolateRef, String organismCode, String antimicrobialCode, String method, String breakpointVersion, String interpretation, LocalDate collectedOn, UUID facilityRef) {}
     record ValidateBody(String decision, String reasonCode) {}
     record AggregateBody(UUID aggregateId, String period, String scopeRef, String definitionVersion) {}
     record DecisionBody(String decision, String approvalRef) {}
@@ -20,7 +20,7 @@ class AntimicrobialResistanceController {
     AntimicrobialResistanceController(AntimicrobialResistanceService service) { this.service = service; }
 
     @PostMapping("/observations") ObservationView receive(@AuthenticationPrincipal Jwt jwt, @RequestBody ReceiveBody b) {
-        return service.receive(Principal.from(jwt), new ReceiveCommand(b.observationId(), b.labResultId(), b.isolateRef(), b.organismCode(), b.antimicrobialCode(), b.method(), b.breakpointVersion(), b.interpretation(), b.collectedOn()));
+        return service.receive(Principal.from(jwt), new ReceiveCommand(b.observationId(), b.labResultId(), b.isolateRef(), b.organismCode(), b.antimicrobialCode(), b.method(), b.breakpointVersion(), b.interpretation(), b.collectedOn(), b.facilityRef()));
     }
     @GetMapping("/observations") List<ObservationView> observations(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period, @RequestParam(required = false) String state) {
         return service.observations(Principal.from(jwt), period, state);
@@ -32,5 +32,6 @@ class AntimicrobialResistanceController {
     @GetMapping("/aggregates/{id}") AggregateView aggregate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.aggregateDetail(Principal.from(jwt), id); }
     @PostMapping("/aggregates/{id}/decision") AggregateView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideAggregate(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period) { return service.report(Principal.from(jwt), period); }
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period) { return com.opeshealth.medisentria.reporting.ReportCsv.response("antimicrobial-resistance-report", service.report(Principal.from(jwt), period)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period) { return exporter.csv(Principal.from(jwt), "antimicrobial-resistance-report", "antimicrobial_resistance", () -> service.report(Principal.from(jwt), period)); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

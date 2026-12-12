@@ -4,7 +4,7 @@ import { GROUP_ORDER, matchPath } from './routes';
 import { isoDate, oneOf, pageNumber, parseFilters, validFilter, writeFilters } from './hooks/useUrlFilters';
 import { endSessionUrl, tokenPasteAllowed } from './oidc';
 import { shouldBlock } from './hooks/useUnsavedChanges';
-import { anyUnsaved, clearUnsaved, sources } from './hooks/unsavedRegistry';
+import { anyUnsaved, clearUnsaved, markSubmitting, settleSubmit, sources } from './hooks/unsavedRegistry';
 import { dictionaries } from './i18n';
 
 describe('canonical and legacy redirects', () => {
@@ -110,6 +110,18 @@ describe('unsaved changes', () => {
     clearUnsaved();
     expect(anyUnsaved()).toBe(false);
     sources.delete(a); sources.delete(b);
+  });
+  it('a submitted form stays dirty while pending and after a failed save; only success clears it', () => {
+    const f = { current: true };
+    sources.add(f);
+    markSubmitting(f);
+    expect(anyUnsaved()).toBe(true);
+    settleSubmit(false);
+    expect(f.current).toBe(true);
+    markSubmitting(f);
+    settleSubmit(true);
+    expect(f.current).toBe(false);
+    sources.delete(f);
   });
 });
 

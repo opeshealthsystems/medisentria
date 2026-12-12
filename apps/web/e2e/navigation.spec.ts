@@ -100,3 +100,23 @@ test('shell: one current item, translated landmarks and titles, focusable main, 
   await nav(page).getByRole('button', { name: 'Sign out' }).scrollIntoViewIfNeeded();
   await expect(nav(page).getByRole('button', { name: 'Sign out' })).toBeInViewport();
 });
+
+test('a failed save keeps the unsaved-changes warning', async ({ page }) => {
+  await boot(page, (r) => { if (r.request().method() === 'POST') { void r.fulfill({ status: 422, json: { reason: 'INVALID' } }); return true; } return false; });
+  await page.goto('/operations/backups');
+  const form = page.locator('form.form').first();
+  for (const input of await form.locator('input:not([type=checkbox]), textarea').all()) {
+    const type = await input.getAttribute('type');
+    await input.fill(type === 'number' ? '1' : type === 'datetime-local' ? '2026-01-01T10:00' : type === 'date' ? '2026-01-01' : 'ref-1');
+  }
+  await form.evaluate((f) => { (f as HTMLFormElement).noValidate = true; });
+  const posted = page.waitForRequest((r) => r.method() === 'POST');
+  await form.getByRole('button', { name: /schedule/i }).click();
+  await posted;
+  await expect(page.getByRole('alert').first()).toBeVisible();
+  let asked = false;
+  page.once('dialog', (d) => { asked = true; void d.dismiss(); });
+  await nav(page).getByRole('link', { name: 'Audit trail' }).click();
+  await expect.poll(() => asked).toBe(true);
+  await expect(page).toHaveURL(/\/operations\/backups$/);
+});

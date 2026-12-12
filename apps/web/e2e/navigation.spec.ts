@@ -89,7 +89,7 @@ test('shell: one current item, translated landmarks and titles, focusable main, 
   await page.goto('/no-such-page');
   expect(await page.title()).toContain('Page not found');
   await expect(page.locator('main#main')).toHaveAttribute('tabindex', '-1');
-  await page.goto('/audit-trail');
+  await page.goto('/operations/backups');
   await page.getByRole('button', { name: 'FR' }).click();
   await expect(page.getByRole('navigation', { name: "Fil d'Ariane" })).toBeVisible();
   await page.getByRole('button', { name: 'EN' }).click();

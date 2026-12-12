@@ -23,7 +23,13 @@ class OutbreakResponseIntegrationTest extends FoundationTestBase {
         grant(t, c.cmd(), "incident_commander", "outbreak_response"); grant(t, c.cmd2(), "incident_commander", "outbreak_response");
         grant(t, c.district(), "district_officer", "outbreak_response"); grant(t, c.reviewer(), "government_reviewer", "outbreak_response");
         grant(t, c.both(), "incident_commander", "outbreak_response"); grant(t, c.both(), "government_reviewer", "outbreak_response");
+        for (String ref : new String[] { "protocol:outbreak-sop-1", "protocol:p1" }) approvedProtocolFixture(t, ref, "B50"); // governed protocols (register tested in OutbreakProtocolRegisterIntegrationTest)
         return c;
+    }
+    private void approvedProtocolFixture(UUID t, String ref, String condition) {
+        UUID id = UUID.randomUUID();
+        adminSql("insert into ob_protocol(tenant_id,protocol_id,protocol_ref,version,condition_code,title,steps,proposed_by) values (?,?,?,1,?,'Synthetic protocol','Synthetic steps','fixture')", t, id, ref, condition);
+        adminSql("insert into ob_protocol_event(tenant_id,protocol_id,state,approval_ref,actor) values (?,?,'APPROVED','fixture:approval','fixture2')", t, id);
     }
     /** An MS-06 evaluation fixture with the given outcome and review decision (null for not yet reviewed). */
     private UUID signal(Ctx c, String outcome, String review) {

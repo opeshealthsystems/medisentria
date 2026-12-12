@@ -1263,6 +1263,7 @@ test.describe('outbreak response pages (stubbed API; real-API evidence is in the
   const handlers = {
     '/api/v1/surveillance/outbreaks/incidents$': (r: Route) => r.fulfill({ json: [inc] }),
     '/api/v1/surveillance/outbreaks/incidents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: inc }),
+    '/api/v1/surveillance/outbreaks/protocols$': (r: Route) => r.fulfill({ json: [] }),
     '/api/v1/surveillance/outbreaks/report$': (r: Route) => r.fulfill({ json: { incidents: 1, openIncidents: 1, investigating: 1, confirmed: 0, ruledOut: 0, closed: 0, noActionYet: 0, tasks: 1, tasksDone: 0, tasksOverdue: 1, meanHoursToFirstAction: 1.5 } }),
     '/api/v1/surveillance/alerts/evaluations$': (r: Route) => r.fulfill({ json: [] }),
   };
@@ -1280,6 +1281,26 @@ test.describe('outbreak response pages (stubbed API; real-API evidence is in the
     await expect(page.getByRole('button', { name: 'Confirm outbreak' })).toHaveCount(0); // deciding needs the reviewer capability
     await page.goto('/surveillance/outbreaks/reports');
     await expect(page.getByText('Mean time to first action').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the protocol register shows the version in force and a reviewer approves with a reference', async ({ page }) => {
+    const pr = (v: number, state: string, inForce: boolean) => ({ protocolId: `00000000-0000-4000-8000-00000000000${v}`, protocolRef: 'protocol:malaria-ob', version: v, conditionCode: 'B50',
+      title: 'Malaria outbreak investigation', steps: `Steps of version ${v}`, proposedBy: 'author', state, inForce });
+    let decided: Record<string, unknown> | null = null;
+    await stub(page, ['surveillance.outbreaks.read', 'surveillance.outbreaks.protocols.decide'], { ...handlers,
+      '/api/v1/surveillance/outbreaks/protocols$': (r: Route) => r.fulfill({ json: [pr(3, 'PROPOSED', false), pr(2, 'APPROVED', true), pr(1, 'APPROVED', false)] }),
+      '/api/v1/surveillance/outbreaks/protocols/[0-9a-f-]{36}/decision$': (r: Route) => { decided = r.request().postDataJSON(); return r.fulfill({ json: pr(3, 'APPROVED', true) }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/outbreaks');
+    const table = page.getByRole('table', { name: 'Response and investigation protocols' });
+    await expect(table.getByRole('row').filter({ hasText: 'v2' })).toContainText('In force');
+    await expect(table.getByRole('row').filter({ hasText: 'v1' })).toContainText('Replaced by a newer version');
+    await expect(page.getByRole('button', { name: 'Propose a protocol version' })).toHaveCount(0); // no propose capability
+    const approve = table.getByRole('row').filter({ hasText: 'v3' }).getByRole('button', { name: 'Approve' });
+    await expect(approve).toBeDisabled(); // an approval reference is required first
+    await page.getByLabel('Approval reference', { exact: true }).fill('approval:ob-1');
+    await approve.click();
+    await expect.poll(() => decided).toEqual({ decision: 'APPROVE', approvalRef: 'approval:ob-1' });
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a reviewer sees the decision controls; French labels', async ({ page }) => {

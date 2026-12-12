@@ -29,6 +29,7 @@ class HivServiceIntegrationTest extends FoundationTestBase {
     @Autowired EpisodeService episodes;
     @Autowired PackService packs;
     @Autowired HivService hiv;
+    @Autowired com.opeshealth.medisentria.foundation.access.AccessService access;
     static final String SYSTEM = "ICD-10-WHO", VERSION = "2019", CODE = "B20";
 
     private record Ctx(UUID tenant, String officer, String district, String hivOfficer, String clinician, String clinician2, String privacy) {
@@ -209,6 +210,11 @@ class HivServiceIntegrationTest extends FoundationTestBase {
         hiv.enrol(c.as(c.hivOfficer()), atB, episode(c, "link:fb", "CONFIRMED", CODE), "enrolment:fb", b);
         hiv.enrol(c.as(c.hivOfficer()), none, episode(c, "link:fn", "CONFIRMED", CODE), "enrolment:fn");
         assertEquals(List.of(atA), hiv.list(c.as(offA)).stream().map(HivService.RecordView::recordId).toList());
+        // Capability discovery (/access/me) must offer the programme to facility-scoped staff, or the UI hides it.
+        var caps = access.myAccess(c.as(offA)).capabilities();
+        assertTrue(caps.containsAll(List.of("programmes.hiv.read", "programmes.hiv.enrol", "programmes.hiv.milestone")), caps.toString());
+        assertTrue(access.myAccess(c.as(clinA)).capabilities().contains("programmes.hiv.verify"));
+        assertFalse(caps.contains("programmes.tuberculosis.read"), "no grant, no capability");
         assertEquals(List.of(a), hiv.facilityOptions(c.as(offA), 0).stream().map(ProgrammeFacility.Option::facilityRef).toList(), "facility staff choose only their facility");
         assertTrue(hiv.facilityOptions(c.as(c.hivOfficer()), 0).stream().map(ProgrammeFacility.Option::facilityRef).toList().containsAll(List.of(a, b)));
         assertEquals(3, hiv.list(c.as(c.hivOfficer())).size(), "tenant-wide staff still see every record");

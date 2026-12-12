@@ -79,6 +79,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
     await expect(proposer.getByRole('heading', { level: 1, name: 'Case signals' })).toBeVisible();
     await proposer.getByLabel('Condition code covered').fill('A00');
     await proposer.getByLabel('Legal basis').fill('Public health act (synthetic)');
+    await proposer.getByLabel('Case definition (classification criteria)').fill('Synthetic case definition: confirmed by laboratory result.');
     await proposer.getByRole('button', { name: 'Propose a rule' }).click();
     await expect(proposer.getByRole('row', { name: /A00/ })).toBeVisible();
     await proposer.getByLabel('Approval reference').fill('CHG-SELF');
@@ -170,6 +171,7 @@ test.describe.serial('malaria programme on the real stack', () => {
     const proposer = await asUser(browser, 'policy.synthetic', '/surveillance/cases');
     await proposer.getByLabel('Condition code covered').fill('B50');
     await proposer.getByLabel('Legal basis').fill('Public health act (synthetic)');
+    await proposer.getByLabel('Case definition (classification criteria)').fill('Synthetic case definition: confirmed by laboratory result.');
     await proposer.getByRole('button', { name: 'Propose a rule' }).click();
     await expect(proposer.getByRole('row', { name: /B50/ })).toBeVisible();
     const approver = await asUser(browser, 'reviewer.synthetic', '/surveillance/cases');

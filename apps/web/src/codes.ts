@@ -159,6 +159,8 @@ const ACTIONS: Record<string, [string, string]> = {
   ACCESS_REJECT: ['Rejected access', 'Accès rejeté'],
   ACCESS_REVOKE: ['Withdrew access', 'Accès retiré'],
   ACCESS_LIST: ['Viewed access grants', 'Consultation des accès'],
+  ACCESS_READ: ['Viewed an access grant history', 'Historique d’un accès consulté'],
+  ACCESS_EXPORT: ['Exported the access grant register', 'Registre des accès exporté'],
   ACCESS_REPORT: ['Viewed the access report', 'Consultation du rapport d’accès'],
   ACCESS_SELF: ['Viewed own access', 'Consultation de son propre accès'],
   AUDIT_EXPORT: ['Read the audit record', 'Lecture du registre d’audit'],

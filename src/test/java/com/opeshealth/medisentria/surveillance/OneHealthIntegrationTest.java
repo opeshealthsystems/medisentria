@@ -209,6 +209,7 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> svc.validate(c.as(local), elsewhere.signalId(), "VALIDATED", "HIGH", "LAB_CONFIRMED"), "validation stays a tenant-wide role");
         String nowhere = subject("ohn");
         grant(c.tenant(), nowhere, "one_health_officer", "one_health_surveillance", "facility:" + facilityIn(c.tenant(), "OH-R1"));
-        assertEquals(0, svc.signals(c.as(nowhere), null, null, null, null).size(), "a region-level facility does not see districts two levels down");
+        var regional = svc.signals(c.as(nowhere), null, null, null, null).stream().map(SignalView::signalId).collect(java.util.stream.Collectors.toSet());
+        assertEquals(java.util.Set.of(inDistrict.signalId(), elsewhere.signalId()), regional, "a region-level facility sees its districts (direct children) but not health areas two levels down");
     }
 }

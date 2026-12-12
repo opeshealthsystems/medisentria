@@ -129,6 +129,11 @@ class CommodityIntegrationTest extends FoundationTestBase {
         assertEquals(1, denials(c.tenant(), "COMMODITY_QUANTITY_EXCEEDS_STOCK"));
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.requestRedistribution(c.as(c.off1()), norm.snapshotId(), UUID.randomUUID(), "facility:" + UUID.randomUUID(), d("1"), "cover"));
         assertEquals(1, denials(c.tenant(), "COMMODITY_DESTINATION_NOT_ACTIVE"));
+        UUID lapsed = activeFacility(c.tenant()); // activated, but its latest submission's licence has expired: not eligible
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,2,?,'authority:syn','NATIONAL_REGISTRY','lic:syn',current_date-1,'CM-SYN','rep:syn','fixture')",
+            c.tenant(), lapsed, "SYN-" + lapsed.toString().substring(0, 8));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.requestRedistribution(c.as(c.off1()), norm.snapshotId(), UUID.randomUUID(), "facility:" + lapsed, d("1"), "cover"));
+        assertEquals(2, denials(c.tenant(), "COMMODITY_DESTINATION_NOT_ACTIVE"));
         // The requester cannot answer their own request (off2 also holds pharmacist); a receipt needs an accepted request.
         UUID rq = UUID.randomUUID();
         svc.requestRedistribution(c.as(c.off2()), norm.snapshotId(), rq, "store-2", d("100"), "cover");

@@ -288,7 +288,7 @@ public class CommodityService {
     }
 
     private boolean activeFacility(UUID t, UUID facilityRef) {
-        return "ACTIVATED".equals(db.query("select state from facility_event where tenant_id=? and facility_ref=? order by revision desc, seq desc limit 1", (rs, n) -> rs.getString(1), t, facilityRef).stream().findFirst().orElse(null));
+        return com.opeshealth.medisentria.foundation.facility.FacilityEligibility.eligible(db, t, facilityRef); // activated and licence unexpired
     }
 
     /** A pharmacist other than the requester accepts (with a dispatch reference) or declines (with a reason). */

@@ -49,7 +49,58 @@ public class CommodityService {
     private final JdbcTemplate db;
     private final Gate gate;
     private final AuditService audit;
-    public CommodityService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+    private final List<CommoditySourceConnector> connectors;
+    public static final String SOURCE_CONTRACT = "commodity-stock-source-v1";
+    public record PullView(UUID runId, String sourceRef, String contractVersion, String outcome, int received, int unchanged, int stale, int refused, String actor, Instant at) {}
+    public CommodityService(JdbcTemplate db, Gate gate, AuditService audit, List<CommoditySourceConnector> connectors) { this.db = db; this.gate = gate; this.audit = audit; this.connectors = connectors; }
+
+    /**
+     * Pulls the current positions from an authoritative stock source through its secured contract connector. Every record goes through the same ingest rules as a
+     * single snapshot (newer source version only, unapproved units stored but not counted); the run records how many were received, already held, stale or refused.
+     * A source that cannot be reached is recorded as UNAVAILABLE and changes nothing: missing is never zero. A source without a configured connector is refused.
+     * Snapshot ids are derived from source, product, lot, location and source version, so pulling the same source again never stores a position twice.
+     */
+    @Transactional
+    public PullView pull(Principal p, UUID runId, String sourceRef) {
+        gate.require(p, "COMMODITY_SOURCE_PULL", OFFICER);
+        Check.required(runId, "runId"); Check.match(sourceRef, Check.REF, "sourceRef");
+        UUID t = p.scope().tenantId();
+        var prior = pullRow(t, runId);
+        if (prior.isPresent()) { if (prior.get().sourceRef().equals(sourceRef)) return prior.get(); throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
+        CommoditySourceConnector c = connectors.stream().filter(x -> x.supports(sourceRef)).findFirst()
+            .orElseThrow(() -> gate.reject(p, "COMMODITY_SOURCE_PULL", "cm_source_pull", runId.toString(), PURPOSE_NAME, "COMMODITY_SOURCE_NOT_CONFIGURED"));
+        List<CommoditySourceConnector.SourceRecord> records;
+        try { records = c.fetch(sourceRef, SOURCE_CONTRACT); } catch (RuntimeException e) { records = null; }
+        int received = 0, unchanged = 0, stale = 0, refused = 0;
+        if (records != null) for (var r : records) {
+            UUID sid = UUID.nameUUIDFromBytes(("cm-source|" + t + "|" + sourceRef + "|" + r.productCode() + "|" + r.lotRef() + "|" + r.locationRef() + "|" + r.sourceVersion()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            boolean held = !db.queryForList("select 1 from cm_snapshot where tenant_id=? and snapshot_id=?", Integer.class, t, sid).isEmpty();
+            try {
+                receive(p, sid, r.productCode(), r.lotRef(), r.locationRef(), r.quantity(), r.unit(), r.observedAt(), r.sourceVersion(), r.expiryDate(), r.avgDailyUse());
+                if (held) unchanged++; else received++;
+            } catch (FoundationExceptions.Conflict e) {
+                if ("STALE_SOURCE_VERSION".equals(e.getMessage())) stale++; else refused++;
+            } catch (FoundationExceptions.Rejected | IllegalArgumentException e) { refused++; }
+        }
+        String outcome = records == null ? "UNAVAILABLE" : "COMPLETED";
+        db.update("insert into cm_source_pull(tenant_id,run_id,source_ref,contract_version,outcome,received,unchanged,stale,refused,actor) values (?,?,?,?,?,?,?,?,?,?)",
+            t, runId, sourceRef, SOURCE_CONTRACT, outcome, received, unchanged, stale, refused, p.actor());
+        audit.record(p, "COMMODITY_SOURCE_PULL", "cm_source_pull", runId.toString(), PURPOSE_NAME, outcome);
+        return pullRow(t, runId).orElseThrow();
+    }
+
+    /** The latest source pulls (most recent first). */
+    @Transactional
+    public List<PullView> pulls(Principal p) {
+        gate.require(p, "COMMODITY_SOURCE_PULL_LIST", OFFICER);
+        return db.query(PULL_SQL + " order by seq desc limit 50", (rs, n) -> pullOf(rs), p.scope().tenantId());
+    }
+
+    private static final String PULL_SQL = "select run_id,source_ref,contract_version,outcome,received,unchanged,stale,refused,actor,occurred_at from cm_source_pull where tenant_id=?";
+    private static PullView pullOf(ResultSet rs) throws SQLException {
+        return new PullView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getInt(6), rs.getInt(7), rs.getInt(8), rs.getString(9), rs.getTimestamp(10).toInstant());
+    }
+    private Optional<PullView> pullRow(UUID t, UUID runId) { return db.query(PULL_SQL + " and run_id=?", (rs, n) -> pullOf(rs), t, runId).stream().findFirst(); }
 
     private static boolean same(BigDecimal a, BigDecimal b) { return a == null ? b == null : b != null && a.compareTo(b) == 0; }
     private static Instant micros(Instant i) { return i.truncatedTo(ChronoUnit.MICROS); }

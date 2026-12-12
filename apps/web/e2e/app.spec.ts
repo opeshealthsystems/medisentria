@@ -2551,6 +2551,24 @@ test.describe('medical commodity pages (stubbed API; backend evidence is in Comm
     await page.goto('/logistics/commodities');
     await expect(page.getByRole('heading', { level: 1, name: 'Produits médicaux' })).toBeVisible();
   });
+  test('a source pull goes through the contract connector and an unreachable source is shown as unavailable, never as zero', async ({ page }) => {
+    const pulls = [{ runId: ID, sourceRef: 'mock:down', contractVersion: 'commodity-stock-source-v1', outcome: 'UNAVAILABLE', received: 0, unchanged: 0, stale: 0, refused: 0, actor: 'logofficer.synthetic', at: '2026-12-12T08:00:00Z' }];
+    const posted: unknown[] = [];
+    await stub(page, ['logistics.commodities.read', 'logistics.commodities.source.pull'], { ...handlers,
+      '/api/v1/logistics/commodities/source-pulls$': (r: Route) => {
+        if (r.request().method() !== 'POST') return r.fulfill({ json: pulls });
+        posted.push(r.request().postDataJSON());
+        return r.fulfill({ json: { ...pulls[0], sourceRef: 'mock:lmis', outcome: 'COMPLETED', received: 3 } });
+      } });
+    await signIn(page, '/sign-in');
+    await page.goto('/logistics/commodities');
+    await expect(page.getByRole('row', { name: /mock:down/ }).getByText('Source unavailable')).toBeVisible();
+    await page.getByLabel('Source reference').fill('mock:lmis');
+    await page.getByRole('button', { name: 'Pull from source' }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toMatchObject({ sourceRef: 'mock:lmis' });
+    expect((posted[0] as { runId: string }).runId).toMatch(/^[0-9a-f-]{36}$/);
+  });
 });
 
 test.describe('antimicrobial resistance pages (stubbed API)', () => {

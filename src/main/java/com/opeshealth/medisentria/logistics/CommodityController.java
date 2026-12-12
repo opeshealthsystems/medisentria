@@ -37,6 +37,9 @@ class CommodityController {
     @PostMapping("/snapshots/{id}/redistributions") RedistributionView redistribute(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody RedistributionBody b) {
         return service.requestRedistribution(Principal.from(jwt), id, b.requestId(), b.toLocationRef(), b.baseQuantity(), b.reasonCode());
     }
+    record PullBody(UUID runId, String sourceRef) {}
+    @PostMapping("/source-pulls") PullView pull(@AuthenticationPrincipal Jwt jwt, @RequestBody PullBody b) { return service.pull(Principal.from(jwt), b.runId(), b.sourceRef()); }
+    @GetMapping("/source-pulls") List<PullView> pulls(@AuthenticationPrincipal Jwt jwt) { return service.pulls(Principal.from(jwt)); }
     @GetMapping("/redistributions") List<RedistributionView> redistributions(@AuthenticationPrincipal Jwt jwt) { return service.redistributions(Principal.from(jwt)); }
     @PostMapping("/redistributions/{id}/response") RedistributionView respond(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ResponseBody b) { return service.respond(Principal.from(jwt), id, b.decision(), b.ref()); }
     @PostMapping("/redistributions/{id}/receipt") RedistributionView receipt(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReceiptBody b) { return service.reconcileReceipt(Principal.from(jwt), id, b.receiptRef(), b.receivedBaseQuantity()); }

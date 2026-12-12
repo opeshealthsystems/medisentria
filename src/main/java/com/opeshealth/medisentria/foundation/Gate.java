@@ -37,12 +37,51 @@ public class Gate {
         return sessionProblem(p) == null && hasGrant(p, r);
     }
 
+    /** As {@link #can}, also counting facility-scope grants: for modules that honour {@link #requireScoped}. */
+    public boolean canScoped(Principal p, Requirement r) {
+        DatabaseScope.bind(db, p.scope());
+        return sessionProblem(p) == null && (hasGrant(p, r) || !facilityGrants(p, r).isEmpty());
+    }
+
     public void require(Principal p, String action, Requirement r) {
         DatabaseScope.bind(db, p.scope());
         String reason = sessionProblem(p);
         if (reason == null && !hasGrant(p, r)) reason = "NO_ACTIVE_GRANT";
         if (reason == null && r.stepUp() && !p.hasStepUp(Instant.now())) reason = "STEP_UP_REQUIRED";
         if (reason != null) deny(p, action, String.join("|", new TreeSet<>(r.roles())), reason, r.purposes().iterator().next());
+    }
+
+    /**
+     * Facility-aware authorisation over the existing grant scopes ("tenant" or "facility:<uuid>"). A tenant-scope grant for the
+     * requirement returns {@code null} (no restriction). Otherwise the caller needs at least one facility-scope grant for the same
+     * roles and purposes; the returned set is the facilities they may see. No grant at all: audited denial, as {@link #require}.
+     */
+    public java.util.Set<java.util.UUID> requireScoped(Principal p, String action, Requirement r) {
+        DatabaseScope.bind(db, p.scope());
+        String reason = sessionProblem(p);
+        java.util.Set<java.util.UUID> facilities = null;
+        if (reason == null && !hasGrant(p, r)) {
+            facilities = facilityGrants(p, r);
+            if (facilities.isEmpty()) reason = "NO_ACTIVE_GRANT";
+        }
+        if (reason == null && r.stepUp() && !p.hasStepUp(Instant.now())) reason = "STEP_UP_REQUIRED";
+        if (reason != null) deny(p, action, String.join("|", new TreeSet<>(r.roles())), reason, r.purposes().iterator().next());
+        return facilities;
+    }
+
+    private java.util.Set<java.util.UUID> facilityGrants(Principal p, Requirement r) {
+        List<Object> args = new ArrayList<>();
+        args.add(p.scope().tenantId()); args.add(p.actor());
+        args.addAll(r.roles()); args.addAll(r.purposes());
+        List<String> scopes = db.queryForList("select distinct g.resource_scope from access_grant g where g.tenant_id=? and g.subject=? and g.resource_scope like 'facility:%' and g.role in ("
+            + Check.placeholders(r.roles().size()) + ") and g.purpose in (" + Check.placeholders(r.purposes().size()) + ")"
+            + " and g.valid_from<=clock_timestamp() and g.valid_to>clock_timestamp()"
+            + " and exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED')"
+            + " and not exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state in ('REVOKED','REJECTED'))",
+            String.class, args.toArray());
+        java.util.Set<java.util.UUID> out = new java.util.TreeSet<>();
+        for (String s : scopes) { try { out.add(java.util.UUID.fromString(s.substring("facility:".length()))); } catch (IllegalArgumentException ignored) { /* not a facility id: grants no facility */ } }
+        return out;
     }
 
     /** Audited authorisation denial (HTTP 403). */

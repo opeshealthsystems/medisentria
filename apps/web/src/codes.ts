@@ -805,6 +805,8 @@ const REASONS: Record<string, [string, string]> = {
   WITHDRAWN: ['Withdrawn', 'Retiré'],
   RETIRED: ['Retired', 'Retirée du service'],
   ACTIVE: ['Active', 'En vigueur'],
+  FACILITY_OUT_OF_SCOPE: ['this facility is outside the facilities your access covers', 'cet établissement est hors des établissements couverts par votre accès'],
+  AREA_OUT_OF_SCOPE: ['this area is outside the area of your facilities', 'cette zone est hors de la zone de vos établissements'],
   CATCHMENT_NOT_GEOGRAPHY: ['the catchment must be a published area (geo: followed by its code)', 'l’aire de desserte doit être une zone publiée (geo: suivi de son code)'],
   CATCHMENT_NOT_PUBLISHED: ['the catchment is not an area of the published geography', 'l’aire de desserte n’est pas une zone de la géographie publiée'],
   CATCHMENT_TOO_COARSE: ['the catchment must be below region level', 'l’aire de desserte doit être en dessous du niveau régional'],

@@ -181,4 +181,40 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertEquals("OH-D1", capture(c, "OH-D1", null).areaCode());
         assertEquals(1, adminCount("select count(*) from oh_signal where tenant_id=? and geography_version_id=?", c.tenant(), v2), "resolved against the version in force");
     }
+
+    private UUID facilityIn(UUID t, String geographyCode) {
+        UUID f = UUID.randomUUID();
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,1,?,'authority:syn','NATIONAL_REGISTRY','lic:syn',current_date+365,?,'rep:syn','fixture')",
+            t, f, "SYN-" + f.toString().substring(0, 8), geographyCode);
+        adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'ACTIVATED','fixture')", t, f);
+        return f;
+    }
+
+    @Test void aFacilityScopedOfficerSeesAndCapturesOnlyInTheirFacilityArea() { // MS-26 facility/geography scope
+        Ctx c = ctx();
+        adminSql("insert into geography_unit(tenant_id,version_id,code,level,name,parent_code,valid_from) select tenant_id,version_id,'OH-D2','DISTRICT','Fixture district two','OH-R1','2020-01-01' from geography_version where tenant_id=?", c.tenant());
+        UUID fac = facilityIn(c.tenant(), "OH-D1");
+        String local = subject("ohl");
+        grant(c.tenant(), local, "one_health_officer", "one_health_surveillance", "facility:" + fac);
+        var inHealthArea = capture(c, "OH-H1", null);
+        var inDistrict = capture(c, "OH-D1", null);
+        var elsewhere = capture(c, "OH-D2", null);
+        var seen = svc.signals(c.as(local), null, null, null, null).stream().map(SignalView::signalId).toList();
+        assertTrue(seen.contains(inHealthArea.signalId()) && seen.contains(inDistrict.signalId())); assertFalse(seen.contains(elsewhere.signalId()));
+        assertEquals(3, svc.signals(c.as(c.commander()), null, null, null, null).size(), "a tenant-wide grant is unrestricted");
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), elsewhere.signalId()));
+        assertEquals(inDistrict.signalId(), svc.detail(c.as(local), inDistrict.signalId()).signalId());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.capture(c.as(local), UUID.randomUUID(), ref(), "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-D2", SEEN, "MEDIUM", "evidence:x", null));
+        UUID replayId = UUID.randomUUID(); String replayRef = ref();
+        assertEquals("CAPTURED", svc.capture(c.as(local), replayId, replayRef, "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-H1", SEEN, "MEDIUM", "evidence:x", null).status());
+        assertEquals(replayId, svc.capture(c.as(local), replayId, replayRef, "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-H1", SEEN, "MEDIUM", "evidence:x", null).signalId(), "an in-scope replay is idempotent");
+        String moved = subject("ohm"); // same signal, replayed by an officer whose facility lies elsewhere: the replay must not disclose it
+        grant(c.tenant(), moved, "one_health_officer", "one_health_surveillance", "facility:" + facilityIn(c.tenant(), "OH-D2"));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.capture(c.as(moved), replayId, replayRef, "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-H1", SEEN, "MEDIUM", "evidence:x", null));
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.validate(c.as(local), elsewhere.signalId(), "VALIDATED", "HIGH", "LAB_CONFIRMED"), "validation stays a tenant-wide role");
+        String nowhere = subject("ohn");
+        grant(c.tenant(), nowhere, "one_health_officer", "one_health_surveillance", "facility:" + facilityIn(c.tenant(), "OH-R1"));
+        var regional = svc.signals(c.as(nowhere), null, null, null, null).stream().map(SignalView::signalId).collect(java.util.stream.Collectors.toSet());
+        assertEquals(java.util.Set.of(inDistrict.signalId(), elsewhere.signalId()), regional, "a region-level facility sees its districts (direct children) but not health areas two levels down");
+    }
 }

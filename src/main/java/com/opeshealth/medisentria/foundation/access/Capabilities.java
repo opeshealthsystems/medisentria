@@ -55,6 +55,9 @@ import java.util.Map;
 public final class Capabilities {
     private Capabilities() {}
 
+    /** Capabilities of services whose services honour facility-scope grants (Gate.requireScoped). */
+    static final java.util.Set<String> FACILITY_SCOPED = java.util.Set.of("logistics.commodities.read", "logistics.commodities.report.read", "logistics.commodities.ingest", "logistics.commodities.redistribute",
+        "surveillance.one-health.read", "surveillance.one-health.report.read", "surveillance.one-health.capture");
     public static final Map<String, Gate.Requirement> ALL = new LinkedHashMap<>();
     static {
         ALL.put("governance.consent.read", ConsentGovernanceService.READ);
@@ -405,7 +408,7 @@ public final class Capabilities {
 
     public static List<String> effective(Gate gate, Principal p) {
         List<String> keys = new ArrayList<>();
-        ALL.forEach((key, requirement) -> { if (gate.can(p, requirement)) keys.add(key); });
+        ALL.forEach((key, requirement) -> { if (FACILITY_SCOPED.contains(key) ? gate.canScoped(p, requirement) : gate.can(p, requirement)) keys.add(key); });
         return keys;
     }
 }

@@ -244,6 +244,47 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
         assertEquals(1, adminCount("select count(*) from civil_notice_event where tenant_id=? and notice_id=? and state in ('REGISTERED','REJECTED')", c.tenant(), b.noticeId()));
     }
 
+    private UUID activeFacility(UUID t) {
+        UUID f = UUID.randomUUID();
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,1,?,'authority:syn','NATIONAL_REGISTRY','lic:syn',current_date+365,'CM-SYN','rep:syn','fixture')",
+            t, f, "SYN-" + f.toString().substring(0, 8));
+        adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'ACTIVATED','fixture')", t, f);
+        return f;
+    }
+
+    @Test void aFacilityScopedLiaisonPreparesSendsAndSeesOnlyTheirFacilityNotices() { // MS-25 facility scope
+        Ctx c = ctx();
+        UUID mine = activeFacility(c.tenant()), other = activeFacility(c.tenant());
+        String local = subject("cvl");
+        grant(c.tenant(), local, "civil_liaison", "civil_registration", "facility:" + mine);
+        LocalDate born = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(local), UUID.randomUUID(), ref(), "BIRTH", born, "link:sc-0", null, "evidence:b", "mock:registry", null), "a facility-scoped liaison must name one of their facilities");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(local), UUID.randomUUID(), ref(), "BIRTH", born, "link:sc-0", null, "evidence:b", "mock:registry", null, other));
+        UUID ownId = UUID.randomUUID(); String ownRef = ref();
+        var own = svc.prepare(c.as(local), ownId, ownRef, "BIRTH", born, "link:sc-1", null, "evidence:b", "mock:registry", null, mine);
+        assertEquals(own.noticeId(), svc.prepare(c.as(local), ownId, ownRef, "BIRTH", born, "link:sc-1", null, "evidence:b", "mock:registry", null, mine).noticeId(), "an in-scope replay is idempotent");
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.prepare(c.as(c.preparer()), ownId, ownRef, "BIRTH", born, "link:sc-1", null, "evidence:b", "mock:registry", null, other), "a replay naming another facility is a conflict");
+        String narrowed = subject("cvn"); // same request replayed by a liaison whose access covers only the other facility
+        grant(c.tenant(), narrowed, "civil_liaison", "civil_registration", "facility:" + other);
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.prepare(c.as(narrowed), ownId, ownRef, "BIRTH", born, "link:sc-1", null, "evidence:b", "mock:registry", null, mine), "a replay never reads back a notice outside the caller's facilities");
+        var theirs = svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", born, "link:sc-2", null, "evidence:b", "mock:registry", null, other);
+        var plain = birth(c, "link:sc-3");
+        assertEquals(java.util.List.of(own.noticeId()), svc.notices(c.as(local), null).stream().map(Summary::noticeId).toList());
+        assertEquals(3, svc.notices(c.as(c.steward()), null).size(), "a tenant-wide grant is unrestricted");
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), theirs.noticeId()));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), plain.noticeId()), "a notice without a facility is tenant-only");
+        svc.validate(c.as(c.steward()), own.noticeId(), "issuer:facility-1"); svc.validate(c.as(c.steward()), theirs.noticeId(), "issuer:facility-1");
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.send(c.as(local), theirs.noticeId(), UUID.randomUUID()));
+        assertEquals("SENT", svc.send(c.as(local), own.noticeId(), UUID.randomUUID()).state());
+        var rep = svc.report(c.as(local));
+        assertEquals(1, rep.pendingRegistration());
+        assertTrue(rep.deathCompleteness().stream().allMatch(f -> f.value() == null) && rep.registeredCompletenessPercent() == null, "death completeness is tenant-wide: withheld from a facility-scoped report, never zero");
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,2,?,'authority:syn','NATIONAL_REGISTRY','lic:syn',current_date-1,'CM-SYN','rep:syn','fixture')",
+            c.tenant(), other, "SYN-" + other.toString().substring(0, 8)); // activated, but its latest licence has expired: not eligible
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", born, "link:sc-4", null, "evidence:b", "mock:registry", null, other));
+        assertEquals(1, denials(c.tenant(), "FACILITY_NOT_ACTIVE"));
+    }
+
     @Test void stateFilterFindsAnOlderMatchingNoticeBeyondTheListCap() { // list cap applied after the filter
         Ctx c = ctx();
         var old = birth(c, "link:baby-old");

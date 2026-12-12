@@ -21,6 +21,15 @@ class AccessController {
     @GetMapping("/grants") List<AccessService.GrantView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String subject) {
         return service.list(Principal.from(jwt), subject);
     }
+    @GetMapping("/register") AccessService.GrantPage register(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String state, @RequestParam(required = false) String role,
+            @RequestParam(required = false) String search, @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "50") int limit) {
+        return service.register(Principal.from(jwt), state, role, search, cursor, limit);
+    }
+    @GetMapping("/grants/{grantId}") AccessService.GrantDetail detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID grantId) { return service.detail(Principal.from(jwt), grantId); }
+    @GetMapping(value = "/register/export", produces = "text/csv") org.springframework.http.ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt) {
+        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=team-access-grants.csv")
+            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportCsv(Principal.from(jwt)));
+    }
     @GetMapping("/me") AccessService.MyAccess me(@AuthenticationPrincipal Jwt jwt) { return service.myAccess(Principal.from(jwt)); }
     @GetMapping("/report") AccessService.ExpiryReport report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
 }

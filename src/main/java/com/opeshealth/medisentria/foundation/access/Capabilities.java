@@ -78,6 +78,7 @@ public final class Capabilities {
         ALL.put("team-access.report.read", AccessService.REVIEW);
         ALL.put("team-access.request", AccessService.ADMIN);
         ALL.put("team-access.decide", AccessService.DECIDE);
+        ALL.put("team-access.export", AccessService.EXPORT);
         ALL.put("administration.subscriptions.read", EntitlementService.READ);
         ALL.put("administration.subscriptions.report.read", EntitlementService.READ);
         ALL.put("administration.subscriptions.select", EntitlementService.ADMIN);

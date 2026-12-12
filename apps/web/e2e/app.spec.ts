@@ -65,7 +65,7 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
   const json = (data: unknown, status = 200) => (r: Route) => r.fulfill({ status, json: data });
   const table: [RegExp, Handler][] = [
     [/\/access\/me$/, json({ subject: 'tester', roles, capabilities: caps })],
-    [/\/access\/grants$/, json([grant])], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
+    [/\/access\/grants$/, json([grant])], [/\/access\/grants\/[0-9a-f-]{36}$/, json({ grant, requestedAt: '2026-01-01T09:00:00Z', decisions: [{ state: 'APPROVED', actor: 'approver-1', approvalRef: 'approval:history-1', occurredAt: '2026-01-01T10:00:00Z' }] })], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
     [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)], [/\/api\/v1\/foundation\/facilities(\?.*)?$/, json([facility])],
     [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
     [/\/terminology\/releases$/, json([release])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
@@ -345,6 +345,14 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Session ended' })).toBeVisible();
     await page.goto('/account-security/records/999');
     await expect(page.getByRole('alert')).toContainText('not found');
+  });
+
+  test('grant record shows the decision history with approval references', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto(`/team-access/records/${ID}`);
+    await expect(page.getByRole('heading', { level: 2, name: 'Decision history' })).toBeVisible();
+    await expect(page.getByText('approval:history-1')).toBeVisible();
   });
 
   test('personal account is separate from security administration', async ({ page }) => {

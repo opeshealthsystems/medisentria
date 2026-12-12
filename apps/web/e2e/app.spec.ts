@@ -1742,6 +1742,37 @@ test.describe('child health pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('button', { name: 'Record measurement' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Assign referral' })).toHaveCount(0);
   });
+  test('criteria: a proposed rule set is approved only with an approval reference; a proposal posts the rules', async ({ page }) => {
+    const set = { criteriaId: ID, versionLabel: 'CH-SYN-2', state: 'PROPOSED', proposedBy: 'officer.synthetic', decidedBy: null, approvalRef: null, packVersion: null,
+      rules: [{ lineNo: 1, measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] };
+    const posted: { path: string; body: unknown }[] = [];
+    const record = (r: Route) => { posted.push({ path: new URL(r.request().url()).pathname, body: r.request().postDataJSON() }); return r.fulfill({ json: { ...set, state: 'APPROVED' } }); };
+    await stub(page, ['programmes.child-health.read', 'programmes.child-health.criteria.propose', 'programmes.child-health.criteria.decide'], {
+      ...handlers,
+      '/api/v1/programmes/child-health/criteria$': (r: Route) => (r.request().method() === 'POST' ? record(r) : r.fulfill({ json: [set] })),
+      '/api/v1/programmes/child-health/criteria/[0-9a-f-]{36}/decision$': record,
+    });
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/child-health');
+    await expect(page.getByRole('heading', { name: 'Growth criteria' })).toBeVisible();
+    await expect(page.getByText('Proposed by officer.synthetic')).toBeVisible();
+    const approve = page.getByRole('button', { name: 'Approve', exact: true });
+    await expect(approve).toBeDisabled();
+    await page.getByLabel('Approval reference').fill('approval:syn-ch-2');
+    await approve.click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toEqual({ path: `/api/v1/programmes/child-health/criteria/${ID}/decision`, body: { decision: 'APPROVE', approvalRef: 'approval:syn-ch-2' } });
+    await page.getByLabel('Version').fill('CH-SYN-3');
+    await page.getByLabel('Method').fill('TAPE');
+    await page.getByLabel('Minimum age (months)').fill('6');
+    await page.getByLabel('Maximum age (months)').fill('59');
+    await page.getByLabel('Upper bound').fill('115');
+    await page.getByLabel('Result against approved criteria').fill('SAM');
+    await page.getByRole('button', { name: 'Propose criteria' }).click();
+    await expect.poll(() => posted.length).toBe(2);
+    expect(posted[1].body).toMatchObject({ versionLabel: 'CH-SYN-3', rules: [{ measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] });
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
 });
 
 test.describe('HIV programme pages (stubbed API; real-API evidence is in the real-stack run)', () => {

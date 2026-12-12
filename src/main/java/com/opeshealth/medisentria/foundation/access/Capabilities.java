@@ -101,6 +101,7 @@ public final class Capabilities {
         ALL.put("account-security.report.read", IdentityService.REVIEW);
         ALL.put("account-security.invite", IdentityService.ADMIN);
         ALL.put("account-security.contain", IdentityService.CONTAIN);
+        ALL.put("account-security.export", IdentityService.EXPORT);
         ALL.put("code-sets.read", TerminologyService.READ);
         ALL.put("code-sets.report.read", TerminologyService.READ);
         ALL.put("code-sets.import", TerminologyService.STEWARD);

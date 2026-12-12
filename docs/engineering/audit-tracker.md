@@ -6,6 +6,8 @@ One row per merged PR/commit. HealthCore reuse column says what was reused from 
 |---|---|---|---|---|---|---|---|
 | 2026-12-11 | (this PR) | process | - | - | n/a | Owner rules in CLAUDE.md, this tracker | - |
 
+| 2026-12-12 | see PR | CORE-06 account register, timeline, governed export (build/claude-core-06) | see PR | local CI-equivalent: pass (JDK 25, PostgreSQL 16, `gradle migrateSchema check bootJar`); web tsc+vitest: pass | none: HealthCore has no identity-session component (CORE-06 binding OHN-38/Keycloak); reused existing IdentityService, Gate, AuditService, FacilityService.csv | GET accounts (status/search/cursor), account timeline, period report, step-up CSV export; UI register, account record, report period + download; no migration | PARTIAL: no real IdP, export recipient approval absent |
+
 ## Module queue
 
 | Module | State | Branch |

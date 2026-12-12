@@ -19,6 +19,7 @@ const facility = { facilityRef: ID, revision: 1, officialCode: 'FAC-DEMO-1', sta
 const release = { releaseId: ID, systemUri: 'http://loinc.org', version: '2.77', edition: 'STANDARD', status: 'IMPORTED', conceptCount: 2, mappingCount: 0, sourceLicence: 'synthetic', contentSha256: 'a'.repeat(64) };
 const version = { versionId: ID, countryCode: 'CM', authorityRef: 'synthetic-authority', effectiveFrom: '2026-01-01', status: 'IMPORTED', unitCount: 3 };
 const auditRow = { seq: 7, actor: 'tester', action: 'ACCESS_LIST', resourceType: 'access_grant', decision: 'ALLOW', reasonCode: null, purpose: 'audit_review', occurredAt: '2026-01-02T10:00:00Z', hash: 'b'.repeat(64) };
+const account = { subject: 'user-7', status: 'SUSPENDED', mfaStatus: 'ENROLLED', sessionExpiry: '2026-01-03T10:00:00Z', deviceRef: 'device-1', lastEventAt: '2026-01-02T10:00:00Z' };
 const secEvent = { seq: 3, eventType: 'SESSION_REVOKED', subject: 'someone', sessionRef: null, deviceRef: null, purpose: 'foundation_administration', occurredAt: '2026-01-02T10:00:00Z', actor: 'tester' };
 
 // Set GALLERY=<dir> to save the final screen of every stubbed test (stubbed API: layout evidence only).
@@ -72,6 +73,10 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
     [/\/audit\/events/, json([auditRow])], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
     [/\/audit\/verification$/, json({ valid: true, verifiedCount: 5, brokenAtSeq: null })],
     [/\/identity\/report$/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
+    [/\/identity\/report\?/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
+    [/\/identity\/accounts\?/, json({ items: [account], nextCursor: null })],
+    [/\/identity\/accounts\/user-7$/, json({ account, timeline: [secEvent] })],
+    [/\/identity\/accounts\/(?!user-7$)[^/?]+$/, json({ error: 'NOT_FOUND' }, 404)],
   ];
   for (const [re, h] of table) await page.route((u) => re.test(u.pathname + u.search), h);
   for (const [pattern, h] of Object.entries(extra)) await page.route((u) => new RegExp(pattern).test(u.pathname), h);
@@ -345,6 +350,19 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Session ended' })).toBeVisible();
     await page.goto('/account-security/records/999');
     await expect(page.getByRole('alert')).toContainText('not found');
+  });
+
+  test('account register lists accounts in plain language and opens the account history', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto('/account-security');
+    const row = page.getByRole('row', { name: /user-7/ });
+    await expect(row).toContainText('Suspended');
+    await expect(row).toContainText('Enrolled');
+    await row.getByRole('link').click();
+    await expect(page).toHaveURL(/\/account-security\/records\/user-7$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'Account history' })).toBeVisible();
+    await expect(page.getByText('device-1')).toBeVisible();
   });
 
   test('personal account is separate from security administration', async ({ page }) => {

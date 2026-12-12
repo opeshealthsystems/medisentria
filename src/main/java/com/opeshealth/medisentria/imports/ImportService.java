@@ -127,7 +127,7 @@ public class ImportService {
 
     // ---- upload and validation ---------------------------------------------------------------------------------------------------------------
 
-    private record Parsed(List<String> header, List<List<String>> rows) {}
+    private record Parsed(List<String> header, List<List<String>> rows, List<List<String>> raw) {}
     private static Parsed parse(Principal p, Gate gate, Dataset d, String content, String res) {
         List<List<String>> all;
         try { all = ImportCsv.parse(content); } catch (IllegalArgumentException ex) { throw gate.reject(p, "IMPORT_UPLOAD", "import_batch", res, PURPOSE_NAME, "IMPORT_MALFORMED_CSV"); }
@@ -147,7 +147,7 @@ public class ImportService {
             for (String k : d.keys()) o.add(r.get(header.indexOf(k)).trim());
             ordered.add(o);
         }
-        return new Parsed(d.keys(), ordered);
+        return new Parsed(d.keys(), ordered, rows);
     }
 
     static String sha256(String s) {
@@ -183,7 +183,7 @@ public class ImportService {
         List<Object[]> rows = new ArrayList<>();
         for (int i = 0; i < parsed.rows().size(); i++) {
             List<String> r = parsed.rows().get(i);
-            rows.add(new Object[]{t, c.batchId(), i + 1, r == null ? "" : ImportCsv.store(r), problems.get(i).isEmpty() ? null : String.join(";", problems.get(i))});
+            rows.add(new Object[]{t, c.batchId(), i + 1, ImportCsv.store(r == null ? parsed.raw().get(i) : r), problems.get(i).isEmpty() ? null : String.join(";", problems.get(i))});
         }
         db.batchUpdate("insert into import_row(tenant_id,batch_id,row_no,line,problems) values (?,?,?,?,?)", rows);
         String state = errors == 0 ? "VALIDATED" : "INVALID";
@@ -245,9 +245,9 @@ public class ImportService {
                     if (inForce == null) inForce = geography.effectiveCodes(p.scope(), today);
                     List<String> fields = List.of(v.get("reference_year"), v.get("kind"), v.get("source"), v.get("method"), v.get("projection_method"), ImportDatasets.decimal(v.get("confidence_level")).stripTrailingZeros().toPlainString());
                     if (firstVersionFields == null) firstVersionFields = fields; else if (!firstVersionFields.equals(fields)) pr.add("INCONSISTENT_VERSION_FIELDS");
-                    int year = Integer.parseInt(v.get("reference_year"));
+                    long year = Long.parseLong(v.get("reference_year"));
                     if (year < 1950 || year > 2100) pr.add("reference_year:OUT_OF_RANGE");
-                    if ("ESTIMATE".equals(v.get("kind")) && year > today.getYear()) pr.add("reference_year:ESTIMATE_FOR_FUTURE_YEAR");
+                    else if ("ESTIMATE".equals(v.get("kind")) && year > today.getYear()) pr.add("reference_year:ESTIMATE_FOR_FUTURE_YEAR");
                     if ("PROJECTION".equals(v.get("kind")) == v.get("projection_method").isEmpty()) pr.add("projection_method:REQUIRED_FOR_PROJECTION_ONLY");
                     BigDecimal conf = ImportDatasets.decimal(v.get("confidence_level"));
                     if (conf.compareTo(BigDecimal.valueOf(50)) < 0 || conf.compareTo(new BigDecimal("99.9")) > 0) pr.add("confidence_level:OUT_OF_RANGE");
@@ -364,6 +364,20 @@ public class ImportService {
         }
     }
 
+    /** Whether the reviewer's grants cover every row of the batch: a tenant-scope grant, or (facility datasets) a grant for each row's facility. Malformed rows need tenant scope. */
+    private boolean reviewerCovers(Principal p, Dataset d, UUID t, UUID batchId) {
+        if (gate.can(p, new Gate.Requirement(REVIEWER_ROLES, Gate.TENANT, PURPOSE, false))) return true;
+        if (d.scope() != ScopeKind.FACILITY) return false;
+        int col = d.keys().indexOf(d.facilityColumn());
+        Set<String> facilities = new HashSet<>();
+        for (List<String> r : db.query("select line from import_row where tenant_id=? and batch_id=? order by row_no", (rs, n) -> ImportCsv.restore(rs.getString(1)), t, batchId)) {
+            if (r.size() != d.keys().size()) return false;
+            facilities.add(r.get(col).trim().toLowerCase(Locale.ROOT));
+        }
+        for (String f : facilities) if (!gate.can(p, new Gate.Requirement(REVIEWER_ROLES, "facility:" + f, PURPOSE, false))) return false;
+        return true;
+    }
+
     @Transactional
     public BatchView reject(Principal p, UUID batchId, String reasonCode) {
         requireReviewer(p, "IMPORT_REJECT");
@@ -371,6 +385,7 @@ public class ImportService {
         UUID t = p.scope().tenantId();
         lock("import_batch:" + t + ":" + batchId);
         BatchView b = batch(p, batchId);
+        if (!reviewerCovers(p, dataset(b.dataset()), t, batchId)) throw new FoundationExceptions.Missing(); // never reveal or touch another scope's batch
         if ("REJECTED".equals(b.state())) return b;
         if (!"VALIDATED".equals(b.state()) && !"INVALID".equals(b.state())) throw new FoundationExceptions.Conflict("INVALID_STATE_" + b.state());
         db.update("insert into import_event(tenant_id,batch_id,state,reason_code,actor) values (?,?,?,?,?)", t, batchId, "REJECTED", reasonCode, p.actor());

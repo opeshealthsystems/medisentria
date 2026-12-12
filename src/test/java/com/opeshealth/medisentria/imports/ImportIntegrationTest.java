@@ -228,4 +228,30 @@ class ImportIntegrationTest extends FoundationTestBase {
         Page rest = svc.batches(c.as(c.reviewer()), null, null, all.nextCursor());
         assertEquals(6, rest.items().size()); assertEquals(first.batchId(), rest.items().getLast().batchId());
     }
+    @Test void aFacilityScopedReviewerCannotRejectAnotherFacilitysBatch() {
+        Ctx c = ctx("facility_admin", "workforce_registry");
+        UUID a = facility(c.tenant()), b = facility(c.tenant());
+        String revA = subject("rev");
+        grant(c.tenant(), revA, "import_reviewer", "data_import", "facility:" + a);
+        BatchView forB = upload(c, c.officer(), ImportDatasets.HEALTH_WORKERS, hwCsv("pr:b1," + b + ",NURSE"));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.reject(c.as(revA), forB.batchId(), "wrong_facility"));
+        assertEquals("VALIDATED", svc.detail(c.as(c.officer()), forB.batchId()).batch().state(), "nothing recorded");
+        BatchView malformed = upload(c, c.officer(), ImportDatasets.HEALTH_WORKERS, hwCsv("pr:a9," + a));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.reject(c.as(revA), malformed.batchId(), "wrong_facility"), "malformed rows need tenant scope");
+        BatchView forA = upload(c, c.officer(), ImportDatasets.HEALTH_WORKERS, hwCsv("pr:a1," + a + ",NURSE"));
+        assertEquals("REJECTED", svc.reject(c.as(revA), forA.batchId(), "wrong_facility").state());
+    }
+
+    @Test void malformedRowsKeepTheirCellsAndHugeYearsAreRowErrors() {
+        Ctx c = ctx("population_steward", "population_denominators");
+        publishGeography(c.tenant());
+        String h = "reference_year,kind,source,method,projection_method,confidence_level,area_code,age_band,sex,population,ci_lower,ci_upper\n";
+        BatchView b = upload(c, c.officer(), ImportDatasets.POPULATION, h + "9999999999,ESTIMATE,census:syn,method:syn,,95,SYN-D1,0-4,female,600,580,620\n2024,ESTIMATE,short-row-syn\n");
+        assertEquals("INVALID", b.state());
+        var p = svc.detail(c.as(c.officer()), b.batchId()).problems();
+        assertEquals(List.of("reference_year:OUT_OF_RANGE"), p.get(0).problems());
+        assertEquals(List.of("WRONG_CELL_COUNT"), p.get(1).problems());
+        String report = svc.errorReport(c.as(c.officer()), b.batchId());
+        assertTrue(report.contains("3,WRONG_CELL_COUNT,2024,ESTIMATE,short-row-syn"), report);
+    }
 }

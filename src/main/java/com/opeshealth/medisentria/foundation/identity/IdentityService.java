@@ -79,6 +79,50 @@ public class IdentityService {
         return last(p, "SESSION_ISSUED", p.actor());
     }
 
+    /**
+     * CORE-22 wiring: issues a support-access session for the requesting agent, bound to one named scope and expiring on its own.
+     * Called only from a support-access approval that has already passed the approver's gate and separation-of-duties checks.
+     * Idempotent per session reference.
+     */
+    @Transactional
+    public void issueSupportSession(Principal approver, String subject, String sessionRef, String scopeRef, Instant expiresAt) {
+        Check.match(subject, Check.OPAQUE, "subject"); Check.match(sessionRef, Check.REF, "sessionRef"); Check.match(scopeRef, Check.REF, "scopeRef");
+        Check.required(expiresAt, "expiresAt");
+        if (!db.queryForList("select 1 from identity_event where tenant_id=? and event_type='SESSION_ISSUED' and session_ref=? limit 1", Integer.class, approver.scope().tenantId(), sessionRef).isEmpty()) return;
+        db.update("insert into identity_event(tenant_id,event_type,subject,session_ref,purpose,detail_ref,actor,expires_at) values (?,?,?,?,?,?,?,?)",
+            approver.scope().tenantId(), "SESSION_ISSUED", subject, sessionRef, "support_operations", scopeRef, approver.actor(), java.sql.Timestamp.from(expiresAt));
+        audit.record(approver, "IDENTITY_SUPPORT_SESSION_ISSUE", "session", sessionRef, "support_operations", "SESSION_ISSUED");
+    }
+
+    /** CORE-22 wiring: revokes a support-access session when the access is revoked or the case resolved. No-op if never issued or already revoked. */
+    @Transactional
+    public void revokeSupportSession(Principal actor, String sessionRef) {
+        Check.match(sessionRef, Check.REF, "sessionRef");
+        UUID t = actor.scope().tenantId();
+        var issued = db.queryForList("select subject from identity_event where tenant_id=? and event_type='SESSION_ISSUED' and session_ref=? limit 1", String.class, t, sessionRef);
+        if (issued.isEmpty()) return;
+        if (!db.queryForList("select 1 from identity_event where tenant_id=? and event_type='SESSION_REVOKED' and session_ref=? limit 1", Integer.class, t, sessionRef).isEmpty()) return;
+        db.update("insert into identity_event(tenant_id,event_type,subject,session_ref,purpose,actor) values (?,?,?,?,?,?)", t, "SESSION_REVOKED", issued.getFirst(), sessionRef, "support_operations", actor.actor());
+        audit.record(actor, "IDENTITY_SUPPORT_SESSION_REVOKE", "session", sessionRef, "support_operations", "SESSION_REVOKED");
+    }
+
+    /** Whether a support-access session is live: issued, not revoked, not expired, and its subject is neither suspended nor revoked since issue. */
+    @Transactional(readOnly = true)
+    public boolean supportSessionActive(Principal p, String sessionRef, Instant now) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        UUID tenantId = p.scope().tenantId();
+        var rows = db.queryForList("select event_type, subject, expires_at, seq from identity_event where tenant_id=? and session_ref=? order by seq", tenantId, sessionRef);
+        if (rows.isEmpty() || !"SESSION_ISSUED".equals(rows.getFirst().get("event_type"))) return false;
+        if (rows.stream().anyMatch(r -> "SESSION_REVOKED".equals(r.get("event_type")))) return false;
+        var exp = (java.sql.Timestamp) rows.getFirst().get("expires_at");
+        if (exp == null || !now.isBefore(exp.toInstant())) return false;
+        String subject = (String) rows.getFirst().get("subject"); long seq = ((Number) rows.getFirst().get("seq")).longValue();
+        // Latest suspension state regardless of when the session was issued (as Gate.sessionProblem does); subject revocation since issue.
+        var status = db.queryForList("select event_type from identity_event where tenant_id=? and subject=? and event_type in ('SUSPENDED','REACTIVATED') order by seq desc limit 1", String.class, tenantId, subject);
+        if (!status.isEmpty() && status.getFirst().equals("SUSPENDED")) return false;
+        return db.queryForList("select 1 from identity_event where tenant_id=? and subject=? and seq>? and event_type='SUBJECT_REVOKED' limit 1", Integer.class, tenantId, subject, seq).isEmpty();
+    }
+
     /** Containment after a stolen token or device: takes effect for new requests immediately. Needs step-up. */
     @Transactional
     public EventView revoke(Principal p, Revocation r) {

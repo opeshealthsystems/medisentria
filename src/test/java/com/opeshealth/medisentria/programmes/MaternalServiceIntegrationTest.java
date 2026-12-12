@@ -205,6 +205,12 @@ class MaternalServiceIntegrationTest extends FoundationTestBase {
         UUID e = UUID.randomUUID();
         mn.recordEvent(a.as(a.midwife()), ep, e, "ANC_VISIT", "visit:r1", null, "ATTENDED", when);
         assertEquals(1, mn.recordEvent(a.as(a.midwife()), ep, e, "ANC_VISIT", "visit:r1", null, "ATTENDED", when).events().size());
+        // Regression: PostgreSQL rounds nanoseconds to microseconds, so a time ending in 999,999,999 ns used to be stored in the next millisecond
+        // and the identical replay was refused as REQUEST_ID_REUSED (intermittent smoke failure).
+        Instant edge = Instant.now().minus(Duration.ofHours(2)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusNanos(999_999_999);
+        UUID e2 = UUID.randomUUID();
+        mn.recordEvent(a.as(a.midwife()), ep, e2, "ANC_VISIT", "visit:r-edge", null, "ATTENDED", edge);
+        assertEquals(2, mn.recordEvent(a.as(a.midwife()), ep, e2, "ANC_VISIT", "visit:r-edge", null, "ATTENDED", edge).events().size());
         assertThrows(FoundationExceptions.Conflict.class, () -> mn.recordEvent(a.as(a.midwife()), ep, e, "ANC_VISIT", "visit:r2", null, "ATTENDED", when));
         mn.verifyEvent(a.as(a.officer()), ep, e, "VERIFIED", "SOURCE_CHECKED");
         mn.verifyEvent(a.as(a.officer()), ep, e, "VERIFIED", "SOURCE_CHECKED");

@@ -260,6 +260,18 @@ class CommodityIntegrationTest extends FoundationTestBase {
         assertNotNull(svc.receive(c.as(local), UUID.randomUUID(), "SYN-FAC", "LOT-C", "facility:" + mine, d("1"), "BOX10", ago(1), 1, null, null));
         assertFalse(svc.conversions(c.as(local)).isEmpty(), "approved conversions are tenant reference data");
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.requestRedistribution(c.as(local), b.snapshotId(), UUID.randomUUID(), "facility:" + mine, d("1"), "stockout_cover"));
+        // A delivery from the other facility to this one: the destination officer reaches it from the redistribution list and reconciles it,
+        // without the source snapshot's stock history becoming visible.
+        var c2 = snap(c, "SYN-FAC", "LOT-D", "facility:" + other, "50", "BOX10", 1, today().plusDays(400), "1");
+        UUID inbound = UUID.randomUUID();
+        svc.requestRedistribution(c.as(c.off1()), c2.snapshotId(), inbound, "facility:" + mine, d("100"), "stockout_cover");
+        svc.respond(c.as(c.pharm1()), inbound, "ACCEPT", "dispatch:syn-in");
+        var listed = svc.redistributions(c.as(local)).stream().filter(r -> r.requestId().equals(inbound)).findFirst().orElseThrow();
+        assertEquals("ACCEPTED", listed.state());
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), c2.snapshotId()), "the source snapshot stays out of reach");
+        assertEquals("receipt:syn-in", svc.reconcileReceipt(c.as(local), inbound, "receipt:syn-in", d("100")).receiptRef());
+        String elsewhere = subject("loe"); grant(c.tenant(), elsewhere, "logistics_officer", "commodity_monitoring", "facility:" + activeFacility(c.tenant()));
+        assertTrue(svc.redistributions(c.as(elsewhere)).stream().noneMatch(r -> r.requestId().equals(inbound)), "a third facility does not see the movement");
     }
 
     @Autowired com.opeshealth.medisentria.reporting.ReportExporter exporter;

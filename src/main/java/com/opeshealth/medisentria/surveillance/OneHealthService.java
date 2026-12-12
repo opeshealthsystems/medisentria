@@ -102,6 +102,9 @@ public class OneHealthService {
         var prior = db.query("select signal_ref,sector,source_ref,signal_type,area_code,observed_at,confidence,evidence_ref,lab_result_id from oh_signal where tenant_id=? and signal_id=?",
             (rs, n) -> new Object[] { rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getTimestamp(6).toInstant(), rs.getString(7), rs.getString(8), rs.getObject(9, UUID.class) }, t, signalId);
         if (!prior.isEmpty()) {
+            // A replay must not reveal a signal outside the caller's current areas (a scope may have been narrowed since the first capture).
+            if (scope != null && !Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from oh_signal s where s.tenant_id=? and s.signal_id=? and " + IN_AREAS + ")", Boolean.class, t, signalId, scope, scope, scope, scope)))
+                throw new FoundationExceptions.Missing();
             Object[] o = prior.getFirst();
             if (o[0].equals(signalRef) && o[1].equals(sector) && o[2].equals(sourceRef) && o[3].equals(signalType) && o[4].equals(areaCode) && same((Instant) o[5], observedAt) && o[6].equals(confidence)
                 && o[7].equals(evidenceRef) && Objects.equals(o[8], labResultId)) return view(t, signalId);

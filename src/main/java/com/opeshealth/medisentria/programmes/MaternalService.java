@@ -259,6 +259,8 @@ public class MaternalService {
         scopedEpisode(p, "MATERNAL_EVENT", RECORD, episodeId);
         Check.required(episodeId, "episodeId"); Check.required(eventId, "eventId"); Check.in(serviceCode, OUTCOMES.keySet(), "serviceCode");
         Check.match(visitRef, Check.REF, "visitRef"); Check.in(outcome, OUTCOMES.get(serviceCode), "outcome"); Check.required(eventTime, "eventTime");
+        // PostgreSQL keeps microseconds and rounds anything finer; store and compare exactly that, so an identical replay is never seen as different.
+        eventTime = eventTime.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         if (serviceCode.equals("POSTNATAL_NEWBORN") != (newbornId != null)) throw new IllegalArgumentException("newbornId is required for, and only for, newborn postnatal care");
         EpisodeView v = episode(p, episodeId);
         var existing = db.query("select episode_id,service_code,visit_ref,newborn_id,outcome,event_time from mn_service_event where tenant_id=? and event_id=?",

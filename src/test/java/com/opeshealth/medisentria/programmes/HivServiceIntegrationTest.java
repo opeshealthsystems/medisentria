@@ -105,6 +105,11 @@ class HivServiceIntegrationTest extends FoundationTestBase {
         assertNull(r.cascade().get(3).value()); assertTrue(r.cascade().get(3).suppressed(), "3 suppressed of 5 tested is a small cell");
         assertNull(r.suppressedPercentOfTested(), "a percentage would reveal the suppressed cell");
         assertEquals(2, r.unverifiedMilestones()); assertNotNull(r.sourceWatermark());
+        String csv = hiv.exportCsv(c.as(c.privacy()));
+        assertTrue(csv.startsWith("section,name,value\r\n")); assertTrue(csv.contains("indicator,ENROLLED_CONFIRMED,6\r\n"));
+        assertTrue(csv.contains("indicator,VIRAL_LOAD_SUPPRESSED,SUPPRESSED\r\n"), "the export keeps small cells withheld");
+        assertFalse(csv.contains("link:"), "no patient link leaves in the export");
+        assertThrows(FoundationExceptions.Denied.class, () -> hiv.exportCsv(c.as(c.officer())));
     }
 
     @Test void noAutomaticDiagnosisNoSelfVerificationAndStrictSegmentation() { // MS-15-T02

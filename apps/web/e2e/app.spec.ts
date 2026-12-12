@@ -1742,6 +1742,37 @@ test.describe('child health pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('button', { name: 'Record measurement' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Assign referral' })).toHaveCount(0);
   });
+  test('criteria: a proposed rule set is approved only with an approval reference; a proposal posts the rules', async ({ page }) => {
+    const set = { criteriaId: ID, versionLabel: 'CH-SYN-2', state: 'PROPOSED', proposedBy: 'officer.synthetic', decidedBy: null, approvalRef: null, packVersion: null,
+      rules: [{ lineNo: 1, measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] };
+    const posted: { path: string; body: unknown }[] = [];
+    const record = (r: Route) => { posted.push({ path: new URL(r.request().url()).pathname, body: r.request().postDataJSON() }); return r.fulfill({ json: { ...set, state: 'APPROVED' } }); };
+    await stub(page, ['programmes.child-health.read', 'programmes.child-health.criteria.propose', 'programmes.child-health.criteria.decide'], {
+      ...handlers,
+      '/api/v1/programmes/child-health/criteria$': (r: Route) => (r.request().method() === 'POST' ? record(r) : r.fulfill({ json: [set] })),
+      '/api/v1/programmes/child-health/criteria/[0-9a-f-]{36}/decision$': record,
+    });
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/child-health');
+    await expect(page.getByRole('heading', { name: 'Growth criteria' })).toBeVisible();
+    await expect(page.getByText('Proposed by officer.synthetic')).toBeVisible();
+    const approve = page.getByRole('button', { name: 'Approve', exact: true });
+    await expect(approve).toBeDisabled();
+    await page.getByLabel('Approval reference').fill('approval:syn-ch-2');
+    await approve.click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toEqual({ path: `/api/v1/programmes/child-health/criteria/${ID}/decision`, body: { decision: 'APPROVE', approvalRef: 'approval:syn-ch-2' } });
+    await page.getByLabel('Version').fill('CH-SYN-3');
+    await page.getByLabel('Method').fill('TAPE');
+    await page.getByLabel('Minimum age (months)').fill('6');
+    await page.getByLabel('Maximum age (months)').fill('59');
+    await page.getByLabel('Upper bound').fill('115');
+    await page.getByLabel('Result against approved criteria').fill('SAM');
+    await page.getByRole('button', { name: 'Propose criteria' }).click();
+    await expect.poll(() => posted.length).toBe(2);
+    expect(posted[1].body).toMatchObject({ versionLabel: 'CH-SYN-3', rules: [{ measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] });
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
 });
 
 test.describe('HIV programme pages (stubbed API; real-API evidence is in the real-stack run)', () => {
@@ -1754,6 +1785,7 @@ test.describe('HIV programme pages (stubbed API; real-API evidence is in the rea
     '/api/v1/programmes/hiv/records$': (r: Route) => r.fulfill({ json: [rec] }),
     '/api/v1/programmes/hiv/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
     '/api/v1/programmes/hiv/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/hiv/report/export$': (r: Route) => r.fulfill({ status: 200, contentType: 'text/csv', body: 'section,name,value\r\nindicator,VIRAL_LOAD_SUPPRESSED,SUPPRESSED\r\n' }),
     '/api/v1/programmes/hiv/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'hiv', definitionVersion: 'v1', suppressionThreshold: 5, suppressedPercentOfTested: null, unverifiedMilestones: 1, followUpOverdue: 1, sourceWatermark: '2026-12-01T10:00:00Z',
       cascade: [{ indicator: 'ENROLLED_CONFIRMED', value: 6, suppressed: false }, { indicator: 'ON_TREATMENT', value: 6, suppressed: false }, { indicator: 'VIRAL_LOAD_TESTED', value: 5, suppressed: false }, { indicator: 'VIRAL_LOAD_SUPPRESSED', value: null, suppressed: true }] } }),
   };
@@ -1770,6 +1802,9 @@ test.describe('HIV programme pages (stubbed API; real-API evidence is in the rea
     await expect(page.getByRole('button', { name: 'Assign follow-up' })).toBeVisible();
     await page.goto('/programmes/hiv/reports');
     await expect(page.getByText('Withheld (small number)')).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download report as CSV' }).click();
+    expect((await download).suggestedFilename()).toBe('hiv-report.csv');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a clinician can verify; French labels', async ({ page }) => {
@@ -2590,4 +2625,57 @@ test.describe('one health surveillance pages (stubbed API; real-API evidence is 
     await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('heading', { level: 1, name: 'Surveillance Une seule santé' })).toBeVisible();
   });
+});
+
+test.describe('import centre (stubbed API; backend evidence is in ImportIntegrationTest)', () => {
+  const ds = [{ code: 'health-workers', titleEn: 'Health worker invitations', titleFr: 'Invitations de personnels de santé', descriptionEn: 'Links practitioners.', descriptionFr: 'Rattache des praticiens.', scope: 'FACILITY',
+    columns: [{ key: 'practitioner_ref', labelEn: 'Practitioner reference', labelFr: 'Référence du praticien', type: 'REF', required: true, allowed: [], formatEn: '', formatFr: '', example: 'practitioner:SYN-EXAMPLE' },
+      { key: 'facility_ref', labelEn: 'Facility identifier', labelFr: 'Identifiant de l’établissement', type: 'UUID', required: true, allowed: [], formatEn: '', formatFr: '', example: '' }] }];
+  const batch = { batchId: ID, dataset: 'health-workers', fileName: 'synthetic.csv', fileHash: 'ab'.repeat(32), rowCount: 3, errorCount: 1, state: 'INVALID', reasonCode: null, uploadedBy: 'officer.synthetic', uploadedAt: '2026-12-11T10:00:00Z', decidedBy: null, decidedAt: null };
+  const ready = { ...batch, state: 'VALIDATED', errorCount: 0 };
+  const handlers = (b: typeof batch) => ({
+    '/api/v1/imports/datasets$': (r: Route) => r.fulfill({ json: ds }),
+    '/api/v1/imports/datasets/[a-z-]+/template$': (r: Route) => r.fulfill({ body: '﻿practitioner_ref,facility_ref\r\n', contentType: 'text/csv' }),
+    '/api/v1/imports/batches$': (r: Route) => (r.request().method() === 'POST' ? r.fulfill({ json: b }) : r.fulfill({ json: { items: [b], nextCursor: null } })),
+    '/api/v1/imports/batches/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { batch: b, columns: ['practitioner_ref', 'facility_ref'], problems: b.errorCount ? [{ rowNo: 2, problems: ['facility_ref:UNKNOWN_FACILITY'] }] : [], moreProblems: false } }),
+    '/api/v1/imports/batches/[0-9a-f-]{36}/approval$': (r: Route) => r.fulfill({ json: { ...b, state: 'COMMITTED', decidedBy: 'reviewer.synthetic' } }),
+  });
+  test('an officer downloads a template, uploads a file and sees row problems; no review controls', async ({ page }) => {
+    await stub(page, ['administration.imports.read', 'administration.imports.upload'], handlers(batch));
+    await signIn(page, '/sign-in');
+    await page.goto('/imports');
+    await expect(page.getByRole('heading', { level: 1, name: 'Imports' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Administrative areas' }).first()).toBeVisible();
+    const dl = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download template' }).click();
+    expect((await dl).suggestedFilename()).toBe('health-workers-template.csv');
+    await page.getByLabel('CSV file').setInputFiles({ name: 'synthetic.csv', mimeType: 'text/csv', buffer: Buffer.from('practitioner_ref,facility_ref\npr:syn,x\n') });
+    await page.getByRole('button', { name: 'Upload and check' }).click();
+    await expect(page).toHaveURL(new RegExp(`/imports/records/${ID}$`));
+    await page.getByRole('tab', { name: /Problems/ }).click();
+    await expect(page.getByRole('row', { name: /Facility identifier: no registered facility/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve and save' })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a reviewer approves a checked file; French labels', async ({ page }) => {
+    await stub(page, ['administration.imports.read', 'administration.imports.review'], handlers(ready));
+    await signIn(page, '/sign-in');
+    await page.goto(`/imports/records/${ID}`);
+    await page.getByRole('button', { name: 'Approve and save' }).click();
+    await expect(page.getByText('Saved').first()).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/imports');
+    await expect(page.getByRole('heading', { level: 1, name: 'Imports' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Télécharger le modèle' })).toBeVisible();
+  });
+  for (const width of [360, 768, 1280]) {
+    test(`imports page has no horizontal overflow at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await stub(page, ['administration.imports.read', 'administration.imports.upload', 'administration.imports.review'], handlers(batch));
+      await signIn(page, '/sign-in');
+      await page.goto('/imports');
+      await expect(page.getByRole('heading', { level: 1, name: 'Imports' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    });
+  }
 });

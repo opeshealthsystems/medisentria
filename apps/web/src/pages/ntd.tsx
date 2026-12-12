@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
 import { Page } from '../components/Page';
+import { ReportExport } from '../components/ReportExport';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
@@ -190,6 +191,7 @@ export function NtdReports() {
   return (
     <Page areaKey="programmesNtd" kind="reports" title={t('reportsTitle', { area: t('nav.programmesNtd') })}>
       <p className="muted">{t('ntdRepSource')}</p>
+      <ReportExport path={`${N}/report/export`} filename="tropical-diseases-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('ntdRepTitle')}>
           {r.programmes.length === 0 ? <p className="muted">{t('ntdNone')}</p> : (

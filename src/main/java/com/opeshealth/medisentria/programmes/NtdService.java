@@ -291,4 +291,18 @@ public class NtdService {
         return new ProgrammeView(id, packId, pack.programmeRef(), pack.versionLabel(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode(), (String) head.getFirst()[1], status,
             (String) head.getFirst()[2], cohorts);
     }
+
+    /** Aggregate CSV of the programme report (one row per programme); audited as an export. No case-level data leaves. */
+    @Transactional
+    public String exportCsv(Principal p) {
+        Report r = report(p);
+        List<List<Object>> rows = new ArrayList<>();
+        for (ProgrammeRow x : r.programmes()) rows.add(Arrays.asList(x.programmeRef(), x.packVersion(), x.conditionCode(), x.indicatorVersion(), x.status(), x.confirmedCases(),
+            x.linkedNoLongerConfirmed(), x.interventionCohorts(), x.cohortsWithoutApprovedDenominator(), x.verifiedTreated(), x.unverifiedEvents(), x.rejectedEvents(),
+            x.approvedDenominator(), x.coveragePercent(), x.coverageAboveDenominator()));
+        audit.record(p, "NTD_EXPORT", "ntd_report", "ntd", PURPOSE_NAME, "EXPORTED");
+        return ProgrammeCsv.of(List.of("programmeRef", "packVersion", "conditionCode", "indicatorVersion", "status", "confirmedCases", "linkedNoLongerConfirmed",
+            "interventionCohorts", "cohortsWithoutApprovedDenominator", "verifiedTreated", "unverifiedEvents", "rejectedEvents", "approvedDenominator", "coveragePercent",
+            "coverageAboveDenominator"), rows);
+    }
 }

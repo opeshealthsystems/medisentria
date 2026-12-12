@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -272,5 +273,37 @@ class CommodityIntegrationTest extends FoundationTestBase {
         assertEquals("receipt:syn-in", svc.reconcileReceipt(c.as(local), inbound, "receipt:syn-in", d("100")).receiptRef());
         String elsewhere = subject("loe"); grant(c.tenant(), elsewhere, "logistics_officer", "commodity_monitoring", "facility:" + activeFacility(c.tenant()));
         assertTrue(svc.redistributions(c.as(elsewhere)).stream().noneMatch(r -> r.requestId().equals(inbound)), "a third facility does not see the movement");
+    }
+
+    @Test void aSourcePullIngestsThroughTheConnectorUnderTheSameRulesAndAnUnreachableSourceIsNeverZero() { // MS-27 source connector (mock transport)
+        Ctx c = ctx();
+        approvedConversion(c, "SYN-RDT", "KIT25", "25");
+        UUID run = UUID.randomUUID();
+        var first = svc.pull(c.as(c.off1()), run, "mock:lmis");
+        assertEquals(List.of("COMPLETED", 3, 0, 0, 0), List.of(first.outcome(), first.received(), first.unchanged(), first.stale(), first.refused()));
+        assertEquals(first, svc.pull(c.as(c.off1()), run, "mock:lmis"), "replaying a run pulls nothing again");
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.pull(c.as(c.off1()), run, "mock:lmis-v2"));
+        var page = svc.positions(c.as(c.reviewer()), null, null, null, null, null);
+        assertEquals(3, page.items().size());
+        assertEquals(0, d("1000").compareTo(page.items().stream().filter(s -> s.productCode().equals("SYN-RDT")).findFirst().get().baseQuantity()), "approved unit normalised");
+        assertNull(page.items().stream().filter(s -> s.productCode().equals("SYN-ITN")).findFirst().get().baseQuantity(), "an unapproved unit is stored but never counted");
+        // The same positions again: already held, nothing stored twice. A newer source version replaces nothing and is received.
+        var again = svc.pull(c.as(c.off2()), UUID.randomUUID(), "mock:lmis");
+        assertEquals(List.of(0, 3), List.of(again.received(), again.unchanged()));
+        var v2 = svc.pull(c.as(c.off1()), UUID.randomUUID(), "mock:lmis-v2");
+        assertEquals(1, v2.received());
+        assertEquals(4, adminCount("select count(*) from cm_snapshot where tenant_id=?", c.tenant()));
+        assertEquals(0, d("750").compareTo(svc.positions(c.as(c.reviewer()), null, "LOT-MOCK-1", null, null, null).items().getFirst().baseQuantity()));
+        var older = svc.pull(c.as(c.off1()), UUID.randomUUID(), "mock:lmis");
+        assertEquals(List.of(0, 3, 0), List.of(older.received(), older.unchanged(), older.refused()), "version-1 records are already held and never displace version 2");
+        assertEquals(0, d("750").compareTo(svc.positions(c.as(c.reviewer()), null, "LOT-MOCK-1", null, null, null).items().getFirst().baseQuantity()));
+        // Unreachable source: recorded, nothing changes. Unconfigured source: refused. Pulling needs a tenant-wide logistics officer.
+        var down = svc.pull(c.as(c.off1()), UUID.randomUUID(), "mock:down");
+        assertEquals(List.of("UNAVAILABLE", 0), List.of(down.outcome(), down.received()));
+        assertEquals(4, adminCount("select count(*) from cm_snapshot where tenant_id=?", c.tenant()));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.pull(c.as(c.off1()), UUID.randomUUID(), "lmis:national"));
+        assertEquals(1, denials(c.tenant(), "COMMODITY_SOURCE_NOT_CONFIGURED"));
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.pull(c.as(c.reviewer()), UUID.randomUUID(), "mock:lmis"));
+        assertEquals(5, svc.pulls(c.as(c.off1())).size(), "a refused or conflicting pull is not a run");
     }
 }

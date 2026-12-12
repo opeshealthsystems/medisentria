@@ -217,4 +217,34 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         var regional = svc.signals(c.as(nowhere), null, null, null, null).stream().map(SignalView::signalId).collect(java.util.stream.Collectors.toSet());
         assertEquals(java.util.Set.of(inDistrict.signalId(), elsewhere.signalId()), regional, "a region-level facility sees its districts (direct children) but not health areas two levels down");
     }
+
+    @Test void aReferralIsSentToItsAuthorityOnlyThroughAConfiguredContractRouteAndEveryAttemptIsKept() { // MS-26 external authority (mock transport)
+        Ctx c = ctx();
+        UUID id = capture(c, "OH-D1", null).signalId();
+        svc.validate(c.as(c.officer2()), id, "VALIDATED", "MEDIUM", "FIELD_VERIFIED");
+        UUID plain = UUID.randomUUID(), down = UUID.randomUUID(), ok = UUID.randomUUID();
+        svc.refer(c.as(c.officer()), id, plain, "WATER", "authority:water-1");
+        svc.refer(c.as(c.officer()), id, down, "WILDLIFE", "mock:down");
+        svc.refer(c.as(c.officer()), id, ok, "ANIMAL_HEALTH", "mock:authority");
+        // No contract route for a plain reference: refused and audited, nothing recorded as sent.
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.dispatch(c.as(c.officer()), id, plain, UUID.randomUUID()));
+        assertEquals(1, denials(c.tenant(), "ONE_HEALTH_AUTHORITY_ROUTE_NOT_CONFIGURED"));
+        // An unavailable authority is recorded as such and can be retried; it is never shown as sent.
+        UUID a1 = UUID.randomUUID();
+        var afterDown = svc.dispatch(c.as(c.officer()), id, down, a1);
+        assertEquals("UNAVAILABLE", afterDown.referrals().stream().filter(r -> r.referralId().equals(down)).findFirst().get().dispatch());
+        assertEquals(afterDown, svc.dispatch(c.as(c.officer()), id, down, a1), "replaying an attempt sends nothing again");
+        svc.dispatch(c.as(c.officer()), id, down, UUID.randomUUID());
+        assertEquals(2, svc.detail(c.as(c.officer()), id).referrals().stream().filter(r -> r.referralId().equals(down)).findFirst().get().dispatchAttempts());
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.dispatch(c.as(c.officer()), id, ok, a1), "an attempt id belongs to one referral");
+        // Accepted once; an accepted referral is not sent twice.
+        var sent = svc.dispatch(c.as(c.officer()), id, ok, UUID.randomUUID());
+        assertEquals("ACCEPTED", sent.referrals().stream().filter(r -> r.referralId().equals(ok)).findFirst().get().dispatch());
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.dispatch(c.as(c.officer()), id, ok, UUID.randomUUID()));
+        assertEquals(1, adminCount("select count(*) from oh_referral_dispatch where tenant_id=? and referral_id=? and outcome='ACCEPTED'", c.tenant(), ok));
+        assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='ONE_HEALTH_REFERRAL_DISPATCH' and decision='ALLOW' and reason_code='ACCEPTED'", c.tenant()));
+        // Sending needs the referring role; the commander may read but not send.
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.dispatch(c.as(c.commander()), id, down, UUID.randomUUID()));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.dispatch(c.as(c.officer()), id, UUID.randomUUID(), UUID.randomUUID()), "an unknown referral is not found");
+    }
 }

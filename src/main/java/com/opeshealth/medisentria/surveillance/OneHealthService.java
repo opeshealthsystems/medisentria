@@ -41,7 +41,8 @@ public class OneHealthService {
     public static final String DEFINITION_VERSION = "one-health-report-1";
 
     public record Validation(String decision, String confidence, String reasonCode, String actor, Instant at) {}
-    public record Referral(UUID referralId, String authority, String authorityRef, String actor, Instant at) {}
+    /** dispatch: latest outcome of sending the referral to the authority through its contract transport (ACCEPTED, FAILED, UNAVAILABLE), or null if never sent. */
+    public record Referral(UUID referralId, String authority, String authorityRef, String actor, Instant at, String dispatch, int dispatchAttempts) {}
     public record IncidentLink(UUID incidentId, String incidentRef, String actor, Instant at) {}
     public record Feedback(UUID feedbackId, UUID referralId, String outcome, String feedbackRef, String actor, Instant at) {}
     public record SignalView(UUID signalId, String signalRef, String sector, String sourceRef, String signalType, String areaCode, String areaName, String areaLevel, Instant observedAt,
@@ -53,7 +54,9 @@ public class OneHealthService {
     private final JdbcTemplate db;
     private final Gate gate;
     private final AuditService audit;
-    public OneHealthService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+    private final List<OneHealthAuthorityTransport> transports;
+    public static final String AUTHORITY_CONTRACT = "one-health-referral-v1";
+    public OneHealthService(JdbcTemplate db, Gate gate, AuditService audit, List<OneHealthAuthorityTransport> transports) { this.db = db; this.gate = gate; this.audit = audit; this.transports = transports; }
 
     private static boolean same(Instant a, Instant b) { return a.truncatedTo(ChronoUnit.MICROS).equals(b.truncatedTo(ChronoUnit.MICROS)); }
     private static Instant ts(java.sql.Timestamp t) { return t == null ? null : t.toInstant(); }
@@ -74,8 +77,10 @@ public class OneHealthService {
         Object[] o = r.getFirst();
         var val = db.query("select decision,confidence,reason_code,actor,occurred_at from oh_validation where tenant_id=? and signal_id=?",
             (rs, n) -> new Validation(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), ts(rs.getTimestamp(5))), t, id);
-        var refs = db.query("select referral_id,authority,authority_ref,actor,occurred_at from oh_referral where tenant_id=? and signal_id=? order by seq",
-            (rs, n) -> new Referral(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), ts(rs.getTimestamp(5))), t, id);
+        var refs = db.query("select r.referral_id,r.authority,r.authority_ref,r.actor,r.occurred_at,"
+            + "(select d.outcome from oh_referral_dispatch d where d.tenant_id=r.tenant_id and d.referral_id=r.referral_id order by d.seq desc limit 1),"
+            + "(select count(*) from oh_referral_dispatch d where d.tenant_id=r.tenant_id and d.referral_id=r.referral_id) from oh_referral r where r.tenant_id=? and r.signal_id=? order by r.seq",
+            (rs, n) -> new Referral(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), ts(rs.getTimestamp(5)), rs.getString(6), rs.getInt(7)), t, id);
         var links = db.query("select l.incident_id,i.incident_ref,l.actor,l.occurred_at from oh_incident_link l join ob_incident i on i.tenant_id=l.tenant_id and i.incident_id=l.incident_id where l.tenant_id=? and l.signal_id=? order by l.seq",
             (rs, n) -> new IncidentLink(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), ts(rs.getTimestamp(4))), t, id);
         var fb = db.query("select f.feedback_id,f.referral_id,f.outcome,f.feedback_ref,f.actor,f.occurred_at from oh_feedback f join oh_referral r on r.tenant_id=f.tenant_id and r.referral_id=f.referral_id where f.tenant_id=? and r.signal_id=? order by f.seq",
@@ -169,6 +174,36 @@ public class OneHealthService {
         if (v.referrals().stream().anyMatch(r -> r.authority().equals(authority))) throw new FoundationExceptions.Conflict("ONE_HEALTH_ALREADY_REFERRED");
         db.update("insert into oh_referral(tenant_id,referral_id,signal_id,authority,authority_ref,actor) values (?,?,?,?,?,?)", t, referralId, id, authority, authorityRef, p.actor());
         audit.record(p, "ONE_HEALTH_REFER", "oh_signal", id.toString(), PURPOSE_NAME, "REFERRED");
+        return view(t, id);
+    }
+
+    /**
+     * Sends one referral to its authority through the secured contract transport for the authority reference. Each attempt is recorded (idempotent per attempt id);
+     * an accepted referral is not sent again, and a failed or unavailable one may be retried. Only the referral, signal type, sector, area and evidence reference
+     * leave the system. An authority without a configured contract route is refused, never silently dropped.
+     */
+    @Transactional
+    public SignalView dispatch(Principal p, UUID id, UUID referralId, UUID attemptId) {
+        String[] scope = areas(p, gate.requireScoped(p, "ONE_HEALTH_REFERRAL_DISPATCH", REFER));
+        Check.required(referralId, "referralId"); Check.required(attemptId, "attemptId");
+        UUID t = p.scope().tenantId();
+        if (scope != null && !Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from oh_signal s where s.tenant_id=? and s.signal_id=? and " + IN_AREAS + ")", Boolean.class, t, id, scope, scope, scope, scope)))
+            throw new FoundationExceptions.Missing();
+        SignalView v = view(t, id);
+        Referral r = v.referrals().stream().filter(x -> x.referralId().equals(referralId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
+        var prior = db.query("select referral_id from oh_referral_dispatch where tenant_id=? and attempt_id=?", (rs, n) -> rs.getObject(1, UUID.class), t, attemptId);
+        if (!prior.isEmpty()) { if (prior.getFirst().equals(referralId)) return v; throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
+        if ("ACCEPTED".equals(r.dispatch())) throw new FoundationExceptions.Conflict("ONE_HEALTH_REFERRAL_ALREADY_SENT");
+        OneHealthAuthorityTransport route = transports.stream().filter(x -> x.supports(r.authorityRef())).findFirst()
+            .orElseThrow(() -> reject(p, "ONE_HEALTH_REFERRAL_DISPATCH", id, "ONE_HEALTH_AUTHORITY_ROUTE_NOT_CONFIGURED"));
+        Integer status;
+        try {
+            status = route.send(r.authorityRef(), AUTHORITY_CONTRACT, r.authority(), referralId.toString(), v.signalType(), v.sector(), v.areaCode(),
+                v.observedAt().atZone(ZoneOffset.UTC).toLocalDate().toString(), v.evidenceRef());
+        } catch (RuntimeException e) { status = null; }
+        String outcome = status == null || status == 503 ? "UNAVAILABLE" : status >= 200 && status < 300 ? "ACCEPTED" : "FAILED";
+        db.update("insert into oh_referral_dispatch(tenant_id,attempt_id,referral_id,contract_version,http_status,outcome,actor) values (?,?,?,?,?,?,?)", t, attemptId, referralId, AUTHORITY_CONTRACT, status, outcome, p.actor());
+        audit.record(p, "ONE_HEALTH_REFERRAL_DISPATCH", "oh_referral", referralId.toString(), PURPOSE_NAME, outcome);
         return view(t, id);
     }
 

@@ -48,6 +48,18 @@ export async function downloadCsv(path: string, filename: string): Promise<strin
   return text;
 }
 
+/** Fetches a governed file (for example an approved CSV export) as text, with the same authorisation and error handling as api(). */
+export async function apiText(path: string): Promise<string> {
+  let response: Response;
+  try { response = await fetch('/api/v1' + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } }); } catch { throw new ApiError(0, 'NETWORK'); }
+  if (!response.ok) {
+    let reason = '';
+    try { const j = await response.json(); reason = String(j.reason ?? j.message ?? j.detail ?? ''); } catch { /* no body */ }
+    throw new ApiError(response.status, reason);
+  }
+  return response.text();
+}
+
 export function explain(error: unknown, lang: Lang): string {
   if (!(error instanceof ApiError)) return translate(lang, 'errNetwork');
   const reason = reasonText(error.reason, lang);

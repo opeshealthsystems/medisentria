@@ -9,6 +9,7 @@ import com.opeshealth.medisentria.surveillance.EpisodeService.AttachCommand;
 import com.opeshealth.medisentria.surveillance.SurveillanceService.*;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class EpisodeServiceIntegrationTest extends FoundationTestBase {
     @Autowired SurveillanceService svc;
     @Autowired EpisodeService episodes;
+    @Autowired com.opeshealth.medisentria.foundation.access.AccessService access;
     static final String SYSTEM = "ICD-10-WHO", VERSION = "2019", CODE = "A00";
 
     private record Ctx(UUID tenant, String proposer, String approver, String officer, String district) { Principal as(String who) { return principal(tenant, who); } }
@@ -81,6 +83,20 @@ class EpisodeServiceIntegrationTest extends FoundationTestBase {
         svc.retract(c.as(c.district()), other.signalId(), "SOURCE_RETRACTED");
         assertNull(episodes.detail(c.as(c.district()), episodes.list(c.as(c.district())).stream().filter(e -> e.signalIds().contains(other.signalId())).findFirst().get().episodeId()).effectiveClassification());
         assertEquals(1, episodes.report(c.as(c.district())).episodesWithoutActiveSignals());
+    }
+
+    @Test void episodeRegisterAndOverviewAreScopedAndRoleChecked() { // MS-05-T03, MS-03 overview capability (register/detail/overview pages)
+        Ctx a = ctx(), b = ctx();
+        var s = classified(a, "link:reg", Instant.now().minus(Duration.ofDays(1)), "CONFIRMED");
+        var e = episodes.attach(a.as(a.district()), attach(s.signalId(), null));
+        assertEquals(List.of(e.episodeId()), episodes.list(a.as(a.officer())).stream().map(EpisodeService.EpisodeView::episodeId).toList(), "the register lists the tenant's episodes");
+        assertTrue(episodes.list(b.as(b.officer())).isEmpty(), "another tenant's register is empty");
+        assertThrows(FoundationExceptions.Missing.class, () -> episodes.detail(b.as(b.officer()), e.episodeId()), "another tenant cannot open the episode");
+        assertThrows(FoundationExceptions.Denied.class, () -> episodes.detail(a.as(subject("none")), e.episodeId()), "no surveillance role, no detail");
+        assertThrows(FoundationExceptions.Denied.class, () -> episodes.report(a.as(subject("none"))), "no surveillance role, no overview counts");
+        var caps = access.myAccess(a.as(a.officer())).capabilities();
+        assertTrue(caps.containsAll(List.of("surveillance.overview.read", "surveillance.overview.report.read", "surveillance.cases.read")), caps.toString());
+        assertFalse(access.myAccess(a.as(subject("none"))).capabilities().contains("surveillance.overview.read"), "no grant, no overview");
     }
 
     @Test void scopeReplayAndConflict() { // MS-05-T03

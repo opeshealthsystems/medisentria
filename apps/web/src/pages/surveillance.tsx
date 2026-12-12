@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
@@ -10,7 +10,7 @@ import { useSession } from '../session';
 
 interface Signal { signalId: string; evidenceRef: string; sourceVersion: string; patientLink: string; codeSystem: string; codeVersion: string; conditionCode: string; eventTime: string;
   state: string; classification: string | null; reasonCode: string | null; ingestedBy: string; ingestedAt: string; notificationId: string | null; notificationState: string | null; episodeId: string | null }
-interface Episode { episodeId: string; patientLink: string; conditionCode: string; signalIds: string[]; derivedClassification: string | null; correctedClassification: string | null; correctionReason: string | null; effectiveClassification: string | null }
+interface Episode { episodeId: string; patientLink: string; codeSystem?: string; codeVersion?: string; conditionCode: string; signalIds: string[]; derivedClassification: string | null; correctedClassification: string | null; correctionReason: string | null; effectiveClassification: string | null }
 interface EpisodeReport { episodesByEffectiveClassification: Record<string, number>; episodesWithoutActiveSignals: number; corrected: number }
 interface Policy { policyId: string; episodeWindowDays: number; codeSystem: string; codeVersion: string; diseaseCode: string; notifyWithinHours: number; legalBasis: string; proposedBy: string; state: string; definitionVersion: number; criteria: string | null; effective: boolean }
 interface Notification { notificationId: string; signalId: string; recipientRef: string; legalBasis: string; deadline: string; version: number; state: string; route: string | null; receiptRef: string | null; overdue: boolean }
@@ -71,6 +71,7 @@ export function CasesWorkspace() {
               <Link key={s.signalId} className="btn small" to={paths.record('surveillanceCases', s.signalId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>
+      <EpisodeRegister />
       <PolicySection policies={policies} />
     </Page>
   );
@@ -120,7 +121,15 @@ function PolicySection({ policies }: { policies: ReturnType<typeof useLoad<Polic
   );
 }
 
+/** Episode records share the case area: their friendly address is /surveillance/cases/records/episode-<id>. */
+export const EPISODE_PREFIX = 'episode-';
+export const episodePath = (episodeId: string) => paths.record('surveillanceCases', `${EPISODE_PREFIX}${episodeId}`);
+
 export function CasesRecord({ id }: { id?: string }) {
+  return id?.startsWith(EPISODE_PREFIX) ? <EpisodeRecord id={id.slice(EPISODE_PREFIX.length)} /> : <SignalRecord id={id} />;
+}
+
+function SignalRecord({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
   const sig = useLoad(() => api<Signal>('GET', `${S}/signals/${encodeURIComponent(id ?? '')}`), [id]);
@@ -311,6 +320,160 @@ export function NotificationsReports() {
             { label: t('repOnTime'), value: r.notificationsAcknowledgedOnTime }, { label: t('repAwaiting'), value: r.notificationsAwaitingReceipt },
             { label: t('repOverdue'), value: r.notificationsOverdue }, { label: t('repEscalated'), value: r.notificationsEscalated }]} />
         </Section>)}</Async>
+    </Page>
+  );
+}
+
+// ---------------------------------------------------------------- episode register and detail
+/** Filters an episode list by current classification and a free-text match on condition or person link. */
+export function filterEpisodes(rows: Episode[], cls: string, search: string): Episode[] {
+  const q = search.trim().toLowerCase();
+  return rows.filter((e) => (!cls || (cls === 'NONE' ? !e.effectiveClassification : e.effectiveClassification === cls))
+    && (!q || e.conditionCode.toLowerCase().includes(q) || e.patientLink.toLowerCase().includes(q)));
+}
+
+function EpisodeRegister() {
+  const { t, lang } = useSession();
+  const list = useLoad(() => api<Episode[]>('GET', `${S}/episodes`));
+  const [cls, setCls] = useState('');
+  const [search, setSearch] = useState('');
+  return (
+    <Section title={t('epRegister')}>
+      <FilterBar>
+        <Field label={t('epFilterClass')}>{(id) => (
+          <select id={id} value={cls} onChange={(e) => setCls(e.target.value)}>
+            <option value="">{t('epAll')}</option>
+            {CLASSES.map((c) => <option key={c} value={c}>{label(STATE_LABELS, c, lang)}</option>)}
+            <option value="NONE">{t('repNoData')}</option>
+          </select>)}</Field>
+        <Field label={t('epFilterSearch')}>{(id) => <input id={id} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={200} />}</Field>
+      </FilterBar>
+      <Async load={list}>{(rows) => {
+        const shown = filterEpisodes(rows, cls, search);
+        return shown.length === 0 ? <p className="muted">{t('epNoMatch')}</p> : (
+          <Table caption={t('epRegister')} head={[t('epCondition'), t('epPatient'), t('epSignals'), t('epEffective'), t('actions')]} numeric={[2]}
+            rows={shown.map((e) => [e.conditionCode, e.patientLink, String(e.signalIds.length),
+              <span key="c">{e.effectiveClassification ? label(STATE_LABELS, e.effectiveClassification, lang) : t('repNoData')}{e.correctedClassification ? ` (${t('epCorrected')})` : ''}</span>,
+              <Link key={e.episodeId} className="btn small" to={episodePath(e.episodeId)}>{t('epOpen')}</Link>])} />);
+      }}</Async>
+    </Section>
+  );
+}
+
+function EpisodeRecord({ id }: { id: string }) {
+  const { t, lang } = useSession();
+  const ep = useLoad(() => api<Episode>('GET', `${S}/episodes/${encodeURIComponent(id)}`), [id]);
+  return (
+    <Page areaKey="surveillanceCases" kind="record" title={t('recordTitle', { area: t('nav.surveillanceCases') })} recordLabel={ep.data?.conditionCode}>
+      <Async load={ep}>{(e) => (
+        <Section title={`${t('epTitle')} · ${e.conditionCode}`}>
+          <dl className="facts">
+            <dt>{t('epCondition')}</dt><dd>{e.conditionCode}{e.codeSystem ? ` (${e.codeSystem} ${e.codeVersion ?? ''})` : ''}</dd>
+            <dt>{t('epPatient')}</dt><dd>{e.patientLink}</dd>
+            <dt>{t('epDerived')}</dt><dd>{e.derivedClassification ? label(STATE_LABELS, e.derivedClassification, lang) : '—'}</dd>
+            <dt>{t('epEffective')}</dt><dd>{e.effectiveClassification ? label(STATE_LABELS, e.effectiveClassification, lang) : t('repNoData')}{e.correctedClassification ? ` (${t('epCorrected')})` : ''}</dd>
+            {e.correctionReason && <><dt>{t('epCorrectionReason')}</dt><dd>{e.correctionReason}</dd></>}
+          </dl>
+          <Table caption={t('epSignalList')} head={[t('epSignalList'), t('actions')]}
+            rows={e.signalIds.map((s, i) => [`${i + 1}`, <Link key={s} className="btn small" to={paths.record('surveillanceCases', s)}>{t('sigOpen')}</Link>])} />
+        </Section>)}</Async>
+      <EvidenceHistory episodeId={id} />
+    </Page>
+  );
+}
+
+// ---------------------------------------------------------------- recorded evidence (facility-scoped evidence chain)
+interface EvidenceRow { episodeId: string; command: { eventId: string; revision: number; codeSystem: string; codeVersion: string; diseaseCode: string; recordedClassification: string; evidenceRef: string; retracted: boolean }; actor: string }
+interface EvidenceSnapshot { counts: { codeSystem: string; codeVersion: string; diseaseCode: string; recordedCases: number; recordedConfirmedClassifications: number }[]; evidenceStatus: string }
+
+function EvidenceHistory({ episodeId }: { episodeId: string }) {
+  const { t, lang } = useSession();
+  const hist = useLoad(() => api<EvidenceRow[]>('GET', `/episodes/${encodeURIComponent(episodeId)}`).catch((e) => {
+    if (e instanceof ApiError && e.status === 404) return [] as EvidenceRow[]; throw e; }), [episodeId]);
+  return (
+    <Section title={t('evTitle')}>
+      <p className="muted">{t('evHelp')}</p>
+      <Async load={hist}>{(rows) => rows.length === 0 ? <p className="muted">{t('evNone')}</p> : (
+        <Table caption={t('evTitle')} head={[t('evRevision'), t('epCondition'), t('evClassification'), t('evRetracted'), t('evActor')]} numeric={[0]}
+          rows={rows.map((r) => [String(r.command.revision), `${r.command.diseaseCode} (${r.command.codeSystem} ${r.command.codeVersion})`,
+            label(STATE_LABELS, r.command.recordedClassification, lang), r.command.retracted ? t('evRetracted') : '—', r.actor])} />)}</Async>
+    </Section>
+  );
+}
+
+function EvidenceSnapshotSection() {
+  const { t } = useSession();
+  const snap = useLoad(() => api<EvidenceSnapshot>('GET', '/snapshot'));
+  return (
+    <Section title={t('evSnapshot')}>
+      <p className="muted">{t('evHelp')}</p>
+      <Async load={snap}>{(s) => (<>
+        <p>{t('evStatus')}: <StatusBadge text={s.evidenceStatus} tone={s.evidenceStatus === 'VALID' ? 'success' : 'warning'} /></p>
+        <Table caption={t('evSnapshot')} head={[t('epCondition'), t('evCases'), t('evConfirmed')]} numeric={[1, 2]}
+          rows={s.counts.map((c) => [`${c.diseaseCode} (${c.codeSystem} ${c.codeVersion})`, String(c.recordedCases), String(c.recordedConfirmedClassifications)])} />
+      </>)}</Async>
+    </Section>
+  );
+}
+
+// ---------------------------------------------------------------- overview
+export function OverviewWorkspace() {
+  const { t, lang, can } = useSession();
+  const nav = useNavigate();
+  const report = useLoad(() => api<Report>('GET', `${S}/report`));
+  const episodes = useLoad(() => api<EpisodeReport>('GET', `${S}/episode-report`));
+  const [ref, setRef] = useState('');
+  const valid = /^[0-9a-fA-F-]{36}$/.test(ref.trim());
+  return (
+    <Page areaKey="surveillanceOverview" kind="workspace" title={t('nav.surveillanceOverview')} description={t('desc.surveillanceOverview')}>
+      <p className="muted">{t('sourceNote')}</p>
+      <Async load={report}>{(r) => (<>
+        <Section title={t('ovSignals')}>
+          <Counts keys={[{ label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined },
+            { label: t('repClassified'), value: r.classified }, { label: t('repLatency'), value: r.averageIngestionLatencyMinutes ?? t('repNoData') }]} />
+          {can('surveillance.cases.read') && <p><Link className="btn small" to={paths.area('surveillanceCases')}>{t('ovGoCases')}</Link></p>}
+        </Section>
+        <Section title={t('ovNotifications')}>
+          <Counts keys={[{ label: t('repAwaiting'), value: r.notificationsAwaitingReceipt }, { label: t('repOverdue'), value: r.notificationsOverdue }, { label: t('repEscalated'), value: r.notificationsEscalated }]} />
+          {can('surveillance.notifications.read') && <p><Link className="btn small" to={paths.area('surveillanceNotifications')}>{t('ovGoNotifications')}</Link></p>}
+        </Section>
+      </>)}</Async>
+      <Async load={episodes}>{(r) => (
+        <Section title={t('ovEpisodes')}>
+          <Counts keys={[...Object.entries(r.episodesByEffectiveClassification).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
+            { label: t('epNoActive'), value: r.episodesWithoutActiveSignals }, { label: t('epCorrected'), value: r.corrected }]} />
+        </Section>)}</Async>
+      <Section title={t('evLookup')}>
+        <FilterBar onSubmit={(e) => { e.preventDefault(); if (valid) nav(paths.record('surveillanceOverview', ref.trim().toLowerCase())); }}>
+          <Field label={t('evEpisodeId')}>{(id) => <input id={id} value={ref} onChange={(e) => setRef(e.target.value)} pattern="[0-9a-fA-F\-]{36}" />}</Field>
+          <button className="btn small" type="submit" disabled={!valid}>{t('evOpen')}</button>
+        </FilterBar>
+      </Section>
+    </Page>
+  );
+}
+
+export function OverviewRecord({ id }: { id?: string }) {
+  const { t } = useSession();
+  return (
+    <Page areaKey="surveillanceOverview" kind="record" title={t('recordTitle', { area: t('nav.surveillanceOverview') })} recordLabel={id?.slice(0, 8)}>
+      <EvidenceHistory episodeId={id ?? ''} />
+    </Page>
+  );
+}
+
+export function OverviewReports() {
+  const { t } = useSession();
+  const report = useLoad(() => api<Report>('GET', `${S}/report`));
+  return (
+    <Page areaKey="surveillanceOverview" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceOverview') })}>
+      <p className="muted">{t('sourceNote')}</p>
+      <Async load={report}>{(r) => (
+        <Section title={t('repSignals')}>
+          <Counts keys={[{ label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined },
+            { label: t('repClassified'), value: r.classified }, { label: t('repLatency'), value: r.averageIngestionLatencyMinutes ?? t('repNoData') }]} />
+        </Section>)}</Async>
+      <EvidenceSnapshotSection />
     </Page>
   );
 }

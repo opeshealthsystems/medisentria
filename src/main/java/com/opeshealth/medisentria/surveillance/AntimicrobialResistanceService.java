@@ -85,8 +85,10 @@ public class AntimicrobialResistanceService {
         return db.queryForList("select 1 from terminology_code where tenant_id=? and release_id=? and code=? limit 1", Integer.class, p.scope().tenantId(), rel.getFirst(), code).isEmpty() ? "NOT_IN_ACTIVE_RELEASE" : "IN_ACTIVE_RELEASE";
     }
 
+    /** Same rule as FacilityService.eligibleForOfficialReports: the latest registry state is ACTIVATED and the latest revision's licence has not expired. */
     private boolean activeFacility(UUID t, UUID facilityRef) {
-        return "ACTIVATED".equals(db.query("select state from facility_event where tenant_id=? and facility_ref=? order by revision desc, seq desc limit 1", (rs, n) -> rs.getString(1), t, facilityRef).stream().findFirst().orElse(null));
+        return Boolean.TRUE.equals(db.queryForObject("select coalesce((select e.state='ACTIVATED' from facility_event e where e.tenant_id=? and e.facility_ref=? order by e.revision desc, e.seq desc limit 1),false)"
+            + " and coalesce((select s.licence_expiry>=current_date from facility_submission s where s.tenant_id=? and s.facility_ref=? order by s.revision desc limit 1),false)", Boolean.class, t, facilityRef, t, facilityRef));
     }
 
     private ObservationView view(Principal p, Row r, boolean withLab) {

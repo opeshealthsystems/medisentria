@@ -234,5 +234,11 @@ class AntimicrobialResistanceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.submitAggregate(c.as(c.amr()), UUID.randomUUID(), period(), "facility:" + UUID.randomUUID(), "FIRST_ISOLATE_MONTHLY_V1"), "unknown facility refused");
         UUID r3 = verifiedResult(c, "spec:fac-3");
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.receive(c.as(c.verifier()), new ReceiveCommand(UUID.randomUUID(), r3, "iso:F3", ECOLI, CIPRO, "DISK_DIFFUSION", "EUCAST-2026", "S", today(), UUID.randomUUID())));
+        // An activated facility whose licence has expired is not eligible for official reporting (FacilityService.eligibleForOfficialReports).
+        UUID lapsed = activeFacility(c.tenant());
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,2,?,'authority:syn','NATIONAL_REGISTRY','lic:syn2',current_date-1,'CM-SYN','rep:syn','fixture')",
+            c.tenant(), lapsed, "SYN2-" + lapsed.toString().substring(0, 8));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.receive(c.as(c.verifier()), new ReceiveCommand(UUID.randomUUID(), r3, "iso:F3", ECOLI, CIPRO, "DISK_DIFFUSION", "EUCAST-2026", "S", today(), lapsed)), "expired licence");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.submitAggregate(c.as(c.amr()), UUID.randomUUID(), period(), "facility:" + lapsed, "FIRST_ISOLATE_MONTHLY_V1"), "expired licence");
     }
 }

@@ -2587,3 +2587,56 @@ test.describe('one health surveillance pages (stubbed API; real-API evidence is 
     await expect(page.getByRole('heading', { level: 1, name: 'Surveillance Une seule santé' })).toBeVisible();
   });
 });
+
+test.describe('import centre (stubbed API; backend evidence is in ImportIntegrationTest)', () => {
+  const ds = [{ code: 'health-workers', titleEn: 'Health worker invitations', titleFr: 'Invitations de personnels de santé', descriptionEn: 'Links practitioners.', descriptionFr: 'Rattache des praticiens.', scope: 'FACILITY',
+    columns: [{ key: 'practitioner_ref', labelEn: 'Practitioner reference', labelFr: 'Référence du praticien', type: 'REF', required: true, allowed: [], formatEn: '', formatFr: '', example: 'practitioner:SYN-EXAMPLE' },
+      { key: 'facility_ref', labelEn: 'Facility identifier', labelFr: 'Identifiant de l’établissement', type: 'UUID', required: true, allowed: [], formatEn: '', formatFr: '', example: '' }] }];
+  const batch = { batchId: ID, dataset: 'health-workers', fileName: 'synthetic.csv', fileHash: 'ab'.repeat(32), rowCount: 3, errorCount: 1, state: 'INVALID', reasonCode: null, uploadedBy: 'officer.synthetic', uploadedAt: '2026-12-11T10:00:00Z', decidedBy: null, decidedAt: null };
+  const ready = { ...batch, state: 'VALIDATED', errorCount: 0 };
+  const handlers = (b: typeof batch) => ({
+    '/api/v1/imports/datasets$': (r: Route) => r.fulfill({ json: ds }),
+    '/api/v1/imports/datasets/[a-z-]+/template$': (r: Route) => r.fulfill({ body: '﻿practitioner_ref,facility_ref\r\n', contentType: 'text/csv' }),
+    '/api/v1/imports/batches$': (r: Route) => (r.request().method() === 'POST' ? r.fulfill({ json: b }) : r.fulfill({ json: { items: [b], nextCursor: null } })),
+    '/api/v1/imports/batches/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { batch: b, columns: ['practitioner_ref', 'facility_ref'], problems: b.errorCount ? [{ rowNo: 2, problems: ['facility_ref:UNKNOWN_FACILITY'] }] : [], moreProblems: false } }),
+    '/api/v1/imports/batches/[0-9a-f-]{36}/approval$': (r: Route) => r.fulfill({ json: { ...b, state: 'COMMITTED', decidedBy: 'reviewer.synthetic' } }),
+  });
+  test('an officer downloads a template, uploads a file and sees row problems; no review controls', async ({ page }) => {
+    await stub(page, ['administration.imports.read', 'administration.imports.upload'], handlers(batch));
+    await signIn(page, '/sign-in');
+    await page.goto('/imports');
+    await expect(page.getByRole('heading', { level: 1, name: 'Imports' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Administrative areas' }).first()).toBeVisible();
+    const dl = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download template' }).click();
+    expect((await dl).suggestedFilename()).toBe('health-workers-template.csv');
+    await page.getByLabel('CSV file').setInputFiles({ name: 'synthetic.csv', mimeType: 'text/csv', buffer: Buffer.from('practitioner_ref,facility_ref\npr:syn,x\n') });
+    await page.getByRole('button', { name: 'Upload and check' }).click();
+    await expect(page).toHaveURL(new RegExp(`/imports/records/${ID}$`));
+    await page.getByRole('tab', { name: /Problems/ }).click();
+    await expect(page.getByRole('row', { name: /Facility identifier: no registered facility/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve and save' })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a reviewer approves a checked file; French labels', async ({ page }) => {
+    await stub(page, ['administration.imports.read', 'administration.imports.review'], handlers(ready));
+    await signIn(page, '/sign-in');
+    await page.goto(`/imports/records/${ID}`);
+    await page.getByRole('button', { name: 'Approve and save' }).click();
+    await expect(page.getByText('Saved').first()).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/imports');
+    await expect(page.getByRole('heading', { level: 1, name: 'Imports' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Télécharger le modèle' })).toBeVisible();
+  });
+  for (const width of [360, 768, 1280]) {
+    test(`imports page has no horizontal overflow at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await stub(page, ['administration.imports.read', 'administration.imports.upload', 'administration.imports.review'], handlers(batch));
+      await signIn(page, '/sign-in');
+      await page.goto('/imports');
+      await expect(page.getByRole('heading', { level: 1, name: 'Imports' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    });
+  }
+});

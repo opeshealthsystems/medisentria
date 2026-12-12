@@ -326,6 +326,21 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await expect(page.getByRole('button', { name: 'Verify the record' })).toBeEnabled();
   });
 
+  test('audit evidence export: own request cannot be approved here, approved export downloads', async ({ page }) => {
+    const exp = (state: string, requestedBy: string, exportId: string) => ({ exportId, recipientRef: 'regulator:1', periodStart: '2026-01-01T00:00:00Z', periodEnd: '2026-02-01T00:00:00Z', firstSeq: 1, lastSeq: 7, chainHeadSeq: 7, chainHeadHash: 'c'.repeat(64), contentHash: 'a'.repeat(64), requestedBy, state, decidedBy: state === 'APPROVED' ? 'other' : null, approvalRef: null });
+    await stub(page, ['audit-trail.read', 'audit-trail.report.read', 'audit-trail.export.request', 'audit-trail.export.decide'], {
+      '/audit/exports$': (r) => r.fulfill({ json: [exp('REQUESTED', 'tester', ID), exp('APPROVED', 'other', '22222222-2222-4222-8222-222222222222')] }),
+      '/api/v1/foundation/audit/exports/[0-9a-f-]{36}/download$': (r) => r.fulfill({ status: 200, contentType: 'text/csv', body: 'seq,hash\n1,abc\n' }),
+    });
+    await signIn(page);
+    await page.goto('/audit-trail/reports');
+    await expect(page.getByRole('heading', { name: 'Evidence exports' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download' }).click();
+    expect((await download).suggestedFilename()).toMatch(/^audit-evidence-.*\.csv$/);
+  });
+
   test('conflict and unavailable responses are not shown as success', async ({ page }) => {
     await stub(page, everything, { '/access/grants/.*/decision$': (r) => r.fulfill({ status: 409, json: { error: 'CONFLICT', reason: 'INVALID_STATE_APPROVED' } }) });
     await signIn(page);
@@ -673,7 +688,7 @@ test.describe('malaria programme pages (stubbed API; real-API evidence is in the
     '/api/v1/programmes/malaria/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
     '/api/v1/programmes/malaria/definitions$': (r: Route) => r.fulfill({ json: [] }),
     '/api/v1/programmes/malaria/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
-    '/api/v1/programmes/malaria/report$': (r: Route) => r.fulfill({ json: { confirmedCases: 0, linkedNoLongerConfirmed: 1, tested: 0, testedPositive: 0, treatmentRecorded: 0, deaths: 0, withoutOutcome: 0, preventionRecorded: 0, interventionCoveragePercent: null, recurrenceNotReconciled: 0 } }),
+    '/api/v1/programmes/malaria/report$': (r: Route) => r.fulfill({ json: { suppressionThreshold: 5, interventionCoveragePercent: null, cells: [{ indicator: 'CONFIRMED_CASES', value: 0, suppressed: false }, { indicator: 'LINKED_NO_LONGER_CONFIRMED', value: null, suppressed: true }, { indicator: 'TESTED', value: 0, suppressed: false }] } }),
   };
   test('friendly address, no dose field, a no-longer-confirmed case and missing coverage are shown plainly', async ({ page }) => {
     await stub(page, ['programmes.malaria.read', 'programmes.malaria.report.read'], handlers);
@@ -688,6 +703,8 @@ test.describe('malaria programme pages (stubbed API; real-API evidence is in the
     await expect(page.getByLabel(/dose/i)).toHaveCount(0);
     await page.goto('/programmes/malaria/reports');
     await expect(page.getByText('No data yet')).toBeVisible(); // coverage with no confirmed cases is never shown as zero
+    await expect(page.getByText('Withheld (small number)')).toBeVisible(); // a small count is withheld, never printed
+    await expect(page.getByRole('button', { name: /CSV/i })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('French labels', async ({ page }) => {
@@ -1254,6 +1271,7 @@ test.describe('outbreak response pages (stubbed API; real-API evidence is in the
   const handlers = {
     '/api/v1/surveillance/outbreaks/incidents$': (r: Route) => r.fulfill({ json: [inc] }),
     '/api/v1/surveillance/outbreaks/incidents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: inc }),
+    '/api/v1/surveillance/outbreaks/protocols$': (r: Route) => r.fulfill({ json: [] }),
     '/api/v1/surveillance/outbreaks/report$': (r: Route) => r.fulfill({ json: { incidents: 1, openIncidents: 1, investigating: 1, confirmed: 0, ruledOut: 0, closed: 0, noActionYet: 0, tasks: 1, tasksDone: 0, tasksOverdue: 1, meanHoursToFirstAction: 1.5 } }),
     '/api/v1/surveillance/alerts/evaluations$': (r: Route) => r.fulfill({ json: [] }),
   };
@@ -1271,6 +1289,26 @@ test.describe('outbreak response pages (stubbed API; real-API evidence is in the
     await expect(page.getByRole('button', { name: 'Confirm outbreak' })).toHaveCount(0); // deciding needs the reviewer capability
     await page.goto('/surveillance/outbreaks/reports');
     await expect(page.getByText('Mean time to first action').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the protocol register shows the version in force and a reviewer approves with a reference', async ({ page }) => {
+    const pr = (v: number, state: string, inForce: boolean) => ({ protocolId: `00000000-0000-4000-8000-00000000000${v}`, protocolRef: 'protocol:malaria-ob', version: v, conditionCode: 'B50',
+      title: 'Malaria outbreak investigation', steps: `Steps of version ${v}`, proposedBy: 'author', state, inForce });
+    let decided: Record<string, unknown> | null = null;
+    await stub(page, ['surveillance.outbreaks.read', 'surveillance.outbreaks.protocols.decide'], { ...handlers,
+      '/api/v1/surveillance/outbreaks/protocols$': (r: Route) => r.fulfill({ json: [pr(3, 'PROPOSED', false), pr(2, 'APPROVED', true), pr(1, 'APPROVED', false)] }),
+      '/api/v1/surveillance/outbreaks/protocols/[0-9a-f-]{36}/decision$': (r: Route) => { decided = r.request().postDataJSON(); return r.fulfill({ json: pr(3, 'APPROVED', true) }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/outbreaks');
+    const table = page.getByRole('table', { name: 'Response and investigation protocols' });
+    await expect(table.getByRole('row').filter({ hasText: 'v2' })).toContainText('In force');
+    await expect(table.getByRole('row').filter({ hasText: 'v1' })).toContainText('Replaced by a newer version');
+    await expect(page.getByRole('button', { name: 'Propose a protocol version' })).toHaveCount(0); // no propose capability
+    const approve = table.getByRole('row').filter({ hasText: 'v3' }).getByRole('button', { name: 'Approve' });
+    await expect(approve).toBeDisabled(); // an approval reference is required first
+    await page.getByLabel('Approval reference', { exact: true }).fill('approval:ob-1');
+    await approve.click();
+    await expect.poll(() => decided).toEqual({ decision: 'APPROVE', approvalRef: 'approval:ob-1' });
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a reviewer sees the decision controls; French labels', async ({ page }) => {

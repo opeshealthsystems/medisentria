@@ -139,4 +139,16 @@ class GovernmentReportingServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.prepare(a.as(a.officer()), r.reportId(), m, "2026-12", "orgunit:n", Instant.now().plusSeconds(86400)), "request id reuse with other content");
         assertTrue(denials(a.tenant(), "NO_ACTIVE_GRANT") >= 3);
     }
+
+    @Test void anIdenticalPrepareReplayAtANanosecondEdgeIsNotARequestIdReuse() { // replay precision regression
+        Ctx c = ctx();
+        UUID m = UUID.randomUUID();
+        svc.proposeMapping(c.as(c.admin()), new MappingCommand(m, "v-edge", "mock:accept", Indicators.KEYS.stream().map(k -> new Element(k, "DE_" + k)).toList()));
+        svc.decideMapping(c.as(c.reviewer()), m, "APPROVE", "approval:edge");
+        UUID id = UUID.randomUUID();
+        Instant due = Instant.now().plusSeconds(86400).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusNanos(999_999_999);
+        var draft = svc.prepare(c.as(c.officer()), id, m, "2026-11", "orgunit:n", due);
+        assertEquals(draft.reportId(), svc.prepare(c.as(c.officer()), id, m, "2026-11", "orgunit:n", due).reportId(), "identical replay is accepted unchanged");
+    }
+
 }

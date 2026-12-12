@@ -54,7 +54,22 @@ export function AccountSecurityWorkspace() {
         </Section>
       </>}
       {can('account-security.read') && <AccountRegister refresh={refresh} />}
+      {can('account-security.read') && <SecurityEvents refresh={refresh} />}
     </Page>
+  );
+}
+
+function SecurityEvents({ refresh }: { refresh: number }) {
+  const { t, lang } = useSession();
+  const report = useLoad(() => api<Report>('GET', '/identity/report'), [refresh]);
+  return (
+    <Section title={t('securityEvents')}>
+      <Async load={report}>{(r) => (
+        <Table caption={t('securityEvents')} head={[t('when'), t('who'), t('what'), t('actions')]}
+          rows={r.revocationsAndSuspensions.map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang),
+            <Link key={e.seq} className="btn small" to={paths.record('accountSecurity', e.seq)}>{t('openRecord')}</Link>])} />
+      )}</Async>
+    </Section>
   );
 }
 

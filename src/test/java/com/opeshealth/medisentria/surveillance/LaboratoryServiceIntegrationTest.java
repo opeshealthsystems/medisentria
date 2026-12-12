@@ -124,4 +124,16 @@ class LaboratoryServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.proposeDenominator(a.as(a.officer()), d, "MAL-RDT", "2026-03", 51, "basis:x"));
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.proposeDenominator(a.as(a.officer()), UUID.randomUUID(), "MAL-RDT", "2026-03", 50, "basis:x"), "one denominator per test and period");
     }
+
+    @Test void testCodesMustBelongToTheActivePublishedReleaseOfTheirSystem() { // MS-09-T03 (code-list validation gap)
+        Ctx c = ctx();
+        UUID rel = UUID.randomUUID();
+        adminSql("insert into terminology_release(tenant_id,release_id,system_uri,version,edition,source_licence,content_sha256,imported_by) values (?,?,?,'1','national','synthetic',repeat('a',64),'fixture')", c.tenant(), rel, SYSTEM);
+        adminSql("insert into terminology_code(tenant_id,release_id,code,language,display) values (?,?,'MAL-RDT','en','Malaria RDT')", c.tenant(), rel);
+        adminSql("insert into terminology_active(tenant_id,system_uri,release_id,action,approval_ref,content_sha256,actor) values (?,?,?,'PUBLISH','approval:t',repeat('a',64),'fixture')", c.tenant(), SYSTEM, rel);
+        assertEquals("MAL-RDT", svc.receive(c.as(c.officer()), cmd("spec:900", "POSITIVE", "FINAL", 1)).testCode(), "a published code is accepted");
+        var unknown = new ReceiveCommand(UUID.randomUUID(), "spec:901", "MAL-XYZ", SYSTEM, "RDT", "positive", "POSITIVE", "FINAL", 1);
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.receive(c.as(c.officer()), unknown));
+        assertEquals(1, denials(c.tenant(), "CODE_NOT_IN_PUBLISHED_RELEASE"));
+    }
 }

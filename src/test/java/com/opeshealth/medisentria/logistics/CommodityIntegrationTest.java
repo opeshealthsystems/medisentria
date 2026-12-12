@@ -234,4 +234,16 @@ class CommodityIntegrationTest extends FoundationTestBase {
         String outsider = subject("no");
         assertThrows(RuntimeException.class, () -> svc.report(other.as(outsider), null, null), "export path uses the same gate: no grant, no export");
     }
+
+    @Autowired com.opeshealth.medisentria.reporting.ReportExporter exporter;
+
+    @Test void exportIsAuditedAsADistinctEventAndDeniedExportsLeaveNoAllowEvent() { // export audit
+        Ctx c = ctx();
+        var resp = exporter.csv(c.as(c.reviewer()), "commodity-report", CommodityService.PURPOSE_NAME, () -> svc.report(c.as(c.reviewer()), null, null));
+        assertTrue(new String(resp.getBody(), java.nio.charset.StandardCharsets.UTF_8).startsWith("field,value"));
+        assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT' and decision='ALLOW' and resource_ref='commodity-report' and actor=?", c.tenant(), c.reviewer()));
+        String outsider = subject("no");
+        assertThrows(RuntimeException.class, () -> exporter.csv(c.as(outsider), "commodity-report", CommodityService.PURPOSE_NAME, () -> svc.report(c.as(outsider), null, null)));
+        assertEquals(0, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT' and actor=?", c.tenant(), outsider));
+    }
 }

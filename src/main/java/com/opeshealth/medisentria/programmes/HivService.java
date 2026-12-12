@@ -238,4 +238,19 @@ public class HivService {
         return new RecordView(id, (String) head.getFirst()[2], episodeId, ep.patientLink(), pack.programmeRef(), packId, pack.versionLabel(), ep.effectiveClassification(),
             "CONFIRMED".equals(ep.effectiveClassification()), outcome, ms, follow, (String) head.getFirst()[3]);
     }
+
+    /** Aggregate CSV of the same suppressed report; audited as an export. No record-level or patient data leaves. */
+    @Transactional
+    public String exportCsv(Principal p) {
+        Report r = report(p);
+        List<List<Object>> rows = new ArrayList<>();
+        for (Cell c : r.cascade()) rows.add(Arrays.asList("indicator", c.indicator(), ProgrammeCsv.cell(c.value(), c.suppressed())));
+        rows.add(Arrays.asList("summary", "definitionVersion", r.definitionVersion()));
+        rows.add(Arrays.asList("summary", "suppressedPercentOfTested", r.suppressedPercentOfTested()));
+        rows.add(Arrays.asList("summary", "unverifiedMilestones", r.unverifiedMilestones()));
+        rows.add(Arrays.asList("summary", "followUpOverdue", r.followUpOverdue()));
+        rows.add(Arrays.asList("summary", "sourceWatermark", r.sourceWatermark()));
+        audit.record(p, "HIV_EXPORT", "hiv_report", PROGRAMME_REF, PURPOSE_NAME, "EXPORTED");
+        return ProgrammeCsv.of(List.of("section", "name", "value"), rows);
+    }
 }

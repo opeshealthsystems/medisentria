@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
+import { ReportExport } from '../components/ReportExport';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
@@ -156,6 +157,7 @@ export function HivReports() {
   return (
     <Page areaKey="programmesHiv" kind="reports" title={t('reportsTitle', { area: t('nav.programmesHiv') })}>
       <p className="muted">{t('hivRepHelp')}</p>
+      <ReportExport path={`${H}/report/export`} filename="hiv-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('hivRepTitle')}>
           <Table caption={t('hivRepTitle')} head={[t('what'), '#']} rows={[

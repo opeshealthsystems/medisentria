@@ -24,6 +24,8 @@ const AREA = 'surveillanceAntimicrobialResistance' as const;
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
 const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
+const UUID_RE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const SCOPE_RE = `scope:national|facility:${UUID_RE}`;
 const tone = (s: string) => (s === 'VALIDATED' || s === 'APPROVED' ? 'success' : s === 'QUARANTINED' || s === 'RETURNED' ? 'warning' : s === 'REJECTED' ? 'danger' : 'info') as 'success' | 'warning' | 'danger' | 'info';
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`amrs.${s}` as Key)} tone={tone(s)} />; }
 const pct = (v: number | null) => (v === null ? '—' : `${v} %`);
@@ -36,10 +38,10 @@ export function AntimicrobialResistanceWorkspace() {
   const [filter, setFilter] = useState({ period: thisMonth(), status: '', search: '' });
   const list = useLoad(() => api<Observation[]>('GET', `${A}/observations?period=${encodeURIComponent(filter.period)}${filter.status ? `&state=${filter.status}` : ''}`), [filter.period, filter.status]);
   const recv = useAction();
-  const [f, setF] = useState({ labResultId: '', isolateRef: '', organismCode: '', antimicrobialCode: '', method: '', breakpointVersion: '', interpretation: 'R', collectedOn: new Date().toISOString().slice(0, 10) });
+  const [f, setF] = useState({ labResultId: '', isolateRef: '', organismCode: '', antimicrobialCode: '', method: '', breakpointVersion: '', interpretation: 'R', collectedOn: new Date().toISOString().slice(0, 10), facilityRef: '' });
   const doReceive = async () => {
     const observationId = key.forContent(f);
-    const v = await recv.run(() => api<Observation>('POST', `${A}/observations`, { observationId, ...f, method: f.method || null, breakpointVersion: f.breakpointVersion || null }));
+    const v = await recv.run(() => api<Observation>('POST', `${A}/observations`, { observationId, ...f, method: f.method || null, breakpointVersion: f.breakpointVersion || null, facilityRef: f.facilityRef || null }));
     if (v) { key.done(); nav(paths.record(AREA, v.observationId)); }
   };
   const q = filter.search.trim().toLowerCase();
@@ -64,6 +66,7 @@ export function AntimicrobialResistanceWorkspace() {
             <Field label={t('amrBreakpoint')}>{(id) => <input id={id} value={f.breakpointVersion} onChange={(e) => setF({ ...f, breakpointVersion: e.target.value })} pattern={REF} />}</Field>
             <Field label={t('amrInterp')}>{(id) => <select id={id} value={f.interpretation} onChange={(e) => setF({ ...f, interpretation: e.target.value })}>{['S', 'I', 'R'].map((m) => <option key={m} value={m}>{t(`amri.${m}` as Key)}</option>)}</select>}</Field>
             <Field label={t('amrCollected')}>{(id) => <input id={id} type="date" value={f.collectedOn} onChange={(e) => setF({ ...f, collectedOn: e.target.value })} required />}</Field>
+            <Field label={t('amrFacility')} hint={t('amrFacilityHint')}>{(id) => <input id={id} value={f.facilityRef} onChange={(e) => setF({ ...f, facilityRef: e.target.value })} pattern={UUID_RE} />}</Field>
           </Form>{recv.status}
         </Section>)}
       <Section title={t('amrList')}>
@@ -169,7 +172,7 @@ export function AntimicrobialResistanceReports() {
       {can('surveillance.antimicrobial-resistance.aggregate.submit') && (
         <Section title={t('amrSubmit')}>
           <Form busy={submit.busy} submitLabel={t('amrSubmitDo')} onSubmit={doSubmit}>
-            <Field label={t('amrScope')}>{(id) => <input id={id} value={sf.scopeRef} onChange={(e) => setSf({ ...sf, scopeRef: e.target.value })} required pattern={REF} />}</Field>
+            <Field label={t('amrScope')} hint={t('amrScopeHint')}>{(id) => <input id={id} value={sf.scopeRef} onChange={(e) => setSf({ ...sf, scopeRef: e.target.value })} required pattern={SCOPE_RE} placeholder="scope:national" />}</Field>
             <Field label={t('amrDefinition')}>{(id) => <select id={id} value={sf.definitionVersion} onChange={(e) => setSf({ ...sf, definitionVersion: e.target.value })}><option value="FIRST_ISOLATE_MONTHLY_V1">{t('amrDefFirstIsolate')}</option></select>}</Field>
           </Form>{submit.status}
         </Section>)}

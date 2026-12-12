@@ -282,7 +282,7 @@ export function ChildHealthReports() {
       <ExportCsv path={`${C}/report/export${qs ? `?${qs}` : ''}`} filename="child-health-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('chRepTitle')}>
-          <Table caption={t('chRepTitle')} head={[t('what'), '#']} rows={[
+          <Table caption={t('chRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...r.cells.map((c) => [t(`chc.${c.indicator}` as Key), c.suppressed ? t('chRepWithheld') : String(c.value)]),
             [t('chRepCoverage'), r.screeningCoveragePercent ?? t('repNoData')],
             [t('chRepDenominator'), r.denominatorAvailable ? `${r.denominatorSource ?? ''} (${r.denominatorYear ?? ''})` : t('chRepNoDenominator')],

@@ -186,7 +186,7 @@ export function MalariaReports() {
       <ReportExport path={`${M}/report/export`} filename="malaria-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('malRepTitle')}>
-          <Table caption={t('malRepTitle')} head={[t('what'), '#']} rows={[
+          <Table caption={t('malRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...r.cells.map((c) => [t(CELL_LABELS[c.indicator as keyof typeof CELL_LABELS] ?? 'what'), c.suppressed ? t('ncdRepWithheld') : String(c.value)]),
             [t('malRepCoverage'), r.interventionCoveragePercent ?? t('repNoData')]]} />
           {r.cells.some((c) => c.suppressed) && <p className="muted">{t('moRepSuppressed')}</p>}

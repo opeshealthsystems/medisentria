@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -187,7 +187,7 @@ export function PharmacovigilanceWorkspace() {
   const reloadSignals = () => { thresholds.reload(); evals.reload(); };
   return (
     <Page areaKey={A} kind="workspace" title={t('nav.surveillancePharmacovigilance')} description={t('desc.surveillancePharmacovigilance')}>
-      <p role="note" className="notice info">{t('pvNote')}</p>
+      <Notice kind="info" role="note">{t('pvNote')}</Notice>
       {can('surveillance.pharmacovigilance.submit') && <Section title={t('pvSubmitTitle')}><SubmitForm products={products.data ?? []} onDone={(id) => nav(paths.record(A, id))} /></Section>}
       <Async load={list}>{(rows) => (
         <Section title={t('pvReports')}>
@@ -202,7 +202,7 @@ export function PharmacovigilanceWorkspace() {
           {rows.length === 0 ? <p className="muted">{t('pvNoProducts')}</p> : (
             <Table caption={t('pvProducts')} head={[t('pvProductRef'), t('pvMedicine'), t('pvBatch')]} rows={rows.map((p) => [p.productRef, p.medicineCode, p.batchRef])} />)}
         </Section>)}</Async>
-      <p role="note" className="notice info">{t('pvSignalNote')}</p>
+      <Notice kind="info" role="note">{t('pvSignalNote')}</Notice>
       {can('surveillance.pharmacovigilance.threshold.propose') && <Section title={t('pvThresholdTitle')}><ThresholdForm onDone={reloadSignals} /></Section>}
       <Async load={thresholds}>{(rows) => (<>
         <Section title={t('pvThresholds')}>
@@ -217,7 +217,7 @@ export function PharmacovigilanceWorkspace() {
       <Async load={evals}>{(rows) => (
         <Section title={t('pvEvaluations')}>
           {rows.length === 0 ? <p className="muted">{t('pvNoEvals')}</p> : rows.map((e) => (
-            <div key={e.evaluationId} className="card">
+            <div key={e.evaluationId} className="subsection">
               <h3>{`${e.medicineCode} · ${e.reactionCode} · ${e.asOf}`}</h3>
               <dl className="facts">
                 <dt>{t('pvEvOutcome')}</dt><dd><Verdict s={e.outcome} /></dd>
@@ -254,7 +254,7 @@ export function PharmacovigilanceRecordPage({ id }: { id?: string }) {
     <Page areaKey={A} kind="record" title={t('recordTitle', { area: t('nav.surveillancePharmacovigilance') })} recordLabel={v ? `${v.reportRef} ${v.reactionCode ?? v.defectCode ?? ''}` : undefined}>
       <Async load={rec}>{() => null}</Async>
       {v && (<>
-        {v.urgentCare && <p role="alert" className="notice warning">{t('pvUrgent')}</p>}
+        {v.urgentCare && <Notice kind="warning" role="alert">{t('pvUrgent')}</Notice>}
         <Section title={`${v.reportRef} · ${v.reactionCode ?? v.defectCode ?? ''}`}>
           <dl className="facts">
             <dt>{t('pvType')}</dt><dd>{t(`pvt.${v.reportType}` as Key)}</dd>
@@ -327,18 +327,18 @@ export function PharmacovigilanceReports() {
     <Page areaKey={A} kind="reports" title={t('reportsTitle', { area: t('nav.surveillancePharmacovigilance') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('pvSummary')}>
-          <Table caption={t('pvSummary')} head={[t('what'), '#']} rows={[[t('pvRepTotal'), String(x.reports)], [t('pvRepAdr'), String(x.adr)], [t('pvRepQuality'), String(x.quality)], [t('pvRepSerious'), String(x.serious)],
+          <Table caption={t('pvSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('pvRepTotal'), String(x.reports)], [t('pvRepAdr'), String(x.adr)], [t('pvRepQuality'), String(x.quality)], [t('pvRepSerious'), String(x.serious)],
             [t('pvRepAwaiting'), String(x.awaitingAssessment)], [t('pvRepUrgent'), String(x.urgentAwaitingAssessment)], [t('pvRepAssessed'), String(x.assessed)],
             [t('pvRepLatency'), x.meanHoursToAssessment === null ? t('pvNoLatency') : `${x.meanHoursToAssessment} h`]]} />
         </Section>
         <Section title={t('pvSignalsSummary')}>
           <p className="muted">{t('pvSignalNote')}</p>
-          <Table caption={t('pvSignalsSummary')} head={[t('what'), '#']} rows={[[t('pvRepSignals'), String(x.signalsForReview)], [t('pvRepSignalsReviewed'), String(x.signalsReviewed)], [t('pvRepInvestigated'), String(x.signalsInvestigated)],
+          <Table caption={t('pvSignalsSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('pvRepSignals'), String(x.signalsForReview)], [t('pvRepSignalsReviewed'), String(x.signalsReviewed)], [t('pvRepInvestigated'), String(x.signalsInvestigated)],
             [t('pvRepDismissed'), String(x.signalsDismissed)], [t('pvRepSubmissions'), String(x.submissionsRecorded)]]} />
         </Section>
         <Section title={t('pvByStatus')}>
           {x.byStatus.length === 0 ? <p className="muted">{t('pvNone')}</p> : (
-            <Table caption={t('pvByStatus')} head={[t('pvType'), t('pvStatus'), '#']} rows={x.byStatus.map((b) => [t(`pvt.${b.reportType}` as Key), t(`pvs.${b.status}` as Key), String(b.reports)])} />)}
+            <Table caption={t('pvByStatus')} head={[t('pvType'), t('pvStatus'), t('sumCount')]} numeric={[2]} rows={x.byStatus.map((b) => [t(`pvt.${b.reportType}` as Key), t(`pvs.${b.status}` as Key), String(b.reports)])} />)}
         </Section></>)}</Async>
       <ExportCsv path={`${V}/report/export`} filename="pharmacovigilance-report.csv" />
     </Page>

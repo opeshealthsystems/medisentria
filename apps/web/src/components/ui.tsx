@@ -15,8 +15,10 @@ export function Field({ label, children, hint }: { label: string; children: (id:
   return <div className="field"><label htmlFor={id}>{label}</label>{children(id)}{hint && <small className="muted">{hint}</small>}</div>;
 }
 
-export function Notice({ kind, children }: { kind: 'error' | 'success' | 'info'; children: ReactNode }) {
-  return <div className={`notice ${kind}`} role={kind === 'error' ? 'alert' : 'status'}>{children}</div>;
+export type NoticeKind = 'error' | 'success' | 'info' | 'warning' | 'danger';
+/** Shared message box. Errors and dangers announce as alerts by default; pass role to override (e.g. "note" for static guidance). */
+export function Notice({ kind, role, label, children }: { kind: NoticeKind; role?: 'alert' | 'status' | 'note' | 'dialog'; label?: string; children: ReactNode }) {
+  return <div className={`notice ${kind}`} role={role ?? (kind === 'error' || kind === 'danger' ? 'alert' : 'status')} aria-label={label}>{children}</div>;
 }
 
 /** Runs an async action and exposes busy/error/done state in the user's language. */
@@ -37,17 +39,19 @@ export function useAction() {
 
 export function Form({ onSubmit, busy, submitLabel, children }: { onSubmit: () => void; busy: boolean; submitLabel: string; children: ReactNode }) {
   const handle = (e: FormEvent) => { e.preventDefault(); onSubmit(); };
-  return <form onSubmit={handle} className="form">{children}<button type="submit" className="btn primary" disabled={busy}>{submitLabel}</button></form>;
+  return <form onSubmit={handle} className="form">{children}<div className="form-actions"><button type="submit" className="btn primary" disabled={busy}>{submitLabel}</button></div></form>;
 }
 
-export function Table({ caption, head, rows }: { caption: string; head: string[]; rows: ReactNode[][] }) {
+/** numeric lists the column indexes holding numbers; those columns are right-aligned. */
+export function Table({ caption, head, rows, numeric = [] }: { caption: string; head: string[]; rows: ReactNode[][]; numeric?: number[] }) {
+  const num = (j: number) => (numeric.includes(j) ? 'num' : undefined);
   const { t } = useSession();
   if (rows.length === 0) return <p className="muted">{t('none')}</p>;
   return (
     <div className="table-wrap" tabIndex={0} role="region" aria-label={caption}>
       <table><caption className="sr-only">{caption}</caption>
-        <thead><tr>{head.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} data-label={head[j]}>{c}</td>)}</tr>)}</tbody>
+        <thead><tr>{head.map((h) => <th key={h} scope="col" className={num(head.indexOf(h))}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} data-label={head[j]} className={num(j)}>{c}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );
@@ -87,4 +91,20 @@ export function useRequestKey() {
     },
     done: () => { ref.current = null; },
   };
+}
+
+/** Filter controls above a list: a responsive grid that collapses to one column on small screens. Pass onSubmit to render a form. */
+export function FilterBar({ children, onSubmit }: { children: ReactNode; onSubmit?: (e: FormEvent<HTMLFormElement>) => void }) {
+  return onSubmit ? <form className="filter-bar" onSubmit={onSubmit}>{children}</form> : <div className="filter-bar">{children}</div>;
+}
+
+/** A single checkbox with its label correctly associated by id. */
+export function CheckboxField({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (checked: boolean) => void; hint?: string }) {
+  const id = useId();
+  return <div className="field checkbox-field"><span className="checkbox-row"><input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} /><label htmlFor={id}>{label}</label></span>{hint && <small className="muted">{hint}</small>}</div>;
+}
+
+/** A titled group inside a card. Use instead of nesting a Section (card) inside another card. */
+export function SubSection({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="subsection" aria-label={title}><h3>{title}</h3>{children}</section>;
 }

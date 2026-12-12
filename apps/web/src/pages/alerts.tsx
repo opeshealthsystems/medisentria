@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -32,7 +32,7 @@ export function AlertsWorkspace() {
   const doEval = async () => { const evaluationId = key.forContent(ef); const v = await evalA.run(() => api<Evaluation>('POST', `${A}/evaluations`, { evaluationId, ...ef })); if (v) { key.done(); nav(paths.record('surveillanceAlerts', v.evaluationId)); } };
   return (
     <Page areaKey="surveillanceAlerts" kind="workspace" title={t('nav.surveillanceAlerts')} description={t('desc.surveillanceAlerts')}>
-      <p role="note" className="notice info">{t('alNote')}</p>
+      <Notice kind="info" role="note">{t('alNote')}</Notice>
       {can('surveillance.alerts.propose') && (
         <Section title={t('alPropose')}>
           <Form busy={propose.busy} submitLabel={t('alProposeDo')} onSubmit={doPropose}>
@@ -104,7 +104,7 @@ export function AlertsReports() {
     <Page areaKey="surveillanceAlerts" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceAlerts') })}>
       <Async load={r}>{(x) => (
         <Section title={t('alSummary')}>
-          <Table caption={t('alSummary')} head={[t('what'), '#']} rows={[[t('alEvalCount'), String(x.evaluations)], [t('alSignals'), String(x.signals)], [t('alInconclusive'), String(x.inconclusive)], [t('alReviewed'), String(x.reviewed)], [t('alInvestigated'), String(x.investigated)], [t('alDismissed'), String(x.dismissed)], [t('alLatency'), `${x.meanHoursToReview} h`], [t('alFalse'), `${x.falseSignalPercent} %`]]} />
+          <Table caption={t('alSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('alEvalCount'), String(x.evaluations)], [t('alSignals'), String(x.signals)], [t('alInconclusive'), String(x.inconclusive)], [t('alReviewed'), String(x.reviewed)], [t('alInvestigated'), String(x.investigated)], [t('alDismissed'), String(x.dismissed)], [t('alLatency'), `${x.meanHoursToReview} h`], [t('alFalse'), `${x.falseSignalPercent} %`]]} />
         </Section>)}</Async>
       <EpiCurveSection />
     </Page>

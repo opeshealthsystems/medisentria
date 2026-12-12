@@ -32,5 +32,11 @@
   --content-max: 1440px; --form-max: 960px;
   --font-body: system-ui, 'Segoe UI', Roboto, sans-serif;
   --font-size-body: 16px; --line-height-body: 1.5;
+  /* Proposed (2026-12-12): type scale, hairline spacing, overlay scrim and divider on the primary bar. */
+  --font-size-sm: .875rem; --font-size-table: .9375rem; --font-size-md: 1rem;
+  --font-size-h3: 1.125rem; --font-size-h2: 1.25rem; --font-size-h1: 1.75rem; --font-size-h1-mobile: 1.5rem;
+  --space-0-5: 2px; --focus-offset: 2px;
+  --color-scrim: rgba(11,42,74,.45);
+  --color-on-primary-divider: rgba(255,255,255,.5);
   --z-sticky: 10; --z-dropdown: 20; --z-overlay: 40; --z-dialog: 50; --z-toast: 60;
 }

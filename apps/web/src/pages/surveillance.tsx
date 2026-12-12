@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
@@ -149,7 +149,7 @@ export function CasesRecord({ id }: { id?: string }) {
             <dt>{t('sigEventTime')}</dt><dd>{when(v.eventTime, lang)}</dd><dt>{t('sigIngested')}</dt><dd>{when(v.ingestedAt, lang)} · {v.ingestedBy}</dd>
             <dt>{t('sigEvidence')}</dt><dd>{v.evidenceRef} ({v.sourceVersion})</dd>
           </dl>
-          {v.state === 'QUARANTINED' && <p role="status" className="notice info">{t('sigQuarantineNote')}</p>}
+          {v.state === 'QUARANTINED' && <Notice kind="info" role="status">{t('sigQuarantineNote')}</Notice>}
           <div className="row-actions" aria-live="polite">
             {v.state === 'QUARANTINED' && can('surveillance.cases.ingest') && <button className="btn small" disabled={step.busy} onClick={() => run('reevaluation')}>{t('sigReevaluate')}</button>}
             {v.state === 'CANDIDATE' && can('surveillance.cases.review') && <>
@@ -201,7 +201,7 @@ function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Sign
         </dl>)}</Async>}
       {can('surveillance.cases.review') && <div className="row-actions" aria-live="polite">
         {!signal.episodeId && signal.state === 'CLASSIFIED' && <>
-          {choices.length > 0 && <Field label={t('epChoose')}>{(fid) => <select id={fid} value={target} onChange={(e) => setTarget(e.target.value)}><option value="">—</option>{choices.map((c) => <option key={c} value={c}>{c.slice(0, 8)}</option>)}</select>}</Field>}
+          {choices.length > 0 && <Field label={t('epChoose')}>{(fid) => <select id={fid} value={target} onChange={(e) => setTarget(e.target.value)}><option value="">—</option>{choices.map((c, i) => <option key={c} value={c}>{t('epCandidate', { n: String(i + 1), ref: c.slice(0, 8) })}</option>)}</select>}</Field>}
           <button className="btn small" disabled={act.busy} onClick={link}>{t('epLink')}</button></>}
         {signal.episodeId && <>
           <Field label={t('sigReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
@@ -216,7 +216,7 @@ function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Sign
 
 function Counts({ keys }: { keys: { label: string; value: number | string }[] }) {
   const { t } = useSession();
-  return <Table caption={t('reportCounts')} head={[t('what'), '#']} rows={keys.map((k) => [k.label, String(k.value)])} />;
+  return <Table caption={t('reportCounts')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={keys.map((k) => [k.label, String(k.value)])} />;
 }
 
 export function CasesReports() {
@@ -280,7 +280,7 @@ export function NotificationsRecord({ id }: { id?: string }) {
             <dt>{t('notReceipt')}</dt><dd>{v.receiptRef ?? t('notNoReceipt')}</dd>
           </dl>
           <p><Link className="btn small" to={paths.record('surveillanceCases', v.signalId)}>{t('sigOpen')}</Link></p>
-          {v.state === 'SENT' && !v.receiptRef && <p role="status" className="notice info">{t('notSentNotDone')}</p>}
+          {v.state === 'SENT' && !v.receiptRef && <Notice kind="info" role="status">{t('notSentNotDone')}</Notice>}
           <div className="row-actions" aria-live="polite">
             {v.state === 'DRAFT' && can('surveillance.notifications.send') && <>
               <Field label={t('notRoute')}>{(fid) => <select id={fid} value={route} onChange={(e) => setRoute(e.target.value)}>{['FACILITY', 'OHN'].map((r) => <option key={r} value={r}>{label(STATE_LABELS, r, lang)}</option>)}</select>}</Field>

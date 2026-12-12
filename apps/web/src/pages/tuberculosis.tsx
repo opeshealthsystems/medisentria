@@ -198,7 +198,7 @@ export function TbReports() {
       <ReportExport path={`${B}/report/export`} filename="tuberculosis-report.csv" />
       <Async load={report}>{(r) => (<>
         <Section title={t('tbRepTitle')}>
-          <Table caption={t('tbRepTitle')} head={[t('tbRepIndicator'), '#']} rows={[
+          <Table caption={t('tbRepTitle')} head={[t('tbRepIndicator'), t('sumCount')]} numeric={[1]} rows={[
             ...r.indicators.map((c) => [t(`tbc.${c.indicator}` as Key), num(c.value, c.suppressed)]),
             [t('tbRepSuccess'), r.treatmentSuccessPercent ?? t('repNoData')],
             [t('tbRepPendingTransfers'), String(r.pendingTransfers)], [t('tbRepUnverified'), String(r.unverifiedMilestones)], [t('tbRepOverdue'), String(r.followUpOverdue)],
@@ -206,7 +206,7 @@ export function TbReports() {
         </Section>
         <Section title={t('tbRepByFacility')}>
           {r.byFacility.length === 0 ? <p className="muted">{t('repNoData')}</p> : (
-            <Table caption={t('tbRepByFacility')} head={[t('tbFacility'), '#']} rows={r.byFacility.map((x) => [x.facilityRef, num(x.enrolled, x.suppressed)])} />)}
+            <Table caption={t('tbRepByFacility')} head={[t('tbFacility'), t('sumCount')]} numeric={[1]} rows={r.byFacility.map((x) => [x.facilityRef, num(x.enrolled, x.suppressed)])} />)}
         </Section>
       </>)}</Async>
     </Page>

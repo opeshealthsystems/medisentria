@@ -101,7 +101,7 @@ function ScheduleSection({ schedules }: { schedules: ReturnType<typeof useLoad<S
   return (
     <Section title={t('imSchedule')}>
       <p className="muted">{t('imScheduleHelp')}</p>
-      {schedules.data && !schedules.data.some((s) => s.state === 'APPROVED') && <p role="status" className="notice info">{t('imNoSchedule')}</p>}
+      {schedules.data && !schedules.data.some((s) => s.state === 'APPROVED') && <Notice kind="info" role="status">{t('imNoSchedule')}</Notice>}
       {can('programmes.immunisation.schedules.propose') && (
         <Form busy={propose.busy} submitLabel={t('imPropose')} onSubmit={submit}>
           <Field label={t('imScheduleName')}>{(id) => <input id={id} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={200} />}</Field>
@@ -155,7 +155,7 @@ export function ImmunisationRecordPage({ id }: { id?: string }) {
             <dt>{t('imBirth')}</dt><dd>{v.birthDate}</dd><dt>{t('imGender')}</dt><dd>{v.gender}</dd>
             <dt>{t('imInForce')}</dt><dd>{v.scheduleVersion ?? t('imNoSchedule')}</dd>
           </dl>
-          {v.unknownHistory.length > 0 && <p role="status" className="notice info">{t('imUnknownNote')} ({v.unknownHistory.join(', ')})</p>}
+          {v.unknownHistory.length > 0 && <Notice kind="info" role="status">{t('imUnknownNote')} ({v.unknownHistory.join(', ')})</Notice>}
         </Section>
         <Section title={t('imFollow')}>
           <Table caption={t('imFollow')} head={[t('imVaccine'), t('imDose'), t('status'), t('imDue')]}
@@ -202,7 +202,7 @@ export function ImmunisationReports() {
       <Async load={report}>{(r) => (<>
         <Section title={t('imRepTitle')}>
           <p className="muted">{r.scheduleVersion ? `${t('imInForce')}: ${r.scheduleVersion}` : t('imNoSchedule')}</p>
-          <Table caption={t('imRepTitle')} head={[t('what'), '#']} rows={[
+          <Table caption={t('imRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             [t('imRepPeople'), String(r.people)], [t('imRepDoses'), String(r.activeDoses)], [t('imRepVoided'), String(r.voidedDoses)], [t('imRepAbsorbed'), String(r.duplicateRegistrationsAbsorbed)],
             [t('imRepOverdue'), String(r.peopleWithOverdueDoses)], [t('imRepUnknown'), String(r.peopleWithUnknownHistory)]]} />
         </Section>

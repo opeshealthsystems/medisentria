@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -59,7 +59,7 @@ export function CampaignsWorkspace() {
   const list = useLoad(() => api<Campaign[]>('GET', `${C}/campaigns`));
   return (
     <Page areaKey="programmesVaccinationCampaigns" kind="workspace" title={t('nav.programmesVaccinationCampaigns')} description={t('desc.programmesVaccinationCampaigns')}>
-      <p role="note" className="notice info">{t('vcNote')}</p>
+      <Notice kind="info" role="note">{t('vcNote')}</Notice>
       <Async load={list}>{(rows) => (<>
         {can('programmes.vaccination-campaigns.plan') && <Section title={t('vcPlanTitle')}><PlanForm onDone={(id) => nav(paths.record('programmesVaccinationCampaigns', id))} /></Section>}
         <Section title={t('vcList')}>
@@ -104,7 +104,7 @@ export function CampaignsRecordPage({ id }: { id?: string }) {
             <dt>{t('vcAdministered')}</dt><dd>{v.administered}</dd><dt>{t('vcCoverage')}</dt><dd>{pct(v.coveragePercent, na)}</dd>
             <dt>{t('vcWastage')}</dt><dd>{pct(v.wastagePercent, na)}</dd><dt>{t('vcReviewIs')}</dt><dd>{v.reviewRef ?? '—'}</dd>
           </dl>
-          {v.approvedDenominator === null && <p role="note" className="notice info">{t('vcNoDenominator')}</p>}
+          {v.approvedDenominator === null && <Notice kind="info" role="note">{t('vcNoDenominator')}</Notice>}
           {step.status}
         </Section>
 
@@ -143,7 +143,7 @@ export function CampaignsRecordPage({ id }: { id?: string }) {
         </Section>
 
         <Section title={t('vcEvidence')}>
-          <p role="note" className="notice info">{t('vcEvidenceNote')}</p>
+          <Notice kind="info" role="note">{t('vcEvidenceNote')}</Notice>
           {v.evidence.length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('vcEvidence')} head={[t('vcDay'), t('vcSite'), t('vcAdministered'), t('vcWasted'), t('vcReturned'), t('vcEvidenceRef'), t('vcStatus'), t('actions')]}
               rows={v.evidence.map((e) => [e.day, v.assignments.find((a) => a.assignmentId === e.assignmentId)?.siteRef ?? '', String(e.administered), String(e.wasted), String(e.returned), e.evidenceRef,
@@ -179,7 +179,7 @@ export function CampaignsReports() {
     <Page areaKey="programmesVaccinationCampaigns" kind="reports" title={t('reportsTitle', { area: t('nav.programmesVaccinationCampaigns') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('vcByRound')}>
-          <p role="note" className="notice info">{t('vcCoverageNote')}</p>
+          <Notice kind="info" role="note">{t('vcCoverageNote')}</Notice>
           {x.rounds.length === 0 ? <p className="muted">{t('vcNone')}</p> : (
             <Table caption={t('vcByRound')} head={[t('vcRound'), t('vcCampaigns'), t('vcIssued'), t('vcAdministered'), t('vcWasted'), t('vcReturned'), t('vcDenominator'), t('vcCoverage'), t('vcWastage')]}
               rows={x.rounds.map((o) => [o.roundLabel, `${o.closed} / ${o.campaigns}`, String(o.issued), String(o.administered), String(o.wasted), String(o.returned), o.approvedDenominator === null ? na : String(o.approvedDenominator), pct(o.coveragePercent, na), pct(o.wastagePercent, na)])} />)}

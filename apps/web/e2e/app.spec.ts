@@ -2415,6 +2415,24 @@ test.describe('prevention campaign pages (stubbed API; real-API evidence is in t
     await expect(page.getByText('No data received')).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test('voided delivery lines stay visible and an approved coverage export can be downloaded', async ({ page }) => {
+    const voided = { ...camp, status: 'APPROVED', allocations: [{ allocationId: ID, siteRef: 'facility:11111111-1111-4111-8111-111111111111', lotRef: 'LOT-1', supervisor: 'chwsupervisor.synthetic', quantity: 10, delivered: 0, unusedReturned: 0, writtenOff: 0, unaccounted: 10, reconciled: false, writeOffReason: null }],
+      deliveries: [{ deliveryId: ID, allocationId: ID, deliveryRef: 'card:1', evidenceKind: 'INDIVIDUAL', cohortRef: 'member:syn-1', personsReached: 1, quantity: 1, day: '2026-12-05', recordedBy: 'chwsupervisor.synthetic', voided: true, voidReason: 'wrong_member' }] };
+    await stub(page, ['programmes.prevention-campaigns.read', 'programmes.prevention-campaigns.report.read', 'programmes.prevention-campaigns.void', 'programmes.prevention-campaigns.export.request'], {
+      ...handlers,
+      '/api/v1/programmes/prevention-campaigns/campaigns/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: voided }),
+      '/api/v1/programmes/prevention-campaigns/exports$': (r: Route) => r.fulfill({ json: [{ exportId: ID, recipientRef: 'recipient:moh', definitionVersion: 'prevention-coverage-1', contentHash: 'a'.repeat(64), sourceWatermark: null, requestedBy: 'pcmanager.synthetic', state: 'APPROVED', decidedBy: 'pcmanager2.synthetic', approvalRef: 'approval:1' }] }),
+      '/api/v1/programmes/prevention-campaigns/exports/[0-9a-f-]{36}/download$': (r: Route) => r.fulfill({ status: 200, contentType: 'text/csv', body: 'definition_version,round_ref\nprevention-coverage-1,R1\n' }),
+    });
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/prevention-campaigns/records/${ID}`);
+    await expect(page.getByText('Voided: wrong_member')).toBeVisible();
+    await page.goto('/programmes/prevention-campaigns/reports');
+    await expect(page.getByRole('heading', { name: 'Coverage exports' })).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download CSV' }).click();
+    expect((await download).suggestedFilename()).toMatch(/^prevention-coverage-.*\.csv$/);
+  });
   test('prevention campaign pages in French', async ({ page }) => {
     await stub(page, ['programmes.prevention-campaigns.read', 'programmes.prevention-campaigns.report.read'], handlers);
     await signIn(page, '/sign-in');

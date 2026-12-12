@@ -35,7 +35,7 @@ export function IndicatorsWorkspace() {
   const list = useLoad(() => api<Ind[]>('GET', I));
   const create = useAction();
   const [f, setF] = useState({ key: '', version: '1', name: '', numeratorKey: FIGURES[8], denominatorKey: FIGURES[7], exclusionKeys: [] as string[], scale: 'PERCENT', unit: '', provenance: '' });
-  const toggle = (k: string) => setF({ ...f, exclusionKeys: f.exclusionKeys.includes(k) ? f.exclusionKeys.filter((x) => x !== k) : [...f.exclusionKeys, k] });
+  const toggle = (k: string) => setF({ ...f, exclusionKeys: f.exclusionKeys.includes(k) ? (f.exclusionKeys ?? []).filter((x) => x !== k) : [...f.exclusionKeys, k] });
   const submit = async () => { const indicatorId = key.forContent(f); const v = await create.run(() => api<Ind>('POST', I, { indicatorId, ...f, version: Number(f.version) })); if (v) { key.done(); nav(paths.record('analyticsIndicators', v.indicatorId)); } };
   return (
     <Page areaKey="analyticsIndicators" kind="workspace" title={t('nav.analyticsIndicators')} description={t('desc.analyticsIndicators')}>
@@ -97,7 +97,7 @@ export function IndicatorsRecordPage({ id }: { id?: string }) {
             <dt>{t('status')}</dt><dd><State x={v} /></dd>
             <dt>{t('indiNumerator')}</dt><dd>{t(`gri.${v.numeratorKey}` as Key)}</dd>
             <dt>{t('indiDenominator')}</dt><dd>{t(`gri.${v.denominatorKey}` as Key)}</dd>
-            <dt>{t('indiExclusions')}</dt><dd>{v.exclusionKeys.length === 0 ? t('indiNoExclusions') : v.exclusionKeys.map((k) => t(`gri.${k}` as Key)).join(', ')}</dd>
+            <dt>{t('indiExclusions')}</dt><dd>{(v.exclusionKeys ?? []).length === 0 ? t('indiNoExclusions') : (v.exclusionKeys ?? []).map((k) => t(`gri.${k}` as Key)).join(', ')}</dd>
             <dt>{t('indiScale')}</dt><dd>{t(`indiscale.${v.scale}` as Key)} · {v.unit}</dd>
             <dt>{t('indiProvenance')}</dt><dd>{v.provenance}</dd>
             <dt>{t('indiHash')}</dt><dd><code>{v.formulaHash}</code></dd>
@@ -114,9 +114,9 @@ export function IndicatorsRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('indiFixtures')}>
           <p className="muted">{t('indiFixturesHelp')}</p>
-          {v.fixtures.length === 0 && <Notice kind="info" role="note">{t('indiNoFixtures')}</Notice>}
+          {(v.fixtures ?? []).length === 0 && <Notice kind="info" role="note">{t('indiNoFixtures')}</Notice>}
           <Table caption={t('indiFixtures')} head={[t('indiFixtureLabel'), t('indiSampleNum'), t('indiSampleDen'), t('indiSampleEx'), t('indiExpected'), t('indiActual'), t('status')]}
-            rows={v.fixtures.map((x) => [x.label, show(x.numerator), show(x.denominator), String(x.exclusions), x.expectedStatus === 'VALUE' ? String(x.expectedValue) : t('indires.UNDEFINED'), x.actualStatus === 'VALUE' ? String(x.actualValue) : t('indires.UNDEFINED'),
+            rows={(v.fixtures ?? []).map((x) => [x.label, show(x.numerator), show(x.denominator), String(x.exclusions), x.expectedStatus === 'VALUE' ? String(x.expectedValue) : t('indires.UNDEFINED'), x.actualStatus === 'VALUE' ? String(x.actualValue) : t('indires.UNDEFINED'),
               <StatusBadge key="p" text={x.passed ? t('indiPassed') : t('indiFailed')} tone={x.passed ? 'success' : 'danger'} />])} />
           {v.state === 'DRAFT' && can('analytics.indicators.define') && (
             <Form busy={fxStep.busy} submitLabel={t('indiFixtureDo')} onSubmit={addFixture}>
@@ -140,7 +140,7 @@ export function IndicatorsRecordPage({ id }: { id?: string }) {
           <Async load={snaps}>{(rows) => rows.length === 0 ? <p className="muted">{t('indiSnapshotNone')}</p> : (
             <Table caption={t('indiSnapshots')} head={[t('indiPeriod'), t('indiResult'), t('indiSampleNum'), t('indiSampleDen'), t('dashFreshness')]}
               rows={rows.map((s) => [s.period, <Result key="r" s={s} />, s.status === 'VALUE' ? String(s.numerator) : '—', s.status === 'VALUE' ? String(s.denominator) : '—',
-                s.feeds.map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ')])} />
+                (s.feeds ?? []).map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ')])} />
           )}</Async>
           {snaps.data?.some((s) => s.status === 'UNDEFINED') && <Notice kind="info" role="note">{t('indiUndefinedNote')}</Notice>}
           {snaps.data?.some((s) => s.status === 'SUPPRESSED') && <Notice kind="info" role="note">{t('indiSuppressedNote')}</Notice>}

@@ -50,7 +50,7 @@ export function PerformanceWorkspace() {
       <Section title={t('perfList')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('perfNone')}</p> : (
           <Table caption={t('perfList')} head={[t('perfFacility'), t('perfPeriod'), t('perfReceived'), t('status'), t('actions')]}
-            rows={rows.map((o) => [o.officialCode ?? '—', o.period, `${o.receipts.length} / ${o.expected}`, <Status key="s" s={o.status} />, <Link key={o.obligationId} className="btn small" to={paths.record('reportsFacilityPerformance', o.obligationId)}>{t('openRecord')}</Link>])} />
+            rows={rows.map((o) => [o.officialCode ?? '—', o.period, `${(o.receipts ?? []).length} / ${o.expected}`, <Status key="s" s={o.status} />, <Link key={o.obligationId} className="btn small" to={paths.record('reportsFacilityPerformance', o.obligationId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>
     </Page>
@@ -76,16 +76,16 @@ export function PerformanceRecordPage({ id }: { id?: string }) {
         <Section title={`${v.officialCode ?? ''} · ${v.period}`}>
           <dl className="facts">
             <dt>{t('status')}</dt><dd><Status s={v.status} /></dd>
-            <dt>{t('perfReceived')}</dt><dd>{v.receipts.length} / {v.expected}</dd>
+            <dt>{t('perfReceived')}</dt><dd>{(v.receipts ?? []).length} / {v.expected}</dd>
             <dt>{t('perfDue')}</dt><dd>{when(v.dueAt, lang)}</dd>
           </dl>
           {!v.eligible && <Notice kind="warning" role="status">{t('perfNotEligible')}</Notice>}
           {v.status === 'NO_REPORT_RECEIVED' && <p className="muted">{t('perfNoReportNote')}</p>}
         </Section>
         <Section title={t('perfReceipts')}>
-          {v.receipts.length === 0 ? <p className="muted">{t('perfNone')}</p> : (
+          {(v.receipts ?? []).length === 0 ? <p className="muted">{t('perfNone')}</p> : (
             <Table caption={t('perfReceipts')} head={[t('perfReportRef'), t('perfCases'), t('perfQuality'), t('perfTiming')]}
-              rows={v.receipts.map((x) => [x.reportRef, String(x.reportedCases), t(`perfq.${x.quality}` as Key), x.onTime ? t('perfOnTime') : t('perfLate')])} />)}
+              rows={(v.receipts ?? []).map((x) => [x.reportRef, String(x.reportedCases), t(`perfq.${x.quality}` as Key), x.onTime ? t('perfOnTime') : t('perfLate')])} />)}
           {can('reports.facility-performance.receive') && v.eligible && (
             <Form busy={step.busy} submitLabel={t('perfReceiveDo')} onSubmit={() => post(`${base}/receipts`, { receiptId: key.forContent({ id, ...r }), ...r, reportedCases: Number(r.reportedCases) })}>
               <Field label={t('perfReportRef')}>{(fid) => <input id={fid} value={r.reportRef} onChange={(e) => setR({ ...r, reportRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
@@ -94,9 +94,9 @@ export function PerformanceRecordPage({ id }: { id?: string }) {
             </Form>)}
         </Section>
         <Section title={t('perfTasks')}>
-          {v.tasks.length === 0 ? <p className="muted">{t('perfNone')}</p> : (
+          {(v.tasks ?? []).length === 0 ? <p className="muted">{t('perfNone')}</p> : (
             <Table caption={t('perfTasks')} head={[t('perfReason'), t('perfAssignee'), t('status'), t('actions')]}
-              rows={v.tasks.map((x) => [t(`perfr.${x.reasonCode}` as Key), x.assignedTo, <Status key="s" s={x.state} />,
+              rows={(v.tasks ?? []).map((x) => [t(`perfr.${x.reasonCode}` as Key), x.assignedTo, <Status key="s" s={x.state} />,
                 <span key="a" className="row-actions">
                   {['OPEN', 'REOPENED'].includes(x.state) && can('reports.facility-performance.complete') && (<>
                     <input aria-label={t('perfEvidence')} value={evidence} onChange={(e) => setEvidence(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />
@@ -137,7 +137,7 @@ export function PerformanceReports() {
             <dt>{t('perfExcluded')}</dt><dd>{r.excludedIneligible}</dd>
           </dl>
           <Table caption={t('perfReportFor')} head={[t('perfFacility'), t('perfReceived'), t('perfCompleteness'), t('perfTimeliness'), t('perfCasesReported'), t('status'), t('perfOpenTasks')]}
-            rows={r.rows.map((x) => [x.officialCode ?? '—', `${x.received} / ${x.expected}`, `${x.completenessPercent} %`, x.timelinessPercent === null ? '—' : `${x.timelinessPercent} %`, x.casesReported === null ? t('perfNoReport') : String(x.casesReported), <Status key="s" s={x.status} />, String(x.openTasks)])} />
+            rows={(r.rows ?? []).map((x) => [x.officialCode ?? '—', `${x.received} / ${x.expected}`, `${x.completenessPercent} %`, x.timelinessPercent === null ? '—' : `${x.timelinessPercent} %`, x.casesReported === null ? t('perfNoReport') : String(x.casesReported), <Status key="s" s={x.status} />, String(x.openTasks)])} />
         </Section>)}</Async>
     </Page>
   );

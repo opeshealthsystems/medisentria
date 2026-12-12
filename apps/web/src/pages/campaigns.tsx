@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -109,14 +110,14 @@ export function CampaignsRecordPage({ id }: { id?: string }) {
         </Section>
 
         <Section title={t('vcTargets')}>
-          {v.targets.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.targets ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('vcTargets')} head={[t('vcArea'), t('vcTargetSize'), t('vcSource'), t('vcProposedBy'), t('vcStatus'), t('actions')]}
-              rows={v.targets.map((g) => [g.areaRef, String(g.targetSize), g.sourceRef, g.proposedBy, <State key="s" s={g.state} />,
+              rows={(v.targets ?? []).map((g) => [g.areaRef, String(g.targetSize), g.sourceRef, g.proposedBy, <State key="s" s={g.state} />,
                 live && g.state === 'PROPOSED' && can('programmes.vaccination-campaigns.approve') ? (<span key="a" className="row-actions">
                   <button className="btn small" disabled={!approval || step.busy} onClick={() => send(`targets/${g.targetId}/decision`, { decision: 'APPROVE', approvalRef: approval })}>{t('vcApprove')}</button>
                   <button className="btn small" disabled={!approval || step.busy} onClick={() => send(`targets/${g.targetId}/decision`, { decision: 'REJECT', approvalRef: approval })}>{t('vcReject')}</button>
                 </span>) : g.approvalRef ?? ''])} />)}
-          {live && can('programmes.vaccination-campaigns.approve') && v.targets.some((g) => g.state === 'PROPOSED') && <Field label={t('vcApprovalRef')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REFRE} />}</Field>}
+          {live && can('programmes.vaccination-campaigns.approve') && (v.targets ?? []).some((g) => g.state === 'PROPOSED') && <Field label={t('vcApprovalRef')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REFRE} />}</Field>}
           {plan && live && (
             <Form busy={step.busy} submitLabel={t('vcProposeTarget')} onSubmit={() => send('targets', { targetId: keys.target.forContent(tg), areaRef: tg.areaRef, targetSize: Number(tg.targetSize), sourceRef: tg.sourceRef }, () => { keys.target.done(); setTg({ areaRef: '', targetSize: '', sourceRef: '' }); })}>
               <Field label={t('vcArea')}>{(fid) => <input id={fid} value={tg.areaRef} onChange={(e) => setTg({ ...tg, areaRef: e.target.value })} required pattern={OPAQUE} />}</Field>
@@ -126,12 +127,12 @@ export function CampaignsRecordPage({ id }: { id?: string }) {
         </Section>
 
         <Section title={t('vcAssignments')}>
-          {v.assignments.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.assignments ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('vcAssignments')} head={[t('vcSite'), t('vcTeam'), t('vcLead'), t('vcLot'), t('vcIssued'), t('vcAdministered'), t('vcWasted'), t('vcReturned'), t('vcUnaccounted'), t('actions')]}
-              rows={v.assignments.map((a) => [a.siteRef, a.teamRef, a.siteLead, a.lotRef, String(a.dosesIssued), String(a.administered), String(a.wasted), String(a.returned), String(a.unaccounted),
+              rows={(v.assignments ?? []).map((a) => [a.siteRef, a.teamRef, a.siteLead, a.lotRef, String(a.dosesIssued), String(a.administered), String(a.wasted), String(a.returned), String(a.unaccounted),
                 a.reconciled ? <StatusBadge key="r" text={t('vcReconciled')} tone="success" /> : live && can('programmes.vaccination-campaigns.reconcile') ? (
                   <button key="b" className="btn small" disabled={step.busy || (a.unaccounted > 0 && !reason)} onClick={() => send('reconcile', { assignmentId: a.assignmentId, reasonCode: a.unaccounted > 0 ? reason : null })}>{t('vcReconcile')}</button>) : ''])} />)}
-          {live && can('programmes.vaccination-campaigns.reconcile') && v.assignments.some((a) => !a.reconciled && a.unaccounted > 0) && <Field label={t('vcWriteOffReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODERE} />}</Field>}
+          {live && can('programmes.vaccination-campaigns.reconcile') && (v.assignments ?? []).some((a) => !a.reconciled && a.unaccounted > 0) && <Field label={t('vcWriteOffReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODERE} />}</Field>}
           {plan && live && (
             <Form busy={step.busy} submitLabel={t('vcAssign')} onSubmit={() => send('assignments', { assignmentId: keys.assign.forContent(as), ...as, dosesIssued: Number(as.dosesIssued) }, () => { keys.assign.done(); setAs({ siteRef: '', teamRef: '', siteLead: '', lotRef: '', dosesIssued: '' }); })}>
               <Field label={t('vcSite')}>{(fid) => <input id={fid} value={as.siteRef} onChange={(e) => setAs({ ...as, siteRef: e.target.value })} required pattern={OPAQUE} />}</Field>
@@ -144,15 +145,15 @@ export function CampaignsRecordPage({ id }: { id?: string }) {
 
         <Section title={t('vcEvidence')}>
           <Notice kind="info" role="note">{t('vcEvidenceNote')}</Notice>
-          {v.evidence.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.evidence ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('vcEvidence')} head={[t('vcDay'), t('vcSite'), t('vcAdministered'), t('vcWasted'), t('vcReturned'), t('vcEvidenceRef'), t('vcStatus'), t('actions')]}
-              rows={v.evidence.map((e) => [e.day, v.assignments.find((a) => a.assignmentId === e.assignmentId)?.siteRef ?? '', String(e.administered), String(e.wasted), String(e.returned), e.evidenceRef,
+              rows={(v.evidence ?? []).map((e) => [e.day, (v.assignments ?? []).find((a) => a.assignmentId === e.assignmentId)?.siteRef ?? '', String(e.administered), String(e.wasted), String(e.returned), e.evidenceRef,
                 e.voided ? <StatusBadge key="v" text={t('vcVoided')} tone="danger" /> : '',
-                live && !e.voided && can('programmes.vaccination-campaigns.reconcile') && !v.assignments.find((a) => a.assignmentId === e.assignmentId)?.reconciled ? <button key="x" className="btn small" disabled={!voidReason || step.busy} onClick={() => send(`evidence/${e.evidenceId}/void`, { reasonCode: voidReason })}>{t('vcVoid')}</button> : ''])} />)}
-          {live && can('programmes.vaccination-campaigns.reconcile') && v.evidence.some((e) => !e.voided) && <Field label={t('vcVoidReason')}>{(fid) => <input id={fid} value={voidReason} onChange={(e) => setVoidReason(e.target.value)} pattern={CODERE} />}</Field>}
-          {live && can('programmes.vaccination-campaigns.evidence') && v.assignments.length > 0 && (
+                live && !e.voided && can('programmes.vaccination-campaigns.reconcile') && !(v.assignments ?? []).find((a) => a.assignmentId === e.assignmentId)?.reconciled ? <ConfirmButton key="x" className="btn small" label={t('vcVoid')} disabled={!voidReason || step.busy} onConfirm={() => send(`evidence/${e.evidenceId}/void`, { reasonCode: voidReason })} /> : ''])} />)}
+          {live && can('programmes.vaccination-campaigns.reconcile') && (v.evidence ?? []).some((e) => !e.voided) && <Field label={t('vcVoidReason')}>{(fid) => <input id={fid} value={voidReason} onChange={(e) => setVoidReason(e.target.value)} pattern={CODERE} />}</Field>}
+          {live && can('programmes.vaccination-campaigns.evidence') && (v.assignments ?? []).length > 0 && (
             <Form busy={step.busy} submitLabel={t('vcRecord')} onSubmit={() => send('evidence', { evidenceId: keys.evidence.forContent(ev), assignmentId: ev.assignmentId, day: ev.day, administered: Number(ev.administered), wasted: Number(ev.wasted), returned: Number(ev.returned), evidenceRef: ev.evidenceRef }, () => { keys.evidence.done(); setEv({ ...ev, day: '', administered: '0', wasted: '0', returned: '0', evidenceRef: '' }); })}>
-              <Field label={t('vcSite')}>{(fid) => <select id={fid} value={ev.assignmentId} onChange={(e) => setEv({ ...ev, assignmentId: e.target.value })} required><option value="">—</option>{v.assignments.map((a) => <option key={a.assignmentId} value={a.assignmentId}>{`${a.siteRef} / ${a.teamRef} / ${a.lotRef}`}</option>)}</select>}</Field>
+              <Field label={t('vcSite')}>{(fid) => <select id={fid} value={ev.assignmentId} onChange={(e) => setEv({ ...ev, assignmentId: e.target.value })} required><option value="">—</option>{(v.assignments ?? []).map((a) => <option key={a.assignmentId} value={a.assignmentId}>{`${a.siteRef} / ${a.teamRef} / ${a.lotRef}`}</option>)}</select>}</Field>
               <Field label={t('vcDay')}>{(fid) => <input id={fid} type="date" value={ev.day} onChange={(e) => setEv({ ...ev, day: e.target.value })} required />}</Field>
               <Field label={t('vcAdministered')}>{(fid) => <input id={fid} type="number" min={0} value={ev.administered} onChange={(e) => setEv({ ...ev, administered: e.target.value })} required />}</Field>
               <Field label={t('vcWasted')}>{(fid) => <input id={fid} type="number" min={0} value={ev.wasted} onChange={(e) => setEv({ ...ev, wasted: e.target.value })} required />}</Field>
@@ -164,7 +165,7 @@ export function CampaignsRecordPage({ id }: { id?: string }) {
         {live && can('programmes.vaccination-campaigns.close') && (
           <Section title={t('vcClose')}>
             <Field label={t('vcReviewRef')}>{(fid) => <input id={fid} value={review} onChange={(e) => setReview(e.target.value)} pattern={REFRE} />}</Field>
-            <div className="row-actions"><button className="btn small" disabled={!review || step.busy} onClick={() => send('close', { reviewRef: review })}>{t('vcCloseDo')}</button></div>
+            <div className="row-actions"><ConfirmButton className="btn small" label={t('vcCloseDo')} disabled={!review || step.busy} onConfirm={() => send('close', { reviewRef: review })} /></div>
           </Section>)}
       </>)}
     </Page>
@@ -180,14 +181,14 @@ export function CampaignsReports() {
       <Async load={r}>{(x) => (<>
         <Section title={t('vcByRound')}>
           <Notice kind="info" role="note">{t('vcCoverageNote')}</Notice>
-          {x.rounds.length === 0 ? <p className="muted">{t('vcNone')}</p> : (
+          {(x.rounds ?? []).length === 0 ? <p className="muted">{t('vcNone')}</p> : (
             <Table caption={t('vcByRound')} head={[t('vcRound'), t('vcCampaigns'), t('vcIssued'), t('vcAdministered'), t('vcWasted'), t('vcReturned'), t('vcDenominator'), t('vcCoverage'), t('vcWastage')]}
-              rows={x.rounds.map((o) => [o.roundLabel, `${o.closed} / ${o.campaigns}`, String(o.issued), String(o.administered), String(o.wasted), String(o.returned), o.approvedDenominator === null ? na : String(o.approvedDenominator), pct(o.coveragePercent, na), pct(o.wastagePercent, na)])} />)}
+              rows={(x.rounds ?? []).map((o) => [o.roundLabel, `${o.closed} / ${o.campaigns}`, String(o.issued), String(o.administered), String(o.wasted), String(o.returned), o.approvedDenominator === null ? na : String(o.approvedDenominator), pct(o.coveragePercent, na), pct(o.wastagePercent, na)])} />)}
         </Section>
         <Section title={t('vcExceptions')}>
-          {x.exceptions.length === 0 ? <p className="muted">{t('vcNoExceptions')}</p> : (
+          {(x.exceptions ?? []).length === 0 ? <p className="muted">{t('vcNoExceptions')}</p> : (
             <Table caption={t('vcExceptions')} head={[t('vcRef'), t('vcSite'), t('vcLot'), t('vcIssued'), t('vcDifference'), t('what'), t('vcReason')]}
-              rows={x.exceptions.map((e) => [e.campaignRef, e.siteRef ?? '—', e.lotRef ?? '—', String(e.dosesIssued), String(e.difference), reasonText(e.code, lang), e.reasonCode ?? '—'])} />)}
+              rows={(x.exceptions ?? []).map((e) => [e.campaignRef, e.siteRef ?? '—', e.lotRef ?? '—', String(e.dosesIssued), String(e.difference), reasonText(e.code, lang), e.reasonCode ?? '—'])} />)}
         </Section>
       </>)}</Async>
     </Page>

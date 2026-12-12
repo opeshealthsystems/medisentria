@@ -78,7 +78,7 @@ export function MortalityWorkspace() {
           </select>)}</Field>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('moNone')}</p> : (
           <Table caption={t('moRecords')} head={[t('moRef'), t('moOutcome'), t('moEventTime'), t('moStage'), t('moExceptions'), t('actions')]}
-            rows={rows.map((x) => [x.recordRef, t(`moo.${x.outcome}` as Key), when(x.eventTime, lang), <Stage key="s" s={x.status} />, String(x.discrepancies.length),
+            rows={rows.map((x) => [x.recordRef, t(`moo.${x.outcome}` as Key), when(x.eventTime, lang), <Stage key="s" s={x.status} />, String((x.discrepancies ?? []).length),
               <Link key={x.recordId} className="btn small" to={paths.record('surveillanceMortality', x.recordId)}>{t('openRecord')}</Link>])} />)}</Async>
       </Section>
     </Page>
@@ -156,9 +156,9 @@ export function MortalityRecordPage({ id }: { id?: string }) {
   const [reason, setReason] = useState('');
   const [rv, setRv] = useState({ finding: 'NO_DISCREPANCY', reviewRef: '' });
   const rvKey = useRequestKey(); const rvAct = useAction();
-  const cert = v?.certificates.find((c) => c.current);
-  const coding = v?.codings.find((c) => c.current);
-  const currentOutcome = v?.outcomes[v.outcomes.length - 1];
+  const cert = (v?.certificates ?? []).find((c) => c.current);
+  const coding = (v?.codings ?? []).find((c) => c.current);
+  const currentOutcome = v?.outcomes?.[(v.outcomes ?? []).length - 1];
   const correct = async () => {
     if (!v || !currentOutcome) return;
     const body = { outcomeId: key.forContent({ o, reason }), supersedesOutcomeId: currentOutcome.outcomeId, outcome: o.outcome, eventTime: new Date(o.eventTime).toISOString(), evidenceKind: o.evidenceKind, evidenceRef: o.evidenceRef, sourceVersion: Number(o.sourceVersion), reasonCode: reason };
@@ -187,12 +187,12 @@ export function MortalityRecordPage({ id }: { id?: string }) {
           {step.status}
         </Section>
         <Section title={t('moExceptions')}>
-          {v.discrepancies.length === 0 ? <p className="muted">{t('moNoExceptions')}</p> : <ul>{v.discrepancies.map((d) => <li key={d}>{t(`mod.${d}` as Key)}</li>)}</ul>}
-          {v.latestReview && <p className="muted">{t('moLastReview', { finding: t(`mof.${v.latestReview.finding}` as Key), who: v.latestReview.actor })}</p>}
+          {(v.discrepancies ?? []).length === 0 ? <p className="muted">{t('moNoExceptions')}</p> : <ul>{(v.discrepancies ?? []).map((d) => <li key={d}>{t(`mod.${d}` as Key)}</li>)}</ul>}
+          {v.latestReview && <p className="muted">{t('moLastReview', { finding: t(`mof.${v.latestReview?.finding}` as Key), who: v.latestReview?.actor })}</p>}
         </Section>
         <Section title={t('moOutcomeHistory')}>
           <Table caption={t('moOutcomeHistory')} head={[t('moOutcome'), t('moEventTime'), t('moEvidenceKind'), t('moEvidenceRef'), t('moSourceVersion'), t('moReason')]}
-            rows={v.outcomes.map((x) => [t(`moo.${x.outcome}` as Key), when(x.eventTime, lang), t(`mok.${x.evidenceKind}` as Key), x.evidenceRef, String(x.sourceVersion), x.reasonCode ?? '—'])} />
+            rows={(v.outcomes ?? []).map((x) => [t(`moo.${x.outcome}` as Key), when(x.eventTime, lang), t(`mok.${x.evidenceKind}` as Key), x.evidenceRef, String(x.sourceVersion), x.reasonCode ?? '—'])} />
           {can('surveillance.mortality.receive') && (
             <Form busy={step.busy} submitLabel={t('moCorrectDo')} onSubmit={correct}>
               <OutcomeFields f={o} set={setO} />
@@ -200,19 +200,19 @@ export function MortalityRecordPage({ id }: { id?: string }) {
             </Form>)}
         </Section>
         <Section title={t('moCertificate')}>
-          {v.certificates.length === 0 ? <p className="muted">{t('moNoCertificate')}</p> : v.certificates.map((c) => (
+          {(v.certificates ?? []).length === 0 ? <p className="muted">{t('moNoCertificate')}</p> : (v.certificates ?? []).map((c) => (
             <div key={c.certificateId}>
               <p>{c.current ? t('moCurrent') : t('moSuperseded')} · {when(c.certifiedAt, lang)}{c.reasonCode ? ` · ${c.reasonCode}` : ''}</p>
-              {c.lines.length > 0 && <Table caption={t('moCertificate')} head={[t('moSection'), t('moLine'), t('moCondition'), t('moIntervalShort')]}
-                rows={c.lines.map((l) => [t(`mos2.${l.section}` as Key), String(l.lineNo), l.text, l.intervalValue === null ? '—' : `${l.intervalValue} ${t(`mou.${l.intervalUnit}` as Key)}`])} />}
+              {(c.lines ?? []).length > 0 && <Table caption={t('moCertificate')} head={[t('moSection'), t('moLine'), t('moCondition'), t('moIntervalShort')]}
+                rows={(c.lines ?? []).map((l) => [t(`mos2.${l.section}` as Key), String(l.lineNo), l.text, l.intervalValue === null ? '—' : `${l.intervalValue} ${t(`mou.${l.intervalUnit}` as Key)}`])} />}
               {c.manner && <p className="muted">{t(`mom.${c.manner}` as Key)} · {t(`mop.${c.pregnancy}` as Key)} · {t(`moa.${c.autopsy}` as Key)}</p>}
             </div>))}
           {can('surveillance.mortality.certify') && v.outcome === 'DIED' && <CertifyForm rid={rid} cur={cert} onDone={setCur} />}
         </Section>
         <Section title={t('moCoding')}>
-          {v.codings.length === 0 ? <p className="muted">{t('moNoCoding')}</p> : (
+          {(v.codings ?? []).length === 0 ? <p className="muted">{t('moNoCoding')}</p> : (
             <Table caption={t('moCoding')} head={[t('moSystem'), t('moVersion'), t('moUnderlying'), t('moContributing'), t('moCurrent')]}
-              rows={v.codings.map((c) => [c.systemUri, `${c.codeVersion} (${c.edition})`, c.underlyingCauseCode ? `${c.underlyingCauseCode}${c.causeDisplay ? ` ${c.causeDisplay}` : ''}` : '—', c.contributing.join(', ') || '—', c.current ? t('moCurrent') : t('moSuperseded')])} />)}
+              rows={(v.codings ?? []).map((c) => [c.systemUri, `${c.codeVersion} (${c.edition})`, c.underlyingCauseCode ? `${c.underlyingCauseCode}${c.causeDisplay ? ` ${c.causeDisplay}` : ''}` : '—', (c.contributing ?? []).join(', ') || '—', c.current ? t('moCurrent') : t('moSuperseded')])} />)}
           {can('surveillance.mortality.code') && cert && <CodeForm rid={rid} cert={cert} cur={coding} onDone={setCur} />}
         </Section>
         {can('surveillance.mortality.review') && (
@@ -238,16 +238,16 @@ export function MortalityReports() {
         <Section title={t('moRepSummary')}>
           <p className="muted">{t('moRepFresh', { fresh: t(`mofr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })} · {x.definitionVersion}</p>
           <Table caption={t('moRepSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]}
-            rows={[...x.figures.map((f) => [t(`mofig.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`mofs.${f.status}` as Key)]),
+            rows={[...(x.figures ?? []).map((f) => [t(`mofig.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`mofs.${f.status}` as Key)]),
               [t('moRepCompleteness'), x.outcomeCompletenessPercent === null ? t('moUnknown') : `${x.outcomeCompletenessPercent}%`], [t('moRepOpen'), String(x.openDiscrepancies)]]} />
           <p className="muted">{t('moRepNote')}</p>
         </Section>
         <Section title={t('moRepByCause')}>
-          {x.byCause.length === 0 ? <p className="muted">{t('moNone')}</p> : (
+          {(x.byCause ?? []).length === 0 ? <p className="muted">{t('moNone')}</p> : (
             <Table caption={t('moRepByCause')} head={[t('moSystem'), t('moVersion'), t('moCategory'), t('moRepDeaths')]}
-              rows={x.byCause.map((c) => [c.systemUri, c.codeVersion, c.category, c.suppressed ? t('mofs.SUPPRESSED') : String(c.deaths)])} />)}
+              rows={(x.byCause ?? []).map((c) => [c.systemUri, c.codeVersion, c.category, c.suppressed ? t('mofs.SUPPRESSED') : String(c.deaths)])} />)}
         </Section>
-        {x.figures.some((f) => f.status === 'SUPPRESSED') && <Notice kind="info">{t('moRepSuppressed')}</Notice>}
+        {(x.figures ?? []).some((f) => f.status === 'SUPPRESSED') && <Notice kind="info">{t('moRepSuppressed')}</Notice>}
       </>)}</Async>
     </Page>
   );

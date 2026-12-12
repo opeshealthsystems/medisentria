@@ -50,7 +50,7 @@ export function LanguagesWorkspace() {
         </Form>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('lgNone')}</p> : (
           <Table caption={t('lgReleases')} head={[t('lgPolicy'), t('lgVersion'), t('status'), t('lgMissing'), t('actions')]}
-            rows={rows.map((x) => [x.policyRef, x.version + (x.current ? ` · ${t('lgCurrent')}` : ''), <State key="s" s={x.status} />, String(x.missingTranslations.length), <Link key={x.releaseId} className="btn small" to={paths.record('administrationLanguages', x.releaseId)}>{t('openRecord')}</Link>])} />)}</Async>
+            rows={rows.map((x) => [x.policyRef, x.version + (x.current ? ` · ${t('lgCurrent')}` : ''), <State key="s" s={x.status} />, String((x.missingTranslations ?? []).length), <Link key={x.releaseId} className="btn small" to={paths.record('administrationLanguages', x.releaseId)}>{t('openRecord')}</Link>])} />)}</Async>
       </Section>
     </Page>
   );
@@ -84,11 +84,11 @@ export function LanguagesRecordPage({ id }: { id?: string }) {
             <dt>{t('lgCreated')}</dt><dd>{v.createdAtDouala}</dd>
             <dt>{t('grantApproval')}</dt><dd>{v.approvalRef ?? '—'}</dd>
           </dl>
-          {v.missingTranslations.length > 0 && <Notice kind="warning" role="status">{t('lgMissingList', { keys: v.missingTranslations.join(', ') })}</Notice>}
+          {(v.missingTranslations ?? []).length > 0 && <Notice kind="warning" role="status">{t('lgMissingList', { keys: (v.missingTranslations ?? []).join(', ') })}</Notice>}
         </Section>
         <Section title={t('lgLabels')}>
-          {v.labels.length === 0 ? <p className="muted">{t('lgNoLabels')}</p> : (
-            <Table caption={t('lgLabels')} head={[t('lgKey'), t('lgLanguage'), t('lgText')]} rows={v.labels.map((l) => [l.key, t(l.locale === 'en-CM' ? 'lgEnglish' : 'lgFrench'), l.text])} />)}
+          {(v.labels ?? []).length === 0 ? <p className="muted">{t('lgNoLabels')}</p> : (
+            <Table caption={t('lgLabels')} head={[t('lgKey'), t('lgLanguage'), t('lgText')]} rows={(v.labels ?? []).map((l) => [l.key, t(l.locale === 'en-CM' ? 'lgEnglish' : 'lgFrench'), l.text])} />)}
           {editable && can('administration.languages.draft') && (
             <Form busy={step.busy} submitLabel={t('lgAddLabel')} onSubmit={() => post('/labels', lf)}>
               <Field label={t('lgKey')}>{(fid) => <input id={fid} value={lf.key} onChange={(e) => setLf({ ...lf, key: e.target.value })} required pattern={CODE} />}</Field>
@@ -97,8 +97,8 @@ export function LanguagesRecordPage({ id }: { id?: string }) {
             </Form>)}
         </Section>
         <Section title={t('lgDays')}>
-          {v.calendar.length === 0 ? <p className="muted">{t('lgNoDays')}</p> : (
-            <Table caption={t('lgDays')} head={[t('lgDay'), t('lgNameEn'), t('lgNameFr')]} rows={v.calendar.map((d) => [d.day, d.nameEn, d.nameFr])} />)}
+          {(v.calendar ?? []).length === 0 ? <p className="muted">{t('lgNoDays')}</p> : (
+            <Table caption={t('lgDays')} head={[t('lgDay'), t('lgNameEn'), t('lgNameFr')]} rows={(v.calendar ?? []).map((d) => [d.day, d.nameEn, d.nameFr])} />)}
           {editable && can('administration.languages.draft') && (
             <Form busy={step.busy} submitLabel={t('lgAddDay')} onSubmit={() => post('/calendar', df)}>
               <Field label={t('lgDay')}>{(fid) => <input id={fid} type="date" value={df.day} onChange={(e) => setDf({ ...df, day: e.target.value })} required />}</Field>
@@ -120,8 +120,8 @@ export function LanguagesRecordPage({ id }: { id?: string }) {
           {step.status}
         </Section>
         <Section title={t('lgHistory')}>
-          {v.events.length === 0 ? <p className="muted">{t('lgNoHistory')}</p> : (
-            <Table caption={t('lgHistory')} head={[t('when'), t('who'), t('status'), t('lgDetail')]} rows={v.events.map((e) => [e.atDouala, e.actor, <State key="s" s={e.state} />, e.approvalRef ?? (e.reasonCode ? reasonText(e.reasonCode, lang) : '—')])} />)}
+          {(v.events ?? []).length === 0 ? <p className="muted">{t('lgNoHistory')}</p> : (
+            <Table caption={t('lgHistory')} head={[t('when'), t('who'), t('status'), t('lgDetail')]} rows={(v.events ?? []).map((e) => [e.atDouala, e.actor, <State key="s" s={e.state} />, e.approvalRef ?? (e.reasonCode ? reasonText(e.reasonCode, lang) : '—')])} />)}
         </Section>
       </>)}
     </Page>
@@ -138,8 +138,8 @@ export function LanguagesReports() {
           <Table caption={t('lgSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('lgRepReleases'), String(x.releases)], [t('lgRepActive'), String(x.active)], [t('lgRepAwaiting'), String(x.awaitingReview)], [t('lgRepApproved'), String(x.approvedNotActive)], [t('lgRepMissing'), String(x.missingTranslations)], [t('lgRepNoActive'), String(x.policiesWithoutActive)], [t('lgRepDrift'), String(x.policiesDrifted)]]} />
         </Section>
         <Section title={t('lgReleases')}>
-          {x.rows.length === 0 ? <p className="muted">{t('lgNone')}</p> : (
-            <Table caption={t('lgReleases')} head={[t('lgPolicy'), t('lgVersion'), t('status'), t('lgLabels'), t('lgMissing')]} rows={x.rows.map((w) => [w.policyRef, w.version + (w.current ? ` · ${t('lgCurrent')}` : ''), <State key="s" s={w.status} />, String(w.labels), String(w.missingTranslations)])} />)}
+          {(x.rows ?? []).length === 0 ? <p className="muted">{t('lgNone')}</p> : (
+            <Table caption={t('lgReleases')} head={[t('lgPolicy'), t('lgVersion'), t('status'), t('lgLabels'), t('lgMissing')]} rows={(x.rows ?? []).map((w) => [w.policyRef, w.version + (w.current ? ` · ${t('lgCurrent')}` : ''), <State key="s" s={w.status} />, String(w.labels), String(w.missingTranslations)])} />)}
         </Section></>)}</Async>
     </Page>
   );

@@ -1,5 +1,7 @@
+import { ConfirmInline, useConfirmStep } from './ConfirmButton';
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { explain } from '../api';
+import { isEmpty } from './useLoad';
 import { useSession } from '../session';
 
 export function PageHeader({ title, description }: { title: string; description?: string }) {
@@ -37,9 +39,20 @@ export function useAction() {
   return { run, busy, status };
 }
 
-export function Form({ onSubmit, busy, submitLabel, children }: { onSubmit: () => void; busy: boolean; submitLabel: string; children: ReactNode }) {
-  const handle = (e: FormEvent) => { e.preventDefault(); onSubmit(); };
-  return <form onSubmit={handle} className="form">{children}<div className="form-actions"><button type="submit" className="btn primary" disabled={busy}>{submitLabel}</button></div></form>;
+/**
+ * A form with one submit button. With `confirm`, the submit is destructive: after the browser's own validation passes, the
+ * button asks for confirmation inline, and only "Confirm" calls onSubmit; cancelling changes nothing and refocuses the button.
+ */
+export function Form({ onSubmit, busy, submitLabel, children, confirm = false }: { onSubmit: () => void; busy: boolean; submitLabel: string; children: ReactNode; confirm?: boolean }) {
+  const step = useConfirmStep<HTMLButtonElement>(busy);
+  const handle = (e: FormEvent) => { e.preventDefault(); if (confirm) step.ask(); else onSubmit(); };
+  return (
+    <form onSubmit={handle} className="form">{children}
+      {confirm && step.asking
+        ? <div className="form-actions"><ConfirmInline label={submitLabel} disabled={busy} onCancel={step.cancel} onConfirm={() => { step.done(); onSubmit(); }} /></div>
+        : <div className="form-actions"><button ref={step.opener} type="submit" className="btn primary" disabled={busy}>{submitLabel}</button></div>}
+    </form>
+  );
 }
 
 /** numeric lists the column indexes holding numbers; those columns are right-aligned. */
@@ -70,11 +83,13 @@ export const toneOf = (state: string): 'neutral' | 'info' | 'warning' | 'success
     : ['REQUESTED', 'SUBMITTED', 'IMPORTED'].includes(state) ? 'info' : 'neutral';
 
 /** Shows loading, a failure with a retry button, or the data. A failed or pending request is never displayed as "no records". */
-export function Async<T>({ load, children }: { load: { data: T | null; error: string | null; loading: boolean; reload: () => void }; children: (data: T) => ReactNode }) {
+export function Async<T>({ load, children }: { load: { data: T | null | undefined; error: string | null; loading: boolean; reload: () => void }; children: (data: T) => ReactNode }) {
   const { t } = useSession();
   if (load.error) return <div role="alert" className="notice error">{load.error} <button className="btn small" onClick={load.reload}>{t('retry')}</button></div>;
-  if (load.loading || load.data === null) return <p className="muted" role="status">{t('loading')}</p>;
-  return <>{children(load.data)}</>;
+  if (load.loading) return <p className="muted" role="status">{t('loading')}</p>;
+  // undefined (a 204 or empty body) is treated exactly like null: nothing to show, never passed to the page.
+  if (isEmpty(load.data)) return <p className="muted" role="status">{t('none')}</p>;
+  return <>{children(load.data as T)}</>;
 }
 
 /**

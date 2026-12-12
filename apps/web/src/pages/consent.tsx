@@ -118,8 +118,8 @@ export function ConsentRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('igConsents')}>
           <Table caption={t('igConsents')} head={[t('igSubject'), t('igEvidence'), t('igSource'), t('status'), t('actions')]}
-            rows={v.consents.map((x) => [x.subjectRef, t(`igev.${x.evidenceKind}` as Key), x.sourceRef, x.withdrawn ? t('igWithdrawn') : t('igCurrent'),
-              author && !x.withdrawn && x.evidenceKind === 'CONSENT' ? <button key={x.consentId} className="btn small" disabled={!ref || act.busy} onClick={() => run(`consents/${x.consentId}/withdraw`, { sourceRef: ref })}>{t('igWithdraw')}</button> : '—'])} />
+            rows={(v.consents ?? []).map((x) => [x.subjectRef, t(`igev.${x.evidenceKind}` as Key), x.sourceRef, x.withdrawn ? t('igWithdrawn') : t('igCurrent'),
+              author && !x.withdrawn && x.evidenceKind === 'CONSENT' ? <ConfirmButton key={x.consentId} className="btn small" label={t('igWithdraw')} disabled={!ref || act.busy} onConfirm={() => run(`consents/${x.consentId}/withdraw`, { sourceRef: ref })} /> : '—'])} />
           {author && v.status === 'ACTIVE' && (
             <Form busy={act.busy} submitLabel={t('igRecordDo')} onSubmit={record}>
               <Field label={t('igSubject')}>{(fid) => <input id={fid} value={c.subjectRef} pattern={REF} onChange={(e) => setC({ ...c, subjectRef: e.target.value })} required />}</Field>
@@ -131,14 +131,14 @@ export function ConsentRecordPage({ id }: { id?: string }) {
         <Section title={t('igNotices')}>
           <p className="muted">{t('igNoticesHelp')}</p>
           <Table caption={t('igNotices')} head={[t('igRecipient'), t('status'), t('actions')]}
-            rows={v.notices.map((n) => [n.recipientRef, n.acknowledged ? `${t('igAcknowledged')} · ${n.receiptRef}` : t('igPending'),
+            rows={(v.notices ?? []).map((n) => [n.recipientRef, n.acknowledged ? `${t('igAcknowledged')} · ${n.receiptRef}` : t('igPending'),
               author && !n.acknowledged ? <button key={n.noticeId} className="btn small" disabled={!ref || act.busy} onClick={() => run(`notices/${n.noticeId}/acknowledge`, { receiptRef: ref })}>{t('igAck')}</button> : '—'])} />
         </Section>
         <Section title={t('igRights')}>
           <Table caption={t('igRights')} head={[t('igSubject'), t('igCaseType'), t('status'), t('actions')]}
-            rows={v.rightsCases.map((x) => [x.subjectRef, t(`igcase.${x.caseType}` as Key), x.outcome ? t(`igout.${x.outcome}` as Key) : t('igPending'),
+            rows={(v.rightsCases ?? []).map((x) => [x.subjectRef, t(`igcase.${x.caseType}` as Key), x.outcome ? t(`igout.${x.outcome}` as Key) : t('igPending'),
               reviewer && !x.outcome ? <span key={x.caseId} className="row-actions">{['FULFILLED', 'RESTRICTED', 'REFUSED_LAWFUL_EVIDENCE'].map((o) => <button key={o} className="btn small" disabled={!ref || act.busy} onClick={() => run(`rights-cases/${x.caseId}/decision`, { outcome: o, decisionRef: ref })}>{t(`igout.${o}` as Key)}</button>)}</span> : '—'])} />
-          {reviewer && !author && v.status === 'RETIRED' && v.rightsCases.some((x) => !x.outcome) && <Field label={t('igReference')} hint={t('igReviewHint')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern={REF} />}</Field>}
+          {reviewer && !author && v.status === 'RETIRED' && (v.rightsCases ?? []).some((x) => !x.outcome) && <Field label={t('igReference')} hint={t('igReviewHint')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern={REF} />}</Field>}
           <p className="muted">{t('igErasureNote')}</p>
           {author && (
             <Form busy={act.busy} submitLabel={t('igCaseDo')} onSubmit={openCase}>

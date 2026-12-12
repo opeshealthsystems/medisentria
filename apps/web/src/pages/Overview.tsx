@@ -11,8 +11,8 @@ const firstSentence = (text: string): string => text.split(/(?<=[.!?])\s/)[0];
 
 export function Overview() {
   const { t, capabilities } = useSession();
-  const groups = sidebar(capabilities).map((g) => ({ ...g, items: g.items.filter((a) => a.key !== 'overview') })).filter((g) => g.items.length > 0);
-  const count = groups.reduce((n, g) => n + g.items.length, 0);
+  const groups = sidebar(capabilities).map((g) => ({ ...g, items: (g.items ?? []).filter((a) => a.key !== 'overview') })).filter((g) => (g.items ?? []).length > 0);
+  const count = groups.reduce((n, g) => n + (g.items ?? []).length, 0);
   return (
     <Page areaKey="overview" kind="workspace" title={count ? t('overviewTitle') : t('noAccessTitle')} description={count ? t('overviewBody') : undefined}>
       {count === 0 && <Notice kind="info">{t('noAccessBody')}</Notice>}
@@ -20,7 +20,7 @@ export function Overview() {
         <section key={g.group} className="tile-group" aria-labelledby={`ov-${g.group}`}>
           <h2 id={`ov-${g.group}`}>{t(`group.${g.group}` as Key)}</h2>
           <div className="grid">
-            {g.items.map((a) => (
+            {(g.items ?? []).map((a) => (
               <Link key={a.key} to={paths.area(a.key)} className="card tile">
                 <h3><Icon name={a.icon} /> {t(`nav.${a.key}` as Key)}</h3><p className="muted tile-text">{firstSentence(t(`desc.${a.key}` as Key))}</p>
               </Link>

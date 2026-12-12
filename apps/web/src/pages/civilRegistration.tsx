@@ -147,13 +147,13 @@ export function CivilRecordPage({ id }: { id?: string }) {
             </Form>
           </Section>)}
         <Section title={t('cvTimeline')}>
-          {v.events.length === 0 ? <p className="muted">{t('none')}</p> : (
-            <Table caption={t('cvTimeline')} head={[t('cvStage'), t('cvDetail'), t('cvBy'), t('cvAt')]} rows={v.events.map((e) => [t(`cvs.${e.state}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />)}
+          {(v.events ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
+            <Table caption={t('cvTimeline')} head={[t('cvStage'), t('cvDetail'), t('cvBy'), t('cvAt')]} rows={(v.events ?? []).map((e) => [t(`cvs.${e.state}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />)}
         </Section>
         <Section title={t('cvReceipts')}>
-          {v.receipts.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.receipts ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('cvReceipts')} head={[t('cvOutcome'), t('cvMatch'), t('cvMatchReason'), t('cvRegistryLink'), t('cvReceivedAt')]}
-              rows={v.receipts.map((r) => [t(`cvo.${r.outcome}` as Key), t(`cvm.${r.matchStatus}` as Key), r.matchReason ? t(`cvr.${r.matchReason}` as Key) : '—', r.registryPersonLink ?? '—', when(r.receivedAt, lang)])} />)}
+              rows={(v.receipts ?? []).map((r) => [t(`cvo.${r.outcome}` as Key), t(`cvm.${r.matchStatus}` as Key), r.matchReason ? t(`cvr.${r.matchReason}` as Key) : '—', r.registryPersonLink ?? '—', when(r.receivedAt, lang)])} />)}
         </Section>
       </>)}
     </Page>
@@ -174,12 +174,12 @@ export function CivilReports() {
               [t('cvRepRejected'), String(x.rejected)], [t('cvRepOldest'), x.oldestPendingSeconds === null ? t('moUnknown') : `${Math.round(x.oldestPendingSeconds / 3600)} h`], [t('cvRepUnmatched'), String(x.unmatchedReceipts)], [t('cvRepConflicts'), String(x.conflictingReceipts)]]} />
         </Section>
         <Section title={t('cvRepRejectedBy')}>
-          {x.rejectedByReason.length === 0 ? <p className="muted">{t('cvNone')}</p> : (
-            <Table caption={t('cvRepRejectedBy')} head={[t('cvReasonCode'), t('sumCount')]} numeric={[1]} rows={x.rejectedByReason.map((b) => [b.reasonCode, b.suppressed ? t('mofs.SUPPRESSED') : String(b.notices)])} />)}
+          {(x.rejectedByReason ?? []).length === 0 ? <p className="muted">{t('cvNone')}</p> : (
+            <Table caption={t('cvRepRejectedBy')} head={[t('cvReasonCode'), t('sumCount')]} numeric={[1]} rows={(x.rejectedByReason ?? []).map((b) => [b.reasonCode, b.suppressed ? t('mofs.SUPPRESSED') : String(b.notices)])} />)}
         </Section>
         <Section title={t('cvRepCompleteness')}>
           <Table caption={t('cvRepCompleteness')} head={[t('sumItem'), t('sumCount')]} numeric={[1]}
-            rows={[...x.deathCompleteness.map((f) => [t(`cvfig.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`mofs.${f.status}` as Key)]), [t('cvRepPercent'), x.registeredCompletenessPercent === null ? t('moUnknown') : `${x.registeredCompletenessPercent}%`]]} />
+            rows={[...(x.deathCompleteness ?? []).map((f) => [t(`cvfig.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`mofs.${f.status}` as Key)]), [t('cvRepPercent'), x.registeredCompletenessPercent === null ? t('moUnknown') : `${x.registeredCompletenessPercent}%`]]} />
           <p className="muted">{t('cvRepNote')}</p>
         </Section>
       </>)}</Async>

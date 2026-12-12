@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { activeArea, allowed, AREAS, matchPath, paths, requiredFor, safeReturnTo, sidebar, type PageKind } from './routes';
+import { activeArea, ALL_AREAS, allowed, AREAS, enabledAreas, matchPath, paths, requiredFor, safeReturnTo, sidebar, type PageKind } from './routes';
 import { dictionaries, type Key } from './i18n';
 import { KNOWN_ROLES, parseLines } from './labels';
 import { actionText, eventText, KNOWN, reasonText } from './codes';
-import { readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 
 const root = resolve(__dirname, '../../..');
 const contract = JSON.parse(readFileSync(resolve(root, 'docs/ui-ux/routes.json'), 'utf8'));
@@ -177,5 +177,48 @@ describe('plain-language codes', () => {
     for (const k of KNOWN.events) expect(eventText(k, 'fr')).not.toBe(eventText(k, 'en'));
     expect(reasonText('SOMETHING_NEW', 'fr')).toBe('something new');
     expect(reasonText('INVALID_STATE_APPROVED', 'fr')).toContain('état actuel');
+  });
+});
+
+describe('hidden and deferred areas (interim owner decision, pending confirmation)', () => {
+  const modules = contract.modules as { module_id: string; path: string; stage: string }[];
+  const trace = readFileSync(resolve(root, 'docs/specifications/v3.14.0/traceability.csv'), 'utf8').split('\n').slice(1)
+    .map((l) => l.match(/"([^"]*)"/g)?.map((c) => c.slice(1, -1)) ?? []);
+  // Delivered = the module has traceability rows whose cited backend test files exist on this (merged) branch.
+  const delivered = (moduleId: string) => trace.some((c) => c[1] === moduleId && /PARTIAL|PASSED|BLOCKED/.test(c[7] ?? '')
+    && [...(c[4] ?? '').matchAll(/src\/test\/java\/[\w/]+/g)].some((m) => existsSync(resolve(root, `${m[0]}.java`))));
+  const pathsOf = (a: { base: string; hasRecords: boolean; hasReports: boolean }) => [a.base, `${a.base}/records/abc-1`, `${a.base}/reports`];
+
+  it('gives every registered area an explicit stage that matches the UI contract', () => {
+    for (const a of ALL_AREAS) {
+      const m = modules.find((x) => x.path === a.base);
+      expect(a.stage).toBe(m ? m.stage : CROSS_CUTTING.includes(a.base) ? 'cross-cutting' : 'shell');
+      expect(typeof a.enabled).toBe('boolean');
+    }
+  });
+  it('keeps a deferred area enabled only when delivered work (traceability rows citing backend tests present on main) stands behind it', () => {
+    for (const a of ALL_AREAS.filter((x) => x.stage === 'deferred')) {
+      const m = modules.find((x) => x.path === a.base)!;
+      expect({ path: a.base, enabled: a.enabled }).toEqual({ path: a.base, enabled: delivered(m.module_id) });
+    }
+  });
+  it('never routes or lists a hidden area', () => {
+    const everyCap = ALL_AREAS.flatMap((a) => [...a.requires, ...(a.namespace ? [`${a.namespace}.read`, `${a.namespace}.report.read`] : [])]);
+    const listed = sidebar(everyCap).flatMap((g) => g.items.map((i) => i.key));
+    for (const a of ALL_AREAS.filter((x) => !x.enabled)) {
+      for (const p of pathsOf(a)) expect(matchPath(p)).toBeNull();
+      expect(listed).not.toContain(a.key);
+      expect(AREAS.map((x) => x.key)).not.toContain(a.key);
+    }
+    expect(AREAS).toEqual(ALL_AREAS.filter((a) => a.enabled));
+  });
+  it('filters a disabled area out (guards the filter itself, independent of the current flags)', () => {
+    const sample = ALL_AREAS.slice(0, 3).map((a, i) => ({ ...a, enabled: i !== 1 }));
+    expect(enabledAreas(sample).map((a) => a.key)).toEqual([sample[0].key, sample[2].key]);
+  });
+  it('builds the router only from the enabled list, so a hidden area URL falls through to not found', () => {
+    const app = readFileSync(resolve(__dirname, 'App.tsx'), 'utf8');
+    expect(app).toMatch(/<Routes>[\s\S]*AREAS\.flatMap[\s\S]*path="\*" element={<NotFound \/>}/);
+    expect(app).not.toMatch(/ALL_AREAS/);
   });
 });

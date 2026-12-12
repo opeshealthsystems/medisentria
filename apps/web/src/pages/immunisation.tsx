@@ -101,7 +101,7 @@ function ScheduleSection({ schedules }: { schedules: ReturnType<typeof useLoad<S
   return (
     <Section title={t('imSchedule')}>
       <p className="muted">{t('imScheduleHelp')}</p>
-      {schedules.data && !schedules.data.some((s) => s.state === 'APPROVED') && <Notice kind="info" role="status">{t('imNoSchedule')}</Notice>}
+      {schedules.data && !(schedules.data ?? []).some((s) => s.state === 'APPROVED') && <Notice kind="info" role="status">{t('imNoSchedule')}</Notice>}
       {can('programmes.immunisation.schedules.propose') && (
         <Form busy={propose.busy} submitLabel={t('imPropose')} onSubmit={submit}>
           <Field label={t('imScheduleName')}>{(id) => <input id={id} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={200} />}</Field>
@@ -112,7 +112,7 @@ function ScheduleSection({ schedules }: { schedules: ReturnType<typeof useLoad<S
       {can('programmes.immunisation.schedules.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={schedules}>{(rows) => (
         <Table caption={t('imSchedule')} head={[t('imScheduleName'), t('imScheduleVersion'), t('imScheduleLines'), t('status'), t('actions')]}
-          rows={rows.map((s) => [s.name, s.versionLabel, String(s.doses.length), <Badge key="b" state={s.state} />,
+          rows={rows.map((s) => [s.name, s.versionLabel, String((s.doses ?? []).length), <Badge key="b" state={s.state} />,
             s.state === 'PROPOSED' && can('programmes.immunisation.schedules.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(s.scheduleId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(s.scheduleId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
@@ -155,17 +155,17 @@ export function ImmunisationRecordPage({ id }: { id?: string }) {
             <dt>{t('imBirth')}</dt><dd>{v.birthDate}</dd><dt>{t('imGender')}</dt><dd>{v.gender}</dd>
             <dt>{t('imInForce')}</dt><dd>{v.scheduleVersion ?? t('imNoSchedule')}</dd>
           </dl>
-          {v.unknownHistory.length > 0 && <Notice kind="info" role="status">{t('imUnknownNote')} ({v.unknownHistory.join(', ')})</Notice>}
+          {(v.unknownHistory ?? []).length > 0 && <Notice kind="info" role="status">{t('imUnknownNote')} ({(v.unknownHistory ?? []).join(', ')})</Notice>}
         </Section>
         <Section title={t('imFollow')}>
           <Table caption={t('imFollow')} head={[t('imVaccine'), t('imDose'), t('status'), t('imDue')]}
-            rows={v.followUp.map((x) => [x.vaccineCode, String(x.doseNumber), <Badge key="b" state={x.status} />, x.dueOn ? when(x.dueOn, lang) : '—'])} />
+            rows={(v.followUp ?? []).map((x) => [x.vaccineCode, String(x.doseNumber), <Badge key="b" state={x.status} />, x.dueOn ? when(x.dueOn, lang) : '—'])} />
         </Section>
         <Section title={t('imDoses')}>
-          {v.doses.length === 0 ? <p className="muted">{t('imNoDoses')}</p> : <>
+          {(v.doses ?? []).length === 0 ? <p className="muted">{t('imNoDoses')}</p> : <>
             {can('programmes.immunisation.review') && <Field label={t('imReason')}>{(fid) => <input id={fid} value={voidReason} onChange={(e) => setVoidReason(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>}
             <Table caption={t('imDoses')} head={[t('imVaccine'), t('imDose'), t('imWhen'), t('imSource'), t('imEvidence'), t('actions')]}
-              rows={v.doses.map((d) => [d.vaccineCode, String(d.doseNumber), when(d.administeredAt, lang), label(STATE_LABELS, d.source, lang), d.evidenceRef,
+              rows={(v.doses ?? []).map((d) => [d.vaccineCode, String(d.doseNumber), when(d.administeredAt, lang), label(STATE_LABELS, d.source, lang), d.evidenceRef,
                 d.voided ? <span key="v" className="muted">{t('imVoided')}</span>
                   : can('programmes.immunisation.review') ? <ConfirmButton key={d.doseId} label={t('imVoid')} disabled={voidAct.busy || !voidReason} onConfirm={() => withdraw(d.doseId)} /> : ''])} />
             {voidAct.status}</>}
@@ -208,8 +208,8 @@ export function ImmunisationReports() {
         </Section>
         <Section title={t('imRepCoverage')}>
           <Table caption={t('imRepCoverage')} head={[t('imVaccine'), t('imDose'), t('imRepGiven'), t('imRepOf'), t('imRepPct')]}
-            rows={r.coverage.map((c) => [c.vaccineCode, String(c.doseNumber), String(c.given), String(c.registered), c.coveragePercent ?? t('imRepNone')])} />
-          <Table caption={t('imRepDropout')} head={[t('imVaccine'), t('imRepDropout')]} rows={Object.entries(r.dropoutPercentByVaccine).map(([k, v]) => [k, v === '' ? t('imRepNone') : v])} />
+            rows={(r.coverage ?? []).map((c) => [c.vaccineCode, String(c.doseNumber), String(c.given), String(c.registered), c.coveragePercent ?? t('imRepNone')])} />
+          <Table caption={t('imRepDropout')} head={[t('imVaccine'), t('imRepDropout')]} rows={Object.entries(r.dropoutPercentByVaccine ?? {}).map(([k, v]) => [k, v === '' ? t('imRepNone') : v])} />
         </Section></>)}</Async>
     </Page>
   );

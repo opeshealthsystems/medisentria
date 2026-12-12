@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -101,14 +102,14 @@ export function PacksRecordPage({ id }: { id?: string }) {
   const v = cur ?? pk.data;
   const base = `${P}/${encodeURIComponent(id ?? '')}`;
   const go = async (path: string, body: unknown) => { const r = await step.run(() => api<Pack>('POST', `${base}/${path}`, body)); if (r) { key.done(); setCur(r); } };
-  const run = () => go('fixture-runs', { runId: key.forContent({ id, n: v?.history.length ?? 0, runs: v?.run?.runId ?? '' }) });
+  const run = () => go('fixture-runs', { runId: key.forContent({ id, n: (v?.history ?? []).length ?? 0, runs: v?.run?.runId ?? '' }) });
   return (
     <Page areaKey="reportsProgrammeDefinitions" kind="record" title={t('recordTitle', { area: t('nav.reportsProgrammeDefinitions') })} recordLabel={v ? `${v.programmeRef} ${v.versionLabel}` : undefined}>
       <Async load={pk}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.programmeRef} · ${v.versionLabel}`}>
-          {v.run && !v.run.passed && <Notice kind="error" role="alert">{t('pkRunFail', { n: v.run.failed, m: v.run.total })}</Notice>}
-          {v.run && v.run.passed && <Notice kind="success" role="status">{t('pkRunPass')}</Notice>}
+          {v.run && !v.run?.passed && <Notice kind="error" role="alert">{t('pkRunFail', { n: v.run?.failed, m: v.run?.total })}</Notice>}
+          {v.run && v.run?.passed && <Notice kind="success" role="status">{t('pkRunPass')}</Notice>}
           <dl className="facts">
             <dt>{t('status')}</dt><dd><State s={v.state} /></dd><dt>{t('pkEnv')}</dt><dd>{t(`pke.${v.environment}` as Key)}</dd>
             <dt>{t('pkPolicy')}</dt><dd>{v.diseaseCode} ({v.codeSystem} {v.codeVersion}, {v.notifyWithinHours} h)</dd>
@@ -133,18 +134,18 @@ export function PacksRecordPage({ id }: { id?: string }) {
               <button className="btn small" disabled={!approval || !from || step.busy} onClick={() => go('activation', { approvalRef: approval, effectiveFrom: from })}>{t('pkActivateDo')}</button></>)}
             {v.state === 'ACTIVE' && can('reports.programme-definitions.retire') && (<>
               <Field label={t('pkInForceUntil')}>{(fid) => <input id={fid} type="date" value={to} onChange={(e) => setTo(e.target.value)} />}</Field>
-              <button className="btn small" disabled={!approval || !to || step.busy} onClick={() => go('retirement', { approvalRef: approval, effectiveTo: to })}>{t('pkRetireDo')}</button></>)}
+              <ConfirmButton className="btn small" label={t('pkRetireDo')} disabled={!approval || !to || step.busy} onConfirm={() => go('retirement', { approvalRef: approval, effectiveTo: to })} /></>)}
           </div>
           {step.status}
         </Section>
         <Section title={t('pkSamples')}>
           <Table caption={t('pkSamples')} head={[t('pkLabel'), t('pkCondition'), t('pkHours'), t('pkExpectMatch'), t('pkExpectOnTime'), t('pkResult')]}
-            rows={v.fixtures.map((x) => [x.label, `${x.conditionCode} (${x.codeSystem} ${x.codeVersion})`, x.hoursToNotify === null ? '—' : String(x.hoursToNotify), yn(x.expectMatch, t), yn(x.expectOnTime, t),
+            rows={(v.fixtures ?? []).map((x) => [x.label, `${x.conditionCode} (${x.codeSystem} ${x.codeVersion})`, x.hoursToNotify === null ? '—' : String(x.hoursToNotify), yn(x.expectMatch, t), yn(x.expectOnTime, t),
               x.passed === null ? '—' : <StatusBadge key="r" text={x.passed ? t('pkPass') : t('pkFail')} tone={x.passed ? 'success' : 'danger'} />])} />
         </Section>
         <Section title={t('pkHistory')}>
           <Table caption={t('pkHistory')} head={[t('status'), t('pkBy'), t('grantApproval'), t('pkInForceFrom'), t('pkInForceUntil'), t('pkAt')]}
-            rows={v.history.length === 0 ? [[<State key="d" s="DRAFT" />, v.authoredBy, '—', '—', '—', '—']] : [[<State key="d" s="DRAFT" />, v.authoredBy, '—', '—', '—', '—'], ...v.history.map((e) => [<State key={e.at + e.state} s={e.state} />, e.actor, e.approvalRef ?? '—', e.effectiveFrom ?? '—', e.effectiveTo ?? '—', when(e.at, lang)])]} />
+            rows={(v.history ?? []).length === 0 ? [[<State key="d" s="DRAFT" />, v.authoredBy, '—', '—', '—', '—']] : [[<State key="d" s="DRAFT" />, v.authoredBy, '—', '—', '—', '—'], ...(v.history ?? []).map((e) => [<State key={e.at + e.state} s={e.state} />, e.actor, e.approvalRef ?? '—', e.effectiveFrom ?? '—', e.effectiveTo ?? '—', when(e.at, lang)])]} />
         </Section>
       </>)}
     </Page>
@@ -158,17 +159,17 @@ export function PacksReports() {
     <Page areaKey="reportsProgrammeDefinitions" kind="reports" title={t('reportsTitle', { area: t('nav.reportsProgrammeDefinitions') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('pkSummary')}>
-          <Table caption={t('pkSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('pkTotal'), String(x.packs)], ...Object.entries(x.byState).map(([s, n]) => [t(`pks.${s}` as Key), String(n)]), [t('pkRuns'), String(x.fixtureRuns)], [t('pkFailedRuns'), String(x.failedFixtureRuns)]]} />
+          <Table caption={t('pkSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('pkTotal'), String(x.packs)], ...Object.entries(x.byState ?? {}).map(([s, n]) => [t(`pks.${s}` as Key), String(n)]), [t('pkRuns'), String(x.fixtureRuns)], [t('pkFailedRuns'), String(x.failedFixtureRuns)]]} />
         </Section>
         <Section title={t('pkActiveHdr')}>
-          {x.active.length === 0 ? <p className="muted">{t('pkNone')}</p> : (
+          {(x.active ?? []).length === 0 ? <p className="muted">{t('pkNone')}</p> : (
             <Table caption={t('pkActiveHdr')} head={[t('pkProgramme'), t('pkVersion'), t('pkEnv'), t('pkInForceFrom')]}
-              rows={x.active.map((a) => [a.programmeRef, a.versionLabel, t(`pke.${a.environment}` as Key), a.effectiveFrom])} />)}
+              rows={(x.active ?? []).map((a) => [a.programmeRef, a.versionLabel, t(`pke.${a.environment}` as Key), a.effectiveFrom])} />)}
         </Section>
         <Section title={t('pkApprovals')}>
-          {x.approvals.length === 0 ? <p className="muted">{t('pkNone')}</p> : (
+          {(x.approvals ?? []).length === 0 ? <p className="muted">{t('pkNone')}</p> : (
             <Table caption={t('pkApprovals')} head={[t('pkProgramme'), t('pkVersion'), t('pkClinical'), t('pkAuthority'), t('grantApproval')]}
-              rows={x.approvals.map((a) => [a.programmeRef, a.versionLabel, a.clinicalSigner, a.authorityApprover ?? '—', a.approvalRef ?? '—'])} />)}
+              rows={(x.approvals ?? []).map((a) => [a.programmeRef, a.versionLabel, a.clinicalSigner, a.authorityApprover ?? '—', a.approvalRef ?? '—'])} />)}
         </Section>
       </>)}</Async>
     </Page>

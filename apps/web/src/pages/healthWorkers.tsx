@@ -122,7 +122,7 @@ export function HealthWorkersRecordPage({ id }: { id?: string }) {
         {step.status}
         <Section title={t('hwTimeline')}>
           <Table caption={t('hwTimeline')} head={[t('what'), t('hwRef'), t('hwBy'), t('hwWhen')]}
-            rows={v.timeline.map((e) => [t(`hwe.${e.kind}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />
+            rows={(v.timeline ?? []).map((e) => [t(`hwe.${e.kind}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />
         </Section>
       </>)}
     </Page>

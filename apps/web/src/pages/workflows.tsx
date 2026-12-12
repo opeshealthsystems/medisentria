@@ -57,7 +57,7 @@ export function FlowsWorkspace() {
         {can('administration.workflows.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
         <Async load={defs}>{(rows) => rows.length === 0 ? <p className="muted">{t('wfNone')}</p> : (
           <Table caption={t('wfDefinitions')} head={[t('wfKey'), t('wfStates'), t('wfTransitions'), t('status'), t('actions')]}
-            rows={rows.map((d) => [`${d.workflowKey} v${d.version}`, d.states.map((s) => s.key).join(' → '), d.transitions.map((x) => `${x.from}→${x.to} (${label(ROLE_LABELS, x.role, 'en')})`).join('; '), <StatusBadge key="s" text={t(`wfs.${d.state}` as Key)} tone={tone(d.state)} />,
+            rows={rows.map((d) => [`${d.workflowKey} v${d.version}`, (d.states ?? []).map((s) => s.key).join(' → '), (d.transitions ?? []).map((x) => `${x.from}→${x.to} (${label(ROLE_LABELS, x.role, 'en')})`).join('; '), <StatusBadge key="s" text={t(`wfs.${d.state}` as Key)} tone={tone(d.state)} />,
               d.state === 'PROPOSED' && can('administration.workflows.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(d.defId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(d.defId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
         )}</Async>{decide.status}
@@ -104,11 +104,11 @@ export function FlowsRecordPage({ id }: { id?: string }) {
           </dl>
           <p className="muted">{t('wfPinned')}</p>
           {v.terminal ? <Notice kind="info" role="status">{t('wfFinished')}</Notice> : (
-            <div className="row-actions" aria-live="polite">{v.next.map((x) => <button key={x.to} className="btn small" disabled={step.busy} onClick={() => go(x.to)}>{x.to} ({label(ROLE_LABELS, x.role, lang)})</button>)}</div>)}
+            <div className="row-actions" aria-live="polite">{(v.next ?? []).map((x) => <button key={x.to} className="btn small" disabled={step.busy} onClick={() => go(x.to)}>{x.to} ({label(ROLE_LABELS, x.role, lang)})</button>)}</div>)}
           {step.status}
         </Section>
         <Section title={t('wfHistory')}>
-          <Table caption={t('wfHistory')} head={[t('wfFrom'), t('wfTo'), t('wfBy'), t('ntWhen')]} rows={v.history.map((h) => [h.fromState ?? '—', h.toState, h.actor, when(h.at, lang)])} />
+          <Table caption={t('wfHistory')} head={[t('wfFrom'), t('wfTo'), t('wfBy'), t('ntWhen')]} rows={(v.history ?? []).map((h) => [h.fromState ?? '—', h.toState, h.actor, when(h.at, lang)])} />
         </Section>
       </>)}
     </Page>
@@ -121,11 +121,11 @@ export function FlowsReports() {
   return (
     <Page areaKey="workflows" kind="reports" title={t('reportsTitle', { area: t('nav.workflows') })}>
       <Async load={r}>{(x) => (<>
-        <Section title={t('wfSummary')}><Table caption={t('wfSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('wfRunning'), String(x.running)], [t('wfFinished'), String(x.finished)], [t('wfStuckCount'), String(x.stuck.length)]]} /></Section>
+        <Section title={t('wfSummary')}><Table caption={t('wfSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('wfRunning'), String(x.running)], [t('wfFinished'), String(x.finished)], [t('wfStuckCount'), String((x.stuck ?? []).length)]]} /></Section>
         <Section title={t('wfStuck')}>
-          {x.stuck.length === 0 ? <p className="muted">{t('wfNone')}</p> : (
+          {(x.stuck ?? []).length === 0 ? <p className="muted">{t('wfNone')}</p> : (
             <Table caption={t('wfStuck')} head={[t('wfSubject'), t('wfKey'), t('wfCurrent'), t('wfHours'), t('actions')]}
-              rows={x.stuck.map((s) => [s.subjectRef, s.workflowKey, s.state, `${s.hoursInState} / ${s.timeoutHours}`, <Link key={s.instanceId} className="btn small" to={paths.record('workflows', s.instanceId)}>{t('openRecord')}</Link>])} />)}
+              rows={(x.stuck ?? []).map((s) => [s.subjectRef, s.workflowKey, s.state, `${s.hoursInState} / ${s.timeoutHours}`, <Link key={s.instanceId} className="btn small" to={paths.record('workflows', s.instanceId)}>{t('openRecord')}</Link>])} />)}
         </Section>
       </>)}</Async>
     </Page>

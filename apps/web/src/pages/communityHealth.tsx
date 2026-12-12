@@ -56,7 +56,7 @@ export function CommunityHealthWorkspace() {
         </Form>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('chwNone')}</p> : (
           <Table caption={t('chwList')} head={[t('chwCatchment'), t('chwHousehold'), t('chwDue'), t('status'), t('chwReferrals'), t('actions')]}
-            rows={rows.map((x) => [x.catchmentRef, x.householdLink, x.dueDate, <TStatus key="s" s={x.status} />, String(x.referrals.filter((r) => !r.acknowledged).length),
+            rows={rows.map((x) => [x.catchmentRef, x.householdLink, x.dueDate, <TStatus key="s" s={x.status} />, String((x.referrals ?? []).filter((r) => !r.acknowledged).length),
               <Link key={x.taskId} className="btn small" to={paths.record('communityHealthWorkers', x.taskId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>
@@ -89,7 +89,7 @@ export function CommunityHealthRecordPage({ id }: { id?: string }) {
       <Async load={w}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.catchmentRef} · ${v.householdLink}`}>
-          {v.referrals.some((r) => !r.acknowledged) && <Notice kind="warning" role="status">{t('chwOpenReferral')}</Notice>}
+          {(v.referrals ?? []).some((r) => !r.acknowledged) && <Notice kind="warning" role="status">{t('chwOpenReferral')}</Notice>}
           <dl className="facts">
             <dt>{t('status')}</dt><dd><TStatus s={v.status} /></dd>
             <dt>{t('chwWorker')}</dt><dd>{v.workerRef}</dd>
@@ -102,9 +102,9 @@ export function CommunityHealthRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('chwRefer')}>
           <p className="muted">{t('chwReferHelp')}</p>
-          {v.referrals.length > 0 && (
+          {(v.referrals ?? []).length > 0 && (
             <Table caption={t('chwReferrals')} head={[t('chwReferralRef'), t('chwChannel'), t('status'), t('actions')]}
-              rows={v.referrals.map((r) => [r.referralRef, t(`chwc.${r.channel}` as Key), <StatusBadge key="a" text={r.acknowledged ? t('chwAcknowledged') : t('chwAwaiting')} tone={r.acknowledged ? 'success' : 'danger'} />,
+              rows={(v.referrals ?? []).map((r) => [r.referralRef, t(`chwc.${r.channel}` as Key), <StatusBadge key="a" text={r.acknowledged ? t('chwAcknowledged') : t('chwAwaiting')} tone={r.acknowledged ? 'success' : 'danger'} />,
                 supervisor && !r.acknowledged ? <button key="b" className="btn small" disabled={step.busy} onClick={() => post('referrals/acknowledge', { referralRef: r.referralRef })}>{t('chwAcknowledgeDo')}</button> : '—'])} />)}
           {referrer && (
             <Form busy={step.busy} submitLabel={t('chwReferDo')} onSubmit={() => post('referrals', rf)}>
@@ -131,7 +131,7 @@ export function CommunityHealthRecordPage({ id }: { id?: string }) {
         {step.status}
         <Section title={t('chwTimeline')}>
           <Table caption={t('chwTimeline')} head={[t('what'), t('chwRef'), t('chwBy'), t('chwWhen')]}
-            rows={v.timeline.map((e) => [t(`chwe.${e.kind}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />
+            rows={(v.timeline ?? []).map((e) => [t(`chwe.${e.kind}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />
         </Section>
       </>)}
     </Page>

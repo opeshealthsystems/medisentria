@@ -176,7 +176,7 @@ function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Sign
   const { t, lang, can } = useSession();
   const act = useAction();
   const key = useRequestKey();
-  const ep = useLoad(() => (signal.episodeId ? api<Episode>('GET', `${S}/episodes/${signal.episodeId}`) : Promise.resolve({} as Episode)), [signal.episodeId]);
+  const ep = useLoad<Episode | null>(() => (signal.episodeId ? api<Episode>('GET', `${S}/episodes/${signal.episodeId}`) : Promise.resolve(null)), [signal.episodeId]);
   const [choices, setChoices] = useState<string[]>([]);
   const [target, setTarget] = useState('');
   const [reason, setReason] = useState('LAB_REVIEW');
@@ -195,7 +195,7 @@ function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Sign
     <Section title={t('epTitle')}>
       {!signal.episodeId ? <p className="muted">{t('epNone')}</p> : <Async load={ep}>{(e) => !e.signalIds ? <p className="muted">…</p> : (
         <dl className="facts">
-          <dt>{t('epSignals')}</dt><dd>{e.signalIds.length}</dd>
+          <dt>{t('epSignals')}</dt><dd>{(e.signalIds ?? []).length}</dd>
           <dt>{t('epDerived')}</dt><dd>{e.derivedClassification ? label(STATE_LABELS, e.derivedClassification, lang) : '—'}</dd>
           <dt>{t('epEffective')}</dt><dd>{e.effectiveClassification ? label(STATE_LABELS, e.effectiveClassification, lang) : t('repNoData')}{e.correctedClassification ? ` (${t('epCorrected')})` : ''}</dd>
         </dl>)}</Async>}
@@ -234,7 +234,7 @@ export function CasesReports() {
         </Section>)}</Async>
       <Async load={episodes}>{(r) => (
         <Section title={t('epReport')}>
-          <Counts keys={[...Object.entries(r.episodesByEffectiveClassification).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
+          <Counts keys={[...Object.entries(r.episodesByEffectiveClassification ?? {}).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
             { label: t('epNoActive'), value: r.episodesWithoutActiveSignals }, { label: t('epCorrected'), value: r.corrected }]} />
         </Section>)}</Async>
     </Page>

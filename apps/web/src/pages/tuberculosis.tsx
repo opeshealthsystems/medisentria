@@ -65,7 +65,7 @@ export function TbWorkspace() {
           <Table caption={t('tbList')} head={[t('tbEnrolRef'), t('tbFacility'), t('tbStill'), t('tbOutcome'), t('tbFollowUp'), t('actions')]}
             rows={rows.map((r) => [r.enrolmentRef, r.pendingTransfer ? `${r.holdingFacility} (${t('tbTransferWaiting')})` : r.holdingFacility,
               r.stillConfirmed ? t('tbYes') : t('tbNo'), r.outcome ? t(k(r.outcome)) : t('tbNoOutcome'),
-              r.followUp ? t(r.followUp.done ? 'tbFollowDone' : r.followUp.overdue ? 'tbFollowOverdue' : 'tbFollowOpen') : '—',
+              r.followUp ? t(r.followUp?.done ? 'tbFollowDone' : r.followUp?.overdue ? 'tbFollowOverdue' : 'tbFollowOpen') : '—',
               <Link key={r.recordId} className="btn small" to={paths.record('programmesTuberculosis', r.recordId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>
@@ -130,9 +130,9 @@ export function TbRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('tbMilestones')}>
           <p className="muted">{t('tbNoClinical')}</p>
-          {v.milestones.length === 0 ? <p className="muted">{t('tbNoMilestones')}</p> : (
+          {(v.milestones ?? []).length === 0 ? <p className="muted">{t('tbNoMilestones')}</p> : (
             <Table caption={t('tbMilestones')} head={[t('tbKind'), t('tbSource'), t('tbResult'), t('tbDate'), t('tbVerification')]}
-              rows={v.milestones.map((m) => [t(k(m.kind)), m.sourceEvidence, t(k(m.resultCode)), when(m.occurredOn, lang),
+              rows={(v.milestones ?? []).map((m) => [t(k(m.kind)), m.sourceEvidence, t(k(m.resultCode)), when(m.occurredOn, lang),
                 m.verification ? <StatusBadge key="s" text={t(k(m.verification))} tone={m.verification === 'VERIFIED' ? 'success' : 'danger'} />
                   : can('programmes.tuberculosis.verify')
                     ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(m.milestoneId, 'VERIFIED')}>{t('tbVerify')}</button>
@@ -152,9 +152,9 @@ export function TbRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('tbTransfers')}>
           <p className="muted">{t('tbTransferHelp')}</p>
-          {v.transfers.length === 0 ? <p className="muted">{t('tbNoTransfers')}</p> : (
+          {(v.transfers ?? []).length === 0 ? <p className="muted">{t('tbNoTransfers')}</p> : (
             <Table caption={t('tbTransfers')} head={[t('tbTransferRef'), t('tbFrom'), t('tbTo'), t('tbDate'), t('status')]}
-              rows={v.transfers.map((x) => [x.transferRef, x.fromFacility, x.toFacility, when(x.occurredAt, lang),
+              rows={(v.transfers ?? []).map((x) => [x.transferRef, x.fromFacility, x.toFacility, when(x.occurredAt, lang),
                 x.decision ? <StatusBadge key="d" text={t(k(x.decision))} tone={x.decision === 'ACCEPTED' ? 'success' : 'danger'} />
                   : can('programmes.tuberculosis.transfer')
                     ? <span key="a" className="row-actions"><button className="btn small" disabled={ack.busy} onClick={() => acknowledge(x.transferId, 'ACCEPTED')}>{t('tbAccept')}</button>
@@ -171,9 +171,9 @@ export function TbRecordPage({ id }: { id?: string }) {
         <Section title={t('tbFollowUp')}>
           {v.followUp ? (
             <dl className="facts">
-              <dt>{t('tbAssignee')}</dt><dd>{v.followUp.assignee}</dd>
-              <dt>{t('tbDue')}</dt><dd>{v.followUp.dueOn}</dd>
-              <dt>{t('status')}</dt><dd>{t(v.followUp.done ? 'tbFollowDone' : v.followUp.overdue ? 'tbFollowOverdue' : 'tbFollowOpen')}</dd>
+              <dt>{t('tbAssignee')}</dt><dd>{v.followUp?.assignee}</dd>
+              <dt>{t('tbDue')}</dt><dd>{v.followUp?.dueOn}</dd>
+              <dt>{t('status')}</dt><dd>{t(v.followUp?.done ? 'tbFollowDone' : v.followUp?.overdue ? 'tbFollowOverdue' : 'tbFollowOpen')}</dd>
             </dl>) : <p className="muted">{t('tbNoFollowUp')}</p>}
           {can('programmes.tuberculosis.follow-up.assign') && !v.outcome && (
             <Form busy={assign.busy} submitLabel={t('tbAssign')} onSubmit={submitAssign}>
@@ -199,14 +199,14 @@ export function TbReports() {
       <Async load={report}>{(r) => (<>
         <Section title={t('tbRepTitle')}>
           <Table caption={t('tbRepTitle')} head={[t('tbRepIndicator'), t('sumCount')]} numeric={[1]} rows={[
-            ...r.indicators.map((c) => [t(`tbc.${c.indicator}` as Key), num(c.value, c.suppressed)]),
+            ...(r.indicators ?? []).map((c) => [t(`tbc.${c.indicator}` as Key), num(c.value, c.suppressed)]),
             [t('tbRepSuccess'), r.treatmentSuccessPercent ?? t('repNoData')],
             [t('tbRepPendingTransfers'), String(r.pendingTransfers)], [t('tbRepUnverified'), String(r.unverifiedMilestones)], [t('tbRepOverdue'), String(r.followUpOverdue)],
             [t('tbRepVersion'), r.definitionVersion ?? t('repNoData')], [t('tbRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
         </Section>
         <Section title={t('tbRepByFacility')}>
-          {r.byFacility.length === 0 ? <p className="muted">{t('repNoData')}</p> : (
-            <Table caption={t('tbRepByFacility')} head={[t('tbFacility'), t('sumCount')]} numeric={[1]} rows={r.byFacility.map((x) => [x.facilityRef, num(x.enrolled, x.suppressed)])} />)}
+          {(r.byFacility ?? []).length === 0 ? <p className="muted">{t('repNoData')}</p> : (
+            <Table caption={t('tbRepByFacility')} head={[t('tbFacility'), t('sumCount')]} numeric={[1]} rows={(r.byFacility ?? []).map((x) => [x.facilityRef, num(x.enrolled, x.suppressed)])} />)}
         </Section>
       </>)}</Async>
     </Page>

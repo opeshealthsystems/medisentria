@@ -41,13 +41,13 @@ export function PortalWorkspace() {
             <Field label={t('ptEnv')}>{(id) => <select id={id} value={f.environment} onChange={(e) => setF({ ...f, environment: e.target.value, scopes: [] })}><option value="SANDBOX">{t('ptenv.SANDBOX')}</option><option value="LIVE">{t('ptenv.LIVE')}</option></select>}</Field>
             {f.environment === 'LIVE' && <Field label={t('ptFingerprint')}>{(id) => <input id={id} value={f.certFingerprint} onChange={(e) => setF({ ...f, certFingerprint: e.target.value })} required pattern="[0-9a-f]{64}" />}</Field>}
             <Field label={t('ptRate')}>{(id) => <input id={id} type="number" min={1} max={6000} value={f.rateLimitPerMinute} onChange={(e) => setF({ ...f, rateLimitPerMinute: e.target.value })} required />}</Field>
-            <fieldset><legend>{t('ptScopes')}</legend>{options.map((s) => <label key={s}><input type="checkbox" checked={f.scopes.includes(s)} onChange={(e) => setF({ ...f, scopes: e.target.checked ? [...f.scopes, s] : f.scopes.filter((x) => x !== s) })} /> {s} </label>)}</fieldset>
+            <fieldset><legend>{t('ptScopes')}</legend>{options.map((s) => <label key={s}><input type="checkbox" checked={f.scopes.includes(s)} onChange={(e) => setF({ ...f, scopes: e.target.checked ? [...f.scopes, s] : (f.scopes ?? []).filter((x) => x !== s) })} /> {s} </label>)}</fieldset>
           </Form>{reg.status}
         </Section>)}
       <Section title={t('ptClients')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('ptNone')}</p> : (
           <Table caption={t('ptClients')} head={[t('ptName'), t('ptEnv'), t('ptScopes'), t('status'), t('actions')]}
-            rows={rows.map((c) => [c.name, t(`ptenv.${c.environment}` as Key), c.scopes.join(', '), <State key="s" s={c.state} />, <Link key={c.clientId} className="btn small" to={paths.record('integrationsPortal', c.clientId)}>{t('openRecord')}</Link>])} />
+            rows={rows.map((c) => [c.name, t(`ptenv.${c.environment}` as Key), (c.scopes ?? []).join(', '), <State key="s" s={c.state} />, <Link key={c.clientId} className="btn small" to={paths.record('integrationsPortal', c.clientId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>
     </Page>
@@ -72,7 +72,7 @@ export function PortalRecordPage({ id }: { id?: string }) {
       {v && (
         <Section title={v.name}>
           <dl className="facts">
-            <dt>{t('status')}</dt><dd><State s={v.state} /></dd><dt>{t('ptEnv')}</dt><dd>{t(`ptenv.${v.environment}` as Key)}</dd><dt>{t('ptScopes')}</dt><dd>{v.scopes.join(', ')}</dd>
+            <dt>{t('status')}</dt><dd><State s={v.state} /></dd><dt>{t('ptEnv')}</dt><dd>{t(`ptenv.${v.environment}` as Key)}</dd><dt>{t('ptScopes')}</dt><dd>{(v.scopes ?? []).join(', ')}</dd>
             <dt>{t('ptRate')}</dt><dd>{v.rateLimitPerMinute}</dd><dt>{t('ptCredentials')}</dt><dd>{v.activeCredentials}</dd><dt>{t('ptConformance')}</dt><dd>{v.conformancePassed ? t('ptPassed') : t('ptNotPassed')}</dd>
           </dl>
           {secret && <Notice kind="warning" role="alert">{t('ptSecretOnce')} <code>{secret}</code></Notice>}
@@ -97,9 +97,9 @@ export function PortalReports() {
   return (
     <Page areaKey="integrationsPortal" kind="reports" title={t('reportsTitle', { area: t('nav.integrationsPortal') })}>
       <Async load={r}>{(x) => (<>
-        <Section title={t('ptReadiness')}><Table caption={t('ptReadiness')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.liveReadiness).map(([k, n]) => [t(`ptr.${k}` as Key), String(n)])} /></Section>
-        <Section title={t('ptClients')}><Table caption={t('ptClients')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.clientsByState).map(([k, n]) => [k, String(n)])} /></Section>
-        <Section title={t('ptUsage')}><Table caption={t('ptUsage')} head={[t('ptOutcome'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.usageByOutcome).map(([k, n]) => [t(`ptu.${k}` as Key), String(n)])} /></Section>
+        <Section title={t('ptReadiness')}><Table caption={t('ptReadiness')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.liveReadiness ?? {}).map(([k, n]) => [t(`ptr.${k}` as Key), String(n)])} /></Section>
+        <Section title={t('ptClients')}><Table caption={t('ptClients')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.clientsByState ?? {}).map(([k, n]) => [k, String(n)])} /></Section>
+        <Section title={t('ptUsage')}><Table caption={t('ptUsage')} head={[t('ptOutcome'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.usageByOutcome ?? {}).map(([k, n]) => [t(`ptu.${k}` as Key), String(n)])} /></Section>
       </>)}</Async>
     </Page>
   );

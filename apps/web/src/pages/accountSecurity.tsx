@@ -40,7 +40,7 @@ export function AccountSecurityWorkspace() {
       </Section>
       {can('account-security.contain') && <>
         <Section title={t('endSession')}>
-          <Form busy={end.busy} submitLabel={t('endSession')} onSubmit={async () => { bump(await end.run(() => api('POST', '/identity/revocations', rev))); }}>
+          <Form busy={end.busy} confirm submitLabel={t('endSession')} onSubmit={async () => { bump(await end.run(() => api('POST', '/identity/revocations', rev))); }}>
             <Field label={t('kind')}>{(id) => <select id={id} value={rev.kind} onChange={(e) => setRev({ ...rev, kind: e.target.value })}>
               <option value="SESSION">{t('kindSession')}</option><option value="DEVICE">{t('kindDevice')}</option><option value="SUBJECT">{t('kindSubject')}</option></select>}</Field>
             <Field label={t('target')}>{(id) => <input id={id} value={rev.target} onChange={(e) => setRev({ ...rev, target: e.target.value })} required />}</Field>
@@ -67,7 +67,7 @@ function SecurityEvents({ refresh }: { refresh: number }) {
     <Section title={t('securityEvents')}>
       <Async load={report}>{(r) => (
         <Table caption={t('securityEvents')} head={[t('when'), t('who'), t('what'), t('actions')]}
-          rows={r.revocationsAndSuspensions.map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang),
+          rows={(r.revocationsAndSuspensions ?? []).map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang),
             <Link key={e.seq} className="btn small" to={paths.record('accountSecurity', e.seq)}>{t('openRecord')}</Link>])} />
       )}</Async>
     </Section>
@@ -88,7 +88,7 @@ function AccountRegister({ refresh }: { refresh: number }) {
       </div>
       <Async load={page}>{(r) => <>
         <Table caption={t('acctRegister')} head={[t('grantSubject'), t('status'), t('acctMfa'), t('acctSessionExpiry'), t('acctLastEvent'), t('actions')]}
-          rows={r.items.map((a) => [a.subject, t(`acctStatus_${a.status}` as Key), t(`acctMfa_${a.mfaStatus}` as Key), when(a.sessionExpiry ?? undefined, lang), when(a.lastEventAt, lang),
+          rows={(r.items ?? []).map((a) => [a.subject, t(`acctStatus_${a.status}` as Key), t(`acctMfa_${a.mfaStatus}` as Key), when(a.sessionExpiry ?? undefined, lang), when(a.lastEventAt, lang),
             <Link key={a.subject} className="btn small" to={paths.record('accountSecurity', accountRecordId(a.subject))}>{t('openRecord')}</Link>])} />
         <div className="row-actions">
           {cursor && <button className="btn small" onClick={() => setCursor(null)}>{t('acctFirstPage')}</button>}
@@ -109,7 +109,7 @@ function EventRecord({ id }: { id: string }) {
   const { t, lang } = useSession();
   const report = useLoad(() => api<Report>('GET', '/identity/report'));
   if (report.loading && !report.data && !report.error) return <Page areaKey="accountSecurity" kind="record" title={t('recordTitle', { area: t('nav.accountSecurity') })}><p className="muted" role="status">{t('loading')}</p></Page>;
-  const e = report.data?.revocationsAndSuspensions.find((x) => String(x.seq) === id);
+  const e = (report.data?.revocationsAndSuspensions ?? []).find((x) => String(x.seq) === id);
   if (!e) return <Page areaKey="accountSecurity" kind="record" title={t('recordTitle', { area: t('nav.accountSecurity') })}><p role="alert">{t('recordMissing')}</p></Page>;
   return (
     <Page areaKey="accountSecurity" kind="record" title={t('recordTitle', { area: t('nav.accountSecurity') })} recordLabel={`#${e.seq}`}>
@@ -132,18 +132,18 @@ function AccountRecord({ id }: { id?: string }) {
       {detail.error && <p role="alert">{t('recordMissing')}</p>}
       {!d && !detail.error && <p className="muted" role="status">{t('loading')}</p>}
       {d && <>
-        <Section title={d.account.subject}>
+        <Section title={d.account?.subject}>
           <dl className="facts">
-            <dt>{t('status')}</dt><dd>{t(`acctStatus_${d.account.status}` as Key)}</dd>
-            <dt>{t('acctMfa')}</dt><dd>{t(`acctMfa_${d.account.mfaStatus}` as Key)}</dd>
-            <dt>{t('acctSessionExpiry')}</dt><dd>{when(d.account.sessionExpiry ?? undefined, lang) || '–'}</dd>
-            <dt>{t('acctDevice')}</dt><dd>{d.account.deviceRef ?? '–'}</dd>
-            <dt>{t('acctLastEvent')}</dt><dd>{when(d.account.lastEventAt, lang)}</dd>
+            <dt>{t('status')}</dt><dd>{t(`acctStatus_${d.account?.status}` as Key)}</dd>
+            <dt>{t('acctMfa')}</dt><dd>{t(`acctMfa_${d.account?.mfaStatus}` as Key)}</dd>
+            <dt>{t('acctSessionExpiry')}</dt><dd>{when(d.account?.sessionExpiry ?? undefined, lang) || '–'}</dd>
+            <dt>{t('acctDevice')}</dt><dd>{d.account?.deviceRef ?? '–'}</dd>
+            <dt>{t('acctLastEvent')}</dt><dd>{when(d.account?.lastEventAt, lang)}</dd>
           </dl>
         </Section>
         <Section title={t('acctTimeline')}>
           <Table caption={t('acctTimeline')} head={[t('eventNo'), t('when'), t('what'), t('requestedBy')]}
-            rows={d.timeline.map((e) => [String(e.seq), when(e.occurredAt, lang), eventText(e.eventType, lang), e.actor])} />
+            rows={(d.timeline ?? []).map((e) => [String(e.seq), when(e.occurredAt, lang), eventText(e.eventType, lang), e.actor])} />
         </Section>
       </>}
     </Page>
@@ -172,9 +172,9 @@ export function AccountSecurityReports() {
       </p>}
       <Async load={report}>{(r) => <>
         <Section title={t('sessionsRegistered')}><p><strong>{r.registeredSessions}</strong></p></Section>
-        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), t('sumCount')]} numeric={[1]} rows={Object.entries(r.deniedByReason).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
+        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), t('sumCount')]} numeric={[1]} rows={Object.entries(r.deniedByReason ?? {}).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
         <Section title={t('securityEvents')}><Table caption={t('securityEvents')} head={[t('when'), t('who'), t('what')]}
-          rows={r.revocationsAndSuspensions.map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang)])} /></Section>
+          rows={(r.revocationsAndSuspensions ?? []).map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang)])} /></Section>
       </>}</Async>
     </Page>
   );

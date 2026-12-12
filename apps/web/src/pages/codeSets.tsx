@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, downloadCsv } from '../api';
@@ -97,17 +98,17 @@ export function CodeSetsRecord({ id }: { id?: string }) {
         </Section>
       )}
       <Section title={t('csImpact')}>
-        <Async load={impact}>{(i) => <><p>{t('added')}: {i.added.join(', ') || '–'}</p><p>{t('removed')}: {i.removed.join(', ') || '–'}</p>
-          <p>{t('displayChanged')}: {i.displayChanged.join(', ') || '–'}</p><p>{t('unmappedCodes')}: {i.unmappedCodes.join(', ') || '–'}</p></>}</Async>
+        <Async load={impact}>{(i) => <><p>{t('added')}: {(i.added ?? []).join(', ') || '–'}</p><p>{t('removed')}: {(i.removed ?? []).join(', ') || '–'}</p>
+          <p>{t('displayChanged')}: {(i.displayChanged ?? []).join(', ') || '–'}</p><p>{t('unmappedCodes')}: {(i.unmappedCodes ?? []).join(', ') || '–'}</p></>}</Async>
         {can('code-sets.export') && <p>
           <button className="btn small" disabled={exp.busy} onClick={() => exp.run(() => downloadCsv(`/terminology/releases/${encodeURIComponent(id ?? '')}/impact/export`, 'code-set-release-impact.csv'))}>{t('downloadCsvLabel')}</button>
           {exp.status}
         </p>}
       </Section>
-      {r && history.data && history.data.length > 0 && (
+      {r && history.data && (history.data ?? []).length > 0 && (
         <Section title={t('csHistory')}>
           <Table caption={t('csHistory')} head={[t('when'), t('what'), t('grantApproval'), t('requestedBy')]}
-            rows={history.data.map((h) => [when(h.occurredAt, lang), h.action === 'ROLLBACK' ? t('csRollback') : t('csPublish'), h.approvalRef, h.actor])} />
+            rows={(history.data ?? []).map((h) => [when(h.occurredAt, lang), h.action === 'ROLLBACK' ? t('csRollback') : t('csPublish'), h.approvalRef, h.actor])} />
         </Section>
       )}
       {r && can('code-sets.publish') && (
@@ -116,7 +117,7 @@ export function CodeSetsRecord({ id }: { id?: string }) {
           {!approval && <p className="muted">{t('decisionNeedsRef')}</p>}
           <div className="row-actions">
             {r.status !== 'PUBLISHED' && <button className="btn primary" disabled={!approval || act.busy} onClick={() => post(`/terminology/releases/${encodeURIComponent(r.releaseId)}/publication`, { approvalRef: approval })}>{t('csPublish')}</button>}
-            <button className="btn" disabled={!approval || act.busy} onClick={() => post('/terminology/rollbacks', { systemUri: r.systemUri, approvalRef: approval })}>{t('csRollback')}</button>
+            <ConfirmButton className="btn" label={t('csRollback')} disabled={!approval || act.busy} onConfirm={() => post('/terminology/rollbacks', { systemUri: r.systemUri, approvalRef: approval })} />
           </div>
           {act.status}
         </Section>
@@ -134,7 +135,7 @@ export function CodeSetsReports() {
       <Section title={t('csReleases')}>
         <Async load={releases}>{(list) => (
         <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('sumCount'), t('integrityDigest')]} numeric={[4]}
-          rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256.slice(0, 12)}…</span>])} />
+          rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256?.slice(0, 12)}…</span>])} />
         )}</Async>
       </Section>
     </Page>

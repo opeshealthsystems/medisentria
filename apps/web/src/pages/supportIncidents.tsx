@@ -146,7 +146,7 @@ export function SupportIncidentsRecordPage({ id }: { id?: string }) {
           </Section>)}
         {can('support.incidents.access.revoke') && (v.accessStatus === 'REQUESTED' || v.accessStatus === 'GRANTED' || v.accessStatus === 'EXPIRED') && (
           <Section title={t('supRevokeTitle')}>
-            <Form busy={step.busy} submitLabel={t('supRevokeDo')} onSubmit={() => send('access/revoke', { reasonCode })}>
+            <Form busy={step.busy} confirm submitLabel={t('supRevokeDo')} onSubmit={() => send('access/revoke', { reasonCode })}>
               <Field label={t('supReason')}>{(fid) => <input id={fid} value={reasonCode} onChange={(e) => setReasonCode(e.target.value)} required pattern={CODE} />}</Field>
             </Form>
           </Section>)}
@@ -158,9 +158,9 @@ export function SupportIncidentsRecordPage({ id }: { id?: string }) {
             </Form>
           </Section>)}
         <Section title={t('supTimeline')}>
-          {v.timeline.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.timeline ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('supTimeline')} head={[t('what'), t('who'), t('when'), t('supEvidence')]}
-              rows={v.timeline.map((e) => [t(`supe.${e.type}` as Key), e.actor, when(e.at, lang), [e.scopeRef, e.evidenceRef, e.minutes ? `${e.minutes} min` : null].filter(Boolean).join(' · ') || '—'])} />)}
+              rows={(v.timeline ?? []).map((e) => [t(`supe.${e.type}` as Key), e.actor, when(e.at, lang), [e.scopeRef, e.evidenceRef, e.minutes ? `${e.minutes} min` : null].filter(Boolean).join(' · ') || '—'])} />)}
         </Section>
       </>)}
     </Page>
@@ -180,8 +180,8 @@ export function SupportIncidentsReports() {
             [t('supRepMean'), x.meanHoursToResponse === null ? t('supNotYet') : `${x.meanHoursToResponse} h`], [t('supRepSecurity'), String(x.securityIncidents)], [t('supRepGrants'), String(x.accessGrants)]]} />
         </Section>
         <Section title={t('supRecurring')}>
-          {x.recurring.length === 0 ? <p className="muted">{t('supNoRecurring')}</p> : (
-            <Table caption={t('supRecurring')} head={[t('supCategory'), t('sumCount')]} numeric={[1]} rows={x.recurring.map((c) => [t(`supc.${c.category}` as Key), String(c.cases)])} />)}
+          {(x.recurring ?? []).length === 0 ? <p className="muted">{t('supNoRecurring')}</p> : (
+            <Table caption={t('supRecurring')} head={[t('supCategory'), t('sumCount')]} numeric={[1]} rows={(x.recurring ?? []).map((c) => [t(`supc.${c.category}` as Key), String(c.cases)])} />)}
         </Section>
       </>)}</Async>
     </Page>

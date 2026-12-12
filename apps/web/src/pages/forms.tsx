@@ -92,13 +92,13 @@ export function FormsRecordPage({ id }: { id?: string }) {
         <Section title={`${v.formKey} v${v.version}`}>
           <dl className="facts"><dt>{t('status')}</dt><dd><StatusBadge text={t(`fms.${v.state}` as Key)} tone={tone(v.state)} /></dd><dt>{t('fmResponses')}</dt><dd>{v.responses}</dd></dl>
           <Table caption={t('fmFields')} head={[t('fmFieldId'), t('fmType'), t('fmRequired'), t('fmLabel'), t('fmBranch')]}
-            rows={v.fields.map((f) => [f.id, t(`fmt.${f.type}` as Key), f.required ? t('fmYes') : t('fmNo'), label(f), f.showIfField ? `${f.showIfField} = ${f.showIfValue}` : '—'])} />
+            rows={(v.fields ?? []).map((f) => [f.id, t(`fmt.${f.type}` as Key), f.required ? t('fmYes') : t('fmNo'), label(f), f.showIfField ? `${f.showIfField} = ${f.showIfValue}` : '—'])} />
         </Section>
         {v.state === 'RETIRED' && <Notice kind="warning" role="status">{t('fmRetiredNote')}</Notice>}
         {v.state === 'APPROVED' && can('administration.forms.submit') && (
           <Section title={t('fmFill')}>
             <Form busy={submit.busy} submitLabel={t('fmSubmit')} onSubmit={go}>
-              {v.fields.filter((f) => visible(f, answers, v.fields)).map((f) => (
+              {(v.fields ?? []).filter((f) => visible(f, answers, v.fields)).map((f) => (
                 <Field key={f.id} label={label(f)}>{(fid) => f.type === 'CHOICE'
                   ? <select id={fid} value={answers[f.id] ?? ''} onChange={(e) => setAnswers({ ...answers, [f.id]: e.target.value })} required={f.required}><option value="">—</option>{f.choices!.map((c) => <option key={c} value={c}>{c}</option>)}</select>
                   : f.type === 'BOOLEAN'
@@ -122,9 +122,9 @@ export function FormsReports() {
   return (
     <Page areaKey="forms" kind="reports" title={t('reportsTitle', { area: t('nav.forms') })}>
       <Async load={r}>{(x) => (<>
-        <Section title={t('fmByState')}><Table caption={t('fmByState')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.formsByState).map(([k, n]) => [t(`fms.${k}` as Key), String(n)])} /></Section>
-        <Section title={t('fmUse')}><Table caption={t('fmUse')} head={[t('fmKey'), t('fmResponses')]} rows={Object.entries(x.responsesByVersion).map(([k, n]) => [k, String(n)])} /></Section>
-        <Section title={t('fmPending')}>{x.proposedNotPublished.length === 0 ? <p className="muted">{t('fmNone')}</p> : <ul>{x.proposedNotPublished.map((k) => <li key={k}>{k}</li>)}</ul>}</Section>
+        <Section title={t('fmByState')}><Table caption={t('fmByState')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.formsByState ?? {}).map(([k, n]) => [t(`fms.${k}` as Key), String(n)])} /></Section>
+        <Section title={t('fmUse')}><Table caption={t('fmUse')} head={[t('fmKey'), t('fmResponses')]} rows={Object.entries(x.responsesByVersion ?? {}).map(([k, n]) => [k, String(n)])} /></Section>
+        <Section title={t('fmPending')}>{(x.proposedNotPublished ?? []).length === 0 ? <p className="muted">{t('fmNone')}</p> : <ul>{(x.proposedNotPublished ?? []).map((k) => <li key={k}>{k}</li>)}</ul>}</Section>
       </>)}</Async>
     </Page>
   );

@@ -130,7 +130,7 @@ export function CommsRecordPage({ id }: { id?: string }) {
           {v.state === 'SENT' && <Notice kind="info" role="status">{t('ntSentNotAck')}</Notice>}
           {can('administration.notifications.operate') && (<>
             <div className="row-actions" aria-live="polite">
-              {['QUEUED', 'FAILED'].includes(v.state) && <button className="btn small" disabled={step.busy} onClick={() => run('dispatch', { attemptId: key.forContent({ id, n: v.attempts.length }) })}>{t('ntSend')}</button>}
+              {['QUEUED', 'FAILED'].includes(v.state) && <button className="btn small" disabled={step.busy} onClick={() => run('dispatch', { attemptId: key.forContent({ id, n: (v.attempts ?? []).length }) })}>{t('ntSend')}</button>}
               {v.state === 'SENT' && <button className="btn small" disabled={step.busy} onClick={() => run('receipt', { deliveryRef: `receipt:${Date.now()}` })}>{t('ntReceipt')}</button>}
             </div>
             {['SENT', 'DELIVERED', 'FAILED_FINAL'].includes(v.state) && (
@@ -142,7 +142,7 @@ export function CommsRecordPage({ id }: { id?: string }) {
           {step.status}
         </Section>
         <Section title={t('ntAttempts')}>
-          {v.attempts.length === 0 ? <p className="muted">{t('ntNone')}</p> : <Table caption={t('ntAttempts')} head={[t('ntHttp'), t('ntWhen')]} rows={v.attempts.map((a) => [String(a.httpStatus), when(a.occurredAt, lang)])} />}
+          {(v.attempts ?? []).length === 0 ? <p className="muted">{t('ntNone')}</p> : <Table caption={t('ntAttempts')} head={[t('ntHttp'), t('ntWhen')]} rows={(v.attempts ?? []).map((a) => [String(a.httpStatus), when(a.occurredAt, lang)])} />}
         </Section>
       </>)}
     </Page>
@@ -158,7 +158,7 @@ export function CommsReports() {
         <Section title={t('ntSummary')}>
           <Table caption={t('ntSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             [t('ntFailures'), String(x.deliveryFailures)], [t('ntOnTime'), String(x.acknowledgedOnTime)], [t('ntLate'), String(x.acknowledgedLate)], [t('ntOverdue'), String(x.overdueUnacknowledged)],
-            ...Object.entries(x.byState).map(([k, n]) => [t(`ntst.${k}` as Key), String(n)])]} />
+            ...Object.entries(x.byState ?? {}).map(([k, n]) => [t(`ntst.${k}` as Key), String(n)])]} />
         </Section>)}</Async>
     </Page>
   );

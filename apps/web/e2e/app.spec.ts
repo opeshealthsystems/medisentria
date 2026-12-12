@@ -2989,3 +2989,35 @@ test.describe('shared styling components (stubbed API)', () => {
     await expect(page.getByRole('region', { name: 'Work waiting' }).getByText('Nothing waiting.')).toBeVisible();
   });
 });
+
+test.describe('filter bars on registry workspaces (stubbed API)', () => {
+  test('code sets filter on the server and keep system and status in the address; areas filter by status and text', async ({ page }) => {
+    const seen: string[] = [];
+    await stub(page, ['code-sets.read', 'administrative-areas.read'], {
+      '/api/v1/foundation/terminology/releases$': (r: Route) => { seen.push(new URL(r.request().url()).search); return r.fulfill({ json: new URL(r.request().url()).searchParams.get('status') === 'ACTIVE' ? [] : [release] }); },
+      '/api/v1/foundation/geography/report$': (r: Route) => r.fulfill({ json: { versions: [version, { ...version, versionId: '22222222-2222-4222-8222-222222222222', authorityRef: 'other-board', status: 'PUBLISHED' }], unmappedFacilities: 0, unmappedFacilityRefs: [] } }),
+    });
+    await signIn(page, '/sign-in');
+    await page.goto('/code-sets');
+    const releases = page.getByRole('table', { name: 'Releases' });
+    await expect(releases).toContainText('2.77');
+    await page.getByLabel('Status').selectOption('ACTIVE');
+    await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
+    await expect.poll(() => seen.at(-1)).toBe('?status=ACTIVE');
+    expect(new URL(page.url()).search).toBe('?status=ACTIVE');
+    await page.reload();
+    await expect(page.getByLabel('Status')).toHaveValue('ACTIVE');
+    await page.goto('/administrative-areas');
+    const versions = page.getByRole('table', { name: 'Versions' });
+    await expect(versions.getByRole('row')).toHaveCount(3);
+    await page.getByLabel('Status').selectOption('PUBLISHED');
+    await expect(versions.getByRole('row')).toHaveCount(2);
+    await expect(versions).toContainText('other-board');
+    await page.getByLabel('Status').selectOption('');
+    await page.getByLabel('Authority or country').fill('synthetic');
+    await expect(versions.getByRole('row')).toHaveCount(2);
+    await expect(versions).not.toContainText('other-board');
+    expect(new URL(page.url()).search).not.toContain('synthetic'); // free text never enters the address
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+});

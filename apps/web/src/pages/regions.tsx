@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, downloadCsv } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
+import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
+import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
@@ -16,8 +17,19 @@ interface Comparison { added: string[]; removed: string[]; changed: string[] }
 
 const levelName = (level: string, lang: Lang): string => dictionaries[lang][`maplevel.${level}` as Key] ?? level;
 
+const VERSION_STATUSES = ['DRAFT', 'PUBLISHED'] as const;
+const REGION_FILTERS = { status: oneOf(VERSION_STATUSES) };
+
+/** Version list filter: status (kept in the address bar) and a free-text authority match (never in the address bar). */
+export function filterVersions<V extends { status: string; authorityRef: string; countryCode: string }>(rows: V[], status: string, search: string): V[] {
+  const q = search.trim().toLowerCase();
+  return rows.filter((v) => (!status || v.status === status) && (!q || v.authorityRef.toLowerCase().includes(q) || v.countryCode.toLowerCase().includes(q)));
+}
+
 export function RegionsWorkspace() {
   const { t, lang, can } = useSession();
+  const [{ status }, setFilters] = useUrlFilters(REGION_FILTERS);
+  const [search, setSearch] = useState('');
   const report = useLoad(() => api<Report>('GET', '/geography/report'));
   const imp = useAction(); const look = useAction();
   const key = useRequestKey();
@@ -49,9 +61,13 @@ export function RegionsWorkspace() {
         </Section>
       )}
       <Section title={t('versions')}>
-        <Async load={report}>{(r) => (
+        <FilterBar>
+          <Field label={t('status')}>{(id) => <select id={id} value={status} onChange={(e) => setFilters({ status: e.target.value })}><option value="">{t('filterAll')}</option>{VERSION_STATUSES.map((s) => <option key={s} value={s}>{label(STATE_LABELS, s, lang)}</option>)}</select>}</Field>
+          <Field label={t('regFilterSearch')}>{(id) => <input id={id} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={120} />}</Field>
+        </FilterBar>
+        <Async load={report}>{(r) => filterVersions(r.versions, status, search).length === 0 ? <p className="muted">{t('filterNoMatch')}</p> : (
         <Table caption={t('versions')} head={[t('regAuthority'), t('regEffective'), t('status'), t('actions')]}
-          rows={r.versions.map((v) => [v.authorityRef, v.effectiveFrom, <StatusBadge key="s" text={label(STATE_LABELS, v.status, lang)} tone={toneOf(v.status)} />,
+          rows={filterVersions(r.versions, status, search).map((v) => [v.authorityRef, v.effectiveFrom, <StatusBadge key="s" text={label(STATE_LABELS, v.status, lang)} tone={toneOf(v.status)} />,
             <Link key={v.versionId} className="btn small" to={paths.record('regions', v.versionId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>

@@ -39,7 +39,14 @@ public class AntimicrobialResistanceService {
     private static final Pattern PERIOD = Pattern.compile("[0-9]{4}-(0[1-9]|1[0-2])");
     static final String NOTE = "SURVEILLANCE_ONLY_NOT_TREATMENT_GUIDANCE";
 
-    public record ReceiveCommand(UUID observationId, UUID labResultId, String isolateRef, String organismCode, String antimicrobialCode, String method, String breakpointVersion, String interpretation, LocalDate collectedOn) {}
+    public record ReceiveCommand(UUID observationId, UUID labResultId, String isolateRef, String organismCode, String antimicrobialCode, String method, String breakpointVersion, String interpretation, LocalDate collectedOn, UUID facilityRef) {
+        public ReceiveCommand(UUID observationId, UUID labResultId, String isolateRef, String organismCode, String antimicrobialCode, String method, String breakpointVersion, String interpretation, LocalDate collectedOn) {
+            this(observationId, labResultId, isolateRef, organismCode, antimicrobialCode, method, breakpointVersion, interpretation, collectedOn, null);
+        }
+    }
+    /** Structured aggregate scope: the whole tenant, or one activated facility. */
+    static final String NATIONAL = "scope:national";
+    private static final Pattern FACILITY_SCOPE = Pattern.compile("facility:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})");
     public record ObservationView(UUID observationId, UUID labResultId, String isolateRef, String organismCode, String antimicrobialCode, String method, String breakpointVersion, String interpretation,
                                   LocalDate collectedOn, String period, String state, String quarantineReason, String reasonCode, boolean duplicate, boolean counted, Boolean labResultEffective,
                                   String organismCodeSet, String antimicrobialCodeSet, String receivedBy, String validatedBy, Instant receivedAt, Instant validatedAt, String note) {}
@@ -78,6 +85,12 @@ public class AntimicrobialResistanceService {
         return db.queryForList("select 1 from terminology_code where tenant_id=? and release_id=? and code=? limit 1", Integer.class, p.scope().tenantId(), rel.getFirst(), code).isEmpty() ? "NOT_IN_ACTIVE_RELEASE" : "IN_ACTIVE_RELEASE";
     }
 
+    /** Same rule as FacilityService.eligibleForOfficialReports: the latest registry state is ACTIVATED and the latest revision's licence has not expired. */
+    private boolean activeFacility(UUID t, UUID facilityRef) {
+        return Boolean.TRUE.equals(db.queryForObject("select coalesce((select e.state='ACTIVATED' from facility_event e where e.tenant_id=? and e.facility_ref=? order by e.revision desc, e.seq desc limit 1),false)"
+            + " and coalesce((select s.licence_expiry>=current_date from facility_submission s where s.tenant_id=? and s.facility_ref=? order by s.revision desc limit 1),false)", Boolean.class, t, facilityRef, t, facilityRef));
+    }
+
     private ObservationView view(Principal p, Row r, boolean withLab) {
         String state = r.st() != null ? r.st() : r.quarantine() != null ? "QUARANTINED" : "RECEIVED";
         Boolean eff = null;
@@ -109,8 +122,9 @@ public class AntimicrobialResistanceService {
         var prior = db.query(SELECT + "where o.tenant_id=? and o.observation_id=?", MAP, t, c.observationId());
         if (!prior.isEmpty()) {
             Row o = prior.getFirst();
+            UUID priorFacility = db.queryForObject("select facility_ref from amr_observation where tenant_id=? and observation_id=?", UUID.class, t, c.observationId());
             if (o.lab().equals(c.labResultId()) && o.isolate().equals(c.isolateRef()) && o.organism().equals(c.organismCode()) && o.drug().equals(c.antimicrobialCode()) && Objects.equals(o.method(), method)
-                && Objects.equals(o.breakpoint(), breakpoint) && o.interp().equals(c.interpretation()) && o.collected().equals(c.collectedOn())) return view(p, o, true);
+                && Objects.equals(o.breakpoint(), breakpoint) && o.interp().equals(c.interpretation()) && o.collected().equals(c.collectedOn()) && Objects.equals(priorFacility, c.facilityRef())) return view(p, o, true);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         var lab = laboratory.resultForSurveillance(p, c.labResultId()); // another tenant's or unknown result: not found
@@ -118,11 +132,12 @@ public class AntimicrobialResistanceService {
         if (!lab.state().equals("VERIFIED")) throw gate.reject(p, "AMR_OBSERVATION_RECEIVE", "lab_result", c.labResultId().toString(), PURPOSE_NAME, "LAB_RESULT_NOT_VERIFIED");
         if (!db.queryForList("select 1 from amr_observation where tenant_id=? and lab_result_id=? and antimicrobial_code=?", Integer.class, t, c.labResultId(), c.antimicrobialCode()).isEmpty())
             throw new FoundationExceptions.Conflict("OBSERVATION_EXISTS");
+        if (c.facilityRef() != null && !activeFacility(t, c.facilityRef())) throw gate.reject(p, "AMR_OBSERVATION_RECEIVE", "facility", c.facilityRef().toString(), PURPOSE_NAME, "FACILITY_NOT_ACTIVE");
         String quarantine = method == null && breakpoint == null ? "MISSING_METHOD_AND_BREAKPOINT" : method == null ? "MISSING_METHOD" : breakpoint == null ? "MISSING_BREAKPOINT_VERSION" : null;
         String period = YearMonth.from(c.collectedOn()).toString();
-        db.update("insert into amr_observation(tenant_id,observation_id,lab_result_id,isolate_ref,organism_code,antimicrobial_code,method,breakpoint_version,interpretation,collected_on,period,quarantine_reason,received_by)"
-            + " values (?,?,?,?,?,?,?,?,?,?,?,?,?)", t, c.observationId(), c.labResultId(), c.isolateRef(), c.organismCode(), c.antimicrobialCode(), method, breakpoint, c.interpretation(),
-            java.sql.Date.valueOf(c.collectedOn()), period, quarantine, p.actor());
+        db.update("insert into amr_observation(tenant_id,observation_id,lab_result_id,isolate_ref,organism_code,antimicrobial_code,method,breakpoint_version,interpretation,collected_on,period,quarantine_reason,received_by,facility_ref)"
+            + " values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", t, c.observationId(), c.labResultId(), c.isolateRef(), c.organismCode(), c.antimicrobialCode(), method, breakpoint, c.interpretation(),
+            java.sql.Date.valueOf(c.collectedOn()), period, quarantine, p.actor(), c.facilityRef());
         audit.record(p, "AMR_OBSERVATION_RECEIVE", "amr_observation", c.observationId().toString(), PURPOSE_NAME, quarantine == null ? "RECEIVED" : "QUARANTINED");
         return view(p, row(p, c.observationId()), true);
     }
@@ -139,6 +154,9 @@ public class AntimicrobialResistanceService {
         if (!o.state().equals("RECEIVED") && !o.state().equals("QUARANTINED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + o.state());
         if (p.actor().equals(o.receivedBy())) throw gate.reject(p, "AMR_OBSERVATION_VALIDATE", "amr_observation", id.toString(), PURPOSE_NAME, "SELF_VALIDATION");
         if (target.equals("VALIDATED") && o.quarantineReason() != null) throw gate.reject(p, "AMR_OBSERVATION_VALIDATE", "amr_observation", id.toString(), PURPOSE_NAME, o.quarantineReason());
+        // Code sets are enforced, not just flagged: an observation is counted only if both codes are in the tenant's active released code sets.
+        if (target.equals("VALIDATED") && !"IN_ACTIVE_RELEASE".equals(o.organismCodeSet())) throw gate.reject(p, "AMR_OBSERVATION_VALIDATE", "amr_observation", id.toString(), PURPOSE_NAME, "ORGANISM_CODE_" + o.organismCodeSet());
+        if (target.equals("VALIDATED") && !"IN_ACTIVE_RELEASE".equals(o.antimicrobialCodeSet())) throw gate.reject(p, "AMR_OBSERVATION_VALIDATE", "amr_observation", id.toString(), PURPOSE_NAME, "ANTIMICROBIAL_CODE_" + o.antimicrobialCodeSet());
         if (target.equals("VALIDATED") && !Boolean.TRUE.equals(o.labResultEffective())) throw gate.reject(p, "AMR_OBSERVATION_VALIDATE", "amr_observation", id.toString(), PURPOSE_NAME, "LAB_RESULT_SUPERSEDED");
         db.update("insert into amr_observation_event(tenant_id,observation_id,state,reason_code,actor) values (?,?,?,?,?)", p.scope().tenantId(), id, target, target.equals("REJECTED") ? reasonCode : null, p.actor());
         audit.record(p, "AMR_OBSERVATION_VALIDATE", "amr_observation", id.toString(), PURPOSE_NAME, target);
@@ -194,8 +212,16 @@ public class AntimicrobialResistanceService {
         var prior = db.query("select period,scope_ref,definition_version from amr_aggregate where tenant_id=? and aggregate_id=?", (rs, i) -> List.of(rs.getString(1).trim(), rs.getString(2), rs.getString(3)), t, id);
         if (!prior.isEmpty()) { if (prior.getFirst().equals(List.of(period, scopeRef, definitionVersion))) return aggregate(p, id, true); throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
         if (!DEFINITIONS.contains(definitionVersion)) throw gate.reject(p, "AMR_AGGREGATE_SUBMIT", "amr_aggregate", id.toString(), PURPOSE_NAME, "DEFINITION_NOT_APPROVED");
-        String counted = SELECT + "where o.tenant_id=? and o.period=? and e.state='VALIDATED' and " + labEffective("o") + " and not " + DUP;
-        List<Row> rows = db.query(counted, MAP, t, period);
+        UUID facility = null;
+        if (!scopeRef.equals(NATIONAL)) {
+            var m = FACILITY_SCOPE.matcher(scopeRef);
+            if (!m.matches()) throw gate.reject(p, "AMR_AGGREGATE_SUBMIT", "amr_aggregate", id.toString(), PURPOSE_NAME, "SCOPE_NOT_RECOGNISED");
+            facility = UUID.fromString(m.group(1));
+            if (!activeFacility(t, facility)) throw gate.reject(p, "AMR_AGGREGATE_SUBMIT", "amr_aggregate", id.toString(), PURPOSE_NAME, "FACILITY_NOT_ACTIVE");
+        }
+        // Deduplication stays tenant-wide (first isolate per isolate/organism/drug/period); the facility predicate only selects which first isolates are counted.
+        String counted = SELECT + "where o.tenant_id=? and o.period=? and e.state='VALIDATED' and " + labEffective("o") + " and not " + DUP + (facility == null ? "" : " and o.facility_ref=?");
+        List<Row> rows = facility == null ? db.query(counted, MAP, t, period) : db.query(counted, MAP, t, period, facility);
         if (rows.isEmpty()) throw gate.reject(p, "AMR_AGGREGATE_SUBMIT", "amr_aggregate", id.toString(), PURPOSE_NAME, "NO_VALIDATED_OBSERVATIONS");
         Map<List<String>, int[]> by = new TreeMap<>(Comparator.comparing((List<String> k) -> k.get(0)).thenComparing(k -> k.get(1)));
         Instant watermark = null;

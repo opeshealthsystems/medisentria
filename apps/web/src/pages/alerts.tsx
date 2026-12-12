@@ -106,6 +106,39 @@ export function AlertsReports() {
         <Section title={t('alSummary')}>
           <Table caption={t('alSummary')} head={[t('what'), '#']} rows={[[t('alEvalCount'), String(x.evaluations)], [t('alSignals'), String(x.signals)], [t('alInconclusive'), String(x.inconclusive)], [t('alReviewed'), String(x.reviewed)], [t('alInvestigated'), String(x.investigated)], [t('alDismissed'), String(x.dismissed)], [t('alLatency'), `${x.meanHoursToReview} h`], [t('alFalse'), `${x.falseSignalPercent} %`]]} />
         </Section>)}</Async>
+      <EpiCurveSection />
     </Page>
+  );
+}
+
+interface Curve { conditionCode: string; from: string; to: string; days: { onsetDate: string; cases: number }[]; casesWithoutOnset: number }
+function EpiCurveSection() {
+  const { t } = useSession();
+  const today = new Date().toISOString().slice(0, 10);
+  const [f, setF] = useState({ conditionCode: '', from: new Date(Date.now() - 27 * 86400000).toISOString().slice(0, 10), to: today });
+  const [curve, setCurve] = useState<Curve | null>(null);
+  const load = useAction();
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => {
+    const q = new URLSearchParams(f).toString();
+    const v = await load.run(() => api<Curve>('GET', `${A}/epi-curve?${q}`));
+    if (v) setCurve(v);
+  };
+  const max = curve ? Math.max(1, ...curve.days.map((d) => d.cases)) : 1;
+  return (
+    <Section title={t('alCurve')}>
+      <p className="muted">{t('alCurveHelp')}</p>
+      <Form busy={load.busy} submitLabel={t('alCurveShow')} onSubmit={submit}>
+        <Field label={t('alCondition')}>{(id) => <input id={id} value={f.conditionCode} onChange={set('conditionCode')} required pattern="[A-Za-z0-9_.\-]{1,80}" />}</Field>
+        <Field label={t('alFrom')}>{(id) => <input id={id} type="date" value={f.from} onChange={set('from')} required />}</Field>
+        <Field label={t('alTo')}>{(id) => <input id={id} type="date" max={today} value={f.to} onChange={set('to')} required />}</Field>
+      </Form>
+      {load.status}
+      {curve && <>
+        <p>{t('alCurveNoOnset')}: <strong>{curve.casesWithoutOnset}</strong></p>
+        <Table caption={t('alCurve')} head={[t('alCurveDay'), t('alCurveCases'), '']}
+          rows={curve.days.map((d) => [d.onsetDate, String(d.cases), <span key="b" aria-hidden="true" style={{ display: 'inline-block', height: '0.8em', width: `${(100 * d.cases) / max}%`, minWidth: d.cases ? 4 : 0, background: 'var(--color-primary, currentColor)' }} />])} />
+      </>}
+    </Section>
   );
 }

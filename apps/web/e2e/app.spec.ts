@@ -643,7 +643,7 @@ test.describe('malaria programme pages (stubbed API; real-API evidence is in the
     '/api/v1/programmes/malaria/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
     '/api/v1/programmes/malaria/definitions$': (r: Route) => r.fulfill({ json: [] }),
     '/api/v1/programmes/malaria/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
-    '/api/v1/programmes/malaria/report$': (r: Route) => r.fulfill({ json: { confirmedCases: 0, linkedNoLongerConfirmed: 1, tested: 0, testedPositive: 0, treatmentRecorded: 0, deaths: 0, withoutOutcome: 0, preventionRecorded: 0, interventionCoveragePercent: null, recurrenceNotReconciled: 0 } }),
+    '/api/v1/programmes/malaria/report$': (r: Route) => r.fulfill({ json: { suppressionThreshold: 5, interventionCoveragePercent: null, cells: [{ indicator: 'CONFIRMED_CASES', value: 0, suppressed: false }, { indicator: 'LINKED_NO_LONGER_CONFIRMED', value: null, suppressed: true }, { indicator: 'TESTED', value: 0, suppressed: false }] } }),
   };
   test('friendly address, no dose field, a no-longer-confirmed case and missing coverage are shown plainly', async ({ page }) => {
     await stub(page, ['programmes.malaria.read', 'programmes.malaria.report.read'], handlers);
@@ -658,6 +658,8 @@ test.describe('malaria programme pages (stubbed API; real-API evidence is in the
     await expect(page.getByLabel(/dose/i)).toHaveCount(0);
     await page.goto('/programmes/malaria/reports');
     await expect(page.getByText('No data yet')).toBeVisible(); // coverage with no confirmed cases is never shown as zero
+    await expect(page.getByText('Withheld (small number)')).toBeVisible(); // a small count is withheld, never printed
+    await expect(page.getByRole('button', { name: /CSV/i })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('French labels', async ({ page }) => {

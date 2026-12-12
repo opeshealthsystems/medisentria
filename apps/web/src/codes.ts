@@ -226,6 +226,7 @@ const ACTIONS: Record<string, [string, string]> = {
   MALARIA_READ: ['Viewed a malaria record', 'Consultation d’un dossier paludisme'],
   MALARIA_LIST: ['Viewed malaria records', 'Consultation des dossiers paludisme'],
   MALARIA_REPORT: ['Viewed the malaria report', 'Consultation du rapport paludisme'],
+  MALARIA_EXPORT: ['Downloaded the protected malaria report as CSV', 'Téléchargement du rapport protégé paludisme en CSV'],
   IMMUNISATION_SCHEDULE_PROPOSE: ['Proposed an immunisation schedule', 'Calendrier vaccinal proposé'],
   IMMUNISATION_SCHEDULE_APPROVE: ['Approved an immunisation schedule', 'Calendrier vaccinal approuvé'],
   IMMUNISATION_SCHEDULE_REJECT: ['Rejected an immunisation schedule', 'Calendrier vaccinal rejeté'],

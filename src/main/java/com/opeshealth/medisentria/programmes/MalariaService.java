@@ -38,6 +38,8 @@ public class MalariaService {
     public record Eligible(UUID episodeId, UUID definitionId, String conditionCode, String patientLink) {}
     public record Report(long confirmedCases, long linkedNoLongerConfirmed, long tested, long testedPositive, long treatmentRecorded, long deaths, long withoutOutcome,
                          long preventionRecorded, String interventionCoveragePercent, long recurrenceNotReconciled) {}
+    /** The published dashboard: every figure passes the same small-cell rules as the other programme reports (NcdService), so a withheld cell carries no number. */
+    public record Dashboard(int suppressionThreshold, List<NcdService.Cell> cells, String interventionCoveragePercent) {}
 
     private final JdbcTemplate db;
     private final Gate gate;
@@ -194,10 +196,53 @@ public class MalariaService {
         return db.queryForList("select record_id from malaria_record where tenant_id=? order by created_at desc, record_id limit ? offset ?", UUID.class, p.scope().tenantId(), ProgrammePaging.PAGE, ProgrammePaging.offset(page)).stream().map(id -> record(p, id)).toList();
     }
 
+    /** The national malaria dashboard. Raw figures never leave: small counts are withheld (primary), a part whose remainder is small is withheld (complementary), and a total split only into small parts is withheld (protection of totals). */
     @Transactional(readOnly = true)
-    public Report report(Principal p) {
+    public Dashboard report(Principal p) {
         gate.require(p, "MALARIA_REPORT", READ);
-        return reportFor(p);
+        return publish(reportFor(p));
+    }
+
+    /** Aggregate CSV of the same suppressed dashboard; audited as an export. No record-level or patient data leaves. */
+    @Transactional
+    public String exportCsv(Principal p) {
+        Dashboard d = report(p);
+        List<List<Object>> rows = new ArrayList<>();
+        for (NcdService.Cell c : d.cells()) rows.add(Arrays.asList("indicator", c.indicator(), ProgrammeCsv.cell(c.value(), c.suppressed())));
+        rows.add(Arrays.asList("summary", "interventionCoveragePercent", d.interventionCoveragePercent()));
+        rows.add(Arrays.asList("summary", "suppressionThreshold", d.suppressionThreshold()));
+        audit.record(p, "MALARIA_EXPORT", "malaria_report", "malaria", "malaria_programme", "EXPORTED");
+        return ProgrammeCsv.of(List.of("section", "name", "value"), rows);
+    }
+
+    /** Parts of the confirmed cases that are published beside it; each part and its unpublished remainder must both be safe to disclose. */
+    private static final List<String> PARTS_OF_CONFIRMED = List.of("TESTED", "TESTED_POSITIVE", "TREATMENT_RECORDED", "DEATHS", "WITHOUT_OUTCOME", "PREVENTION_RECORDED", "RECURRENCE_NOT_RECONCILED");
+
+    /** Applies the shared programme disclosure rules (NcdService.cell, conditionCells and totalRevealsWithheld) to the raw malaria figures. */
+    static Dashboard publish(Report r) {
+        Map<String, Long> raw = new LinkedHashMap<>();
+        raw.put("CONFIRMED_CASES", r.confirmedCases()); raw.put("LINKED_NO_LONGER_CONFIRMED", r.linkedNoLongerConfirmed());
+        raw.put("TESTED", r.tested()); raw.put("TESTED_POSITIVE", r.testedPositive()); raw.put("TREATMENT_RECORDED", r.treatmentRecorded());
+        raw.put("DEATHS", r.deaths()); raw.put("WITHOUT_OUTCOME", r.withoutOutcome()); raw.put("PREVENTION_RECORDED", r.preventionRecorded());
+        raw.put("RECURRENCE_NOT_RECONCILED", r.recurrenceNotReconciled());
+        Set<String> withheld = new HashSet<>();
+        raw.forEach((k, v) -> { if (NcdService.cell(k, v).suppressed()) withheld.add(k); }); // primary
+        for (String part : PARTS_OF_CONFIRMED) protect("CONFIRMED_CASES", part, raw, withheld);
+        protect("TESTED", "TESTED_POSITIVE", raw, withheld); // tested minus positive is the negative/inconclusive remainder
+        List<NcdService.Cell> cells = raw.entrySet().stream().map(e -> withheld.contains(e.getKey()) ? new NcdService.Cell(e.getKey(), null, true) : new NcdService.Cell(e.getKey(), e.getValue(), false)).toList();
+        // Missing is never zero, and a percentage over a withheld figure would reveal it.
+        String coverage = r.confirmedCases() == 0 || withheld.contains("CONFIRMED_CASES") || withheld.contains("PREVENTION_RECORDED") ? null
+            : String.format(Locale.ROOT, "%.1f", 100.0 * r.preventionRecorded() / r.confirmedCases());
+        return new Dashboard(NcdService.SUPPRESSION_THRESHOLD, cells, coverage);
+    }
+
+    /** total = part + remainder. The remainder is not published but follows by subtraction: complementary suppression withholds the part when the remainder is small, and the total is withheld when both are small. */
+    private static void protect(String total, String part, Map<String, Long> raw, Set<String> withheld) {
+        Map<String, Long> split = new LinkedHashMap<>();
+        split.put(part, raw.get(part)); split.put(part + "_REMAINDER", raw.get(total) - raw.get(part));
+        List<NcdService.Cell> cells = NcdService.conditionCells(split);
+        if (cells.getFirst().suppressed()) withheld.add(part);
+        if (NcdService.totalRevealsWithheld(split, cells)) withheld.add(total);
     }
 
     /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */

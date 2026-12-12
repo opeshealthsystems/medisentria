@@ -163,4 +163,20 @@ class MalariaServiceIntegrationTest extends FoundationTestBase {
         assertTrue(malaria.list(c.as(c.malariaOfficer()), 1).isEmpty());
         assertThrows(IllegalArgumentException.class, () -> malaria.list(c.as(c.malariaOfficer()), -1));
     }
+
+    @Test void legacyOverviewShowsMissingSeparatelyAndAnUnknownOutcomeStaysUnknown() { // MAL-F-P01-T2, MAL-F-P09-T1/T2, MAL-N-P01-T2
+        Ctx c = ctx();
+        var empty = malaria.report(c.as(c.clinician()));
+        assertEquals(0, empty.confirmedCases()); assertNull(empty.interventionCoveragePercent(), "no cases gives no coverage figure, never 0");
+        UUID e1 = episode(c, "link:u1", "CONFIRMED", CODE), e2 = episode(c, "link:u2", "CONFIRMED", CODE);
+        UUID r1 = UUID.randomUUID(), r2 = UUID.randomUUID();
+        malaria.link(c.as(c.malariaOfficer()), r1, e1, c.definition()); malaria.link(c.as(c.malariaOfficer()), r2, e2, c.definition());
+        malaria.addEvidence(c.as(c.malariaOfficer()), r1, UUID.randomUUID(), "OUTCOME", "evidence:u1", "UNKNOWN", Instant.now().minus(Duration.ofHours(1)));
+        assertEquals("UNKNOWN", malaria.detail(c.as(c.clinician()), r1).latestOutcome(), "an unknown outcome is recorded as unknown, not guessed");
+        var r = malaria.report(c.as(c.clinician()));
+        assertEquals(0, r.deaths(), "unknown is never counted as a death");
+        assertEquals(1, r.withoutOutcome(), "a record with no outcome at all is shown separately");
+        assertEquals(0, r.tested(), "missing test evidence is zero tested, with the confirmed count shown beside it");
+        assertEquals("0.0", r.interventionCoveragePercent());
+    }
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, getToken } from '../api';
-import { Async, Field, Section, StatusBadge, Table, useAction, when } from '../components/ui';
+import { Async, Field, Section, StatusBadge, Table, useAction, when, Notice, FilterBar } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -81,7 +81,7 @@ function Upload({ sets, onDone }: { sets: ImportDataset[]; onDone: (id: string) 
         <Field label={t('impDataset')}>{(id) => <select id={id} value={dataset} onChange={(e) => setDataset(e.target.value)}>{sets.map((d) => <option key={d.code} value={d.code}>{lang === 'fr' ? d.titleFr : d.titleEn}</option>)}</select>}</Field>
         <Field label={t('impFile')} hint={t('impFileHint')}>{(id) => <input id={id} type="file" accept=".csv,text/csv" required onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setTooBig(!!f && f.size > MAX_BYTES); }} />}</Field>
         {chosen && <p className="muted">{t('impExpectedColumns')}: {chosen.columns.map((c) => c.key).join(', ')}</p>}
-        {tooBig && <p role="alert" className="notice error">{reasonText('IMPORT_FILE_TOO_LARGE', lang)}</p>}
+        {tooBig && <Notice kind="error" role="alert">{reasonText('IMPORT_FILE_TOO_LARGE', lang)}</Notice>}
         {act.busy && <progress aria-label={t('impUploading')} />}
         <button type="submit" className="btn" disabled={act.busy || !file || tooBig}>{t('impUploadDo')}</button>
         {act.status}
@@ -101,16 +101,16 @@ export function ImportsWorkspace() {
   const title = (code: string) => { const d = sets.data?.find((x) => x.code === code); return d ? (lang === 'fr' ? d.titleFr : d.titleEn) : code; };
   return (
     <Page areaKey="administrationImports" kind="workspace" title={t('nav.administrationImports')} description={t('desc.administrationImports')}>
-      <p role="note" className="notice info">{t('impNote')}</p>
+      <Notice kind="info" role="note">{t('impNote')}</Notice>
       <p className="muted">{t('impOtherImports')} <Link to={paths.area('regions')}>{t('nav.regions')}</Link> · <Link to={paths.area('codeSets')}>{t('nav.codeSets')}</Link></p>
       <Async load={sets}>{(ds) => (<>
         <Templates sets={ds} />
         {can('administration.imports.upload') && <Upload sets={ds} onDone={(id) => nav(paths.record('administrationImports', id))} />}
       </>)}</Async>
       <Section title={t('impBatches')}>
-        <div className="filters">
+        <FilterBar>
           <Field label={t('impState')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setCursor(null); }}><option value="">{t('brAll')}</option>{STATES.map((s) => <option key={s} value={s}>{t(`imps.${s}` as Key)}</option>)}</select>}</Field>
-        </div>
+        </FilterBar>
         <Async load={list}>{(p) => p.items.length === 0 ? <p className="muted">{t('impNone')}</p> : (<>
           <Table caption={t('impBatches')} head={[t('impFileName'), t('impDataset'), t('impState'), t('impRows'), t('impErrors'), t('impUploadedAt'), t('actions')]}
             rows={p.items.map((b) => [b.fileName, title(b.dataset), <State key="s" s={b.state} />, String(b.rowCount), String(b.errorCount), when(b.uploadedAt, lang),
@@ -145,7 +145,7 @@ export function ImportsRecordPage({ id }: { id?: string }) {
         </div>
         {tab === 'summary' && (
           <Section title={v.fileName}>
-            {(v.state === 'COMMIT_FAILED' || v.state === 'REJECTED') && v.reasonCode && <p role="status" className="notice warning">{v.reasonCode.split(':').map((x) => (/^ROW_\d+$/.test(x) ? `${t('impRow')} ${x.slice(4)}` : reasonText(x, lang))).join(' — ')}</p>}
+            {(v.state === 'COMMIT_FAILED' || v.state === 'REJECTED') && v.reasonCode && <Notice kind="warning" role="status">{v.reasonCode.split(':').map((x) => (/^ROW_\d+$/.test(x) ? `${t('impRow')} ${x.slice(4)}` : reasonText(x, lang))).join(' — ')}</Notice>}
             <dl className="facts">
               <dt>{t('impState')}</dt><dd><State s={v.state} /></dd>
               <dt>{t('impDataset')}</dt><dd>{sets.data?.find((d) => d.code === v.dataset)?.[lang === 'fr' ? 'titleFr' : 'titleEn'] ?? v.dataset}</dd>

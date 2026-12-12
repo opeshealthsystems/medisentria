@@ -2,7 +2,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -63,7 +63,7 @@ export function ResearchWorkspace() {
   };
   return (
     <Page areaKey="analyticsResearch" kind="workspace" title={t('nav.analyticsResearch')} description={t('desc.analyticsResearch')}>
-      <p role="note" className="notice info">{t('resAggregateOnly')}</p>
+      <Notice kind="info" role="note">{t('resAggregateOnly')}</Notice>
       {can('analytics.research.propose') && (
         <Section title={t('resCreate')}>
           <p className="muted">{t('resCreateHelp')}</p>
@@ -160,7 +160,7 @@ export function ResearchRecordPage({ id }: { id?: string }) {
       <Async load={req}>{() => null}</Async>
       {v && (<>
         <Section title={v.title}>
-          <p role="note" className="notice info">{t('resAggregateOnly')}</p>
+          <Notice kind="info" role="note">{t('resAggregateOnly')}</Notice>
           <dl className="facts">
             <dt>{t('status')}</dt><dd><ReqState s={v.state} /></dd>
             <dt>{t('resQuestion')}</dt><dd>{v.researchQuestion}</dd>
@@ -202,9 +202,9 @@ export function ResearchRecordPage({ id }: { id?: string }) {
         {out && (
           <Section title={`${t('resOutput')} · ${out.period}`}>
             <dl className="facts"><dt>{t('status')}</dt><dd><OutState s={out.state} /></dd><dt>{t('resHash')}</dt><dd><code>{out.definitionHash}</code></dd><dt>{t('resAttempts')}</dt><dd>{out.attempts}</dd></dl>
-            {out.state === 'SENT' && <p role="status" className="notice info">{t('resSentNote')}</p>}
-            {out.figures.some((x) => x.status === 'SUPPRESSED') && <p role="note" className="notice info">{t('resSuppressedNote', { n: 5 })}</p>}
-            {out.figures.some((x) => x.status === 'NOT_CONFIGURED') && <p role="note" className="notice info">{t('resMissingNote')}</p>}
+            {out.state === 'SENT' && <Notice kind="info" role="status">{t('resSentNote')}</Notice>}
+            {out.figures.some((x) => x.status === 'SUPPRESSED') && <Notice kind="info" role="note">{t('resSuppressedNote', { n: 5 })}</Notice>}
+            {out.figures.some((x) => x.status === 'NOT_CONFIGURED') && <Notice kind="info" role="note">{t('resMissingNote')}</Notice>}
             <Table caption={t('resFigures')} head={[t('what'), t('dashValue')]} rows={out.figures.map((x) => [t(`gri.${x.variable}` as Key), x.status === 'OK' ? String(x.value) : t(`dashs.${x.status}` as Key)])} />
             <p className="muted">{t('resFeedsAt', { when: out.feeds.map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ') })}</p>
             <Field label={t('resReference')}>{(fid) => <input id={fid} value={ref} onChange={(ev) => setRef(ev.target.value)} pattern={REF} />}</Field>
@@ -229,7 +229,7 @@ export function ResearchReports() {
     <Page areaKey="analyticsResearch" kind="reports" title={t('reportsTitle', { area: t('nav.analyticsResearch') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('resSummary')}>
-          <Table caption={t('resSummary')} head={[t('what'), '#']} rows={[...rows(x.requestsByState, 'resstate'), ...rows(x.outputsByState, 'resout'), ...rows(x.evaluationsByState, 'reseval'), [t('resFiguresSuppressed'), String(x.figuresSuppressed)], [t('resFiguresMissing'), String(x.figuresNotConfigured)]]} />
+          <Table caption={t('resSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[...rows(x.requestsByState, 'resstate'), ...rows(x.outputsByState, 'resout'), ...rows(x.evaluationsByState, 'reseval'), [t('resFiguresSuppressed'), String(x.figuresSuppressed)], [t('resFiguresMissing'), String(x.figuresNotConfigured)]]} />
           <p className="muted">{t('resSuppressedNote', { n: x.smallCountThreshold })}</p>
         </Section>
         <Section title={t('resStudies')}>

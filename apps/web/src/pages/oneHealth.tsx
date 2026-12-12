@@ -75,7 +75,7 @@ export function OneHealthWorkspace() {
   const list = useLoad(() => api<Signal[]>('GET', `${V}/signals${query ? `?${query}` : ''}`), [query]);
   return (
     <Page areaKey={AREA} kind="workspace" title={t('nav.surveillanceOneHealth')} description={t('desc.surveillanceOneHealth')}>
-      <p role="note" className="notice info">{t('ohNote')}</p>
+      <Notice kind="info" role="note">{t('ohNote')}</Notice>
       {can('surveillance.one-health.capture') && <Section title={t('ohCaptureTitle')}><CaptureForm onDone={(id) => nav(paths.record(AREA, id))} /></Section>}
       <Section title={t('ohFilter')}>
         <Form busy={false} submitLabel={t('ohFilterDo')} onSubmit={() => setQ(flt)}>
@@ -192,11 +192,11 @@ export function OneHealthReports() {
       <Async load={r}>{(x) => (<>
         <Section title={t('ohRepSummary')}>
           <p className="muted">{t('ohRepFresh', { fresh: t(`ohfr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })} · {x.definitionVersion}</p>
-          <Table caption={t('ohRepSummary')} head={[t('what'), '#']} rows={x.figures.map((f) => [t(`ohfig.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`ohfs.${f.status}` as Key)])} />
+          <Table caption={t('ohRepSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={x.figures.map((f) => [t(`ohfig.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`ohfs.${f.status}` as Key)])} />
         </Section>
         <Section title={t('ohRepBySector')}>
           {x.bySectorAndStatus.length === 0 ? <p className="muted">{t('ohNone')}</p> : (
-            <Table caption={t('ohRepBySector')} head={[t('ohSector'), t('ohStatus'), '#']}
+            <Table caption={t('ohRepBySector')} head={[t('ohSector'), t('ohStatus'), t('sumCount')]} numeric={[2]}
               rows={x.bySectorAndStatus.map((b) => [t(`ohsec.${b.sector}` as Key), t(`ohs.${b.status}` as Key), b.suppressed ? t('ohfs.SUPPRESSED') : String(b.signals)])} />)}
         </Section>
         {x.figures.some((f) => f.status === 'SUPPRESSED') && <Notice kind="info">{t('ohRepSuppressed')}</Notice>}

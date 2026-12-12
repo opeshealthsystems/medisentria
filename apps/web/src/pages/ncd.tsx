@@ -171,12 +171,12 @@ export function NcdReports() {
       <ReportExport path={`${N}/report/export`} filename="noncommunicable-diseases-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('ncdRepTitle')}>
-          <Table caption={t('ncdRepTitle')} head={[t('what'), '#']} rows={[
+          <Table caption={t('ncdRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...r.cells.map((c) => [t(`ncdc.${c.indicator}` as Key), c.suppressed ? t('ncdRepWithheld') : String(c.value)]),
             [t('ncdRepAdherence'), r.followUpAdherencePercent ? `${r.followUpAdherencePercent} %` : t('repNoData')],
             [t('ncdRepUnverified'), String(r.unverifiedMonitoring)],
             [t('ncdRepVersion'), r.definitionVersion ?? t('repNoData')], [t('ncdRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
-          <Table caption={t('ncdRepByCondition')} head={[t('ncdRepCondition'), '#']}
+          <Table caption={t('ncdRepByCondition')} head={[t('ncdRepCondition'), t('sumCount')]} numeric={[1]}
             rows={(r.activeByCondition ?? []).map((c) => [conditionName(c.indicator, lang), c.suppressed ? t('ncdRepWithheld') : String(c.value)])} />
         </Section>)}</Async>
     </Page>

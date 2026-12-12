@@ -2877,3 +2877,35 @@ test.describe('import centre (stubbed API; backend evidence is in ImportIntegrat
     });
   }
 });
+
+test.describe('shared styling components (stubbed API)', () => {
+  test('audit verification shows a status badge with a mark and text, not colour alone', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto('/audit-trail');
+    await page.getByRole('button', { name: 'Verify the record' }).click();
+    const badge = page.getByRole('status').locator('.badge.success');
+    await expect(badge).toContainText('The record is intact.');
+    await expect(badge).toContainText('5 entries checked');
+    await expect(badge.locator('[aria-hidden="true"]')).toHaveText('✓');
+  });
+
+  test('the overview groups areas under section headings with one line per tile', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto('/overview');
+    await expect(page.getByRole('main').getByRole('heading', { level: 2, name: 'Administration' })).toBeVisible();
+    const tile = page.getByRole('main').getByRole('link', { name: /Health facilities/ }).filter({ has: page.locator('h3') });
+    await expect(tile).toBeVisible();
+    const box = await tile.locator('.tile-text').evaluate((el) => ({ white: getComputedStyle(el).whiteSpace, h: el.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(el).lineHeight) }));
+    expect(box.white).toBe('nowrap');
+    expect(box.h).toBeLessThanOrEqual(box.lh + 1);
+  });
+
+  test('the dashboard says nothing is waiting when no queue applies to the user', async ({ page }) => {
+    await stub(page, ['dashboard.read'], { '/api/v1/dashboard/figures$': (r: Route) => r.fulfill({ json: { figures: [], feeds: [], smallCellThreshold: 5, generatedAt: '2026-12-09T10:00:00Z' } }) });
+    await signIn(page);
+    await page.goto('/dashboard');
+    await expect(page.getByRole('region', { name: 'Work waiting' }).getByText('Nothing waiting.')).toBeVisible();
+  });
+});

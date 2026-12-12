@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
@@ -41,7 +41,7 @@ export function ReportsWorkspace() {
   };
   return (
     <Page areaKey="reportsFacility" kind="workspace" title={t('nav.reportsFacility')} description={t('desc.reportsFacility')}>
-      <p role="note" className="notice info">{t('grTestRoute')}</p>
+      <Notice kind="info" role="note">{t('grTestRoute')}</Notice>
       {can('reports.facility.prepare') && (
         <Section title={t('grPrepare')}>
           <Async load={mappings}>{(rows) => (
@@ -119,13 +119,13 @@ export function ReportsRecordPage({ id }: { id?: string }) {
       <Async load={rep}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.period} · ${t('grVersionN')} ${v.version}`}>
-          <p role="note" className="notice info">{t('grTestRoute')}</p>
+          <Notice kind="info" role="note">{t('grTestRoute')}</Notice>
           <dl className="facts">
             <dt>{t('grState')}</dt><dd><State state={v.state} /></dd>
             <dt>{t('grRecipient')}</dt><dd>{v.recipientRef}</dd><dt>{t('grOrgUnit')}</dt><dd>{v.orgUnitRef}</dd><dt>{t('grDue')}</dt><dd>{when(v.dueAt, lang)}</dd>
           </dl>
           {v.detail && <p className="muted">{v.detail}</p>}
-          {v.state === 'SENT' && <p role="status" className="notice info">{t('grNotAccepted')}</p>}
+          {v.state === 'SENT' && <Notice kind="info" role="status">{t('grNotAccepted')}</Notice>}
           <div className="row-actions" aria-live="polite">
             {v.state === 'DRAFT' && can('reports.facility.prepare') && <button className="btn small" disabled={step.busy} onClick={() => run('validation')}>{t('grValidate')}</button>}
             {v.state === 'VALIDATED' && can('reports.facility.review') && <button className="btn small" disabled={step.busy} onClick={() => run('approval')}>{t('grApprove')}</button>}
@@ -153,10 +153,10 @@ export function ReportsReports() {
   const s = useLoad(() => api<Summary>('GET', `${G}/summary`));
   return (
     <Page areaKey="reportsFacility" kind="reports" title={t('reportsTitle', { area: t('nav.reportsFacility') })}>
-      <p role="note" className="notice info">{t('grTestRoute')}</p>
+      <Notice kind="info" role="note">{t('grTestRoute')}</Notice>
       <Async load={s}>{(r) => (
         <Section title={t('grSummary')}>
-          <Table caption={t('grSummary')} head={[t('what'), '#']} rows={[
+          <Table caption={t('grSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             [t('grDrafts'), String(r.drafts)], [t('grValidated'), String(r.validated)], [t('grValFailed'), String(r.validationFailed)], [t('grApproved'), String(r.approved)], [t('grSendFailed'), String(r.sendFailed)],
             [t('grAwaiting'), String(r.awaitingReconciliation)], [t('grAccepted'), String(r.accepted)], [t('grOnTime'), String(r.acceptedOnTime)], [t('grRecErrors'), String(r.reconciliationErrors)]]} />
         </Section>)}</Async>

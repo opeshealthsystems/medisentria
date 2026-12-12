@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -47,7 +47,7 @@ export function AntimicrobialResistanceWorkspace() {
   const q = filter.search.trim().toLowerCase();
   return (
     <Page areaKey={AREA} kind="workspace" title={t('nav.surveillanceAntimicrobialResistance')} description={t('desc.surveillanceAntimicrobialResistance')}>
-      <p role="note" className="notice info">{t('amrNote')}</p>
+      <Notice kind="info" role="note">{t('amrNote')}</Notice>
       <Section title={t('amrFilter')}>
         <div className="row-actions">
           <Field label={t('amrPeriod')}>{(id) => <input id={id} type="month" value={filter.period} onChange={(e) => setFilter({ ...filter, period: e.target.value })} />}</Field>
@@ -103,9 +103,9 @@ export function AntimicrobialResistanceRecordPage({ id }: { id?: string }) {
       <Async load={ob}>{() => null}</Async>
       {v && (
         <Section title={`${v.isolateRef} · ${v.organismCode} · ${v.antimicrobialCode}`}>
-          <p role="note" className="notice info">{t('amrNote')}</p>
-          {v.quarantineReason && <p role="status" className="notice warning">{t('amrQuarantined', { reason: reasonText(v.quarantineReason, lang) })}</p>}
-          {v.labResultEffective === false && <p role="status" className="notice warning">{reasonText('LAB_RESULT_SUPERSEDED', lang)}</p>}
+          <Notice kind="info" role="note">{t('amrNote')}</Notice>
+          {v.quarantineReason && <Notice kind="warning" role="status">{t('amrQuarantined', { reason: reasonText(v.quarantineReason, lang) })}</Notice>}
+          {v.labResultEffective === false && <Notice kind="warning" role="status">{reasonText('LAB_RESULT_SUPERSEDED', lang)}</Notice>}
           <dl className="facts">
             <dt>{t('amrStatus')}</dt><dd><State s={v.state} />{v.duplicate ? ` ${t('amrDuplicate')}` : ''}</dd>
             <dt>{t('amrCounted')}</dt><dd>{v.counted ? t('amrYes') : t('amrNo')}</dd>
@@ -126,10 +126,10 @@ export function AntimicrobialResistanceRecordPage({ id }: { id?: string }) {
               <button className="btn small" disabled={!reason || step.busy} onClick={() => setConfirm('REJECT')}>{t('amrReject')}</button>
             </div>)}
           {confirm && (
-            <div role="dialog" aria-label={t('amrConfirm')} className="notice info">
+            <Notice kind="info" role="dialog" label={t('amrConfirm')}>
               <p>{t(confirm === 'VALIDATE' ? 'amrConfirmValidate' : 'amrConfirmReject')}</p>
               <span className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => go(confirm)}>{t('amrConfirm')}</button><button className="btn small" onClick={() => setConfirm(null)}>{t('amrCancel')}</button></span>
-            </div>)}
+            </Notice>)}
           {step.status}
         </Section>)}
     </Page>
@@ -157,7 +157,7 @@ export function AntimicrobialResistanceReports() {
   const doDecide = async (id: string, decision: string) => { const v = await decide.run(() => api<Aggregate>('POST', `${A}/aggregates/${id}/decision`, { decision, approvalRef: approval })); if (v) { aggs.reload(); r.reload(); } };
   return (
     <Page areaKey={AREA} kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceAntimicrobialResistance') })}>
-      <p role="note" className="notice info">{t('amrNote')}</p>
+      <Notice kind="info" role="note">{t('amrNote')}</Notice>
       <Field label={t('amrPeriod')}>{(id) => <input id={id} type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />}</Field>
       <ExportCsv path={`${A}/report/export?period=${encodeURIComponent(period)}`} filename="antimicrobial-resistance-report.csv" />
       <Async load={r}>{(x) => (<>

@@ -10,7 +10,7 @@ import { paths } from '../routes';
 import { label, PURPOSE_LABELS } from '../labels';
 import { useSession } from '../session';
 
-interface Row { seq: number; actor: string; action: string; resourceType: string; decision: string; reasonCode: string | null; purpose: string; occurredAt: string; hash: string }
+interface Row { seq: number; actor: string; action: string; resourceType: string; resourceRef: string; correlationId: string; decision: string; reasonCode: string | null; purpose: string; occurredAt: string; hash: string }
 interface Verification { valid: boolean; verifiedCount: number; brokenAtSeq: number | null }
 interface Exp { exportId: string; recipientRef: string; periodStart: string; periodEnd: string; firstSeq: number; lastSeq: number; contentHash: string; requestedBy: string; state: 'REQUESTED' | 'APPROVED' | 'REJECTED'; decidedBy: string | null }
 const REFRE = '[A-Za-z0-9_.:/#\\-]{1,200}';
@@ -36,15 +36,32 @@ export function exportActions(e: Pick<Exp, 'state' | 'requestedBy'>, me: string 
 
 interface Coverage { total: number; allowed: number; denied: number; byAction: Record<string, number>; integrity: Verification }
 
+export interface RegisterFilter { from: string; to: string; actor: string; action: string; resourceType: string; decision: string }
+export const EMPTY_FILTER: RegisterFilter = { from: '', to: '', actor: '', action: '', resourceType: '', decision: '' };
+
+/** Query string for the newest-first register; the server applies every filter before its page cap. Null when the period is half-filled or reversed. */
+export function registerQuery(f: RegisterFilter, beforeSeq: number | null, limit = 50): string | null {
+  const q = new URLSearchParams();
+  if (f.from || f.to) { const p = periodFromDates(f.from, f.to); if (!p) return null; q.set('from', p.start); q.set('to', p.end); }
+  for (const k of ['actor', 'action', 'resourceType', 'decision'] as const) if (f[k].trim()) q.set(k, f[k].trim());
+  if (beforeSeq !== null) q.set('beforeSeq', String(beforeSeq));
+  q.set('limit', String(limit));
+  return `/audit/register?${q.toString()}`;
+}
+
+interface RegisterPage { items: Row[]; nextBeforeSeq: number | null }
+
 export function AuditWorkspace() {
   const { t, lang } = useSession();
-  const events = useLoad(() => api<Row[]>('GET', '/audit/events?limit=50'));
-  const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [decision, setDecision] = useState('');
-  const filter = useAction();
-  const [filtered, setFiltered] = useState<Row[] | null>(null);
-  const period = periodFromDates(from, to);
+  const [draft, setDraft] = useState<RegisterFilter>(EMPTY_FILTER);
+  const [applied, setApplied] = useState<RegisterFilter>(EMPTY_FILTER);
+  const first = useLoad(() => api<RegisterPage>('GET', registerQuery(applied, null) ?? registerQuery(EMPTY_FILTER, null)!), [applied]);
+  const [more, setMore] = useState<{ items: Row[]; next: number | null } | null>(null);
+  const page = useAction();
   const verify = useAction();
   const [result, setResult] = useState<Verification | null>(null);
+  const set = (k: keyof RegisterFilter) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [k]: e.target.value }));
+  const next = more ? more.next : first.data?.nextBeforeSeq ?? null;
   return (
     <Page areaKey="auditTrail" kind="workspace" title={t('nav.auditTrail')} description={t('desc.auditTrail')}>
       <Section title={t('verify')}>
@@ -53,19 +70,27 @@ export function AuditWorkspace() {
         {result && <p role="status" className={result.valid ? 'ok' : 'bad'}>{result.valid ? t('intact') : t('broken', { seq: result.brokenAtSeq ?? '?' })} {t('checked', { n: result.verifiedCount })}</p>}
       </Section>
       <Section title={t('auFilter')}>
-        <Form busy={filter.busy} submitLabel={t('auApply')} onSubmit={async () => { if (!period) return; const r = await filter.run(() => api<Row[]>('GET', `/audit/search?from=${encodeURIComponent(period.start)}&to=${encodeURIComponent(period.end)}${decision ? `&decision=${decision}` : ''}&limit=200`)); if (r) setFiltered(r); }}>
-          <Field label={t('auFrom')}>{(fid) => <input id={fid} type="date" value={from} onChange={(e) => setFrom(e.target.value)} required />}</Field>
-          <Field label={t('auTo')}>{(fid) => <input id={fid} type="date" value={to} onChange={(e) => setTo(e.target.value)} required />}</Field>
-          <Field label={t('auDecision')}>{(fid) => <select id={fid} value={decision} onChange={(e) => setDecision(e.target.value)}><option value="">{t('auAny')}</option><option value="ALLOW">{t('allowed')}</option><option value="DENY">{t('denied')}</option></select>}</Field>
+        <Form busy={first.loading} submitLabel={t('auApply')} onSubmit={async () => { if (registerQuery(draft, null) === null) return; setMore(null); setApplied({ ...draft }); }}>
+          <Field label={t('auFrom')}>{(fid) => <input id={fid} type="date" value={draft.from} onChange={set('from')} required={!!draft.to} />}</Field>
+          <Field label={t('auTo')}>{(fid) => <input id={fid} type="date" value={draft.to} onChange={set('to')} required={!!draft.from} />}</Field>
+          <Field label={t('auActor')}>{(fid) => <input id={fid} value={draft.actor} onChange={set('actor')} pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>
+          <Field label={t('auAction')}>{(fid) => <input id={fid} value={draft.action} onChange={set('action')} pattern="[A-Za-z0-9_.:\-]{1,100}" />}</Field>
+          <Field label={t('auScope')}>{(fid) => <input id={fid} value={draft.resourceType} onChange={set('resourceType')} pattern="[A-Za-z0-9_.:\-]{1,100}" />}</Field>
+          <Field label={t('auDecision')}>{(fid) => <select id={fid} value={draft.decision} onChange={set('decision')}><option value="">{t('auAny')}</option><option value="ALLOW">{t('allowed')}</option><option value="DENY">{t('denied')}</option></select>}</Field>
         </Form>
-        {filter.status}
       </Section>
       <Section title={t('events')}>
-        <Async load={events}>{(loaded) => { const list = filtered ?? loaded; return (
-        <Table caption={t('events')} head={[t('when'), t('who'), t('what'), t('result'), t('actions')]}
-          rows={list.map((e) => [when(e.occurredAt, lang), e.actor, actionText(e.action, lang), e.decision === 'DENY' ? `${t('denied')}: ${reasonText(e.reasonCode, lang)}` : t('allowed'),
-            <Link key={e.seq} className="btn small" to={paths.record('auditTrail', e.seq)}>{t('openRecord')}</Link>])} />
-        ); }}</Async>
+        <Async load={first}>{(loaded) => { const list = [...loaded.items, ...(more?.items ?? [])]; return (<>
+          {list.length === 0 ? <p className="muted">{t('none')}</p> : (
+          <Table caption={t('events')} head={[t('when'), t('who'), t('what'), t('result'), t('actions')]}
+            rows={list.map((e) => [when(e.occurredAt, lang), e.actor, actionText(e.action, lang), e.decision === 'DENY' ? `${t('denied')}: ${reasonText(e.reasonCode, lang)}` : t('allowed'),
+              <Link key={e.seq} className="btn small" to={paths.record('auditTrail', e.seq)}>{t('openRecord')}</Link>])} />)}
+          {next !== null && <button className="btn" disabled={page.busy} onClick={async () => {
+            const r = await page.run(() => api<RegisterPage>('GET', registerQuery(applied, next)!));
+            if (r) setMore((m) => ({ items: [...(m?.items ?? []), ...r.items], next: r.nextBeforeSeq }));
+          }}>{t('auMore')}</button>}
+          {page.status}
+        </>); }}</Async>
       </Section>
     </Page>
   );
@@ -74,15 +99,17 @@ export function AuditWorkspace() {
 export function AuditRecord({ id }: { id?: string }) {
   const { t, lang } = useSession();
   const seq = Number(id);
-  const ev = useLoad(() => api<Row[]>('GET', `/audit/events?afterSeq=${Math.max(0, seq - 1)}&limit=1`), [id]);
-  const e = ev.data?.find((x) => x.seq === seq);
+  const ev = useLoad(() => api<Row>('GET', `/audit/register/${encodeURIComponent(String(seq))}`), [id]);
+  const e = ev.data;
   return (
     <Page areaKey="auditTrail" kind="record" title={t('recordTitle', { area: t('nav.auditTrail') })} recordLabel={e ? `#${e.seq}` : undefined}>
-      <Async load={ev}>{() => !e ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
+      <Async load={ev}>{() => null}</Async>
       {e && <Section title={actionText(e.action, lang)}>
         <dl className="facts">
           <dt>{t('eventNo')}</dt><dd>{e.seq}</dd><dt>{t('when')}</dt><dd>{when(e.occurredAt, lang)}</dd><dt>{t('who')}</dt><dd>{e.actor}</dd>
           <dt>{t('what')}</dt><dd>{actionText(e.action, lang)}</dd><dt>{t('grantPurpose')}</dt><dd>{label(PURPOSE_LABELS, e.purpose, lang)}</dd>
+          <dt>{t('auScope')}</dt><dd>{e.resourceType}</dd><dt>{t('auResourceRef')}</dt><dd className="mono">{e.resourceRef}</dd>
+          <dt>{t('auCorrelation')}</dt><dd className="mono">{e.correlationId}</dd>
           <dt>{t('result')}</dt><dd><StatusBadge text={e.decision === 'DENY' ? t('denied') : t('allowed')} tone={e.decision === 'DENY' ? 'danger' : 'success'} /> {e.reasonCode ? reasonText(e.reasonCode, lang) : ''}</dd>
           <dt>{t('integrityDigest')}</dt><dd className="mono">{e.hash}</dd>
         </dl>

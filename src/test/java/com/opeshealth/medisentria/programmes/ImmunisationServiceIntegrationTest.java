@@ -33,6 +33,16 @@ class ImmunisationServiceIntegrationTest extends FoundationTestBase {
     private PersonCommand person(String fam, String giv, LocalDate born, String phone) { return new PersonCommand(UUID.randomUUID(), fam, giv, born, "female", phone); }
     private DoseCommand dose(String vaccine, int n, int daysAgo) { return new DoseCommand(UUID.randomUUID(), vaccine, n, Instant.now().minus(Duration.ofDays(daysAgo)), "batch:B1", "facility:synthetic-1", "ADMINISTERED", "evidence:card-" + UUID.randomUUID()); }
 
+    @Test void anIdenticalReplayIsIdempotentWhateverTheSubMicrosecondPartOfTheTime() { // root cause of a flaky CI run: PostgreSQL rounds nanoseconds to microseconds, which can cross a millisecond
+        Ctx c = ctx(true);
+        var p = svc.registerPerson(c.as(c.vaccinator()), person("Ngono", "Rose", LocalDate.now().minusDays(200), "670000002"), null).personId();
+        Instant at = Instant.now().minus(Duration.ofDays(100)).truncatedTo(java.time.temporal.ChronoUnit.MILLIS).plusNanos(999_700); // rounds up to the next millisecond in PostgreSQL
+        var d = new DoseCommand(UUID.randomUUID(), "PENTA", 1, at, "batch:B1", "facility:synthetic-1", "ADMINISTERED", "evidence:card-" + UUID.randomUUID());
+        var v = svc.recordDose(c.as(c.vaccinator()), p, d);
+        assertEquals(v, svc.recordDose(c.as(c.vaccinator()), p, d), "the same command replayed is never a conflict");
+        assertEquals(1, adminCount("select count(*) from imm_dose where tenant_id=?", c.tenant()));
+    }
+
     @Test void theScheduleIsApprovedDataAndNothingIsRecordedWithoutIt() { // MS-11-T01
         Ctx c = ctx(false);
         var reg = svc.registerPerson(c.as(c.vaccinator()), person("Mbarga", "Amina", LocalDate.now().minusDays(200), "670000001"), null);

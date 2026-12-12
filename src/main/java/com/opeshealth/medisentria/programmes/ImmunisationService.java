@@ -232,7 +232,7 @@ public class ImmunisationService {
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getTimestamp(4).toInstant(), rs.getString(5) }, p.scope().tenantId(), c.doseId());
         if (!prior.isEmpty()) {
             Object[] o = prior.getFirst();
-            if (o[0].equals(personId) && o[1].equals(c.vaccineCode()) && o[2].equals(c.doseNumber()) && ((Instant) o[3]).toEpochMilli() == c.administeredAt().toEpochMilli() && o[4].equals(c.evidenceRef())) return person(p, personId);
+            if (o[0].equals(personId) && o[1].equals(c.vaccineCode()) && o[2].equals(c.doseNumber()) && ((Instant) o[3]).equals(c.administeredAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS)) && o[4].equals(c.evidenceRef())) return person(p, personId);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         ScheduleView sch = inForce(p).orElseThrow(() -> gate.reject(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", "NO_APPROVED_SCHEDULE"));
@@ -252,7 +252,7 @@ public class ImmunisationService {
             }
         }
         db.update("insert into imm_dose(tenant_id,dose_id,person_id,schedule_id,vaccine_code,dose_number,administered_at,batch_ref,facility_ref,source,evidence_ref,recorded_by) values (?,?,?,?,?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), c.doseId(), personId, sch.scheduleId(), c.vaccineCode(), c.doseNumber(), java.sql.Timestamp.from(c.administeredAt()), c.batchRef() == null || c.batchRef().isBlank() ? null : c.batchRef(), c.facilityRef(), c.source(), c.evidenceRef(), p.actor());
+            p.scope().tenantId(), c.doseId(), personId, sch.scheduleId(), c.vaccineCode(), c.doseNumber(), java.sql.Timestamp.from(c.administeredAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS)), c.batchRef() == null || c.batchRef().isBlank() ? null : c.batchRef(), c.facilityRef(), c.source(), c.evidenceRef(), p.actor());
         audit.record(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", c.vaccineCode() + "#" + c.doseNumber());
         return person(p, personId);
     }

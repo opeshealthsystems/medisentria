@@ -248,6 +248,15 @@ begin
   insert into ct_purpose_event(tenant_id,purpose_id,state,approval_ref,actor) values (t,p,'APPROVED','seed:synthetic-approval','seed-approver');
 end $$;
 
+-- Outbreak response protocol register: one approved synthetic B50 protocol version that the real-stack journey confirms under. Fixture for the register's own approval flow.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111'; p uuid := gen_random_uuid();
+begin
+  insert into ob_protocol(tenant_id,protocol_id,protocol_ref,version,condition_code,title,steps,proposed_by)
+    values (t,p,'protocol:real-b50-v1',1,'B50','Synthetic malaria outbreak investigation','1. Verify diagnosis. 2. Line list. 3. Vector survey. (synthetic)','seed');
+  insert into ob_protocol_event(tenant_id,protocol_id,state,approval_ref,actor) values (t,p,'APPROVED','seed:synthetic-approval','seed-approver');
+end $$;
+
 -- Programme definitions: governed pieces a synthetic programme pack can point at (an approved case policy and an approved workflow), and the tenant marked non-production.
 -- Fixtures standing in for the owning modules' own approval flows. Synthetic.
 do $$

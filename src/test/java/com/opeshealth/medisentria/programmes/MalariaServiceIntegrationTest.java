@@ -20,6 +20,11 @@ class MalariaServiceIntegrationTest extends FoundationTestBase {
     @Autowired SurveillanceService svc;
     @Autowired EpisodeService episodes;
     @Autowired MalariaService malaria;
+    @Autowired org.springframework.transaction.PlatformTransactionManager txm;
+    /** Raw figures as other modules compose them: inside one transaction, after the authorised dashboard read has set the caller's context. */
+    private MalariaService.Report raw(Principal p) {
+        return new org.springframework.transaction.support.TransactionTemplate(txm).execute(s -> { malaria.report(p); return malaria.reportFor(p); });
+    }
     static final String SYSTEM = "ICD-10-WHO", VERSION = "2019", CODE = "B50";
 
     private record Ctx(UUID tenant, String proposer, String approver, String officer, String district, String malariaOfficer, String clinician, UUID policy, UUID definition) {
@@ -137,15 +142,16 @@ class MalariaServiceIntegrationTest extends FoundationTestBase {
         malaria.addEvidence(a.as(a.malariaOfficer()), r1, UUID.randomUUID(), "PREVENTION", "evidence:p1", "NET_ISSUED", when);
         malaria.addEvidence(a.as(a.malariaOfficer()), r1, UUID.randomUUID(), "OUTCOME", "evidence:o1", "DIED", when);
         malaria.addEvidence(a.as(a.malariaOfficer()), r2, UUID.randomUUID(), "OUTCOME", "evidence:o2", "RECOVERED", when);
-        var r = malaria.report(a.as(a.clinician()));
+        var r = raw(a.as(a.clinician()));
         assertEquals(3, r.confirmedCases()); assertEquals(2, r.tested()); assertEquals(1, r.testedPositive()); assertEquals(1, r.deaths()); assertEquals(1, r.withoutOutcome());
         assertEquals(1, r.preventionRecorded()); assertEquals("33.3", r.interventionCoveragePercent());
         // A correction in the shared episode engine changes the malaria count; the programme cannot keep its own number.
         episodes.correct(a.as(a.district()), e3, "PROBABLE", "LAB_REVIEW");
-        var after = malaria.report(a.as(a.clinician()));
+        var after = raw(a.as(a.clinician()));
         assertEquals(2, after.confirmedCases()); assertEquals(1, after.linkedNoLongerConfirmed());
         // Isolation and role limits.
-        assertTrue(malaria.list(b.as(b.malariaOfficer())).isEmpty()); assertEquals(0, malaria.report(b.as(b.malariaOfficer())).confirmedCases());
+        assertTrue(malaria.list(b.as(b.malariaOfficer())).isEmpty()); assertEquals(0, raw(b.as(b.malariaOfficer())).confirmedCases());
+        assertEquals(java.util.List.of(), malaria.report(b.as(b.malariaOfficer())).cells().stream().filter(x -> x.value() == null || x.value() != 0).toList(), "another tenant's dashboard is all true zeros");
         assertThrows(FoundationExceptions.Missing.class, () -> malaria.detail(b.as(b.malariaOfficer()), r1));
         assertThrows(FoundationExceptions.Missing.class, () -> malaria.addEvidence(b.as(b.malariaOfficer()), r1, UUID.randomUUID(), "TEST", "evidence:x", "POSITIVE", when));
         assertThrows(FoundationExceptions.Denied.class, () -> malaria.list(a.as(a.officer())), "a surveillance officer has no malaria grant");
@@ -166,17 +172,87 @@ class MalariaServiceIntegrationTest extends FoundationTestBase {
 
     @Test void legacyOverviewShowsMissingSeparatelyAndAnUnknownOutcomeStaysUnknown() { // MAL-F-P01-T2, MAL-F-P09-T1/T2, MAL-N-P01-T2
         Ctx c = ctx();
-        var empty = malaria.report(c.as(c.clinician()));
+        var empty = raw(c.as(c.clinician()));
         assertEquals(0, empty.confirmedCases()); assertNull(empty.interventionCoveragePercent(), "no cases gives no coverage figure, never 0");
         UUID e1 = episode(c, "link:u1", "CONFIRMED", CODE), e2 = episode(c, "link:u2", "CONFIRMED", CODE);
         UUID r1 = UUID.randomUUID(), r2 = UUID.randomUUID();
         malaria.link(c.as(c.malariaOfficer()), r1, e1, c.definition()); malaria.link(c.as(c.malariaOfficer()), r2, e2, c.definition());
         malaria.addEvidence(c.as(c.malariaOfficer()), r1, UUID.randomUUID(), "OUTCOME", "evidence:u1", "UNKNOWN", Instant.now().minus(Duration.ofHours(1)));
         assertEquals("UNKNOWN", malaria.detail(c.as(c.clinician()), r1).latestOutcome(), "an unknown outcome is recorded as unknown, not guessed");
-        var r = malaria.report(c.as(c.clinician()));
+        var r = raw(c.as(c.clinician()));
         assertEquals(0, r.deaths(), "unknown is never counted as a death");
         assertEquals(1, r.withoutOutcome(), "a record with no outcome at all is shown separately");
         assertEquals(0, r.tested(), "missing test evidence is zero tested, with the confirmed count shown beside it");
         assertEquals("0.0", r.interventionCoveragePercent());
     }
+
+    private static NcdService.Cell cell(MalariaService.Dashboard d, String name) { return d.cells().stream().filter(x -> x.indicator().equals(name)).findFirst().orElseThrow(); }
+    private UUID confirmedRecord(Ctx c, String link) {
+        UUID r = UUID.randomUUID(); malaria.link(c.as(c.malariaOfficer()), r, episode(c, link, "CONFIRMED", CODE), c.definition()); return r;
+    }
+
+    @Test void theDashboardAndItsCsvWithholdSmallCountsAndEveryFigureThatWouldRevealThem() { // MS-10 national malaria dashboard disclosure control
+        Ctx c = ctx();
+        Instant when = Instant.now().minus(Duration.ofHours(5));
+        // Primary: three confirmed cases, two tested, one positive, one death are all small counts.
+        UUID r1 = confirmedRecord(c, "link:s1"), r2 = confirmedRecord(c, "link:s2"); confirmedRecord(c, "link:s3");
+        malaria.addEvidence(c.as(c.malariaOfficer()), r1, UUID.randomUUID(), "TEST", "evidence:s1", "POSITIVE", when);
+        malaria.addEvidence(c.as(c.malariaOfficer()), r2, UUID.randomUUID(), "TEST", "evidence:s2", "NEGATIVE", when);
+        malaria.addEvidence(c.as(c.malariaOfficer()), r1, UUID.randomUUID(), "OUTCOME", "evidence:s3", "DIED", when);
+        var d = malaria.report(c.as(c.clinician()));
+        assertEquals(5, d.suppressionThreshold());
+        for (String k : java.util.List.of("CONFIRMED_CASES", "TESTED", "TESTED_POSITIVE", "DEATHS", "WITHOUT_OUTCOME")) {
+            assertTrue(cell(d, k).suppressed(), k + " is a small count"); assertNull(cell(d, k).value(), k + " carries no number");
+        }
+        assertEquals(0L, cell(d, "TREATMENT_RECORDED").value(), "zero is a true zero and is shown");
+        assertNull(d.interventionCoveragePercent(), "a percentage over a withheld count would reveal it");
+        String csv = malaria.exportCsv(c.as(c.clinician()));
+        assertTrue(csv.startsWith("section,name,value\r\n"));
+        assertTrue(csv.contains("indicator,CONFIRMED_CASES,SUPPRESSED\r\n")); assertTrue(csv.contains("indicator,TESTED_POSITIVE,SUPPRESSED\r\n"));
+        assertTrue(csv.contains("indicator,TREATMENT_RECORDED,0\r\n"));
+        assertFalse(csv.matches("(?s).*,[1-4]\r\n.*"), "no small count leaves in the export");
+        assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='MALARIA_EXPORT'", c.tenant()), "the export is audited");
+        assertThrows(FoundationExceptions.Denied.class, () -> malaria.exportCsv(c.as(c.officer())), "the export needs the malaria report grant");
+
+        // Complementary: seven confirmed and five tested. Five is publishable, but 7 - 5 = 2 untested would be revealed, so tested is withheld too.
+        Ctx k = ctx();
+        java.util.List<UUID> rs = new java.util.ArrayList<>();
+        for (int i = 0; i < 7; i++) rs.add(confirmedRecord(k, "link:k" + i));
+        for (int i = 0; i < 5; i++) malaria.addEvidence(k.as(k.malariaOfficer()), rs.get(i), UUID.randomUUID(), "TEST", "evidence:k" + i, "NEGATIVE", when);
+        for (int i = 0; i < 7; i++) malaria.addEvidence(k.as(k.malariaOfficer()), rs.get(i), UUID.randomUUID(), "PREVENTION", "evidence:kp" + i, "NET_ISSUED", when);
+        var dk = malaria.report(k.as(k.clinician()));
+        assertEquals(7L, cell(dk, "CONFIRMED_CASES").value(), "the total is shown: no withheld figure can be recovered from it");
+        assertTrue(cell(dk, "TESTED").suppressed(), "complementary suppression: the untested remainder is small");
+        assertEquals(7L, cell(dk, "PREVENTION_RECORDED").value()); assertEquals("100.0", dk.interventionCoveragePercent());
+        assertTrue(malaria.exportCsv(k.as(k.clinician())).contains("indicator,TESTED,SUPPRESSED\r\n"));
+
+        // Protection of totals: with seven confirmed split into three tested and four untested, both parts are small, so the total is withheld as well.
+        for (int i = 5; i < 7; i++) malaria.addEvidence(k.as(k.malariaOfficer()), rs.get(i), UUID.randomUUID(), "TEST", "evidence:kk" + i, "NEGATIVE", when);
+        Ctx m = ctx();
+        java.util.List<UUID> ms = new java.util.ArrayList<>();
+        for (int i = 0; i < 7; i++) ms.add(confirmedRecord(m, "link:m" + i));
+        for (int i = 0; i < 3; i++) malaria.addEvidence(m.as(m.malariaOfficer()), ms.get(i), UUID.randomUUID(), "TEST", "evidence:m" + i, "NEGATIVE", when);
+        var dm = malaria.report(m.as(m.clinician()));
+        assertTrue(cell(dm, "TESTED").suppressed()); assertTrue(cell(dm, "CONFIRMED_CASES").suppressed(), "protection of totals");
+        assertNull(dm.interventionCoveragePercent());
+        assertTrue(malaria.exportCsv(m.as(m.clinician())).contains("indicator,CONFIRMED_CASES,SUPPRESSED\r\n"));
+        // Nothing is withheld once every part and remainder is large enough.
+        assertEquals(7L, cell(malaria.report(k.as(k.clinician())), "TESTED").value(), "all seven tested: no small remainder");
+    }
+
+
+    @Test void deathsAndNoOutcomeAreProtectedAsOnePartitionInTheDashboardAndCsv() { // Codex review: joint outcome partition
+        Ctx c = ctx();
+        Instant when = Instant.now().minus(Duration.ofHours(5));
+        java.util.List<UUID> rs = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) rs.add(confirmedRecord(c, "link:o" + i));
+        for (int i = 0; i < 10; i++) malaria.addEvidence(c.as(c.malariaOfficer()), rs.get(i), UUID.randomUUID(), "OUTCOME", "evidence:od" + i, "DIED", when);
+        malaria.addEvidence(c.as(c.malariaOfficer()), rs.get(10), UUID.randomUUID(), "OUTCOME", "evidence:or", "RECOVERED", when); // 9 remain without outcome
+        var d = malaria.report(c.as(c.clinician()));
+        assertEquals(20L, cell(d, "CONFIRMED_CASES").value()); assertEquals(10L, cell(d, "DEATHS").value());
+        assertTrue(cell(d, "WITHOUT_OUTCOME").suppressed(), "20 - 10 - 9 would reveal one other recorded outcome");
+        String csv = malaria.exportCsv(c.as(c.clinician()));
+        assertTrue(csv.contains("indicator,WITHOUT_OUTCOME,SUPPRESSED\r\n")); assertFalse(csv.contains("indicator,WITHOUT_OUTCOME,9"));
+    }
+
 }

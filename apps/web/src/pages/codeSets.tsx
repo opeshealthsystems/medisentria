@@ -126,16 +126,22 @@ export function CodeSetsRecord({ id }: { id?: string }) {
 }
 
 export function CodeSetsReports() {
-  const { t, lang } = useSession();
+  const { t, lang, can } = useSession();
   const releases = useLoad(() => api<Release[]>('GET', '/terminology/releases'));
+  const exp = useAction();
+  const canExport = can('code-sets.export');
   return (
     <Page areaKey="codeSets" kind="reports" title={t('reportsTitle', { area: t('nav.codeSets') })}>
       <p className="muted">{t('sourceNote')}</p>
       <Section title={t('csReleases')}>
         <Async load={releases}>{(list) => (
-        <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('sumCount'), t('integrityDigest')]} numeric={[4]}
-          rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256.slice(0, 12)}…</span>])} />
+        <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('sumCount'), t('integrityDigest'), ...(canExport ? [t('actions')] : [])]} numeric={[4]}
+          rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256.slice(0, 12)}…</span>,
+            ...(canExport ? [<button key="x" type="button" className="btn small" disabled={exp.busy} aria-label={`${t('downloadCsvLabel')} ${systemName(r.systemUri)} ${r.version}`}
+              onClick={() => exp.run(() => downloadCsv(`/terminology/releases/${encodeURIComponent(r.releaseId)}/impact/export`, `code-set-release-impact-${r.version}.csv`))}>{t('downloadCsvLabel')}</button>] : [])])} />
         )}</Async>
+        {canExport && <p className="muted">{t('repExportHelp')}</p>}
+        {exp.status}
       </Section>
     </Page>
   );

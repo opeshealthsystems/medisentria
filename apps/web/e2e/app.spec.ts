@@ -790,8 +790,12 @@ test.describe('immunisation pages (stubbed API; real-API evidence is in the real
     await page.goto(`/programmes/immunisation/records/${ID}`);
     await expect(page.getByText('History unknown: this is not counted as zero doses.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Record dose' })).toHaveCount(0);
+    await page.route((u) => u.pathname === '/api/v1/programmes/immunisation/report/export', (r) => r.fulfill({ body: 'field,value\npeople,0\n', contentType: 'text/csv' }));
     await page.goto('/programmes/immunisation/reports');
     await expect(page.getByText('No schedule is approved yet. No dose can be recorded.')).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export report (CSV)' }).click();
+    expect((await download).suggestedFilename()).toBe('immunisation-report.csv');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('French labels', async ({ page }) => {
@@ -1623,8 +1627,12 @@ test.describe('vaccination campaign pages (stubbed API; real-API evidence is in 
     await expect(page.getByRole('button', { name: 'Record counts' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Close campaign' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Assign site and lot' })).toBeVisible();
+    await page.route((u) => u.pathname === '/api/v1/programmes/vaccination-campaigns/report/export', (r) => r.fulfill({ body: 'field,value\n', contentType: 'text/csv' }));
     await page.goto('/programmes/vaccination-campaigns/reports');
     await expect(page.getByRole('row', { name: /ROUND-1/ }).getByText('Not available').first()).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export report (CSV)' }).click();
+    expect((await download).suggestedFilename()).toBe('vaccination-campaigns-report.csv');
     await expect(page.getByText('doses issued do not equal administered, wasted and returned', { exact: false })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
@@ -2926,5 +2934,35 @@ test.describe('shared styling components (stubbed API)', () => {
     await signIn(page);
     await page.goto('/dashboard');
     await expect(page.getByRole('region', { name: 'Work waiting' }).getByText('Nothing waiting.')).toBeVisible();
+  });
+});
+
+test.describe('governed export on foundation report pages (stubbed API)', () => {
+  test('areas and code set reports offer an audited CSV download; code sets only with the export right', async ({ page }) => {
+    const calls: string[] = [];
+    await stub(page, ['administrative-areas.read', 'administrative-areas.report.read', 'code-sets.read', 'code-sets.report.read', 'code-sets.export'], {
+      '/api/v1/foundation/geography/units/export$': (r: Route) => { calls.push(r.request().url()); return r.fulfill({ body: 'code,name\n', contentType: 'text/csv' }); },
+      '/api/v1/foundation/terminology/releases/[0-9a-f-]{36}/impact/export$': (r: Route) => { calls.push(r.request().url()); return r.fulfill({ body: 'code\n', contentType: 'text/csv' }); },
+    });
+    await signIn(page, '/sign-in');
+    await page.goto('/administrative-areas/reports');
+    await page.getByRole('heading', { name: 'Governed export' }).waitFor();
+    await page.getByLabel('Show areas as of').fill('2026-06-01');
+    let download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download CSV' }).click();
+    expect((await download).suggestedFilename()).toBe('geography-units-2026-06-01.csv');
+    expect(calls.pop()).toContain('asOf=2026-06-01');
+    await page.goto('/code-sets/reports');
+    download = page.waitForEvent('download');
+    await page.getByRole('button', { name: /Download CSV/ }).first().click();
+    expect((await download).suggestedFilename()).toBe('code-set-release-impact-2.77.csv');
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('code set reports hide the export without the export right', async ({ page }) => {
+    await stub(page, ['code-sets.read', 'code-sets.report.read']);
+    await signIn(page, '/sign-in');
+    await page.goto('/code-sets/reports');
+    await expect(page.getByRole('table', { name: 'Releases' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Download CSV/ })).toHaveCount(0);
   });
 });

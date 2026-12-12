@@ -113,6 +113,23 @@ export function RegionsReports() {
         <Section title={t('unmapped')}><p><strong>{r.unmappedFacilities}</strong></p>
           {r.unmappedFacilityRefs.length > 0 && <ul>{r.unmappedFacilityRefs.map((f) => <li key={f}><Link to={paths.record('facilities', f)}>{f}</Link></li>)}</ul>}</Section>
       </>}</Async>
+      <RegionsReportExport />
     </Page>
+  );
+}
+
+/** Governed export from the reports page: the audited CSV of the areas in force on a chosen date (the server gates and records it). */
+function RegionsReportExport() {
+  const { t } = useSession();
+  const exp = useAction();
+  const [asOf, setAsOf] = useState(new Date().toISOString().slice(0, 10));
+  return (
+    <Section title={t('repExportTitle')}>
+      <p className="muted">{t('repExportHelp')}</p>
+      <Form busy={exp.busy} submitLabel={t('downloadCsvLabel')} onSubmit={() => exp.run(() => downloadCsv(`/geography/units/export?asOf=${encodeURIComponent(asOf)}`, `geography-units-${asOf}.csv`))}>
+        <Field label={t('regAsOf')}>{(id) => <input id={id} type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} required />}</Field>
+      </Form>
+      {exp.status}
+    </Section>
   );
 }

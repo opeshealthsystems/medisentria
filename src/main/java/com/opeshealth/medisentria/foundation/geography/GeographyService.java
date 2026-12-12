@@ -112,6 +112,22 @@ public class GeographyService {
         return new Comparison(versionId, base.isEmpty() ? null : base.getFirst(), added, removed, changed);
     }
 
+    /** CSV export of the published administrative units effective on a date (boundary history is preserved by date). Audited. */
+    @org.springframework.transaction.annotation.Transactional
+    public String exportCsv(Principal p, LocalDate date) {
+        gate.require(p, "GEOGRAPHY_EXPORT", READ);
+        if (date == null) throw new IllegalArgumentException("asOf is required");
+        var units = unitsAsOf(p.scope(), date);
+        StringBuilder out = new StringBuilder("level,code,name,parent_code,valid_from,valid_to\n");
+        for (UnitView u : units) out.append(com.opeshealth.medisentria.foundation.facility.FacilityService.csv(u.level())).append(',')
+            .append(com.opeshealth.medisentria.foundation.facility.FacilityService.csv(u.code())).append(',')
+            .append(com.opeshealth.medisentria.foundation.facility.FacilityService.csv(u.name())).append(',')
+            .append(com.opeshealth.medisentria.foundation.facility.FacilityService.csv(u.parentCode())).append(',')
+            .append(u.validFrom()).append(',').append(u.validTo() == null ? "" : u.validTo().toString()).append('\n');
+        audit.record(p, "GEOGRAPHY_EXPORT", "geography", date.toString(), "registry_management", "EXPORTED_" + units.size());
+        return out.toString();
+    }
+
     /** Boundaries in force on a date: the latest published version effective on or before that date. */
     @Transactional(readOnly = true)
     public List<UnitView> asOf(Principal p, LocalDate date) {

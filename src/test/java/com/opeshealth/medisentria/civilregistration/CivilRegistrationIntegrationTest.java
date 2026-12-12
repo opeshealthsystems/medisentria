@@ -260,7 +260,13 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
         LocalDate born = LocalDate.now(ZoneOffset.UTC).minusDays(2);
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(local), UUID.randomUUID(), ref(), "BIRTH", born, "link:sc-0", null, "evidence:b", "mock:registry", null), "a facility-scoped liaison must name one of their facilities");
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(local), UUID.randomUUID(), ref(), "BIRTH", born, "link:sc-0", null, "evidence:b", "mock:registry", null, other));
-        var own = svc.prepare(c.as(local), UUID.randomUUID(), ref(), "BIRTH", born, "link:sc-1", null, "evidence:b", "mock:registry", null, mine);
+        UUID ownId = UUID.randomUUID(); String ownRef = ref();
+        var own = svc.prepare(c.as(local), ownId, ownRef, "BIRTH", born, "link:sc-1", null, "evidence:b", "mock:registry", null, mine);
+        assertEquals(own.noticeId(), svc.prepare(c.as(local), ownId, ownRef, "BIRTH", born, "link:sc-1", null, "evidence:b", "mock:registry", null, mine).noticeId(), "an in-scope replay is idempotent");
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.prepare(c.as(c.preparer()), ownId, ownRef, "BIRTH", born, "link:sc-1", null, "evidence:b", "mock:registry", null, other), "a replay naming another facility is a conflict");
+        String narrowed = subject("cvn"); // same request replayed by a liaison whose access covers only the other facility
+        grant(c.tenant(), narrowed, "civil_liaison", "civil_registration", "facility:" + other);
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.prepare(c.as(narrowed), ownId, ownRef, "BIRTH", born, "link:sc-1", null, "evidence:b", "mock:registry", null, mine), "a replay never reads back a notice outside the caller's facilities");
         var theirs = svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", born, "link:sc-2", null, "evidence:b", "mock:registry", null, other);
         var plain = birth(c, "link:sc-3");
         assertEquals(java.util.List.of(own.noticeId()), svc.notices(c.as(local), null).stream().map(Summary::noticeId).toList());

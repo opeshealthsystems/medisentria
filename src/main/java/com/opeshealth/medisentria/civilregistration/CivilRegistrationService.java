@@ -107,11 +107,14 @@ public class CivilRegistrationService {
         Check.match(personLink, Check.OPAQUE, "personLink"); Check.match(evidenceRef, Check.REF, "evidenceRef"); Check.match(recipientRef, Check.REF, "recipientRef");
         if (eventType.equals("DEATH") != (mortalityRecordId != null)) throw new IllegalArgumentException("Invalid mortalityRecordId");
         UUID t = p.scope().tenantId();
-        var prior = db.query("select notice_ref,event_type,event_date,person_link,mortality_record_id,evidence_ref,recipient_ref,corrects_notice_id from civil_notice where tenant_id=? and notice_id=?",
-            (rs, i) -> new Object[] { rs.getString(1), rs.getString(2), rs.getDate(3).toLocalDate(), rs.getString(4), rs.getObject(5, UUID.class), rs.getString(6), rs.getString(7), rs.getObject(8, UUID.class) }, t, noticeId);
+        var prior = db.query("select notice_ref,event_type,event_date,person_link,mortality_record_id,evidence_ref,recipient_ref,corrects_notice_id,facility_ref from civil_notice where tenant_id=? and notice_id=?",
+            (rs, i) -> new Object[] { rs.getString(1), rs.getString(2), rs.getDate(3).toLocalDate(), rs.getString(4), rs.getObject(5, UUID.class), rs.getString(6), rs.getString(7), rs.getObject(8, UUID.class), rs.getObject(9, UUID.class) }, t, noticeId);
         if (!prior.isEmpty()) {
+            // A replay is authorised against the stored notice's facility first: a caller whose scope no longer covers it must not read it back this way.
+            if (scope != null) inScope(p, scope, noticeId);
             Object[] o = prior.getFirst();
-            if (o[0].equals(noticeRef) && o[1].equals(eventType) && o[2].equals(eventDate) && o[3].equals(personLink) && Objects.equals(o[4], mortalityRecordId) && o[5].equals(evidenceRef) && o[6].equals(recipientRef) && Objects.equals(o[7], correctsNoticeId)) return view(p, noticeId);
+            if (o[0].equals(noticeRef) && o[1].equals(eventType) && o[2].equals(eventDate) && o[3].equals(personLink) && Objects.equals(o[4], mortalityRecordId) && o[5].equals(evidenceRef) && o[6].equals(recipientRef) && Objects.equals(o[7], correctsNoticeId)
+                && Objects.equals(o[8], facilityRef)) return view(p, noticeId);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         if (!db.queryForList("select 1 from civil_notice where tenant_id=? and notice_ref=?", Integer.class, t, noticeRef).isEmpty()) throw new FoundationExceptions.Conflict("NOTICE_REF_EXISTS");

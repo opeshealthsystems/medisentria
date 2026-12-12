@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -68,7 +69,7 @@ function SetCard({ s, onClosed }: { s: SetView; onClosed: () => void }) {
     <>
       <div className="row-actions">
         <button className="btn small" disabled={show.busy} onClick={load} aria-label={`${t('ctShow')} ${s.incidentRef}`}>{t('ctShow')}</button>
-        {can('surveillance.contacts.close') && s.restricted && !s.closedAt && <button className="btn small" disabled={close.busy} onClick={doClose}>{t('ctClose')}</button>}
+        {can('surveillance.contacts.close') && s.restricted && !s.closedAt && <ConfirmButton label={t('ctClose')} disabled={close.busy} onConfirm={doClose} />}
       </div>
       {show.status}{close.status}
       {open && <ContactRows rows={open.contacts} />}

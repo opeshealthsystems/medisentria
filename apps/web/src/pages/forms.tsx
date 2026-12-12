@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -56,7 +57,7 @@ export function FormsWorkspace() {
               <span key="a" className="row-actions"><Link className="btn small" to={paths.record('forms', d.formId)}>{t('openRecord')}</Link>
                 {d.state === 'PROPOSED' && can('administration.forms.decide') && (<><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(d.formId, 'APPROVE')}>{t('fmPublish')}</button>
                   <button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(d.formId, 'REJECT')}>{t('reject')}</button></>)}
-                {d.state === 'APPROVED' && can('administration.forms.decide') && <button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(d.formId, 'RETIRE')}>{t('fmRetire')}</button>}</span>])} />
+                {d.state === 'APPROVED' && can('administration.forms.decide') && <ConfirmButton label={t('fmRetire')} disabled={!approval || decide.busy} onConfirm={() => doDecide(d.formId, 'RETIRE')} />}</span>])} />
         )}</Async>{decide.status}
       </Section>
     </Page>

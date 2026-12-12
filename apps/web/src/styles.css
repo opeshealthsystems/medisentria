@@ -131,3 +131,8 @@ td { font-variant-numeric:tabular-nums; }
 .filters > * { min-width:0; max-width:100%; }
 /* Page that failed to render: keeps the shell usable. */
 .page-error { max-width:var(--form-max); }
+/* Inline confirmation for actions that cannot be undone from the page (components/ConfirmButton.tsx). */
+.btn.danger { border-color:var(--color-danger-text); color:var(--color-danger-text); background:var(--color-danger-bg); }
+.btn.danger:hover { background:var(--color-surface); }
+.confirm-inline { display:inline-flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); max-width:100%; padding:var(--space-2); border:1px solid var(--color-danger-text); border-radius:var(--radius-control); background:var(--color-surface); }
+.confirm-text { flex:1 1 14rem; min-width:0; overflow-wrap:anywhere; color:var(--color-danger-text); }

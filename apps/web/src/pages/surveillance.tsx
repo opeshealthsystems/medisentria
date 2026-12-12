@@ -325,6 +325,9 @@ export function NotificationsReports() {
 }
 
 // ---------------------------------------------------------------- episode register and detail
+/** Episode views need a tenant-wide surveillance grant. A facility-scoped reader is refused (403): hide the section rather than show an error. */
+const DENIED = 'DENIED' as const;
+const tenantWideOnly = <T,>(p: Promise<T>): Promise<T | typeof DENIED> => p.catch((e) => { if (e instanceof ApiError && e.status === 403) return DENIED; throw e; });
 /** Filters an episode list by current classification and a free-text match on condition or person link. */
 export function filterEpisodes(rows: Episode[], cls: string, search: string): Episode[] {
   const q = search.trim().toLowerCase();
@@ -334,9 +337,10 @@ export function filterEpisodes(rows: Episode[], cls: string, search: string): Ep
 
 function EpisodeRegister() {
   const { t, lang } = useSession();
-  const list = useLoad(() => api<Episode[]>('GET', `${S}/episodes`));
+  const list = useLoad(() => tenantWideOnly(api<Episode[]>('GET', `${S}/episodes`)));
   const [cls, setCls] = useState('');
   const [search, setSearch] = useState('');
+  if (list.data === DENIED) return null;
   return (
     <Section title={t('epRegister')}>
       <FilterBar>
@@ -349,6 +353,7 @@ function EpisodeRegister() {
         <Field label={t('epFilterSearch')}>{(id) => <input id={id} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={200} />}</Field>
       </FilterBar>
       <Async load={list}>{(rows) => {
+        if (rows === DENIED) return null;
         const shown = filterEpisodes(rows, cls, search);
         return shown.length === 0 ? <p className="muted">{t('epNoMatch')}</p> : (
           <Table caption={t('epRegister')} head={[t('epCondition'), t('epPatient'), t('epSignals'), t('epEffective'), t('actions')]} numeric={[2]}
@@ -421,7 +426,7 @@ export function OverviewWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
   const report = useLoad(() => api<Report>('GET', `${S}/report`));
-  const episodes = useLoad(() => api<EpisodeReport>('GET', `${S}/episode-report`));
+  const episodes = useLoad(() => tenantWideOnly(api<EpisodeReport>('GET', `${S}/episode-report`)));
   const [ref, setRef] = useState('');
   const valid = /^[0-9a-fA-F-]{36}$/.test(ref.trim());
   return (
@@ -438,7 +443,7 @@ export function OverviewWorkspace() {
           {can('surveillance.notifications.read') && <p><Link className="btn small" to={paths.area('surveillanceNotifications')}>{t('ovGoNotifications')}</Link></p>}
         </Section>
       </>)}</Async>
-      <Async load={episodes}>{(r) => (
+      <Async load={episodes}>{(r) => r !== DENIED && (
         <Section title={t('ovEpisodes')}>
           <Counts keys={[...Object.entries(r.episodesByEffectiveClassification).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
             { label: t('epNoActive'), value: r.episodesWithoutActiveSignals }, { label: t('epCorrected'), value: r.corrected }]} />

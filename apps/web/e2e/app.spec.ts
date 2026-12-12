@@ -728,6 +728,18 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('table', { name: 'Recorded evidence counts' })).toContainText('A00');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test('a facility-scoped reader sees the overview without the tenant-wide episode counts or register', async ({ page }) => {
+    const denied = (r: Route) => r.fulfill({ status: 403, json: { error: 'FORBIDDEN', reason: 'NO_ACTIVE_GRANT' } });
+    await stub(page, [...caps, 'surveillance.overview.read'], { ...handlers, '/api/v1/surveillance/episode-report$': denied, '/api/v1/surveillance/episodes$': denied });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/overview');
+    await expect(page.getByRole('heading', { name: 'Signals', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Episodes', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.goto('/surveillance/cases');
+    await expect(page.getByRole('table', { name: 'Case signals' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Episode register' })).toHaveCount(0);
+  });
   test('surveillance overview is hidden without its capability', async ({ page }) => {
     await stub(page, ['surveillance.cases.read'], handlers);
     await signIn(page, '/sign-in');

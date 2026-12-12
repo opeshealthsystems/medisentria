@@ -97,6 +97,13 @@ class EpisodeServiceIntegrationTest extends FoundationTestBase {
         var caps = access.myAccess(a.as(a.officer())).capabilities();
         assertTrue(caps.containsAll(List.of("surveillance.overview.read", "surveillance.overview.report.read", "surveillance.cases.read")), caps.toString());
         assertFalse(access.myAccess(a.as(subject("none"))).capabilities().contains("surveillance.overview.read"), "no grant, no overview");
+        // A facility-scoped reader sees the scoped signal counts on the overview but never the tenant-wide episode views (the UI hides them on 403).
+        String fac = subject("fac");
+        grant(a.tenant(), fac, "surveillance_officer", "disease_surveillance", "facility:" + UUID.randomUUID());
+        assertTrue(access.myAccess(a.as(fac)).capabilities().contains("surveillance.overview.read"));
+        assertEquals(0, svc.report(a.as(fac)).classified(), "facility scope: signals of other facilities are not counted");
+        assertThrows(FoundationExceptions.Denied.class, () -> episodes.report(a.as(fac)), "episode counts stay tenant-wide only");
+        assertThrows(FoundationExceptions.Denied.class, () -> episodes.list(a.as(fac)));
     }
 
     @Test void scopeReplayAndConflict() { // MS-05-T03

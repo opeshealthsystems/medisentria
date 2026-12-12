@@ -194,4 +194,43 @@ class NtdServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> ntd.list(a.as(a.officer())), "surveillance roles do not open programme records");
         assertThrows(FoundationExceptions.Denied.class, () -> ntd.activate(a.as(a.manager()), UUID.randomUUID(), a.pack(), "x1"), "only an officer activates");
     }
+
+    /** A registered synthetic facility (privileged fixture standing in for the CORE-03 registry flow). */
+    private String facility(UUID t) {
+        UUID f = UUID.randomUUID();
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by)"
+            + " values (?,?,1,?,'authority:syn','LICENSED','licence:syn',current_date+365,'GEO-SYN','rep:syn','fixture')", t, f, "SYN-" + f.toString().substring(0, 8));
+        return "facility:" + f;
+    }
+
+    @Test void facilityScopedStaffSeeOnlyCohortsAtTheirFacility() { // MS-17 gap closure: facility scope
+        Ctx c = ctx(); int year = LocalDate.now().getYear() - 1;
+        String a = facility(c.tenant()), b = facility(c.tenant());
+        String mgrA = subject("mgrA"); grant(c.tenant(), mgrA, "campaign_manager", "ntd_programme", a);
+        UUID prog = UUID.randomUUID(); ntd.activate(c.as(c.ntdOfficer()), prog, c.pack(), "ntd-2026.1");
+        UUID atA = UUID.randomUUID(), atB = UUID.randomUUID();
+        ntd.registerCohort(c.as(mgrA), prog, atA, "INTERVENTION", "mda:fa", "DIST-FA", "all", "all", year, a);
+        ntd.registerCohort(c.as(c.manager()), prog, atB, "INTERVENTION", "mda:fb", "DIST-FB", "all", "all", year, b);
+        assertThrows(FoundationExceptions.Rejected.class, () -> ntd.registerCohort(c.as(mgrA), prog, UUID.randomUUID(), "INTERVENTION", "mda:fx", "DIST-FX", "all", "all", year, b));
+        assertThrows(FoundationExceptions.Rejected.class, () -> ntd.registerCohort(c.as(mgrA), prog, UUID.randomUUID(), "INTERVENTION", "mda:fy", "DIST-FY", "all", "all", year));
+        assertEquals(1, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE")); assertEquals(1, denials(c.tenant(), "FACILITY_REQUIRED"));
+        var seen = ntd.detail(c.as(mgrA), prog);
+        assertEquals(List.of(atA), seen.cohorts().stream().map(NtdService.CohortView::cohortId).toList());
+        assertEquals(a, seen.cohorts().getFirst().facilityRef());
+        assertEquals(2, ntd.detail(c.as(c.manager()), prog).cohorts().size());
+        LocalDate day = LocalDate.now().minusDays(1);
+        assertThrows(FoundationExceptions.Missing.class, () -> ntd.recordEvent(c.as(mgrA), prog, atB, UUID.randomUUID(), "TREATED", 10, "evidence:fb", day));
+        ntd.recordEvent(c.as(mgrA), prog, atA, UUID.randomUUID(), "TREATED", 10, "evidence:fa", day);
+        assertEquals(1, ntd.report(c.as(mgrA)).programmes().getFirst().interventionCohorts());
+        assertEquals(2, ntd.report(c.as(c.manager())).programmes().getFirst().interventionCohorts());
+    }
+
+    @Test void eligibleEpisodesAreFoundBeyondTheFirstPage() { // addendum: no filter after LIMIT
+        Ctx c = ctx();
+        UUID prog = UUID.randomUUID(); ntd.activate(c.as(c.ntdOfficer()), prog, c.pack(), "ntd-2026.1");
+        UUID confirmedLeft = episode(c, "link:old-confirmed", "CONFIRMED", CODE);
+        adminSql("insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by,opened_at)"
+            + " select ?, gen_random_uuid(), 'link:open-'||g, ?, ?, ?, 'fixture', clock_timestamp()+interval '1 minute' from generate_series(1,210) g", c.tenant(), SYSTEM, VERSION, CODE);
+        assertTrue(ntd.eligible(c.as(c.ntdOfficer()), prog).stream().anyMatch(e -> e.episodeId().equals(confirmedLeft)));
+    }
 }

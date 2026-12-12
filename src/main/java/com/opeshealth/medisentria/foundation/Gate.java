@@ -52,6 +52,53 @@ public class Gate {
     }
 
     /**
+     * Like {@link #require} but also accepts facility-scoped grants ("facility:&lt;uuid&gt;"). Returns the resource scopes the caller holds for the
+     * requirement: exactly {"tenant"} when a tenant-wide grant exists, otherwise the facility scopes. Denied (audited) when there are none.
+     */
+    public Set<String> requireScopes(Principal p, String action, Requirement r) {
+        DatabaseScope.bind(db, p.scope());
+        String reason = sessionProblem(p);
+        Set<String> held = new TreeSet<>();
+        if (reason == null) {
+            held.addAll(scopesHeld(p, r));
+            if (held.isEmpty()) reason = "NO_ACTIVE_GRANT";
+        }
+        if (reason == null && r.stepUp() && !p.hasStepUp(Instant.now())) reason = "STEP_UP_REQUIRED";
+        if (reason != null) deny(p, action, String.join("|", new TreeSet<>(r.roles())), reason, r.purposes().iterator().next());
+        return held.contains(TENANT) ? Set.of(TENANT) : Set.copyOf(held);
+    }
+
+    /** The resource scopes (tenant and facility) the caller holds for the requirement, for narrowing queries. Not an authorisation decision and not audited. */
+    public Set<String> heldScopes(Principal p, Requirement r) {
+        DatabaseScope.bind(db, p.scope());
+        if (sessionProblem(p) != null) return Set.of();
+        Set<String> held = scopesHeld(p, r);
+        return held.contains(TENANT) ? Set.of(TENANT) : held;
+    }
+
+    private Set<String> scopesHeld(Principal p, Requirement r) {
+        List<Object> args = new ArrayList<>();
+        args.add(p.scope().tenantId()); args.add(p.actor()); args.addAll(r.roles()); args.addAll(r.purposes());
+        return Set.copyOf(db.queryForList("select distinct g.resource_scope from access_grant g where g.tenant_id=? and g.subject=? and (g.resource_scope='tenant' or g.resource_scope like 'facility:%')"
+                + " and g.role in (" + Check.placeholders(r.roles().size()) + ") and g.purpose in (" + Check.placeholders(r.purposes().size()) + ")"
+                + " and g.valid_from<=clock_timestamp() and g.valid_to>clock_timestamp()"
+                + " and exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED')"
+                + " and not exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state in ('REVOKED','REJECTED'))",
+                String.class, args.toArray()));
+    }
+
+    /** Like {@link #can}, also true for a grant scoped to exactly {@code facilityRef}. Display/selection only, not audited. */
+    public boolean canAt(Principal p, Requirement r, String facilityRef) {
+        if (can(p, r)) return true;
+        return facilityRef != null && sessionProblem(p) == null && hasGrant(p, new Requirement(r.roles(), facilityRef, r.purposes(), r.stepUp()));
+    }
+
+    /** Whether a record at {@code facilityRef} is inside the scopes returned by {@link #requireScopes}. */
+    public static boolean covers(Set<String> scopes, String facilityRef) {
+        return scopes.contains(TENANT) || (facilityRef != null && scopes.contains(facilityRef));
+    }
+
+    /**
      * Facility-aware authorisation over the existing grant scopes ("tenant" or "facility:<uuid>"). A tenant-scope grant for the
      * requirement returns {@code null} (no restriction). Otherwise the caller needs at least one facility-scope grant for the same
      * roles and purposes; the returned set is the facilities they may see. No grant at all: audited denial, as {@link #require}.

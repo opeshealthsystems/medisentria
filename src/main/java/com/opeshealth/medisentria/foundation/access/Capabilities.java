@@ -411,7 +411,17 @@ public final class Capabilities {
 
     public static List<String> effective(Gate gate, Principal p) {
         List<String> keys = new ArrayList<>();
-        ALL.forEach((key, requirement) -> { if (FACILITY_SCOPED.contains(key) ? gate.canScoped(p, requirement) : gate.can(p, requirement)) keys.add(key); });
+        ALL.forEach((key, requirement) -> {
+            boolean held = FACILITY_SCOPED.contains(key) ? gate.canScoped(p, requirement) : gate.can(p, requirement);
+            if (held || (facilityScoped(key) && !gate.heldScopes(p, requirement).isEmpty()
+                    && (!requirement.stepUp() || p.hasStepUp(java.time.Instant.now())))) keys.add(key);
+        });
         return keys;
+    }
+
+    /** Programmes whose services accept facility-scoped grants (Gate.requireScopes); such staff must see these capabilities too. */
+    static boolean facilityScoped(String key) {
+        return key.startsWith("programmes.hiv.") || key.startsWith("programmes.tuberculosis.")
+                || key.startsWith("programmes.noncommunicable-diseases.") || key.startsWith("programmes.neglected-tropical-diseases.");
     }
 }

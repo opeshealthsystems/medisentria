@@ -4,6 +4,7 @@ import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
+import { FacilityPicker } from '../components/FacilityPicker';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -36,11 +37,12 @@ export function NcdWorkspace() {
   const [pick, setPick] = useState('');
   const [ref, setRef] = useState('');
   const [plan, setPlan] = useState('');
+  const [facility, setFacility] = useState('');
   const records = useLoad(() => api<NcdRecord[]>('GET', `${N}/records`));
   const cohort = useLoad(() => api<Eligible[]>('GET', `${N}/cohort`));
   const submit = async () => {
-    const recordId = key.forContent({ pick, ref, plan });
-    const v = await enrol.run(() => api<NcdRecord>('POST', `${N}/records`, { recordId, episodeId: pick, enrolmentRef: ref, carePlanRef: plan }));
+    const recordId = key.forContent({ pick, ref, plan, facility });
+    const v = await enrol.run(() => api<NcdRecord>('POST', `${N}/records`, { recordId, episodeId: pick, enrolmentRef: ref, carePlanRef: plan, facilityRef: facility || null }));
     if (v) { key.done(); nav(paths.record('programmesNcd', v.recordId)); }
   };
   return (
@@ -58,6 +60,7 @@ export function NcdWorkspace() {
                 </select>)}</Field>
               <Field label={t('ncdEnrolRef')}>{(id) => <input id={id} value={ref} onChange={(e) => setRef(e.target.value)} required pattern={REF} />}</Field>
               <Field label={t('ncdCarePlan')}>{(id) => <input id={id} value={plan} onChange={(e) => setPlan(e.target.value)} required pattern={REF} />}</Field>
+              <FacilityPicker base={N} value={facility} onChange={setFacility} />
             </Form>)}
         </>)}</Async>
         {enrol.status}

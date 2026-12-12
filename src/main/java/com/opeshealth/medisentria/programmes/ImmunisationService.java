@@ -126,12 +126,19 @@ public class ImmunisationService {
 
     // ------------------------------------------------------------------ people (HealthCore matcher is called here)
     private static final double CANDIDATE_FLOOR = 0.68;
+    static final int CANDIDATE_BATCH = 500;
 
     private List<Candidate> candidates(Principal p, PersonCommand c) {
         String key = FellegiSunterMatcher.phoneticKey(c.familyName());
-        var rows = db.query("select person_id,family_name,given_name,birth_date,gender,phone from imm_person where tenant_id=? and (family_key=? or birth_date=?) limit 500",
-            (rs, i) -> new Object[] { rs.getObject(1, UUID.class), new Person(rs.getString(2), rs.getString(3), rs.getObject(4, LocalDate.class), rs.getString(5), rs.getString(6)) },
-            p.scope().tenantId(), key, c.birthDate());
+        // Every person in the block is scored: the block is read in stable batches, so a true duplicate is never missed behind a row cap.
+        List<Object[]> rows = new ArrayList<>();
+        for (int off = 0; ; off += CANDIDATE_BATCH) {
+            var batch = db.query("select person_id,family_name,given_name,birth_date,gender,phone from imm_person where tenant_id=? and (family_key=? or birth_date=?) order by person_id limit ? offset ?",
+                (rs, i) -> new Object[] { rs.getObject(1, UUID.class), new Person(rs.getString(2), rs.getString(3), rs.getObject(4, LocalDate.class), rs.getString(5), rs.getString(6)) },
+                p.scope().tenantId(), key, c.birthDate(), CANDIDATE_BATCH, off);
+            rows.addAll(batch);
+            if (batch.size() < CANDIDATE_BATCH) break;
+        }
         List<Candidate> out = new ArrayList<>();
         for (Object[] r : rows) {
             Person o = (Person) r[1];

@@ -64,7 +64,7 @@ import { MaternalWorkspace, MaternalRecordPage, MaternalReports } from './pages/
 import { NtdWorkspace, NtdRecordPage, NtdReports } from './pages/ntd';
 import { TbWorkspace, TbRecordPage, TbReports } from './pages/tuberculosis';
 import { HivWorkspace, HivRecordPage, HivReports } from './pages/hiv';
-import { CasesWorkspace, CasesRecord, CasesReports, NotificationsWorkspace, NotificationsRecord, NotificationsReports } from './pages/surveillance';
+import { OverviewWorkspace, OverviewRecord, OverviewReports, CasesWorkspace, CasesRecord, CasesReports, NotificationsWorkspace, NotificationsRecord, NotificationsReports } from './pages/surveillance';
 import { LanguagesWorkspace, LanguagesRecordPage, LanguagesReports } from './pages/languages';
 import { ImportsWorkspace, ImportsRecordPage } from './pages/imports';
 import { AuditWorkspace, AuditRecord, AuditReports } from './pages/audit';
@@ -119,6 +119,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   accountSecurity: { workspace: AccountSecurityWorkspace, record: AccountSecurityRecord, reports: AccountSecurityReports },
   governanceConsent: { workspace: ConsentWorkspace, record: ConsentRecordPage, reports: ConsentReports },
   auditTrail: { workspace: AuditWorkspace, record: AuditRecord, reports: AuditReports },
+  surveillanceOverview: { workspace: OverviewWorkspace, record: OverviewRecord, reports: OverviewReports },
   surveillanceCases: { workspace: CasesWorkspace, record: CasesRecord, reports: CasesReports },
   reportsFacility: { workspace: ReportsWorkspace, record: ReportsRecordPage, reports: ReportsReports },
   reportsFacilityPerformance: { workspace: PerformanceWorkspace, record: PerformanceRecordPage, reports: PerformanceReports },

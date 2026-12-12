@@ -156,7 +156,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
     await expect(auditor.getByText('The record is intact.')).toBeVisible();
     const fr = await asUser(browser, 'district.synthetic', '/surveillance/notifications', 'fr');
     await fr.setViewportSize({ width: 390, height: 844 });
-    await expect(fr.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    await expect(fr.getByRole('heading', { level: 1, name: 'Notifications de surveillance' })).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/notifications-fr-mobile.png`, fullPage: true });
     const nobody = await asUser(browser, 'nobody.synthetic', '/surveillance/cases');
     await expect(nobody.getByRole('heading', { level: 1 })).not.toHaveText('Case signals');

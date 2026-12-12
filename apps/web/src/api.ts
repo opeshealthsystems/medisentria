@@ -11,17 +11,46 @@ export class ApiError extends Error {
 
 const BASE = '/api/v1/foundation';
 
-export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+/**
+ * Session expiry while the app is in use. Every request shares one AbortController; a 401 on any call clears the token,
+ * aborts every other in-flight request (so no page keeps rendering data from the ended session) and tells the session
+ * provider, which sends the person to sign-in with a validated returnTo.
+ */
+let inflight = new AbortController();
+let expiredHandler: (() => void) | null = null;
+export const onSessionExpired = (handler: (() => void) | null): void => { expiredHandler = handler; };
+export const requestSignal = (): AbortSignal => inflight.signal;
+/** Called on any 401: ends the browser session once and cancels every request still running. */
+export function sessionExpired(): void {
+  const hadToken = getToken() !== null;
+  setToken(null);
+  inflight.abort();
+  inflight = new AbortController();
+  if (hadToken) sessionStorage.setItem('medisentria.notice', 'sessionEnded');
+  expiredHandler?.();
+}
+/** Wraps fetch with the shared abort signal and the 401 handling. Aborted requests surface as 401, never as network failures. */
+export async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const signal = inflight.signal;
   let response: Response;
   try {
-    response = await fetch(((path.startsWith('/surveillance/') || path.startsWith('/support/') || path.startsWith('/emergencies/') || path.startsWith('/logistics/') || path.startsWith('/programmes/') || path.startsWith('/reports/') || path.startsWith('/dashboard/') || path.startsWith('/synchronisation/') || path.startsWith('/administration/') || path.startsWith('/integrations/') || path.startsWith('/documents') || path.startsWith('/analytics/') || path.startsWith('/identity/') || path.startsWith('/governance/') || path.startsWith('/community/') || path.startsWith('/operations/') || path.startsWith('/imports/') || path.startsWith('/integrations/')) ? '/api/v1' : BASE) + path, {
+    response = await fetch(url, { ...init, signal });
+  } catch {
+    // Only our own abort (the session ended) is a 401. A browser abort, for example leaving the page mid-request, is a
+    // network failure: it must never end the session.
+    if (signal.aborted) throw new ApiError(401, 'SESSION_ENDED');
+    throw new ApiError(0, 'NETWORK');
+  }
+  if (response.status === 401) { sessionExpired(); throw new ApiError(401, 'SESSION_ENDED'); }
+  return response;
+}
+
+export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  const response = await authFetch(((path.startsWith('/surveillance/') || path.startsWith('/support/') || path.startsWith('/emergencies/') || path.startsWith('/logistics/') || path.startsWith('/programmes/') || path.startsWith('/reports/') || path.startsWith('/dashboard/') || path.startsWith('/synchronisation/') || path.startsWith('/administration/') || path.startsWith('/integrations/') || path.startsWith('/documents') || path.startsWith('/analytics/') || path.startsWith('/identity/') || path.startsWith('/governance/') || path.startsWith('/community/') || path.startsWith('/operations/') || path.startsWith('/imports/') || path.startsWith('/integrations/')) ? '/api/v1' : BASE) + path, {
       method,
       headers: { Authorization: `Bearer ${getToken() ?? ''}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  } catch {
-    throw new ApiError(0, 'NETWORK');
-  }
   if (!response.ok) {
     let reason = '';
     try { const j = await response.json(); reason = String(j.reason ?? j.message ?? j.detail ?? ''); } catch { /* no body */ }
@@ -32,12 +61,7 @@ export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknow
 
 /** Fetch a governed CSV export (server audits it) and hand it to the browser as a file. */
 export async function downloadCsv(path: string, filename: string): Promise<string> {
-  let response: Response;
-  try {
-    response = await fetch(((path.startsWith('/governance/')) ? '/api/v1' : BASE) + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
-  } catch {
-    throw new ApiError(0, 'NETWORK');
-  }
+  const response = await authFetch(((path.startsWith('/governance/')) ? '/api/v1' : BASE) + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
   if (!response.ok) throw new ApiError(response.status, '');
   const text = await response.text();
   if (typeof URL.createObjectURL === 'function') {
@@ -50,8 +74,7 @@ export async function downloadCsv(path: string, filename: string): Promise<strin
 
 /** Fetches a governed file (for example an approved CSV export) as text, with the same authorisation and error handling as api(). */
 export async function apiText(path: string): Promise<string> {
-  let response: Response;
-  try { response = await fetch('/api/v1' + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } }); } catch { throw new ApiError(0, 'NETWORK'); }
+  const response = await authFetch('/api/v1' + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
   if (!response.ok) {
     let reason = '';
     try { const j = await response.json(); reason = String(j.reason ?? j.message ?? j.detail ?? ''); } catch { /* no body */ }
@@ -65,7 +88,8 @@ export function explain(error: unknown, lang: Lang): string {
   const reason = reasonText(error.reason, lang);
   switch (error.status) {
     case 0: return translate(lang, 'errNetwork');
-    case 401: case 403: return translate(lang, 'errDenied');
+    case 401: return translate(lang, 'sessionEnded');
+    case 403: return translate(lang, 'errDenied');
     case 404: return translate(lang, 'errMissing');
     case 409: return translate(lang, 'errConflict', { reason });
     case 422: case 400: return translate(lang, 'errRejected', { reason });
@@ -83,10 +107,7 @@ export function decodeSubject(token: string): string | null {
 
 /** Downloads a server-generated, already-gated and suppressed report export. The server re-checks access on every call. */
 export async function downloadExport(path: string, filename: string): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetch('/api/v1' + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
-  } catch { throw new ApiError(0, 'NETWORK'); }
+  const response = await authFetch('/api/v1' + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
   if (!response.ok) throw new ApiError(response.status, '');
   const url = URL.createObjectURL(await response.blob());
   const a = document.createElement('a');

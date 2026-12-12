@@ -34,7 +34,7 @@ export interface AreaDef {
 }
 
 export const SIGN_IN_PATH = '/sign-in';
-export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'emergencies', 'logistics', 'programmes', 'community', 'reports', 'analytics', 'integrations', 'administration', 'operations', 'governance'];
+export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'programmes', 'reports', 'analytics', 'community', 'logistics', 'emergencies', 'governance', 'integrations', 'administration', 'operations'];
 
 
 const cap = (ns: string, ...ops: string[]) => ops.map((o) => `${ns}.${o}`);

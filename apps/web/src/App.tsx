@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { PageHeader, Notice } from './components/ui';
@@ -6,6 +6,7 @@ import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, RECORD_ID, safe
 import { useSession } from './session';
 import { SignIn } from './pages/SignIn';
 import { RETURN_KEY } from './oidc';
+import { canonicalRedirect } from './redirects';
 import { Overview } from './pages/Overview';
 import { Account } from './pages/Account';
 import { RegionsWorkspace, RegionsRecord, RegionsReports } from './pages/regions';
@@ -136,11 +137,13 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
 
 export function NotFound() {
   const { t } = useSession();
+  useEffect(() => { document.title = `${t('notFoundTitle')} · ${t('appName')}`; }, [t]);
   return <><PageHeader title={t('notFoundTitle')} description={t('notFoundBody')} /><Link className="btn primary" to={paths.home()}>{t('backHome')}</Link></>;
 }
 
 export function Forbidden() {
   const { t } = useSession();
+  useEffect(() => { document.title = `${t('notAllowedTitle')} · ${t('appName')}`; }, [t]);
   return <><PageHeader title={t('notAllowedTitle')} /><Notice kind="info">{t('notAllowedBody')}</Notice><Link className="btn" to={paths.home()}>{t('backHome')}</Link></>;
 }
 
@@ -183,13 +186,17 @@ function SignInRoute() {
 
 /** Signed-out visitors keep their deep link: it is passed on as returnTo and validated again after sign-in. */
 function Shell() {
-  const { token } = useSession();
+  const { token, signedOut } = useSession();
   const location = useLocation();
+  if (!token && signedOut) return <Navigate to={SIGN_IN_PATH} replace />;
   if (!token) return <Navigate to={`${SIGN_IN_PATH}?returnTo=${encodeURIComponent(location.pathname)}`} replace />;
   return <Layout />;
 }
 
 export function App() {
+  const location = useLocation();
+  const canonical = canonicalRedirect(location.pathname, location.search);
+  if (canonical) return <Navigate to={canonical} replace />;
   return (
     <Routes>
       <Route path={SIGN_IN_PATH} element={<SignInRoute />} />

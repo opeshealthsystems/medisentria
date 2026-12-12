@@ -6,11 +6,17 @@ const KEY = 'medisentria.oidc';
 export const RETURN_KEY = 'medisentria.returnTo';
 
 export const oidcConfigured = (): boolean => Boolean(ISSUER);
+/**
+ * Pasting a raw access token is a developer and automated-test convenience only: allowed in development builds, or in a
+ * build made with VITE_ALLOW_TOKEN_SIGNIN=true (the browser test suites set it). Production builds without an identity provider show no sign-in form.
+ */
+export const tokenPasteAllowed = (env: { DEV?: boolean; VITE_ALLOW_TOKEN_SIGNIN?: string } = import.meta.env): boolean =>
+  Boolean(env.DEV) || env.VITE_ALLOW_TOKEN_SIGNIN === 'true';
 const b64url = (bytes: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 const random = () => b64url(crypto.getRandomValues(new Uint8Array(32)));
 const redirectUri = () => `${window.location.origin}/sign-in`;
 
-async function discover(): Promise<{ authorization_endpoint: string; token_endpoint: string }> {
+async function discover(): Promise<{ authorization_endpoint: string; token_endpoint: string; end_session_endpoint?: string }> {
   const response = await fetch(`${ISSUER}/.well-known/openid-configuration`);
   if (!response.ok) throw new Error('discovery');
   return response.json();
@@ -40,4 +46,22 @@ export async function completeSignIn(params: URLSearchParams): Promise<string> {
   const body = await response.json();
   if (typeof body.access_token !== 'string') throw new Error('token');
   return body.access_token;
+}
+
+/** Builds the identity provider's sign-out URL, or null when the provider publishes no end_session_endpoint. */
+export function endSessionUrl(endpoint: string | undefined, origin: string, client: string = CLIENT): string | null {
+  if (!endpoint) return null;
+  let url: URL;
+  try { url = new URL(endpoint); } catch { return null; }
+  if (url.protocol !== 'https:' && url.hostname !== 'localhost' && url.hostname !== '127.0.0.1') return null;
+  url.searchParams.set('client_id', client);
+  url.searchParams.set('post_logout_redirect_uri', `${origin}/sign-in`);
+  return url.toString();
+}
+
+/** Ends the session at the organisation's identity provider when it supports RP-initiated logout; otherwise does nothing. */
+export async function endProviderSession(): Promise<void> {
+  const config = await discover();
+  const target = endSessionUrl(config.end_session_endpoint, window.location.origin);
+  if (target) window.location.assign(target);
 }

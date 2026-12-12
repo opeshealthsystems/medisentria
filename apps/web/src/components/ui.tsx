@@ -1,6 +1,8 @@
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { explain } from '../api';
 import { useSession } from '../session';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+import { markSubmitting, settleSubmit } from '../hooks/unsavedRegistry';
 
 export function PageHeader({ title, description }: { title: string; description?: string }) {
   return <header className="page-header"><h1 tabIndex={-1} id="page-title">{title}</h1>{description && <p className="muted">{description}</p>}</header>;
@@ -29,8 +31,8 @@ export function useAction() {
   const [done, setDone] = useState(false);
   const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
     setBusy(true); setError(null); setDone(false);
-    try { const r = await fn(); setDone(true); return r; }
-    catch (e) { setError(explain(e, lang)); return undefined; }
+    try { const r = await fn(); settleSubmit(true); setDone(true); return r; }
+    catch (e) { settleSubmit(false); setError(explain(e, lang)); return undefined; }
     finally { setBusy(false); }
   }, [lang]);
   const status = <>{error && <Notice kind="error">{error}</Notice>}{done && !error && <Notice kind="success">{t('done')}</Notice>}</>;
@@ -38,8 +40,12 @@ export function useAction() {
 }
 
 export function Form({ onSubmit, busy, submitLabel, children }: { onSubmit: () => void; busy: boolean; submitLabel: string; children: ReactNode }) {
-  const handle = (e: FormEvent) => { e.preventDefault(); onSubmit(); };
-  return <form onSubmit={handle} className="form">{children}<div className="form-actions"><button type="submit" className="btn primary" disabled={busy}>{submitLabel}</button></div></form>;
+  // Any edit marks the form dirty (warns before leaving). It stays dirty while the save is pending and after a failed save;
+  // only a successful action (useAction) clears it, before the page navigates away.
+  const dirty = useRef(false);
+  useUnsavedChanges(dirty);
+  const handle = (e: FormEvent) => { e.preventDefault(); markSubmitting(dirty); onSubmit(); };
+  return <form onSubmit={handle} onInput={() => { dirty.current = true; }} onChange={() => { dirty.current = true; }} className="form">{children}<div className="form-actions"><button type="submit" className="btn primary" disabled={busy}>{submitLabel}</button></div></form>;
 }
 
 /** numeric lists the column indexes holding numbers; those columns are right-aligned. */

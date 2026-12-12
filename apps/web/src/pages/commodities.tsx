@@ -4,6 +4,7 @@ import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when, Notice, FilterBar } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { isoDate, oneOf, useUrlFilters } from '../hooks/useUrlFilters';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ExportCsv } from '../components/ExportCsv';
@@ -83,10 +84,15 @@ function ConversionForm({ onDone }: { onDone: () => void }) {
   );
 }
 
+const FILTERS = { status: oneOf(STATUSES), periodStart: isoDate, periodEnd: isoDate };
 export function CommoditiesWorkspace() {
   const { t, lang, can } = useSession();
-  const [filter, setFilter] = useState({ status: '', search: '', periodStart: '', periodEnd: '' });
-  const [applied, setApplied] = useState(filter);
+  // Applied status and period are kept in the address bar (validated); the free-text search stays in page state only.
+  const [url, setUrl] = useUrlFilters(FILTERS);
+  const [filter, setFilter] = useState({ status: url.status, search: '', periodStart: url.periodStart, periodEnd: url.periodEnd });
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const applied = { status: url.status, search: appliedSearch, periodStart: url.periodStart, periodEnd: url.periodEnd };
+  const setApplied = (f: typeof filter) => { setAppliedSearch(f.search); setUrl({ status: f.status, periodStart: f.periodStart, periodEnd: f.periodEnd }); };
   const [cursor, setCursor] = useState<number | null>(null);
   const qs = new URLSearchParams(Object.entries({ ...applied, cursor: cursor === null ? '' : String(cursor) }).filter(([, v]) => v !== '')).toString();
   const positions = useLoad(() => api<PageData>('GET', `${C}/positions${qs ? `?${qs}` : ''}`), [qs]);

@@ -86,4 +86,21 @@ class CaseDefinitionRegisterIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Missing.class, () -> svc.decidePolicy(b.as(b.approver()), v1.policyId(), "APPROVE", "approval:x"));
         assertEquals(1, svc.policies(b.as(b.officer())).size());
     }
+
+    @Test void pendingAndInForceVersionsStayVisibleBeyondTheListCap() {
+        Ctx c = ctx();
+        // 201 older, decided versions of an alphabetically earlier condition (fixture rows), then one pending version of a later condition.
+        for (int i = 1; i <= 201; i++) {
+            UUID id = UUID.randomUUID();
+            adminSql("insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,episode_window_days,proposed_by,definition_version,criteria)"
+                + " values (?,?,?,?,'A00',24,'basis',21,'fixture',?,'old')", c.tenant(), id, SYSTEM, VERSION, i);
+            adminSql("insert into case_policy_event(tenant_id,policy_id,state,actor,approval_ref) values (?,?,'APPROVED','fixture2','fixture:approval')", c.tenant(), id);
+        }
+        var pending = svc.proposePolicy(c.as(c.proposer()), def("B50", "Suspected: fever in an endemic area."));
+        var list = svc.policies(c.as(c.approver()));
+        assertEquals(200, list.size());
+        assertEquals(pending.policyId(), list.getFirst().policyId(), "a pending version is never pushed past the cap");
+        assertTrue(list.stream().anyMatch(p -> p.diseaseCode().equals("A00") && p.definitionVersion() == 201 && p.effective()), "the version in force stays listed");
+        assertEquals("APPROVED", svc.decidePolicy(c.as(c.approver()), pending.policyId(), "APPROVE", "approval:b50").state());
+    }
 }

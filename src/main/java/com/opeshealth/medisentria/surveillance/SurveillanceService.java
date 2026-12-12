@@ -119,7 +119,8 @@ public class SurveillanceService {
     @Transactional(readOnly = true)
     public List<PolicyView> policies(Principal p) {
         gate.require(p, "POLICY_LIST", READ);
-        return db.query(POLICY_SELECT + "where c0.tenant_id=? order by c0.condition_code, c0.code_system, c0.code_version, c0.definition_version desc, c0.proposed_at desc limit 200", POLICY_MAP, p.scope().tenantId());
+        // Versions awaiting a decision and versions in force come first, so a long history never pushes them past the cap.
+        return db.query(POLICY_SELECT + "where c0.tenant_id=? order by (c0.state='PROPOSED') desc, effective desc, c0.condition_code, c0.code_system, c0.code_version, c0.definition_version desc, c0.proposed_at desc limit 200", POLICY_MAP, p.scope().tenantId());
     }
     /** For other programme modules: the approved policy an item is anchored to (caller enforces its own authorisation). */
     public PolicyView policyFor(Principal p, UUID id) { return policy(p, id); }

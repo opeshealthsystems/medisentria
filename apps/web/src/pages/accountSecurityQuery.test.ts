@@ -20,6 +20,6 @@ describe('account security queries', () => {
   it('keeps account and event record ids distinct, even for numeric account ids', () => {
     expect(parseRecordId(accountRecordId('3'))).toEqual({ kind: 'account', subject: '3' });
     expect(parseRecordId('3')).toEqual({ kind: 'event', seq: '3' });
-    expect(parseRecordId(accountRecordId('account:x'))).toEqual({ kind: 'account', subject: 'account:x' });
+    expect(parseRecordId(accountRecordId('account-x'))).toEqual({ kind: 'account', subject: 'account-x' });
   });
 });

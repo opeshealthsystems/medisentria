@@ -83,7 +83,7 @@ function AccountRegister({ refresh }: { refresh: number }) {
   );
 }
 
-/** Record route: "account:<id>" opens the account and its history; any other id is a security event number. */
+/** Record route: "account-<id>" opens the account and its history; any other id is a security event number. */
 export function AccountSecurityRecord({ id }: { id?: string }) {
   const target = parseRecordId(id);
   return target.kind === 'account' ? <AccountRecord id={target.subject} /> : <EventRecord id={target.seq} />;

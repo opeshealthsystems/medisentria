@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, apiText } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import type { Key } from '../i18n';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -81,14 +81,15 @@ export function AuditWorkspace() {
         {result && <p role="status"><StatusBadge tone={result.valid ? 'success' : 'danger'} text={`${result.valid ? t('intact') : t('broken', { seq: result.brokenAtSeq ?? '?' })} ${t('checked', { n: result.verifiedCount })}`} /></p>}
       </Section>
       <Section title={t('auFilter')}>
-        <Form busy={first.loading} submitLabel={t('auApply')} onSubmit={async () => { if (registerQuery(draft, null) === null) return; setMore(null); setApplied({ ...draft }); }}>
+        <FilterBar onSubmit={(e) => { e.preventDefault(); if (registerQuery(draft, null) === null) return; setMore(null); setApplied({ ...draft }); }}>
           <Field label={t('auFrom')}>{(fid) => <input id={fid} type="date" value={draft.from} onChange={set('from')} required={!!draft.to} />}</Field>
           <Field label={t('auTo')}>{(fid) => <input id={fid} type="date" value={draft.to} onChange={set('to')} required={!!draft.from} />}</Field>
           <Field label={t('auActor')}>{(fid) => <input id={fid} value={draft.actor} onChange={set('actor')} pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>
           <Field label={t('auAction')}>{(fid) => <input id={fid} value={draft.action} onChange={set('action')} pattern="[A-Za-z0-9_.:\-]{1,100}" />}</Field>
           <Field label={t('auScope')}>{(fid) => <input id={fid} value={draft.resourceType} onChange={set('resourceType')} pattern="[A-Za-z0-9_.:\-]{1,100}" />}</Field>
           <Field label={t('auDecision')}>{(fid) => <select id={fid} value={draft.decision} onChange={set('decision')}><option value="">{t('auAny')}</option><option value="ALLOW">{t('allowed')}</option><option value="DENY">{t('denied')}</option></select>}</Field>
-        </Form>
+          <button type="submit" className="btn" disabled={first.loading}>{t('auApply')}</button>
+        </FilterBar>
       </Section>
       <Section title={t('events')}>
         <Async load={first}>{(loaded) => { const list = [...loaded.items, ...(cur?.items ?? [])]; return (<>

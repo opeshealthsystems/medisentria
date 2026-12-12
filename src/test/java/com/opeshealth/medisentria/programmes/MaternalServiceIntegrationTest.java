@@ -300,5 +300,9 @@ class MaternalServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Missing.class, () -> mn.recordEvent(c.as(local), theirs, UUID.randomUUID(), "ANC_VISIT", "visit:x", null, "ATTENDED", Instant.now()));
         assertEquals(own, mn.detail(c.as(local), own).episodeId());
         assertThrows(FoundationExceptions.Conflict.class, () -> mn.openEpisode(c.as(c.midwife()), new EpisodeCommand(own, m1, "MN-SC-1", null, null, other)), "replay with another facility is a conflict");
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,2,?,'authority:syn','NATIONAL_REGISTRY','lic:syn',current_date-1,'CM-SYN','rep:syn','fixture')",
+            c.tenant(), other, "SYN-" + other.toString().substring(0, 8)); // activated, but its latest licence has expired: not eligible
+        assertThrows(FoundationExceptions.Rejected.class, () -> mn.openEpisode(c.as(c.midwife()), new EpisodeCommand(UUID.randomUUID(), mother(c, 4), "MN-SC-4", null, null, other)));
+        assertEquals(1, denials(c.tenant(), "FACILITY_NOT_ACTIVE"));
     }
 }

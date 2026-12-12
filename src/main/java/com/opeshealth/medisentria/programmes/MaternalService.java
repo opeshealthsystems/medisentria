@@ -181,7 +181,7 @@ public class MaternalService {
             if (st.equals("PROPOSED") || st.equals("APPROVED")) throw reject(p, "MATERNAL_EPISODE_OPEN", "mn_person", c.motherId(), "OPEN_EPISODE_EXISTS");
         }
         if (scope != null && (c.facilityRef() == null || !scope.contains(c.facilityRef()))) throw reject(p, "MATERNAL_EPISODE_OPEN", "mn_episode", c.episodeId(), "FACILITY_OUT_OF_SCOPE");
-        if (c.facilityRef() != null && !"ACTIVATED".equals(db.query("select state from facility_event where tenant_id=? and facility_ref=? order by revision desc, seq desc limit 1", (rs, i) -> rs.getString(1), p.scope().tenantId(), c.facilityRef()).stream().findFirst().orElse(null)))
+        if (c.facilityRef() != null && !com.opeshealth.medisentria.foundation.facility.FacilityEligibility.eligible(db, p.scope().tenantId(), c.facilityRef()))
             throw reject(p, "MATERNAL_EPISODE_OPEN", "mn_episode", c.episodeId(), "FACILITY_NOT_ACTIVE");
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
         if (pack == null) throw reject(p, "MATERNAL_EPISODE_OPEN", "mn_episode", c.episodeId(), "NO_ACTIVE_PACK");

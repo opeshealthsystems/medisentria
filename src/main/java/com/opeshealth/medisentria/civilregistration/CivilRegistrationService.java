@@ -116,7 +116,7 @@ public class CivilRegistrationService {
         }
         if (!db.queryForList("select 1 from civil_notice where tenant_id=? and notice_ref=?", Integer.class, t, noticeRef).isEmpty()) throw new FoundationExceptions.Conflict("NOTICE_REF_EXISTS");
         if (scope != null && (facilityRef == null || !scope.contains(facilityRef))) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "FACILITY_OUT_OF_SCOPE");
-        if (facilityRef != null && !"ACTIVATED".equals(db.query("select state from facility_event where tenant_id=? and facility_ref=? order by revision desc, seq desc limit 1", (rs, i) -> rs.getString(1), t, facilityRef).stream().findFirst().orElse(null)))
+        if (facilityRef != null && !com.opeshealth.medisentria.foundation.facility.FacilityEligibility.eligible(db, t, facilityRef))
             throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "FACILITY_NOT_ACTIVE");
         if (eventDate.isAfter(LocalDate.now(ZoneOffset.UTC).plusDays(1))) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "EVENT_IN_FUTURE");
         if (mortalityRecordId != null) {

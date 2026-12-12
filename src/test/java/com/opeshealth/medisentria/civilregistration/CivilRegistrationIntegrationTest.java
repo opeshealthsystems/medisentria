@@ -272,6 +272,10 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
         assertEquals("SENT", svc.send(c.as(local), own.noticeId(), UUID.randomUUID()).state());
         var rep = svc.report(c.as(local));
         assertEquals(1, rep.pendingRegistration());
-        assertTrue(rep.figures().stream().allMatch(f -> f.value() == null), "death completeness is tenant-wide: withheld from a facility-scoped report, never zero");
+        assertTrue(rep.deathCompleteness().stream().allMatch(f -> f.value() == null) && rep.registeredCompletenessPercent() == null, "death completeness is tenant-wide: withheld from a facility-scoped report, never zero");
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,2,?,'authority:syn','NATIONAL_REGISTRY','lic:syn',current_date-1,'CM-SYN','rep:syn','fixture')",
+            c.tenant(), other, "SYN-" + other.toString().substring(0, 8)); // activated, but its latest licence has expired: not eligible
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", born, "link:sc-4", null, "evidence:b", "mock:registry", null, other));
+        assertEquals(1, denials(c.tenant(), "FACILITY_NOT_ACTIVE"));
     }
 }

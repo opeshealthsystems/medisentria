@@ -66,7 +66,7 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
   const table: [RegExp, Handler][] = [
     [/\/access\/me$/, json({ subject: 'tester', roles, capabilities: caps })],
     [/\/access\/grants$/, json([grant])], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
-    [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)],
+    [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)], [/\/api\/v1\/foundation\/facilities(\?.*)?$/, json([facility])],
     [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
     [/\/terminology\/releases$/, json([release])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
     [/\/audit\/events/, json([auditRow])], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
@@ -89,6 +89,37 @@ async function signIn(page: Page, to = '/sign-in') {
 }
 const sidebar = (page: Page) => page.getByRole('navigation', { name: /main navigation|navigation principale/i });
 const links = async (page: Page) => (await sidebar(page).getByRole('link').evaluateAll((els) => els.map((e) => e.getAttribute('href')))).filter(Boolean) as string[];
+
+test.describe('facility register, suspension and governed exports', () => {
+  test('register lists facilities, filters by status and downloads the audited CSV export', async ({ page }) => {
+    const seen: string[] = [];
+    await stub(page, ['facilities.read', 'facilities.review'], {
+      '/api/v1/foundation/facilities/export$': (r) => { seen.push('export'); return r.fulfill({ status: 200, contentType: 'text/csv', body: 'facility_ref,revision\n' }); },
+    });
+    page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/api/v1/foundation/facilities') seen.push(u.search); });
+    await signIn(page);
+    await page.goto('/facilities');
+    await expect(page.getByRole('table', { name: 'Facility register' }).getByText('FAC-DEMO-1')).toBeVisible();
+    await page.getByLabel('Status').selectOption('SUSPENDED');
+    await expect.poll(() => seen).toContain('?state=SUSPENDED');
+    await page.getByRole('button', { name: 'Download CSV' }).click();
+    await expect(page.getByText('Export downloaded (recorded in the audit trail).')).toBeVisible();
+    expect(seen).toContain('export');
+  });
+
+  test('an active facility can be suspended with a reason code by a reviewer', async ({ page }) => {
+    let body: unknown = null;
+    await stub(page, ['facilities.read', 'facilities.review'], {
+      [`/facilities/${ID}$`]: (r) => r.fulfill({ status: 200, json: { ...facility, state: 'ACTIVATED', eligibleForOfficialReports: true } }),
+      [`/facilities/${ID}/suspension$`]: (r) => { body = r.request().postDataJSON(); return r.fulfill({ status: 200, json: { ...facility, state: 'SUSPENDED' } }); },
+    });
+    await signIn(page);
+    await page.goto(`/facilities/records/${ID}`);
+    await page.getByLabel('Suspension reason code').fill('LICENCE_UNDER_REVIEW');
+    await page.getByRole('button', { name: 'Suspend facility' }).click();
+    await expect.poll(() => body).toEqual({ reasonCode: 'LICENCE_UNDER_REVIEW' });
+  });
+});
 
 test.describe('routes and redirects', () => {
   test('signed-out visitors go to sign-in and return to the deep link afterwards', async ({ page }) => {
@@ -2445,6 +2476,24 @@ test.describe('prevention campaign pages (stubbed API; real-API evidence is in t
     await page.goto('/programmes/prevention-campaigns/reports');
     await expect(page.getByText('No data received')).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('voided delivery lines stay visible and an approved coverage export can be downloaded', async ({ page }) => {
+    const voided = { ...camp, status: 'APPROVED', allocations: [{ allocationId: ID, siteRef: 'facility:11111111-1111-4111-8111-111111111111', lotRef: 'LOT-1', supervisor: 'chwsupervisor.synthetic', quantity: 10, delivered: 0, unusedReturned: 0, writtenOff: 0, unaccounted: 10, reconciled: false, writeOffReason: null }],
+      deliveries: [{ deliveryId: ID, allocationId: ID, deliveryRef: 'card:1', evidenceKind: 'INDIVIDUAL', cohortRef: 'member:syn-1', personsReached: 1, quantity: 1, day: '2026-12-05', recordedBy: 'chwsupervisor.synthetic', voided: true, voidReason: 'wrong_member' }] };
+    await stub(page, ['programmes.prevention-campaigns.read', 'programmes.prevention-campaigns.report.read', 'programmes.prevention-campaigns.void', 'programmes.prevention-campaigns.export.request'], {
+      ...handlers,
+      '/api/v1/programmes/prevention-campaigns/campaigns/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: voided }),
+      '/api/v1/programmes/prevention-campaigns/exports$': (r: Route) => r.fulfill({ json: [{ exportId: ID, recipientRef: 'recipient:moh', definitionVersion: 'prevention-coverage-1', contentHash: 'a'.repeat(64), sourceWatermark: null, requestedBy: 'pcmanager.synthetic', state: 'APPROVED', decidedBy: 'pcmanager2.synthetic', approvalRef: 'approval:1' }] }),
+      '/api/v1/programmes/prevention-campaigns/exports/[0-9a-f-]{36}/download$': (r: Route) => r.fulfill({ status: 200, contentType: 'text/csv', body: 'definition_version,round_ref\nprevention-coverage-1,R1\n' }),
+    });
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/prevention-campaigns/records/${ID}`);
+    await expect(page.getByText('Voided: wrong_member')).toBeVisible();
+    await page.goto('/programmes/prevention-campaigns/reports');
+    await expect(page.getByRole('heading', { name: 'Coverage exports' })).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download CSV' }).click();
+    expect((await download).suggestedFilename()).toMatch(/^prevention-coverage-.*\.csv$/);
   });
   test('prevention campaign pages in French', async ({ page }) => {
     await stub(page, ['programmes.prevention-campaigns.read', 'programmes.prevention-campaigns.report.read'], handlers);

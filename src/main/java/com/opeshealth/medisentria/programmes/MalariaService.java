@@ -170,11 +170,13 @@ public class MalariaService {
         for (UUID defId : db.queryForList("select definition_id from malaria_definition where tenant_id=?", UUID.class, p.scope().tenantId())) {
             DefinitionView d = definition(p, defId);
             if (!d.state().equals("APPROVED")) continue;
-            for (UUID id : db.queryForList("select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
-                + " and not exists (select 1 from malaria_record r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc limit 200",
-                UUID.class, p.scope().tenantId(), d.codeSystem(), d.codeVersion(), d.conditionCode())) {
+            // Confirmation is derived by the episode engine: read batch by batch so a confirmed episode is never lost behind newer unconfirmed ones.
+            for (UUID id : ProgrammePaging.collect(db, "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+                + " and not exists (select 1 from malaria_record r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc, e.episode_id limit ? offset ?",
+                List.of(p.scope().tenantId(), d.codeSystem(), d.codeVersion(), d.conditionCode()),
+                id -> "CONFIRMED".equals(episodes.episodeFor(p, id).effectiveClassification()), ProgrammePaging.PAGE)) {
                 var e = episodes.episodeFor(p, id);
-                if ("CONFIRMED".equals(e.effectiveClassification())) out.add(new Eligible(id, defId, e.conditionCode(), e.patientLink()));
+                out.add(new Eligible(id, defId, e.conditionCode(), e.patientLink()));
             }
         }
         return out;
@@ -184,9 +186,12 @@ public class MalariaService {
     public RecordView detail(Principal p, UUID recordId) { gate.require(p, "MALARIA_READ", READ); return record(p, recordId); }
 
     @Transactional(readOnly = true)
-    public List<RecordView> list(Principal p) {
+    public List<RecordView> list(Principal p) { return list(p, 0); }
+
+    @Transactional(readOnly = true)
+    public List<RecordView> list(Principal p, int page) {
         gate.require(p, "MALARIA_LIST", READ);
-        return db.queryForList("select record_id from malaria_record where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> record(p, id)).toList();
+        return db.queryForList("select record_id from malaria_record where tenant_id=? order by created_at desc, record_id limit ? offset ?", UUID.class, p.scope().tenantId(), ProgrammePaging.PAGE, ProgrammePaging.offset(page)).stream().map(id -> record(p, id)).toList();
     }
 
     @Transactional(readOnly = true)

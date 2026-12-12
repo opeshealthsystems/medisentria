@@ -26,7 +26,7 @@ class MalariaController {
     @GetMapping("/definitions") List<MalariaService.DefinitionView> definitions(@AuthenticationPrincipal Jwt jwt) { return service.definitions(Principal.from(jwt)); }
 
     @PostMapping("/records") MalariaService.RecordView link(@AuthenticationPrincipal Jwt jwt, @RequestBody LinkBody b) { return service.link(Principal.from(jwt), b.recordId(), b.episodeId(), b.definitionId()); }
-    @GetMapping("/records") List<MalariaService.RecordView> records(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping("/records") List<MalariaService.RecordView> records(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "0") int page) { return service.list(Principal.from(jwt), page); }
     @GetMapping("/records/{id}") MalariaService.RecordView record(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/records/{id}/evidence") MalariaService.RecordView evidence(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody EvidenceBody b) { return service.addEvidence(Principal.from(jwt), id, b.evidenceId(), b.kind(), b.evidenceRef(), b.resultCode(), b.occurredOn()); }
     @PostMapping("/records/{id}/reconciliation") MalariaService.RecordView reconcile(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReconcileBody b) { return service.reconcile(Principal.from(jwt), b.reconciliationId(), id, b.decision(), b.relatedRecordId(), b.reasonCode()); }

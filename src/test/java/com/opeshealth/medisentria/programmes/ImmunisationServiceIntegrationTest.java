@@ -143,4 +143,16 @@ class ImmunisationServiceIntegrationTest extends FoundationTestBase {
         assertEquals(1, cov1.given()); assertEquals(4, cov1.registered());
         assertEquals("0.0", r.dropoutPercentByVaccine().get("PENTA"), "dropout runs from dose 1 to the last dose; here the one person with dose 1 also has dose 3");
     }
+
+    @Test void aTrueDuplicateIsFoundEvenBehindMoreThanOneBatchOfSameBirthDatePeople() { // addendum: no filter after LIMIT
+        Ctx a = ctx(true);
+        LocalDate born = LocalDate.now().minusDays(300);
+        // 600 unrelated people born the same day, all sorting before the real person (privileged bulk fixture).
+        adminSql("insert into imm_person(tenant_id,person_id,family_name,given_name,birth_date,gender,phone,family_key,created_by)"
+            + " select ?, ('00000000-0000-4000-8000-'||lpad(g::text,12,'0'))::uuid, 'Zz'||g, 'Q'||g, ?, 'male', null, 'ZZ'||g, 'fixture' from generate_series(1,600) g", a.tenant(), born);
+        adminSql("insert into imm_person(tenant_id,person_id,family_name,given_name,birth_date,gender,phone,family_key,created_by) values (?, 'ffffffff-ffff-4fff-8fff-ffffffffffff', 'Mbarga', 'Amina', ?, 'female', '670000001', ?, 'fixture')",
+            a.tenant(), born, com.opeshealth.healthcore.mpi.match.FellegiSunterMatcher.phoneticKey("Mbarga"));
+        var dup = svc.registerPerson(a.as(a.vaccinator()), person("Mbarga", "Amina", born, "670000001"), null);
+        assertEquals("MATCHED", dup.outcome()); assertEquals(UUID.fromString("ffffffff-ffff-4fff-8fff-ffffffffffff"), dup.personId());
+    }
 }

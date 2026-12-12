@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface Conversion { conversionId: string; productCode: string; fromUnit: string; baseUnit: string; factor: number; proposedBy: string; state: string; approvedBy: string | null; approvalRef: string | null }
 interface Snapshot {
@@ -119,11 +120,14 @@ export function CommoditiesWorkspace() {
         </>)}</Async>
       </Section>
       {can('logistics.commodities.ingest') && <Section title={t('cmdReceive')}><SnapshotForm onDone={positions.reload} /></Section>}
+      {can('logistics.commodities.source.pull') && <Section title={t('cmdSourcePulls')}><SourcePulls onDone={positions.reload} /></Section>}
       <Section title={t('cmdRedistributions')}>
         <Async load={redistributions}>{(rows) => (rows.length === 0 ? <p className="muted">{t('cmdNoRedistributions')}</p> : (
           <Table caption={t('cmdRedistributions')} head={[t('cmdProduct'), t('cmdLot'), t('cmdFrom'), t('cmdTo'), t('cmdBaseQuantity'), t('cmdStatus'), t('actions')]}
             rows={rows.map((r) => [r.productCode, r.lotRef, r.fromLocationRef, r.toLocationRef, num(r.baseQuantity, r.baseUnit), <State key="s" s={r.state} />,
-              <Link key={r.requestId} className="btn small" to={paths.record('logisticsCommodities', r.snapshotId)}>{t('openRecord')}</Link>])} />))}</Async>
+              r.state === 'ACCEPTED' && can('logistics.commodities.redistribute')
+                ? <ReceiptForm key={r.requestId} requestId={r.requestId} onDone={redistributions.reload} />
+                : <Link key={r.requestId} className="btn small" to={paths.record('logisticsCommodities', r.snapshotId)}>{t('openRecord')}</Link>])} />))}</Async>
       </Section>
       <Section title={t('cmdConversions')}>
         <p role="note" className="notice info">{t('cmdConversionNote')}</p>
@@ -141,6 +145,43 @@ export function CommoditiesWorkspace() {
       </Section>
     </Page>
   );
+}
+
+// The receiving facility confirms a delivery from the redistribution list itself: it need not (and, when facility-scoped, cannot) open the source snapshot.
+function ReceiptForm({ requestId, onDone }: { requestId: string; onDone: () => void }) {
+  const { t } = useSession();
+  const step = useAction();
+  const [ref, setRef] = useState('');
+  const [qty, setQty] = useState('');
+  return (
+    <Form busy={step.busy} submitLabel={t('cmdReceiptDo')} onSubmit={async () => { if (await step.run(() => api<Redistribution>('POST', `${C}/redistributions/${encodeURIComponent(requestId)}/receipt`, { receiptRef: ref, receivedBaseQuantity: Number(qty) }))) onDone(); }}>
+      <Text label={t('cmdReceiptRef')} value={ref} set={setRef} pattern={NOTE} />
+      <Text label={t('cmdReceivedQuantity')} value={qty} set={setQty} type="number" />
+      {step.status}
+    </Form>
+  );
+}
+
+interface Pull { runId: string; sourceRef: string; contractVersion: string; outcome: string; received: number; unchanged: number; stale: number; refused: number; actor: string; at: string }
+
+// Pull authoritative stock from a source system through its secured contract connector. An unreachable source is shown as such, never as zero stock.
+function SourcePulls({ onDone }: { onDone: () => void }) {
+  const { t, lang } = useSession();
+  const list = useLoad(() => api<Pull[]>('GET', `${C}/source-pulls`));
+  const step = useAction();
+  const [sourceRef, setSourceRef] = useState('');
+  const [runId, setRunId] = useState(uuid);
+  const pull = async () => { if (await step.run(() => api<Pull>('POST', `${C}/source-pulls`, { runId, sourceRef }))) { setRunId(uuid()); list.reload(); onDone(); } };
+  return (<>
+    <p role="note" className="notice info">{t('cmdSourceNote')}</p>
+    <Form busy={step.busy} submitLabel={t('cmdSourcePullDo')} onSubmit={pull}>
+      <Text label={t('cmdSourceRef')} value={sourceRef} set={(x) => { setSourceRef(x); setRunId(uuid()); }} pattern={NOTE} />
+    </Form>
+    {step.status}
+    <Async load={list}>{(rows) => (rows.length === 0 ? <p className="muted">{t('cmdNoSourcePulls')}</p> : (
+      <Table caption={t('cmdSourcePulls')} head={[t('cmdSourceRef'), t('cmdStatus'), t('cmdSourceReceived'), t('cmdSourceUnchanged'), t('cmdSourceStale'), t('cmdSourceRefused'), t('cmdSourceAt')]}
+        rows={rows.map((r) => [r.sourceRef, t(`cmdo.${r.outcome}` as Key), String(r.received), String(r.unchanged), String(r.stale), String(r.refused), when(r.at, lang)])} />))}</Async>
+  </>);
 }
 
 export function CommoditiesRecordPage({ id }: { id?: string }) {
@@ -223,6 +264,7 @@ export function CommoditiesReports() {
         <Text label={t('cmdPeriodEnd')} value={period.periodEnd} set={(v) => setPeriod({ ...period, periodEnd: v })} type="date" required={false} />
         <button className="btn" type="submit">{t('cmdApply')}</button>
       </form>
+      <ExportCsv path={`${C}/report/export${qs ? `?${qs}` : ''}`} filename="commodity-report.csv" />
       <Async load={r}>{(x) => (
         <Section title={t('cmdSummary')}>
           <p className="muted">{t('cmdDefinition')}: {x.definitionVersion} · {t('cmdWatermark')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : t('cmdNoData')}</p>

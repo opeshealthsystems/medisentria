@@ -6,6 +6,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface EventView { state: string; ref: string | null; actor: string; at: string }
 interface ReceiptView { receiptId: string; noticeRef: string; outcome: string; registrationReference: string | null; reasonCode: string | null; eventType: string; eventDate: string; registryPersonLink: string | null; matchStatus: string; matchReason: string | null; noticeId: string | null; receivedAt: string }
@@ -28,10 +29,10 @@ function Stage({ s }: { s: string }) { const { t } = useSession(); return <Statu
 function PrepareForm({ onDone }: { onDone: (id: string) => void }) {
   const { t } = useSession();
   const key = useRequestKey(); const go = useAction();
-  const [f, setF] = useState({ noticeRef: '', eventType: 'BIRTH', eventDate: '', personLink: '', mortalityRecordId: '', evidenceRef: '', recipientRef: 'mock:registry' });
+  const [f, setF] = useState({ noticeRef: '', eventType: 'BIRTH', eventDate: '', personLink: '', mortalityRecordId: '', evidenceRef: '', recipientRef: 'mock:registry', facilityRef: '' });
   const submit = async () => {
     const noticeId = key.forContent(f);
-    const body = { noticeId, noticeRef: f.noticeRef, eventType: f.eventType, eventDate: f.eventDate, personLink: f.personLink, mortalityRecordId: f.eventType === 'DEATH' ? f.mortalityRecordId : null, evidenceRef: f.evidenceRef, recipientRef: f.recipientRef, correctsNoticeId: null };
+    const body = { noticeId, noticeRef: f.noticeRef, eventType: f.eventType, eventDate: f.eventDate, personLink: f.personLink, mortalityRecordId: f.eventType === 'DEATH' ? f.mortalityRecordId : null, evidenceRef: f.evidenceRef, recipientRef: f.recipientRef, correctsNoticeId: null, facilityRef: f.facilityRef || null };
     const v = await go.run(() => api<NoticeView>('POST', `${V}/notices`, body));
     if (v) { key.done(); onDone(v.noticeId); }
   };
@@ -45,6 +46,7 @@ function PrepareForm({ onDone }: { onDone: (id: string) => void }) {
       {f.eventType === 'DEATH' && <Field label={t('cvDeathRecord')}>{(id) => <input id={id} value={f.mortalityRecordId} onChange={set('mortalityRecordId')} required pattern="[0-9a-fA-F\-]{36}" />}</Field>}
       <Field label={t('cvEvidence')}>{(id) => <input id={id} value={f.evidenceRef} onChange={set('evidenceRef')} required maxLength={120} pattern="[A-Za-z0-9_.:/#\-]{1,120}" />}</Field>
       <Field label={t('cvRecipient')} hint={t('cvRecipientHint')}>{(id) => <input id={id} value={f.recipientRef} onChange={set('recipientRef')} required maxLength={120} pattern="[A-Za-z0-9_.:/#\-]{1,120}" />}</Field>
+      <Field label={t('mnFacility')} hint={t('mnFacilityHint')}>{(id) => <input id={id} value={f.facilityRef} onChange={set('facilityRef')} pattern="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" />}</Field>
       {go.status}
     </Form>
   );
@@ -163,6 +165,7 @@ export function CivilReports() {
   const r = useLoad(() => api<Rep>('GET', `${V}/report`));
   return (
     <Page areaKey="integrationsCivilRegistration" kind="reports" title={t('reportsTitle', { area: t('nav.integrationsCivilRegistration') })}>
+      <ExportCsv path={`${V}/report/export`} filename="civil-registration-report.csv" />
       <Async load={r}>{(x) => (<>
         <Section title={t('cvRepPending')}>
           <p className="muted">{t('cvRepFresh', { fresh: t(`mofr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })}</p>

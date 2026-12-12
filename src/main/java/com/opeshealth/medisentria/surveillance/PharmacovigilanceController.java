@@ -49,4 +49,6 @@ class PharmacovigilanceController {
         return service.recordSubmission(Principal.from(jwt), id, b.submissionId(), b.authorityRef(), b.contractVersion(), b.approvalRef());
     }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt) { return exporter.csv(Principal.from(jwt), "pharmacovigilance-report", "pharmacovigilance", () -> service.report(Principal.from(jwt))); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

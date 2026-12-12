@@ -7,12 +7,13 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface LinkView { linkId: string; newbornId: string; newbornName: string; newbornBirthDate: string; evidenceRef: string; proposedBy: string; review: string | null; reviewedBy: string | null }
 interface EventView { eventId: string; serviceCode: string; visitRef: string; newbornId: string | null; outcome: string; eventTime: string; actor: string; verification: string | null; verifiedBy: string | null }
 interface ReferralView { referralId: string; reasonCode: string; destinationRef: string; actor: string; occurredAt: string }
 interface Episode { episodeId: string; episodeRef: string; motherId: string; motherName: string; programmeRef: string; packId: string; definitionVersion: string; state: string;
-  expectedDelivery: string | null; expectedDeliveryBasis: string | null; proposedBy: string; decidedBy: string | null; newbornLinks: LinkView[]; events: EventView[]; referrals: ReferralView[]; exceptions: string[] }
+  expectedDelivery: string | null; expectedDeliveryBasis: string | null; proposedBy: string; decidedBy: string | null; newbornLinks: LinkView[]; events: EventView[]; referrals: ReferralView[]; exceptions: string[]; facilityRef?: string | null }
 interface Registration { personId: string; outcome: string; score: number }
 interface Candidate { personId: string; score: number; classification: string; familyName: string; givenName: string; birthDate: string }
 interface Cell { indicator: string; value: number | null; suppressed: boolean }
@@ -93,11 +94,11 @@ export function MaternalWorkspace() {
   const open = useAction();
   const key = useRequestKey();
   const [registered, setRegistered] = useState<string | null>(null);
-  const [e, setE] = useState({ motherId: '', episodeRef: '', expectedDelivery: '', expectedDeliveryBasis: '' });
+  const [e, setE] = useState({ motherId: '', episodeRef: '', expectedDelivery: '', expectedDeliveryBasis: '', facilityRef: '' });
   const records = useLoad(() => api<Episode[]>('GET', `${M}/records`));
   const submit = async () => {
     const episodeId = key.forContent(e);
-    const body = { episodeId, motherId: e.motherId, episodeRef: e.episodeRef, expectedDelivery: e.expectedDelivery || null, expectedDeliveryBasis: e.expectedDelivery ? e.expectedDeliveryBasis : null };
+    const body = { episodeId, motherId: e.motherId, episodeRef: e.episodeRef, expectedDelivery: e.expectedDelivery || null, expectedDeliveryBasis: e.expectedDelivery ? e.expectedDeliveryBasis : null, facilityRef: e.facilityRef || null };
     const v = await open.run(() => api<Episode>('POST', `${M}/records`, body));
     if (v) { key.done(); nav(paths.record('programmesMaternal', v.episodeId)); }
   };
@@ -118,6 +119,7 @@ export function MaternalWorkspace() {
             <Field label={t('mnEdd')}>{(id) => <input id={id} type="date" value={e.expectedDelivery} onChange={(x) => setE({ ...e, expectedDelivery: x.target.value })} />}</Field>
             <Field label={t('mnEddBasis')}>{(id) => <select id={id} value={e.expectedDeliveryBasis} onChange={(x) => setE({ ...e, expectedDeliveryBasis: x.target.value })} required={!!e.expectedDelivery}>
               <option value="">—</option>{BASES.map((b) => <option key={b} value={b}>{code(b)}</option>)}</select>}</Field>
+            <Field label={t('mnFacility')} hint={t('mnFacilityHint')}>{(id) => <input id={id} value={e.facilityRef} onChange={(x) => setE({ ...e, facilityRef: x.target.value })} pattern="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" />}</Field>
           </Form>
           {open.status}
         </Section>
@@ -253,6 +255,7 @@ export function MaternalReports() {
   return (
     <Page areaKey="programmesMaternal" kind="reports" title={t('reportsTitle', { area: t('nav.programmesMaternal') })}>
       <p className="muted">{t('mnRepHelp')}</p>
+      <ExportCsv path={`${M}/report/export`} filename="maternal-health-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('mnRepTitle')}>
           <Table caption={t('mnRepTitle')} head={[t('what'), '#']} rows={[

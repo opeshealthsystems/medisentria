@@ -130,4 +130,22 @@ class ConsentGovernanceIntegrationTest extends FoundationTestBase {
         assertTrue(svc.policies(b.as(b.reviewer())).isEmpty()); assertEquals(0, svc.report(b.as(b.reviewer())).policies());
         assertEquals(1, svc.policies(a.as(a.reviewer())).size());
     }
+
+    @Test void governedExportCarriesAggregatesOnlyAndIsAuditedAndTenantScoped() { // CORE-08-T01 / T03: governed export
+        Ctx c = ctx(); Ctx other = ctx();
+        UUID id = UUID.randomUUID();
+        svc.register(c.as(c.officer()), id, "POL-EXPORT", 1, "research_followup", "controller:moh", "CONSENT", null, false, "programme:syn", "recipient:syn-unit", "RET-5Y");
+        svc.transition(c.as(c.reviewer()), id, "ACTIVE", "approval:dpo-x");
+        UUID consent = UUID.randomUUID();
+        svc.recordConsent(c.as(c.officer()), id, consent, "subject:syn-777", "CONSENT", "ohn:consent:syn-777");
+        svc.withdraw(c.as(c.officer()), id, consent, "ohn:withdrawal:syn-777");
+        String csv = svc.exportCsv(c.as(c.reviewer()));
+        String[] lines = csv.split("\n");
+        assertEquals(2, lines.length);
+        assertEquals("POL-EXPORT,1,research_followup,CONSENT,false,ACTIVE,1,1,1,0,0", lines[1]);
+        assertFalse(csv.contains("subject:syn-777") || csv.contains("recipient:syn-unit") || csv.contains("ohn:consent"), "no subject, recipient or evidence references");
+        assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='CONSENT_POLICY_EXPORT'", c.tenant()));
+        assertEquals(1, svc.exportCsv(other.as(other.reviewer())).split("\n").length);
+        assertThrows(com.opeshealth.medisentria.foundation.FoundationExceptions.Denied.class, () -> svc.exportCsv(principal(c.tenant(), subject("nobody"))));
+    }
 }

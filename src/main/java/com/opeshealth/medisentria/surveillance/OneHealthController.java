@@ -27,8 +27,14 @@ class OneHealthController {
         @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) { return service.signals(Principal.from(jwt), status, areaCode, from, to); }
     @GetMapping("/signals/{id}") SignalView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/signals/{id}/validation") SignalView validate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ValidateBody b) { return service.validate(Principal.from(jwt), id, b.decision(), b.confidence(), b.reasonCode()); }
+    record DispatchBody(UUID attemptId) {}
+    @PostMapping("/signals/{id}/referrals/{referralId}/dispatch") SignalView dispatch(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID referralId, @RequestBody DispatchBody b) {
+        return service.dispatch(Principal.from(jwt), id, referralId, b.attemptId());
+    }
     @PostMapping("/signals/{id}/referrals") SignalView refer(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReferBody b) { return service.refer(Principal.from(jwt), id, b.referralId(), b.authority(), b.authorityRef()); }
     @PostMapping("/signals/{id}/incidents") SignalView link(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody LinkBody b) { return service.linkIncident(Principal.from(jwt), id, b.incidentId()); }
     @PostMapping("/signals/{id}/feedback") SignalView feedback(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody FeedbackBody b) { return service.feedback(Principal.from(jwt), id, b.feedbackId(), b.referralId(), b.outcome(), b.feedbackRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) { return service.report(Principal.from(jwt), from, to); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) { return exporter.csv(Principal.from(jwt), "one-health-report", "one_health_surveillance", () -> service.report(Principal.from(jwt), from, to)); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

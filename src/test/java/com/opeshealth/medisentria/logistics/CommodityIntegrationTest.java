@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -129,6 +130,11 @@ class CommodityIntegrationTest extends FoundationTestBase {
         assertEquals(1, denials(c.tenant(), "COMMODITY_QUANTITY_EXCEEDS_STOCK"));
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.requestRedistribution(c.as(c.off1()), norm.snapshotId(), UUID.randomUUID(), "facility:" + UUID.randomUUID(), d("1"), "cover"));
         assertEquals(1, denials(c.tenant(), "COMMODITY_DESTINATION_NOT_ACTIVE"));
+        UUID lapsed = activeFacility(c.tenant()); // activated, but its latest submission's licence has expired: not eligible
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,2,?,'authority:syn','NATIONAL_REGISTRY','lic:syn',current_date-1,'CM-SYN','rep:syn','fixture')",
+            c.tenant(), lapsed, "SYN-" + lapsed.toString().substring(0, 8));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.requestRedistribution(c.as(c.off1()), norm.snapshotId(), UUID.randomUUID(), "facility:" + lapsed, d("1"), "cover"));
+        assertEquals(2, denials(c.tenant(), "COMMODITY_DESTINATION_NOT_ACTIVE"));
         // The requester cannot answer their own request (off2 also holds pharmacist); a receipt needs an accepted request.
         UUID rq = UUID.randomUUID();
         svc.requestRedistribution(c.as(c.off2()), norm.snapshotId(), rq, "store-2", d("100"), "cover");
@@ -220,5 +226,96 @@ class CommodityIntegrationTest extends FoundationTestBase {
             }
             assertEquals(1, adminCount("select count(*) from cm_conversion c join cm_conversion_decision d on d.tenant_id=c.tenant_id and d.conversion_id=c.conversion_id and d.decision='APPROVED' where c.tenant_id=? and c.product_code=?", c.tenant(), product));
         }
+    }
+
+    @Test void reportExportCarriesTheSameGatedSuppressedFigures() { // MS-27 export
+        Ctx c = ctx();
+        approvedConversion(c, "SYN-EXP", "BOX10", "10");
+        snap(c, "SYN-EXP", "LOT-E", "facility:" + activeFacility(c.tenant()), "5", "BOX10", 1, today().plusDays(400), "1");
+        Report rep = svc.report(c.as(c.reviewer()), null, null);
+        String csv = com.opeshealth.medisentria.reporting.ReportCsv.toCsv(rep);
+        assertTrue(csv.startsWith("field,value\n"));
+        assertTrue(csv.contains("\"activeFacilities\",\"" + rep.activeFacilities() + "\""));
+        Ctx other = ctx();
+        String outsider = subject("no");
+        assertThrows(RuntimeException.class, () -> svc.report(other.as(outsider), null, null), "export path uses the same gate: no grant, no export");
+    }
+
+    @Test void aFacilityScopedOfficerSeesIngestsAndReportsOnlyTheirFacility() { // MS-27 facility scope
+        Ctx c = ctx();
+        UUID mine = activeFacility(c.tenant()), other = activeFacility(c.tenant());
+        String local = subject("lol");
+        grant(c.tenant(), local, "logistics_officer", "commodity_monitoring", "facility:" + mine);
+        approvedConversion(c, "SYN-FAC", "BOX10", "10");
+        var a = snap(c, "SYN-FAC", "LOT-A", "facility:" + mine, "5", "BOX10", 1, today().plusDays(400), "1");
+        var b = snap(c, "SYN-FAC", "LOT-B", "facility:" + other, "0", "BOX10", 1, today().plusDays(400), "1");
+        var page = svc.positions(c.as(local), null, null, null, null, null);
+        assertEquals(1, page.items().size()); assertEquals(a.snapshotId(), page.items().getFirst().snapshotId());
+        assertEquals(2, svc.positions(c.as(c.off1()), null, null, null, null, null).items().size(), "a tenant-wide grant is unrestricted");
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), b.snapshotId()));
+        assertEquals(a.snapshotId(), svc.detail(c.as(local), a.snapshotId()).snapshot().snapshotId());
+        Report rep = svc.report(c.as(local), null, null);
+        assertEquals(1, rep.positions()); assertEquals(0, rep.stockouts(), "the other facility's stockout is not in this facility's report"); assertEquals(1, rep.activeFacilities());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.receive(c.as(local), UUID.randomUUID(), "SYN-FAC", "LOT-C", "facility:" + other, d("1"), "BOX10", ago(1), 1, null, null));
+        assertEquals(1, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"));
+        assertNotNull(svc.receive(c.as(local), UUID.randomUUID(), "SYN-FAC", "LOT-C", "facility:" + mine, d("1"), "BOX10", ago(1), 1, null, null));
+        assertFalse(svc.conversions(c.as(local)).isEmpty(), "approved conversions are tenant reference data");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.requestRedistribution(c.as(local), b.snapshotId(), UUID.randomUUID(), "facility:" + mine, d("1"), "stockout_cover"));
+        // A delivery from the other facility to this one: the destination officer reaches it from the redistribution list and reconciles it,
+        // without the source snapshot's stock history becoming visible.
+        var c2 = snap(c, "SYN-FAC", "LOT-D", "facility:" + other, "50", "BOX10", 1, today().plusDays(400), "1");
+        UUID inbound = UUID.randomUUID();
+        svc.requestRedistribution(c.as(c.off1()), c2.snapshotId(), inbound, "facility:" + mine, d("100"), "stockout_cover");
+        svc.respond(c.as(c.pharm1()), inbound, "ACCEPT", "dispatch:syn-in");
+        var listed = svc.redistributions(c.as(local)).stream().filter(r -> r.requestId().equals(inbound)).findFirst().orElseThrow();
+        assertEquals("ACCEPTED", listed.state());
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), c2.snapshotId()), "the source snapshot stays out of reach");
+        assertEquals("receipt:syn-in", svc.reconcileReceipt(c.as(local), inbound, "receipt:syn-in", d("100")).receiptRef());
+        String elsewhere = subject("loe"); grant(c.tenant(), elsewhere, "logistics_officer", "commodity_monitoring", "facility:" + activeFacility(c.tenant()));
+        assertTrue(svc.redistributions(c.as(elsewhere)).stream().noneMatch(r -> r.requestId().equals(inbound)), "a third facility does not see the movement");
+    }
+
+    @Test void aSourcePullIngestsThroughTheConnectorUnderTheSameRulesAndAnUnreachableSourceIsNeverZero() { // MS-27 source connector (mock transport)
+        Ctx c = ctx();
+        approvedConversion(c, "SYN-RDT", "KIT25", "25");
+        UUID run = UUID.randomUUID();
+        var first = svc.pull(c.as(c.off1()), run, "mock:lmis");
+        assertEquals(List.of("COMPLETED", 3, 0, 0, 0), List.of(first.outcome(), first.received(), first.unchanged(), first.stale(), first.refused()));
+        assertEquals(first, svc.pull(c.as(c.off1()), run, "mock:lmis"), "replaying a run pulls nothing again");
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.pull(c.as(c.off1()), run, "mock:lmis-v2"));
+        var page = svc.positions(c.as(c.reviewer()), null, null, null, null, null);
+        assertEquals(3, page.items().size());
+        assertEquals(0, d("1000").compareTo(page.items().stream().filter(s -> s.productCode().equals("SYN-RDT")).findFirst().get().baseQuantity()), "approved unit normalised");
+        assertNull(page.items().stream().filter(s -> s.productCode().equals("SYN-ITN")).findFirst().get().baseQuantity(), "an unapproved unit is stored but never counted");
+        // The same positions again: already held, nothing stored twice. A newer source version replaces nothing and is received.
+        var again = svc.pull(c.as(c.off2()), UUID.randomUUID(), "mock:lmis");
+        assertEquals(List.of(0, 3), List.of(again.received(), again.unchanged()));
+        var v2 = svc.pull(c.as(c.off1()), UUID.randomUUID(), "mock:lmis-v2");
+        assertEquals(1, v2.received());
+        assertEquals(4, adminCount("select count(*) from cm_snapshot where tenant_id=?", c.tenant()));
+        assertEquals(0, d("750").compareTo(svc.positions(c.as(c.reviewer()), null, "LOT-MOCK-1", null, null, null).items().getFirst().baseQuantity()));
+        var older = svc.pull(c.as(c.off1()), UUID.randomUUID(), "mock:lmis");
+        assertEquals(List.of(0, 3, 0), List.of(older.received(), older.unchanged(), older.refused()), "version-1 records are already held and never displace version 2");
+        assertEquals(0, d("750").compareTo(svc.positions(c.as(c.reviewer()), null, "LOT-MOCK-1", null, null, null).items().getFirst().baseQuantity()));
+        // Unreachable source: recorded, nothing changes. Unconfigured source: refused. Pulling needs a tenant-wide logistics officer.
+        var down = svc.pull(c.as(c.off1()), UUID.randomUUID(), "mock:down");
+        assertEquals(List.of("UNAVAILABLE", 0), List.of(down.outcome(), down.received()));
+        assertEquals(4, adminCount("select count(*) from cm_snapshot where tenant_id=?", c.tenant()));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.pull(c.as(c.off1()), UUID.randomUUID(), "lmis:national"));
+        assertEquals(1, denials(c.tenant(), "COMMODITY_SOURCE_NOT_CONFIGURED"));
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.pull(c.as(c.reviewer()), UUID.randomUUID(), "mock:lmis"));
+        assertEquals(5, svc.pulls(c.as(c.off1())).size(), "a refused or conflicting pull is not a run");
+    }
+
+    @Autowired com.opeshealth.medisentria.reporting.ReportExporter exporter;
+
+    @Test void exportIsAuditedAsADistinctEventAndDeniedExportsLeaveNoAllowEvent() { // export audit
+        Ctx c = ctx();
+        var resp = exporter.csv(c.as(c.reviewer()), "commodity-report", CommodityService.PURPOSE_NAME, () -> svc.report(c.as(c.reviewer()), null, null));
+        assertTrue(new String(resp.getBody(), java.nio.charset.StandardCharsets.UTF_8).startsWith("field,value"));
+        assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT' and decision='ALLOW' and resource_ref='commodity-report' and actor=?", c.tenant(), c.reviewer()));
+        String outsider = subject("no");
+        assertThrows(RuntimeException.class, () -> exporter.csv(c.as(outsider), "commodity-report", CommodityService.PURPOSE_NAME, () -> svc.report(c.as(outsider), null, null)));
+        assertEquals(0, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT' and actor=?", c.tenant(), outsider));
     }
 }

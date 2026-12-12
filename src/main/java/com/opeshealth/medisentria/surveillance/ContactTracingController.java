@@ -22,6 +22,7 @@ class ContactTracingController {
     @GetMapping("/sets") List<SetView> sets(@AuthenticationPrincipal Jwt jwt) { return service.sets(Principal.from(jwt)); }
     @GetMapping("/assigned") List<ContactView> assigned(@AuthenticationPrincipal Jwt jwt) { return service.assigned(Principal.from(jwt)); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/published") ContactTracingService.PublishedReport published(@AuthenticationPrincipal Jwt jwt) { return service.publishedReport(Principal.from(jwt)); }
     @GetMapping("/incidents/{incidentId}") IncidentContacts forIncident(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID incidentId) { return service.forIncident(Principal.from(jwt), incidentId); }
     @PostMapping("/incidents/{incidentId}/contacts") ContactView create(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID incidentId, @RequestBody CreateBody b) {
         return service.create(Principal.from(jwt), b.contactId(), incidentId, b.personLink(), b.exposureDate(), b.exposureKind(), b.purposeRef(), b.retentionUntil());

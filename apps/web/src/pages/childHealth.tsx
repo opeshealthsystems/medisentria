@@ -8,6 +8,7 @@ import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface Measurement { measurementId: string; measurementCode: string; measurement: number; unit: string; measurementMethod: string; sourceEvidence: string; measuredOn: string;
   ageAtEventMonths: number; actor: string; verification: string | null; verifiedBy: string | null; evaluationId: string | null; classification: string | null; criteriaVersion: string | null }
@@ -22,6 +23,10 @@ interface Cell { indicator: string; value: number | null; suppressed: boolean }
 interface ChReport { definitionVersion: string | null; packVersion: string | null; periodStart: string; periodEnd: string; areaCode: string | null; suppressionThreshold: number; cells: Cell[];
   denominatorAvailable: boolean; denominatorSource: string | null; denominatorYear: number | null; screeningCoveragePercent: string | null; referralCompletionPercent: string | null;
   unverifiedMeasurements: number; sourceWatermark: string | null }
+
+interface Rule { lineNo: number; measurementCode: string; unit: string; method: string; minAgeMonths: number; maxAgeMonths: number; lowerBound: number | null; upperBound: number | null; classification: string }
+interface CriteriaSet { criteriaId: string; versionLabel: string; state: string; proposedBy: string; decidedBy: string | null; approvalRef: string | null; packVersion: string | null; rules: Rule[] }
+interface RuleDraft { measurementCode: string; unit: string; method: string; minAgeMonths: string; maxAgeMonths: string; lowerBound: string; upperBound: string; classification: string }
 
 const C = '/programmes/child-health';
 const UNITS: Record<string, string[]> = { WEIGHT: ['kg', 'g'], LENGTH_HEIGHT: ['cm'], MUAC: ['mm', 'cm'], HEAD_CIRCUMFERENCE: ['cm'], BILATERAL_OEDEMA: ['grade'] };
@@ -81,6 +86,7 @@ export function ChildHealthWorkspace() {
                   <button className="btn small" onClick={() => submit({ type: 'DIFFERENT' })}>{t('chDifferent')}</button></span> : t('chNeedsReview')])} />)}
         </Section>
       )}
+      {(can('programmes.child-health.criteria.propose') || can('programmes.child-health.criteria.decide')) && <ChildHealthCriteria />}
       <Section title={t('chList')}>
         <Async load={records}>{(p) => (<>
           <p className="muted">{t('chFreshness', { when: when(p.asOf, lang), unverified: String(p.unverifiedMeasurements), open: String(p.openReferrals) })}</p>
@@ -91,6 +97,67 @@ export function ChildHealthWorkspace() {
         </>)}</Async>
       </Section>
     </Page>
+  );
+}
+
+const EMPTY_RULE: RuleDraft = { measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: '6', maxAgeMonths: '59', lowerBound: '', upperBound: '', classification: '' };
+const UPPER = '[A-Z][A-Z0-9_]{1,59}';
+
+/** Governed age-specific classification criteria: one officer proposes a versioned rule set, a different clinician approves it (step-up), bound to the active programme definition. */
+function ChildHealthCriteria() {
+  const { t, lang, can } = useSession();
+  const list = useLoad(() => api<CriteriaSet[]>('GET', `${C}/criteria`));
+  const propose = useAction();
+  const decide = useAction();
+  const key = useRequestKey();
+  const [version, setVersion] = useState('');
+  const [rules, setRules] = useState<RuleDraft[]>([{ ...EMPTY_RULE }]);
+  const [approvalRef, setApprovalRef] = useState('');
+  const setRule = (i: number, k: keyof RuleDraft, v: string) => setRules(rules.map((r, j) => (j === i ? { ...r, [k]: v, ...(k === 'measurementCode' ? { unit: UNITS[v]?.[0] ?? '' } : {}) } : r)));
+  const num = (v: string) => (v.trim() === '' ? null : Number(v));
+  const doPropose = async () => {
+    const body = { versionLabel: version, rules: rules.map((r) => ({ measurementCode: r.measurementCode, unit: r.unit, method: r.method, minAgeMonths: Number(r.minAgeMonths), maxAgeMonths: Number(r.maxAgeMonths),
+      lowerBound: num(r.lowerBound), upperBound: num(r.upperBound), classification: r.classification })) };
+    const criteriaId = key.forContent(body);
+    const x = await propose.run(() => api<CriteriaSet>('POST', `${C}/criteria`, { criteriaId, ...body }));
+    if (x) { key.done(); setVersion(''); setRules([{ ...EMPTY_RULE }]); list.reload(); }
+  };
+  const doDecide = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<CriteriaSet>('POST', `${C}/criteria/${encodeURIComponent(id)}/decision`, { decision, approvalRef }))) list.reload(); };
+  const bound = (r: Rule) => `${r.lowerBound ?? '—'} – ${r.upperBound ?? '—'} ${r.unit}`;
+  return (
+    <Section title={t('chCriteria')}>
+      <p className="muted">{t('chCriteriaHelp')}</p>
+      <Async load={list}>{(sets) => sets.length === 0 ? <p className="muted">{t('chCriteriaNone')}</p> : (<>
+        {can('programmes.child-health.criteria.decide') && <Field label={t('chApprovalRef')}>{(id) => <input id={id} value={approvalRef} onChange={(e) => setApprovalRef(e.target.value)} pattern={REF} />}</Field>}
+        {sets.map((c) => (
+          <Table key={c.criteriaId} caption={`${c.versionLabel} · ${st(lang, c.state)}${c.packVersion ? ` · ${c.packVersion}` : ''}`}
+            head={[t('chMeasureCode'), t('chMethod'), t('chAgeRange'), t('chBounds'), t('chClassification')]}
+            rows={[...c.rules.map((r) => [r.measurementCode, r.method, `${r.minAgeMonths}–${r.maxAgeMonths}`, bound(r), r.classification]),
+              ...(c.state === 'PROPOSED' && can('programmes.child-health.criteria.decide') ? [[t('chProposedBy', { who: c.proposedBy }), '', '', '',
+                <span key="d" className="row-actions"><button className="btn small" disabled={decide.busy || !approvalRef} onClick={() => doDecide(c.criteriaId, 'APPROVE')}>{t('chApproveCriteria')}</button>
+                  <button className="btn small" disabled={decide.busy || !approvalRef} onClick={() => doDecide(c.criteriaId, 'REJECT')}>{t('chRejectCriteria')}</button></span>]] : [])]} />))}
+        {decide.status}
+      </>)}</Async>
+      {can('programmes.child-health.criteria.propose') && (
+        <Form busy={propose.busy} submitLabel={t('chProposeCriteria')} onSubmit={doPropose}>
+          <Field label={t('chCriteriaVersion')}>{(id) => <input id={id} value={version} onChange={(e) => setVersion(e.target.value)} required pattern={CODE} />}</Field>
+          {rules.map((r, i) => (
+            <fieldset key={i} className="row-actions">
+              <legend>{t('chRuleN', { n: String(i + 1) })}</legend>
+              <Field label={t('chMeasureCode')}>{(id) => <select id={id} value={r.measurementCode} onChange={(e) => setRule(i, 'measurementCode', e.target.value)}>{Object.keys(UNITS).map((m) => <option key={m} value={m}>{m}</option>)}</select>}</Field>
+              <Field label={t('chUnit')}>{(id) => <select id={id} value={r.unit} onChange={(e) => setRule(i, 'unit', e.target.value)}>{(UNITS[r.measurementCode] ?? []).map((u) => <option key={u} value={u}>{u}</option>)}</select>}</Field>
+              <Field label={t('chMethod')}>{(id) => <input id={id} value={r.method} onChange={(e) => setRule(i, 'method', e.target.value)} required pattern={UPPER} />}</Field>
+              <Field label={t('chMinAge')}>{(id) => <input id={id} type="number" min={0} max={216} value={r.minAgeMonths} onChange={(e) => setRule(i, 'minAgeMonths', e.target.value)} required />}</Field>
+              <Field label={t('chMaxAge')}>{(id) => <input id={id} type="number" min={0} max={216} value={r.maxAgeMonths} onChange={(e) => setRule(i, 'maxAgeMonths', e.target.value)} required />}</Field>
+              <Field label={t('chLower')}>{(id) => <input id={id} type="number" step="any" value={r.lowerBound} onChange={(e) => setRule(i, 'lowerBound', e.target.value)} />}</Field>
+              <Field label={t('chUpper')}>{(id) => <input id={id} type="number" step="any" value={r.upperBound} onChange={(e) => setRule(i, 'upperBound', e.target.value)} />}</Field>
+              <Field label={t('chClassification')}>{(id) => <input id={id} value={r.classification} onChange={(e) => setRule(i, 'classification', e.target.value)} required pattern={UPPER} />}</Field>
+              {rules.length > 1 && <button type="button" className="btn small" onClick={() => setRules(rules.filter((_, j) => j !== i))}>{t('chRemoveRule')}</button>}
+            </fieldset>))}
+          <button type="button" className="btn small" onClick={() => setRules([...rules, { ...EMPTY_RULE }])}>{t('chAddRule')}</button>
+        </Form>)}
+      {propose.status}
+    </Section>
   );
 }
 
@@ -212,6 +279,7 @@ export function ChildHealthReports() {
         <Field label={t('chPeriodEnd')}>{(id) => <input id={id} type="date" value={q.periodEnd} onChange={(e) => setQ({ ...q, periodEnd: e.target.value })} />}</Field>
         <Field label={t('chArea')}>{(id) => <input id={id} value={q.areaCode} onChange={(e) => setQ({ ...q, areaCode: e.target.value })} pattern={CODE} />}</Field>
       </Form>
+      <ExportCsv path={`${C}/report/export${qs ? `?${qs}` : ''}`} filename="child-health-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('chRepTitle')}>
           <Table caption={t('chRepTitle')} head={[t('what'), '#']} rows={[

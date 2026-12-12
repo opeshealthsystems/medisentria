@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Notice, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Notice, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface Validation { decision: string; confidence: string | null; reasonCode: string; actor: string; at: string }
-interface Referral { referralId: string; authority: string; authorityRef: string; actor: string; at: string }
+interface Referral { referralId: string; authority: string; authorityRef: string; actor: string; at: string; dispatch: string | null; dispatchAttempts: number }
 interface IncidentLink { incidentId: string; incidentRef: string; actor: string; at: string }
 interface Feedback { feedbackId: string; referralId: string; outcome: string; feedbackRef: string; actor: string; at: string }
 interface Signal {
@@ -144,8 +145,11 @@ export function OneHealthRecordPage({ id }: { id?: string }) {
         {!v.validation && subject === v.capturedBy && <Notice kind="info">{t('ohOwnSignal')}</Notice>}
         <Section title={t('ohReferrals')}>
           {v.referrals.length === 0 ? <p className="muted">{t('none')}</p> : (
-            <Table caption={t('ohReferrals')} head={[t('ohAuthority'), t('ohAuthorityRef'), t('ohBy'), t('ohAt')]}
-              rows={v.referrals.map((r) => [t(`oha.${r.authority}` as Key), r.authorityRef, r.actor, when(r.at, lang)])} />)}
+            <Table caption={t('ohReferrals')} head={[t('ohAuthority'), t('ohAuthorityRef'), t('ohBy'), t('ohAt'), t('ohDispatch'), t('actions')]}
+              rows={v.referrals.map((r) => [t(`oha.${r.authority}` as Key), r.authorityRef, r.actor, when(r.at, lang),
+                r.dispatch ? `${t(`ohd.${r.dispatch}` as Key)} (${r.dispatchAttempts})` : t('ohNotSent'),
+                can('surveillance.one-health.refer') && r.dispatch !== 'ACCEPTED'
+                  ? <button key="d" className="btn small" disabled={step.busy} onClick={() => send(`referrals/${encodeURIComponent(r.referralId)}/dispatch`, { attemptId: uuid() })}>{r.dispatch ? t('ohDispatchRetry') : t('ohDispatchDo')}</button> : ''])} />)}
           {can('surveillance.one-health.refer') && validated && (
             <Form busy={step.busy} submitLabel={t('ohReferDo')} onSubmit={() => send('referrals', { referralId: refKey.forContent(ref), ...ref }, () => { refKey.done(); setRef({ authority: 'ANIMAL_HEALTH', authorityRef: '' }); })}>
               <Field label={t('ohAuthority')}>{(fid) => (
@@ -184,6 +188,7 @@ export function OneHealthReports() {
   const r = useLoad(() => api<Rep>('GET', `${V}/report`));
   return (
     <Page areaKey={AREA} kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceOneHealth') })}>
+      <ExportCsv path={`${V}/report/export`} filename="one-health-report.csv" />
       <Async load={r}>{(x) => (<>
         <Section title={t('ohRepSummary')}>
           <p className="muted">{t('ohRepFresh', { fresh: t(`ohfr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })} · {x.definitionVersion}</p>

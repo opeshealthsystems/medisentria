@@ -247,4 +247,21 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> svc.dispatch(c.as(c.commander()), id, down, UUID.randomUUID()));
         assertThrows(FoundationExceptions.Missing.class, () -> svc.dispatch(c.as(c.officer()), id, UUID.randomUUID(), UUID.randomUUID()), "an unknown referral is not found");
     }
+
+    @Test void concurrentDispatchesOfOneReferralReachTheAuthorityOnce() throws Exception { // MS-26 dispatch concurrency
+        Ctx c = ctx();
+        UUID id = capture(c, "OH-D1", null).signalId();
+        svc.validate(c.as(c.officer2()), id, "VALIDATED", "MEDIUM", "FIELD_VERIFIED");
+        UUID referral = UUID.randomUUID();
+        svc.refer(c.as(c.officer()), id, referral, "ANIMAL_HEALTH", "slowtest:authority");
+        int before = SlowTestAuthorityTransport.SENT.get();
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Boolean> attempt = () -> { start.await(); try { svc.dispatch(c.as(c.officer()), id, referral, UUID.randomUUID()); return true; } catch (FoundationExceptions.Conflict e) { return false; } };
+            var a = pool.submit(attempt); var b = pool.submit(attempt); start.countDown();
+            assertNotEquals(a.get(30, java.util.concurrent.TimeUnit.SECONDS), b.get(30, java.util.concurrent.TimeUnit.SECONDS), "exactly one dispatch goes through; the other sees it already accepted");
+        }
+        assertEquals(1, SlowTestAuthorityTransport.SENT.get() - before, "the authority receives the referral once");
+        assertEquals(1, adminCount("select count(*) from oh_referral_dispatch where tenant_id=? and referral_id=?", c.tenant(), referral));
+    }
 }

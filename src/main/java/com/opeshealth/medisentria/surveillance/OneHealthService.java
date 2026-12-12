@@ -189,6 +189,9 @@ public class OneHealthService {
         UUID t = p.scope().tenantId();
         if (scope != null && !Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from oh_signal s where s.tenant_id=? and s.signal_id=? and " + IN_AREAS + ")", Boolean.class, t, id, scope, scope, scope, scope)))
             throw new FoundationExceptions.Missing();
+        // Serialise dispatches of one referral: the prior-attempt and accepted checks below are made while holding this lock, so two concurrent
+        // attempts can never both reach the authority (a partial unique index also refuses a second ACCEPTED row).
+        db.queryForList("select pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, "oh_referral_dispatch|" + t + "|" + referralId);
         SignalView v = view(t, id);
         Referral r = v.referrals().stream().filter(x -> x.referralId().equals(referralId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
         var prior = db.query("select referral_id from oh_referral_dispatch where tenant_id=? and attempt_id=?", (rs, n) -> rs.getObject(1, UUID.class), t, attemptId);

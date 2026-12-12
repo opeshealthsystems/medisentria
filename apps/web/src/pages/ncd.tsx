@@ -9,6 +9,7 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
+import { cohortChoice, conditionName } from './ncdConditions';
 
 interface Monitoring { monitoringId: string; kind: string; sourceEvidence: string; resultCode: string; occurredOn: string; actor: string; verification: string | null; verifiedBy: string | null }
 interface FollowUp { assignmentId: string; assignee: string; dueOn: string; reasonCode: string; actor: string; done: boolean; overdue: boolean }
@@ -30,7 +31,7 @@ const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
 const k = (code: string) => `ncdk.${code}` as Key;
 
 export function NcdWorkspace() {
-  const { t, can } = useSession();
+  const { t, can, lang } = useSession();
   const nav = useNavigate();
   const enrol = useAction();
   const key = useRequestKey();
@@ -50,13 +51,13 @@ export function NcdWorkspace() {
       <Section title={t('ncdCohort')}>
         <p className="muted">{t('ncdCohortHelp')}</p>
         <Async load={cohort}>{(rows) => rows.length === 0 ? <p className="muted">{t('ncdNoCohort')}</p> : (<>
-          <Table caption={t('ncdCohort')} head={[t('ncdEpisodeId'), t('ncdStill')]} rows={rows.map((e) => [e.patientLink, t('ncdYes')])} />
+          <Table caption={t('ncdCohort')} head={[t('ncdEpisodeId'), t('ncdRepCondition'), t('ncdStill')]} rows={rows.map((e) => [e.patientLink, conditionName(e.conditionCode, lang), t('ncdYes')])} />
           {can(`${NS}.enrol`) && (
             <Form busy={enrol.busy} submitLabel={t('ncdEnrol')} onSubmit={submit}>
               <Field label={t('ncdEpisodeId')}>{(id) => (
                 <select id={id} value={pick} onChange={(e) => setPick(e.target.value)} required>
                   <option value="">—</option>
-                  {rows.map((e) => <option key={e.episodeId} value={e.episodeId}>{e.patientLink}</option>)}
+                  {rows.map((e) => <option key={e.episodeId} value={e.episodeId}>{cohortChoice(e, lang)}</option>)}
                 </select>)}</Field>
               <Field label={t('ncdEnrolRef')}>{(id) => <input id={id} value={ref} onChange={(e) => setRef(e.target.value)} required pattern={REF} />}</Field>
               <Field label={t('ncdCarePlan')}>{(id) => <input id={id} value={plan} onChange={(e) => setPlan(e.target.value)} required pattern={REF} />}</Field>
@@ -176,7 +177,7 @@ export function NcdReports() {
             [t('ncdRepUnverified'), String(r.unverifiedMonitoring)],
             [t('ncdRepVersion'), r.definitionVersion ?? t('repNoData')], [t('ncdRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
           <Table caption={t('ncdRepByCondition')} head={[t('ncdRepCondition'), '#']}
-            rows={(r.activeByCondition ?? []).map((c) => [c.indicator, c.suppressed ? t('ncdRepWithheld') : String(c.value)])} />
+            rows={(r.activeByCondition ?? []).map((c) => [conditionName(c.indicator, lang), c.suppressed ? t('ncdRepWithheld') : String(c.value)])} />
         </Section>)}</Async>
     </Page>
   );

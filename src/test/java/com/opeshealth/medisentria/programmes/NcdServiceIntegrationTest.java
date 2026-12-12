@@ -346,4 +346,28 @@ class NcdServiceIntegrationTest extends FoundationTestBase {
         assertTrue(g.get(0).suppressed()); assertTrue(g.get(1).suppressed(), "the next smallest is withheld too");
         assertEquals(30L, g.get(2).value()); assertEquals(0L, g.get(3).value());
     }
+
+    @Test void aTotalThatWouldPinDownWithheldConditionCellsIsWithheldInReportAndCsv() { // Codex P2 on #74: 4 + 4 = 8 reveals both cells
+        Ctx c = ctx(true, true);
+        for (int i = 0; i < 4; i++) episode(c, "link:ht4-" + i, "CONFIRMED", CODE);
+        for (int i = 0; i < 4; i++) episode(c, "link:dm4-" + i, "CONFIRMED", "E11");
+        int i = 0;
+        for (var e : ncd.eligible(c.as(c.ncdOfficer()))) ncd.enrol(c.as(c.clinician()), UUID.randomUUID(), e.episodeId(), "enrolment:p-" + i, "care-plan:p-" + i++);
+        var r = ncd.report(c.as(c.ncdOfficer()));
+        assertTrue(r.activeByCondition().stream().allMatch(NcdService.Cell::suppressed));
+        assertTrue(r.cells().getFirst().suppressed(), "the total would reveal that each withheld cell is 4");
+        assertNull(r.cells().getFirst().value());
+        String csv = ncd.exportCsv(c.as(c.ncdOfficer()));
+        assertTrue(csv.contains("indicator,ACTIVE_COHORT,SUPPRESSED\r\n"), csv);
+        assertFalse(csv.contains("ACTIVE_COHORT,8"), csv);
+    }
+
+    @Test void threeWithheldConditionCellsOfFourMakeTheTotalUnsafe() {
+        var byCondition = new java.util.TreeMap<>(java.util.Map.of("A", 4L, "B", 4L, "C", 4L));
+        var g = NcdService.conditionCells(byCondition);
+        assertTrue(g.stream().allMatch(NcdService.Cell::suppressed));
+        assertTrue(NcdService.totalRevealsWithheld(byCondition, g), "12 = 3 x 4 would be disclosed");
+        var safe = new java.util.TreeMap<>(java.util.Map.of("A", 2L, "B", 9L, "C", 30L));
+        assertFalse(NcdService.totalRevealsWithheld(safe, NcdService.conditionCells(safe)), "a complementary cell keeps the residual ambiguous");
+    }
 }

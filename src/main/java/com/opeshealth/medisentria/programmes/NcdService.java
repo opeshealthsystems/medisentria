@@ -262,13 +262,17 @@ public class NcdService {
             (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), t, t, t);
         for (PackService.PackView k : activePacks(p)) byCondition.putIfAbsent(k.diseaseCode(), 0L);
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
-        List<Cell> cells = new ArrayList<>(List.of(cell("ACTIVE_COHORT", activeCohort), cell("LATEST_CONTROL_VERIFIED_CONTROLLED", controlled)));
+        List<Cell> byConditionCells = conditionCells(byCondition);
+        Cell total = cell("ACTIVE_COHORT", activeCohort);
+        // The total minus the shown condition cells is the sum of the withheld ones; with only primary small cells withheld it can pin them down (3 x 4 = 12).
+        if (!total.suppressed() && totalRevealsWithheld(byCondition, byConditionCells)) total = new Cell("ACTIVE_COHORT", null, true);
+        List<Cell> cells = new ArrayList<>(List.of(total, cell("LATEST_CONTROL_VERIFIED_CONTROLLED", controlled)));
         cells.addAll(followUpCells(due, attended, overdue));
         cells = List.copyOf(cells);
         // Missing is never zero: no due follow-up gives no adherence figure; a withheld cell gives none either, since a percentage would reveal it.
         String pct = cells.get(2).suppressed() || cells.get(3).suppressed() || due == 0 ? null : String.format(Locale.ROOT, "%.1f", 100.0 * attended / due);
         audit.record(p, "NCD_REPORT", "ncd_report", PROGRAMME_REF, PURPOSE_NAME, "GENERATED");
-        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), SUPPRESSION_THRESHOLD, cells, pct, unverified, watermark, conditionCells(byCondition));
+        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), SUPPRESSION_THRESHOLD, cells, pct, unverified, watermark, byConditionCells);
     }
 
     /** Active cohort per condition. The per-condition cells add up to the total, so one withheld cell is protected by also withholding the next smallest non-zero one. */
@@ -278,6 +282,12 @@ public class NcdService {
             g.stream().filter(c -> !c.suppressed() && c.value() > 0).min(Comparator.comparing(Cell::value)).ifPresent(c -> g.set(g.indexOf(c), new Cell(c.indicator(), null, true)));
         }
         return List.copyOf(g);
+    }
+
+    /** True when every withheld condition cell is a primary small cell (no complementary cell among them), so the published total would let them be reconstructed. */
+    static boolean totalRevealsWithheld(Map<String, Long> byCondition, List<Cell> conditionCells) {
+        List<Cell> withheld = conditionCells.stream().filter(Cell::suppressed).toList();
+        return !withheld.isEmpty() && withheld.stream().allMatch(c -> byCondition.get(c.indicator()) < SUPPRESSION_THRESHOLD);
     }
 
     static MonitoringView latestVerifiedControl(List<MonitoringView> ms) {

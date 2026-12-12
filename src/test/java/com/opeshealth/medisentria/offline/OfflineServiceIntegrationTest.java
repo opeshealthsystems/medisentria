@@ -165,4 +165,15 @@ class OfflineServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> svc.list(a.as(subject("none"))));
         assertTrue(denials(a.tenant(), "NO_ACTIVE_GRANT") >= 1);
     }
+
+    @Test void enrolmentReplayIsIdempotentWhateverTheSubMicrosecondPartOfTheExpiry() throws Exception { // CORE-19-T03 regression: PostgreSQL rounds nanoseconds to microseconds
+        Ctx a = ctx();
+        String pub = Base64.getEncoder().encodeToString(KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic().getEncoded());
+        // 999,999,999 ns rounds up to the next second in PostgreSQL; the old millisecond comparison then saw a different expiry and refused the replay.
+        Instant exp = Instant.now().plus(Duration.ofDays(10)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusNanos(999_999_999);
+        UUID ref = UUID.randomUUID();
+        var e1 = svc.enroll(a.as(a.admin()), ref, "tab", a.operator(), pub, exp);
+        assertEquals(e1, svc.enroll(a.as(a.admin()), ref, "tab", a.operator(), pub, exp));
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.enroll(a.as(a.admin()), ref, "tab", a.operator(), pub, exp.plusSeconds(1)));
+    }
 }

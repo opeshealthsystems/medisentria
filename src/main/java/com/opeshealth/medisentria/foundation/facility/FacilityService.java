@@ -23,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class FacilityService {
     static final Pattern GEO_CODE = Pattern.compile("[A-Z0-9][A-Z0-9_.-]{1,39}");
     static final Pattern OFFICIAL_CODE = Pattern.compile("[A-Z0-9][A-Z0-9_.-]{2,49}");
+    static final Pattern SUSPEND_REASON = Pattern.compile("[A-Z][A-Z0-9_]{2,59}");
+    static final Set<String> STATES = Set.of("SUBMITTED", "DUPLICATE_FLAGGED", "REJECTED", "APPROVED", "ACTIVATED", "SUSPENDED");
     public static final Gate.Requirement REGISTRAR = Gate.Requirement.of(Set.of("facility_registrar"), Set.of("registry_management"), false);
     public static final Gate.Requirement STEWARD = Gate.Requirement.of(Set.of("registry_steward", "government_reviewer"), Set.of("registry_management"), true);
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("facility_registrar", "registry_steward", "government_reviewer"), Set.of("registry_management"), false);
@@ -127,6 +129,71 @@ public class FacilityService {
         return view(p, facilityRef);
     }
 
+    /**
+     * Suspend an activated facility (licence or verification concern). Suspension removes eligibility for official reports
+     * immediately and is the only way to open a correction revision of an activated facility; the correction must then be
+     * re-approved by someone other than its submitter and re-activated.
+     */
+    @Transactional
+    public FacilityView suspend(Principal p, UUID facilityRef, String reasonCode) {
+        gate.require(p, "FACILITY_SUSPEND", STEWARD);
+        Check.match(reasonCode, SUSPEND_REASON, "reasonCode");
+        FacilityView f = view(p, facilityRef);
+        if ("SUSPENDED".equals(f.state())) return f;
+        if (!"ACTIVATED".equals(f.state())) throw gate.reject(p, "FACILITY_SUSPEND", "facility", facilityRef.toString(), "registry_management", "FACILITY_NOT_ACTIVATED");
+        db.update("insert into facility_event(tenant_id,facility_ref,revision,state,reason_code,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), facilityRef, f.revision(), "SUSPENDED", reasonCode, p.actor());
+        audit.record(p, "FACILITY_SUSPEND", "facility", facilityRef.toString(), "registry_management", "SUSPENDED");
+        return view(p, facilityRef);
+    }
+
+    public static final int MAX_PAGE_SIZE = 500;
+    private static final int EXPORT_BATCH = 1000;
+    private static final String FILTERED = "select * from (" + VIEW + ") v where (cast(? as varchar) is null or v.state=?) and (cast(? as varchar) is null or v.geography_code=?)";
+
+    /**
+     * Register listing (latest revision of every facility in the tenant), filtered by state and geography code in SQL before
+     * paging, so a match is never hidden behind an unrelated page cut. Pages are 0-based, ordered by official code.
+     */
+    @Transactional(readOnly = true)
+    public List<FacilityView> register(Principal p, String state, String geographyCode, int page, int size) {
+        gate.require(p, "FACILITY_READ", READ);
+        String st = blank(state), geo = blank(geographyCode);
+        if (st != null && !STATES.contains(st)) throw new IllegalArgumentException("Invalid state");
+        if (geo != null) Check.match(geo, GEO_CODE, "geographyCode");
+        if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) throw new IllegalArgumentException("Invalid page");
+        DatabaseScope.bind(db, p.scope());
+        return db.query(FILTERED + " order by v.official_code, v.facility_ref limit ? offset ?", MAP, p.scope().tenantId(), st, st, geo, geo, size, (long) page * size);
+    }
+    @Transactional(readOnly = true)
+    public List<FacilityView> register(Principal p, String state, String geographyCode) { return register(p, state, geographyCode, 0, MAX_PAGE_SIZE); }
+    private static String blank(String v) { return v == null || v.isBlank() ? null : v; }
+
+    /**
+     * Governed CSV export of the whole facility register, read in batches so nothing is silently truncated. Contains
+     * registry facts only (no representative or submitter identities); every export is audited with its row count.
+     */
+    @Transactional
+    public String exportCsv(Principal p) {
+        gate.require(p, "FACILITY_EXPORT", READ);
+        DatabaseScope.bind(db, p.scope());
+        StringBuilder out = new StringBuilder("facility_ref,revision,official_code,state,registry_basis,licence_expiry,geography_code,eligible_for_official_reports\n");
+        long total = 0;
+        for (long offset = 0; ; offset += EXPORT_BATCH) {
+            var rows = db.query("select * from (" + VIEW + ") v order by v.official_code, v.facility_ref limit ? offset ?", MAP, p.scope().tenantId(), EXPORT_BATCH, offset);
+            for (FacilityView f : rows) out.append(f.facilityRef()).append(',').append(f.revision()).append(',').append(csv(f.officialCode())).append(',').append(csv(f.state()))
+                .append(',').append(csv(f.registryBasis())).append(',').append(f.licenceExpiry()).append(',').append(csv(f.geographyCode())).append(',').append(f.eligibleForOfficialReports()).append('\n');
+            total += rows.size();
+            if (rows.size() < EXPORT_BATCH) break;
+        }
+        audit.record(p, "FACILITY_EXPORT", "facility_register", p.scope().tenantId().toString(), "registry_management", "EXPORTED_" + total);
+        return out.toString();
+    }
+    public static String csv(String v) {
+        if (v == null) return "";
+        String safe = (!v.isEmpty() && "=+-@".indexOf(v.charAt(0)) >= 0) ? "'" + v : v;
+        return safe.contains(",") || safe.contains("\"") || safe.contains("\n") ? "\"" + safe.replace("\"", "\"\"") + "\"" : safe;
+    }
+
     @Transactional(readOnly = true)
     public FacilityView get(Principal p, UUID facilityRef) {
         gate.require(p, "FACILITY_READ", READ);
@@ -137,9 +204,12 @@ public class FacilityService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "FACILITY_REPORT", READ);
-        var all = db.query(VIEW + " order by s.official_code limit 1000", MAP, p.scope().tenantId());
-        return new Report(all.stream().filter(FacilityView::eligibleForOfficialReports).toList(),
-            all.stream().filter(f -> "ACTIVATED".equals(f.state()) && f.daysToLicenceExpiry() <= 60).toList());
+        DatabaseScope.bind(db, p.scope());
+        // Predicates run in SQL before the cap, so an eligible or expiring facility is never hidden behind unrelated rows.
+        String active = "select * from (" + VIEW + ") v where v.state='ACTIVATED' and v.licence_expiry>=current_date";
+        var verified = db.query(active + " order by v.official_code, v.facility_ref limit 1000", MAP, p.scope().tenantId());
+        var expiring = db.query("select * from (" + VIEW + ") v where v.state='ACTIVATED' and v.licence_expiry<=current_date+60 order by v.licence_expiry, v.official_code limit 1000", MAP, p.scope().tenantId());
+        return new Report(verified, expiring);
     }
 
     private String state(Principal p, UUID ref) {

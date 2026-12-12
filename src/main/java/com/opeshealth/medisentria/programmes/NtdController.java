@@ -39,4 +39,8 @@ class NtdController {
     }
     @GetMapping("/records/{id}/eligible-episodes") List<NtdService.Eligible> eligible(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.eligible(Principal.from(jwt), id); }
     @GetMapping("/report") NtdService.Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<String> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"report.csv\"").header("Cache-Control", "no-store")
+            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportCsv(Principal.from(jwt)));
+    }
 }

@@ -353,6 +353,10 @@ public final class Capabilities {
         ALL.put("logistics.commodities.respond", com.opeshealth.medisentria.logistics.CommodityService.PHARMACIST);
         ALL.put("logistics.commodities.decide", com.opeshealth.medisentria.logistics.CommodityService.APPROVE);
         ALL.put("logistics.commodities.source.pull", com.opeshealth.medisentria.logistics.CommodityService.OFFICER);
+        ALL.put("administration.imports.read", com.opeshealth.medisentria.imports.ImportService.READ);
+        ALL.put("administration.imports.report.read", com.opeshealth.medisentria.imports.ImportService.READ);
+        ALL.put("administration.imports.upload", com.opeshealth.medisentria.imports.ImportService.OFFICER);
+        ALL.put("administration.imports.review", com.opeshealth.medisentria.imports.ImportService.REVIEWER);
         ALL.put("operations.backups.read", BackupRecoveryService.READ);
         ALL.put("operations.backups.report.read", BackupRecoveryService.READ);
         ALL.put("operations.backups.schedule", BackupRecoveryService.SCHEDULE);

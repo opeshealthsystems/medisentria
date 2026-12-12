@@ -14,7 +14,7 @@ const BASE = '/api/v1/foundation';
 export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(((path.startsWith('/surveillance/') || path.startsWith('/support/') || path.startsWith('/emergencies/') || path.startsWith('/logistics/') || path.startsWith('/programmes/') || path.startsWith('/reports/') || path.startsWith('/dashboard/') || path.startsWith('/synchronisation/') || path.startsWith('/administration/') || path.startsWith('/integrations/') || path.startsWith('/documents') || path.startsWith('/analytics/') || path.startsWith('/identity/') || path.startsWith('/governance/') || path.startsWith('/community/') || path.startsWith('/operations/') || path.startsWith('/integrations/')) ? '/api/v1' : BASE) + path, {
+    response = await fetch(((path.startsWith('/surveillance/') || path.startsWith('/support/') || path.startsWith('/emergencies/') || path.startsWith('/logistics/') || path.startsWith('/programmes/') || path.startsWith('/reports/') || path.startsWith('/dashboard/') || path.startsWith('/synchronisation/') || path.startsWith('/administration/') || path.startsWith('/integrations/') || path.startsWith('/documents') || path.startsWith('/analytics/') || path.startsWith('/identity/') || path.startsWith('/governance/') || path.startsWith('/community/') || path.startsWith('/operations/') || path.startsWith('/imports/') || path.startsWith('/integrations/')) ? '/api/v1' : BASE) + path, {
       method,
       headers: { Authorization: `Bearer ${getToken() ?? ''}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -28,6 +28,24 @@ export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknow
     throw new ApiError(response.status, reason);
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+/** Fetch a governed CSV export (server audits it) and hand it to the browser as a file. */
+export async function downloadCsv(path: string, filename: string): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(((path.startsWith('/governance/')) ? '/api/v1' : BASE) + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+  } catch {
+    throw new ApiError(0, 'NETWORK');
+  }
+  if (!response.ok) throw new ApiError(response.status, '');
+  const text = await response.text();
+  if (typeof URL.createObjectURL === 'function') {
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+    const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+    URL.revokeObjectURL(url);
+  }
+  return text;
 }
 
 /** Fetches a governed file (for example an approved CSV export) as text, with the same authorisation and error handling as api(). */

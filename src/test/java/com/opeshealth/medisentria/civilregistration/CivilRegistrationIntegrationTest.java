@@ -243,4 +243,17 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
         } catch (Exception e) { throw new AssertionError(e); } finally { ex.shutdownNow(); }
         assertEquals(1, adminCount("select count(*) from civil_notice_event where tenant_id=? and notice_id=? and state in ('REGISTERED','REJECTED')", c.tenant(), b.noticeId()));
     }
+
+    @Test void stateFilterFindsAnOlderMatchingNoticeBeyondTheListCap() { // list cap applied after the filter
+        Ctx c = ctx();
+        var old = birth(c, "link:baby-old");
+        svc.validate(c.as(c.steward()), old.noticeId(), "issuer:facility-1");
+        for (int i = 0; i < 305; i++)
+            adminSql("insert into civil_notice(tenant_id,notice_id,notice_ref,event_type,event_date,person_link,evidence_ref,recipient_ref,prepared_by,created_at) values (?,?,?,'BIRTH',current_date-3,?,'evidence:x','mock:registry','fixture',clock_timestamp()+interval '1 minute')",
+                c.tenant(), UUID.randomUUID(), "CAP-" + i + "-" + UUID.randomUUID().toString().substring(0, 6), "link:cap-" + i);
+        var validated = svc.notices(c.as(c.steward()), "VALIDATED");
+        assertEquals(1, validated.size()); assertEquals(old.noticeId(), validated.getFirst().noticeId());
+        assertEquals(300, svc.notices(c.as(c.steward()), null).size(), "the unfiltered list keeps its cap");
+        assertEquals(300, svc.notices(c.as(c.steward()), "PREPARED").size(), "the filtered list is capped after filtering");
+    }
 }

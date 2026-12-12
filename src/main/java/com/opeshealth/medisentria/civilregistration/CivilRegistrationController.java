@@ -27,5 +27,6 @@ class CivilRegistrationController {
     @PostMapping("/receipts") ReceiptView receive(@AuthenticationPrincipal Jwt jwt, @RequestBody ReceiptBody b) { return service.receive(Principal.from(jwt), b.receiptId(), b.noticeRef(), b.outcome(), b.registrationReference(), b.reasonCode(), b.eventType(), b.eventDate(), b.registryPersonLink()); }
     @GetMapping("/receipts") List<ReceiptView> quarantined(@AuthenticationPrincipal Jwt jwt) { return service.quarantined(Principal.from(jwt)); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt) { return com.opeshealth.medisentria.reporting.ReportCsv.response("civil-registration-report", service.report(Principal.from(jwt))); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt) { return exporter.csv(Principal.from(jwt), "civil-registration-report", "civil_registration", () -> service.report(Principal.from(jwt))); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

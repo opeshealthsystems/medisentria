@@ -1998,6 +1998,28 @@ test.describe('child health pages (stubbed API; real-API evidence is in the real
     expect(posted[1].body).toMatchObject({ versionLabel: 'CH-SYN-3', rules: [{ measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] });
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test('criteria: the proposer cannot decide their own proposal, readers see decisions without actions', async ({ page }) => {
+    const own = { criteriaId: ID, versionLabel: 'CH-SYN-4', state: 'PROPOSED', proposedBy: 'tester', decidedBy: null, approvalRef: null, packVersion: null,
+      rules: [{ lineNo: 1, measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] };
+    const done = { ...own, criteriaId: '22222222-2222-4222-8222-222222222222', versionLabel: 'CH-SYN-1', state: 'APPROVED', proposedBy: 'officer.synthetic', decidedBy: 'clinician.synthetic', approvalRef: 'approval:syn-ch-1', packVersion: 'v1' };
+    const extra = { ...handlers, '/api/v1/programmes/child-health/criteria$': (r: Route) => r.fulfill({ json: [own, done] }) };
+    await stub(page, ['programmes.child-health.read', 'programmes.child-health.criteria.propose', 'programmes.child-health.criteria.decide'], extra);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/child-health');
+    await expect(page.getByText('Your proposal: another clinician must decide')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    await expect(page.getByText('Decided by clinician.synthetic · approval approval:syn-ch-1')).toBeVisible();
+    await page.context().clearCookies();
+    const reader = await page.context().newPage();
+    await stub(reader, ['programmes.child-health.read'], extra);
+    await signIn(reader, '/sign-in');
+    await reader.goto('/programmes/child-health');
+    await expect(reader.getByRole('heading', { name: 'Growth criteria' })).toBeVisible();
+    await expect(reader.getByText('Awaiting a clinician decision')).toBeVisible();
+    await expect(reader.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    await expect(reader.getByRole('button', { name: 'Propose criteria' })).toHaveCount(0);
+    expect(new URL(reader.url()).pathname).not.toMatch(CODE);
+  });
 });
 
 test.describe('HIV programme pages (stubbed API; real-API evidence is in the real-stack run)', () => {

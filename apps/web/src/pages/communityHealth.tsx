@@ -70,11 +70,19 @@ export function CommunityHealthRecordPage({ id }: { id?: string }) {
   const w = useLoad(() => api<Task>('GET', `${A}/tasks/${enc}`), [id]);
   const step = useAction();
   const [cur, setCur] = useState<Task | null>(null);
-  const [cf, setCf] = useState({ visitTime: '', deviceRef: '', outcomeCode: OUTCOMES[0] });
+  const [signed, setSigned] = useState('');
+  const [signedError, setSignedError] = useState<string | null>(null);
   const [rf, setRf] = useState({ referralRef: '', channel: 'APP' });
   const v = cur ?? w.data;
   const post = async (path: string, body: object) => { const r = await step.run(() => api<Task>('POST', `${A}/tasks/${enc}/${path}`, body)); if (r) setCur(r); };
-  const capture = () => post('visit', { visitTime: new Date(cf.visitTime).toISOString(), capturedAt: new Date().toISOString(), deviceRef: cf.deviceRef, outcomeCode: cf.outcomeCode });
+  // The enrolled device signs the visit offline; the record is passed through exactly as signed (any change invalidates the signature on the server).
+  const capture = async () => {
+    setSignedError(null);
+    let rec: { visitTime?: unknown; capturedAt?: unknown; deviceRef?: unknown; outcomeCode?: unknown; signature?: unknown };
+    try { rec = JSON.parse(signed); } catch { setSignedError(t('chwSignedInvalid')); return; }
+    if (![rec.visitTime, rec.capturedAt, rec.deviceRef, rec.outcomeCode, rec.signature].every((x) => typeof x === 'string' && x.length > 0) || !OUTCOMES.includes(String(rec.outcomeCode)) || !new RegExp(`^${UUIDP}$`).test(String(rec.deviceRef))) { setSignedError(t('chwSignedInvalid')); return; }
+    await post('visit', { visitTime: rec.visitTime, capturedAt: rec.capturedAt, deviceRef: rec.deviceRef, outcomeCode: rec.outcomeCode, signature: rec.signature });
+  };
   const worker = can('community.health-workers.capture'), referrer = can('community.health-workers.refer'), supervisor = can('community.health-workers.review');
   return (
     <Page areaKey="communityHealthWorkers" kind="record" title={t('recordTitle', { area: t('nav.communityHealthWorkers') })} recordLabel={v ? v.householdLink : undefined}>
@@ -108,10 +116,9 @@ export function CommunityHealthRecordPage({ id }: { id?: string }) {
           <Section title={t('chwCapture')}>
             <p className="muted">{t('chwCaptureHelp')}</p>
             <Form busy={step.busy} submitLabel={t('chwCaptureDo')} onSubmit={capture}>
-              <Field label={t('chwVisitTime')}>{(fid) => <input id={fid} type="datetime-local" value={cf.visitTime} onChange={(e) => setCf({ ...cf, visitTime: e.target.value })} required />}</Field>
-              <Field label={t('chwDevice')}>{(fid) => <input id={fid} value={cf.deviceRef} onChange={(e) => setCf({ ...cf, deviceRef: e.target.value })} required pattern={UUIDP} />}</Field>
-              <Field label={t('chwOutcome')}>{(fid) => <select id={fid} value={cf.outcomeCode} onChange={(e) => setCf({ ...cf, outcomeCode: e.target.value })}>{OUTCOMES.map((o) => <option key={o} value={o}>{t(`chwo.${o}` as Key)}</option>)}</select>}</Field>
+              <Field label={t('chwSignedRecord')} hint={t('chwSignedHint')}>{(fid) => <textarea id={fid} rows={6} value={signed} onChange={(e) => setSigned(e.target.value)} required />}</Field>
             </Form>
+            {signedError && <p role="alert" className="error">{signedError}</p>}
           </Section>)}
         {supervisor && v.status === 'VISITED' && (
           <Section title={t('chwReview')}>

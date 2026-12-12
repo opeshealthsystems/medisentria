@@ -112,6 +112,22 @@ public class GeographyService {
         return new Comparison(versionId, base.isEmpty() ? null : base.getFirst(), added, removed, changed);
     }
 
+    /** CSV export of the published administrative units effective on a date (boundary history is preserved by date). Audited. */
+    @org.springframework.transaction.annotation.Transactional
+    public String exportCsv(Principal p, LocalDate date) {
+        gate.require(p, "GEOGRAPHY_EXPORT", READ);
+        if (date == null) throw new IllegalArgumentException("asOf is required");
+        var units = unitsAsOf(p.scope(), date);
+        StringBuilder out = new StringBuilder("level,code,name,parent_code,valid_from,valid_to\n");
+        for (UnitView u : units) out.append(com.opeshealth.medisentria.foundation.facility.FacilityService.csv(u.level())).append(',')
+            .append(com.opeshealth.medisentria.foundation.facility.FacilityService.csv(u.code())).append(',')
+            .append(com.opeshealth.medisentria.foundation.facility.FacilityService.csv(u.name())).append(',')
+            .append(com.opeshealth.medisentria.foundation.facility.FacilityService.csv(u.parentCode())).append(',')
+            .append(u.validFrom()).append(',').append(u.validTo() == null ? "" : u.validTo().toString()).append('\n');
+        audit.record(p, "GEOGRAPHY_EXPORT", "geography", date.toString(), "registry_management", "EXPORTED_" + units.size());
+        return out.toString();
+    }
+
     /** Boundaries in force on a date: the latest published version effective on or before that date. */
     @Transactional(readOnly = true)
     public List<UnitView> asOf(Principal p, LocalDate date) {
@@ -146,13 +162,34 @@ public class GeographyService {
         return out;
     }
 
+    /** Internal (not exposed over HTTP): the published geography version in force on this date, or null. */
+    @Transactional(readOnly = true)
+    public UUID publishedVersionAsOf(Scope scope, LocalDate date) {
+        DatabaseScope.bind(db, scope);
+        var v = db.query("select v.version_id from geography_version v where v.tenant_id=? and v.effective_from<=? and exists(select 1 from geography_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id and e.state='PUBLISHED') order by v.effective_from desc limit 1",
+            (rs, i) -> rs.getObject(1, UUID.class), scope.tenantId(), java.sql.Date.valueOf(date));
+        return v.isEmpty() ? null : v.getFirst();
+    }
+
     private List<UnitView> unitsAsOf(Scope scope, LocalDate date) {
         DatabaseScope.bind(db, scope);
         var version = db.query("select v.version_id from geography_version v where v.tenant_id=? and v.effective_from<=? and exists(select 1 from geography_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id and e.state='PUBLISHED') order by v.effective_from desc limit 1",
             (rs, i) -> rs.getObject(1, UUID.class), scope.tenantId(), java.sql.Date.valueOf(date));
         if (version.isEmpty()) return List.of();
+        return unitsOf(scope, version.getFirst(), date);
+    }
+    private List<UnitView> unitsOf(Scope scope, UUID versionId, LocalDate date) {
         return db.query("select level,code,name,parent_code,valid_from,valid_to from geography_unit where tenant_id=? and version_id=? and valid_from<=? and (valid_to is null or valid_to>?) order by code",
-            UNIT, scope.tenantId(), version.getFirst(), java.sql.Date.valueOf(date), java.sql.Date.valueOf(date));
+            UNIT, scope.tenantId(), versionId, java.sql.Date.valueOf(date), java.sql.Date.valueOf(date));
+    }
+
+    /** Internal: area codes in force on this date in one named geography version, so a caller can validate and record against the same version. */
+    @Transactional(readOnly = true)
+    public Set<String> effectiveCodes(Scope scope, UUID versionId, LocalDate date) {
+        DatabaseScope.bind(db, scope);
+        Set<String> out = new TreeSet<>();
+        if (versionId != null) unitsOf(scope, versionId, date).forEach(u -> out.add(u.code()));
+        return out;
     }
     private static final org.springframework.jdbc.core.RowMapper<UnitView> UNIT = (rs, i) -> new UnitView(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
         rs.getDate(5).toLocalDate(), rs.getDate(6) == null ? null : rs.getDate(6).toLocalDate());

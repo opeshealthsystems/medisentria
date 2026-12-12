@@ -206,4 +206,27 @@ public class ConsentGovernanceService {
         long erasureRestricted = cases.stream().filter(k -> k.caseType().equals("ERASURE") && k.outcome() != null && !k.outcome().equals("FULFILLED")).count();
         return new Report(all.size(), st.apply("DRAFT"), st.apply("ACTIVE"), st.apply("SUSPENDED"), st.apply("RETIRED"), consents, withdrawn, pending, cases.size() - decided, decided, erasureRestricted);
     }
+
+    /**
+     * Governed export of the policy register: one row per policy with aggregate counts only. No subject, recipient or
+     * evidence references leave the system through this export; every export is audited.
+     */
+    @Transactional
+    public String exportCsv(Principal p) {
+        gate.require(p, "CONSENT_POLICY_EXPORT", READ);
+        var all = db.queryForList("select policy_id from ig_policy where tenant_id=? order by created_at", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i)).toList();
+        StringBuilder out = new StringBuilder("policy_ref,version,purpose_code,legal_basis,statutory_required,status,consents,withdrawn,notices_pending,rights_open,rights_decided\n");
+        for (PolicyView v : all) {
+            long withdrawn = v.consents().stream().filter(ConsentView::withdrawn).count();
+            long pending = v.notices().stream().filter(n -> !n.acknowledged()).count();
+            long decided = v.rightsCases().stream().filter(k -> k.outcome() != null).count();
+            out.append(com.opeshealth.medisentria.foundation.facility.FacilityService.csv(v.policyRef())).append(',').append(v.version()).append(',')
+                .append(com.opeshealth.medisentria.foundation.facility.FacilityService.csv(v.purposeCode())).append(',')
+                .append(com.opeshealth.medisentria.foundation.facility.FacilityService.csv(v.legalBasis())).append(',').append(v.statutoryRequired()).append(',')
+                .append(v.status()).append(',').append(v.consents().size()).append(',').append(withdrawn).append(',').append(pending).append(',')
+                .append(v.rightsCases().size() - decided).append(',').append(decided).append('\n');
+        }
+        audit.record(p, "CONSENT_POLICY_EXPORT", "ig_policy", p.scope().tenantId().toString(), P, "EXPORTED_" + all.size());
+        return out.toString();
+    }
 }

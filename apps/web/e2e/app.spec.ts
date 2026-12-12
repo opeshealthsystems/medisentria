@@ -18,7 +18,7 @@ const grant = { grantId: ID, subject: 'new.user', role: 'auditor', resourceScope
 const facility = { facilityRef: ID, revision: 1, officialCode: 'FAC-DEMO-1', state: 'SUBMITTED', licenceExpiry: '2027-01-01', geographyCode: 'CE-01', eligibleForOfficialReports: false };
 const release = { releaseId: ID, systemUri: 'http://loinc.org', version: '2.77', edition: 'STANDARD', status: 'IMPORTED', conceptCount: 2, mappingCount: 0, sourceLicence: 'synthetic', contentSha256: 'a'.repeat(64) };
 const version = { versionId: ID, countryCode: 'CM', authorityRef: 'synthetic-authority', effectiveFrom: '2026-01-01', status: 'IMPORTED', unitCount: 3 };
-const auditRow = { seq: 7, actor: 'tester', action: 'ACCESS_LIST', resourceType: 'access_grant', decision: 'ALLOW', reasonCode: null, purpose: 'audit_review', occurredAt: '2026-01-02T10:00:00Z', hash: 'b'.repeat(64) };
+const auditRow = { seq: 7, actor: 'tester', action: 'ACCESS_LIST', resourceType: 'access_grant', resourceRef: 'grant-ref-7', correlationId: 'corr-7', decision: 'ALLOW', reasonCode: null, purpose: 'audit_review', occurredAt: '2026-01-02T10:00:00Z', hash: 'b'.repeat(64) };
 const account = { subject: 'user-7', status: 'SUSPENDED', mfaStatus: 'ENROLLED', sessionExpiry: '2026-01-03T10:00:00Z', deviceRef: 'device-1', lastEventAt: '2026-01-02T10:00:00Z' };
 const secEvent = { seq: 3, eventType: 'SESSION_REVOKED', subject: 'someone', sessionRef: null, deviceRef: null, purpose: 'foundation_administration', occurredAt: '2026-01-02T10:00:00Z', actor: 'tester' };
 
@@ -68,9 +68,9 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
     [/\/access\/me$/, json({ subject: 'tester', roles, capabilities: caps })],
     [/\/access\/grants$/, json([grant])], [/\/access\/grants\/[0-9a-f-]{36}$/, json({ grant, requestedAt: '2026-01-01T09:00:00Z', decisions: [{ state: 'APPROVED', actor: 'approver-1', approvalRef: 'approval:history-1', occurredAt: '2026-01-01T10:00:00Z' }] })], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
     [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)], [/\/api\/v1\/foundation\/facilities(\?.*)?$/, json([facility])],
-    [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
+    [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/[0-9a-f-]{36}$/, json(version)], [/\/terminology\/releases\/[0-9a-f-]{36}$/, json(release)], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
     [/\/terminology\/releases$/, json([release])], [/\/terminology\/history\?/, json([{ seq: 1, action: 'PUBLISH', releaseId: ID, previousReleaseId: null, approvalRef: 'approval:pub-1', actor: 'reviewer-1', occurredAt: '2026-01-01T10:00:00Z' }])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
-    [/\/audit\/events/, json([auditRow])], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
+    [/\/audit\/register\/\d+$/, json(auditRow)], [/\/audit\/register\?/, json({ items: [auditRow], nextBeforeSeq: null })], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
     [/\/audit\/verification$/, json({ valid: true, verifiedCount: 5, brokenAtSeq: null })],
     [/\/identity\/report$/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
     [/\/identity\/report\?/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
@@ -174,6 +174,17 @@ test.describe('routes and redirects', () => {
     await expect(page).toHaveURL(/\/team-access$/);
     await page.goForward();
     await expect(page.getByRole('heading', { level: 1, name: /Team access: details/ })).toBeVisible();
+  });
+
+  test('audit entry detail shows the record reference and request trace', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto('/audit-trail/records/7');
+    await expect(page.getByText('grant-ref-7')).toBeVisible();
+    await expect(page.getByText('corr-7')).toBeVisible();
+    await page.goto('/audit-trail');
+    await expect(page.getByLabel('Who (account reference)')).toBeVisible();
+    await expect(page.getByLabel('Record type')).toBeVisible();
   });
 
   test('after sign-out the back button does not reveal protected content', async ({ page }) => {
@@ -320,6 +331,25 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await page.getByLabel('Approval reference').fill('approval:cs');
     await publish.click();
     expect(published).toEqual({ approvalRef: 'approval:cs' });
+  });
+
+  test('code sets: rollback is offered only on the active release; areas report lists unmapped facilities', async ({ page }) => {
+    await stub(page, everything, { [`/terminology/releases/${ID}$`]: (r) => r.fulfill({ json: { ...release, status: 'ACTIVE' } }),
+      '/geography/report$': (r) => r.fulfill({ json: { versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: ['fac-unmapped-1'] } }) });
+    await signIn(page);
+    await page.goto(`/code-sets/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Roll back' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0);
+    await page.goto('/administrative-areas/reports');
+    await expect(page.getByRole('link', { name: 'fac-unmapped-1' })).toBeVisible();
+  });
+
+  test('code sets: an imported release offers publish but no rollback', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto(`/code-sets/records/${ID}`);
+    await expect(page.getByRole('button', { name: 'Publish' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Roll back' })).toHaveCount(0);
   });
 
   test('server refusals are explained in plain language and keep the page usable', async ({ page }) => {
@@ -599,7 +629,7 @@ test.describe('review findings', () => {
 
   test('French workflow shows translated headings, actions, reasons and events', async ({ page }) => {
     await stub(page, everything, {
-      '/audit/events': (r) => r.fulfill({ json: [{ ...auditRow, decision: 'DENY', reasonCode: 'STEP_UP_REQUIRED', action: 'FACILITY_APPROVE' }] }),
+      '/audit/register$': (r) => r.fulfill({ json: { items: [{ ...auditRow, decision: 'DENY', reasonCode: 'STEP_UP_REQUIRED', action: 'FACILITY_APPROVE' }], nextBeforeSeq: null } }),
       '/geography/units$': (r) => r.fulfill({ json: [{ level: 'REGION', code: 'CE', name: 'Centre', parentCode: null }] }),
     });
     await signIn(page);

@@ -60,6 +60,49 @@ public class AuditEvidenceService {
         return rows;
     }
 
+    public record Page(List<AuditService.Row> items, Long nextBeforeSeq) {}
+
+    /**
+     * Newest-first register of the tenant's audit events. Optional period, actor, action, resource-type (scope) and decision filters are applied
+     * in SQL before the page cap; the cursor is the lowest sequence already shown ({@code beforeSeq}). Each read is itself audited.
+     */
+    @Transactional
+    public Page register(Principal p, Instant start, Instant end, String actor, String action, String resourceType, String decision, Long beforeSeq, int limit) {
+        gate.require(p, "AUDIT_SEARCH", READ);
+        if ((start == null) != (end == null)) throw gate.reject(p, "AUDIT_SEARCH", "audit_event", "period", PURPOSE, "AUDIT_INVALID_PERIOD");
+        if (start != null) period(p, "AUDIT_SEARCH", start, end);
+        if (limit < 1 || limit > 200) throw new IllegalArgumentException("Invalid limit");
+        actor = blankToNull(actor); action = blankToNull(action); resourceType = blankToNull(resourceType); decision = blankToNull(decision);
+        if (actor != null) Check.match(actor, Check.OPAQUE, "actor");
+        if (action != null) Check.match(action, ACTION, "action");
+        if (resourceType != null) Check.match(resourceType, ACTION, "resourceType");
+        if (decision != null) Check.in(decision, Set.of("ALLOW", "DENY"), "decision");
+        long cursor = beforeSeq == null || beforeSeq < 1 ? Long.MAX_VALUE : beforeSeq;
+        var rows = db.query("select " + COLUMNS + " from audit_event where tenant_id=? and seq<?"
+                + " and (?::timestamptz is null or occurred_at>=?::timestamptz) and (?::timestamptz is null or occurred_at<?::timestamptz)"
+                + " and (?::text is null or actor=?::text) and (?::text is null or action=?::text)"
+                + " and (?::text is null or resource_type=?::text) and (?::text is null or decision=?::text) order by seq desc limit ?",
+            MAP, p.scope().tenantId(), cursor, ts(start), ts(start), ts(end), ts(end), actor, actor, action, action, resourceType, resourceType, decision, decision, limit + 1);
+        audit.record(p, "AUDIT_SEARCH", "audit_event", "register", PURPOSE, "VIEWED");
+        boolean more = rows.size() > limit;
+        List<AuditService.Row> items = more ? List.copyOf(rows.subList(0, limit)) : rows;
+        return new Page(items, more ? items.getLast().seq() : null);
+    }
+
+    /** One event by sequence number, for the record page. */
+    @Transactional
+    public AuditService.Row event(Principal p, long seq) {
+        gate.require(p, "AUDIT_SEARCH", READ);
+        var row = db.query("select " + COLUMNS + " from audit_event where tenant_id=? and seq=?", MAP, p.scope().tenantId(), seq).stream().findFirst()
+            .orElseThrow(() -> new FoundationExceptions.Missing());
+        audit.record(p, "AUDIT_SEARCH", "audit_event", "event", PURPOSE, "VIEWED");
+        return row;
+    }
+
+    private static final java.util.regex.Pattern ACTION = java.util.regex.Pattern.compile("[A-Za-z0-9_.:-]{1,100}");
+    private static String blankToNull(String v) { return v == null || v.isBlank() ? null : v.trim(); }
+    private static java.sql.Timestamp ts(Instant i) { return i == null ? null : java.sql.Timestamp.from(i); }
+
     static String csv(List<AuditService.Row> rows, Instant start, Instant end, long headSeq, String headHash) {
         StringBuilder b = new StringBuilder("# period_start=" + start + ",period_end=" + end + ",chain_head_seq=" + headSeq + ",chain_head_hash=" + headHash + "\n");
         b.append("seq,event_id,occurred_at,actor,action,resource_type,resource_ref,purpose,decision,reason_code,correlation_id,prev_hash,hash\n");

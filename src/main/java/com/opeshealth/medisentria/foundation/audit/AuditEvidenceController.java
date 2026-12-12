@@ -22,6 +22,12 @@ class AuditEvidenceController {
             @RequestParam(required = false) String decision, @RequestParam(defaultValue = "0") long afterSeq, @RequestParam(defaultValue = "50") int limit) {
         return service.search(Principal.from(jwt), from, to, decision, afterSeq, limit);
     }
+    @GetMapping("/register") AuditEvidenceService.Page register(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to,
+            @RequestParam(required = false) String actor, @RequestParam(required = false) String action, @RequestParam(required = false) String resourceType,
+            @RequestParam(required = false) String decision, @RequestParam(required = false) Long beforeSeq, @RequestParam(defaultValue = "50") int limit) {
+        return service.register(Principal.from(jwt), from, to, actor, action, resourceType, decision, beforeSeq, limit);
+    }
+    @GetMapping("/register/{seq}") AuditService.Row event(@AuthenticationPrincipal Jwt jwt, @PathVariable long seq) { return service.event(Principal.from(jwt), seq); }
     @PostMapping("/exports") AuditEvidenceService.ExportView request(@AuthenticationPrincipal Jwt jwt, @RequestBody ExportBody b) {
         return service.requestExport(Principal.from(jwt), b.exportId(), b.periodStart(), b.periodEnd(), b.recipientRef());
     }

@@ -68,7 +68,7 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
     [/\/access\/grants$/, json([grant])], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
     [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)], [/\/api\/v1\/foundation\/facilities(\?.*)?$/, json([facility])],
     [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
-    [/\/terminology\/releases$/, json([release])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
+    [/\/terminology\/releases$/, json([release])], [/\/terminology\/history\?/, json([{ seq: 1, action: 'PUBLISH', releaseId: ID, previousReleaseId: null, approvalRef: 'approval:pub-1', actor: 'reviewer-1', occurredAt: '2026-01-01T10:00:00Z' }])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
     [/\/audit\/events/, json([auditRow])], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
     [/\/audit\/verification$/, json({ valid: true, verifiedCount: 5, brokenAtSeq: null })],
     [/\/identity\/report$/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
@@ -345,6 +345,14 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Session ended' })).toBeVisible();
     await page.goto('/account-security/records/999');
     await expect(page.getByRole('alert')).toContainText('not found');
+  });
+
+  test('code set record shows the publication history with approval references', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto(`/code-sets/records/${ID}`);
+    await expect(page.getByRole('heading', { level: 2, name: 'Publication history' })).toBeVisible();
+    await expect(page.getByText('approval:pub-1')).toBeVisible();
   });
 
   test('personal account is separate from security administration', async ({ page }) => {

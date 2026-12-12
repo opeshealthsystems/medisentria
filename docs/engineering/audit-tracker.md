@@ -6,6 +6,8 @@ One row per merged PR/commit. HealthCore reuse column says what was reused from 
 |---|---|---|---|---|---|---|---|
 | 2026-12-11 | (this PR) | process | - | - | n/a | Owner rules in CLAUDE.md, this tracker | - |
 
+| 2026-12-12 | see PR | CORE-09 release register filters, publication history, governed impact export (build/claude-core-09) | see PR | local CI-equivalent: pass (JDK 25, PostgreSQL 16, `gradle migrateSchema check bootJar`); web tsc+vitest, targeted Playwright: pass | HealthCore terminology-cdss already evaluated in the reuse module; nothing new reusable for history/export; reused TerminologyService, Gate, AuditService, FacilityService.csv | releases?system&status, history pointers, step-up impact CSV; UI history table and download; no migration | PARTIAL: no asymmetric signature, Institutional Data Engine coordination pending |
+
 ## Module queue
 
 | Module | State | Branch |

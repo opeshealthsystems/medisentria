@@ -31,6 +31,10 @@ public class TerminologyService {
     public record ReleaseView(UUID releaseId, String systemUri, String version, String edition, String sourceLicence, String contentSha256,
                               int conceptCount, int mappingCount, String status, String importedBy, String integrity) {}
     public record Impact(UUID releaseId, UUID activeReleaseId, List<String> added, List<String> removed, List<String> displayChanged, List<String> unmappedCodes) {}
+    public record Pointer(long seq, String action, UUID releaseId, UUID previousReleaseId, String approvalRef, String actor, java.time.Instant occurredAt) {}
+    public static final Set<String> STATUSES = Set.of("ACTIVE", "SUPERSEDED", "IMPORTED");
+    /** Governed export of release impact: steward or reviewer with fresh step-up. */
+    public static final Gate.Requirement EXPORT = Gate.Requirement.of(Set.of("terminology_steward", "clinical_reviewer"), Set.of("terminology_management"), true);
     public record ConceptView(String systemUri, String version, String code, String display, String language, UUID releaseId) {}
 
     private final JdbcTemplate db;
@@ -147,6 +151,39 @@ public class TerminologyService {
         gate.require(p, "TERMINOLOGY_LIST", READ);
         return db.query("select release_id from terminology_release where tenant_id=? order by imported_at desc limit 200", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId())
             .stream().map(id -> release(p.scope(), id)).toList();
+    }
+
+    /** CORE-09-P01: register filtered by code system and status. */
+    @Transactional(readOnly = true)
+    public List<ReleaseView> releases(Principal p, String systemUri, String status) {
+        String st = status == null || status.isBlank() ? null : Check.in(status, STATUSES, "status");
+        String sys = systemUri == null || systemUri.isBlank() ? null : systemUri;
+        if (sys != null && !CodeSystems.known(sys)) throw new IllegalArgumentException("Unknown code system");
+        return releases(p).stream().filter(r -> (sys == null || r.systemUri().equals(sys)) && (st == null || r.status().equals(st))).toList();
+    }
+
+    /** CORE-09-P02: every publish/rollback pointer for a code system, oldest first, with approval and previous release. */
+    @Transactional(readOnly = true)
+    public List<Pointer> history(Principal p, String systemUri) {
+        gate.require(p, "TERMINOLOGY_HISTORY", READ);
+        if (!CodeSystems.known(systemUri)) throw new IllegalArgumentException("Unknown code system");
+        return db.query("select seq,action,release_id,previous_release_id,approval_ref,actor,occurred_at from terminology_active where tenant_id=? and system_uri=? order by seq",
+            (rs, i) -> new Pointer(rs.getLong(1), rs.getString(2), rs.getObject(3, UUID.class), rs.getObject(4, UUID.class), rs.getString(5), rs.getString(6),
+                rs.getObject(7, java.time.OffsetDateTime.class).toInstant()), p.scope().tenantId(), systemUri);
+    }
+
+    /** CORE-09-P03: governed CSV of a release's impact (added, removed, display changes, unmapped codes). Step-up; audited with row count. */
+    @Transactional
+    public String exportImpactCsv(Principal p, UUID releaseId) {
+        gate.require(p, "TERMINOLOGY_EXPORT", EXPORT);
+        Impact i = impact(p, releaseId);
+        StringBuilder out = new StringBuilder("change,code_and_language\n");
+        int n = 0;
+        for (var e : List.of(Map.entry("ADDED", i.added()), Map.entry("REMOVED", i.removed()), Map.entry("DISPLAY_CHANGED", i.displayChanged()), Map.entry("UNMAPPED", i.unmappedCodes()))) {
+            for (String code : e.getValue()) { out.append(e.getKey()).append(',').append(com.opeshealth.medisentria.foundation.facility.FacilityService.csv(code)).append('\n'); n++; }
+        }
+        audit.record(p, "TERMINOLOGY_EXPORT", "terminology_release", releaseId.toString(), "terminology_management", "EXPORTED_" + n);
+        return out.toString();
     }
 
     private UUID activeRelease(Scope scope, String systemUri) {

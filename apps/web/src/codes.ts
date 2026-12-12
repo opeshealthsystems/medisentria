@@ -186,6 +186,8 @@ const ACTIONS: Record<string, [string, string]> = {
   IDENTITY_SUSPEND: ['Suspended an account', 'Compte suspendu'],
   IDENTITY_REACTIVATE: ['Reactivated an account', 'Compte réactivé'],
   IDENTITY_REPORT: ['Viewed the security report', 'Consultation du rapport de sécurité'],
+  TERMINOLOGY_HISTORY: ['Viewed code set publication history', 'Historique des publications consulté'],
+  TERMINOLOGY_EXPORT: ['Exported a code set release impact', 'Impact d’une version de code exporté'],
   TERMINOLOGY_IMPORT: ['Imported a code set release', 'Publication de jeu de codes importée'],
   TERMINOLOGY_IMPACT: ['Reviewed release impact', 'Impact de la publication examiné'],
   TERMINOLOGY_PUBLISH: ['Published a code set release', 'Publication de jeu de codes publiée'],

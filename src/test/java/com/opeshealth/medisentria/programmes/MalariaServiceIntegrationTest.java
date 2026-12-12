@@ -240,4 +240,19 @@ class MalariaServiceIntegrationTest extends FoundationTestBase {
         assertEquals(7L, cell(malaria.report(k.as(k.clinician())), "TESTED").value(), "all seven tested: no small remainder");
     }
 
+
+    @Test void deathsAndNoOutcomeAreProtectedAsOnePartitionInTheDashboardAndCsv() { // Codex review: joint outcome partition
+        Ctx c = ctx();
+        Instant when = Instant.now().minus(Duration.ofHours(5));
+        java.util.List<UUID> rs = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) rs.add(confirmedRecord(c, "link:o" + i));
+        for (int i = 0; i < 10; i++) malaria.addEvidence(c.as(c.malariaOfficer()), rs.get(i), UUID.randomUUID(), "OUTCOME", "evidence:od" + i, "DIED", when);
+        malaria.addEvidence(c.as(c.malariaOfficer()), rs.get(10), UUID.randomUUID(), "OUTCOME", "evidence:or", "RECOVERED", when); // 9 remain without outcome
+        var d = malaria.report(c.as(c.clinician()));
+        assertEquals(20L, cell(d, "CONFIRMED_CASES").value()); assertEquals(10L, cell(d, "DEATHS").value());
+        assertTrue(cell(d, "WITHOUT_OUTCOME").suppressed(), "20 - 10 - 9 would reveal one other recorded outcome");
+        String csv = malaria.exportCsv(c.as(c.clinician()));
+        assertTrue(csv.contains("indicator,WITHOUT_OUTCOME,SUPPRESSED\r\n")); assertFalse(csv.contains("indicator,WITHOUT_OUTCOME,9"));
+    }
+
 }

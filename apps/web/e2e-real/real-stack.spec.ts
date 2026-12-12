@@ -225,8 +225,11 @@ test.describe.serial('malaria programme on the real stack', () => {
     await mal.screenshot({ path: `${SHOTS}/malaria-record-en-desktop.png`, fullPage: true });
 
     const clinician = await asUser(browser, 'clinician.synthetic', '/programmes/malaria/reports');
-    await expect(clinician.getByRole('row', { name: /^Confirmed cases 1$/ })).toBeVisible();
-    await expect(clinician.getByRole('row', { name: /^Tested positive 1$/ })).toBeVisible();
+    // One confirmed, tested-positive case is a small count: the dashboard withholds it and never prints the number.
+    await expect(clinician.getByRole('row', { name: /^Confirmed cases Withheld \(small number\)$/ })).toBeVisible();
+    await expect(clinician.getByRole('row', { name: /^Tested positive Withheld \(small number\)$/ })).toBeVisible();
+    await expect(clinician.getByRole('row', { name: /^Confirmed cases 1$/ })).toHaveCount(0);
+    await expect(clinician.getByRole('row', { name: /^Tested positive 1$/ })).toHaveCount(0);
     await clinician.screenshot({ path: `${SHOTS}/malaria-reports-en-desktop.png`, fullPage: true });
     const fr = await asUser(browser, 'clinician.synthetic', '/programmes/malaria', 'fr');
     await fr.setViewportSize({ width: 390, height: 844 });

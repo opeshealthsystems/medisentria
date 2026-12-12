@@ -216,7 +216,7 @@ public class MalariaService {
     }
 
     /** Parts of the confirmed cases that are published beside it; each part and its unpublished remainder must both be safe to disclose. */
-    private static final List<String> PARTS_OF_CONFIRMED = List.of("TESTED", "TESTED_POSITIVE", "TREATMENT_RECORDED", "DEATHS", "WITHOUT_OUTCOME", "PREVENTION_RECORDED", "RECURRENCE_NOT_RECONCILED");
+    private static final List<String> PARTS_OF_CONFIRMED = List.of("TESTED", "TESTED_POSITIVE", "TREATMENT_RECORDED", "PREVENTION_RECORDED", "RECURRENCE_NOT_RECONCILED");
 
     /** Applies the shared programme disclosure rules (NcdService.cell, conditionCells and totalRevealsWithheld) to the raw malaria figures. */
     static Dashboard publish(Report r) {
@@ -227,8 +227,10 @@ public class MalariaService {
         raw.put("RECURRENCE_NOT_RECONCILED", r.recurrenceNotReconciled());
         Set<String> withheld = new HashSet<>();
         raw.forEach((k, v) -> { if (NcdService.cell(k, v).suppressed()) withheld.add(k); }); // primary
-        for (String part : PARTS_OF_CONFIRMED) protect("CONFIRMED_CASES", part, raw, withheld);
-        protect("TESTED", "TESTED_POSITIVE", raw, withheld); // tested minus positive is the negative/inconclusive remainder
+        for (String part : PARTS_OF_CONFIRMED) protect("CONFIRMED_CASES", List.of(part), raw, withheld);
+        // Deaths and no-outcome are disjoint parts of confirmed cases: the joint remainder (other recorded outcomes) must be protected too.
+        protect("CONFIRMED_CASES", List.of("DEATHS", "WITHOUT_OUTCOME"), raw, withheld);
+        protect("TESTED", List.of("TESTED_POSITIVE"), raw, withheld); // tested minus positive is the negative/inconclusive remainder
         List<NcdService.Cell> cells = raw.entrySet().stream().map(e -> withheld.contains(e.getKey()) ? new NcdService.Cell(e.getKey(), null, true) : new NcdService.Cell(e.getKey(), e.getValue(), false)).toList();
         // Missing is never zero, and a percentage over a withheld figure would reveal it.
         String coverage = r.confirmedCases() == 0 || withheld.contains("CONFIRMED_CASES") || withheld.contains("PREVENTION_RECORDED") ? null
@@ -236,12 +238,14 @@ public class MalariaService {
         return new Dashboard(NcdService.SUPPRESSION_THRESHOLD, cells, coverage);
     }
 
-    /** total = part + remainder. The remainder is not published but follows by subtraction: complementary suppression withholds the part when the remainder is small, and the total is withheld when both are small. */
-    private static void protect(String total, String part, Map<String, Long> raw, Set<String> withheld) {
+    /** total = parts + remainder (a disjoint partition). The remainder is not published but follows by subtraction: complementary suppression withholds the part when the remainder is small, and the total is withheld when both are small. */
+    private static void protect(String total, List<String> parts, Map<String, Long> raw, Set<String> withheld) {
         Map<String, Long> split = new LinkedHashMap<>();
-        split.put(part, raw.get(part)); split.put(part + "_REMAINDER", raw.get(total) - raw.get(part));
+        long rest = raw.get(total);
+        for (String part : parts) { split.put(part, raw.get(part)); rest -= raw.get(part); }
+        split.put("REMAINDER", rest); // never published, but derivable as total minus the shown parts
         List<NcdService.Cell> cells = NcdService.conditionCells(split);
-        if (cells.getFirst().suppressed()) withheld.add(part);
+        for (NcdService.Cell c : cells) if (c.suppressed() && parts.contains(c.indicator())) withheld.add(c.indicator());
         if (NcdService.totalRevealsWithheld(split, cells)) withheld.add(total);
     }
 

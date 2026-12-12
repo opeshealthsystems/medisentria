@@ -44,4 +44,11 @@ class MalariaDashboardRulesTest {
         assertEquals("50.0", d.interventionCoveragePercent());
         assertTrue(d.cells().stream().noneMatch(NcdService.Cell::suppressed));
     }
+
+    @Test void theOutcomePartitionIsProtectedJointly() {
+        var d = MalariaService.publish(new MalariaService.Report(20, 0, 20, 20, 20, 10, 9, 20, null, 0));
+        assertEquals(20L, cell(d, "CONFIRMED_CASES").value()); assertEquals(10L, cell(d, "DEATHS").value());
+        assertTrue(cell(d, "WITHOUT_OUTCOME").suppressed(), "20 - 10 - 9 = 1 other outcome would be revealed");
+    }
+
 }

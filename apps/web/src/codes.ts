@@ -958,6 +958,7 @@ const REASONS: Record<string, [string, string]> = {
   INCIDENT_NEEDS_REVIEWED_SIGNAL: ['an incident needs a signal that exceeded its threshold and was sent to investigation', 'un incident exige un signal ayant dépassé son seuil et envoyé en enquête'],
   INCIDENT_REF_EXISTS: ['this incident reference is already used', 'cette référence d’incident est déjà utilisée'],
   NOT_INCIDENT_COMMANDER: ['only the incident commander can do this', 'seul le commandant d’incident peut le faire'],
+  CODE_NOT_IN_PUBLISHED_RELEASE: ['the test code is not in the published code list for its system', 'le code de test ne figure pas dans la liste de codes publiée pour son système'],
   NOT_SENDING_COMMANDER: ['only the commander who proposed the handover can withdraw it', 'seul le commandant qui a proposé la passation peut la retirer'],
   TRANSFER_CANCELLED: ['this handover was withdrawn', 'cette passation a été retirée'],
   TRANSFER_ALREADY_ACKNOWLEDGED: ['this handover was already acknowledged', 'cette passation a déjà été acceptée'],

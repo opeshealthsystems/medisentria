@@ -146,6 +146,15 @@ public class GeographyService {
         return out;
     }
 
+    /** Internal (not exposed over HTTP): the published geography version in force on this date, or null. */
+    @Transactional(readOnly = true)
+    public UUID publishedVersionAsOf(Scope scope, LocalDate date) {
+        DatabaseScope.bind(db, scope);
+        var v = db.query("select v.version_id from geography_version v where v.tenant_id=? and v.effective_from<=? and exists(select 1 from geography_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id and e.state='PUBLISHED') order by v.effective_from desc limit 1",
+            (rs, i) -> rs.getObject(1, UUID.class), scope.tenantId(), java.sql.Date.valueOf(date));
+        return v.isEmpty() ? null : v.getFirst();
+    }
+
     private List<UnitView> unitsAsOf(Scope scope, LocalDate date) {
         DatabaseScope.bind(db, scope);
         var version = db.query("select v.version_id from geography_version v where v.tenant_id=? and v.effective_from<=? and exists(select 1 from geography_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id and e.state='PUBLISHED') order by v.effective_from desc limit 1",

@@ -157,4 +157,12 @@ class PopulationServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> svc.report(c.as(nobody), 5));
         assertThrows(IllegalArgumentException.class, () -> svc.report(c.as(c.analyst()), 0));
     }
+
+    @Test void eachEstimateRecordsTheGeographyVersionItsAreasWereCheckedAgainst() { // MS-02-T03 (geography version gap)
+        Ctx c = ctx();
+        UUID geo = geography.report(c.as(c.geoSteward())).versions().getFirst().versionId();
+        var v = svc.propose(c.as(c.steward()), est(UUID.randomUUID(), 2022, d1Lines(5000, 5200)));
+        assertEquals(geo, v.geographyVersionId());
+        assertEquals(geo, svc.decide(c.as(c.reviewer()), v.versionId(), "APPROVE", "approval:pop").geographyVersionId(), "kept through the decision");
+    }
 }

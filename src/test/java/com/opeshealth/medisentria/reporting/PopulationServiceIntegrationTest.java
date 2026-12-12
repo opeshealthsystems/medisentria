@@ -165,4 +165,20 @@ class PopulationServiceIntegrationTest extends FoundationTestBase {
         assertEquals(geo, v.geographyVersionId());
         assertEquals(geo, svc.decide(c.as(c.reviewer()), v.versionId(), "APPROVE", "approval:pop").geographyVersionId(), "kept through the decision");
     }
+
+    @Test void areaCodesAreLoadedFromTheSameGeographyVersionThatIsRecorded() { // MS-02-T03 (one version resolved once)
+        Ctx c = ctx();
+        UUID old = geography.report(c.as(c.geoSteward())).versions().getFirst().versionId();
+        String gr = subject("gr2"); grant(c.tenant(), gr, "government_reviewer", "registry_management");
+        UUID next = UUID.randomUUID();
+        geography.importVersion(c.as(c.geoSteward()), new ImportCommand(next, "CM", "authority:syn2", LocalDate.of(2025, 1, 1), List.of(
+            new UnitInput("REGION", "SYN-R1", "R", null, LocalDate.of(2020, 1, 1), null), new UnitInput("DISTRICT", "SYN-D9", "D9", "SYN-R1", LocalDate.of(2020, 1, 1), null))));
+        geography.publish(c.as(gr), next, "approval:geo2");
+        LocalDate today = LocalDate.now(java.time.ZoneOffset.UTC);
+        assertTrue(geography.effectiveCodes(principal(c.tenant(), c.steward()).scope(), old, today).contains("SYN-D1"), "codes come from the named version, not the newest");
+        assertFalse(geography.effectiveCodes(principal(c.tenant(), c.steward()).scope(), next, today).contains("SYN-D1"));
+        var v = svc.propose(c.as(c.steward()), est(UUID.randomUUID(), 2022, List.of(ln("SYN-D9", "0-4", "all", 900))));
+        assertEquals(next, v.geographyVersionId(), "the recorded version is the one whose codes validated the areas");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.propose(c.as(c.steward()), est(UUID.randomUUID(), 2022, d1Lines(5000, 5200))), "an area absent from the recorded version is refused");
+    }
 }

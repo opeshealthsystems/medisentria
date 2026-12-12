@@ -120,7 +120,7 @@ public class PopulationService {
         int thisYear = LocalDate.now(ZoneOffset.UTC).getYear();
         if (!projection && c.referenceYear() > thisYear) throw gate.reject(p, "POPULATION_PROPOSE", "pop_version", ref, "population_denominators", "ESTIMATE_FOR_FUTURE_YEAR");
         UUID geoVersion = geography.publishedVersionAsOf(p.scope(), LocalDate.now(ZoneOffset.UTC));
-        Set<String> inForce = geography.effectiveCodes(p.scope(), LocalDate.now(ZoneOffset.UTC));
+        Set<String> inForce = geography.effectiveCodes(p.scope(), geoVersion, LocalDate.now(ZoneOffset.UTC));
         if (!inForce.containsAll(cells.stream().map(Cell::areaCode).collect(java.util.stream.Collectors.toSet()))) throw gate.reject(p, "POPULATION_PROPOSE", "pop_version", ref, "population_denominators", "GEOGRAPHY_NOT_EFFECTIVE");
         if (c.supersedesVersionId() != null) {
             var old = head(t, c.supersedesVersionId());

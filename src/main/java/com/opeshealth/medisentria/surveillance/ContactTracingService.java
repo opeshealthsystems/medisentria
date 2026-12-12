@@ -122,6 +122,9 @@ public class ContactTracingService {
         } else {
             if (restricted(t, incidentId)) throw gate.reject(p, "CONTACT_CREATE", "ob_incident", incidentId.toString(), "contact_tracing", "CONTACTS_RESTRICTED");
             if (retentionUntil != null && !retentionUntil.equals(set.getFirst())) throw new FoundationExceptions.Conflict("RETENTION_MISMATCH");
+            // Every linkage is checked against its own purpose: the set's fixed retention date must be within what this purpose allows today.
+            if (set.getFirst().isAfter(LocalDate.now().plusDays(purpose.getFirst().maxRetentionDays())))
+                throw gate.reject(p, "CONTACT_CREATE", "ct_contact", contactId.toString(), "contact_tracing", "RETENTION_EXCEEDS_PURPOSE");
         }
         if (!db.queryForList("select 1 from ct_contact where tenant_id=? and incident_id=? and person_link=?", Integer.class, t, incidentId, personLink).isEmpty()) throw new FoundationExceptions.Conflict("CONTACT_EXISTS");
         db.update("insert into ct_contact(tenant_id,contact_id,incident_id,person_link,exposure_date,exposure_kind,purpose_ref,purpose_id,created_by) values (?,?,?,?,?,?,?,?,?)",

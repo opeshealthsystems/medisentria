@@ -109,4 +109,26 @@ class ContactPurposeRegisterIntegrationTest extends FoundationTestBase {
         assertEquals(y, svc.proposePurpose(c.as(c.cmd()), cmd));
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.proposePurpose(c.as(c.cmd()), new PurposeCommand(cmd.purposeId(), "purpose:y", cmd.description(), cmd.legalBasis(), 11)));
     }
+
+    @Test void everyLinkageIsCheckedAgainstItsPurposeEvenInAnExistingSet() {
+        Ctx c = ctx();
+        var long90 = svc.proposePurpose(c.as(c.cmd()), purpose("purpose:tracing", 90));
+        svc.decidePurpose(c.as(c.privacy()), long90.purposeId(), "APPROVE", "approval:90");
+        var short30 = svc.proposePurpose(c.as(c.cmd()), purpose("purpose:short", 30));
+        svc.decidePurpose(c.as(c.privacy()), short30.purposeId(), "APPROVE", "approval:30");
+        UUID inc = incident(c);
+        link(c, inc, "purpose:tracing", in(90));
+        // A shorter purpose cannot join a set kept for 90 days, with or without restating the date.
+        assertThrows(FoundationExceptions.Rejected.class, () -> link(c, inc, "purpose:short", null));
+        // A newer, shorter version of the same purpose also stops further linkage into the longer set.
+        var v2 = svc.proposePurpose(c.as(c.cmd()), purpose("purpose:tracing", 30));
+        svc.decidePurpose(c.as(c.privacy()), v2.purposeId(), "APPROVE", "approval:v2");
+        assertThrows(FoundationExceptions.Rejected.class, () -> link(c, inc, "purpose:tracing", null));
+        assertEquals(2, denials(c.tenant(), "RETENTION_EXCEEDS_PURPOSE"));
+        assertEquals(1, adminCount("select count(*) from ct_contact where tenant_id=? and incident_id=?", c.tenant(), inc));
+        // Within the limit, adding to an existing set still works.
+        UUID inc2 = incident(c);
+        link(c, inc2, "purpose:short", in(20));
+        assertEquals(1, link(c, inc2, "purpose:short", null).purposeVersion());
+    }
 }

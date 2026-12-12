@@ -1,7 +1,7 @@
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api';
+import { api, downloadCsv } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -12,6 +12,8 @@ import { paths } from '../routes';
 import { useSession } from '../session';
 
 interface Grant { grantId: string; subject: string; role: string; resourceScope: string; purpose: string; validFrom: string; validTo: string; requestedBy: string; state: string }
+interface Decision { state: string; actor: string; approvalRef: string | null; occurredAt: string }
+interface GrantDetail { grant: Grant; requestedAt: string; decisions: Decision[] }
 interface Report { expiringWithin30Days: Grant[]; deniedAccessesByReason: Record<string, number> }
 const PURPOSES = ['foundation_administration', 'registry_management', 'terminology_management', 'audit_review', 'disease_surveillance', 'malaria_programme', 'immunisation_programme', 'government_reporting', 'facility_performance', 'national_dashboard', 'offline_operations', 'data_quality', 'communication', 'workflow_operations', 'form_collection', 'data_exchange', 'document_management', 'api_access', 'report_export', 'outbreak_detection', 'laboratory_surveillance', 'outbreak_response', 'programme_definitions', 'contact_tracing', 'national_indicators', 'emergency_coordination', 'population_denominators', 'vaccination_campaigns', 'cold_chain_monitoring', 'vaccine_safety', 'pharmacovigilance', 'research_evaluation', 'geospatial_analysis', 'patient_identity', 'workforce_registry', 'tenant_lifecycle', 'information_governance', 'ntd_programme', 'backup_recovery', 'localisation', 'mortality_surveillance', 'tb_programme', 'hiv_programme', 'system_monitoring', 'support_operations', 'subscription_licensing', 'forecasting', 'community_health', 'maternal_health', 'ncd_programme', 'one_health_surveillance', 'child_health_programme', 'antimicrobial_resistance', 'civil_registration', 'commodity_monitoring', 'prevention_campaigns'];
 
@@ -65,9 +67,10 @@ export function TeamAccessRecord({ id }: { id?: string }) {
   const decide = useAction();
   const [approval, setApproval] = useState('');
   const g = grants.data?.find((x) => x.grantId === id);
+  const history = useLoad(() => (can('team-access.read') ? api<GrantDetail>('GET', `/access/grants/${encodeURIComponent(id ?? '')}`) : Promise.resolve(null)), [id]);
   const act = async (decision: 'APPROVE' | 'REJECT' | 'REVOKE') => {
     await decide.run(() => api('POST', `/access/grants/${encodeURIComponent(id ?? '')}/decision`, { decision, approvalRef: approval }));
-    grants.reload();
+    grants.reload(); history.reload();
   };
   return (
     <Page areaKey="teamAccess" kind="record" title={t('recordTitle', { area: t('nav.teamAccess') })} recordLabel={g?.subject}>
@@ -91,16 +94,28 @@ export function TeamAccessRecord({ id }: { id?: string }) {
           </>}
         </Section>
       )}
+      {g && history.data && (
+        <Section title={t('grantHistory')}>
+          <Table caption={t('grantHistory')} head={[t('when'), t('status'), t('grantApproval'), t('requestedBy')]}
+            rows={[[when(history.data.requestedAt, lang), label(STATE_LABELS, 'REQUESTED', lang), '–', g.requestedBy],
+              ...history.data.decisions.map((d) => [when(d.occurredAt, lang), label(STATE_LABELS, d.state, lang), d.approvalRef ?? '–', d.actor])]} />
+        </Section>
+      )}
     </Page>
   );
 }
 
 export function TeamAccessReports() {
-  const { t, lang } = useSession();
+  const { t, lang, can } = useSession();
   const report = useLoad(() => api<Report>('GET', '/access/report'));
+  const exp = useAction();
   return (
     <Page areaKey="teamAccess" kind="reports" title={t('reportsTitle', { area: t('nav.teamAccess') })}>
       <p className="muted">{t('sourceNote')}</p>
+      {can('team-access.export') && <p>
+        <button className="btn small" disabled={exp.busy} onClick={() => exp.run(() => downloadCsv('/access/register/export', 'team-access-grants.csv'))}>{t('downloadCsvLabel')}</button>
+        {exp.status}
+      </p>}
       <Async load={report}>{(r) => <>
         <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), '#']} rows={Object.entries(r.deniedAccessesByReason).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
         <Section title={t('expiring')}><Table caption={t('expiring')} head={[t('grantSubject'), t('grantRole'), t('grantTo')]}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
@@ -90,6 +90,15 @@ export function SupportIncidentsRecordPage({ id }: { id?: string }) {
   const send = async (path: string, body: unknown) => { const r = await step.run(() => api<SupportCase>('POST', `${B}/cases/${rid}/${path}`, body)); if (r) setCur(r); };
   const handle = can('support.incidents.handle');
   const category = cls.category || v?.category || 'GENERAL';
+  const [live, setLive] = useState<boolean | null>(null);
+  const scope = v?.accessStatus === 'GRANTED' ? v.accessScopeRef : null;
+  useEffect(() => {
+    setLive(null);
+    if (!scope) return;
+    let on = true;
+    api<{ active: boolean }>('GET', `${B}/cases/${rid}/access/active?scopeRef=${encodeURIComponent(scope)}`).then((r) => { if (on) setLive(r.active); }, () => { if (on) setLive(false); });
+    return () => { on = false; };
+  }, [rid, scope]);
   return (
     <Page areaKey="supportIncidents" kind="record" title={t('recordTitle', { area: t('nav.supportIncidents') })} recordLabel={v ? v.ticketRef : undefined}>
       <Async load={rec}>{() => null}</Async>
@@ -104,6 +113,7 @@ export function SupportIncidentsRecordPage({ id }: { id?: string }) {
             <dt>{t('supAttachment')}</dt><dd>{v.attachmentRef ? `${v.attachmentRef} (${v.redactionRef})` : '—'}</dd>
             <dt>{t('supRoute')}</dt><dd>{v.routeRef ?? '—'}</dd>
             <dt>{t('supAccess')}</dt><dd>{t(`supa.${v.accessStatus}` as Key)}{v.accessScopeRef ? ` · ${v.accessScopeRef}` : ''}{v.accessExpiresAt ? ` · ${t('supUntil')} ${when(v.accessExpiresAt, lang)}` : ''}</dd>
+            {v.accessStatus === 'GRANTED' && <><dt>{t('supSession')}</dt><dd>{live === null ? '…' : t(live ? 'supSessionLive' : 'supSessionEnded')}</dd></>}
             <dt>{t('supClosure')}</dt><dd>{v.closureRef ?? '—'}</dd>
             <dt>{t('supOpenedBy')}</dt><dd>{v.openedBy}</dd>
             <dt>{t('supCreated')}</dt><dd>{when(v.createdAt, lang)}</dd>

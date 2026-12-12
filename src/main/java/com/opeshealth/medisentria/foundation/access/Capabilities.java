@@ -55,6 +55,13 @@ import java.util.Map;
 public final class Capabilities {
     private Capabilities() {}
 
+    /** Capabilities of services whose services honour facility-scope grants (Gate.requireScoped). */
+    static final java.util.Set<String> FACILITY_SCOPED = java.util.Set.of("logistics.commodities.read", "logistics.commodities.report.read", "logistics.commodities.ingest", "logistics.commodities.redistribute",
+        "surveillance.cases.read", "surveillance.cases.report.read", "surveillance.cases.ingest", "surveillance.cases.review",
+        "surveillance.notifications.read", "surveillance.notifications.report.read", "surveillance.notifications.send", "surveillance.notifications.receipt",
+        "surveillance.one-health.read", "surveillance.one-health.report.read", "surveillance.one-health.capture",
+        "programmes.maternal-health.read", "programmes.maternal-health.report.read", "programmes.maternal-health.register", "programmes.maternal-health.record", "programmes.maternal-health.review",
+        "integrations.civil-registration.read", "integrations.civil-registration.report.read", "integrations.civil-registration.prepare", "integrations.civil-registration.send");
     public static final Map<String, Gate.Requirement> ALL = new LinkedHashMap<>();
     static {
         ALL.put("governance.consent.read", ConsentGovernanceService.READ);
@@ -73,6 +80,7 @@ public final class Capabilities {
         ALL.put("team-access.report.read", AccessService.REVIEW);
         ALL.put("team-access.request", AccessService.ADMIN);
         ALL.put("team-access.decide", AccessService.DECIDE);
+        ALL.put("team-access.export", AccessService.EXPORT);
         ALL.put("administration.subscriptions.read", EntitlementService.READ);
         ALL.put("administration.subscriptions.report.read", EntitlementService.READ);
         ALL.put("administration.subscriptions.select", EntitlementService.ADMIN);
@@ -96,12 +104,16 @@ public final class Capabilities {
         ALL.put("account-security.report.read", IdentityService.REVIEW);
         ALL.put("account-security.invite", IdentityService.ADMIN);
         ALL.put("account-security.contain", IdentityService.CONTAIN);
+        ALL.put("account-security.export", IdentityService.EXPORT);
         ALL.put("code-sets.read", TerminologyService.READ);
         ALL.put("code-sets.report.read", TerminologyService.READ);
         ALL.put("code-sets.import", TerminologyService.STEWARD);
         ALL.put("code-sets.publish", TerminologyService.PUBLISHER);
+        ALL.put("code-sets.export", TerminologyService.EXPORT);
         ALL.put("audit-trail.read", AuditReviewService.REVIEW);
         ALL.put("audit-trail.report.read", AuditReviewService.REVIEW);
+        ALL.put("audit-trail.export.request", com.opeshealth.medisentria.foundation.audit.AuditEvidenceService.READ);
+        ALL.put("audit-trail.export.decide", com.opeshealth.medisentria.foundation.audit.AuditEvidenceService.DECIDE);
         ALL.put("surveillance.cases.read", SurveillanceService.READ);
         ALL.put("surveillance.cases.report.read", SurveillanceService.READ);
         ALL.put("surveillance.cases.ingest", SurveillanceService.INGEST);
@@ -248,6 +260,8 @@ public final class Capabilities {
         ALL.put("surveillance.outbreaks.manage", OutbreakResponseService.MANAGE);
         ALL.put("surveillance.outbreaks.task", OutbreakResponseService.TASK);
         ALL.put("surveillance.outbreaks.decide", OutbreakResponseService.DECIDE);
+        ALL.put("surveillance.outbreaks.protocols.propose", OutbreakResponseService.PROTOCOL_PROPOSE);
+        ALL.put("surveillance.outbreaks.protocols.decide", OutbreakResponseService.PROTOCOL_DECIDE);
         ALL.put("surveillance.vaccine-safety.read", com.opeshealth.medisentria.surveillance.VaccineSafetyService.READ);
         ALL.put("surveillance.vaccine-safety.report.read", com.opeshealth.medisentria.surveillance.VaccineSafetyService.READ);
         ALL.put("surveillance.vaccine-safety.submit", com.opeshealth.medisentria.surveillance.VaccineSafetyService.SUBMIT);
@@ -292,6 +306,8 @@ public final class Capabilities {
         ALL.put("surveillance.contacts.outcome", com.opeshealth.medisentria.surveillance.ContactTracingService.OUTCOME);
         ALL.put("surveillance.contacts.acknowledge", com.opeshealth.medisentria.surveillance.ContactTracingService.ACKNOWLEDGE);
         ALL.put("surveillance.contacts.close", com.opeshealth.medisentria.surveillance.ContactTracingService.PRIVACY);
+        ALL.put("surveillance.contacts.purposes.propose", com.opeshealth.medisentria.surveillance.ContactTracingService.PURPOSE_PROPOSE);
+        ALL.put("surveillance.contacts.purposes.decide", com.opeshealth.medisentria.surveillance.ContactTracingService.PRIVACY);
         ALL.put("analytics.indicators.read", IndicatorService.READ);
         ALL.put("analytics.indicators.report.read", IndicatorService.READ);
         ALL.put("analytics.indicators.define", IndicatorService.DEFINE);
@@ -349,6 +365,11 @@ public final class Capabilities {
         ALL.put("logistics.commodities.redistribute", com.opeshealth.medisentria.logistics.CommodityService.OFFICER);
         ALL.put("logistics.commodities.respond", com.opeshealth.medisentria.logistics.CommodityService.PHARMACIST);
         ALL.put("logistics.commodities.decide", com.opeshealth.medisentria.logistics.CommodityService.APPROVE);
+        ALL.put("logistics.commodities.source.pull", com.opeshealth.medisentria.logistics.CommodityService.OFFICER);
+        ALL.put("administration.imports.read", com.opeshealth.medisentria.imports.ImportService.READ);
+        ALL.put("administration.imports.report.read", com.opeshealth.medisentria.imports.ImportService.READ);
+        ALL.put("administration.imports.upload", com.opeshealth.medisentria.imports.ImportService.OFFICER);
+        ALL.put("administration.imports.review", com.opeshealth.medisentria.imports.ImportService.REVIEWER);
         ALL.put("operations.backups.read", BackupRecoveryService.READ);
         ALL.put("operations.backups.report.read", BackupRecoveryService.READ);
         ALL.put("operations.backups.schedule", BackupRecoveryService.SCHEDULE);
@@ -394,11 +415,24 @@ public final class Capabilities {
         ALL.put("programmes.prevention-campaigns.deliver", com.opeshealth.medisentria.programmes.PreventionCampaignService.DELIVER);
         ALL.put("programmes.prevention-campaigns.reconcile", com.opeshealth.medisentria.programmes.PreventionCampaignService.RECONCILE);
         ALL.put("programmes.prevention-campaigns.close", com.opeshealth.medisentria.programmes.PreventionCampaignService.CLOSE);
+        ALL.put("programmes.prevention-campaigns.void", com.opeshealth.medisentria.programmes.PreventionCampaignService.VOID);
+        ALL.put("programmes.prevention-campaigns.export.request", com.opeshealth.medisentria.programmes.PreventionCampaignService.EXPORT_REQUEST);
+        ALL.put("programmes.prevention-campaigns.export.decide", com.opeshealth.medisentria.programmes.PreventionCampaignService.EXPORT_DECIDE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {
         List<String> keys = new ArrayList<>();
-        ALL.forEach((key, requirement) -> { if (gate.can(p, requirement)) keys.add(key); });
+        ALL.forEach((key, requirement) -> {
+            boolean held = FACILITY_SCOPED.contains(key) ? gate.canScoped(p, requirement) : gate.can(p, requirement);
+            if (held || (facilityScoped(key) && !gate.heldScopes(p, requirement).isEmpty()
+                    && (!requirement.stepUp() || p.hasStepUp(java.time.Instant.now())))) keys.add(key);
+        });
         return keys;
+    }
+
+    /** Programmes whose services accept facility-scoped grants (Gate.requireScopes); such staff must see these capabilities too. */
+    static boolean facilityScoped(String key) {
+        return key.startsWith("programmes.hiv.") || key.startsWith("programmes.tuberculosis.")
+                || key.startsWith("programmes.noncommunicable-diseases.") || key.startsWith("programmes.neglected-tropical-diseases.");
     }
 }

@@ -29,6 +29,7 @@ class HivServiceIntegrationTest extends FoundationTestBase {
     @Autowired EpisodeService episodes;
     @Autowired PackService packs;
     @Autowired HivService hiv;
+    @Autowired com.opeshealth.medisentria.foundation.access.AccessService access;
     static final String SYSTEM = "ICD-10-WHO", VERSION = "2019", CODE = "B20";
 
     private record Ctx(UUID tenant, String officer, String district, String hivOfficer, String clinician, String clinician2, String privacy) {
@@ -105,6 +106,11 @@ class HivServiceIntegrationTest extends FoundationTestBase {
         assertNull(r.cascade().get(3).value()); assertTrue(r.cascade().get(3).suppressed(), "3 suppressed of 5 tested is a small cell");
         assertNull(r.suppressedPercentOfTested(), "a percentage would reveal the suppressed cell");
         assertEquals(2, r.unverifiedMilestones()); assertNotNull(r.sourceWatermark());
+        String csv = hiv.exportCsv(c.as(c.privacy()));
+        assertTrue(csv.startsWith("section,name,value\r\n")); assertTrue(csv.contains("indicator,ENROLLED_CONFIRMED,6\r\n"));
+        assertTrue(csv.contains("indicator,VIRAL_LOAD_SUPPRESSED,SUPPRESSED\r\n"), "the export keeps small cells withheld");
+        assertFalse(csv.contains("link:"), "no patient link leaves in the export");
+        assertThrows(FoundationExceptions.Denied.class, () -> hiv.exportCsv(c.as(c.officer())));
     }
 
     @Test void noAutomaticDiagnosisNoSelfVerificationAndStrictSegmentation() { // MS-15-T02
@@ -184,5 +190,73 @@ class HivServiceIntegrationTest extends FoundationTestBase {
         assertEquals(new HivService.Cell("X", 0L, false), HivService.cell("X", 0));
         assertEquals(new HivService.Cell("X", null, true), HivService.cell("X", 4));
         assertEquals(new HivService.Cell("X", 5L, false), HivService.cell("X", 5));
+    }
+
+    /** A registered synthetic facility (privileged fixture standing in for the CORE-03 registry flow). */
+    private String facility(UUID t) {
+        UUID f = UUID.randomUUID();
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by)"
+            + " values (?,?,1,?,'authority:syn','LICENSED','licence:syn',current_date+365,'GEO-SYN','rep:syn','fixture')", t, f, "SYN-" + f.toString().substring(0, 8));
+        return "facility:" + f;
+    }
+
+    @Test void facilityScopedStaffSeeAndActOnlyAtTheirFacility() { // MS-15 gap closure: facility scope
+        Ctx c = ctx(true);
+        String a = facility(c.tenant()), b = facility(c.tenant());
+        String offA = subject("hivoA"), clinA = subject("clinA");
+        grant(c.tenant(), offA, "hiv_programme_officer", "hiv_programme", a); grant(c.tenant(), clinA, "assigned_clinician", "hiv_programme", a);
+        UUID atA = UUID.randomUUID(), atB = UUID.randomUUID(), none = UUID.randomUUID();
+        assertEquals(a, hiv.enrol(c.as(c.hivOfficer()), atA, episode(c, "link:fa", "CONFIRMED", CODE), "enrolment:fa", a).facilityRef());
+        hiv.enrol(c.as(c.hivOfficer()), atB, episode(c, "link:fb", "CONFIRMED", CODE), "enrolment:fb", b);
+        hiv.enrol(c.as(c.hivOfficer()), none, episode(c, "link:fn", "CONFIRMED", CODE), "enrolment:fn");
+        assertEquals(List.of(atA), hiv.list(c.as(offA)).stream().map(HivService.RecordView::recordId).toList());
+        // Capability discovery (/access/me) must offer the programme to facility-scoped staff, or the UI hides it.
+        var caps = access.myAccess(c.as(offA)).capabilities();
+        assertTrue(caps.containsAll(List.of("programmes.hiv.read", "programmes.hiv.enrol", "programmes.hiv.milestone")), caps.toString());
+        assertTrue(access.myAccess(c.as(clinA)).capabilities().contains("programmes.hiv.verify"));
+        assertFalse(caps.contains("programmes.tuberculosis.read"), "no grant, no capability");
+        assertEquals(List.of(a), hiv.facilityOptions(c.as(offA), 0).stream().map(ProgrammeFacility.Option::facilityRef).toList(), "facility staff choose only their facility");
+        assertTrue(hiv.facilityOptions(c.as(c.hivOfficer()), 0).stream().map(ProgrammeFacility.Option::facilityRef).toList().containsAll(List.of(a, b)));
+        assertEquals(3, hiv.list(c.as(c.hivOfficer())).size(), "tenant-wide staff still see every record");
+        assertThrows(FoundationExceptions.Missing.class, () -> hiv.detail(c.as(offA), atB));
+        assertThrows(FoundationExceptions.Missing.class, () -> hiv.detail(c.as(offA), none));
+        UUID m = UUID.randomUUID();
+        hiv.addMilestone(c.as(offA), atA, m, "TREATMENT_START", "evidence:fa", "STARTED", Instant.now().minus(Duration.ofHours(1)));
+        assertEquals("VERIFIED", hiv.verifyMilestone(c.as(clinA), atA, m, "VERIFIED", "SOURCE_CHECKED").milestones().getFirst().verification());
+        assertThrows(FoundationExceptions.Missing.class, () -> hiv.addMilestone(c.as(offA), atB, UUID.randomUUID(), "TREATMENT_START", "evidence:fb", "STARTED", Instant.now()));
+        // Enrolment by facility staff: only into their own registered facility.
+        UUID ep = episode(c, "link:fx", "CONFIRMED", CODE);
+        assertThrows(FoundationExceptions.Rejected.class, () -> hiv.enrol(c.as(offA), UUID.randomUUID(), ep, "enrolment:fx", b));
+        assertThrows(FoundationExceptions.Rejected.class, () -> hiv.enrol(c.as(offA), UUID.randomUUID(), ep, "enrolment:fx", null));
+        assertThrows(FoundationExceptions.Rejected.class, () -> hiv.enrol(c.as(c.hivOfficer()), UUID.randomUUID(), ep, "enrolment:fx", "facility:" + UUID.randomUUID()));
+        assertEquals(1, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE")); assertEquals(1, denials(c.tenant(), "FACILITY_REQUIRED")); assertEquals(1, denials(c.tenant(), "FACILITY_UNKNOWN"));
+        assertEquals(a, hiv.enrol(c.as(offA), UUID.randomUUID(), ep, "enrolment:fx", a).facilityRef());
+        // Follow-up assignee must cover the record's facility; a clinician scoped to A qualifies for A.
+        assertEquals(clinA, hiv.assignFollowUp(c.as(c.hivOfficer()), atA, UUID.randomUUID(), clinA, LocalDate.now().plusDays(2), "MISSED_REFILL").followUp().assignee());
+        assertThrows(FoundationExceptions.Rejected.class, () -> hiv.assignFollowUp(c.as(c.hivOfficer()), atB, UUID.randomUUID(), clinA, LocalDate.now().plusDays(2), "MISSED_REFILL"));
+        // The cascade only counts the caller's facilities.
+        assertTrue(hiv.report(c.as(offA)).cascade().getFirst().suppressed(), "two records at A is a small cell");
+    }
+
+    /** 210 newer unconfirmed episodes for the code, and optionally a newer enrolment on each with no facility (privileged bulk fixture). */
+    private void bulk(UUID t, String table, UUID packId, String extraCols, String extraVals) {
+        adminSql("insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by,opened_at)"
+            + " select ?, gen_random_uuid(), ?||g, ?, ?, ?, 'fixture', clock_timestamp()+interval '1 minute' from generate_series(1,210) g", t, table == null ? "link:open-" : "link:bulk-", SYSTEM, VERSION, CODE);
+        if (table != null) adminSql("insert into " + table + "(tenant_id,record_id,episode_id,pack_id,enrolment_ref,created_by,created_at" + extraCols + ")"
+            + " select e.tenant_id, gen_random_uuid(), e.episode_id, ?, 'enrolment:bulk-'||e.patient_link, 'fixture', clock_timestamp()+interval '1 minute'" + extraVals
+            + " from disease_episode e where e.tenant_id=? and e.patient_link like 'link:bulk-%'", packId, t);
+    }
+
+    @Test void listAndEligibleFindMatchesBeyondTheFirstPage() { // addendum: no filter after LIMIT
+        Ctx c = ctx(true);
+        String a = facility(c.tenant()); String offA = subject("hivoA"); grant(c.tenant(), offA, "hiv_programme_officer", "hiv_programme", a);
+        UUID confirmedLeft = episode(c, "link:old-confirmed", "CONFIRMED", CODE);
+        UUID atA = UUID.randomUUID();
+        var v = hiv.enrol(c.as(c.hivOfficer()), atA, episode(c, "link:old-a", "CONFIRMED", CODE), "enrolment:old-a", a);
+        bulk(c.tenant(), "hiv_enrolment", v.packId(), "", ""); bulk(c.tenant(), null, null, "", "");
+        assertEquals(200, hiv.list(c.as(c.hivOfficer())).size(), "a page is capped");
+        assertFalse(hiv.list(c.as(c.hivOfficer()), 1).isEmpty(), "and the rest is reachable on the next page");
+        assertEquals(List.of(atA), hiv.list(c.as(offA)).stream().map(HivService.RecordView::recordId).toList(), "the facility record is found behind 210 newer out-of-scope records");
+        assertTrue(hiv.eligible(c.as(c.hivOfficer())).stream().anyMatch(e -> e.episodeId().equals(confirmedLeft)), "the confirmed episode is found behind newer unconfirmed ones");
     }
 }

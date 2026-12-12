@@ -24,7 +24,13 @@ class ContactTracingIntegrationTest extends FoundationTestBase {
         Ctx c = new Ctx(t, subject("cmd"), subject("dis"), subject("trc"), subject("trc"), subject("prv"));
         grant(t, c.cmd(), "incident_commander", "contact_tracing"); grant(t, c.district(), "district_officer", "contact_tracing");
         grant(t, c.tracer(), "contact_tracer", "contact_tracing"); grant(t, c.tracer2(), "contact_tracer", "contact_tracing"); grant(t, c.privacy(), "privacy_officer", "contact_tracing");
+        for (String ref : new String[] { "purpose:outbreak-investigation-1", "purpose:p1" }) approvedPurposeFixture(t, ref); // governed purposes (register tested in ContactPurposeRegisterIntegrationTest)
         return c;
+    }
+    private void approvedPurposeFixture(UUID t, String ref) {
+        UUID id = UUID.randomUUID();
+        adminSql("insert into ct_purpose(tenant_id,purpose_id,purpose_ref,version,description,legal_basis,max_retention_days,proposed_by) values (?,?,?,1,'Synthetic purpose','basis:synthetic',365,'fixture')", t, id, ref);
+        adminSql("insert into ct_purpose_event(tenant_id,purpose_id,state,approval_ref,actor) values (?,?,'APPROVED','fixture:approval','fixture2')", t, id);
     }
     /** An MS-07 incident fixture; null state leaves it OPEN. */
     private UUID incident(Ctx c, String state) {

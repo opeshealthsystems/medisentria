@@ -239,6 +239,24 @@ insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_v
 insert into episode_correction(tenant_id,episode_id,classification,reason_code,actor)
   select tenant_id, episode_id, 'CONFIRMED', 'SEED_FIXTURE', 'seed' from disease_episode where tenant_id = '11111111-1111-4111-8111-111111111111' and patient_link like 'link:seed-outbreak-%';
 
+-- Contact tracing purpose register: one approved synthetic purpose the real-stack journey records contacts under. Fixture for the register's own approval flow.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111'; p uuid := gen_random_uuid();
+begin
+  insert into ct_purpose(tenant_id,purpose_id,purpose_ref,version,description,legal_basis,max_retention_days,proposed_by)
+    values (t,p,'purpose:real-investigation-1',1,'Trace contacts of outbreak cases to stop onward transmission (synthetic).','basis:synthetic-seed',90,'seed');
+  insert into ct_purpose_event(tenant_id,purpose_id,state,approval_ref,actor) values (t,p,'APPROVED','seed:synthetic-approval','seed-approver');
+end $$;
+
+-- Outbreak response protocol register: one approved synthetic B50 protocol version that the real-stack journey confirms under. Fixture for the register's own approval flow.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111'; p uuid := gen_random_uuid();
+begin
+  insert into ob_protocol(tenant_id,protocol_id,protocol_ref,version,condition_code,title,steps,proposed_by)
+    values (t,p,'protocol:real-b50-v1',1,'B50','Synthetic malaria outbreak investigation','1. Verify diagnosis. 2. Line list. 3. Vector survey. (synthetic)','seed');
+  insert into ob_protocol_event(tenant_id,protocol_id,state,approval_ref,actor) values (t,p,'APPROVED','seed:synthetic-approval','seed-approver');
+end $$;
+
 -- Programme definitions: governed pieces a synthetic programme pack can point at (an approved case policy and an approved workflow), and the tenant marked non-production.
 -- Fixtures standing in for the owning modules' own approval flows. Synthetic.
 do $$
@@ -282,6 +300,9 @@ begin
   insert into hw_event(tenant_id,worker_id,kind,scope_ref,assignment_start,assignment_end,actor) values (t,'21212121-2121-4121-8121-212121212121','SCOPE_GRANTED','scope:catchment-syn-1',current_date,current_date+180,'facadmin.synthetic');
   insert into offline_device(tenant_id,device_ref,label,operator_subject,public_key,key_id,expires_at,enrolled_by)
     values (t,'21212121-2121-4121-8121-212121212122','Synthetic CHW phone','chw.synthetic','MCowBQYDK2VwAyEAc3ludGhldGljLWNody1waG9uZS1rZXktMDAwMDAwMDA=','syn-chw-key-1',now()+interval '90 days','seed');
+  -- A second synthetic phone whose (synthetic, test-only) private key is held by the real-stack spec, so it can sign a visit exactly as the device would.
+  insert into offline_device(tenant_id,device_ref,label,operator_subject,public_key,key_id,expires_at,enrolled_by)
+    values (t,'21212121-2121-4121-8121-212121212123','Synthetic CHW phone (signing)','chw.synthetic','MCowBQYDK2VwAyEACGMpm2irlXYldZNkXpIjtWhvsShGZrK6GVTn0t23SmI=','syn-chw-key-2',now()+interval '90 days','seed');
 end $$;
 
 -- Mortality surveillance fixtures: synthetic disease episodes and a published synthetic ICD-10 release. Fixed ids; synthetic.

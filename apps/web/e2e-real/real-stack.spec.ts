@@ -79,6 +79,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
     await expect(proposer.getByRole('heading', { level: 1, name: 'Case signals' })).toBeVisible();
     await proposer.getByLabel('Condition code covered').fill('A00');
     await proposer.getByLabel('Legal basis').fill('Public health act (synthetic)');
+    await proposer.getByLabel('Case definition (classification criteria)').fill('Synthetic case definition: confirmed by laboratory result.');
     await proposer.getByRole('button', { name: 'Propose a rule' }).click();
     await expect(proposer.getByRole('row', { name: /A00/ })).toBeVisible();
     await proposer.getByLabel('Approval reference').fill('CHG-SELF');
@@ -170,6 +171,7 @@ test.describe.serial('malaria programme on the real stack', () => {
     const proposer = await asUser(browser, 'policy.synthetic', '/surveillance/cases');
     await proposer.getByLabel('Condition code covered').fill('B50');
     await proposer.getByLabel('Legal basis').fill('Public health act (synthetic)');
+    await proposer.getByLabel('Case definition (classification criteria)').fill('Synthetic case definition: confirmed by laboratory result.');
     await proposer.getByRole('button', { name: 'Propose a rule' }).click();
     await expect(proposer.getByRole('row', { name: /B50/ })).toBeVisible();
     const approver = await asUser(browser, 'reviewer.synthetic', '/surveillance/cases');
@@ -225,8 +227,11 @@ test.describe.serial('malaria programme on the real stack', () => {
     await mal.screenshot({ path: `${SHOTS}/malaria-record-en-desktop.png`, fullPage: true });
 
     const clinician = await asUser(browser, 'clinician.synthetic', '/programmes/malaria/reports');
-    await expect(clinician.getByRole('row', { name: /^Confirmed cases 1$/ })).toBeVisible();
-    await expect(clinician.getByRole('row', { name: /^Tested positive 1$/ })).toBeVisible();
+    // One confirmed, tested-positive case is a small count: the dashboard withholds it and never prints the number.
+    await expect(clinician.getByRole('row', { name: /^Confirmed cases Withheld \(small number\)$/ })).toBeVisible();
+    await expect(clinician.getByRole('row', { name: /^Tested positive Withheld \(small number\)$/ })).toBeVisible();
+    await expect(clinician.getByRole('row', { name: /^Confirmed cases 1$/ })).toHaveCount(0);
+    await expect(clinician.getByRole('row', { name: /^Tested positive 1$/ })).toHaveCount(0);
     await clinician.screenshot({ path: `${SHOTS}/malaria-reports-en-desktop.png`, fullPage: true });
     const fr = await asUser(browser, 'clinician.synthetic', '/programmes/malaria', 'fr');
     await fr.setViewportSize({ width: 390, height: 844 });
@@ -1777,6 +1782,42 @@ test.describe.serial('health worker registry on the real stack', () => {
     const fr = await asUser(browser, 'facadmin.synthetic', '/administration/health-workers/reports', 'fr');
     await expect(fr.getByText('Anomalies de titres et affectations arrivant à échéance').first()).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/health-workers-reports-fr-mobile.png`, fullPage: true });
+  });
+});
+
+test.describe.serial('community health workers on the real stack', () => {
+  // Synthetic, test-only Ed25519 key of the seeded signing phone (dev/seed: syn-chw-key-2). It protects nothing real.
+  const DEVICE = '21212121-2121-4121-8121-212121212123';
+  const DEVICE_KEY = 'MC4CAQAwBQYDK2VwBCIEII/hDdCpi71iYY8xlNTaf93LyfJ7bleEEuRg6iPY0rt1';
+  test('a supervisor assigns a visit in a published area, the worker records a device-signed visit, a tampered one is refused, and another supervisor accepts it', async ({ browser }) => {
+    const { createPrivateKey, sign } = await import('node:crypto');
+    const sup = await asUser(browser, 'chwsup.synthetic', '/community/health-workers');
+    await sup.getByLabel('Registered health worker', { exact: true }).fill('21212121-2121-4121-8121-212121212121');
+    await sup.getByLabel('Catchment', { exact: true }).fill('geo:SYN-POP-R1');
+    await sup.getByLabel('Household link', { exact: true }).fill(`household:real-${Date.now()}`);
+    await sup.getByLabel('Due date', { exact: true }).fill(new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10));
+    await sup.getByRole('button', { name: 'Assign visit' }).click();
+    await expect(sup.getByText('the catchment must be below region level')).toBeVisible();
+    await sup.getByLabel('Catchment', { exact: true }).fill('geo:SYN-POP-D1');
+    await sup.getByRole('button', { name: 'Assign visit' }).click();
+    await expect(sup).toHaveURL(/\/community\/health-workers\/records\//);
+    const path = new URL(sup.url()).pathname;
+    const taskId = path.split('/').pop() as string;
+    const visitTime = new Date(Date.now() - 3600e3).toISOString(), capturedAt = new Date(Date.now() - 1800e3).toISOString();
+    const text = ['chw-visit-v1', taskId, String(Date.parse(visitTime)), String(Date.parse(capturedAt)), DEVICE, 'VISIT_COMPLETED'].join('|');
+    const key = createPrivateKey({ key: Buffer.from(DEVICE_KEY, 'base64'), format: 'der', type: 'pkcs8' });
+    const signature = sign(null, Buffer.from(text), key).toString('base64');
+    const chw = await asUser(browser, 'chw.synthetic', path);
+    await chw.getByLabel('Signed visit record from the device', { exact: true }).fill(JSON.stringify({ visitTime, capturedAt, deviceRef: DEVICE, outcomeCode: 'NOT_AT_HOME', signature }));
+    await chw.getByRole('button', { name: 'Record visit' }).click();
+    await expect(chw.getByRole('alert').first()).toBeVisible();
+    await chw.getByLabel('Signed visit record from the device', { exact: true }).fill(JSON.stringify({ visitTime, capturedAt, deviceRef: DEVICE, outcomeCode: 'VISIT_COMPLETED', signature }));
+    await chw.getByRole('button', { name: 'Record visit' }).click();
+    await expect(chw.locator('.badge', { hasText: 'Visited, awaiting review' }).first()).toBeVisible();
+    const sup2 = await asUser(browser, 'chwsup2.synthetic', path);
+    await sup2.getByRole('button', { name: 'Accept visit' }).click();
+    await expect(sup2.locator('.badge', { hasText: 'Reviewed' }).first()).toBeVisible();
+    await sup2.screenshot({ path: `${SHOTS}/community-health-record-en-desktop.png`, fullPage: true });
   });
 });
 

@@ -21,8 +21,8 @@ public class AccessService {
     public static final Set<String> ROLES = Set.of("epidemiologist", "partner_developer", "api_gateway", "document_officer", "exchange_client", "form_admin", "data_collector", "workflow_admin", "notification_admin", "communications_reviewer", "assigned_officer", "data_steward", "facility_data_officer", "device_admin", "device_operator", "facility_integration_officer", "national_programme_officer", "registry_steward", "government_reviewer", "facility_registrar", "security_admin",
         "tenant_admin", "privacy_officer", "terminology_steward", "clinical_reviewer", "auditor", "surveillance_officer", "district_officer",
         "malaria_officer", "incident_commander", "facility_surveillance_officer", "vaccinator", "epi_officer",
-        "reporting_officer", "report_reviewer", "integration_admin", "facility_admin", "analyst", "lab_verifier", "programme_steward", "contact_tracer", "indicator_steward", "emergency_coordinator", "emergency_authority", "population_steward", "campaign_planner", "campaign_site_lead", "cold_chain_officer", "stock_owner", "safety_assessor", "safety_reporter", "pharmacovigilance_officer", "data_governance_reviewer", "researcher", "geospatial_analyst", "registration_officer", "identity_steward", "tenant_registrar", "ntd_officer", "campaign_manager", "assigned_clinician", "death_certifier", "hiv_programme_officer", "localisation_steward", "mortality_coder", "mortality_officer", "sre", "tb_programme_officer", "subscription_admin", "support_agent", "forecasting_analyst", "chw", "chw_supervisor", "maternal_officer", "midwife", "ncd_officer", "one_health_officer", "child_health_officer", "amr_officer", "civil_registry_officer", "civil_liaison", "logistics_officer", "pharmacist");
-    public static final Set<String> PURPOSES = Set.of("foundation_administration", "registry_management", "terminology_management", "audit_review", "disease_surveillance", "malaria_programme", "immunisation_programme", "government_reporting", "facility_performance", "national_dashboard", "offline_operations", "data_quality", "communication", "workflow_operations", "form_collection", "data_exchange", "document_management", "api_access", "report_export", "outbreak_detection", "laboratory_surveillance", "outbreak_response", "programme_definitions", "contact_tracing", "national_indicators", "emergency_coordination", "population_denominators", "vaccination_campaigns", "cold_chain_monitoring", "vaccine_safety", "pharmacovigilance", "research_evaluation", "geospatial_analysis", "patient_identity", "workforce_registry", "tenant_lifecycle", "information_governance", "ntd_programme", "backup_recovery", "hiv_programme", "localisation", "mortality_surveillance", "system_monitoring", "subscription_licensing", "support_operations", "forecasting", "community_health", "maternal_health", "ncd_programme", "one_health_surveillance", "child_health_programme", "antimicrobial_resistance", "civil_registration", "commodity_monitoring", "prevention_campaigns");
+        "reporting_officer", "report_reviewer", "integration_admin", "facility_admin", "analyst", "lab_verifier", "programme_steward", "contact_tracer", "indicator_steward", "emergency_coordinator", "emergency_authority", "population_steward", "campaign_planner", "campaign_site_lead", "cold_chain_officer", "stock_owner", "safety_assessor", "safety_reporter", "pharmacovigilance_officer", "data_governance_reviewer", "researcher", "geospatial_analyst", "registration_officer", "identity_steward", "tenant_registrar", "ntd_officer", "campaign_manager", "assigned_clinician", "death_certifier", "hiv_programme_officer", "localisation_steward", "mortality_coder", "mortality_officer", "sre", "tb_programme_officer", "subscription_admin", "support_agent", "forecasting_analyst", "chw", "chw_supervisor", "maternal_officer", "midwife", "ncd_officer", "one_health_officer", "child_health_officer", "amr_officer", "civil_registry_officer", "logistics_officer", "pharmacist", "import_officer", "import_reviewer", "civil_liaison");
+    public static final Set<String> PURPOSES = Set.of("foundation_administration", "registry_management", "terminology_management", "audit_review", "disease_surveillance", "malaria_programme", "immunisation_programme", "government_reporting", "facility_performance", "national_dashboard", "offline_operations", "data_quality", "communication", "workflow_operations", "form_collection", "data_exchange", "document_management", "api_access", "report_export", "outbreak_detection", "laboratory_surveillance", "outbreak_response", "programme_definitions", "contact_tracing", "national_indicators", "emergency_coordination", "population_denominators", "vaccination_campaigns", "cold_chain_monitoring", "vaccine_safety", "pharmacovigilance", "research_evaluation", "geospatial_analysis", "patient_identity", "workforce_registry", "tenant_lifecycle", "information_governance", "ntd_programme", "backup_recovery", "hiv_programme", "localisation", "mortality_surveillance", "system_monitoring", "subscription_licensing", "support_operations", "forecasting", "community_health", "maternal_health", "ncd_programme", "one_health_surveillance", "child_health_programme", "antimicrobial_resistance", "civil_registration", "commodity_monitoring", "prevention_campaigns", "data_import");
     /** Separation of duties: a subject may not hold both roles of a pair at the same time. */
     static final Map<String, Set<String>> CONFLICTS = Map.ofEntries(
         Map.entry("registry_steward", Set.of("government_reviewer")),
@@ -45,6 +45,12 @@ public class AccessService {
     public record RequestCommand(UUID requestId, String subject, String role, String resourceScope, String purpose, Instant validFrom, Instant validTo) {}
     public record GrantView(UUID grantId, String subject, String role, String resourceScope, String purpose, Instant validFrom,
                             Instant validTo, String requestedBy, String state) {}
+    public record GrantPage(List<GrantView> items, String nextCursor) {}
+    public record Decision(String state, String actor, String approvalRef, Instant occurredAt) {}
+    public record GrantDetail(GrantView grant, Instant requestedAt, List<Decision> decisions) {}
+    public static final Set<String> STATES = Set.of("REQUESTED", "APPROVED", "REJECTED", "REVOKED", "EXPIRED");
+    /** Governed export of the grant register: reviewer roles with fresh step-up. */
+    public static final Gate.Requirement EXPORT = Gate.Requirement.of(Set.of("security_admin", "privacy_officer", "government_reviewer"), Set.of("foundation_administration", "audit_review"), true);
     public record ExpiryReport(List<GrantView> expiringWithin30Days, Map<String, Long> deniedAccessesByReason) {}
 
     private final JdbcTemplate db;
@@ -133,6 +139,68 @@ public class AccessService {
         }
         return db.query(SELECT + "where g.tenant_id=? order by g.requested_at desc limit 200", MAP, p.scope().tenantId());
     }
+
+    /** CORE-07-P01: register filtered by state, role and subject substring; keyset paging on (requested_at desc, grant_id). */
+    @Transactional(readOnly = true)
+    public GrantPage register(Principal p, String state, String role, String search, String cursor, int limit) {
+        gate.require(p, "ACCESS_LIST", REVIEW);
+        String st = blank(state) ? null : Check.in(state, STATES, "state");
+        String rl = blank(role) ? null : Check.in(role, ROLES, "role");
+        String q = blank(search) ? null : Check.match(search, Check.OPAQUE, "search");
+        java.sql.Timestamp afterAt = null; UUID afterId = null;
+        if (!blank(cursor)) {
+            String[] parts = Check.match(cursor, Check.OPAQUE, "cursor").split("_", 2);
+            try {
+                afterAt = java.sql.Timestamp.from(Instant.EPOCH.plus(Long.parseLong(parts[0]), java.time.temporal.ChronoUnit.MICROS));
+                afterId = UUID.fromString(parts[1]);
+            } catch (RuntimeException ex) { throw new IllegalArgumentException("Invalid cursor"); }
+        }
+        int size = Math.max(1, Math.min(limit, 200));
+        var rows = db.query("select x.*, x.requested_at from (" + SELECT.replace(" from access_grant g ", ", g.requested_at from access_grant g ") + "where g.tenant_id=?) x"
+            + " where (?::text is null or x.state=?) and (?::text is null or x.role=?) and (?::text is null or strpos(lower(x.subject), lower(?))>0)"
+            + " and (?::timestamptz is null or (x.requested_at, x.grant_id) < (?::timestamptz, ?::uuid)) order by x.requested_at desc, x.grant_id desc limit ?",
+            (rs, i) -> new Object[] { MAP.mapRow(rs, i), rs.getObject("requested_at", java.time.OffsetDateTime.class).toInstant() },
+            p.scope().tenantId(), st, st, rl, rl, q, q, afterAt, afterAt, afterId, size + 1);
+        List<GrantView> items = new ArrayList<>();
+        for (int i = 0; i < Math.min(size, rows.size()); i++) items.add((GrantView) rows.get(i)[0]);
+        String next = null;
+        if (rows.size() > size) {
+            Instant at = (Instant) rows.get(size - 1)[1];
+            next = java.time.temporal.ChronoUnit.MICROS.between(Instant.EPOCH, at) + "_" + items.getLast().grantId();
+        }
+        return new GrantPage(items, next);
+    }
+
+    /** CORE-07-P02: one grant with its decision timeline (who decided, with which approval reference, when). */
+    @Transactional(readOnly = true)
+    public GrantDetail detail(Principal p, UUID grantId) {
+        gate.require(p, "ACCESS_READ", REVIEW);
+        Check.required(grantId, "grantId");
+        GrantView g = view(p, grantId);
+        Instant requestedAt = db.queryForObject("select requested_at from access_grant where tenant_id=? and grant_id=?", java.time.OffsetDateTime.class, p.scope().tenantId(), grantId).toInstant();
+        var decisions = db.query("select state, actor, approval_ref, occurred_at from access_grant_event where tenant_id=? and grant_id=? order by seq",
+            (rs, i) -> new Decision(rs.getString("state"), rs.getString("actor"), rs.getString("approval_ref"), rs.getObject("occurred_at", java.time.OffsetDateTime.class).toInstant()),
+            p.scope().tenantId(), grantId);
+        return new GrantDetail(g, requestedAt, decisions);
+    }
+
+    /** CORE-07-P03: governed CSV export of the grant register with the approving reference. Step-up required; audited with the row count. */
+    @Transactional
+    public String exportCsv(Principal p) {
+        gate.require(p, "ACCESS_EXPORT", EXPORT);
+        var rows = db.query(SELECT.replace(" from access_grant g ", ", (select e.approval_ref from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED') as approval_ref from access_grant g ")
+            + "where g.tenant_id=? order by g.requested_at, g.grant_id", (rs, i) -> new Object[] { MAP.mapRow(rs, i), rs.getString("approval_ref") }, p.scope().tenantId());
+        StringBuilder out = new StringBuilder("grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,state,approval_ref\n");
+        for (Object[] r : rows) {
+            GrantView g = (GrantView) r[0];
+            out.append(g.grantId()).append(',').append(csv(g.subject())).append(',').append(g.role()).append(',').append(csv(g.resourceScope())).append(',').append(g.purpose())
+                .append(',').append(g.validFrom()).append(',').append(g.validTo()).append(',').append(g.state()).append(',').append(csv((String) r[1])).append('\n');
+        }
+        audit.record(p, "ACCESS_EXPORT", "access_grant_register", p.scope().tenantId().toString(), "foundation_administration", "EXPORTED_" + rows.size());
+        return out.toString();
+    }
+    private static boolean blank(String v) { return v == null || v.isBlank(); }
+    private static String csv(String v) { return com.opeshealth.medisentria.foundation.facility.FacilityService.csv(v); }
 
     public record MyAccess(String subject, List<String> roles, List<String> capabilities) {}
 

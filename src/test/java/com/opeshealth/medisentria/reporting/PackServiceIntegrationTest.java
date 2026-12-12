@@ -183,4 +183,15 @@ class PackServiceIntegrationTest extends FoundationTestBase {
         assertNull(svc.activeAt(b.as(b.gov()), "malaria", today).pack());
         assertEquals(0, svc.report(b.as(b.gov())).packs());
     }
+
+    @Test void reportCountsEveryPackEvenBeyondTheListCap() { // Review sweep: report must not reuse the capped 200-row list
+        Ctx c = ctx(); Refs r = refs(c, true);
+        PackView v = approved(c, r, "malaria", "old1", "SYNTHETIC");
+        svc.activate(c.as(c.steward()), v.packId(), "approval:activate:old1", LocalDate.now());
+        for (int i = 0; i < 205; i++) svc.draft(c.as(c.steward()), cmd(UUID.randomUUID(), "bulk", "b" + i, "SYNTHETIC", r, goodFixtures()));
+        var rep = svc.report(c.as(c.gov()));
+        assertEquals(206, rep.packs());
+        assertEquals(List.of(v.packId()), rep.active().stream().map(ActiveRow::packId).toList(), "the older active pack is still reported");
+        assertEquals(205L, rep.byState().get("DRAFT"));
+    }
 }

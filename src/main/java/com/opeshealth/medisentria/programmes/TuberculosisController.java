@@ -23,7 +23,7 @@ class TuberculosisController {
     TuberculosisController(TuberculosisService service) { this.service = service; }
 
     @PostMapping("/records") TuberculosisService.RecordView enrol(@AuthenticationPrincipal Jwt jwt, @RequestBody EnrolBody b) { return service.enrol(Principal.from(jwt), b.recordId(), b.episodeId(), b.enrolmentRef(), b.facilityRef()); }
-    @GetMapping("/records") List<TuberculosisService.RecordView> records(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping("/records") List<TuberculosisService.RecordView> records(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "0") int page) { return service.list(Principal.from(jwt), page); }
     @GetMapping("/records/{id}") TuberculosisService.RecordView record(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/records/{id}/milestones") TuberculosisService.RecordView milestone(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody MilestoneBody b) { return service.addMilestone(Principal.from(jwt), id, b.milestoneId(), b.kind(), b.sourceEvidence(), b.resultCode(), b.occurredOn()); }
     @PostMapping("/records/{id}/milestones/{milestoneId}/verification") TuberculosisService.RecordView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID milestoneId, @RequestBody DecisionBody b) { return service.verifyMilestone(Principal.from(jwt), id, milestoneId, b.decision(), b.reasonCode()); }
@@ -32,4 +32,8 @@ class TuberculosisController {
     @PostMapping("/records/{id}/follow-up") TuberculosisService.RecordView followUp(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody FollowUpBody b) { return service.assignFollowUp(Principal.from(jwt), id, b.assignmentId(), b.assignee(), b.dueOn(), b.reasonCode()); }
     @GetMapping("/eligible-episodes") List<TuberculosisService.Eligible> eligible(@AuthenticationPrincipal Jwt jwt) { return service.eligible(Principal.from(jwt)); }
     @GetMapping("/report") TuberculosisService.Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<String> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"report.csv\"").header("Cache-Control", "no-store")
+            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportCsv(Principal.from(jwt)));
+    }
 }

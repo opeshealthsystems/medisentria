@@ -101,7 +101,7 @@ export function ForecastingWorkspace() {
         <Section title={t('fcPropose')}>
           <p className="muted">{t('fcProposeHelp')}</p>
           <Form busy={mAct.busy} submitLabel={t('fcProposeDo')} onSubmit={proposeModel}>
-            <Field label={t('fcModelKey')}>{(id) => <select id={id} value={m.modelKey} onChange={(e) => setM({ ...m, modelKey: e.target.value })}><option value="seasonal-naive">{t('fcmodel.seasonal-naive')}</option></select>}</Field>
+            <Field label={t('fcModelKey')}>{(id) => <select id={id} value={m.modelKey} onChange={(e) => setM({ ...m, modelKey: e.target.value })}><option value="seasonal-naive">{t('fcmodel.seasonal-naive')}</option><option value="seasonal-mean">{t('fcmodel.seasonal-mean')}</option></select>}</Field>
             <Field label={t('fcIndicator')}>{(id) => <select id={id} value={m.indicatorKey} onChange={(e) => setM({ ...m, indicatorKey: e.target.value })}>{KEYS.map((k) => <option key={k} value={k}>{indicator(t, k)}</option>)}</select>}</Field>
             <Field label={t('fcSeason')}>{(id) => num(id, 'seasonLength', { min: 1, max: 60 })}</Field>
             <Field label={t('fcMaxHorizon')}>{(id) => num(id, 'maxHorizon', { min: 1, max: 120 })}</Field>

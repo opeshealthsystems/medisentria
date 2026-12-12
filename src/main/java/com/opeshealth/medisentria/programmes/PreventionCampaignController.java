@@ -18,6 +18,8 @@ class PreventionCampaignController {
     record DeliveryBody(UUID allocationId, UUID deliveryId, String deliveryRef, String evidenceKind, String cohortRef, int personsReached, int quantity, LocalDate day) {}
     record ReconcileBody(UUID allocationId, int unusedReturned, String reasonCode) {}
     record CloseBody(String reviewRef) {}
+    record VoidBody(UUID deliveryId, String reasonCode) {}
+    record ExportBody(UUID exportId, String recipientRef) {}
     private final PreventionCampaignService service;
     PreventionCampaignController(PreventionCampaignService service) { this.service = service; }
 
@@ -29,5 +31,14 @@ class PreventionCampaignController {
     @PostMapping("/campaigns/{id}/deliveries") CampaignView deliver(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DeliveryBody b) { return service.deliver(Principal.from(jwt), id, b.allocationId(), b.deliveryId(), b.deliveryRef(), b.evidenceKind(), b.cohortRef(), b.personsReached(), b.quantity(), b.day()); }
     @PostMapping("/campaigns/{id}/reconcile") CampaignView reconcile(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReconcileBody b) { return service.reconcile(Principal.from(jwt), id, b.allocationId(), b.unusedReturned(), b.reasonCode()); }
     @PostMapping("/campaigns/{id}/close") CampaignView close(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CloseBody b) { return service.close(Principal.from(jwt), id, b.reviewRef()); }
+    @PostMapping("/campaigns/{id}/voids") CampaignView voidDelivery(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody VoidBody b) { return service.voidDelivery(Principal.from(jwt), id, b.deliveryId(), b.reasonCode()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @PostMapping("/exports") ExportView requestExport(@AuthenticationPrincipal Jwt jwt, @RequestBody ExportBody b) { return service.requestExport(Principal.from(jwt), b.exportId(), b.recipientRef()); }
+    @GetMapping("/exports") List<ExportView> exports(@AuthenticationPrincipal Jwt jwt) { return service.exports(Principal.from(jwt)); }
+    @PostMapping("/exports/{id}/decision") ExportView decideExport(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideExport(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
+    @GetMapping("/exports/{id}/download") org.springframework.http.ResponseEntity<String> download(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        ExportFile f = service.downloadExport(Principal.from(jwt), id);
+        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"" + f.fileName() + "\"").header("X-Content-SHA256", f.contentHash())
+            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv; charset=utf-8")).body(f.content());
+    }
 }

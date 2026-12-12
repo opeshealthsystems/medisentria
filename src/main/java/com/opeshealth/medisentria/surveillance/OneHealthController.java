@@ -31,5 +31,6 @@ class OneHealthController {
     @PostMapping("/signals/{id}/incidents") SignalView link(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody LinkBody b) { return service.linkIncident(Principal.from(jwt), id, b.incidentId()); }
     @PostMapping("/signals/{id}/feedback") SignalView feedback(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody FeedbackBody b) { return service.feedback(Principal.from(jwt), id, b.feedbackId(), b.referralId(), b.outcome(), b.feedbackRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) { return service.report(Principal.from(jwt), from, to); }
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) { return com.opeshealth.medisentria.reporting.ReportCsv.response("one-health-report", service.report(Principal.from(jwt), from, to)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) { return exporter.csv(Principal.from(jwt), "one-health-report", "one_health_surveillance", () -> service.report(Principal.from(jwt), from, to)); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

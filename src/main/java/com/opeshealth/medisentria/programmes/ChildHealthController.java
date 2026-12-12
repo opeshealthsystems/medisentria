@@ -39,5 +39,6 @@ class ChildHealthController {
     @GetMapping("/report") ChildHealthService.Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) LocalDate periodStart, @RequestParam(required = false) LocalDate periodEnd,
         @RequestParam(required = false) String areaCode, @RequestParam(required = false) Integer year) { return service.report(Principal.from(jwt), periodStart, periodEnd, areaCode, year); }
     @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) LocalDate periodStart, @RequestParam(required = false) LocalDate periodEnd,
-        @RequestParam(required = false) String areaCode, @RequestParam(required = false) Integer year) { return com.opeshealth.medisentria.reporting.ReportCsv.response("child-health-report", service.report(Principal.from(jwt), periodStart, periodEnd, areaCode, year)); }
+        @RequestParam(required = false) String areaCode, @RequestParam(required = false) Integer year) { return exporter.csv(Principal.from(jwt), "child-health-report", "child_health_programme", () -> service.report(Principal.from(jwt), periodStart, periodEnd, areaCode, year)); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

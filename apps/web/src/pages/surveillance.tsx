@@ -71,7 +71,6 @@ export function CasesWorkspace() {
               <Link key={s.signalId} className="btn small" to={paths.record('surveillanceCases', s.signalId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>
-      <EpisodeRegister />
       <PolicySection policies={policies} />
     </Page>
   );
@@ -121,15 +120,10 @@ function PolicySection({ policies }: { policies: ReturnType<typeof useLoad<Polic
   );
 }
 
-/** Episode records share the case area: their friendly address is /surveillance/cases/records/episode-<id>. */
-export const EPISODE_PREFIX = 'episode-';
-export const episodePath = (episodeId: string) => paths.record('surveillanceCases', `${EPISODE_PREFIX}${episodeId}`);
+/** Episodes have their own register and detail under the surveillance overview: /surveillance/overview/records/<episode id>. */
+export const episodePath = (episodeId: string) => paths.record('surveillanceOverview', episodeId);
 
 export function CasesRecord({ id }: { id?: string }) {
-  return id?.startsWith(EPISODE_PREFIX) ? <EpisodeRecord id={id.slice(EPISODE_PREFIX.length)} /> : <SignalRecord id={id} />;
-}
-
-function SignalRecord({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
   const sig = useLoad(() => api<Signal>('GET', `${S}/signals/${encodeURIComponent(id ?? '')}`), [id]);
@@ -365,25 +359,23 @@ function EpisodeRegister() {
   );
 }
 
-function EpisodeRecord({ id }: { id: string }) {
+function EpisodeDetail({ id }: { id: string }) {
   const { t, lang } = useSession();
-  const ep = useLoad(() => api<Episode>('GET', `${S}/episodes/${encodeURIComponent(id)}`), [id]);
+  const ep = useLoad(() => api<Episode>('GET', `${S}/episodes/${encodeURIComponent(id)}`).catch((e) => {
+    if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return DENIED; throw e; }), [id]);
   return (
-    <Page areaKey="surveillanceCases" kind="record" title={t('recordTitle', { area: t('nav.surveillanceCases') })} recordLabel={ep.data?.conditionCode}>
-      <Async load={ep}>{(e) => (
-        <Section title={`${t('epTitle')} · ${e.conditionCode}`}>
-          <dl className="facts">
-            <dt>{t('epCondition')}</dt><dd>{e.conditionCode}{e.codeSystem ? ` (${e.codeSystem} ${e.codeVersion ?? ''})` : ''}</dd>
-            <dt>{t('epPatient')}</dt><dd>{e.patientLink}</dd>
-            <dt>{t('epDerived')}</dt><dd>{e.derivedClassification ? label(STATE_LABELS, e.derivedClassification, lang) : '—'}</dd>
-            <dt>{t('epEffective')}</dt><dd>{e.effectiveClassification ? label(STATE_LABELS, e.effectiveClassification, lang) : t('repNoData')}{e.correctedClassification ? ` (${t('epCorrected')})` : ''}</dd>
-            {e.correctionReason && <><dt>{t('epCorrectionReason')}</dt><dd>{e.correctionReason}</dd></>}
-          </dl>
-          <Table caption={t('epSignalList')} head={[t('epSignalList'), t('actions')]}
-            rows={e.signalIds.map((s, i) => [`${i + 1}`, <Link key={s} className="btn small" to={paths.record('surveillanceCases', s)}>{t('sigOpen')}</Link>])} />
-        </Section>)}</Async>
-      <EvidenceHistory episodeId={id} />
-    </Page>
+    <Async load={ep}>{(e) => e === DENIED ? null : (
+      <Section title={`${t('epTitle')} · ${e.conditionCode}`}>
+        <dl className="facts">
+          <dt>{t('epCondition')}</dt><dd>{e.conditionCode}{e.codeSystem ? ` (${e.codeSystem} ${e.codeVersion ?? ''})` : ''}</dd>
+          <dt>{t('epPatient')}</dt><dd>{e.patientLink}</dd>
+          <dt>{t('epDerived')}</dt><dd>{e.derivedClassification ? label(STATE_LABELS, e.derivedClassification, lang) : '—'}</dd>
+          <dt>{t('epEffective')}</dt><dd>{e.effectiveClassification ? label(STATE_LABELS, e.effectiveClassification, lang) : t('repNoData')}{e.correctedClassification ? ` (${t('epCorrected')})` : ''}</dd>
+          {e.correctionReason && <><dt>{t('epCorrectionReason')}</dt><dd>{e.correctionReason}</dd></>}
+        </dl>
+        <Table caption={t('epSignalList')} head={[t('epSignalList'), t('actions')]}
+          rows={e.signalIds.map((s, i) => [`${i + 1}`, <Link key={s} className="btn small" to={paths.record('surveillanceCases', s)}>{t('sigOpen')}</Link>])} />
+      </Section>)}</Async>
   );
 }
 
@@ -448,6 +440,7 @@ export function OverviewWorkspace() {
           <Counts keys={[...Object.entries(r.episodesByEffectiveClassification).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
             { label: t('epNoActive'), value: r.episodesWithoutActiveSignals }, { label: t('epCorrected'), value: r.corrected }]} />
         </Section>)}</Async>
+      <EpisodeRegister />
       <Section title={t('evLookup')}>
         <FilterBar onSubmit={(e) => { e.preventDefault(); if (valid) nav(paths.record('surveillanceOverview', ref.trim().toLowerCase())); }}>
           <Field label={t('evEpisodeId')}>{(id) => <input id={id} value={ref} onChange={(e) => setRef(e.target.value)} pattern="[0-9a-fA-F\-]{36}" />}</Field>
@@ -462,6 +455,7 @@ export function OverviewRecord({ id }: { id?: string }) {
   const { t } = useSession();
   return (
     <Page areaKey="surveillanceOverview" kind="record" title={t('recordTitle', { area: t('nav.surveillanceOverview') })} recordLabel={id?.slice(0, 8)}>
+      <EpisodeDetail id={id ?? ''} />
       <EvidenceHistory episodeId={id ?? ''} />
     </Page>
   );

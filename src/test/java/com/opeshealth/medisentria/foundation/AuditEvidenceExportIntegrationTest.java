@@ -98,4 +98,30 @@ class AuditEvidenceExportIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> evidence.search(principal(tenantA, clerk), from(), to(), null, 0, 10));
         assertTrue(denials(tenantA, "NO_ACTIVE_GRANT") >= 2);
     }
+
+    @Test void exportManifestCoversEveryFrozenRowUnderConcurrentAppends() throws Exception { // CORE-17-T02 (consistent capture)
+        UUID tenant = UUID.randomUUID(); String aud = subject("aud"); grant(tenant, aud, "auditor", "audit_review");
+        Principal actor = principal(tenant, subject("actor")), requester = principal(tenant, aud);
+        record(actor, "SYNTHETIC_SEED");
+        Instant start = from(), end = to();
+        var ids = new java.util.ArrayList<UUID>();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(6)) {
+            var futures = new java.util.ArrayList<java.util.concurrent.Future<?>>();
+            for (int i = 0; i < 20; i++) { int n = i; futures.add(pool.submit(() -> record(actor, "SYNTHETIC_" + n))); }
+            for (int i = 0; i < 6; i++) { UUID id = UUID.randomUUID(); ids.add(id); futures.add(pool.submit(() -> evidence.requestExport(requester, id, start, end, "regulator-1"))); }
+            for (var f : futures) f.get(60, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        for (UUID id : ids) {
+            long[] r = adminRow(tenant, id);
+            assertEquals(r[2], r[1], "frozen rows end exactly at the manifest chain head");
+            assertEquals(r[1] - r[0] + 1, r[3], "no gaps and nothing beyond the head");
+        }
+    }
+
+    private long[] adminRow(UUID tenant, UUID id) {
+        try (var c = admin(); var ps = c.prepareStatement("select first_seq,last_seq,chain_head_seq,content from audit_export where tenant_id=? and export_id=?")) {
+            ps.setObject(1, tenant); ps.setObject(2, id);
+            try (var rs = ps.executeQuery()) { rs.next(); return new long[]{rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getString(4).lines().count() - 2}; }
+        } catch (java.sql.SQLException e) { throw new IllegalStateException(e); }
+    }
 }

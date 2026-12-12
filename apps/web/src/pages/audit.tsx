@@ -24,6 +24,9 @@ export function periodFromDates(from: string, to: string): { start: string; end:
   return end > start ? { start: start.toISOString(), end: end.toISOString() } : null;
 }
 
+/** Download path for apiText, which prefixes only /api/v1: the controller lives under /api/v1/foundation/audit. */
+export function exportDownloadPath(exportId: string): string { return `/foundation/audit/exports/${encodeURIComponent(exportId)}/download`; }
+
 /** Which actions the page offers for an export; the server still checks each one (role, step-up, requester never approves). */
 export function exportActions(e: Pick<Exp, 'state' | 'requestedBy'>, me: string | undefined, canDecide: boolean): ('download' | 'decide')[] {
   if (e.state === 'APPROVED') return ['download'];
@@ -117,7 +120,7 @@ function EvidenceExports() {
   const reload = async () => { const r = await step.run(() => api<Exp[]>('GET', '/audit/exports')); if (r) setCur(r); };
   const decide = async (e: Exp, decision: 'APPROVE' | 'REJECT') => { if (await step.run(() => api<Exp>('POST', `/audit/exports/${encodeURIComponent(e.exportId)}/decision`, { decision, approvalRef: approval }))) await reload(); };
   const download = async (e: Exp) => {
-    const text = await step.run(() => apiText(`/audit/exports/${encodeURIComponent(e.exportId)}/download`));
+    const text = await step.run(() => apiText(exportDownloadPath(e.exportId)));
     if (text === undefined || text === null) return;
     const url = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
     const a = document.createElement('a'); a.href = url; a.download = `audit-evidence-${e.exportId}.csv`; a.click(); URL.revokeObjectURL(url);

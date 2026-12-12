@@ -93,9 +93,11 @@ public class AuditEvidenceService {
         period(p, "AUDIT_EXPORT_REQUEST", start, end);
         var v = audit.verify(p.scope());
         if (!v.valid()) throw gate.reject(p, "AUDIT_EXPORT_REQUEST", "audit_export", exportId.toString(), PURPOSE, "AUDIT_CHAIN_BROKEN");
+        // Capture the head first and bound the frozen rows by it: appends are serialised per tenant, so every seq up to the committed head is committed,
+        // and a later append can never enter the export. (A tenant lock here would deadlock with the separate-transaction denial audit.)
         var head = db.query("select seq,hash from audit_event where tenant_id=? order by seq desc limit 1", (rs, i) -> new Object[]{rs.getLong(1), rs.getString(2)}, t);
-        var rows = db.query("select " + COLUMNS + " from audit_event where tenant_id=? and occurred_at>=? and occurred_at<? order by seq", MAP, t,
-            java.sql.Timestamp.from(start), java.sql.Timestamp.from(end));
+        var rows = db.query("select " + COLUMNS + " from audit_event where tenant_id=? and occurred_at>=? and occurred_at<? and seq<=? order by seq", MAP, t,
+            java.sql.Timestamp.from(start), java.sql.Timestamp.from(end), head.isEmpty() ? 0L : (Long) head.getFirst()[0]);
         if (rows.isEmpty()) throw gate.reject(p, "AUDIT_EXPORT_REQUEST", "audit_export", exportId.toString(), PURPOSE, "AUDIT_EXPORT_NO_DATA");
         long headSeq = (Long) head.getFirst()[0]; String headHash = (String) head.getFirst()[1];
         String content = csv(rows, start, end, headSeq, headHash);

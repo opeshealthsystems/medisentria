@@ -330,7 +330,7 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     const exp = (state: string, requestedBy: string, exportId: string) => ({ exportId, recipientRef: 'regulator:1', periodStart: '2026-01-01T00:00:00Z', periodEnd: '2026-02-01T00:00:00Z', firstSeq: 1, lastSeq: 7, chainHeadSeq: 7, chainHeadHash: 'c'.repeat(64), contentHash: 'a'.repeat(64), requestedBy, state, decidedBy: state === 'APPROVED' ? 'other' : null, approvalRef: null });
     await stub(page, ['audit-trail.read', 'audit-trail.report.read', 'audit-trail.export.request', 'audit-trail.export.decide'], {
       '/audit/exports$': (r) => r.fulfill({ json: [exp('REQUESTED', 'tester', ID), exp('APPROVED', 'other', '22222222-2222-4222-8222-222222222222')] }),
-      '/audit/exports/[0-9a-f-]{36}/download$': (r) => r.fulfill({ status: 200, contentType: 'text/csv', body: 'seq,hash\n1,abc\n' }),
+      '/api/v1/foundation/audit/exports/[0-9a-f-]{36}/download$': (r) => r.fulfill({ status: 200, contentType: 'text/csv', body: 'seq,hash\n1,abc\n' }),
     });
     await signIn(page);
     await page.goto('/audit-trail/reports');

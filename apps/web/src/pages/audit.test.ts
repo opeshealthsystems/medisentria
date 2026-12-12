@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exportActions, periodFromDates } from './audit';
+import { exportActions, exportDownloadPath, periodFromDates } from './audit';
 import { actionText, reasonText } from '../codes';
 
 describe('audit evidence export helpers', () => {
@@ -7,6 +7,9 @@ describe('audit evidence export helpers', () => {
     expect(periodFromDates('2026-01-01', '2026-01-31')).toEqual({ start: '2026-01-01T00:00:00.000Z', end: '2026-02-01T00:00:00.000Z' });
     expect(periodFromDates('2026-02-01', '2026-01-01')).toBeNull();
     expect(periodFromDates('', '2026-01-01')).toBeNull();
+  });
+  it('downloads from the foundation audit path served by the backend', () => {
+    expect('/api/v1' + exportDownloadPath('abc')).toBe('/api/v1/foundation/audit/exports/abc/download');
   });
   it('never offers the requester an approval, and only approved exports are downloadable', () => {
     expect(exportActions({ state: 'REQUESTED', requestedBy: 'me' }, 'me', true)).toEqual([]);

@@ -20,5 +20,17 @@ class IdentityController {
     }
     @PostMapping("/revocations") IdentityService.EventView revoke(@AuthenticationPrincipal Jwt jwt, @RequestBody IdentityService.Revocation b) { return service.revoke(Principal.from(jwt), b); }
     @PostMapping("/suspensions") IdentityService.EventView suspend(@AuthenticationPrincipal Jwt jwt, @RequestBody SuspendBody b) { return service.setSuspended(Principal.from(jwt), b.subject(), b.suspended()); }
-    @GetMapping("/report") IdentityService.Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report") IdentityService.Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) java.time.Instant from, @RequestParam(required = false) java.time.Instant to) {
+        return service.report(Principal.from(jwt), from, to);
+    }
+    @GetMapping(value = "/report/export", produces = "text/csv") org.springframework.http.ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt,
+            @RequestParam(required = false) java.time.Instant from, @RequestParam(required = false) java.time.Instant to) {
+        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=account-security-events.csv")
+            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportCsv(Principal.from(jwt), from, to));
+    }
+    @GetMapping("/accounts") IdentityService.AccountPage accounts(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status,
+            @RequestParam(required = false) String search, @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "50") int limit) {
+        return service.accounts(Principal.from(jwt), status, search, cursor, limit);
+    }
+    @GetMapping("/accounts/{subject}") IdentityService.AccountDetail account(@AuthenticationPrincipal Jwt jwt, @PathVariable String subject) { return service.account(Principal.from(jwt), subject); }
 }

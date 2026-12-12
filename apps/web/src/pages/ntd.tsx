@@ -6,6 +6,7 @@ import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { FacilityPicker } from '../components/FacilityPicker';
 import { useLoad } from '../components/useLoad';
+import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -30,6 +31,7 @@ const CASE_EVENTS = ['TREATED', 'FOLLOW_UP', 'DISABILITY_CARE'];
 const tone = (s: string) => (s === 'ACTIVE' || s === 'VERIFIED' ? 'success' : s === 'REJECTED' || s === 'PACK_NOT_IN_FORCE' ? 'danger' : toneOf(s));
 const Badge = ({ state }: { state: string }) => { const { lang } = useSession(); return <StatusBadge text={label(STATE_LABELS, state, lang)} tone={tone(state)} />; };
 
+const FILTERS = { status: oneOf(['ACTIVE', 'PACK_NOT_IN_FORCE']) };
 export function NtdWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
@@ -37,7 +39,8 @@ export function NtdWorkspace() {
   const key = useRequestKey();
   const [pack, setPack] = useState('');
   const [indicator, setIndicator] = useState('');
-  const [status, setStatus] = useState('');
+  const [{ status }, setFilters] = useUrlFilters(FILTERS);
+  const setStatus = (v: string) => setFilters({ status: v });
   const [search, setSearch] = useState('');
   const list = useLoad(() => api<Programme[]>('GET', `${N}/records`));
   const options = useLoad(() => (can(`${NS}.activate`) ? api<PackOption[]>('GET', `${N}/packages`) : Promise.resolve([] as PackOption[])));

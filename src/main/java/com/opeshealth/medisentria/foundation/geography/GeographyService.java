@@ -148,6 +148,13 @@ public class GeographyService {
         return new Report(versions, unmapped.size(), unmapped);
     }
 
+    /** One version by id, for the version page (no client-side search of the full list). */
+    @Transactional(readOnly = true)
+    public VersionView versionById(Principal p, UUID versionId) {
+        gate.require(p, "GEOGRAPHY_READ", READ);
+        return version(p.scope(), versionId);
+    }
+
     /** Internal (not exposed over HTTP): is the code effective on this date in the published geography? */
     @Transactional(readOnly = true)
     public boolean isCodeEffective(Scope scope, String code, LocalDate date) {

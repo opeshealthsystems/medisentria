@@ -70,14 +70,14 @@ export function RegionsWorkspace() {
 
 export function RegionsRecord({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
-  const report = useLoad(() => api<Report>('GET', '/geography/report'));
+  const ver = useLoad(() => api<Version>('GET', `/geography/versions/${encodeURIComponent(id ?? '')}`), [id]);
   const diff = useLoad(() => api<Comparison>('GET', `/geography/versions/${encodeURIComponent(id ?? '')}/comparison`), [id]);
   const pub = useAction();
   const [approval, setApproval] = useState('');
-  const v = (report.data?.versions ?? []).find((x) => x.versionId === id);
+  const v = ver.data;
   return (
     <Page areaKey="regions" kind="record" title={t('recordTitle', { area: t('nav.regions') })} recordLabel={v?.authorityRef}>
-      <Async load={report}>{() => !v ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
+      <Async load={ver}>{() => null}</Async>
       {v && (
         <Section title={t('versions')}>
           <dl className="facts">
@@ -91,7 +91,7 @@ export function RegionsRecord({ id }: { id?: string }) {
       </Section>
       {v && v.status !== 'PUBLISHED' && can('administrative-areas.publish') && (
         <Section title={t('regPublish')}>
-          <Form busy={pub.busy} submitLabel={t('regPublish')} onSubmit={async () => { await pub.run(() => api('POST', `/geography/versions/${encodeURIComponent(v.versionId)}/publication`, { approvalRef: approval })); report.reload(); }}>
+          <Form busy={pub.busy} submitLabel={t('regPublish')} onSubmit={async () => { await pub.run(() => api('POST', `/geography/versions/${encodeURIComponent(v.versionId)}/publication`, { approvalRef: approval })); ver.reload(); }}>
             <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} required />}</Field>
           </Form>
           {pub.status}
@@ -110,7 +110,8 @@ export function RegionsReports() {
       <Async load={report}>{(r) => <>
         <Section title={t('versions')}><Table caption={t('versions')} head={[t('regAuthority'), t('regEffective'), t('status'), t('sumCount')]} numeric={[3]}
           rows={(r.versions ?? []).map((v) => [v.authorityRef, v.effectiveFrom, label(STATE_LABELS, v.status, lang), String(v.unitCount)])} /></Section>
-        <Section title={t('unmapped')}><p><strong>{r.unmappedFacilities}</strong></p></Section>
+        <Section title={t('unmapped')}><p><strong>{r.unmappedFacilities}</strong></p>
+          {(r.unmappedFacilityRefs ?? []).length > 0 && <ul>{(r.unmappedFacilityRefs ?? []).map((f) => <li key={f}><Link to={paths.record('facilities', f)}>{f}</Link></li>)}</ul>}</Section>
       </>}</Async>
     </Page>
   );

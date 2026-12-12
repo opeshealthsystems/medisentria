@@ -77,17 +77,17 @@ export function CodeSetsWorkspace() {
 
 export function CodeSetsRecord({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
-  const releases = useLoad(() => api<Release[]>('GET', '/terminology/releases'));
+  const rel = useLoad(() => api<Release>('GET', `/terminology/releases/${encodeURIComponent(id ?? '')}`), [id]);
   const impact = useLoad(() => api<Impact>('GET', `/terminology/releases/${encodeURIComponent(id ?? '')}/impact`), [id]);
   const act = useAction();
   const [approval, setApproval] = useState('');
-  const r = releases.data?.find((x) => x.releaseId === id);
+  const r = rel.data;
   const history = useLoad(() => (r ? api<Pointer[]>('GET', `/terminology/history?system=${encodeURIComponent(r.systemUri)}`) : Promise.resolve([] as Pointer[])), [r?.systemUri]);
   const exp = useAction();
-  const post = async (path: string, body: unknown) => { await act.run(() => api('POST', path, body)); releases.reload(); impact.reload(); history.reload(); };
+  const post = async (path: string, body: unknown) => { await act.run(() => api('POST', path, body)); rel.reload(); impact.reload(); history.reload(); };
   return (
     <Page areaKey="codeSets" kind="record" title={t('recordTitle', { area: t('nav.codeSets') })} recordLabel={r ? `${systemName(r.systemUri)} ${r.version}` : undefined}>
-      <Async load={releases}>{() => !r ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
+      <Async load={rel}>{() => null}</Async>
       {r && (
         <Section title={`${systemName(r.systemUri)} ${r.version}`}>
           <dl className="facts">
@@ -116,8 +116,8 @@ export function CodeSetsRecord({ id }: { id?: string }) {
           <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>
           {!approval && <p className="muted">{t('decisionNeedsRef')}</p>}
           <div className="row-actions">
-            {r.status !== 'PUBLISHED' && <button className="btn primary" disabled={!approval || act.busy} onClick={() => post(`/terminology/releases/${encodeURIComponent(r.releaseId)}/publication`, { approvalRef: approval })}>{t('csPublish')}</button>}
-            <ConfirmButton className="btn" label={t('csRollback')} disabled={!approval || act.busy} onConfirm={() => post('/terminology/rollbacks', { systemUri: r.systemUri, approvalRef: approval })} />
+            {r.status === 'IMPORTED' && <button className="btn primary" disabled={!approval || act.busy} onClick={() => post(`/terminology/releases/${encodeURIComponent(r.releaseId)}/publication`, { approvalRef: approval })}>{t('csPublish')}</button>}
+            {r.status === 'ACTIVE' && <ConfirmButton className="btn" label={t('csRollback')} disabled={!approval || act.busy} onConfirm={() => post('/terminology/rollbacks', { systemUri: r.systemUri, approvalRef: approval })} />}
           </div>
           {act.status}
         </Section>

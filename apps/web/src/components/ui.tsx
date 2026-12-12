@@ -3,6 +3,8 @@ import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } 
 import { explain } from '../api';
 import { isEmpty } from './useLoad';
 import { useSession } from '../session';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+import { markSubmitting, settleSubmit } from '../hooks/unsavedRegistry';
 
 export function PageHeader({ title, description }: { title: string; description?: string }) {
   return <header className="page-header"><h1 tabIndex={-1} id="page-title">{title}</h1>{description && <p className="muted">{description}</p>}</header>;
@@ -31,8 +33,8 @@ export function useAction() {
   const [done, setDone] = useState(false);
   const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
     setBusy(true); setError(null); setDone(false);
-    try { const r = await fn(); setDone(true); return r; }
-    catch (e) { setError(explain(e, lang)); return undefined; }
+    try { const r = await fn(); settleSubmit(true); setDone(true); return r; }
+    catch (e) { settleSubmit(false); setError(explain(e, lang)); return undefined; }
     finally { setBusy(false); }
   }, [lang]);
   const status = <>{error && <Notice kind="error">{error}</Notice>}{done && !error && <Notice kind="success">{t('done')}</Notice>}</>;
@@ -44,17 +46,22 @@ export function useAction() {
  * button asks for confirmation inline, and only "Confirm" calls onSubmit; cancelling changes nothing and refocuses the button.
  */
 export function Form({ onSubmit, busy, submitLabel, children, confirm = false }: { onSubmit: () => void; busy: boolean; submitLabel: string; children: ReactNode; confirm?: boolean }) {
+  // Any edit marks the form dirty (warns before leaving). It stays dirty while the save is pending and after a failed save;
+  // only a successful action (useAction) clears it, before the page navigates away.
+  const dirty = useRef(false);
+  useUnsavedChanges(dirty);
   const step = useConfirmStep<HTMLButtonElement>(busy);
   const formRef = useRef<HTMLFormElement>(null);
-  const handle = (e: FormEvent) => { e.preventDefault(); if (confirm) step.ask(); else onSubmit(); };
+  const send = () => { markSubmitting(dirty); onSubmit(); };
+  const handle = (e: FormEvent) => { e.preventDefault(); if (confirm) step.ask(); else send(); };
   return (
-    <form ref={formRef} onSubmit={handle} className="form">{children}
+    <form ref={formRef} onSubmit={handle} onInput={() => { dirty.current = true; }} onChange={() => { dirty.current = true; }} className="form">{children}
       {confirm && step.asking
         ? <div className="form-actions"><ConfirmInline label={submitLabel} disabled={busy} onCancel={step.cancel} onConfirm={() => {
           // Fields may have changed while the prompt was open: re-run the browser's validation before sending.
           const valid = formRef.current?.reportValidity() ?? true;
           step.done();
-          if (valid) onSubmit();
+          if (valid) send();
         }} /></div>
         : <div className="form-actions"><button ref={step.opener} type="submit" className="btn primary" disabled={busy}>{submitLabel}</button></div>}
     </form>

@@ -128,9 +128,9 @@ test.describe('confirmation before destructive actions', () => {
   });
 
   test('code-set rollback asks first', async ({ page }) => {
-    const release = { releaseId: ID, systemUri: 'http://loinc.org', version: '2.77', edition: 'STANDARD', status: 'PUBLISHED', conceptCount: 2, mappingCount: 0, sourceLicence: 'synthetic', contentSha256: 'a'.repeat(64) };
+    const release = { releaseId: ID, systemUri: 'http://loinc.org', version: '2.77', edition: 'STANDARD', status: 'ACTIVE', conceptCount: 2, mappingCount: 0, sourceLicence: 'synthetic', contentSha256: 'a'.repeat(64) };
     const posts: { url: string; body: unknown }[] = [];
-    await boot(page, ['code-sets.read', 'code-sets.publish'], { '/terminology/releases$': (r) => r.fulfill({ json: [release] }), '/impact$': (r) => r.fulfill({ json: { added: [], removed: [], displayChanged: [], unmappedCodes: [] } }), '/terminology/rollbacks$': (r) => r.fulfill({ json: release }) }, posts);
+    await boot(page, ['code-sets.read', 'code-sets.publish'], { '/terminology/releases$': (r) => r.fulfill({ json: [release] }), '/terminology/releases/[0-9a-f-]{36}$': (r) => r.fulfill({ json: release }), '/impact$': (r) => r.fulfill({ json: { added: [], removed: [], displayChanged: [], unmappedCodes: [] } }), '/terminology/rollbacks$': (r) => r.fulfill({ json: release }) }, posts);
     await page.goto(`/code-sets/records/${ID}`);
     await page.getByLabel('Approval reference').fill('approval:rollback-1');
     await confirmFlow(page, 'Roll back', posts, async () => { await expect(page.getByLabel('Approval reference')).toHaveValue('approval:rollback-1'); });

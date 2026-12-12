@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, getToken } from '../api';
+import { api, authFetch, getToken } from '../api';
 import { Async, Field, Section, StatusBadge, Table, useAction, when, Notice, FilterBar } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { reasonText } from '../codes';
@@ -35,7 +36,7 @@ export function problemText(p: string, columns: ImportColumn[], lang: 'en' | 'fr
 
 /** Authenticated CSV download: fetched with the bearer token, saved through a temporary object URL. */
 async function download(path: string, name: string) {
-  const r = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+  const r = await authFetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
   if (!r.ok) throw new Error(String(r.status));
   const url = URL.createObjectURL(await r.blob());
   const a = document.createElement('a');
@@ -90,10 +91,12 @@ function Upload({ sets, onDone }: { sets: ImportDataset[]; onDone: (id: string) 
   );
 }
 
+const FILTERS = { state: oneOf(STATES) };
 export function ImportsWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
-  const [state, setState] = useState('');
+  const [{ state }, setFilters] = useUrlFilters(FILTERS);
+  const setState = (v: string) => setFilters({ state: v });
   const [cursor, setCursor] = useState<number | null>(null);
   const sets = useLoad(() => api<ImportDataset[]>('GET', `${B}/datasets`));
   const qs = new URLSearchParams({ ...(state ? { state } : {}), ...(cursor !== null ? { cursor: String(cursor) } : {}) }).toString();

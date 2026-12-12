@@ -52,14 +52,15 @@ h3 { font-size: var(--font-size-h3); line-height: 1.4; margin: var(--space-4) 0 
 .topbar :focus-visible, .drawer-close:focus-visible { outline-color: var(--color-focus-on-dark); }
 .shell { display:grid; grid-template-columns: var(--sidebar-width) minmax(0,1fr); grid-template-rows: auto 1fr; min-height:100vh; }
 .topbar { grid-column:1/-1; display:flex; align-items:center; gap:var(--space-3); padding:0 var(--space-4); min-height:var(--header-min-height); background:var(--color-primary-hover); color:var(--color-on-primary); position:sticky; top:0; z-index:var(--z-sticky); }
-.brand { letter-spacing:.06em; } .scope { font-size:.875rem; opacity:.95; border-left:1px solid rgba(255,255,255,.5); padding-left:var(--space-3); } .spacer { flex:1; }
+.brand { letter-spacing:.06em; } .scope { font-size:var(--font-size-sm); opacity:.95; border-left:1px solid var(--color-on-primary-divider); padding-left:var(--space-3); } .spacer { flex:1; }
 .sidebar { background:var(--color-surface); border-right:1px solid var(--color-border); padding:var(--space-4); display:flex; flex-direction:column; gap:var(--space-4); overflow-y:auto; }
-.nav-heading { font-size:.875rem; text-transform:none; letter-spacing:.04em; color:var(--color-muted); margin:0 0 var(--space-1); font-weight:600; }
+.nav-heading { font-size:var(--font-size-sm); color:var(--color-muted); margin:0 0 var(--space-1); font-weight:600; }
+.nav-group { display:flex; flex-direction:column; }
 .sidebar ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:var(--space-1); }
 .sidebar a:not(.btn) { display:flex; align-items:center; gap:var(--space-3); padding:var(--space-3); border-radius:var(--radius-control); color:var(--color-text); text-decoration:none; min-height:var(--target-min); }
 .sidebar a:not(.btn):hover { background:var(--color-selected-bg); }
 .sidebar a.active:not(.btn) { background:var(--color-selected-bg); color:var(--color-selected-text); font-weight:600; box-shadow: inset 4px 0 0 var(--color-primary); }
-.who { margin-top:auto; font-size:.875rem; display:flex; flex-direction:column; gap:var(--space-1); } .subject { font-weight:600; word-break:break-all; }
+.who { margin-top:auto; font-size:var(--font-size-sm); display:flex; flex-direction:column; gap:var(--space-1); } .subject { font-weight:600; overflow-wrap:anywhere; }
 .main { padding:var(--space-6); max-width:var(--content-max); width:100%; min-width:0; }
 .page-header { margin-bottom:var(--space-4); } .muted { color:var(--color-muted); }
 .breadcrumbs ol { list-style:none; display:flex; flex-wrap:wrap; gap:var(--space-2); padding:0; margin:0 0 var(--space-3); font-size:var(--font-size-sm); }
@@ -111,7 +112,7 @@ th.num, td.num { text-align:right; }
 @media (max-width: 1023px) {
   .shell { grid-template-columns:minmax(0,1fr); } .menu-toggle { display:inline-flex; }
   .sidebar { display:none; }
-  .sidebar.open { display:flex; position:fixed; inset:0 auto 0 0; width:min(var(--sidebar-width), 88vw); z-index:var(--z-dialog); box-shadow:0 0 0 100vmax rgba(11,42,74,.45); }
+  .sidebar.open { display:flex; position:fixed; inset:0 auto 0 0; width:min(var(--sidebar-width), 88vw); z-index:var(--z-dialog); box-shadow:0 0 0 100vmax var(--color-scrim); }
   .drawer-close { display:inline-flex; align-self:flex-end; }
   .backdrop { display:block; position:fixed; inset:0; z-index:var(--z-overlay); }
   .main { padding:var(--space-4); }
@@ -147,3 +148,21 @@ th.num, td.num { text-align:right; }
 .btn.danger:hover { background:var(--color-surface); }
 .confirm-inline { display:inline-flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); max-width:100%; padding:var(--space-2); border:1px solid var(--color-danger-text); border-radius:var(--radius-control); background:var(--color-surface); }
 .confirm-text { flex:1 1 14rem; min-width:0; overflow-wrap:anywhere; color:var(--color-danger-text); }
+
+/* Shell navigation (sidebar and top bar). */
+/* Focused fields are never hidden under the sticky top bar. */
+html { scroll-padding-top: calc(var(--header-min-height) + var(--space-4)); }
+/* Desktop: the sidebar stays in view and scrolls on its own, so My account and Sign out are always reachable. */
+@media (min-width: 1024px) {
+  .sidebar { position:sticky; top:var(--header-min-height); align-self:start; height:calc(100vh - var(--header-min-height)); overscroll-behavior:contain; }
+}
+/* Language switch: separated buttons with an unmistakable selected state (not colour alone: weight and underline). */
+.lang { display:inline-flex; gap:var(--space-2); }
+.lang .btn.active { font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.signin .lang { margin-bottom:var(--space-4); }
+/* Square icon-only buttons (menu toggle and drawer close). */
+.btn.icon { width:var(--target-min); height:var(--target-min); min-width:var(--target-min); padding:0; }
+/* Main receives focus from the skip link; no outline box around the whole page. */
+.main:focus { outline:none; }
+/* Sign-in card never wider than a narrow screen. */
+.signin { grid-template-columns:minmax(0,1fr); justify-items:center; }

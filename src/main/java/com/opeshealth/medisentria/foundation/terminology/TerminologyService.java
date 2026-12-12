@@ -153,6 +153,13 @@ public class TerminologyService {
             .stream().map(id -> release(p.scope(), id)).toList();
     }
 
+    /** One release by id, for the release page (no client-side search of the full list). */
+    @Transactional(readOnly = true)
+    public ReleaseView releaseById(Principal p, UUID releaseId) {
+        gate.require(p, "TERMINOLOGY_LIST", READ);
+        return release(p.scope(), releaseId);
+    }
+
     /** CORE-09-P01: register filtered by code system and status. */
     @Transactional(readOnly = true)
     public List<ReleaseView> releases(Principal p, String systemUri, String status) {

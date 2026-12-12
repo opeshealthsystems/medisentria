@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, getToken } from '../api';
+import { api, authFetch, getToken } from '../api';
 import { reasonText } from '../codes';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
@@ -53,7 +53,7 @@ export function SubscriptionsWorkspace() {
   };
   const exportCsv = async () => {
     const q = `${A}/entitlements/export?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`;
-    const r = await fetch(`/api/v1${q}`, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+    const r = await authFetch(`/api/v1${q}`, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
     if (!r.ok) { await sel.run(() => api('GET', q)); return; }
     const url = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = url; a.download = 'subscriptions.csv'; a.click(); URL.revokeObjectURL(url);
   };

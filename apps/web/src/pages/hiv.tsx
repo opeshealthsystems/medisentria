@@ -163,7 +163,7 @@ export function HivReports() {
       <ReportExport path={`${H}/report/export`} filename="hiv-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('hivRepTitle')}>
-          <Table caption={t('hivRepTitle')} head={[t('what'), '#']} rows={[
+          <Table caption={t('hivRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...r.cascade.map((c) => [t(`hivc.${c.indicator}` as Key), c.suppressed ? t('hivRepWithheld') : String(c.value)]),
             [t('hivRepPercent'), r.suppressedPercentOfTested ?? t('repNoData')],
             [t('hivRepUnverified'), String(r.unverifiedMilestones)], [t('hivRepOverdue'), String(r.followUpOverdue)],

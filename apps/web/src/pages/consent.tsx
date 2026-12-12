@@ -2,7 +2,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, downloadCsv } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar, CheckboxField } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -40,12 +40,12 @@ export function ConsentWorkspace() {
   };
   return (
     <Page areaKey="governanceConsent" kind="workspace" title={t('nav.governanceConsent')} description={t('desc.governanceConsent')}>
-      <p role="note" className="notice info">{t('igSourceNote')}</p>
+      <Notice kind="info" role="note">{t('igSourceNote')}</Notice>
       <Section title={t('igList')}>
-        <div className="form">
+        <FilterBar>
           <Field label={t('status')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t('igAny')}</option>{['DRAFT', 'ACTIVE', 'SUSPENDED', 'RETIRED'].map((s) => <option key={s} value={s}>{t(`igstate.${s}` as Key)}</option>)}</select>}</Field>
           <Field label={t('igSearch')}>{(id) => <input id={id} value={search} onChange={(e) => setSearch(e.target.value)} />}</Field>
-        </div>
+        </FilterBar>
         <Async load={list}>{(rows) => {
           const shown = rows.filter((x) => (!status || x.status === status) && (!search || `${x.policyRef} ${x.purposeCode} ${x.controllerRef}`.toLowerCase().includes(search.toLowerCase())));
           return shown.length === 0 ? <p className="muted">{t('igNone')}</p> : (
@@ -63,7 +63,7 @@ export function ConsentWorkspace() {
             <Field label={t('igController')}>{(id) => <input id={id} value={f.controllerRef} pattern={REF} onChange={(e) => setF({ ...f, controllerRef: e.target.value })} required />}</Field>
             <Field label={t('igBasis')}>{(id) => <select id={id} value={f.legalBasis} onChange={(e) => setF({ ...f, legalBasis: e.target.value })}>{BASES.map((b) => <option key={b} value={b}>{t(`igbasis.${b}` as Key)}</option>)}</select>}</Field>
             <Field label={t('igStatuteRef')} hint={t('igStatuteHint')}>{(id) => <input id={id} value={f.statutoryRef} pattern={REF} onChange={(e) => setF({ ...f, statutoryRef: e.target.value })} />}</Field>
-            <div className="field"><label><input type="checkbox" checked={f.statutoryRequired} onChange={(e) => setF({ ...f, statutoryRequired: e.target.checked })} /> {t('igStatuteRequired')}</label></div>
+            <CheckboxField label={t('igStatuteRequired')} checked={f.statutoryRequired} onChange={(v) => setF({ ...f, statutoryRequired: v })} />
             <Field label={t('igScope')}>{(id) => <input id={id} value={f.scopeRef} maxLength={200} onChange={(e) => setF({ ...f, scopeRef: e.target.value })} required />}</Field>
             <Field label={t('igRecipient')}>{(id) => <input id={id} value={f.recipientRef} pattern={REF} onChange={(e) => setF({ ...f, recipientRef: e.target.value })} required />}</Field>
             <Field label={t('igRetention')}>{(id) => <input id={id} value={f.retentionPolicy} pattern={CODE} onChange={(e) => setF({ ...f, retentionPolicy: e.target.value })} required />}</Field>
@@ -94,7 +94,7 @@ export function ConsentRecordPage({ id }: { id?: string }) {
       <Async load={load}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.policyRef} · ${t('igVersion')} ${v.version}`}>
-          <p role="note" className="notice info">{t('igSourceNote')}</p>
+          <Notice kind="info" role="note">{t('igSourceNote')}</Notice>
           <dl className="facts">
             <dt>{t('status')}</dt><dd><State s={v.status} /></dd>
             <dt>{t('igPurpose')}</dt><dd>{v.purposeCode}</dd>
@@ -159,7 +159,7 @@ export function ConsentReports() {
     <Page areaKey="governanceConsent" kind="reports" title={t('reportsTitle', { area: t('nav.governanceConsent') })}>
       <Async load={r}>{(x) => (
         <Section title={t('igSummary')}>
-          <Table caption={t('igSummary')} head={[t('what'), '#']} rows={[
+          <Table caption={t('igSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             [t('igRepPolicies'), String(x.policies)], [t('igstate.DRAFT'), String(x.draft)], [t('igstate.ACTIVE'), String(x.active)], [t('igstate.SUSPENDED'), String(x.suspended)], [t('igstate.RETIRED'), String(x.retired)],
             [t('igRepConsents'), String(x.consents)], [t('igRepWithdrawn'), String(x.withdrawn)], [t('igRepNoticesPending'), String(x.noticesPending)],
             [t('igRepRightsOpen'), String(x.rightsOpen)], [t('igRepRightsDecided'), String(x.rightsDecided)], [t('igRepErasureRestricted'), String(x.erasureRestricted)]]} />

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -47,7 +47,7 @@ export function OutbreaksWorkspace() {
   const list = useLoad(() => api<Incident[]>('GET', `${O}/incidents`));
   return (
     <Page areaKey="surveillanceOutbreaks" kind="workspace" title={t('nav.surveillanceOutbreaks')} description={t('desc.surveillanceOutbreaks')}>
-      <p role="note" className="notice info">{t('obNote')}</p>
+      <Notice kind="info" role="note">{t('obNote')}</Notice>
       <Async load={list}>{(rows) => (<>
         {can('surveillance.outbreaks.open') && can('surveillance.alerts.read') && (
           <Section title={t('obOpenTitle')}><OpenForm taken={new Set(rows.map((r) => r.signalRef))} onDone={(id) => nav(paths.record('surveillanceOutbreaks', id))} /></Section>)}
@@ -125,7 +125,7 @@ export function OutbreaksRecordPage({ id }: { id?: string }) {
       <Async load={inc}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.incidentRef} · ${v.conditionCode}`}>
-          {v.status === 'CONFIRMED' && <p role="status" className="notice warning">{t('obs.CONFIRMED')}</p>}
+          {v.status === 'CONFIRMED' && <Notice kind="warning" role="status">{t('obs.CONFIRMED')}</Notice>}
           <dl className="facts">
             <dt>{t('obStatus')}</dt><dd><Stage s={v.status} /></dd><dt>{t('obCommanderIs')}</dt><dd>{v.commander}</dd><dt>{t('obOpenedAt')}</dt><dd>{when(v.createdAt, lang)}</dd>
             <dt>{t('obProtocol')}</dt><dd>{v.protocolRef ?? '—'}</dd><dt>{t('obProtocolVersion')}</dt><dd>{v.protocolVersion ? `v${v.protocolVersion}` : '—'}</dd><dt>{t('obReviewIs')}</dt><dd>{v.reviewRef ?? '—'}</dd>
@@ -161,7 +161,7 @@ export function OutbreaksRecordPage({ id }: { id?: string }) {
         {live && (manage || v.pendingTransferId) && (
           <Section title={t('obTransfer')}>
             {v.pendingTransferId ? (<>
-              <p role="status" className="notice info">{t('obWaiting', { who: v.pendingTransferTo ?? '' })}</p>
+              <Notice kind="info" role="status">{t('obWaiting', { who: v.pendingTransferTo ?? '' })}</Notice>
               {manage && subject === v.pendingTransferTo && <div className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => send(`transfers/${v.pendingTransferId}/acknowledge`)}>{t('obAck')}</button></div>}
               {manage && subject === v.commander && <div className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => send(`transfers/${v.pendingTransferId}/cancel`, { reasonCode: 'withdrawn_by_sender' })}>{t('obCancelTransfer')}</button></div>}
             </>) : manage && (
@@ -195,7 +195,7 @@ export function OutbreaksReports() {
     <Page areaKey="surveillanceOutbreaks" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceOutbreaks') })}>
       <Async load={r}>{(x) => (
         <Section title={t('obSummary')}>
-          <Table caption={t('obSummary')} head={[t('what'), '#']} rows={[[t('obRepOpen'), String(x.openIncidents)], [t('obRepInv'), String(x.investigating)], [t('obRepConf'), String(x.confirmed)], [t('obRepOut'), String(x.ruledOut)], [t('obRepClosed'), String(x.closed)],
+          <Table caption={t('obSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('obRepOpen'), String(x.openIncidents)], [t('obRepInv'), String(x.investigating)], [t('obRepConf'), String(x.confirmed)], [t('obRepOut'), String(x.ruledOut)], [t('obRepClosed'), String(x.closed)],
             [t('obRepNoAction'), String(x.noActionYet)], [t('obRepTasks'), String(x.tasks)], [t('obRepDone'), String(x.tasksDone)], [t('obRepOverdue'), String(x.tasksOverdue)], [t('obRepLatency'), `${x.meanHoursToFirstAction} h`]]} />
         </Section>)}</Async>
     </Page>

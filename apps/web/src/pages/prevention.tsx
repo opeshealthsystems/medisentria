@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, apiText } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -67,7 +67,7 @@ export function PreventionWorkspace() {
   const list = useLoad(() => api<Summary[]>('GET', `${C}/campaigns${status ? `?status=${encodeURIComponent(status)}` : ''}`), [status]);
   return (
     <Page areaKey={AREA} kind="workspace" title={t(`nav.${AREA}`)} description={t(`desc.${AREA}`)}>
-      <p role="note" className="notice info">{t('pcNote')}</p>
+      <Notice kind="info" role="note">{t('pcNote')}</Notice>
       {can('programmes.prevention-campaigns.plan') && <Section title={t('pcPlanTitle')}><PlanForm onDone={(id) => nav(paths.record(AREA, id))} /></Section>}
       <Section title={t('pcList')}>
         <Field label={t('pcStatus')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -113,8 +113,8 @@ export function PreventionRecordPage({ id }: { id?: string }) {
             <dt>{t('pcReachedAggregate')}</dt><dd>{v.personsAggregate}</dd><dt>{t('pcReachedIndividual')}</dt><dd>{v.personsIndividual}</dd>
             <dt>{t('pcCoverage')}</dt><dd>{pct(v.coveragePercent, na)}</dd><dt>{t('pcReviewIs')}</dt><dd>{v.reviewRef ?? '—'}</dd>
           </dl>
-          {v.denominator === null && <p role="note" className="notice info">{t('pcNoDenominator')}</p>}
-          {v.reachExceedsDenominator && <p role="note" className="notice info">{t('pcReachExceeds')}</p>}
+          {v.denominator === null && <Notice kind="info" role="note">{t('pcNoDenominator')}</Notice>}
+          {v.reachExceedsDenominator && <Notice kind="info" role="note">{t('pcReachExceeds')}</Notice>}
           {v.status === 'PLANNED' && can('programmes.prevention-campaigns.approve') && (<>
             <Field label={t('pcApprovalRef')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REFRE} />}</Field>
             <div className="row-actions">
@@ -146,7 +146,7 @@ export function PreventionRecordPage({ id }: { id?: string }) {
         </Section>
 
         <Section title={t('pcDeliveries')}>
-          <p role="note" className="notice info">{t('pcDeliveryNote')}</p>
+          <Notice kind="info" role="note">{t('pcDeliveryNote')}</Notice>
           {v.deliveries.length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('pcDeliveries')} head={[t('pcDay'), t('pcSite'), t('pcKind'), t('pcDeliveryRef'), t('pcCohortRef'), t('pcPersons'), t('pcQuantity'), t('pcStatus')]}
               rows={v.deliveries.map((d) => {
@@ -201,7 +201,7 @@ function Exports() {
   if (!canRequest) return null;
   return (
     <Section title={t('pcExports')}>
-      <p role="note" className="notice info">{t('pcExportNote')}</p>
+      <Notice kind="info" role="note">{t('pcExportNote')}</Notice>
       <Form busy={step.busy} submitLabel={t('pcExportRequest')} onSubmit={async () => { const r = await step.run(() => api<Exp>('POST', `${C}/exports`, { exportId: key.forContent({ recipient }), recipientRef: recipient })); if (r) { key.done(); setRecipient(''); await reload(); } }}>
         <Field label={t('pcRecipient')}>{(fid) => <input id={fid} value={recipient} onChange={(e) => setRecipient(e.target.value)} required pattern={REFRE} />}</Field>
       </Form>
@@ -228,7 +228,7 @@ export function PreventionReports() {
     <Page areaKey={AREA} kind="reports" title={t('reportsTitle', { area: t(`nav.${AREA}`) })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('pcByRound')}>
-          <p role="note" className="notice info">{t('pcCoverageNote')}</p>
+          <Notice kind="info" role="note">{t('pcCoverageNote')}</Notice>
           <dl className="facts"><dt>{t('pcDefinition')}</dt><dd>{x.definitionVersion}</dd><dt>{t('pcFreshness')}</dt><dd>{t(`pcs.${x.freshness}` as Key)}</dd><dt>{t('pcWatermark')}</dt><dd>{x.sourceWatermark ?? na}</dd></dl>
           {x.rounds.length === 0 ? <p className="muted">{t('pcNone')}</p> : (
             <Table caption={t('pcByRound')} head={[t('pcRound'), t('pcCampaigns'), t('pcQuantity'), t('pcDelivered'), t('pcUnused'), t('pcWrittenOff'), t('pcUnaccounted'), t('pcReachedAggregate'), t('pcReachedIndividual'), t('pcDenominator'), t('pcCoverage'), t('pcVariance')]}

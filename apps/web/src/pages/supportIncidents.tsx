@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
@@ -63,13 +63,13 @@ export function SupportIncidentsWorkspace() {
   const list = useLoad(() => api<SupportCase[]>('GET', `${B}/cases${qs ? `?${qs}` : ''}`), [qs]);
   return (
     <Page areaKey="supportIncidents" kind="workspace" title={t('nav.supportIncidents')} description={t('desc.supportIncidents')}>
-      <p role="note" className="notice info">{t('supNote')}</p>
+      <Notice kind="info" role="note">{t('supNote')}</Notice>
       {can('support.incidents.open') && <Section title={t('supOpenTitle')}><OpenForm onDone={(id) => nav(paths.record('supportIncidents', id))} /></Section>}
       <Section title={t('supList')}>
-        <div className="filters">
+        <FilterBar>
           <Field label={t('supStatus')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t('supAll')}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`sups.${s}` as Key)}</option>)}</select>}</Field>
           <Field label={t('supSearch')}>{(id) => <input id={id} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={200} />}</Field>
-        </div>
+        </FilterBar>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('supNone')}</p> : (
           <Table caption={t('supList')} head={[t('supTicket'), t('supCategory'), t('supSeverity'), t('supStatus'), t('actions')]}
             rows={rows.map((x) => [x.ticketRef, t(`supc.${x.category}` as Key), t(`supv.${x.severity}` as Key), <Stage key="s" s={x.status} />, <Link key={x.caseId} className="btn small" to={paths.record('supportIncidents', x.caseId)}>{t('openRecord')}</Link>])} />)}</Async>
@@ -107,7 +107,7 @@ export function SupportIncidentsRecordPage({ id }: { id?: string }) {
       <Async load={rec}>{() => null}</Async>
       {v && (<>
         <Section title={v.ticketRef}>
-          {v.category === 'SECURITY' && <p role="status" className="notice warning">{t('supSecurityNote', { ref: v.responsePlanRef ?? '—' })}</p>}
+          {v.category === 'SECURITY' && <Notice kind="warning" role="status">{t('supSecurityNote', { ref: v.responsePlanRef ?? '—' })}</Notice>}
           <dl className="facts">
             <dt>{t('supStatus')}</dt><dd><Stage s={v.status} /></dd>
             <dt>{t('supCategory')}</dt><dd>{t(`supc.${v.category}` as Key)}</dd>
@@ -178,13 +178,13 @@ export function SupportIncidentsReports() {
       <Async load={r}>{(x) => (<>
         <Section title={t('supSummaryTitle')}>
           <p className="muted">{t('supWatermark')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : '—'} · {t('supDefinition')}: {x.definitionVersion}</p>
-          <Table caption={t('supSummaryTitle')} head={[t('what'), '#']} rows={[[t('supRepCases'), String(x.cases)], [t('supRepOpen'), String(x.open)], [t('sups.RESOLVED'), String(x.resolved)],
+          <Table caption={t('supSummaryTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('supRepCases'), String(x.cases)], [t('supRepOpen'), String(x.open)], [t('sups.RESOLVED'), String(x.resolved)],
             [t('supRepResponded'), String(x.responded)], [t('supRepWithin'), String(x.withinSla)], [t('supRepBreached'), String(x.breached)],
             [t('supRepMean'), x.meanHoursToResponse === null ? t('supNotYet') : `${x.meanHoursToResponse} h`], [t('supRepSecurity'), String(x.securityIncidents)], [t('supRepGrants'), String(x.accessGrants)]]} />
         </Section>
         <Section title={t('supRecurring')}>
           {x.recurring.length === 0 ? <p className="muted">{t('supNoRecurring')}</p> : (
-            <Table caption={t('supRecurring')} head={[t('supCategory'), '#']} rows={x.recurring.map((c) => [t(`supc.${c.category}` as Key), String(c.cases)])} />)}
+            <Table caption={t('supRecurring')} head={[t('supCategory'), t('sumCount')]} numeric={[1]} rows={x.recurring.map((c) => [t(`supc.${c.category}` as Key), String(c.cases)])} />)}
         </Section>
       </>)}</Async>
     </Page>

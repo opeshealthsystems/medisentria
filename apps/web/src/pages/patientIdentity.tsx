@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -50,7 +50,7 @@ export function PatientIdentityWorkspace() {
   const set = (k: keyof typeof rf) => (e: { target: { value: string } }) => setRf({ ...rf, [k]: e.target.value });
   return (
     <Page areaKey="identityPatients" kind="workspace" title={t('nav.identityPatients')} description={t('desc.identityPatients')}>
-      <p role="note" className="notice info">{t('piNote')}</p>
+      <Notice kind="info" role="note">{t('piNote')}</Notice>
       <Section title={t('piSearch')}>
         <Form busy={search.busy} submitLabel={t('piSearchDo')} onSubmit={doSearch}>
           <Field label={t('piIssuer')}>{(id) => <input id={id} value={sf.identifierIssuer} onChange={(e) => setSf({ ...sf, identifierIssuer: e.target.value })} required pattern={CODE} />}</Field>
@@ -175,7 +175,7 @@ export function PatientIdentityReports() {
       <Async load={r}>{(x) => (<>
         <Section title={t('piReportTitle')}>
           <p className="muted">{t('piFreshness', { when: when(x.asOf, lang), open: x.openCandidates })}</p>
-          <Table caption={t('piReportTitle')} head={[t('what'), '#']} rows={[[t('piRepRecords'), String(x.sourceRecords)], [t('piRepLinks'), String(x.links)], [t('piRepLinked'), String(x.linkedRecords)], [t('piRepUnmatched'), String(x.unmatchedSources)],
+          <Table caption={t('piReportTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('piRepRecords'), String(x.sourceRecords)], [t('piRepLinks'), String(x.links)], [t('piRepLinked'), String(x.linkedRecords)], [t('piRepUnmatched'), String(x.unmatchedSources)],
             [t('piRepOpen'), String(x.openCandidates)], [t('pic.AUTO_MATCH'), String(x.openAutoMatch)], [t('pic.PROBABLE_REVIEW'), String(x.openProbable)], [t('pic.IDENTIFIER_ONLY'), String(x.openIdentifierOnly)],
             [t('piRepDismissed'), String(x.dismissedCandidates)], [t('piRepMerges'), String(x.mergesApproved)], [t('piRepUnmerges'), String(x.unmergesApproved)], [t('piRepRejected'), String(x.changesRejected)],
             [t('piRepPending'), String(x.pendingChanges)], [t('piRepCorrections'), String(x.correctionsRecorded)], [t('piRepNational'), String(x.nationalLinks)], [t('piRepRate'), pct(x.duplicateCandidatePercent)]]} />

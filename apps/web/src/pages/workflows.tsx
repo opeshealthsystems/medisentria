@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, ROLE_LABELS } from '../labels';
@@ -103,7 +103,7 @@ export function FlowsRecordPage({ id }: { id?: string }) {
             <dt>{t('wfCurrent')}</dt><dd><StatusBadge text={v.current} tone={v.terminal ? 'success' : 'info'} /></dd>
           </dl>
           <p className="muted">{t('wfPinned')}</p>
-          {v.terminal ? <p role="status" className="notice info">{t('wfFinished')}</p> : (
+          {v.terminal ? <Notice kind="info" role="status">{t('wfFinished')}</Notice> : (
             <div className="row-actions" aria-live="polite">{v.next.map((x) => <button key={x.to} className="btn small" disabled={step.busy} onClick={() => go(x.to)}>{x.to} ({label(ROLE_LABELS, x.role, lang)})</button>)}</div>)}
           {step.status}
         </Section>
@@ -121,7 +121,7 @@ export function FlowsReports() {
   return (
     <Page areaKey="workflows" kind="reports" title={t('reportsTitle', { area: t('nav.workflows') })}>
       <Async load={r}>{(x) => (<>
-        <Section title={t('wfSummary')}><Table caption={t('wfSummary')} head={[t('what'), '#']} rows={[[t('wfRunning'), String(x.running)], [t('wfFinished'), String(x.finished)], [t('wfStuckCount'), String(x.stuck.length)]]} /></Section>
+        <Section title={t('wfSummary')}><Table caption={t('wfSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('wfRunning'), String(x.running)], [t('wfFinished'), String(x.finished)], [t('wfStuckCount'), String(x.stuck.length)]]} /></Section>
         <Section title={t('wfStuck')}>
           {x.stuck.length === 0 ? <p className="muted">{t('wfNone')}</p> : (
             <Table caption={t('wfStuck')} head={[t('wfSubject'), t('wfKey'), t('wfCurrent'), t('wfHours'), t('actions')]}

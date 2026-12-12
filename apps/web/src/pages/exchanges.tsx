@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -32,7 +32,7 @@ export function ExchangesWorkspace() {
   const doEnq = async () => { const eventId = key.forContent(f); const r = await enq.run(() => api<Out>('POST', `${X}/outbound`, { eventId, ...f, contractVersion: 'v1' })); if (r) { key.done(); outbox.reload(); } };
   return (
     <Page areaKey="integrationsExchanges" kind="workspace" title={t('nav.integrationsExchanges')} description={t('desc.integrationsExchanges')}>
-      <p role="note" className="notice info">{t('exTestRoute')}</p>
+      <Notice kind="info" role="note">{t('exTestRoute')}</Notice>
       <Section title={t('exInbound')}>
         {can('integrations.exchanges.operate') && <div className="row-actions"><button className="btn small" disabled={act.busy} onClick={redrive}>{t('exRedrive')}</button></div>}
         {note && <p role="status">{note}</p>}
@@ -73,11 +73,11 @@ export function ExchangesRecordPage({ id }: { id?: string }) {
         if (!o) return <p className="muted">{t('exNone')}</p>;
         return (
           <Section title={o.destination}>
-            <p role="note" className="notice info">{t('exTestRoute')}</p>
+            <Notice kind="info" role="note">{t('exTestRoute')}</Notice>
             <dl className="facts">
               <dt>{t('status')}</dt><dd><OState s={o.state} /></dd><dt>{t('exPurpose')}</dt><dd>{o.purpose}</dd><dt>{t('exAttempts')}</dt><dd>{o.attempts}</dd><dt>{t('ntWhen')}</dt><dd>{when(o.createdAt, lang)}</dd>
             </dl>
-            {o.state === 'ACKNOWLEDGED' && <p role="status" className="notice info">{t('exAckNote')}</p>}
+            {o.state === 'ACKNOWLEDGED' && <Notice kind="info" role="status">{t('exAckNote')}</Notice>}
           </Section>);
       }}</Async>
     </Page>
@@ -90,8 +90,8 @@ export function ExchangesReports() {
   return (
     <Page areaKey="integrationsExchanges" kind="reports" title={t('reportsTitle', { area: t('nav.integrationsExchanges') })}>
       <Async load={r}>{(x) => (<>
-        <Section title={t('exLag')}><Table caption={t('exLag')} head={[t('what'), '#']} rows={[[t('exPending'), String(x.outboxPending)], [t('exDead'), String(x.outboxDeadLettered)], [t('exOldest'), `${x.oldestPendingSeconds} s`], [t('exQuarantined'), String(x.quarantined)]]} /></Section>
-        <Section title={t('exRejected')}>{Object.keys(x.rejectedByReason).length === 0 ? <p className="muted">{t('exNone')}</p> : <Table caption={t('exRejected')} head={[t('perfReason'), '#']} rows={Object.entries(x.rejectedByReason).map(([k, n]) => [t(`exr.${k}` as Key), String(n)])} />}</Section>
+        <Section title={t('exLag')}><Table caption={t('exLag')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('exPending'), String(x.outboxPending)], [t('exDead'), String(x.outboxDeadLettered)], [t('exOldest'), `${x.oldestPendingSeconds} s`], [t('exQuarantined'), String(x.quarantined)]]} /></Section>
+        <Section title={t('exRejected')}>{Object.keys(x.rejectedByReason).length === 0 ? <p className="muted">{t('exNone')}</p> : <Table caption={t('exRejected')} head={[t('perfReason'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.rejectedByReason).map(([k, n]) => [t(`exr.${k}` as Key), String(n)])} />}</Section>
         <Section title={t('exCompleteness')}><Table caption={t('exCompleteness')} head={[t('exSource'), t('exAppliedCount'), t('exHighest')]} rows={Object.entries(x.appliedBySource).map(([k, n]) => [k, String(n), `v${x.highestVersionBySource[k]}`])} /></Section>
       </>)}</Async>
     </Page>

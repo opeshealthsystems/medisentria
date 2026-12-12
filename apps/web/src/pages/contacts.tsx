@@ -2,7 +2,7 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -84,7 +84,7 @@ export function ContactsWorkspace() {
   const mine = useLoad(() => (can('surveillance.contacts.outcome') ? api<Contact[]>('GET', `${C}/assigned`) : Promise.resolve([] as Contact[])));
   return (
     <Page areaKey="surveillanceContacts" kind="workspace" title={t('nav.surveillanceContacts')} description={t('desc.surveillanceContacts')}>
-      <p role="note" className="notice info">{t('ctNote')}</p>
+      <Notice kind="info" role="note">{t('ctNote')}</Notice>
       {can('surveillance.contacts.create') && can('surveillance.outbreaks.read') && (
         <Section title={t('ctRecordTitle')}><RecordForm onDone={(id) => nav(paths.record('surveillanceContacts', id))} /></Section>)}
       {can('surveillance.contacts.outcome') && (
@@ -92,7 +92,7 @@ export function ContactsWorkspace() {
       <Section title={t('ctSets')}>
         <Async load={sets}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ctNoSets')}</p> : (
           <>{rows.map((s) => (
-            <div key={s.incidentId} className="card" role="group" aria-label={s.incidentRef}>
+            <div key={s.incidentId} className="subsection" role="group" aria-label={s.incidentRef}>
               <h3>{s.incidentRef} · {s.conditionCode}</h3>
               <dl className="facts">
                 <dt>{t('ctSetRetention')}</dt><dd>{s.retentionUntil}</dd>
@@ -173,7 +173,7 @@ export function ContactsRecordPage({ id }: { id?: string }) {
       <Async load={load}>{() => null}</Async>
       {v && (<>
         <Section title={v.personLink}>
-          {v.escalated && !v.escalationAcknowledgedAt && <p role="status" className="notice warning">{t('ctEscalated')}</p>}
+          {v.escalated && !v.escalationAcknowledgedAt && <Notice kind="warning" role="status">{t('ctEscalated')}</Notice>}
           <dl className="facts">
             <dt>{t('ctExposureDate')}</dt><dd>{v.exposureDate}</dd><dt>{t('ctKind')}</dt><dd>{t(`ctk.${v.exposureKind}` as Key)}</dd>
             <dt>{t('ctPurposeIs')}</dt><dd>{v.purposeRef}</dd><dt>{t('ctPurposeVersion')}</dt><dd>{v.purposeVersion ? `v${v.purposeVersion}` : '—'}</dd><dt>{t('ctAssignee')}</dt><dd>{v.assignee ?? t('ctUnassigned')}</dd>
@@ -191,7 +191,7 @@ export function ContactsRecordPage({ id }: { id?: string }) {
           </Section>)}
         {can('surveillance.contacts.outcome') && v.assignee === subject && (
           <Section title={t('ctOutcomeTitle')}>
-            <p role="note" className="notice info">{t('ctSymptomNote')}</p>
+            <Notice kind="info" role="note">{t('ctSymptomNote')}</Notice>
             <Form busy={step.busy} submitLabel={t('ctOutcomeDo')} onSubmit={() => send('outcomes', { outcomeId: outcomeKey.forContent(o), outcome: o.outcome, noteRef: o.noteRef || null }, () => { outcomeKey.done(); setO({ outcome: 'REACHED', noteRef: '' }); })}>
               <Field label={t('ctOutcomeSel')}>{(fid) => <select id={fid} value={o.outcome} onChange={(e) => setO({ ...o, outcome: e.target.value })}>{OUTCOMES.map((k) => <option key={k} value={k}>{t(`cto.${k}` as Key)}</option>)}</select>}</Field>
               <Field label={t('ctNoteRef')}>{(fid) => <input id={fid} value={o.noteRef} onChange={(e) => setO({ ...o, noteRef: e.target.value })} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
@@ -208,10 +208,10 @@ export function ContactsReports() {
   const num = (v: number | null, suffix = '') => (v === null ? '—' : `${v}${suffix}`);
   return (
     <Page areaKey="surveillanceContacts" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceContacts') })}>
-      <p role="note" className="notice info">{t('ctRepNote')}</p>
+      <Notice kind="info" role="note">{t('ctRepNote')}</Notice>
       <Async load={r}>{(x) => (
         <Section title={t('ctSummary')}>
-          <Table caption={t('ctSummary')} head={[t('what'), '#']} rows={[[t('ctRepSets'), String(x.sets)], [t('ctRepRestricted'), String(x.restrictedSets)], [t('ctRepContacts'), String(x.contacts)], [t('ctRepAssigned'), String(x.assigned)],
+          <Table caption={t('ctSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('ctRepSets'), String(x.sets)], [t('ctRepRestricted'), String(x.restrictedSets)], [t('ctRepContacts'), String(x.contacts)], [t('ctRepAssigned'), String(x.assigned)],
             [t('ctRepFollowed'), String(x.followedUp)], [t('ctRepUnreachable'), String(x.unreachable)], [t('ctRepRate'), num(x.completionPercent, ' %')], [t('ctRepEsc'), String(x.escalations)],
             [t('ctRepAck'), String(x.escalationsAcknowledged)], [t('ctRepLatency'), num(x.meanEscalationHours, ' h')]]} />
         </Section>)}</Async>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when, Notice, FilterBar } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { isoDate, oneOf, useUrlFilters } from '../hooks/useUrlFilters';
@@ -103,9 +103,9 @@ export function CommoditiesWorkspace() {
   const judge = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<Conversion>('POST', `${C}/conversions/${id}/decision`, { decision, approvalRef: approval }))) conversions.reload(); };
   return (
     <Page areaKey="logisticsCommodities" kind="workspace" title={t('nav.logisticsCommodities')} description={t('desc.logisticsCommodities')}>
-      <p role="note" className="notice info">{t('cmdNote')}</p>
+      <Notice kind="info" role="note">{t('cmdNote')}</Notice>
       <Section title={t('cmdPositions')}>
-        <form className="filters" onSubmit={(e) => { e.preventDefault(); setCursor(null); setApplied(filter); }}>
+        <FilterBar onSubmit={(e) => { e.preventDefault(); setCursor(null); setApplied(filter); }}>
           <Field label={t('cmdStatus')}>{(id) => (
             <select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}>
               <option value="">{t('cmdAll')}</option>
@@ -115,7 +115,7 @@ export function CommoditiesWorkspace() {
           <Text label={t('cmdPeriodStart')} value={filter.periodStart} set={(v) => setFilter({ ...filter, periodStart: v })} type="date" required={false} />
           <Text label={t('cmdPeriodEnd')} value={filter.periodEnd} set={(v) => setFilter({ ...filter, periodEnd: v })} type="date" required={false} />
           <button className="btn" type="submit">{t('cmdApply')}</button>
-        </form>
+        </FilterBar>
         <Async load={positions}>{(pg) => (<>
           <p className="muted">{t('cmdWatermark')}: {pg.sourceWatermark ? when(pg.sourceWatermark, lang) : t('cmdNoData')}</p>
           {pg.items.length === 0 ? <p className="muted">{t('cmdNoPositions')}</p> : (
@@ -136,7 +136,7 @@ export function CommoditiesWorkspace() {
                 : <Link key={r.requestId} className="btn small" to={paths.record('logisticsCommodities', r.snapshotId)}>{t('openRecord')}</Link>])} />))}</Async>
       </Section>
       <Section title={t('cmdConversions')}>
-        <p role="note" className="notice info">{t('cmdConversionNote')}</p>
+        <Notice kind="info" role="note">{t('cmdConversionNote')}</Notice>
         <Async load={conversions}>{(rows) => (<>
           <Table caption={t('cmdConversions')} head={[t('cmdProduct'), t('cmdFromUnit'), t('cmdBaseUnit'), t('cmdFactor'), t('cmdStatus'), t('actions')]}
             rows={rows.map((c) => [c.productCode, c.fromUnit, c.baseUnit, String(c.factor), <State key="s" s={c.state} />,
@@ -179,7 +179,7 @@ function SourcePulls({ onDone }: { onDone: () => void }) {
   const [runId, setRunId] = useState(uuid);
   const pull = async () => { if (await step.run(() => api<Pull>('POST', `${C}/source-pulls`, { runId, sourceRef }))) { setRunId(uuid()); list.reload(); onDone(); } };
   return (<>
-    <p role="note" className="notice info">{t('cmdSourceNote')}</p>
+    <Notice kind="info" role="note">{t('cmdSourceNote')}</Notice>
     <Form busy={step.busy} submitLabel={t('cmdSourcePullDo')} onSubmit={pull}>
       <Text label={t('cmdSourceRef')} value={sourceRef} set={(x) => { setSourceRef(x); setRunId(uuid()); }} pattern={NOTE} />
     </Form>
@@ -226,7 +226,7 @@ export function CommoditiesRecordPage({ id }: { id?: string }) {
             rows={v.lotsAtLocation.map((l) => [l.lotRef, l.expiryDate ?? '—', num(l.baseQuantity, l.baseUnit), <State key="s" s={l.status} />])} />
         </Section>
         <Section title={t('cmdRedistributions')}>
-          <p role="note" className="notice info">{t('cmdRedistributionNote')}</p>
+          <Notice kind="info" role="note">{t('cmdRedistributionNote')}</Notice>
           <Table caption={t('cmdRedistributions')} head={[t('cmdTo'), t('cmdBaseQuantity'), t('cmdReason'), t('cmdRequestedBy'), t('cmdStatus'), t('cmdReference')]}
             rows={v.redistributions.map((r) => [r.toLocationRef, num(r.baseQuantity, r.baseUnit), r.reasonCode, r.requestedBy, <State key="s" s={r.state} />,
               [r.responseRef, r.receiptRef && `${r.receiptRef} (${num(r.receivedBaseQuantity)})`].filter(Boolean).join(' · ')])} />
@@ -265,23 +265,23 @@ export function CommoditiesReports() {
   const r = useLoad(() => api<Rep>('GET', `${C}/report${qs ? `?${qs}` : ''}`), [qs]);
   return (
     <Page areaKey="logisticsCommodities" kind="reports" title={t('reportsTitle', { area: t('nav.logisticsCommodities') })}>
-      <form className="filters" onSubmit={(e) => { e.preventDefault(); setApplied(period); }}>
+      <FilterBar onSubmit={(e) => { e.preventDefault(); setApplied(period); }}>
         <Text label={t('cmdPeriodStart')} value={period.periodStart} set={(v) => setPeriod({ ...period, periodStart: v })} type="date" required={false} />
         <Text label={t('cmdPeriodEnd')} value={period.periodEnd} set={(v) => setPeriod({ ...period, periodEnd: v })} type="date" required={false} />
         <button className="btn" type="submit">{t('cmdApply')}</button>
-      </form>
+      </FilterBar>
       <ExportCsv path={`${C}/report/export${qs ? `?${qs}` : ''}`} filename="commodity-report.csv" />
       <Async load={r}>{(x) => (
         <Section title={t('cmdSummary')}>
           <p className="muted">{t('cmdDefinition')}: {x.definitionVersion} · {t('cmdWatermark')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : t('cmdNoData')}</p>
-          <Table caption={t('cmdSummary')} head={[t('what'), '#']} rows={[
+          <Table caption={t('cmdSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             [t('cmdRepPositions'), `${x.counted} / ${x.positions}`], [t('cmdRepUnitNotApproved'), String(x.unitNotApproved)], [t('cmdRepStale'), String(x.stale)],
             [t('cmdRepStockouts'), String(x.stockouts)], [t('cmdRepExpired'), String(x.expired)], [t('cmdRepExpiryRisk'), String(x.expiryRisk)],
             [t('cmdRepUnderstock'), String(x.understock)], [t('cmdRepOverstock'), String(x.overstock)], [t('cmdRepDaysUnknown'), String(x.daysOfStockUnknown)],
             [t('cmdRepMedianDays'), x.medianDaysOfStock === null ? t('cmdUnknown') : String(x.medianDaysOfStock)],
             [t('cmdRepNotReporting'), `${x.activeFacilitiesNotReporting} / ${x.activeFacilities}`],
             [t('cmdRepOpen'), String(x.redistributionsOpen)], [t('cmdRepReconciled'), String(x.redistributionsReconciled)], [t('cmdRepDiscrepancy'), String(x.redistributionsDiscrepancy)]]} />
-          <p role="note" className="notice info">{t('cmdExportNote')}</p>
+          <Notice kind="info" role="note">{t('cmdExportNote')}</Notice>
         </Section>)}</Async>
     </Page>
   );

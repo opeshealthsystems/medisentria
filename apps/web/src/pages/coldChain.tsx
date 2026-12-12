@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -125,7 +125,7 @@ export function ColdChainWorkspace() {
   const judge = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<Policy>('POST', `${C}/policies/${id}/decision`, { decision, approvalRef: approval }))) policies.reload(); };
   return (
     <Page areaKey="logisticsColdChain" kind="workspace" title={t('nav.logisticsColdChain')} description={t('desc.logisticsColdChain')}>
-      <p role="note" className="notice info">{t('ccNote')}</p>
+      <Notice kind="info" role="note">{t('ccNote')}</Notice>
       <Section title={t('ccAlerts')}>
         <Async load={alerts}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ccNoAlerts')}</p> : (
           <Table caption={t('ccAlerts')} head={[t('ccSensor'), t('ccStatus'), t('ccLastReading'), t('ccAlertReadings')]}
@@ -143,7 +143,7 @@ export function ColdChainWorkspace() {
             rows={rows.map((r) => [r.sensorRef, r.lotRef, `${r.reading} °C`, when(r.observedAt, lang), <State key="s" s={r.assessment} />])} />)}</Async>
       </Section>
       <Section title={t('ccPolicies')}>
-        <p role="note" className="notice info">{t('ccPolicyNote')}</p>
+        <Notice kind="info" role="note">{t('ccPolicyNote')}</Notice>
         <Async load={policies}>{(rows) => (<>
           <Table caption={t('ccPolicies')} head={[t('ccProduct'), t('ccVersion'), t('ccLimits'), t('ccTolerance'), t('ccStatus'), t('actions')]}
             rows={rows.map((p) => [p.productRef, p.versionLabel, limits(p.minC, p.maxC), String(p.maxMinutesOutside), <State key="s" s={p.state} />,
@@ -198,7 +198,7 @@ export function ColdChainRecordPage({ id }: { id?: string }) {
             rows={v.readings.map((r) => [when(r.observedAt, lang), `${r.reading} °C`, r.calibrationRef ?? '—', <State key="s" s={r.assessment} />])} />
         </Section>
         <Section title={t('ccQuarantine')}>
-          <p role="note" className="notice info">{t('ccQuarantineNote')}</p>
+          <Notice kind="info" role="note">{t('ccQuarantineNote')}</Notice>
           <Table caption={t('ccQuarantine')} head={[t('ccReason'), t('ccRequestedBy'), t('ccAddressedTo'), t('ccStatus'), t('ccReference')]}
             rows={v.quarantines.map((q) => [q.reasonCode, q.requestedBy, q.addressedTo, <State key="s" s={q.state} />, q.ref ?? q.reasonOfDecline ?? ''])} />
           {can('logistics.cold-chain.quarantine') && (v.state === 'DETECTED' || v.state === 'QUARANTINE_DECLINED') && (
@@ -240,7 +240,7 @@ export function ColdChainReports() {
     <Page areaKey="logisticsColdChain" kind="reports" title={t('reportsTitle', { area: t('nav.logisticsColdChain') })}>
       <Async load={r}>{(x) => (
         <Section title={t('ccSummary')}>
-          <Table caption={t('ccSummary')} head={[t('what'), '#']} rows={[
+          <Table caption={t('ccSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             [t('ccRepExcursions'), String(x.excursions)], [t('ccRepOpenExcursions'), String(x.openExcursions)], [t('ccRepAwaiting'), String(x.awaitingQuarantineRequest)], [t('ccRepOpenQuarantines'), String(x.openQuarantines)],
             [t('ccRepReleased'), String(x.released)], [t('ccRepDiscarded'), String(x.discarded)], [t('ccRepRetest'), String(x.retestPending)], [t('ccRepReconciled'), String(x.reconciled)],
             [t('ccRepUnknown'), String(x.unknownSensorAlerts)], [t('ccRepUncalibrated'), String(x.uncalibratedSensorAlerts)], [t('ccRepOpenAlerts'), String(x.sensorsWithOpenAlert)],

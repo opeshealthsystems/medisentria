@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, FilterBar } from '../components/ui';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { FacilityPicker } from '../components/FacilityPicker';
@@ -67,14 +67,14 @@ export function NtdWorkspace() {
         </Section>
       )}
       <Section title={t('ntdList')}>
-        <div className="filters">
+        <FilterBar>
           <Field label={t('status')}>{(id) => (
             <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">—</option>
               {['ACTIVE', 'PACK_NOT_IN_FORCE'].map((s) => <option key={s} value={s}>{label(STATE_LABELS, s, lang)}</option>)}
             </select>)}</Field>
           <Field label={t('ntdSearch')}>{(id) => <input id={id} value={search} onChange={(e) => setSearch(e.target.value)} />}</Field>
-        </div>
+        </FilterBar>
         <Async load={list}>{(rows) => {
           const shown = rows.filter((r) => (!status || r.status === status) && (!search || `${r.programmeRef} ${r.conditionCode}`.toLowerCase().includes(search.toLowerCase())));
           return shown.length === 0 ? <p className="muted">{t('ntdNone')}</p> : (

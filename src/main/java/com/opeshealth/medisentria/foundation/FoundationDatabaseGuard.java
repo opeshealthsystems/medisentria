@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 class FoundationDatabaseGuard implements InitializingBean {
     static final String[] TABLES = {"audit_event", "identity_event", "access_grant", "access_grant_event", "geography_version",
         "geography_unit", "geography_event", "facility_submission", "facility_event", "terminology_release", "terminology_code",
-        "terminology_mapping", "terminology_active"};
+        "terminology_mapping", "terminology_active", "audit_export", "audit_export_decision"};
     private final JdbcTemplate db;
     FoundationDatabaseGuard(JdbcTemplate db) { this.db = db; }
     @Override public void afterPropertiesSet() { verify(db); }

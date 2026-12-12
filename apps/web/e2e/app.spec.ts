@@ -326,6 +326,21 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await expect(page.getByRole('button', { name: 'Verify the record' })).toBeEnabled();
   });
 
+  test('audit evidence export: own request cannot be approved here, approved export downloads', async ({ page }) => {
+    const exp = (state: string, requestedBy: string, exportId: string) => ({ exportId, recipientRef: 'regulator:1', periodStart: '2026-01-01T00:00:00Z', periodEnd: '2026-02-01T00:00:00Z', firstSeq: 1, lastSeq: 7, chainHeadSeq: 7, chainHeadHash: 'c'.repeat(64), contentHash: 'a'.repeat(64), requestedBy, state, decidedBy: state === 'APPROVED' ? 'other' : null, approvalRef: null });
+    await stub(page, ['audit-trail.read', 'audit-trail.report.read', 'audit-trail.export.request', 'audit-trail.export.decide'], {
+      '/audit/exports$': (r) => r.fulfill({ json: [exp('REQUESTED', 'tester', ID), exp('APPROVED', 'other', '22222222-2222-4222-8222-222222222222')] }),
+      '/api/v1/foundation/audit/exports/[0-9a-f-]{36}/download$': (r) => r.fulfill({ status: 200, contentType: 'text/csv', body: 'seq,hash\n1,abc\n' }),
+    });
+    await signIn(page);
+    await page.goto('/audit-trail/reports');
+    await expect(page.getByRole('heading', { name: 'Evidence exports' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download' }).click();
+    expect((await download).suggestedFilename()).toMatch(/^audit-evidence-.*\.csv$/);
+  });
+
   test('conflict and unavailable responses are not shown as success', async ({ page }) => {
     await stub(page, everything, { '/access/grants/.*/decision$': (r) => r.fulfill({ status: 409, json: { error: 'CONFLICT', reason: 'INVALID_STATE_APPROVED' } }) });
     await signIn(page);

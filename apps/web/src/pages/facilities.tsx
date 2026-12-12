@@ -31,21 +31,32 @@ export function queuePath(state: string, cursor: string | null): string {
   return `/facilities/review-queue?${q.toString()}`;
 }
 
+/**
+ * Cursor for "Show more": only from pages requested for the stage still selected. While the first page for a new stage is
+ * still loading (the previous stage's page is on screen), there is no cursor, so an old cursor can never skip facilities.
+ */
+export function queueCursor(state: string, first: { state: string; page: QueuePage } | null, more: { state: string; next: string | null } | null): string | null {
+  if (!first || first.state !== state) return null;
+  if (more && more.state === state) return more.next;
+  return first.page.nextCursor;
+}
+
 function ReviewQueue() {
   const { t, lang } = useSession();
   const [state, setState] = useState('');
-  const first = useLoad(() => api<QueuePage>('GET', queuePath(state, null)), [state]);
+  const first = useLoad(() => api<QueuePage>('GET', queuePath(state, null)).then((page) => ({ state, page })), [state]);
   const [more, setMore] = useState<{ state: string; items: Facility[]; next: string | null } | null>(null);
   const page = useAction();
   const cur = more && more.state === state ? more : null;
-  const next = cur ? cur.next : first.data?.nextCursor ?? null;
+  const next = queueCursor(state, first.data, more);
+  const shown = first.data && first.data.state === state ? first.data.page : null;
   return (
     <Section title={t('facQueue')}>
-      <Field label={t('facQueueState')}>{(id) => <select id={id} value={state} onChange={(e) => setState(e.target.value)}>
+      <Field label={t('facQueueState')}>{(id) => <select id={id} value={state} onChange={(e) => { setMore(null); setState(e.target.value); }}>
         <option value="">{t('facAllStates')}</option>
         {['SUBMITTED', 'DUPLICATE_FLAGGED', 'APPROVED'].map((x) => <option key={x} value={x}>{label(STATE_LABELS, x, lang)}</option>)}
       </select>}</Field>
-      <Async load={first}>{(p) => { const rows = [...p.items, ...(cur?.items ?? [])]; return rows.length === 0 ? <p className="muted">{t('none')}</p> : (
+      <Async load={first}>{() => { const rows = [...(shown?.items ?? []), ...(cur?.items ?? [])]; return rows.length === 0 ? <p className="muted">{t('none')}</p> : (
         <Table caption={t('facQueue')} head={[t('facCode'), t('status'), t('facArea'), t('facExpiry'), t('actions')]}
           rows={rows.map((v) => [v.officialCode, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={toneOf(v.state)} />, v.geographyCode, v.licenceExpiry,
             <Link key={v.facilityRef} className="btn small" to={paths.record('facilities', v.facilityRef)}>{t('openRecord')}</Link>])} />); }}</Async>

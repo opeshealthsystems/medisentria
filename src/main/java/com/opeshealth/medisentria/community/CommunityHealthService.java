@@ -155,10 +155,13 @@ public class CommunityHealthService {
         gate.require(p, "CHW_VISIT_CAPTURE", WORK);
         Check.required(visitTime, "visitTime"); Check.required(capturedAt, "capturedAt"); Check.required(deviceRef, "deviceRef"); Check.in(outcomeCode, OUTCOMES, "outcomeCode");
         Check.required(signature, "signature"); if (signature.length() > 200) throw new IllegalArgumentException("Invalid signature");
+        // PostgreSQL keeps microseconds and rounds anything finer; store and compare exactly that, so an identical replay is never seen as different.
+        // The device signs millisecond values, so truncating to microseconds does not change what the signature covers.
+        visitTime = visitTime.truncatedTo(java.time.temporal.ChronoUnit.MICROS); capturedAt = capturedAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         lock(p, id);
         TaskView v = view(p, id);
         if (v.capturedAt() != null && v.status().equals("VISITED") && deviceRef.equals(v.deviceRef()) && outcomeCode.equals(v.outcomeCode())
-            && visitTime.toEpochMilli() == v.visitTime().toEpochMilli() && capturedAt.toEpochMilli() == v.capturedAt().toEpochMilli()) return v;
+            && visitTime.equals(v.visitTime()) && capturedAt.equals(v.capturedAt())) return v;
         if (!p.actor().equals(v.workerRef())) throw reject(p, "CHW_VISIT_CAPTURE", id, "NOT_ASSIGNED_WORKER");
         if (v.status().equals("REVIEWED")) throw new FoundationExceptions.Conflict("INVALID_STATE_REVIEWED");
         if (v.status().equals("VISITED")) throw new FoundationExceptions.Conflict("VISIT_ALREADY_CAPTURED");

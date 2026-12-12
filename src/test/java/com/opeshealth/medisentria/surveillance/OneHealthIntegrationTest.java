@@ -205,7 +205,12 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), elsewhere.signalId()));
         assertEquals(inDistrict.signalId(), svc.detail(c.as(local), inDistrict.signalId()).signalId());
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.capture(c.as(local), UUID.randomUUID(), ref(), "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-D2", SEEN, "MEDIUM", "evidence:x", null));
-        assertEquals("CAPTURED", svc.capture(c.as(local), UUID.randomUUID(), ref(), "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-H1", SEEN, "MEDIUM", "evidence:x", null).status());
+        UUID replayId = UUID.randomUUID(); String replayRef = ref();
+        assertEquals("CAPTURED", svc.capture(c.as(local), replayId, replayRef, "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-H1", SEEN, "MEDIUM", "evidence:x", null).status());
+        assertEquals(replayId, svc.capture(c.as(local), replayId, replayRef, "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-H1", SEEN, "MEDIUM", "evidence:x", null).signalId(), "an in-scope replay is idempotent");
+        String moved = subject("ohm"); // same signal, replayed by an officer whose facility lies elsewhere: the replay must not disclose it
+        grant(c.tenant(), moved, "one_health_officer", "one_health_surveillance", "facility:" + facilityIn(c.tenant(), "OH-D2"));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.capture(c.as(moved), replayId, replayRef, "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-H1", SEEN, "MEDIUM", "evidence:x", null));
         assertThrows(FoundationExceptions.Denied.class, () -> svc.validate(c.as(local), elsewhere.signalId(), "VALIDATED", "HIGH", "LAB_CONFIRMED"), "validation stays a tenant-wide role");
         String nowhere = subject("ohn");
         grant(c.tenant(), nowhere, "one_health_officer", "one_health_surveillance", "facility:" + facilityIn(c.tenant(), "OH-R1"));

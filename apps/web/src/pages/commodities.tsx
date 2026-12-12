@@ -124,7 +124,9 @@ export function CommoditiesWorkspace() {
         <Async load={redistributions}>{(rows) => (rows.length === 0 ? <p className="muted">{t('cmdNoRedistributions')}</p> : (
           <Table caption={t('cmdRedistributions')} head={[t('cmdProduct'), t('cmdLot'), t('cmdFrom'), t('cmdTo'), t('cmdBaseQuantity'), t('cmdStatus'), t('actions')]}
             rows={rows.map((r) => [r.productCode, r.lotRef, r.fromLocationRef, r.toLocationRef, num(r.baseQuantity, r.baseUnit), <State key="s" s={r.state} />,
-              <Link key={r.requestId} className="btn small" to={paths.record('logisticsCommodities', r.snapshotId)}>{t('openRecord')}</Link>])} />))}</Async>
+              r.state === 'ACCEPTED' && can('logistics.commodities.redistribute')
+                ? <ReceiptForm key={r.requestId} requestId={r.requestId} onDone={redistributions.reload} />
+                : <Link key={r.requestId} className="btn small" to={paths.record('logisticsCommodities', r.snapshotId)}>{t('openRecord')}</Link>])} />))}</Async>
       </Section>
       <Section title={t('cmdConversions')}>
         <p role="note" className="notice info">{t('cmdConversionNote')}</p>
@@ -141,6 +143,21 @@ export function CommoditiesWorkspace() {
         {can('logistics.commodities.ingest') && <ConversionForm onDone={conversions.reload} />}
       </Section>
     </Page>
+  );
+}
+
+// The receiving facility confirms a delivery from the redistribution list itself: it need not (and, when facility-scoped, cannot) open the source snapshot.
+function ReceiptForm({ requestId, onDone }: { requestId: string; onDone: () => void }) {
+  const { t } = useSession();
+  const step = useAction();
+  const [ref, setRef] = useState('');
+  const [qty, setQty] = useState('');
+  return (
+    <Form busy={step.busy} submitLabel={t('cmdReceiptDo')} onSubmit={async () => { if (await step.run(() => api<Redistribution>('POST', `${C}/redistributions/${encodeURIComponent(requestId)}/receipt`, { receiptRef: ref, receivedBaseQuantity: Number(qty) }))) onDone(); }}>
+      <Text label={t('cmdReceiptRef')} value={ref} set={setRef} pattern={NOTE} />
+      <Text label={t('cmdReceivedQuantity')} value={qty} set={setQty} type="number" />
+      {step.status}
+    </Form>
   );
 }
 

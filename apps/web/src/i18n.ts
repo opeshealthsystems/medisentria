@@ -1,6 +1,9 @@
 export type Lang = 'en' | 'fr';
 
 const en = {
+  'confirmAsk': 'Please confirm: {action}. This cannot be undone from this page.',
+  'confirmDo': 'Confirm',
+  'confirmCancel': 'Keep as is',
   'nav.logisticsCommodities': 'Medical commodities',
   'desc.logisticsCommodities': 'Follow stock and lot snapshots received from the source system, see stockouts, days of stock and expiry risk, request redistribution and reconcile the receipt.',
   'cmdSourcePulls': 'Source system pulls',
@@ -3818,6 +3821,9 @@ const en = {
 export type Key = keyof typeof en;
 
 const fr: Record<Key, string> = {
+  'confirmAsk': 'Veuillez confirmer : {action}. Cette action ne peut pas être annulée depuis cette page.',
+  'confirmDo': 'Confirmer',
+  'confirmCancel': 'Ne rien changer',
   'nav.logisticsCommodities': 'Produits médicaux',
   'desc.logisticsCommodities': 'Suivez les instantanés de stock et de lots reçus du système source, voyez les ruptures, les jours de stock et le risque de péremption, demandez une redistribution et rapprochez la réception.',
   'cmdSourcePulls': 'Tirages depuis un système source',

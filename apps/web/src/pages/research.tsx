@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -180,7 +181,7 @@ export function ResearchRecordPage({ id }: { id?: string }) {
               {v.state === 'PROPOSED' && (<>
                 <button className="btn small" disabled={!ref || step.busy} onClick={() => run('decision', { decision: 'APPROVE', approvalRef: ref })}>{t('approve')}</button>
                 <button className="btn small" disabled={!ref || step.busy} onClick={() => run('decision', { decision: 'REJECT', approvalRef: ref })}>{t('reject')}</button></>)}
-              {v.state === 'APPROVED' && <button className="btn small" disabled={!ref || step.busy} onClick={() => run('revocation', { approvalRef: ref })}>{t('resRevoke')}</button>}
+              {v.state === 'APPROVED' && <ConfirmButton label={t('resRevoke')} disabled={!ref || step.busy} onConfirm={() => run('revocation', { approvalRef: ref })} />}
             </div></>)}
           {step.status}
         </Section>

@@ -2779,6 +2779,41 @@ test.describe('one health surveillance pages (stubbed API; real-API evidence is 
   });
 });
 
+test.describe('confirmation before actions that cannot be undone (stubbed API: wiring only)', () => {
+  test('withdrawing access asks first; "Keep as is" sends nothing, "Confirm" sends the decision; French text', async ({ page }) => {
+    const decided: unknown[] = [];
+    const approved = { ...grant, state: 'APPROVED' };
+    await stub(page, everything, {
+      '/access/grants$': (r) => r.fulfill({ json: [approved] }),
+      '/access/grants/.*/decision$': (r) => { decided.push(r.request().postDataJSON()); return r.fulfill({ json: { ...approved, state: 'REVOKED' } }); },
+    });
+    await signIn(page, `/sign-in?returnTo=/team-access/records/${ID}`);
+    await expect(page).toHaveURL(new RegExp(`/team-access/records/${ID}$`));
+    await page.getByLabel('Approval reference').fill('approval:revoke-1');
+    await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Please confirm: Withdraw.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Confirm', exact: true })).toBeFocused();
+    await page.getByRole('button', { name: 'Keep as is' }).click();
+    expect(decided).toHaveLength(0);
+    await expect(page.getByRole('button', { name: 'Withdraw', exact: true })).toBeFocused();
+    await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Withdraw', exact: true })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(0);
+    expect(decided).toHaveLength(0);
+    await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect.poll(() => decided.length).toBe(1);
+    expect(decided[0]).toMatchObject({ decision: 'REVOKE', approvalRef: 'approval:revoke-1' });
+    await page.getByRole('button', { name: 'FR' }).click();
+    await page.getByRole('button', { name: 'Retirer', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Confirmer', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ne rien changer' })).toBeVisible();
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    expect(sideways).toBe(false);
+  });
+});
+
 test.describe('import centre (stubbed API; backend evidence is in ImportIntegrationTest)', () => {
   const ds = [{ code: 'health-workers', titleEn: 'Health worker invitations', titleFr: 'Invitations de personnels de santé', descriptionEn: 'Links practitioners.', descriptionFr: 'Rattache des praticiens.', scope: 'FACILITY',
     columns: [{ key: 'practitioner_ref', labelEn: 'Practitioner reference', labelFr: 'Référence du praticien', type: 'REF', required: true, allowed: [], formatEn: '', formatFr: '', example: 'practitioner:SYN-EXAMPLE' },

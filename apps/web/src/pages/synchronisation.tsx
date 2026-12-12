@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -83,8 +84,8 @@ export function SyncRecordPage({ id }: { id?: string }) {
           </dl>
           <Field label={t('syncReference')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
           <div className="row-actions">
-            {['ENROLLED', 'EXPIRED'].includes(v.state) && can('synchronisation.revoke') && <button className="btn small" disabled={!ref || step.busy} onClick={() => device('revocation', { reasonRef: ref })}>{t('syncRevoke')}</button>}
-            {v.state === 'REVOKED' && can('synchronisation.revoke') && <button className="btn small" disabled={!ref || step.busy} onClick={() => device('wipe-confirmation', { evidenceRef: ref })}>{t('syncWipe')}</button>}
+            {['ENROLLED', 'EXPIRED'].includes(v.state) && can('synchronisation.revoke') && <ConfirmButton label={t('syncRevoke')} disabled={!ref || step.busy} onConfirm={() => device('revocation', { reasonRef: ref })} />}
+            {v.state === 'REVOKED' && can('synchronisation.revoke') && <ConfirmButton label={t('syncWipe')} disabled={!ref || step.busy} onConfirm={() => device('wipe-confirmation', { evidenceRef: ref })} />}
           </div>
           {v.state === 'REVOKED' && <p role="status" className="notice warning">{t('syncWipeNote')}</p>}
           {step.status}

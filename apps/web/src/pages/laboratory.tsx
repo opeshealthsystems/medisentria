@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -42,7 +42,7 @@ export function LaboratoryWorkspace() {
   const doDecide = async (id: string, decision: string) => { const v = await decide.run(() => api<Denominator>('POST', `${A}/denominators/${id}/decision`, { decision, approvalRef: approval })); if (v) dens.reload(); };
   return (
     <Page areaKey="surveillanceLaboratory" kind="workspace" title={t('nav.surveillanceLaboratory')} description={t('desc.surveillanceLaboratory')}>
-      <p role="note" className="notice info">{t('lbNote')}</p>
+      <Notice kind="info" role="note">{t('lbNote')}</Notice>
       {can('surveillance.laboratory.receive') && (
         <Section title={t('lbReceive')}>
           <Form busy={recv.busy} submitLabel={t('lbReceiveDo')} onSubmit={doReceive}>
@@ -71,12 +71,13 @@ export function LaboratoryWorkspace() {
             <Field label={t('lbDenTests')}>{(id) => <input id={id} type="number" min={1} value={df.testsPerformed} onChange={(e) => setDf({ ...df, testsPerformed: e.target.value })} required />}</Field>
             <Field label={t('lbDenBasis')}>{(id) => <input id={id} value={df.basisRef} onChange={(e) => setDf({ ...df, basisRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
           </Form>)}
+        {propose.status}
         {can('surveillance.laboratory.denominators.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
         <Async load={dens}>{(rows) => rows.length === 0 ? <p className="muted">{t('lbNone')}</p> : (
           <Table caption={t('lbDenominators')} head={[t('lbTest'), t('lbPeriod'), t('lbDenTests'), t('status'), t('actions')]}
             rows={rows.map((x) => [x.testCode, x.period, String(x.testsPerformed), <StatusBadge key="s" text={t(`alts.${x.state}` as Key)} tone={x.state === 'APPROVED' ? 'success' : x.state === 'REJECTED' ? 'danger' : 'info'} />,
               x.state === 'PROPOSED' && can('surveillance.laboratory.denominators.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.denominatorId, 'APPROVE')}>{t('approve')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.denominatorId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
-        )}</Async>{propose.status}{decide.status}
+        )}</Async>{decide.status}
       </Section>
     </Page>
   );
@@ -98,9 +99,9 @@ export function LaboratoryRecordPage({ id }: { id?: string }) {
       <Async load={res}>{() => null}</Async>
       {v && (
         <Section title={`${v.testCode} · ${v.specimenRef} · v${v.sourceVersion}`}>
-          {v.state === 'UNVERIFIED' && <p role="status" className="notice warning">{t('lbUnverifiedNote')}</p>}
-          {v.state === 'SUPERSEDED' && <p role="status" className="notice warning">{t('lbSupersededNote', { version: String(v.supersededByVersion ?? '') })}</p>}
-          {v.episodeId && !v.linkStillConfirms && <p role="status" className="notice warning">{t('lbStaleLink')}</p>}
+          {v.state === 'UNVERIFIED' && <Notice kind="warning" role="status">{t('lbUnverifiedNote')}</Notice>}
+          {v.state === 'SUPERSEDED' && <Notice kind="warning" role="status">{t('lbSupersededNote', { version: String(v.supersededByVersion ?? '') })}</Notice>}
+          {v.episodeId && !v.linkStillConfirms && <Notice kind="warning" role="status">{t('lbStaleLink')}</Notice>}
           <dl className="facts">
             <dt>{t('status')}</dt><dd><State s={v.state} />{v.reasonCode ? ` (${v.reasonCode})` : ''}</dd>
             <dt>{t('lbTest')}</dt><dd>{v.testCode}</dd><dt>{t('lbSystem')}</dt><dd>{v.systemUri}</dd><dt>{t('lbSpecimen')}</dt><dd>{v.specimenRef}</dd><dt>{t('lbMethod')}</dt><dd>{v.methodCode}</dd>

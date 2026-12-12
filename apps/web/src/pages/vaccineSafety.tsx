@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -59,7 +59,7 @@ export function VaccineSafetyWorkspace() {
   const list = useLoad(() => api<AefiReport[]>('GET', `${V}/reports`));
   return (
     <Page areaKey="surveillanceVaccineSafety" kind="workspace" title={t('nav.surveillanceVaccineSafety')} description={t('desc.surveillanceVaccineSafety')}>
-      <p role="note" className="notice info">{t('vsNote')}</p>
+      <Notice kind="info" role="note">{t('vsNote')}</Notice>
       {can('surveillance.vaccine-safety.submit') && <Section title={t('vsSubmitTitle')}><SubmitForm onDone={(id) => nav(paths.record('surveillanceVaccineSafety', id))} /></Section>}
       <Async load={list}>{(rows) => (
         <Section title={t('vsReports')}>
@@ -89,7 +89,7 @@ export function VaccineSafetyRecordPage({ id }: { id?: string }) {
     <Page areaKey="surveillanceVaccineSafety" kind="record" title={t('recordTitle', { area: t('nav.surveillanceVaccineSafety') })} recordLabel={v ? `${v.reportRef} ${v.eventCode}` : undefined}>
       <Async load={rec}>{() => null}</Async>
       {v && (<>
-        {v.urgentCare && <p role="alert" className="notice warning">{t('vsUrgent')}</p>}
+        {v.urgentCare && <Notice kind="warning" role="alert">{t('vsUrgent')}</Notice>}
         <Section title={`${v.reportRef} · ${v.eventCode}`}>
           <dl className="facts">
             <dt>{t('vsStatus')}</dt><dd><Stage s={v.status} /></dd>
@@ -158,13 +158,13 @@ export function VaccineSafetyReports() {
     <Page areaKey="surveillanceVaccineSafety" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceVaccineSafety') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('vsSummary')}>
-          <Table caption={t('vsSummary')} head={[t('what'), '#']} rows={[[t('vsRepTotal'), String(x.reports)], [t('vsRepSerious'), String(x.serious)], [t('vsRepNonSerious'), String(x.nonSerious)], [t('vsRepUnknown'), String(x.unknownExposure)],
+          <Table caption={t('vsSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('vsRepTotal'), String(x.reports)], [t('vsRepSerious'), String(x.serious)], [t('vsRepNonSerious'), String(x.nonSerious)], [t('vsRepUnknown'), String(x.unknownExposure)],
             [t('vsRepAwaiting'), String(x.awaitingAssessment)], [t('vsRepUrgent'), String(x.urgentAwaitingAssessment)], [t('vsRepAssessed'), String(x.assessed)],
             [t('vsRepLatency'), x.meanHoursToAssessment === null ? t('vsNoLatency') : `${x.meanHoursToAssessment} h`]]} />
         </Section>
         <Section title={t('vsByStatus')}>
           {x.byStatus.length === 0 ? <p className="muted">{t('vsNone')}</p> : (
-            <Table caption={t('vsByStatus')} head={[t('vsSeriousness'), t('vsStatus'), '#']} rows={x.byStatus.map((b) => [t(`vsr.${b.seriousness}` as Key), t(`vss.${b.status}` as Key), String(b.reports)])} />)}
+            <Table caption={t('vsByStatus')} head={[t('vsSeriousness'), t('vsStatus'), t('sumCount')]} numeric={[2]} rows={x.byStatus.map((b) => [t(`vsr.${b.seriousness}` as Key), t(`vss.${b.status}` as Key), String(b.reports)])} />)}
         </Section></>)}</Async>
     </Page>
   );

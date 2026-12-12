@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -54,13 +54,13 @@ export function OrganisationsWorkspace() {
   const list = useLoad(() => api<Tenancy[]>('GET', `${O}/tenancies${qs ? `?${qs}` : ''}`), [qs]);
   return (
     <Page areaKey="organisations" kind="workspace" title={t('nav.organisations')} description={t('desc.organisations')}>
-      <p role="note" className="notice info">{t('tlNote')}</p>
+      <Notice kind="info" role="note">{t('tlNote')}</Notice>
       {can('administration.organisations.request') && <Section title={t('tlRequestTitle')}><RequestForm onDone={(id) => nav(paths.record('organisations', id))} /></Section>}
       <Section title={t('tlList')}>
-        <div className="filters">
+        <FilterBar>
           <Field label={t('tlStatus')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t('tlAll')}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`tls.${s}` as Key)}</option>)}</select>}</Field>
           <Field label={t('tlSearch')}>{(id) => <input id={id} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={200} />}</Field>
-        </div>
+        </FilterBar>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('tlNone')}</p> : (
           <Table caption={t('tlList')} head={[t('tlOrganisation'), t('tlRegistration'), t('tlStatus'), t('tlGranted'), t('actions')]}
             rows={rows.map((x) => [x.organisationRef, x.registrationRef, <Stage key="s" s={x.status} />, x.productEntitlements.join(', ') || '—', <Link key={x.requestId} className="btn small" to={paths.record('organisations', x.requestId)}>{t('openRecord')}</Link>])} />)}</Async>
@@ -88,7 +88,7 @@ export function OrganisationsRecordPage({ id }: { id?: string }) {
       <Async load={rec}>{() => null}</Async>
       {v && (<>
         <Section title={v.organisationRef}>
-          {v.status === 'SUSPENDED' && <p role="status" className="notice warning">{v.continuityRef ? t('tlSuspendedContinuity', { ref: v.continuityRef }) : t('tlSuspendedNoWrites')}</p>}
+          {v.status === 'SUSPENDED' && <Notice kind="warning" role="status">{v.continuityRef ? t('tlSuspendedContinuity', { ref: v.continuityRef }) : t('tlSuspendedNoWrites')}</Notice>}
           <dl className="facts">
             <dt>{t('tlStatus')}</dt><dd><Stage s={v.status} /></dd>
             <dt>{t('tlRegistration')}</dt><dd>{v.registrationRef}</dd>
@@ -167,7 +167,7 @@ export function OrganisationsReports() {
       <Async load={r}>{(x) => (
         <Section title={t('tlSummary')}>
           <p className="muted">{t('tlWatermark')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : '—'}</p>
-          <Table caption={t('tlSummary')} head={[t('what'), '#']} rows={[[t('tlRepAll'), String(x.tenancies)], [t('tlRepAwaiting'), String(x.awaitingDecision)], [t('tls.REQUESTED'), String(x.requested)], [t('tls.VERIFIED'), String(x.verified)],
+          <Table caption={t('tlSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('tlRepAll'), String(x.tenancies)], [t('tlRepAwaiting'), String(x.awaitingDecision)], [t('tls.REQUESTED'), String(x.requested)], [t('tls.VERIFIED'), String(x.verified)],
             [t('tls.ACTIVE'), String(x.active)], [t('tls.SUSPENDED'), String(x.suspended)], [t('tlRepContinuity'), String(x.suspendedWithContinuity)], [t('tls.OFFBOARDED'), String(x.offboarded)], [t('tls.REJECTED'), String(x.rejected)],
             [t('tlRepLatency'), x.meanHoursRequestToActive === null ? t('tlNotYet') : `${x.meanHoursRequestToActive} h`]]} />
         </Section>)}</Async>

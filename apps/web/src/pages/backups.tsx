@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -61,15 +61,15 @@ export function BackupsWorkspace() {
   const list = useLoad(() => api<Backup[]>('GET', `${B}/records${qs ? `?${qs}` : ''}`), [qs]);
   return (
     <Page areaKey="operationsBackups" kind="workspace" title={t('nav.operationsBackups')} description={t('desc.operationsBackups')}>
-      <p role="note" className="notice info">{t('brNote')}</p>
+      <Notice kind="info" role="note">{t('brNote')}</Notice>
       {can('operations.backups.schedule') && <Section title={t('brScheduleTitle')}><ScheduleForm onDone={(id) => nav(paths.record('operationsBackups', id))} /></Section>}
       <Section title={t('brList')}>
-        <div className="filters">
+        <FilterBar>
           <Field label={t('brStatus')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t('brAll')}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`brs.${s}` as Key)}</option>)}</select>}</Field>
           <Field label={t('brSearch')}>{(id) => <input id={id} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={200} />}</Field>
           <Field label={t('brPeriodStart')}>{(id) => <input id={id} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />}</Field>
           <Field label={t('brPeriodEnd')}>{(id) => <input id={id} type="date" value={to} onChange={(e) => setTo(e.target.value)} />}</Field>
-        </div>
+        </FilterBar>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('brNone')}</p> : (
           <Table caption={t('brList')} head={[t('brBackupRef'), t('brService'), t('brStatus'), t('brStorage'), t('actions')]}
             rows={rows.map((x) => [x.backupRef, x.serviceRef, <Stage key="s" s={x.status} />, x.storageRegion, <Link key={x.backupId} className="btn small" to={paths.record('operationsBackups', x.backupId)}>{t('openRecord')}</Link>])} />)}</Async>
@@ -94,8 +94,8 @@ export function BackupsRecordPage({ id }: { id?: string }) {
       <Async load={rec}>{() => null}</Async>
       {v && (<>
         <Section title={v.backupRef}>
-          {v.status === 'QUARANTINED' && <p role="status" className="notice warning">{t('brQuarantined')} {reasonText(v.reasonCode, lang)}</p>}
-          {v.status === 'FAILED' && <p role="status" className="notice warning">{reasonText(v.reasonCode, lang)}</p>}
+          {v.status === 'QUARANTINED' && <Notice kind="warning" role="status">{t('brQuarantined')} {reasonText(v.reasonCode, lang)}</Notice>}
+          {v.status === 'FAILED' && <Notice kind="warning" role="status">{reasonText(v.reasonCode, lang)}</Notice>}
           <dl className="facts">
             <dt>{t('brStatus')}</dt><dd><Stage s={v.status} /></dd>
             <dt>{t('brService')}</dt><dd>{v.serviceRef}</dd>
@@ -156,7 +156,7 @@ export function BackupsReports() {
       <Async load={r}>{(x) => (
         <Section title={t('brSummary')}>
           <p className="muted">{t('brWatermarkRep')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : '—'}</p>
-          <Table caption={t('brSummary')} head={[t('what'), '#']} rows={[[t('brRepAll'), String(x.backups)], [t('brRepExceptions'), String(x.unresolvedExceptions)],
+          <Table caption={t('brSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('brRepAll'), String(x.backups)], [t('brRepExceptions'), String(x.unresolvedExceptions)],
             [t('brs.SCHEDULED'), String(x.scheduled)], [t('brs.VALIDATED'), String(x.validated)], [t('brs.QUARANTINED'), String(x.quarantined)], [t('brs.RESTORED'), String(x.restored)],
             [t('brs.PASSED'), String(x.passed)], [t('brs.FAILED'), String(x.failed)],
             [t('brRepRate'), x.restoreSuccessRate === null ? none : `${x.restoreSuccessRate} %`], [t('brRepRpo'), mins(x.meanRpoMinutes, none)], [t('brRepRto'), mins(x.meanRtoMinutes, none)], [t('brRepRtoMax'), mins(x.maxRtoMinutes, none)]]} />

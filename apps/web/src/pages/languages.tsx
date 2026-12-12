@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -34,7 +34,7 @@ export function LanguagesWorkspace() {
   const doDraft = async () => { const releaseId = key.forContent(f); const v = await draft.run(() => api<Release>('POST', `${A}/releases`, { releaseId, ...f })); if (v) { key.done(); nav(paths.record('administrationLanguages', v.releaseId)); } };
   return (
     <Page areaKey="administrationLanguages" kind="workspace" title={t('nav.administrationLanguages')} description={t('desc.administrationLanguages')}>
-      <p role="note" className="notice info">{t('lgNote')}</p>
+      <Notice kind="info" role="note">{t('lgNote')}</Notice>
       {can('administration.languages.draft') && (
         <Section title={t('lgDraft')}>
           <Form busy={draft.busy} submitLabel={t('lgDraftDo')} onSubmit={doDraft}>
@@ -84,7 +84,7 @@ export function LanguagesRecordPage({ id }: { id?: string }) {
             <dt>{t('lgCreated')}</dt><dd>{v.createdAtDouala}</dd>
             <dt>{t('grantApproval')}</dt><dd>{v.approvalRef ?? '—'}</dd>
           </dl>
-          {v.missingTranslations.length > 0 && <p role="status" className="notice warning">{t('lgMissingList', { keys: v.missingTranslations.join(', ') })}</p>}
+          {v.missingTranslations.length > 0 && <Notice kind="warning" role="status">{t('lgMissingList', { keys: v.missingTranslations.join(', ') })}</Notice>}
         </Section>
         <Section title={t('lgLabels')}>
           {v.labels.length === 0 ? <p className="muted">{t('lgNoLabels')}</p> : (
@@ -135,7 +135,7 @@ export function LanguagesReports() {
     <Page areaKey="administrationLanguages" kind="reports" title={t('reportsTitle', { area: t('nav.administrationLanguages') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('lgSummary')}>
-          <Table caption={t('lgSummary')} head={[t('what'), '#']} rows={[[t('lgRepReleases'), String(x.releases)], [t('lgRepActive'), String(x.active)], [t('lgRepAwaiting'), String(x.awaitingReview)], [t('lgRepApproved'), String(x.approvedNotActive)], [t('lgRepMissing'), String(x.missingTranslations)], [t('lgRepNoActive'), String(x.policiesWithoutActive)], [t('lgRepDrift'), String(x.policiesDrifted)]]} />
+          <Table caption={t('lgSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('lgRepReleases'), String(x.releases)], [t('lgRepActive'), String(x.active)], [t('lgRepAwaiting'), String(x.awaitingReview)], [t('lgRepApproved'), String(x.approvedNotActive)], [t('lgRepMissing'), String(x.missingTranslations)], [t('lgRepNoActive'), String(x.policiesWithoutActive)], [t('lgRepDrift'), String(x.policiesDrifted)]]} />
         </Section>
         <Section title={t('lgReleases')}>
           {x.rows.length === 0 ? <p className="muted">{t('lgNone')}</p> : (

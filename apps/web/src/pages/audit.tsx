@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, apiText } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import type { Key } from '../i18n';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -50,7 +50,7 @@ export function AuditWorkspace() {
       <Section title={t('verify')}>
         <button className="btn primary" disabled={verify.busy} onClick={async () => { const v = await verify.run(() => api<Verification>('GET', '/audit/verification')); if (v) setResult(v); }}>{t('verify')}</button>
         {verify.status}
-        {result && <p role="status" className={result.valid ? 'ok' : 'bad'}>{result.valid ? t('intact') : t('broken', { seq: result.brokenAtSeq ?? '?' })} {t('checked', { n: result.verifiedCount })}</p>}
+        {result && <p role="status"><StatusBadge tone={result.valid ? 'success' : 'danger'} text={`${result.valid ? t('intact') : t('broken', { seq: result.brokenAtSeq ?? '?' })} ${t('checked', { n: result.verifiedCount })}`} /></p>}
       </Section>
       <Section title={t('auFilter')}>
         <Form busy={filter.busy} submitLabel={t('auApply')} onSubmit={async () => { if (!period) return; const r = await filter.run(() => api<Row[]>('GET', `/audit/search?from=${encodeURIComponent(period.start)}&to=${encodeURIComponent(period.end)}${decision ? `&decision=${decision}` : ''}&limit=200`)); if (r) setFiltered(r); }}>
@@ -99,8 +99,8 @@ export function AuditReports() {
       <p className="muted">{t('sourceNote')}</p>
       <Async load={cov}>{(c) => <>
         <Section title={t('coverage')}><p>{t('allowed')}: {c.allowed} · {t('denied')}: {c.denied} · Σ {c.total}</p>
-          <p role="status" className={c.integrity.valid ? 'ok' : 'bad'}>{c.integrity.valid ? t('intact') : t('broken', { seq: c.integrity.brokenAtSeq ?? '?' })} {t('checked', { n: c.integrity.verifiedCount })}</p></Section>
-        <Section title={t('what')}><Table caption={t('what')} head={[t('what'), '#']} rows={Object.entries(c.byAction).map(([k, v]) => [actionText(k, lang), String(v)])} /></Section>
+          <p role="status"><StatusBadge tone={c.integrity.valid ? 'success' : 'danger'} text={`${c.integrity.valid ? t('intact') : t('broken', { seq: c.integrity.brokenAtSeq ?? '?' })} ${t('checked', { n: c.integrity.verifiedCount })}`} /></p></Section>
+        <Section title={t('what')}><Table caption={t('what')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={Object.entries(c.byAction).map(([k, v]) => [actionText(k, lang), String(v)])} /></Section>
       </>}</Async>
       <EvidenceExports />
     </Page>
@@ -129,7 +129,7 @@ function EvidenceExports() {
   const period = periodFromDates(from, to);
   return (
     <Section title={t('auExports')}>
-      <p role="note" className="notice info">{t('auExportNote')}</p>
+      <Notice kind="info" role="note">{t('auExportNote')}</Notice>
       <Form busy={step.busy} submitLabel={t('auExportRequest')} onSubmit={async () => {
         if (!period) return;
         const r = await step.run(() => api<Exp>('POST', '/audit/exports', { exportId: key.forContent({ period, recipient }), periodStart: period.start, periodEnd: period.end, recipientRef: recipient }));

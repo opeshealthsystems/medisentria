@@ -25,6 +25,10 @@ class EntitlementController {
         return service.select(Principal.from(jwt), b.entitlementId(), b.orgRef(), b.planRef(), b.planKind(), b.sponsorRef(), b.contractRef(), b.seats(), b.features(), b.validFrom(), b.validTo());
     }
     @GetMapping("/entitlements") List<EntitlementView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search) { return service.list(Principal.from(jwt), status, search); }
+    @GetMapping(value = "/entitlements/export", produces = "text/csv") org.springframework.http.ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search) {
+        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=subscriptions.csv").contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportCsv(Principal.from(jwt), status, search));
+    }
+    @GetMapping("/feature-check") Access featureCheck(@AuthenticationPrincipal Jwt jwt, @RequestParam String orgRef, @RequestParam String feature) { return service.requireFeature(Principal.from(jwt), orgRef, feature); }
     @GetMapping("/entitlements/{id}") EntitlementView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/entitlements/{id}/approve") EntitlementView approve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.approve(Principal.from(jwt), id, b.decisionRef()); }
     @PostMapping("/entitlements/{id}/activate") EntitlementView activate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.activate(Principal.from(jwt), id); }

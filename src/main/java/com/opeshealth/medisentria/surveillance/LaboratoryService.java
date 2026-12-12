@@ -17,7 +17,8 @@ import org.springframework.transaction.annotation.Transactional;
  * MS-09 laboratory surveillance. Invariants: a received result version is not evidence until a different lab verifier verifies it; the effective result for a specimen and test is the latest VERIFIED
  * source version, so a verified amendment (for example a negative) replaces an earlier effective positive; an unverified, rejected or superseded result cannot be linked to an episode and never confirms a case;
  * positivity uses only verified effective results and shows no figure (null, never zero) unless the denominator was approved by someone other than its author. All tables are append-only.
- * Gap: the specimen, analyte and method codes are checked for form only; they are not yet validated against a published code set.
+ * Test codes are validated against the tenant's active published terminology release for the result's code system when one exists;
+ * systems with no published release are still checked for form only (gap).
  */
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
@@ -92,6 +93,9 @@ public class LaboratoryService {
                 && o.interpretation().equals(c.interpretation()) && o.resultKind().equals(c.resultKind()) && o.sourceVersion() == c.sourceVersion()) return o;
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
+        var active = db.queryForList("select release_id from terminology_active where tenant_id=? and system_uri=? order by seq desc limit 1", UUID.class, t, c.systemUri());
+        if (!active.isEmpty() && db.queryForList("select 1 from terminology_code where tenant_id=? and release_id=? and code=? limit 1", Integer.class, t, active.getFirst(), c.testCode()).isEmpty())
+            throw gate.reject(p, "LAB_RESULT_RECEIVE", "lab_result", c.resultId().toString(), "laboratory_surveillance", "CODE_NOT_IN_PUBLISHED_RELEASE");
         if (!db.queryForList("select 1 from lab_result where tenant_id=? and specimen_ref=? and test_code=? and source_version=?", Integer.class, t, c.specimenRef(), c.testCode(), c.sourceVersion()).isEmpty()) throw new FoundationExceptions.Conflict("RESULT_VERSION_EXISTS");
         Integer latest = db.queryForObject("select max(source_version) from lab_result where tenant_id=? and specimen_ref=? and test_code=?", Integer.class, t, c.specimenRef(), c.testCode());
         if (c.resultKind().equals("FINAL") && latest != null) throw new FoundationExceptions.Conflict("FINAL_RESULT_EXISTS_USE_AMENDED");

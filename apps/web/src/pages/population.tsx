@@ -10,7 +10,7 @@ import { useSession } from '../session';
 
 interface Line { areaCode: string; ageBand: string; sex: string; population: number | null; ciLower: number | null; ciUpper: number | null; suppressed: boolean }
 interface Ver { versionId: string; referenceYear: number; kind: string; projection: boolean; source: string; method: string; projectionMethod: string | null; confidenceLevel: number; supersedesVersionId: string | null; supersessionReason: string | null;
-  state: string; superseded: boolean; contentHash: string; lineCount: number; proposedBy: string; proposedAt: string; decidedBy: string | null; lines: Line[] }
+  state: string; superseded: boolean; contentHash: string; lineCount: number; proposedBy: string; proposedAt: string; decidedBy: string | null; lines: Line[]; geographyVersionId: string | null }
 interface Lookup { available: boolean; versionId: string | null; referenceYear: number | null; kind: string | null; source: string | null; method: string | null; projectionMethod: string | null; confidenceLevel: number | null; line: Line | null }
 interface Rep { totalAreas: number; coveredAreas: number; coveragePercent: number | null; uncoveredAreas: string[]; coveredAreasByYear: Record<string, number>; pendingVersions: number; pendingVersionIds: string[]; approvedVersions: number;
   supersededVersions: number; rejectedVersions: number; staleYears: number; staleVersions: { versionId: string; referenceYear: number; ageYears: number }[]; smallCountThreshold: number }
@@ -119,7 +119,7 @@ export function PopulationRecordPage({ id }: { id?: string }) {
             {v.projectionMethod && <><dt>{t('popProjMethod')}</dt><dd>{v.projectionMethod}</dd></>}
             <dt>{t('popConfidence')}</dt><dd>{v.confidenceLevel}</dd>
             {v.supersedesVersionId && <><dt>{t('popCorrects')}</dt><dd><Link to={paths.record('analyticsPopulation', v.supersedesVersionId)}>{t('openRecord')}</Link> · {v.supersessionReason}</dd></>}
-            <dt>{t('popProposedBy')}</dt><dd>{v.proposedBy} · {when(v.proposedAt, lang)}</dd>
+            <dt>{t('popProposedBy')}</dt><dd>{v.proposedBy} · {when(v.proposedAt, lang)}</dd><dt>{t('popGeoVersion')}</dt><dd>{v.geographyVersionId ?? '—'}</dd>
             {v.decidedBy && <><dt>{t('popDecidedBy')}</dt><dd>{v.decidedBy}</dd></>}
             <dt>{t('popHash')}</dt><dd><code>{v.contentHash}</code></dd>
           </dl>

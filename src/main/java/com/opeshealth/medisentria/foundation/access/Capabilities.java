@@ -107,6 +107,8 @@ public final class Capabilities {
         ALL.put("code-sets.publish", TerminologyService.PUBLISHER);
         ALL.put("audit-trail.read", AuditReviewService.REVIEW);
         ALL.put("audit-trail.report.read", AuditReviewService.REVIEW);
+        ALL.put("audit-trail.export.request", com.opeshealth.medisentria.foundation.audit.AuditEvidenceService.READ);
+        ALL.put("audit-trail.export.decide", com.opeshealth.medisentria.foundation.audit.AuditEvidenceService.DECIDE);
         ALL.put("surveillance.cases.read", SurveillanceService.READ);
         ALL.put("surveillance.cases.report.read", SurveillanceService.READ);
         ALL.put("surveillance.cases.ingest", SurveillanceService.INGEST);

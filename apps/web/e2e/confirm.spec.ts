@@ -71,6 +71,21 @@ test.describe('confirmation before destructive actions', () => {
     expect(posts[0]).toMatchObject({ url: expect.stringMatching(/\/offboard$/) });
   });
 
+  test('a field cleared while the prompt is open is still validated: Confirm sends nothing', async ({ page }) => {
+    const posts: { url: string; body: unknown }[] = [];
+    await boot(page, orgCaps, { '/administration/organisations/tenancies/[0-9a-f-]{36}$': (r) => r.fulfill({ json: ten }) }, posts);
+    await page.goto(`/administration/organisations/records/${ID}`);
+    await page.getByLabel('Export reference').fill('export:stub-1');
+    await page.getByLabel('Revocation reference').fill('revocation:stub-1');
+    await page.getByRole('button', { name: 'Offboard', exact: true }).click();
+    await page.getByLabel('Export reference').fill('');
+    await page.getByRole('button', { name: 'Confirm', exact: true }).click();
+    await expect(page.getByLabel('Export reference')).toBeFocused();
+    expect(await page.getByLabel('Export reference').evaluate((e) => (e as HTMLInputElement).validity.valueMissing)).toBe(true);
+    await page.waitForTimeout(300);
+    expect(posts).toHaveLength(0);
+  });
+
   test('support access revoke asks first', async ({ page }) => {
     const sc = {
       caseId: ID, ticketRef: 'ticket:stub-1', summary: 'Synthetic case', attachmentRef: null, redactionRef: null, openedCategory: 'PERFORMANCE', openedSeverity: 'HIGH',

@@ -45,11 +45,17 @@ export function useAction() {
  */
 export function Form({ onSubmit, busy, submitLabel, children, confirm = false }: { onSubmit: () => void; busy: boolean; submitLabel: string; children: ReactNode; confirm?: boolean }) {
   const step = useConfirmStep<HTMLButtonElement>(busy);
+  const formRef = useRef<HTMLFormElement>(null);
   const handle = (e: FormEvent) => { e.preventDefault(); if (confirm) step.ask(); else onSubmit(); };
   return (
-    <form onSubmit={handle} className="form">{children}
+    <form ref={formRef} onSubmit={handle} className="form">{children}
       {confirm && step.asking
-        ? <div className="form-actions"><ConfirmInline label={submitLabel} disabled={busy} onCancel={step.cancel} onConfirm={() => { step.done(); onSubmit(); }} /></div>
+        ? <div className="form-actions"><ConfirmInline label={submitLabel} disabled={busy} onCancel={step.cancel} onConfirm={() => {
+          // Fields may have changed while the prompt was open: re-run the browser's validation before sending.
+          const valid = formRef.current?.reportValidity() ?? true;
+          step.done();
+          if (valid) onSubmit();
+        }} /></div>
         : <div className="form-actions"><button ref={step.opener} type="submit" className="btn primary" disabled={busy}>{submitLabel}</button></div>}
     </form>
   );

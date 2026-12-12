@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, apiText } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
@@ -51,17 +51,28 @@ export function registerQuery(f: RegisterFilter, beforeSeq: number | null, limit
 
 interface RegisterPage { items: Row[]; nextBeforeSeq: number | null }
 
+export interface MorePages<R> { key: string; items: R[]; next: number | null }
+/** Append an older page only if it was requested for the filter still applied; a response for an earlier filter is dropped. */
+export function appendPage<R>(prev: MorePages<R> | null, requestKey: string, currentKey: string, page: { items: R[]; nextBeforeSeq: number | null }): MorePages<R> | null {
+  if (requestKey !== currentKey) return prev;
+  const base = prev && prev.key === currentKey ? prev.items : [];
+  return { key: currentKey, items: [...base, ...page.items], next: page.nextBeforeSeq };
+}
+
 export function AuditWorkspace() {
   const { t, lang } = useSession();
   const [draft, setDraft] = useState<RegisterFilter>(EMPTY_FILTER);
   const [applied, setApplied] = useState<RegisterFilter>(EMPTY_FILTER);
   const first = useLoad(() => api<RegisterPage>('GET', registerQuery(applied, null) ?? registerQuery(EMPTY_FILTER, null)!), [applied]);
-  const [more, setMore] = useState<{ items: Row[]; next: number | null } | null>(null);
+  const [more, setMore] = useState<MorePages<Row> | null>(null);
+  const appliedKey = registerQuery(applied, null) ?? '';
+  const keyRef = useRef(appliedKey); keyRef.current = appliedKey;
   const page = useAction();
   const verify = useAction();
   const [result, setResult] = useState<Verification | null>(null);
   const set = (k: keyof RegisterFilter) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [k]: e.target.value }));
-  const next = more ? more.next : first.data?.nextBeforeSeq ?? null;
+  const cur = more && more.key === appliedKey ? more : null;
+  const next = cur ? cur.next : first.data?.nextBeforeSeq ?? null;
   return (
     <Page areaKey="auditTrail" kind="workspace" title={t('nav.auditTrail')} description={t('desc.auditTrail')}>
       <Section title={t('verify')}>
@@ -80,14 +91,15 @@ export function AuditWorkspace() {
         </Form>
       </Section>
       <Section title={t('events')}>
-        <Async load={first}>{(loaded) => { const list = [...loaded.items, ...(more?.items ?? [])]; return (<>
+        <Async load={first}>{(loaded) => { const list = [...loaded.items, ...(cur?.items ?? [])]; return (<>
           {list.length === 0 ? <p className="muted">{t('none')}</p> : (
           <Table caption={t('events')} head={[t('when'), t('who'), t('what'), t('result'), t('actions')]}
             rows={list.map((e) => [when(e.occurredAt, lang), e.actor, actionText(e.action, lang), e.decision === 'DENY' ? `${t('denied')}: ${reasonText(e.reasonCode, lang)}` : t('allowed'),
               <Link key={e.seq} className="btn small" to={paths.record('auditTrail', e.seq)}>{t('openRecord')}</Link>])} />)}
           {next !== null && <button className="btn" disabled={page.busy} onClick={async () => {
+            const requestKey = appliedKey;
             const r = await page.run(() => api<RegisterPage>('GET', registerQuery(applied, next)!));
-            if (r) setMore((m) => ({ items: [...(m?.items ?? []), ...r.items], next: r.nextBeforeSeq }));
+            if (r) setMore((m) => appendPage(m, requestKey, keyRef.current, r));
           }}>{t('auMore')}</button>}
           {page.status}
         </>); }}</Async>

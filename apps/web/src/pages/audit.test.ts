@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_FILTER, exportActions, exportDownloadPath, periodFromDates, registerQuery } from './audit';
+import { appendPage, EMPTY_FILTER, exportActions, exportDownloadPath, periodFromDates, registerQuery } from './audit';
 import { actionText, reasonText } from '../codes';
 
 describe('audit evidence export helpers', () => {
@@ -44,5 +44,19 @@ describe('audit register query', () => {
   it('refuses a half-filled or reversed period', () => {
     expect(registerQuery({ ...EMPTY_FILTER, from: '2026-01-01' }, null)).toBeNull();
     expect(registerQuery({ ...EMPTY_FILTER, from: '2026-02-01', to: '2026-01-01' }, null)).toBeNull();
+  });
+});
+
+describe('older-page responses after a filter change', () => {
+  it('drops a page requested under the previous filter', () => {
+    const before = registerQuery(EMPTY_FILTER, null)!;
+    const after = registerQuery({ ...EMPTY_FILTER, action: 'FACILITY_APPROVE' }, null)!;
+    expect(appendPage(null, before, after, { items: [1, 2], nextBeforeSeq: 5 })).toBeNull();
+  });
+  it('appends pages for the current filter and never mixes in rows kept from another filter', () => {
+    const k = registerQuery(EMPTY_FILTER, null)!;
+    const one = appendPage(null, k, k, { items: [3], nextBeforeSeq: 3 });
+    expect(appendPage(one, k, k, { items: [2], nextBeforeSeq: null })).toEqual({ key: k, items: [3, 2], next: null });
+    expect(appendPage({ key: 'old', items: [9], next: 9 }, k, k, { items: [1], nextBeforeSeq: null })).toEqual({ key: k, items: [1], next: null });
   });
 });

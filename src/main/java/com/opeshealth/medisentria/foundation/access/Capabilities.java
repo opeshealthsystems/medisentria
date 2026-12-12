@@ -299,6 +299,8 @@ public final class Capabilities {
         ALL.put("surveillance.contacts.outcome", com.opeshealth.medisentria.surveillance.ContactTracingService.OUTCOME);
         ALL.put("surveillance.contacts.acknowledge", com.opeshealth.medisentria.surveillance.ContactTracingService.ACKNOWLEDGE);
         ALL.put("surveillance.contacts.close", com.opeshealth.medisentria.surveillance.ContactTracingService.PRIVACY);
+        ALL.put("surveillance.contacts.purposes.propose", com.opeshealth.medisentria.surveillance.ContactTracingService.PURPOSE_PROPOSE);
+        ALL.put("surveillance.contacts.purposes.decide", com.opeshealth.medisentria.surveillance.ContactTracingService.PRIVACY);
         ALL.put("analytics.indicators.read", IndicatorService.READ);
         ALL.put("analytics.indicators.report.read", IndicatorService.READ);
         ALL.put("analytics.indicators.define", IndicatorService.DEFINE);

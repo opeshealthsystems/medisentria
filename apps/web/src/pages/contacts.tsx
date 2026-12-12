@@ -9,7 +9,7 @@ import { useSession } from '../session';
 
 interface Contact {
   contactId: string; incidentId: string; personLink: string; exposureDate: string; exposureKind: string; purposeRef: string; assignee: string | null; outcome: string | null; outcomeAt: string | null;
-  escalated: boolean; escalatedAt: string | null; escalationAcknowledgedAt: string | null; createdAt: string;
+  escalated: boolean; escalatedAt: string | null; escalationAcknowledgedAt: string | null; createdAt: string; purposeVersion: number | null;
 }
 interface SetView { incidentId: string; incidentRef: string; conditionCode: string; retentionUntil: string; restricted: boolean; closedAt: string | null; contacts: number; assigned: number }
 interface IncidentContacts { set: SetView; contacts: Contact[] }
@@ -101,7 +101,58 @@ export function ContactsWorkspace() {
               <SetCard s={s} onClosed={sets.reload} />
             </div>))}</>))}</Async>
       </Section>
+      <PurposeSection onRetention={sets.reload} />
     </Page>
+  );
+}
+
+interface Purpose { purposeId: string; purposeRef: string; version: number; description: string; legalBasis: string; maxRetentionDays: number; proposedBy: string; state: string; inForce: boolean }
+function PurposeSection({ onRetention }: { onRetention: () => void }) {
+  const { t, can } = useSession();
+  const list = useLoad(() => api<Purpose[]>('GET', `${C}/purposes`));
+  const propose = useAction(); const decide = useAction(); const run = useAction();
+  const key = useRequestKey();
+  const [f, setF] = useState({ purposeRef: '', description: '', legalBasis: '', maxRetentionDays: '90' });
+  const [approval, setApproval] = useState('');
+  const [closed, setClosed] = useState<number | null>(null);
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => {
+    const purposeId = key.forContent(f);
+    const v = await propose.run(() => api<Purpose>('POST', `${C}/purposes`, { ...f, purposeId, maxRetentionDays: Number(f.maxRetentionDays) }));
+    if (v) { key.done(); list.reload(); }
+  };
+  const act = async (id: string, decision: 'APPROVE' | 'REJECT') => { const r = await decide.run(() => api<Purpose>('POST', `${C}/purposes/${id}/decision`, { decision, approvalRef: approval })); if (r) list.reload(); };
+  const retention = async () => { const r = await run.run(() => api<{ closed: number }>('POST', `${C}/retention-runs`)); if (r) { setClosed(r.closed); onRetention(); } };
+  return (
+    <Section title={t('ctPuTitle')}>
+      <p className="muted">{t('ctPuHelp')}</p>
+      {can('surveillance.contacts.purposes.propose') && (
+        <Form busy={propose.busy} submitLabel={t('ctPuPropose')} onSubmit={submit}>
+          <Field label={t('ctPurpose')}>{(id) => <input id={id} value={f.purposeRef} onChange={set('purposeRef')} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+          <Field label={t('ctPuDescription')}>{(id) => <textarea id={id} value={f.description} onChange={set('description')} required maxLength={2000} rows={3} />}</Field>
+          <Field label={t('ctPuLegal')}>{(id) => <input id={id} value={f.legalBasis} onChange={set('legalBasis')} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+          <Field label={t('ctPuMaxDays')}>{(id) => <input id={id} type="number" min={1} max={3650} value={f.maxRetentionDays} onChange={set('maxRetentionDays')} required />}</Field>
+        </Form>)}
+      {propose.status}
+      {can('surveillance.contacts.purposes.decide') && <Field label={t('ctPuApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
+      <Async load={list}>{(rows) => (
+        <Table caption={t('ctPuTitle')} head={[t('ctPurpose'), t('ctPuVersion'), t('ctPuDescription'), t('ctPuLegal'), t('ctPuMaxDays'), t('ctStatus'), t('actions')]}
+          rows={rows.map((p) => [p.purposeRef,
+            <span key="v">{`v${p.version}`}{p.inForce ? <> <strong>{t('ctPuInForce')}</strong></> : p.state === 'APPROVED' ? <span className="muted"> {t('ctPuReplaced')}</span> : null}</span>,
+            p.description, p.legalBasis, String(p.maxRetentionDays),
+            <StatusBadge key="s" text={t(`ctPu${p.state}` as 'ctPuPROPOSED')} tone={p.state === 'APPROVED' ? 'success' : p.state === 'REJECTED' ? 'danger' : 'warning'} />,
+            p.state === 'PROPOSED' && can('surveillance.contacts.purposes.decide')
+              ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.purposeId, 'APPROVE')}>{t('approve')}</button>
+                <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.purposeId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
+      )}</Async>
+      {decide.status}
+      {can('surveillance.contacts.close') && (<>
+        <p className="muted">{t('ctRetentionHelp')}</p>
+        <button className="btn" disabled={run.busy} onClick={retention}>{t('ctRetentionRun')}</button>
+        {closed !== null && <p role="status">{t('ctRetentionDone')}: <strong>{closed}</strong></p>}
+        {run.status}
+      </>)}
+    </Section>
   );
 }
 
@@ -124,7 +175,7 @@ export function ContactsRecordPage({ id }: { id?: string }) {
           {v.escalated && !v.escalationAcknowledgedAt && <p role="status" className="notice warning">{t('ctEscalated')}</p>}
           <dl className="facts">
             <dt>{t('ctExposureDate')}</dt><dd>{v.exposureDate}</dd><dt>{t('ctKind')}</dt><dd>{t(`ctk.${v.exposureKind}` as Key)}</dd>
-            <dt>{t('ctPurposeIs')}</dt><dd>{v.purposeRef}</dd><dt>{t('ctAssignee')}</dt><dd>{v.assignee ?? t('ctUnassigned')}</dd>
+            <dt>{t('ctPurposeIs')}</dt><dd>{v.purposeRef}</dd><dt>{t('ctPurposeVersion')}</dt><dd>{v.purposeVersion ? `v${v.purposeVersion}` : '—'}</dd><dt>{t('ctAssignee')}</dt><dd>{v.assignee ?? t('ctUnassigned')}</dd>
             <dt>{t('ctOutcome')}</dt><dd><Outcome s={v.outcome} /></dd>
             <dt>{t('ctEscalation')}</dt><dd>{v.escalated ? (v.escalationAcknowledgedAt ? `${t('ctAcked')} · ${when(v.escalationAcknowledgedAt, lang)}` : t('ctEscalated')) : t('ctNotEscalated')}</dd>
           </dl>

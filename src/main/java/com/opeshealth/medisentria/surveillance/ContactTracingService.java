@@ -13,8 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
  * MS-08 contact tracing. Contacts hang off one outbreak incident (MS-07) that is under investigation or confirmed, and are opaque person references, never names. Workflow: record an
  * exposure under a purpose reference, assign a tracer, the assigned tracer records outcomes, a SYMPTOMATIC outcome always records an escalation to the incident commander, and once the
  * set's retention date passes (or closure is recorded) the contacts are restricted to the privacy officer. Invariants: a tracer sees only contacts assigned to them; no operation lists
- * contacts across incidents (reads are per incident or per assigned contact, and the report is aggregate only). Gap: the purpose is a reference supplied by the commander, not yet checked
- * against a governed purpose register; the operational report is unsuppressed for authorised roles; the publishable report applies small-count and differencing suppression.
+ * contacts across incidents (reads are per incident or per assigned contact, and the report is aggregate only). The purpose must be the newest approved version in the
+ * purpose register (approved by a privacy officer other than the proposer), and the set's retention date may not exceed what that purpose allows; retention is enforced
+ * by restriction and a recorded closure, never by deleting contact, outcome, audit or evidence rows. The operational report is unsuppressed for authorised roles; the publishable report applies small-count and differencing suppression.
  */
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
@@ -30,9 +31,16 @@ public class ContactTracingService {
     public static final Gate.Requirement PRIVACY = Gate.Requirement.of(Set.of("privacy_officer"), PURPOSE, false);
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("incident_commander", "district_officer", "contact_tracer", "privacy_officer"), PURPOSE, false);
     public static final Gate.Requirement REPORT = Gate.Requirement.of(Set.of("incident_commander", "district_officer", "privacy_officer"), PURPOSE, false);
+    public static final Gate.Requirement PURPOSE_PROPOSE = Gate.Requirement.of(Set.of("incident_commander", "privacy_officer"), PURPOSE, false);
+
+    public record PurposeCommand(UUID purposeId, String purposeRef, String description, String legalBasis, int maxRetentionDays) {}
+    /** {@code inForce}: approved and no newer version of the same reference is approved. */
+    public record PurposeView(UUID purposeId, String purposeRef, int version, String description, String legalBasis, int maxRetentionDays, String proposedBy, String state, String decidedBy,
+        String approvalRef, boolean inForce, Instant createdAt) {}
+    public record RetentionRun(int closed, LocalDate asOf) {}
 
     public record ContactView(UUID contactId, UUID incidentId, String personLink, LocalDate exposureDate, String exposureKind, String purposeRef, String assignee, String outcome, Instant outcomeAt,
-        boolean escalated, Instant escalatedAt, Instant escalationAcknowledgedAt, Instant createdAt) {}
+        boolean escalated, Instant escalatedAt, Instant escalationAcknowledgedAt, Instant createdAt, Integer purposeVersion) {}
     public record SetView(UUID incidentId, String incidentRef, String conditionCode, LocalDate retentionUntil, boolean restricted, Instant closedAt, long contacts, long assigned) {}
     public record IncidentContacts(SetView set, List<ContactView> contacts) {}
     /** Aggregate only: no identifiers. Rates are null, never zero, when there is nothing to divide by. */
@@ -48,13 +56,14 @@ public class ContactTracingService {
     private static final String LATEST_AT = "(select o.occurred_at from ct_outcome o where o.tenant_id=c.tenant_id and o.contact_id=c.contact_id order by o.seq desc limit 1)";
     private static final String COLUMNS = "select c.contact_id,c.incident_id,c.person_link,c.exposure_date,c.exposure_kind,c.purpose_ref,c.created_at," + ASSIGNEE + " as asg," + LATEST + " as lo," + LATEST_AT + " as lat,"
         + "(select e.occurred_at from ct_escalation e where e.tenant_id=c.tenant_id and e.contact_id=c.contact_id) as esc,"
-        + "(select k.occurred_at from ct_escalation_ack k where k.tenant_id=c.tenant_id and k.contact_id=c.contact_id) as ack from ct_contact c ";
+        + "(select k.occurred_at from ct_escalation_ack k where k.tenant_id=c.tenant_id and k.contact_id=c.contact_id) as ack,"
+        + "(select pu.version from ct_purpose pu where pu.tenant_id=c.tenant_id and pu.purpose_id=c.purpose_id) as pv from ct_contact c ";
     private static final String EXPIRED = "(s.retention_until<current_date or exists(select 1 from ct_closure z where z.tenant_id=s.tenant_id and z.incident_id=s.incident_id))";
 
     private static ContactView map(java.sql.ResultSet rs, int n) throws java.sql.SQLException {
         return new ContactView(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getObject(4, LocalDate.class), rs.getString(5), rs.getString(6), rs.getString("asg"), rs.getString("lo"),
             rs.getTimestamp("lat") == null ? null : rs.getTimestamp("lat").toInstant(), rs.getTimestamp("esc") != null, rs.getTimestamp("esc") == null ? null : rs.getTimestamp("esc").toInstant(),
-            rs.getTimestamp("ack") == null ? null : rs.getTimestamp("ack").toInstant(), rs.getTimestamp(7).toInstant());
+            rs.getTimestamp("ack") == null ? null : rs.getTimestamp("ack").toInstant(), rs.getTimestamp(7).toInstant(), (Integer) rs.getObject("pv"));
     }
 
     private ContactView contact(UUID t, UUID contactId) {
@@ -102,16 +111,21 @@ public class ContactTracingService {
         if (st.isEmpty()) throw new FoundationExceptions.Missing();
         if (!st.getFirst().equals("INVESTIGATING") && !st.getFirst().equals("CONFIRMED")) throw gate.reject(p, "CONTACT_CREATE", "ob_incident", incidentId.toString(), "contact_tracing", "INCIDENT_NOT_ACTIVE");
         if (exposureDate.isAfter(LocalDate.now().plusDays(1))) throw new IllegalArgumentException("Invalid exposureDate");
+        var purpose = db.query("select * from (" + PURPOSE_SELECT + ") x where x.tenant_id=? and x.purpose_ref=? and x.in_force", P_MAP, t, purposeRef);
+        if (purpose.isEmpty()) throw gate.reject(p, "CONTACT_CREATE", "ct_contact", contactId.toString(), "contact_tracing", "PURPOSE_NOT_APPROVED");
         var set = db.queryForList("select s.retention_until from ct_set s where s.tenant_id=? and s.incident_id=?", LocalDate.class, t, incidentId);
         if (set.isEmpty()) {
             if (retentionUntil == null || !retentionUntil.isAfter(LocalDate.now())) throw new IllegalArgumentException("Invalid retentionUntil");
+            if (retentionUntil.isAfter(LocalDate.now().plusDays(purpose.getFirst().maxRetentionDays())))
+                throw gate.reject(p, "CONTACT_CREATE", "ct_contact", contactId.toString(), "contact_tracing", "RETENTION_EXCEEDS_PURPOSE");
             db.update("insert into ct_set(tenant_id,incident_id,retention_until,created_by) values (?,?,?,?)", t, incidentId, retentionUntil, p.actor());
         } else {
             if (restricted(t, incidentId)) throw gate.reject(p, "CONTACT_CREATE", "ob_incident", incidentId.toString(), "contact_tracing", "CONTACTS_RESTRICTED");
             if (retentionUntil != null && !retentionUntil.equals(set.getFirst())) throw new FoundationExceptions.Conflict("RETENTION_MISMATCH");
         }
         if (!db.queryForList("select 1 from ct_contact where tenant_id=? and incident_id=? and person_link=?", Integer.class, t, incidentId, personLink).isEmpty()) throw new FoundationExceptions.Conflict("CONTACT_EXISTS");
-        db.update("insert into ct_contact(tenant_id,contact_id,incident_id,person_link,exposure_date,exposure_kind,purpose_ref,created_by) values (?,?,?,?,?,?,?,?)", t, contactId, incidentId, personLink, exposureDate, exposureKind, purposeRef, p.actor());
+        db.update("insert into ct_contact(tenant_id,contact_id,incident_id,person_link,exposure_date,exposure_kind,purpose_ref,purpose_id,created_by) values (?,?,?,?,?,?,?,?,?)",
+            t, contactId, incidentId, personLink, exposureDate, exposureKind, purposeRef, purpose.getFirst().purposeId(), p.actor());
         audit.record(p, "CONTACT_CREATE", "ct_contact", contactId.toString(), "contact_tracing", "LINKED");
         return contact(t, contactId);
     }
@@ -170,6 +184,87 @@ public class ContactTracingService {
         db.update("insert into ct_escalation_ack(tenant_id,contact_id,actor) values (?,?,?)", t, contactId, p.actor());
         audit.record(p, "CONTACT_ESCALATION_ACK", "ct_contact", contactId.toString(), "contact_tracing", "ACKNOWLEDGED");
         return contact(t, contactId);
+    }
+
+    // ---------- purpose register and retention ----------
+    private static final String PU_STATE = "coalesce((select e.state from ct_purpose_event e where e.tenant_id=pu.tenant_id and e.purpose_id=pu.purpose_id),'PROPOSED')";
+    private static final String PURPOSE_SELECT = "select pu.tenant_id,pu.purpose_id,pu.purpose_ref,pu.version,pu.description,pu.legal_basis,pu.max_retention_days,pu.proposed_by,pu.created_at," + PU_STATE + " as state,"
+        + "(select e.actor from ct_purpose_event e where e.tenant_id=pu.tenant_id and e.purpose_id=pu.purpose_id) as decided_by,"
+        + "(select e.approval_ref from ct_purpose_event e where e.tenant_id=pu.tenant_id and e.purpose_id=pu.purpose_id) as approval_ref,"
+        + "(" + PU_STATE + "='APPROVED' and not exists(select 1 from ct_purpose n join ct_purpose_event ne on ne.tenant_id=n.tenant_id and ne.purpose_id=n.purpose_id and ne.state='APPROVED'"
+        + " where n.tenant_id=pu.tenant_id and n.purpose_ref=pu.purpose_ref and n.version>pu.version)) as in_force from ct_purpose pu";
+    private static final org.springframework.jdbc.core.RowMapper<PurposeView> P_MAP = (rs, n) -> new PurposeView(rs.getObject("purpose_id", UUID.class), rs.getString("purpose_ref"), rs.getInt("version"),
+        rs.getString("description"), rs.getString("legal_basis"), rs.getInt("max_retention_days"), rs.getString("proposed_by"), rs.getString("state"), rs.getString("decided_by"), rs.getString("approval_ref"),
+        rs.getBoolean("in_force"), rs.getTimestamp("created_at").toInstant());
+    private PurposeView purpose(UUID t, UUID id) {
+        var r = db.query("select * from (" + PURPOSE_SELECT + ") x where x.tenant_id=? and x.purpose_id=?", P_MAP, t, id);
+        if (r.isEmpty()) throw new FoundationExceptions.Missing();
+        return r.getFirst();
+    }
+
+    /** Proposes the next numbered version of a purpose: what tracing data may be used for, under which legal basis, and the longest retention it allows. */
+    @Transactional
+    public PurposeView proposePurpose(Principal p, PurposeCommand c) {
+        gate.require(p, "CONTACT_PURPOSE_PROPOSE", PURPOSE_PROPOSE);
+        Check.required(c, "command"); Check.required(c.purposeId(), "purposeId"); Check.match(c.purposeRef(), Check.REF, "purposeRef");
+        Check.text(c.description(), 2000, "description"); Check.match(c.legalBasis(), Check.REF, "legalBasis");
+        if (c.maxRetentionDays() < 1 || c.maxRetentionDays() > 3650) throw new IllegalArgumentException("Invalid maxRetentionDays");
+        UUID t = p.scope().tenantId();
+        var prior = db.query("select * from (" + PURPOSE_SELECT + ") x where x.tenant_id=? and x.purpose_id=?", P_MAP, t, c.purposeId());
+        if (!prior.isEmpty()) {
+            PurposeView o = prior.getFirst();
+            if (o.purposeRef().equals(c.purposeRef()) && o.description().equals(c.description()) && o.legalBasis().equals(c.legalBasis()) && o.maxRetentionDays() == c.maxRetentionDays()) return o;
+            throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
+        }
+        db.queryForList("select pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, "ct_purpose|" + t + "|" + c.purposeRef());
+        int next = db.queryForObject("select coalesce(max(version),0)+1 from ct_purpose where tenant_id=? and purpose_ref=?", Integer.class, t, c.purposeRef());
+        db.update("insert into ct_purpose(tenant_id,purpose_id,purpose_ref,version,description,legal_basis,max_retention_days,proposed_by) values (?,?,?,?,?,?,?,?)",
+            t, c.purposeId(), c.purposeRef(), next, c.description(), c.legalBasis(), c.maxRetentionDays(), p.actor());
+        audit.record(p, "CONTACT_PURPOSE_PROPOSE", "ct_purpose", c.purposeId().toString(), "contact_tracing", "PROPOSED");
+        return purpose(t, c.purposeId());
+    }
+
+    /** A privacy officer other than the proposer approves or rejects a purpose version. A decision is final. */
+    @Transactional
+    public PurposeView decidePurpose(Principal p, UUID id, String decision, String approvalRef) {
+        Check.required(id, "purposeId"); Check.in(decision, Set.of("APPROVE", "REJECT"), "decision"); Check.match(approvalRef, Check.REF, "approvalRef");
+        gate.require(p, "CONTACT_PURPOSE_DECIDE", PRIVACY);
+        UUID t = p.scope().tenantId();
+        PurposeView v = purpose(t, id);
+        String target = decision.equals("APPROVE") ? "APPROVED" : "REJECTED";
+        if (v.state().equals(target)) return v;
+        if (!v.state().equals("PROPOSED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + v.state());
+        if (v.proposedBy().equals(p.actor())) throw gate.reject(p, "CONTACT_PURPOSE_DECIDE", "ct_purpose", id.toString(), "contact_tracing", "SELF_APPROVAL");
+        db.update("insert into ct_purpose_event(tenant_id,purpose_id,state,approval_ref,actor) values (?,?,?,?,?)", t, id, target, approvalRef, p.actor());
+        audit.record(p, "CONTACT_PURPOSE_DECIDE", "ct_purpose", id.toString(), "contact_tracing", target);
+        return purpose(t, id);
+    }
+
+    /** The register; versions awaiting a decision and versions in force are listed before the cap applies. */
+    @Transactional(readOnly = true)
+    public List<PurposeView> purposes(Principal p) {
+        gate.require(p, "CONTACT_PURPOSE_LIST", READ);
+        return db.query("select * from (" + PURPOSE_SELECT + ") x where x.tenant_id=? order by (x.state='PROPOSED') desc, x.in_force desc, x.purpose_ref, x.version desc limit 200", P_MAP, p.scope().tenantId());
+    }
+
+    /**
+     * Retention run by the privacy officer: every contact set past its retention date and not yet closed gets a closure (RETENTION_EXPIRED), so its contacts are restricted to the
+     * privacy officer. Nothing is deleted: contacts, outcomes, escalations, audit and evidence rows stay append-only. Re-running finds nothing new.
+     */
+    @Transactional
+    public RetentionRun applyRetention(Principal p) {
+        gate.require(p, "CONTACT_RETENTION_RUN", PRIVACY);
+        UUID t = p.scope().tenantId();
+        List<UUID> due = db.queryForList("select s.incident_id from ct_set s where s.tenant_id=? and s.retention_until<current_date"
+            + " and not exists(select 1 from ct_closure z where z.tenant_id=s.tenant_id and z.incident_id=s.incident_id) order by s.incident_id", UUID.class, t);
+        int closed = 0;
+        for (UUID incident : due) { // a concurrent run or manual closure may win the unique row: count only what this run recorded
+            if (db.update("insert into ct_closure(tenant_id,incident_id,reason_code,actor) values (?,?,'RETENTION_EXPIRED',?) on conflict do nothing", t, incident, p.actor()) == 0) continue;
+            closed++;
+            audit.record(p, "CONTACT_RETENTION_CLOSE", "ct_set", incident.toString(), "contact_tracing", "RESTRICTED");
+        }
+        audit.record(p, "CONTACT_RETENTION_RUN", "ct_set", "tenant", "contact_tracing", "CLOSED_" + closed);
+        return new RetentionRun(closed, LocalDate.now());
     }
 
     /** The privacy officer records closure once the retention date has passed. From then on (and from the retention date itself) the contacts are restricted. */

@@ -239,6 +239,15 @@ insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_v
 insert into episode_correction(tenant_id,episode_id,classification,reason_code,actor)
   select tenant_id, episode_id, 'CONFIRMED', 'SEED_FIXTURE', 'seed' from disease_episode where tenant_id = '11111111-1111-4111-8111-111111111111' and patient_link like 'link:seed-outbreak-%';
 
+-- Contact tracing purpose register: one approved synthetic purpose the real-stack journey records contacts under. Fixture for the register's own approval flow.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111'; p uuid := gen_random_uuid();
+begin
+  insert into ct_purpose(tenant_id,purpose_id,purpose_ref,version,description,legal_basis,max_retention_days,proposed_by)
+    values (t,p,'purpose:real-investigation-1',1,'Trace contacts of outbreak cases to stop onward transmission (synthetic).','basis:synthetic-seed',90,'seed');
+  insert into ct_purpose_event(tenant_id,purpose_id,state,approval_ref,actor) values (t,p,'APPROVED','seed:synthetic-approval','seed-approver');
+end $$;
+
 -- Programme definitions: governed pieces a synthetic programme pack can point at (an approved case policy and an approved workflow), and the tenant marked non-production.
 -- Fixtures standing in for the owning modules' own approval flows. Synthetic.
 do $$

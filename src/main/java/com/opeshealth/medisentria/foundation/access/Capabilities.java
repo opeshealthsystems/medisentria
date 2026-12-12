@@ -255,6 +255,8 @@ public final class Capabilities {
         ALL.put("surveillance.outbreaks.manage", OutbreakResponseService.MANAGE);
         ALL.put("surveillance.outbreaks.task", OutbreakResponseService.TASK);
         ALL.put("surveillance.outbreaks.decide", OutbreakResponseService.DECIDE);
+        ALL.put("surveillance.outbreaks.protocols.propose", OutbreakResponseService.PROTOCOL_PROPOSE);
+        ALL.put("surveillance.outbreaks.protocols.decide", OutbreakResponseService.PROTOCOL_DECIDE);
         ALL.put("surveillance.vaccine-safety.read", com.opeshealth.medisentria.surveillance.VaccineSafetyService.READ);
         ALL.put("surveillance.vaccine-safety.report.read", com.opeshealth.medisentria.surveillance.VaccineSafetyService.READ);
         ALL.put("surveillance.vaccine-safety.submit", com.opeshealth.medisentria.surveillance.VaccineSafetyService.SUBMIT);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
+import { api, downloadCsv } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
@@ -19,6 +19,8 @@ export const SYSTEMS: [string, string][] = [
 ];
 const systemName = (uri: string) => SYSTEMS.find(([u]) => u === uri)?.[1] ?? uri;
 const editionOf = (system: string) => (system.endsWith('/icd-10') ? 'WHO_ICD10' : system.endsWith('/icd-10-cm') ? 'ICD10_CM' : 'STANDARD');
+
+interface Pointer { seq: number; action: string; releaseId: string; previousReleaseId: string | null; approvalRef: string; actor: string; occurredAt: string }
 
 export function CodeSetsWorkspace() {
   const { t, lang, can } = useSession();
@@ -77,7 +79,9 @@ export function CodeSetsRecord({ id }: { id?: string }) {
   const act = useAction();
   const [approval, setApproval] = useState('');
   const r = releases.data?.find((x) => x.releaseId === id);
-  const post = async (path: string, body: unknown) => { await act.run(() => api('POST', path, body)); releases.reload(); impact.reload(); };
+  const history = useLoad(() => (r ? api<Pointer[]>('GET', `/terminology/history?system=${encodeURIComponent(r.systemUri)}`) : Promise.resolve([] as Pointer[])), [r?.systemUri]);
+  const exp = useAction();
+  const post = async (path: string, body: unknown) => { await act.run(() => api('POST', path, body)); releases.reload(); impact.reload(); history.reload(); };
   return (
     <Page areaKey="codeSets" kind="record" title={t('recordTitle', { area: t('nav.codeSets') })} recordLabel={r ? `${systemName(r.systemUri)} ${r.version}` : undefined}>
       <Async load={releases}>{() => !r ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
@@ -93,7 +97,17 @@ export function CodeSetsRecord({ id }: { id?: string }) {
       <Section title={t('csImpact')}>
         <Async load={impact}>{(i) => <><p>{t('added')}: {i.added.join(', ') || '–'}</p><p>{t('removed')}: {i.removed.join(', ') || '–'}</p>
           <p>{t('displayChanged')}: {i.displayChanged.join(', ') || '–'}</p><p>{t('unmappedCodes')}: {i.unmappedCodes.join(', ') || '–'}</p></>}</Async>
+        {can('code-sets.export') && <p>
+          <button className="btn small" disabled={exp.busy} onClick={() => exp.run(() => downloadCsv(`/terminology/releases/${encodeURIComponent(id ?? '')}/impact/export`, 'code-set-release-impact.csv'))}>{t('downloadCsvLabel')}</button>
+          {exp.status}
+        </p>}
       </Section>
+      {r && history.data && history.data.length > 0 && (
+        <Section title={t('csHistory')}>
+          <Table caption={t('csHistory')} head={[t('when'), t('what'), t('grantApproval'), t('requestedBy')]}
+            rows={history.data.map((h) => [when(h.occurredAt, lang), h.action === 'ROLLBACK' ? t('csRollback') : t('csPublish'), h.approvalRef, h.actor])} />
+        </Section>
+      )}
       {r && can('code-sets.publish') && (
         <Section title={t('csPublish')}>
           <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>

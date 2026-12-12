@@ -81,6 +81,23 @@ class ChildHealthIntegrationTest extends FoundationTestBase {
     private ChildCommand child(String fam, String giv, LocalDate born, UUID immPerson) { return new ChildCommand(UUID.randomUUID(), fam, giv, born, "female", "SYN-CH-D1", immPerson); }
     private MeasurementCommand muac(String mm, String evidence) { return new MeasurementCommand(UUID.randomUUID(), "MUAC", new BigDecimal(mm), "mm", "TAPE", evidence, LocalDate.now().minusDays(1)); }
 
+    @Test void criteriaProposeDecideIsReadableByStaffButSeparatedScopedAndRoleChecked() { // MS-20-T02 criteria propose -> decide UI
+        Ctx c = ctx(true), other = ctx(true);
+        String both = subject("both");
+        grant(c.tenant(), both, "child_health_officer", "child_health_programme"); grant(c.tenant(), both, "assigned_clinician", "child_health_programme");
+        UUID mine = UUID.randomUUID();
+        ch.proposeCriteria(c.as(both), mine, "syn-criteria-self", RULES);
+        assertThrows(FoundationExceptions.Rejected.class, () -> ch.decideCriteria(c.as(both), mine, "APPROVE", "approval:self"), "the proposer never decides their own proposal");
+        assertEquals("PROPOSED", ch.criteriaSets(c.as(c.chw())).getFirst().state(), "community health workers can read the criteria list");
+        assertThrows(FoundationExceptions.Denied.class, () -> ch.decideCriteria(c.as(c.chw()), mine, "APPROVE", "approval:chw"), "reading staff cannot decide");
+        assertThrows(FoundationExceptions.Denied.class, () -> ch.proposeCriteria(c.as(c.clinician()), UUID.randomUUID(), "syn-criteria-clin", RULES), "a clinician does not propose");
+        assertTrue(ch.criteriaSets(other.as(other.officer())).isEmpty(), "another tenant sees none of these criteria");
+        assertThrows(FoundationExceptions.Missing.class, () -> ch.decideCriteria(other.as(other.clinician()), mine, "APPROVE", "approval:x"), "another tenant cannot decide");
+        var decided = ch.decideCriteria(c.as(c.clinician()), mine, "REJECT", "approval:reject");
+        assertEquals("REJECTED", decided.state()); assertEquals(c.clinician(), decided.decidedBy()); assertEquals("approval:reject", decided.approvalRef());
+        assertTrue(denials(c.tenant(), "NO_ACTIVE_GRANT") >= 2);
+    }
+
     @Test void recordVerifiedEvidenceEvaluateAgainstApprovedCriteriaReferAndReviewOutcome() { // MS-20-T01
         Ctx c = ctx(true);
         approvedCriteria(c);

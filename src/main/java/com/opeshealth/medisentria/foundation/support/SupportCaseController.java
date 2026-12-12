@@ -24,6 +24,8 @@ class SupportCaseController {
 
     @PostMapping("/cases") CaseView open(@AuthenticationPrincipal Jwt jwt, @RequestBody OpenBody b) { return service.open(Principal.from(jwt), b.caseId(), b.ticketRef(), b.category(), b.severity(), b.summary(), b.attachmentRef(), b.redactionRef()); }
     @GetMapping("/cases") List<CaseView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to, @RequestParam(required = false) String search) { return service.cases(Principal.from(jwt), status, from, to, search); }
+    record AccessActive(UUID caseId, String scopeRef, boolean active) {}
+    @GetMapping("/cases/{id}/access/active") AccessActive accessActive(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestParam String scopeRef) { return new AccessActive(id, scopeRef, service.accessActive(Principal.from(jwt), id, scopeRef)); }
     @GetMapping("/cases/{id}") CaseView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/cases/{id}/classify") CaseView classify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ClassifyBody b) { return service.classify(Principal.from(jwt), id, b.category(), b.severity(), b.routeRef(), b.responsePlanRef()); }
     @PostMapping("/cases/{id}/access") CaseView access(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AccessBody b) { if (b.minutes() == null) throw new IllegalArgumentException("Missing minutes"); return service.requestAccess(Principal.from(jwt), id, b.scopeRef(), b.minutes(), b.justificationRef()); }

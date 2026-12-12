@@ -140,7 +140,7 @@ function Rates({ a }: { a: Aggregate }) {
   const { t } = useSession();
   return (
     <Table caption={`${a.scopeRef} · ${a.period}`} head={[t('amrOrganism'), t('amrDrug'), t('amrTested'), t('amrResistant'), t('amrIntermediate'), t('amrSusceptible'), t('amrRate')]}
-      rows={a.rows.map((r) => [r.organismCode, r.antimicrobialCode, String(r.tested), String(r.resistant), String(r.intermediate), String(r.susceptible), pct(r.resistancePercent)])} />
+      rows={(a.rows ?? []).map((r) => [r.organismCode, r.antimicrobialCode, String(r.tested), String(r.resistant), String(r.intermediate), String(r.susceptible), pct(r.resistancePercent)])} />
   );
 }
 
@@ -162,12 +162,12 @@ export function AntimicrobialResistanceReports() {
       <ExportCsv path={`${A}/report/export?period=${encodeURIComponent(period)}`} filename="antimicrobial-resistance-report.csv" />
       <Async load={r}>{(x) => (<>
         <Section title={t('amrCompleteness')}>
-          <Table caption={t('amrCompleteness')} head={[t('amrWhat'), t('amrCount')]} rows={[[t('amrReceivedCount'), String(x.completeness.received)], [t('amrQuarantinedCount'), String(x.completeness.quarantined)], [t('amrPending'), String(x.completeness.pendingValidation)],
-            [t('amrValidatedCount'), String(x.completeness.validated)], [t('amrRejectedCount'), String(x.completeness.rejected)], [t('amrDuplicates'), String(x.completeness.duplicates)], [t('amrCountedCount'), String(x.completeness.counted)],
-            [t('amrCompletenessPct'), pct(x.completeness.completenessPercent)], [t('amrAwaiting'), String(x.awaitingApproval)]]} />
+          <Table caption={t('amrCompleteness')} head={[t('amrWhat'), t('amrCount')]} rows={[[t('amrReceivedCount'), String(x.completeness?.received)], [t('amrQuarantinedCount'), String(x.completeness?.quarantined)], [t('amrPending'), String(x.completeness?.pendingValidation)],
+            [t('amrValidatedCount'), String(x.completeness?.validated)], [t('amrRejectedCount'), String(x.completeness?.rejected)], [t('amrDuplicates'), String(x.completeness?.duplicates)], [t('amrCountedCount'), String(x.completeness?.counted)],
+            [t('amrCompletenessPct'), pct(x.completeness?.completenessPercent)], [t('amrAwaiting'), String(x.awaitingApproval)]]} />
         </Section>
         <Section title={t('amrApprovedRates')}>
-          {x.approved.length === 0 ? <p className="muted">{t('amrNoApproved')}</p> : x.approved.map((a) => <Rates key={a.aggregateId} a={a} />)}
+          {(x.approved ?? []).length === 0 ? <p className="muted">{t('amrNoApproved')}</p> : (x.approved ?? []).map((a) => <Rates key={a.aggregateId} a={a} />)}
         </Section></>)}</Async>
       {can('surveillance.antimicrobial-resistance.aggregate.submit') && (
         <Section title={t('amrSubmit')}>

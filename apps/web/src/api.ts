@@ -11,10 +11,22 @@ export class ApiError extends Error {
 
 const BASE = '/api/v1/foundation';
 
+/** Top-level API families served at /api/v1/<family>/...; everything else (including account security at /identity/report etc.) is a foundation endpoint. */
+const TOP_LEVEL = ['/surveillance/', '/support/', '/emergencies/', '/logistics/', '/programmes/', '/reports/', '/dashboard/', '/synchronisation/',
+  '/administration/', '/integrations/', '/documents', '/analytics/', '/governance/', '/community/', '/operations/', '/imports/',
+  // Only patient identity lives under /api/v1/identity; account security (/identity/report, /identity/invitations, ...) is /api/v1/foundation/identity.
+  '/identity/patients'];
+
+/** Resolves a page-relative API path to the server URL. */
+export function apiUrl(path: string): string {
+  const top = TOP_LEVEL.some((p) => path.startsWith(p) && (p.endsWith('/') || p === '/documents' || path.length === p.length || '/?'.includes(path[p.length])));
+  return (top ? '/api/v1' : BASE) + path;
+}
+
 export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(((path.startsWith('/surveillance/') || path.startsWith('/support/') || path.startsWith('/emergencies/') || path.startsWith('/logistics/') || path.startsWith('/programmes/') || path.startsWith('/reports/') || path.startsWith('/dashboard/') || path.startsWith('/synchronisation/') || path.startsWith('/administration/') || path.startsWith('/integrations/') || path.startsWith('/documents') || path.startsWith('/analytics/') || path.startsWith('/identity/') || path.startsWith('/governance/') || path.startsWith('/community/') || path.startsWith('/operations/') || path.startsWith('/imports/') || path.startsWith('/integrations/')) ? '/api/v1' : BASE) + path, {
+    response = await fetch(apiUrl(path), {
       method,
       headers: { Authorization: `Bearer ${getToken() ?? ''}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),

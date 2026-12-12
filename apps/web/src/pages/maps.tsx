@@ -75,6 +75,7 @@ export function MapsWorkspace() {
                 <option value="">{t('mapGeographyLatest')}</option>
                 {(rep.data?.geographies ?? []).map((g) => <option key={g.versionId} value={g.versionId}>{`${g.authorityRef} · ${g.effectiveFrom}`}</option>)}
               </select>)}</Field>
+            {(rep.loading || rep.error) && <Async load={rep}>{() => null}</Async>}
             <Field label={t('mapLevel')}>{(id) => <select id={id} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}>{['REGION', 'DISTRICT', 'HEALTH_AREA'].map((l) => <option key={l} value={l}>{t(`maplevel.${l}` as Key)}</option>)}</select>}</Field>
             <Field label={t('mapIndicator')}>{(id) => <select id={id} value={f.indicatorRef} onChange={(e) => setF({ ...f, indicatorRef: e.target.value })}><option value="CASE_SIGNALS_CLASSIFIED">{t('mapind.CASE_SIGNALS_CLASSIFIED')}</option></select>}</Field>
             <Field label={t('mapCondition')} hint={t('mapConditionHint')}>{(id) => <input id={id} value={f.conditionCode} maxLength={80} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,79}" onChange={(e) => setF({ ...f, conditionCode: e.target.value })} />}</Field>
@@ -133,10 +134,10 @@ export function MapsRecordPage({ id }: { id?: string }) {
             <div className="row-actions" aria-live="polite"><button className="btn small" disabled={!recipient || step.busy} onClick={release}>{t('mapRelease')}</button></div></>)}
           {step.status}
         </Section>
-        <Section title={t('mapTiles')}><AreaTiles cells={v.cells} /></Section>
+        <Section title={t('mapTiles')}><AreaTiles cells={v.cells ?? []} /></Section>
         <Section title={t('mapRates')}>
           <Table caption={t('mapRates')} head={[t('mapArea'), t('mapCases'), t('mapPopulation'), t('mapRate'), t('mapFacilities'), t('status')]}
-            rows={v.cells.map((c) => [`${c.areaName} (${c.areaCode})`, c.numerator === null ? '—' : String(c.numerator), c.denominator === null ? '—' : String(c.denominator), c.ratePer100k === null ? '—' : String(c.ratePer100k), String(c.reportingFacilities),
+            rows={(v.cells ?? []).map((c) => [`${c.areaName} (${c.areaCode})`, c.numerator === null ? '—' : String(c.numerator), c.denominator === null ? '—' : String(c.denominator), c.ratePer100k === null ? '—' : String(c.ratePer100k), String(c.reportingFacilities),
               <StatusBadge key="b" text={t(`mapcell.${c.status}` as Key)} tone={cellTone(c.status)} />])} />
         </Section>
       </>)}
@@ -152,14 +153,14 @@ export function MapsReports() {
       <Async load={r}>{(x) => (<>
         <Section title={t('mapSummary')}>
           <Table caption={t('mapSummary')} head={[t('mapMeasure'), '#']} rows={[
-            ...Object.entries(x.snapshotsByState).map(([k, n]) => [t(`mapstate.${k}` as Key), String(n)]),
-            ...Object.entries(x.cellsByStatus).map(([k, n]) => [t(`mapcell.${k}` as Key), String(n)]),
+            ...Object.entries(x.snapshotsByState ?? {}).map(([k, n]) => [t(`mapstate.${k}` as Key), String(n)]),
+            ...Object.entries(x.cellsByStatus ?? {}).map(([k, n]) => [t(`mapcell.${k}` as Key), String(n)]),
             [t('mapUnmappedSnapshots'), String(x.snapshotsWithUnmappedSignals)]]} />
           <p className="muted">{t('mapThresholdNote', { n: x.smallCountThreshold })}</p>
         </Section>
         <Section title={t('mapPublishedGeo')}>
-          {x.geographies.length === 0 ? <p className="muted">{t('mapNoGeography')}</p> : (
-            <Table caption={t('mapPublishedGeo')} head={[t('mapGeographyUsed'), t('mapEffectiveFrom')]} rows={x.geographies.map((g) => [g.authorityRef, g.effectiveFrom])} />)}
+          {(x.geographies ?? []).length === 0 ? <p className="muted">{t('mapNoGeography')}</p> : (
+            <Table caption={t('mapPublishedGeo')} head={[t('mapGeographyUsed'), t('mapEffectiveFrom')]} rows={(x.geographies ?? []).map((g) => [g.authorityRef, g.effectiveFrom])} />)}
         </Section>
       </>)}</Async>
     </Page>

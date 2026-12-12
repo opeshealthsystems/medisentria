@@ -48,7 +48,7 @@ export function RegionsWorkspace() {
       <Section title={t('versions')}>
         <Async load={report}>{(r) => (
         <Table caption={t('versions')} head={[t('regAuthority'), t('regEffective'), t('status'), t('actions')]}
-          rows={r.versions.map((v) => [v.authorityRef, v.effectiveFrom, <StatusBadge key="s" text={label(STATE_LABELS, v.status, lang)} tone={toneOf(v.status)} />,
+          rows={(r.versions ?? []).map((v) => [v.authorityRef, v.effectiveFrom, <StatusBadge key="s" text={label(STATE_LABELS, v.status, lang)} tone={toneOf(v.status)} />,
             <Link key={v.versionId} className="btn small" to={paths.record('regions', v.versionId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>
@@ -71,7 +71,7 @@ export function RegionsRecord({ id }: { id?: string }) {
   const diff = useLoad(() => api<Comparison>('GET', `/geography/versions/${encodeURIComponent(id ?? '')}/comparison`), [id]);
   const pub = useAction();
   const [approval, setApproval] = useState('');
-  const v = report.data?.versions.find((x) => x.versionId === id);
+  const v = (report.data?.versions ?? []).find((x) => x.versionId === id);
   return (
     <Page areaKey="regions" kind="record" title={t('recordTitle', { area: t('nav.regions') })} recordLabel={v?.authorityRef}>
       <Async load={report}>{() => !v ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
@@ -84,7 +84,7 @@ export function RegionsRecord({ id }: { id?: string }) {
         </Section>
       )}
       <Section title={t('regCompare')}>
-        <Async load={diff}>{(d) => <><p>{t('added')}: {d.added.join(', ') || '–'}</p><p>{t('removed')}: {d.removed.join(', ') || '–'}</p><p>{t('changed')}: {d.changed.join(', ') || '–'}</p></>}</Async>
+        <Async load={diff}>{(d) => <><p>{t('added')}: {(d.added ?? []).join(', ') || '–'}</p><p>{t('removed')}: {(d.removed ?? []).join(', ') || '–'}</p><p>{t('changed')}: {(d.changed ?? []).join(', ') || '–'}</p></>}</Async>
       </Section>
       {v && v.status !== 'PUBLISHED' && can('administrative-areas.publish') && (
         <Section title={t('regPublish')}>
@@ -106,7 +106,7 @@ export function RegionsReports() {
       <p className="muted">{t('sourceNote')}</p>
       <Async load={report}>{(r) => <>
         <Section title={t('versions')}><Table caption={t('versions')} head={[t('regAuthority'), t('regEffective'), t('status'), '#']}
-          rows={r.versions.map((v) => [v.authorityRef, v.effectiveFrom, label(STATE_LABELS, v.status, lang), String(v.unitCount)])} /></Section>
+          rows={(r.versions ?? []).map((v) => [v.authorityRef, v.effectiveFrom, label(STATE_LABELS, v.status, lang), String(v.unitCount)])} /></Section>
         <Section title={t('unmapped')}><p><strong>{r.unmappedFacilities}</strong></p></Section>
       </>}</Async>
     </Page>

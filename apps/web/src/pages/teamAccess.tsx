@@ -87,7 +87,7 @@ export function TeamAccessRecord({ id }: { id?: string }) {
             {!approval && <p className="muted">{t('decisionNeedsRef')}</p>}
             <div className="row-actions">
               {g.state === 'REQUESTED' && <><button className="btn small" disabled={!approval || decide.busy} onClick={() => act('APPROVE')}>{t('approve')}</button>
-                <button className="btn small" disabled={!approval || decide.busy} onClick={() => act('REJECT')}>{t('reject')}</button></>}
+                <ConfirmButton className="btn small" label={t('reject')} disabled={!approval || decide.busy} onConfirm={() => act('REJECT')} /></>}
               {g.state === 'APPROVED' && <ConfirmButton label={t('revoke')} disabled={!approval || decide.busy} onConfirm={() => act('REVOKE')} />}
             </div>
             {decide.status}
@@ -98,7 +98,7 @@ export function TeamAccessRecord({ id }: { id?: string }) {
         <Section title={t('grantHistory')}>
           <Table caption={t('grantHistory')} head={[t('when'), t('status'), t('grantApproval'), t('requestedBy')]}
             rows={[[when(history.data.requestedAt, lang), label(STATE_LABELS, 'REQUESTED', lang), '–', g.requestedBy],
-              ...history.data.decisions.map((d) => [when(d.occurredAt, lang), label(STATE_LABELS, d.state, lang), d.approvalRef ?? '–', d.actor])]} />
+              ...(history.data.decisions ?? []).map((d) => [when(d.occurredAt, lang), label(STATE_LABELS, d.state, lang), d.approvalRef ?? '–', d.actor])]} />
         </Section>
       )}
     </Page>
@@ -117,9 +117,9 @@ export function TeamAccessReports() {
         {exp.status}
       </p>}
       <Async load={report}>{(r) => <>
-        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), '#']} rows={Object.entries(r.deniedAccessesByReason).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
+        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), '#']} rows={Object.entries(r.deniedAccessesByReason ?? {}).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
         <Section title={t('expiring')}><Table caption={t('expiring')} head={[t('grantSubject'), t('grantRole'), t('grantTo')]}
-          rows={r.expiringWithin30Days.map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), when(g.validTo, lang)])} /></Section>
+          rows={(r.expiringWithin30Days ?? []).map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), when(g.validTo, lang)])} /></Section>
       </>}</Async>
     </Page>
   );

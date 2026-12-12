@@ -43,9 +43,9 @@ export function DashboardWorkspace() {
     <Page areaKey="dashboard" kind="workspace" title={t('nav.dashboard')} description={t('desc.dashboard')}>
       <Async load={d}>{(x) => (<>
         <p role="note" className="notice info">{t('dashAggregateNote', { n: String(x.smallCellThreshold) })}</p>
-        {x.feeds.some((f) => f.freshness !== 'FRESH') && <p role="status" className="notice warning">{t('dashStaleWarning')}</p>}
-        <Section title={t('dashFigures')}><Figures figures={x.figures} /><p className="muted">{t('dashAsOf', { when: when(x.generatedAt, lang) })}</p></Section>
-        <Section title={t('dashFeeds')}><Feeds feeds={x.feeds} /></Section>
+        {(x.feeds ?? []).some((f) => f.freshness !== 'FRESH') && <p role="status" className="notice warning">{t('dashStaleWarning')}</p>}
+        <Section title={t('dashFigures')}><Figures figures={x.figures ?? []} /><p className="muted">{t('dashAsOf', { when: when(x.generatedAt, lang) })}</p></Section>
+        <Section title={t('dashFeeds')}><Feeds feeds={x.feeds ?? []} /></Section>
         <Section title={t('dashQueues')}>
           <ul>
             {can('dashboard.snapshot.generate') && <li><Link to={paths.area('dashboard') + '/reports'}>{t('dashQueueSnapshots')}</Link></li>}
@@ -88,8 +88,8 @@ export function DashboardRecordPage({ id }: { id?: string }) {
           {v.state === 'APPROVED' && can('dashboard.snapshot.export') && <div className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => run('export', {})}>{t('dashExportDo')}</button></div>}
           {step.status}
         </Section>
-        <Section title={t('dashFigures')}><Figures figures={v.figures} /></Section>
-        <Section title={t('dashFeeds')}><Feeds feeds={v.feeds} /></Section>
+        <Section title={t('dashFigures')}><Figures figures={v.figures ?? []} /></Section>
+        <Section title={t('dashFeeds')}><Feeds feeds={v.feeds ?? []} /></Section>
         <p className="muted">{t('dashSnapshotNote')}</p>
       </>)}
     </Page>

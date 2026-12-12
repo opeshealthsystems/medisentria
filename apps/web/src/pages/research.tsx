@@ -43,7 +43,7 @@ export function ResearchWorkspace() {
   const [e, setE] = useState({ evaluationKey: '', version: '1', question: '', comparisonStart: '', comparisonEnd: '', indicatorIds: '', findings: '' });
   const [ref, setRef] = useState('');
   const [picked, setPicked] = useState<Evalu | null>(null);
-  const toggle = (v: string) => setF({ ...f, variables: f.variables.includes(v) ? f.variables.filter((x) => x !== v) : [...f.variables, v] });
+  const toggle = (v: string) => setF({ ...f, variables: f.variables.includes(v) ? (f.variables ?? []).filter((x) => x !== v) : [...f.variables, v] });
   const submit = async () => {
     const body = { ...f, retentionDays: Number(f.retentionDays) };
     const requestId = key.forContent(body);
@@ -101,7 +101,7 @@ export function ResearchWorkspace() {
               <dt>{t('status')}</dt><dd><EvalState x={picked} /></dd>
               <dt>{t('resEvalQuestion')}</dt><dd>{picked.question}</dd>
               <dt>{t('resEvalPeriod')}</dt><dd>{picked.comparisonStart} – {picked.comparisonEnd}</dd>
-              <dt>{t('resEvalIndicators')}</dt><dd>{picked.indicators.map((i) => `${i.name} (v${i.version})`).join('; ')}</dd>
+              <dt>{t('resEvalIndicators')}</dt><dd>{(picked.indicators ?? []).map((i) => `${i.name} (v${i.version})`).join('; ')}</dd>
               <dt>{t('resEvalFindings')}</dt><dd>{picked.findings}</dd>
               <dt>{t('resProposedBy')}</dt><dd>{picked.createdBy}</dd>
               {picked.decidedBy && <><dt>{t('resDecidedBy')}</dt><dd>{picked.decidedBy}</dd></>}
@@ -154,7 +154,7 @@ export function ResearchRecordPage({ id }: { id?: string }) {
     const r = await outAct.run(() => api<Out>('POST', `${base}/outputs`, { outputId, ...body }));
     if (r) { key.done(); setOut(r); reload(); }
   };
-  const toggle = (x: string) => setO({ ...o, variables: o.variables.includes(x) ? o.variables.filter((y) => y !== x) : [...o.variables, x] });
+  const toggle = (x: string) => setO({ ...o, variables: o.variables.includes(x) ? (o.variables ?? []).filter((y) => y !== x) : [...o.variables, x] });
   return (
     <Page areaKey="analyticsResearch" kind="record" title={t('recordTitle', { area: t('nav.analyticsResearch') })} recordLabel={v ? v.title : undefined}>
       <Async load={req}>{() => null}</Async>
@@ -168,7 +168,7 @@ export function ResearchRecordPage({ id }: { id?: string }) {
             <dt>{t('resEthics')}</dt><dd>{v.ethicsRef}</dd>
             <dt>{t('resDua')}</dt><dd>{v.dataUseAgreementRef}</dd>
             <dt>{t('resRecipient')}</dt><dd>{v.recipientRef}</dd>
-            <dt>{t('resVariables')}</dt><dd>{v.variables.map((x) => t(`gri.${x}` as Key)).join('; ')}</dd>
+            <dt>{t('resVariables')}</dt><dd>{(v.variables ?? []).map((x) => t(`gri.${x}` as Key)).join('; ')}</dd>
             <dt>{t('resRetention')}</dt><dd>{v.retentionDays}</dd>
             <dt>{t('resExpires')}</dt><dd>{v.expiresOn}</dd>
             <dt>{t('resProposedBy')}</dt><dd>{v.proposedBy} · {when(v.proposedAt, lang)}</dd>
@@ -186,15 +186,15 @@ export function ResearchRecordPage({ id }: { id?: string }) {
           {step.status}
         </Section>
         <Section title={t('resOutputs')}>
-          {v.outputs.length === 0 ? <p className="muted">{t('resOutputsNone')}</p> : (
+          {(v.outputs ?? []).length === 0 ? <p className="muted">{t('resOutputsNone')}</p> : (
             <Table caption={t('resOutputs')} head={[t('resPeriod'), t('status'), t('actions')]}
-              rows={v.outputs.map((x) => [x.period, <OutState key="s" s={x.state} />, <button key={x.outputId} className="btn small" onClick={() => show(x.outputId)}>{t('resShow')}</button>])} />)}
+              rows={(v.outputs ?? []).map((x) => [x.period, <OutState key="s" s={x.state} />, <button key={x.outputId} className="btn small" onClick={() => show(x.outputId)}>{t('resShow')}</button>])} />)}
           {v.state === 'APPROVED' && can('analytics.research.propose') && (
             <Form busy={outAct.busy} submitLabel={t('resOutputDo')} onSubmit={prepare}>
               <p className="muted">{t('resOutputHelp')}</p>
               <Field label={t('resPeriod')}>{(fid) => <input id={fid} type="month" value={o.period} onChange={(ev) => setO({ ...o, period: ev.target.value })} required />}</Field>
               <fieldset><legend>{t('resVariables')}</legend>
-                {v.variables.map((x) => <div key={x}><label><input type="checkbox" checked={o.variables.includes(x)} onChange={() => toggle(x)} /> {t(`gri.${x}` as Key)}</label></div>)}
+                {(v.variables ?? []).map((x) => <div key={x}><label><input type="checkbox" checked={o.variables.includes(x)} onChange={() => toggle(x)} /> {t(`gri.${x}` as Key)}</label></div>)}
               </fieldset>
             </Form>)}
           {outAct.status}
@@ -203,10 +203,10 @@ export function ResearchRecordPage({ id }: { id?: string }) {
           <Section title={`${t('resOutput')} · ${out.period}`}>
             <dl className="facts"><dt>{t('status')}</dt><dd><OutState s={out.state} /></dd><dt>{t('resHash')}</dt><dd><code>{out.definitionHash}</code></dd><dt>{t('resAttempts')}</dt><dd>{out.attempts}</dd></dl>
             {out.state === 'SENT' && <p role="status" className="notice info">{t('resSentNote')}</p>}
-            {out.figures.some((x) => x.status === 'SUPPRESSED') && <p role="note" className="notice info">{t('resSuppressedNote', { n: 5 })}</p>}
-            {out.figures.some((x) => x.status === 'NOT_CONFIGURED') && <p role="note" className="notice info">{t('resMissingNote')}</p>}
-            <Table caption={t('resFigures')} head={[t('what'), t('dashValue')]} rows={out.figures.map((x) => [t(`gri.${x.variable}` as Key), x.status === 'OK' ? String(x.value) : t(`dashs.${x.status}` as Key)])} />
-            <p className="muted">{t('resFeedsAt', { when: out.feeds.map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ') })}</p>
+            {(out.figures ?? []).some((x) => x.status === 'SUPPRESSED') && <p role="note" className="notice info">{t('resSuppressedNote', { n: 5 })}</p>}
+            {(out.figures ?? []).some((x) => x.status === 'NOT_CONFIGURED') && <p role="note" className="notice info">{t('resMissingNote')}</p>}
+            <Table caption={t('resFigures')} head={[t('what'), t('dashValue')]} rows={(out.figures ?? []).map((x) => [t(`gri.${x.variable}` as Key), x.status === 'OK' ? String(x.value) : t(`dashs.${x.status}` as Key)])} />
+            <p className="muted">{t('resFeedsAt', { when: (out.feeds ?? []).map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ') })}</p>
             <Field label={t('resReference')}>{(fid) => <input id={fid} value={ref} onChange={(ev) => setRef(ev.target.value)} pattern={REF} />}</Field>
             <div className="row-actions" aria-live="polite">
               {out.state === 'DRAFT' && can('analytics.research.decide') && (<>
@@ -224,7 +224,7 @@ export function ResearchRecordPage({ id }: { id?: string }) {
 export function ResearchReports() {
   const { t } = useSession();
   const r = useLoad(() => api<Rep>('GET', `${R}/report`));
-  const rows = (m: Record<string, number>, prefix: string) => Object.entries(m).map(([k, n]) => [t(`${prefix}.${k}` as Key), String(n)]);
+  const rows = (m: Record<string, number>, prefix: string) => Object.entries(m ?? {}).map(([k, n]) => [t(`${prefix}.${k}` as Key), String(n)]);
   return (
     <Page areaKey="analyticsResearch" kind="reports" title={t('reportsTitle', { area: t('nav.analyticsResearch') })}>
       <Async load={r}>{(x) => (<>
@@ -233,14 +233,14 @@ export function ResearchReports() {
           <p className="muted">{t('resSuppressedNote', { n: x.smallCountThreshold })}</p>
         </Section>
         <Section title={t('resStudies')}>
-          {x.approvedStudies.length === 0 ? <p className="muted">{t('resNone')}</p> : (
+          {(x.approvedStudies ?? []).length === 0 ? <p className="muted">{t('resNone')}</p> : (
             <Table caption={t('resStudies')} head={[t('resTitle'), t('resRecipient'), t('resExpires'), t('status'), t('resReleased'), t('resPending'), t('actions')]}
-              rows={x.approvedStudies.map((s) => [s.title, s.recipientRef, s.expiresOn, <ReqState key="s" s={s.state} />, String(s.outputsReleased), String(s.outputsPending), <Link key={s.requestId} className="btn small" to={paths.record('analyticsResearch', s.requestId)}>{t('openRecord')}</Link>])} />)}
+              rows={(x.approvedStudies ?? []).map((s) => [s.title, s.recipientRef, s.expiresOn, <ReqState key="s" s={s.state} />, String(s.outputsReleased), String(s.outputsPending), <Link key={s.requestId} className="btn small" to={paths.record('analyticsResearch', s.requestId)}>{t('openRecord')}</Link>])} />)}
         </Section>
         <Section title={t('resExpiringSoon')}>
-          {x.expiringWithin30Days.length === 0 ? <p className="muted">{t('resNoneListed')}</p> : (
+          {(x.expiringWithin30Days ?? []).length === 0 ? <p className="muted">{t('resNoneListed')}</p> : (
             <Table caption={t('resExpiringSoon')} head={[t('resTitle'), t('resExpires'), t('actions')]}
-              rows={x.expiringWithin30Days.map((s) => [s.title, s.expiresOn, <Link key={s.requestId} className="btn small" to={paths.record('analyticsResearch', s.requestId)}>{t('openRecord')}</Link>])} />)}
+              rows={(x.expiringWithin30Days ?? []).map((s) => [s.title, s.expiresOn, <Link key={s.requestId} className="btn small" to={paths.record('analyticsResearch', s.requestId)}>{t('openRecord')}</Link>])} />)}
         </Section>
       </>)}</Async>
     </Page>

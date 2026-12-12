@@ -120,10 +120,10 @@ export function SyncReports() {
             [t('syncOldest'), age(x.maxBacklogSeconds)], [t('syncWipeOut'), String(x.wipeOutstanding)]]} />
         </Section>
         <Section title={t('syncRejected')}>
-          {Object.keys(x.rejectedByReason).length === 0 ? <p className="muted">{t('syncNone')}</p> : (
-            <Table caption={t('syncRejected')} head={[t('perfReason'), '#']} rows={Object.entries(x.rejectedByReason).map(([k, n]) => [reasonLabel(t, k), String(n)])} />)}
-          <Table caption={t('syncDeviceStates')} head={[t('status'), '#']} rows={Object.entries(x.devicesByState).map(([k, n]) => [t(`syncd.${k}` as Key), String(n)])} />
-          {x.rejectedDevices.length > 0 && <ul>{x.rejectedDevices.map((d) => <li key={d}><Link to={paths.record('synchronisation', d)}>{t('syncRevokedDevice')}</Link></li>)}</ul>}
+          {Object.keys(x.rejectedByReason ?? {}).length === 0 ? <p className="muted">{t('syncNone')}</p> : (
+            <Table caption={t('syncRejected')} head={[t('perfReason'), '#']} rows={Object.entries(x.rejectedByReason ?? {}).map(([k, n]) => [reasonLabel(t, k), String(n)])} />)}
+          <Table caption={t('syncDeviceStates')} head={[t('status'), '#']} rows={Object.entries(x.devicesByState ?? {}).map(([k, n]) => [t(`syncd.${k}` as Key), String(n)])} />
+          {(x.rejectedDevices ?? []).length > 0 && <ul>{(x.rejectedDevices ?? []).map((d) => <li key={d}><Link to={paths.record('synchronisation', d)}>{t('syncRevokedDevice')}</Link></li>)}</ul>}
         </Section>
       </>)}</Async>
     </Page>

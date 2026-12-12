@@ -138,9 +138,9 @@ export function BackupsRecordPage({ id }: { id?: string }) {
             </Form>
           </Section>)}
         <Section title={t('brTimeline')}>
-          {v.timeline.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.timeline ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('brTimeline')} head={[t('brStatus'), t('brBy'), t('brWhen'), t('brEvidence'), t('brReason')]}
-              rows={v.timeline.map((e, i) => [<Stage key={`s${i}`} s={e.state} />, e.actor, when(e.at, lang), [e.evidenceRef, e.detailRef].filter(Boolean).join(' · '), e.reasonCode ? reasonText(e.reasonCode, lang) : '—'])} />)}
+              rows={(v.timeline ?? []).map((e, i) => [<Stage key={`s${i}`} s={e.state} />, e.actor, when(e.at, lang), [e.evidenceRef, e.detailRef].filter(Boolean).join(' · '), e.reasonCode ? reasonText(e.reasonCode, lang) : '—'])} />)}
         </Section>
       </>)}
     </Page>

@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -83,7 +84,7 @@ export function EmergenciesRecordPage({ id }: { id?: string }) {
   const live = v && v.status !== 'CLOSED';
   const manage = can('emergencies.coordination.manage');
   const decide = can('emergencies.coordination.decide');
-  const pending = v?.levelRequests.find((q) => q.state === 'PENDING');
+  const pending = (v?.levelRequests ?? []).find((q) => q.state === 'PENDING');
   return (
     <Page areaKey="emergenciesCoordination" kind="record" title={t('recordTitle', { area: t('nav.emergenciesCoordination') })} recordLabel={v ? `${v.emergencyRef} ${v.title}` : undefined}>
       <Async load={em}>{() => null}</Async>
@@ -98,9 +99,9 @@ export function EmergenciesRecordPage({ id }: { id?: string }) {
 
         <Section title={t('ecLevels')}>
           {v.level === null && <p className="muted">{t('ecUndeclared')}</p>}
-          {v.levelRequests.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.levelRequests ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('ecLevels')} head={[t('ecLevel'), t('ecReason'), t('ecRequestedBy'), t('ecStatus'), t('ecAuthorityRef')]}
-              rows={v.levelRequests.map((q) => [<Level key="l" level={q.level} />, q.reasonCode, q.requestedBy, <State key="s" s={q.state} />, q.authorityRef ?? '—'])} />)}
+              rows={(v.levelRequests ?? []).map((q) => [<Level key="l" level={q.level} />, q.reasonCode, q.requestedBy, <State key="s" s={q.state} />, q.authorityRef ?? '—'])} />)}
           {decide && live && pending && (<>
             <Field label={t('ecAuthorityRef')}>{(fid) => <input id={fid} value={authorityRef} onChange={(e) => setAuthorityRef(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
             <div className="row-actions">
@@ -117,13 +118,13 @@ export function EmergenciesRecordPage({ id }: { id?: string }) {
 
         <Section title={t('ecActions')}>
           <Table caption={t('ecActions')} head={[t('ecAction'), t('ecOwner'), t('ecDue'), t('ecStatus'), t('actions')]}
-            rows={v.actions.map((k) => [k.title, k.actionOwner, when(k.dueAt, lang), k.state === 'PENDING' ? <StatusBadge key="s" text={k.overdue ? t('ecOverdue') : t('ecs.PENDING')} tone={k.overdue ? 'danger' : 'info'} /> : <State key="s" s={k.state} />,
+            rows={(v.actions ?? []).map((k) => [k.title, k.actionOwner, when(k.dueAt, lang), k.state === 'PENDING' ? <StatusBadge key="s" text={k.overdue ? t('ecOverdue') : t('ecs.PENDING')} tone={k.overdue ? 'danger' : 'info'} /> : <State key="s" s={k.state} />,
               k.state === 'PENDING' && live ? (<span key="a" className="row-actions">
                 {can('emergencies.coordination.task') && <button className="btn small" disabled={!outcome || step.busy} onClick={() => send(`actions/${k.actionId}/complete`, { outcomeRef: outcome })}>{t('ecComplete')}</button>}
                 {manage && <button className="btn small" disabled={!waiver || step.busy} onClick={() => send(`actions/${k.actionId}/waive`, { reasonCode: waiver })}>{t('ecWaive')}</button>}
               </span>) : k.outcomeRef ?? k.reasonCode ?? ''])} />
-          {live && v.actions.some((k) => k.state === 'PENDING') && can('emergencies.coordination.task') && <Field label={t('ecOutcomeRef')}>{(fid) => <input id={fid} value={outcome} onChange={(e) => setOutcome(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>}
-          {live && v.actions.some((k) => k.state === 'PENDING') && manage && <Field label={t('ecWaiverReason')}>{(fid) => <input id={fid} value={waiver} onChange={(e) => setWaiver(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>}
+          {live && (v.actions ?? []).some((k) => k.state === 'PENDING') && can('emergencies.coordination.task') && <Field label={t('ecOutcomeRef')}>{(fid) => <input id={fid} value={outcome} onChange={(e) => setOutcome(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>}
+          {live && (v.actions ?? []).some((k) => k.state === 'PENDING') && manage && <Field label={t('ecWaiverReason')}>{(fid) => <input id={fid} value={waiver} onChange={(e) => setWaiver(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>}
           {manage && live && (
             <Form busy={step.busy} submitLabel={t('ecAssign')} onSubmit={() => send('actions', { actionId: keys.action.forContent(act), ...act, dueAt: new Date(act.dueAt).toISOString() }, () => { keys.action.done(); setAct({ title: '', actionOwner: '', dueAt: '' }); })}>
               <Field label={t('ecAction')}>{(fid) => <input id={fid} value={act.title} onChange={(e) => setAct({ ...act, title: e.target.value })} required maxLength={200} />}</Field>
@@ -133,14 +134,14 @@ export function EmergenciesRecordPage({ id }: { id?: string }) {
         </Section>
 
         <Section title={t('ecResources')}>
-          {v.resources.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.resources ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('ecResources')} head={[t('ecKind'), t('ecQuantity'), t('ecRequestedBy'), t('ecStatus'), t('actions')]}
-              rows={v.resources.map((r) => [r.kind, String(r.quantity), r.requestedBy, <State key="s" s={r.state} />,
+              rows={(v.resources ?? []).map((r) => [r.kind, String(r.quantity), r.requestedBy, <State key="s" s={r.state} />,
                 live && r.state === 'REQUESTED' && decide ? (<span key="a" className="row-actions">
                   <button className="btn small" disabled={step.busy} onClick={() => send(`resources/${r.resourceId}/decision`, { decision: 'APPROVE' })}>{t('ecApprove')}</button>
                   <button className="btn small" disabled={step.busy} onClick={() => send(`resources/${r.resourceId}/decision`, { decision: 'REJECT' })}>{t('ecReject')}</button>
                 </span>) : live && r.state === 'APPROVED' && manage ? <button key="f" className="btn small" disabled={!delivery || step.busy} onClick={() => send(`resources/${r.resourceId}/fulfil`, { fulfilmentRef: delivery })}>{t('ecFulfil')}</button> : r.fulfilmentRef ?? ''])} />)}
-          {live && manage && v.resources.some((r) => r.state === 'APPROVED') && <Field label={t('ecDeliveryRef')}>{(fid) => <input id={fid} value={delivery} onChange={(e) => setDelivery(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>}
+          {live && manage && (v.resources ?? []).some((r) => r.state === 'APPROVED') && <Field label={t('ecDeliveryRef')}>{(fid) => <input id={fid} value={delivery} onChange={(e) => setDelivery(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>}
           {manage && live && (
             <Form busy={step.busy} submitLabel={t('ecRequestResource')} onSubmit={() => send('resources', { resourceId: keys.resource.forContent(res), kind: res.kind, quantity: Number(res.quantity) }, () => { keys.resource.done(); setRes({ kind: '', quantity: '1' }); })}>
               <Field label={t('ecKind')}>{(fid) => <input id={fid} value={res.kind} onChange={(e) => setRes({ ...res, kind: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
@@ -150,9 +151,9 @@ export function EmergenciesRecordPage({ id }: { id?: string }) {
 
         <Section title={t('ecComms')}>
           <p role="note" className="notice info">{t('ecCommNote')}</p>
-          {v.communications.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.communications ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('ecComms')} head={[t('ecAudience'), t('ecTextRef'), t('ecAuthor'), t('ecStatus'), t('actions')]}
-              rows={v.communications.map((c) => [c.audience, c.textRef, c.author, <State key="s" s={c.state} />,
+              rows={(v.communications ?? []).map((c) => [c.audience, c.textRef, c.author, <State key="s" s={c.state} />,
                 live && c.state === 'DRAFT' && can('emergencies.coordination.approve') ? (<span key="a" className="row-actions">
                   <button className="btn small" disabled={step.busy} onClick={() => send(`communications/${c.commId}/decision`, { decision: 'APPROVE' })}>{t('ecApproveText')}</button>
                   <button className="btn small" disabled={step.busy} onClick={() => send(`communications/${c.commId}/decision`, { decision: 'REJECT' })}>{t('ecRejectText')}</button>
@@ -167,7 +168,7 @@ export function EmergenciesRecordPage({ id }: { id?: string }) {
         {decide && live && (
           <Section title={t('ecClose')}>
             <Field label={t('ecReviewRef')}>{(fid) => <input id={fid} value={review} onChange={(e) => setReview(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
-            <div className="row-actions"><button className="btn small" disabled={!review || step.busy} onClick={() => send('close', { reviewRef: review })}>{t('ecCloseDo')}</button></div>
+            <div className="row-actions"><ConfirmButton className="btn small" label={t('ecCloseDo')} disabled={!review || step.busy} onConfirm={() => send('close', { reviewRef: review })} /></div>
           </Section>)}
       </>)}
     </Page>

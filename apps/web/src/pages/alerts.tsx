@@ -124,7 +124,7 @@ function EpiCurveSection() {
     const v = await load.run(() => api<Curve>('GET', `${A}/epi-curve?${q}`));
     if (v) setCurve(v);
   };
-  const max = curve ? Math.max(1, ...curve.days.map((d) => d.cases)) : 1;
+  const max = curve ? Math.max(1, ...(curve.days ?? []).map((d) => d.cases)) : 1;
   return (
     <Section title={t('alCurve')}>
       <p className="muted">{t('alCurveHelp')}</p>
@@ -137,7 +137,7 @@ function EpiCurveSection() {
       {curve && <>
         <p>{t('alCurveNoOnset')}: <strong>{curve.casesWithoutOnset}</strong></p>
         <Table caption={t('alCurve')} head={[t('alCurveDay'), t('alCurveCases'), '']}
-          rows={curve.days.map((d) => [d.onsetDate, String(d.cases), <span key="b" aria-hidden="true" style={{ display: 'inline-block', height: '0.8em', width: `${(100 * d.cases) / max}%`, minWidth: d.cases ? 4 : 0, background: 'var(--color-primary, currentColor)' }} />])} />
+          rows={(curve.days ?? []).map((d) => [d.onsetDate, String(d.cases), <span key="b" aria-hidden="true" style={{ display: 'inline-block', height: '0.8em', width: `${(100 * d.cases) / max}%`, minWidth: d.cases ? 4 : 0, background: 'var(--color-primary, currentColor)' }} />])} />
       </>}
     </Section>
   );

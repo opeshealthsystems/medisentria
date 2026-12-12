@@ -136,7 +136,7 @@ export function MonitoringRecordPage({ id }: { id?: string }) {
         {step.status}
         <Section title={t('monTimeline')}>
           <Table caption={t('monTimeline')} head={[t('what'), t('monRef'), t('monBy'), t('monWhen')]}
-            rows={v.timeline.map((e) => [t(`mone.${e.kind}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />
+            rows={(v.timeline ?? []).map((e) => [t(`mone.${e.kind}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />
         </Section>
       </>)}
     </Page>
@@ -162,17 +162,17 @@ export function MonitoringReports() {
         <Section title={t('monSummary')}>
           <p className="muted">{t('monWatermark')}: {x.sourceWatermark ? when(x.sourceWatermark, lang) : t('monNoData')}</p>
           <Table caption={t('monSummary')} head={[t('what'), '#']} rows={[[t('monrIncidents'), String(x.incidents)], [t('monrOpen'), String(x.open)],
-            ...SEVERITIES.map((s) => [t(`monsev.${s}` as Key), String(x.bySeverity[s] ?? 0)])]} />
+            ...SEVERITIES.map((s) => [t(`monsev.${s}` as Key), String(x.bySeverity?.[s] ?? 0)])]} />
         </Section>
         <Section title={t('monServices')}>
-          {x.services.length === 0 ? <p className="muted">{t('monNone')}</p> : (
+          {(x.services ?? []).length === 0 ? <p className="muted">{t('monNone')}</p> : (
             <Table caption={t('monServices')} head={[t('monService'), t('monrIncidents'), t('monrOpen'), t('monBurn'), t('monrLowest'), t('monrMttr')]}
-              rows={x.services.map((s) => [s.serviceRef, String(s.incidents), String(s.open), String(s.worstBurnRate), pct(s.lowestObservedValue), s.meanMinutesToRecover == null ? t('monrNoRecovery') : String(Math.round(s.meanMinutesToRecover))])} />)}
+              rows={(x.services ?? []).map((s) => [s.serviceRef, String(s.incidents), String(s.open), String(s.worstBurnRate), pct(s.lowestObservedValue), s.meanMinutesToRecover == null ? t('monrNoRecovery') : String(Math.round(s.meanMinutesToRecover))])} />)}
         </Section>
         <Section title={t('monResources')}>
-          <Table caption={t('monResources')} head={[t('what'), t('monValue')]} rows={[[t('monrHeap'), `${mb(x.resources.heapUsedBytes)} / ${mb(x.resources.heapMaxBytes)}`],
-            [t('monrCpu'), String(x.resources.availableProcessors)], [t('monrLoad'), x.resources.systemLoadAverage == null ? t('monrUnavailable') : x.resources.systemLoadAverage.toFixed(2)],
-            [t('monrUptime'), String(Math.round(x.resources.uptimeSeconds / 60))], [t('monrMeasured'), when(x.resources.measuredAt, lang)]]} />
+          <Table caption={t('monResources')} head={[t('what'), t('monValue')]} rows={[[t('monrHeap'), `${mb(x.resources?.heapUsedBytes)} / ${mb(x.resources?.heapMaxBytes)}`],
+            [t('monrCpu'), String(x.resources?.availableProcessors)], [t('monrLoad'), x.resources?.systemLoadAverage == null ? t('monrUnavailable') : x.resources?.systemLoadAverage.toFixed(2)],
+            [t('monrUptime'), String(Math.round(x.resources?.uptimeSeconds / 60))], [t('monrMeasured'), when(x.resources?.measuredAt, lang)]]} />
         </Section>
       </>)}</Async>
     </Page>

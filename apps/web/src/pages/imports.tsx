@@ -52,7 +52,7 @@ function Templates({ sets }: { sets: ImportDataset[] }) {
       <Table caption={t('impTemplates')} head={[t('impDataset'), t('impColumns'), t('actions')]}
         rows={sets.map((d) => [
           <span key="n"><strong>{lang === 'fr' ? d.titleFr : d.titleEn}</strong><br /><span className="muted">{lang === 'fr' ? d.descriptionFr : d.descriptionEn}</span></span>,
-          String(d.columns.length),
+          String((d.columns ?? []).length),
           <span key="a" className="actions">
             <button type="button" className="btn small" onClick={() => act.run(() => download(`${B}/datasets/${encodeURIComponent(d.code)}/template`, `${d.code}-template.csv`))}>{t('impDownloadTemplate')}</button>{' '}
             <button type="button" className="btn small secondary" onClick={() => act.run(() => download(`${B}/datasets/${encodeURIComponent(d.code)}/guide`, `${d.code}-guide.csv`))}>{t('impDownloadGuide')}</button>
@@ -80,7 +80,7 @@ function Upload({ sets, onDone }: { sets: ImportDataset[]; onDone: (id: string) 
       <form className="form" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         <Field label={t('impDataset')}>{(id) => <select id={id} value={dataset} onChange={(e) => setDataset(e.target.value)}>{sets.map((d) => <option key={d.code} value={d.code}>{lang === 'fr' ? d.titleFr : d.titleEn}</option>)}</select>}</Field>
         <Field label={t('impFile')} hint={t('impFileHint')}>{(id) => <input id={id} type="file" accept=".csv,text/csv" required onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setTooBig(!!f && f.size > MAX_BYTES); }} />}</Field>
-        {chosen && <p className="muted">{t('impExpectedColumns')}: {chosen.columns.map((c) => c.key).join(', ')}</p>}
+        {chosen && <p className="muted">{t('impExpectedColumns')}: {(chosen.columns ?? []).map((c) => c.key).join(', ')}</p>}
         {tooBig && <p role="alert" className="notice error">{reasonText('IMPORT_FILE_TOO_LARGE', lang)}</p>}
         {act.busy && <progress aria-label={t('impUploading')} />}
         <button type="submit" className="btn" disabled={act.busy || !file || tooBig}>{t('impUploadDo')}</button>
@@ -111,9 +111,9 @@ export function ImportsWorkspace() {
         <div className="filters">
           <Field label={t('impState')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setCursor(null); }}><option value="">{t('brAll')}</option>{STATES.map((s) => <option key={s} value={s}>{t(`imps.${s}` as Key)}</option>)}</select>}</Field>
         </div>
-        <Async load={list}>{(p) => p.items.length === 0 ? <p className="muted">{t('impNone')}</p> : (<>
+        <Async load={list}>{(p) => (p.items ?? []).length === 0 ? <p className="muted">{t('impNone')}</p> : (<>
           <Table caption={t('impBatches')} head={[t('impFileName'), t('impDataset'), t('impState'), t('impRows'), t('impErrors'), t('impUploadedAt'), t('actions')]}
-            rows={p.items.map((b) => [b.fileName, title(b.dataset), <State key="s" s={b.state} />, String(b.rowCount), String(b.errorCount), when(b.uploadedAt, lang),
+            rows={(p.items ?? []).map((b) => [b.fileName, title(b.dataset), <State key="s" s={b.state} />, String(b.rowCount), String(b.errorCount), when(b.uploadedAt, lang),
               <Link key={b.batchId} className="btn small" to={paths.record('administrationImports', b.batchId)}>{t('openRecord')}</Link>])} />
           {p.nextCursor !== null && <button type="button" className="btn small secondary" onClick={() => setCursor(p.nextCursor)}>{t('impMore')}</button>}
         </>)}</Async>
@@ -145,7 +145,7 @@ export function ImportsRecordPage({ id }: { id?: string }) {
         </div>
         {tab === 'summary' && (
           <Section title={v.fileName}>
-            {(v.state === 'COMMIT_FAILED' || v.state === 'REJECTED') && v.reasonCode && <p role="status" className="notice warning">{v.reasonCode.split(':').map((x) => (/^ROW_\d+$/.test(x) ? `${t('impRow')} ${x.slice(4)}` : reasonText(x, lang))).join(' — ')}</p>}
+            {(v.state === 'COMMIT_FAILED' || v.state === 'REJECTED') && v.reasonCode && <p role="status" className="notice warning">{v.reasonCode?.split(':').map((x) => (/^ROW_\d+$/.test(x) ? `${t('impRow')} ${x.slice(4)}` : reasonText(x, lang))).join(' — ')}</p>}
             <dl className="facts">
               <dt>{t('impState')}</dt><dd><State s={v.state} /></dd>
               <dt>{t('impDataset')}</dt><dd>{sets.data?.find((d) => d.code === v.dataset)?.[lang === 'fr' ? 'titleFr' : 'titleEn'] ?? v.dataset}</dd>
@@ -154,7 +154,7 @@ export function ImportsRecordPage({ id }: { id?: string }) {
               <dt>{t('impUploadedBy')}</dt><dd>{v.uploadedBy}</dd>
               <dt>{t('impUploadedAt')}</dt><dd>{when(v.uploadedAt, lang)}</dd>
               <dt>{t('impDecidedBy')}</dt><dd>{v.decidedBy ?? '—'}</dd>
-              <dt>{t('impFileHash')}</dt><dd className="mono">{v.fileHash.slice(0, 16)}…</dd>
+              <dt>{t('impFileHash')}</dt><dd className="mono">{v.fileHash?.slice(0, 16)}…</dd>
             </dl>
             {v.state === 'VALIDATED' && <p className="muted">{t('impReviewHint')}</p>}
             {can('administration.imports.review') && v.state === 'VALIDATED' && (
@@ -170,9 +170,9 @@ export function ImportsRecordPage({ id }: { id?: string }) {
           <Section title={t('impErrorsTab')}>
             {v.errorCount > 0 && <button type="button" className="btn small" onClick={() => dl.run(() => download(`${B}/batches/${rid}/errors`, `import-${v.batchId}-errors.csv`))}>{t('impDownloadErrors')}</button>}
             {dl.status}
-            {rec.data.problems.length === 0 ? <p className="muted">{t('impNoErrors')}</p> : (
+            {(rec.data.problems ?? []).length === 0 ? <p className="muted">{t('impNoErrors')}</p> : (
               <Table caption={t('impErrorsTab')} head={[t('impLine'), t('impProblems')]}
-                rows={rec.data.problems.map((r) => [String(r.rowNo + 1), r.problems.map((p) => problemText(p, cols, lang)).join('; ')])} />)}
+                rows={(rec.data.problems ?? []).map((r) => [String(r.rowNo + 1), (r.problems ?? []).map((p) => problemText(p, cols, lang)).join('; ')])} />)}
             {rec.data.moreProblems && <p className="muted">{t('impMoreErrors')}</p>}
           </Section>)}
       </>)}

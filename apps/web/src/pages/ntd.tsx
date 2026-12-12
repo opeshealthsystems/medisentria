@@ -117,8 +117,8 @@ export function NtdRecordPage({ id }: { id?: string }) {
     const reviewId = reviewKey.forContent({ eventId, decision, reason });
     if (done(await reviewAct.run(() => api<Programme>('POST', `${N}/records/${rid}/events/${encodeURIComponent(eventId)}/review`, { reviewId, decision, reasonCode: reason })))) reviewKey.done();
   };
-  const caseCohorts = v?.cohorts.filter((x) => x.kind === 'CASE') ?? [];
-  const chosen = v?.cohorts.find((x) => x.cohortId === e.cohortId);
+  const caseCohorts = (v?.cohorts ?? []).filter((x) => x.kind === 'CASE') ?? [];
+  const chosen = (v?.cohorts ?? []).find((x) => x.cohortId === e.cohortId);
   const kinds = chosen?.kind === 'CASE' ? CASE_EVENTS : INTERVENTION_EVENTS;
   return (
     <Page areaKey="programmesNtd" kind="record" title={t('recordTitle', { area: t('nav.programmesNtd') })} recordLabel={v ? `${v.programmeRef} · ${v.packVersion}` : undefined}>
@@ -134,20 +134,20 @@ export function NtdRecordPage({ id }: { id?: string }) {
           <p className="muted">{t('ntdSeparate')}</p>
         </Section>
         <Section title={t('ntdCohorts')}>
-          {v.cohorts.length === 0 ? <p className="muted">{t('ntdNoCohorts')}</p> : (
+          {(v.cohorts ?? []).length === 0 ? <p className="muted">{t('ntdNoCohorts')}</p> : (
             <Table caption={t('ntdCohorts')} head={[t('ntdCohortRef'), t('ntdCohortKind'), t('ntdCases'), t('ntdTreated'), t('ntdDenominator'), t('ntdCoverage')]}
-              rows={v.cohorts.map((x) => [x.cohortRef, label(STATE_LABELS, x.kind, lang), x.kind === 'CASE' ? String(x.cases.filter((y) => y.stillConfirmed).length) : '—',
+              rows={(v.cohorts ?? []).map((x) => [x.cohortRef, label(STATE_LABELS, x.kind, lang), x.kind === 'CASE' ? String((x.cases ?? []).filter((y) => y.stillConfirmed).length) : '—',
                 x.kind === 'INTERVENTION' ? String(x.verifiedTreated) : '—', x.kind === 'INTERVENTION' ? (x.approvedDenominator == null ? t('ntdNoDenominator') : String(x.approvedDenominator)) : '—',
                 x.kind === 'INTERVENTION' ? (x.coveragePercent ?? t('repNoData')) : '—'])} />)}
           {can(`${NS}.register`) && v.status === 'ACTIVE' && (
             <Form busy={cohortAct.busy} submitLabel={t('ntdRegisterCohort')} onSubmit={submitCohort}>
-              <Field label={t('ntdCohortKind')}>{(fid) => <select id={fid} value={c.kind} onChange={(x) => setC({ ...c, kind: x.target.value })}>{['INTERVENTION', 'CASE'].map((y) => <option key={y} value={y}>{label(STATE_LABELS, y, lang)}</option>)}</select>}</Field>
-              <Field label={t('ntdCohortRef')}>{(fid) => <input id={fid} value={c.cohortRef} onChange={(x) => setC({ ...c, cohortRef: x.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+              <Field label={t('ntdCohortKind')}>{(fid) => <select id={fid} value={c.kind} onChange={(x) => setC({ ...c, kind: x.target?.value })}>{['INTERVENTION', 'CASE'].map((y) => <option key={y} value={y}>{label(STATE_LABELS, y, lang)}</option>)}</select>}</Field>
+              <Field label={t('ntdCohortRef')}>{(fid) => <input id={fid} value={c.cohortRef} onChange={(x) => setC({ ...c, cohortRef: x.target?.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
               {c.kind === 'INTERVENTION' && (<>
-                <Field label={t('ntdArea')}>{(fid) => <input id={fid} value={c.areaCode} onChange={(x) => setC({ ...c, areaCode: x.target.value })} required />}</Field>
-                <Field label={t('ntdAgeBand')}>{(fid) => <input id={fid} value={c.ageBand} onChange={(x) => setC({ ...c, ageBand: x.target.value })} required />}</Field>
-                <Field label={t('ntdSex')}>{(fid) => <select id={fid} value={c.sex} onChange={(x) => setC({ ...c, sex: x.target.value })}>{(['all', 'female', 'male'] as const).map((y) => <option key={y} value={y}>{t(`ntdSex.${y}`)}</option>)}</select>}</Field>
-                <Field label={t('ntdYear')}>{(fid) => <input id={fid} type="number" value={c.referenceYear} onChange={(x) => setC({ ...c, referenceYear: x.target.value })} required />}</Field>
+                <Field label={t('ntdArea')}>{(fid) => <input id={fid} value={c.areaCode} onChange={(x) => setC({ ...c, areaCode: x.target?.value })} required />}</Field>
+                <Field label={t('ntdAgeBand')}>{(fid) => <input id={fid} value={c.ageBand} onChange={(x) => setC({ ...c, ageBand: x.target?.value })} required />}</Field>
+                <Field label={t('ntdSex')}>{(fid) => <select id={fid} value={c.sex} onChange={(x) => setC({ ...c, sex: x.target?.value })}>{(['all', 'female', 'male'] as const).map((y) => <option key={y} value={y}>{t(`ntdSex.${y}`)}</option>)}</select>}</Field>
+                <Field label={t('ntdYear')}>{(fid) => <input id={fid} type="number" value={c.referenceYear} onChange={(x) => setC({ ...c, referenceYear: x.target?.value })} required />}</Field>
               </>)}
               <FacilityPicker base={N} value={c.facilityRef} onChange={(f) => setC({ ...c, facilityRef: f })} />
             </Form>)}
@@ -157,29 +157,29 @@ export function NtdRecordPage({ id }: { id?: string }) {
           <Section title={t('ntdRegisterCase')}>
             <Async load={eligible}>{(rows) => rows.length === 0 ? <p className="muted">{t('ntdNoneEligible')}</p> : (
               <Form busy={caseAct.busy} submitLabel={t('ntdRegisterCase')} onSubmit={submitCase}>
-                <Field label={t('ntdCohort')}>{(fid) => <select id={fid} value={k.cohortId} onChange={(x) => setK({ ...k, cohortId: x.target.value })} required><option value="">—</option>{caseCohorts.map((x) => <option key={x.cohortId} value={x.cohortId}>{x.cohortRef}</option>)}</select>}</Field>
-                <Field label={t('ntdEpisode')}>{(fid) => <select id={fid} value={k.episodeId} onChange={(x) => setK({ ...k, episodeId: x.target.value })} required><option value="">—</option>{rows.map((x) => <option key={x.episodeId} value={x.episodeId}>{x.conditionCode} · {x.patientLink}</option>)}</select>}</Field>
+                <Field label={t('ntdCohort')}>{(fid) => <select id={fid} value={k.cohortId} onChange={(x) => setK({ ...k, cohortId: x.target?.value })} required><option value="">—</option>{caseCohorts.map((x) => <option key={x.cohortId} value={x.cohortId}>{x.cohortRef}</option>)}</select>}</Field>
+                <Field label={t('ntdEpisode')}>{(fid) => <select id={fid} value={k.episodeId} onChange={(x) => setK({ ...k, episodeId: x.target?.value })} required><option value="">—</option>{rows.map((x) => <option key={x.episodeId} value={x.episodeId}>{x.conditionCode} · {x.patientLink}</option>)}</select>}</Field>
               </Form>)}</Async>
             {caseAct.status}
           </Section>)}
         <Section title={t('ntdEvents')}>
           <p className="muted">{t('ntdAggregate')}</p>
-          {can(`${NS}.verify`) && <Field label={t('ntdReason')}>{(fid) => <input id={fid} value={reason} onChange={(x) => setReason(x.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>}
-          {v.cohorts.flatMap((x) => x.events).length === 0 ? <p className="muted">{t('ntdNoEvents')}</p> : (
+          {can(`${NS}.verify`) && <Field label={t('ntdReason')}>{(fid) => <input id={fid} value={reason} onChange={(x) => setReason(x.target?.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>}
+          {(v.cohorts ?? []).flatMap((x) => x.events).length === 0 ? <p className="muted">{t('ntdNoEvents')}</p> : (
             <Table caption={t('ntdEvents')} head={[t('ntdCohort'), t('ntdEventKind'), t('ntdPeople'), t('ntdEventRef'), t('ntdDate'), t('ntdReview'), t('actions')]}
-              rows={v.cohorts.flatMap((x) => x.events.map((y) => [x.cohortRef, label(STATE_LABELS, y.kind, lang), String(y.peopleCount), y.eventRef, y.occurredOn,
+              rows={(v.cohorts ?? []).flatMap((x) => (x.events ?? []).map((y) => [x.cohortRef, label(STATE_LABELS, y.kind, lang), String(y.peopleCount), y.eventRef, y.occurredOn,
                 y.review ? <Badge key="r" state={y.review} /> : t('ntdAwaiting'),
                 !y.review && can(`${NS}.verify`) ? <span key="a" className="row-actions">
                   <button className="btn small" disabled={reviewAct.busy || !reason} onClick={() => review(y.eventId, 'VERIFY')}>{t('ntdVerify')}</button>
                   <button className="btn small" disabled={reviewAct.busy || !reason} onClick={() => review(y.eventId, 'REJECT')}>{t('reject')}</button></span> : '']))} />)}
           {reviewAct.status}
-          {can(`${NS}.record`) && v.status === 'ACTIVE' && v.cohorts.length > 0 && (
+          {can(`${NS}.record`) && v.status === 'ACTIVE' && (v.cohorts ?? []).length > 0 && (
             <Form busy={eventAct.busy} submitLabel={t('ntdRecordEvent')} onSubmit={submitEvent}>
-              <Field label={t('ntdCohort')}>{(fid) => <select id={fid} value={e.cohortId} onChange={(x) => setE({ ...e, cohortId: x.target.value, kind: 'TREATED' })} required><option value="">—</option>{v.cohorts.map((x) => <option key={x.cohortId} value={x.cohortId}>{x.cohortRef}</option>)}</select>}</Field>
-              <Field label={t('ntdEventKind')}>{(fid) => <select id={fid} value={e.kind} onChange={(x) => setE({ ...e, kind: x.target.value })}>{kinds.map((y) => <option key={y} value={y}>{label(STATE_LABELS, y, lang)}</option>)}</select>}</Field>
-              <Field label={t('ntdPeople')}>{(fid) => <input id={fid} type="number" min={0} value={e.peopleCount} onChange={(x) => setE({ ...e, peopleCount: x.target.value })} required />}</Field>
-              <Field label={t('ntdEventRef')}>{(fid) => <input id={fid} value={e.eventRef} onChange={(x) => setE({ ...e, eventRef: x.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
-              <Field label={t('ntdDate')}>{(fid) => <input id={fid} type="date" value={e.occurredOn} onChange={(x) => setE({ ...e, occurredOn: x.target.value })} required />}</Field>
+              <Field label={t('ntdCohort')}>{(fid) => <select id={fid} value={e.cohortId} onChange={(x) => setE({ ...e, cohortId: x.target?.value, kind: 'TREATED' })} required><option value="">—</option>{(v.cohorts ?? []).map((x) => <option key={x.cohortId} value={x.cohortId}>{x.cohortRef}</option>)}</select>}</Field>
+              <Field label={t('ntdEventKind')}>{(fid) => <select id={fid} value={e.kind} onChange={(x) => setE({ ...e, kind: x.target?.value })}>{kinds.map((y) => <option key={y} value={y}>{label(STATE_LABELS, y, lang)}</option>)}</select>}</Field>
+              <Field label={t('ntdPeople')}>{(fid) => <input id={fid} type="number" min={0} value={e.peopleCount} onChange={(x) => setE({ ...e, peopleCount: x.target?.value })} required />}</Field>
+              <Field label={t('ntdEventRef')}>{(fid) => <input id={fid} value={e.eventRef} onChange={(x) => setE({ ...e, eventRef: x.target?.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+              <Field label={t('ntdDate')}>{(fid) => <input id={fid} type="date" value={e.occurredOn} onChange={(x) => setE({ ...e, occurredOn: x.target?.value })} required />}</Field>
             </Form>)}
           {eventAct.status}
         </Section>
@@ -197,9 +197,9 @@ export function NtdReports() {
       <ReportExport path={`${N}/report/export`} filename="tropical-diseases-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('ntdRepTitle')}>
-          {r.programmes.length === 0 ? <p className="muted">{t('ntdNone')}</p> : (
+          {(r.programmes ?? []).length === 0 ? <p className="muted">{t('ntdNone')}</p> : (
             <Table caption={t('ntdRepTitle')} head={[t('ntdProgramme'), t('status'), t('ntdRepConfirmed'), t('ntdRepTreated'), t('ntdDenominator'), t('ntdCoverage'), t('ntdRepUnverified'), t('ntdRepNoDen')]}
-              rows={r.programmes.map((x) => [`${x.programmeRef} · ${x.packVersion} · ${x.indicatorVersion}`, label(STATE_LABELS, x.status, lang), String(x.confirmedCases), String(x.verifiedTreated),
+              rows={(r.programmes ?? []).map((x) => [`${x.programmeRef} · ${x.packVersion} · ${x.indicatorVersion}`, label(STATE_LABELS, x.status, lang), String(x.confirmedCases), String(x.verifiedTreated),
                 x.approvedDenominator == null ? t('ntdNoDenominator') : String(x.approvedDenominator), x.coveragePercent ?? t('repNoData'), String(x.unverifiedEvents), String(x.cohortsWithoutApprovedDenominator)])} />)}
           <p className="muted">{t('ntdWatermark', { n: String(r.sourceWatermark) })}</p>
         </Section>)}</Async>

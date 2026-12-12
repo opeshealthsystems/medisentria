@@ -104,7 +104,7 @@ export function DocumentsReports() {
       <Async load={r}>{(x) => (
         <Section title={t('docExceptions')}>
           <Table caption={t('docExceptions')} head={[t('what'), '#']} rows={[[t('docQuarantined'), String(x.quarantined)], [t('docInfected'), String(x.infected)], [t('docHeldPast'), String(x.heldPastRetention)], [t('docExpired'), String(x.retentionExpiredNotDisposed)],
-            ...Object.entries(x.byState).map(([k, n]) => [t(`docs.${k}` as Key), String(n)])]} />
+            ...Object.entries(x.byState ?? {}).map(([k, n]) => [t(`docs.${k}` as Key), String(n)])]} />
         </Section>)}</Async>
     </Page>
   );

@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api';
@@ -114,12 +115,12 @@ export function MaternalWorkspace() {
         <Section title={t('mnOpen')}>
           <p className="muted">{t('mnNoDates')}</p>
           <Form busy={open.busy} submitLabel={t('mnOpen')} onSubmit={submit}>
-            <Field label={t('mnMother')}>{(id) => <input id={id} value={e.motherId} onChange={(x) => setE({ ...e, motherId: x.target.value })} required pattern={UUID_RE} />}</Field>
-            <Field label={t('mnEpisodeRef')}>{(id) => <input id={id} value={e.episodeRef} onChange={(x) => setE({ ...e, episodeRef: x.target.value })} required pattern={REF} />}</Field>
-            <Field label={t('mnEdd')}>{(id) => <input id={id} type="date" value={e.expectedDelivery} onChange={(x) => setE({ ...e, expectedDelivery: x.target.value })} />}</Field>
-            <Field label={t('mnEddBasis')}>{(id) => <select id={id} value={e.expectedDeliveryBasis} onChange={(x) => setE({ ...e, expectedDeliveryBasis: x.target.value })} required={!!e.expectedDelivery}>
+            <Field label={t('mnMother')}>{(id) => <input id={id} value={e.motherId} onChange={(x) => setE({ ...e, motherId: x.target?.value })} required pattern={UUID_RE} />}</Field>
+            <Field label={t('mnEpisodeRef')}>{(id) => <input id={id} value={e.episodeRef} onChange={(x) => setE({ ...e, episodeRef: x.target?.value })} required pattern={REF} />}</Field>
+            <Field label={t('mnEdd')}>{(id) => <input id={id} type="date" value={e.expectedDelivery} onChange={(x) => setE({ ...e, expectedDelivery: x.target?.value })} />}</Field>
+            <Field label={t('mnEddBasis')}>{(id) => <select id={id} value={e.expectedDeliveryBasis} onChange={(x) => setE({ ...e, expectedDeliveryBasis: x.target?.value })} required={!!e.expectedDelivery}>
               <option value="">—</option>{BASES.map((b) => <option key={b} value={b}>{code(b)}</option>)}</select>}</Field>
-            <Field label={t('mnFacility')} hint={t('mnFacilityHint')}>{(id) => <input id={id} value={e.facilityRef} onChange={(x) => setE({ ...e, facilityRef: x.target.value })} pattern="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" />}</Field>
+            <Field label={t('mnFacility')} hint={t('mnFacilityHint')}>{(id) => <input id={id} value={e.facilityRef} onChange={(x) => setE({ ...e, facilityRef: x.target?.value })} pattern="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" />}</Field>
           </Form>
           {open.status}
         </Section>
@@ -128,7 +129,7 @@ export function MaternalWorkspace() {
         <Async load={records}>{(rows) => (
           <Table caption={t('mnList')} head={[t('mnEpisodeRef'), t('mnState'), t('mnExceptions'), t('actions')]}
             rows={rows.map((r) => [r.episodeRef, <StatusBadge key="s" text={code(r.state)} tone={toneOf(r.state)} />,
-              r.exceptions.length === 0 ? t('mnNoExceptions') : r.exceptions.map(code).join(', '),
+              (r.exceptions ?? []).length === 0 ? t('mnNoExceptions') : (r.exceptions ?? []).map(code).join(', '),
               <Link key={r.episodeId} className="btn small" to={paths.record('programmesMaternal', r.episodeId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>
@@ -168,7 +169,7 @@ export function MaternalRecordPage({ id }: { id?: string }) {
     if (await post(add, '/events', body)) addKey.done();
   };
   const submitReferral = async () => { if (await post(refer, '/referrals', { ...r, referralId: referKey.forContent(r) })) referKey.done(); };
-  const verifiedNewborns = v ? v.newbornLinks.filter((x) => x.review === 'VERIFIED') : [];
+  const verifiedNewborns = v ? (v.newbornLinks ?? []).filter((x) => x.review === 'VERIFIED') : [];
   return (
     <Page areaKey="programmesMaternal" kind="record" title={t('recordTitle', { area: t('nav.programmesMaternal') })} recordLabel={v?.episodeRef}>
       <Async load={rec}>{() => null}</Async>
@@ -180,7 +181,7 @@ export function MaternalRecordPage({ id }: { id?: string }) {
             <dt>{t('mnEdd')}</dt><dd>{v.expectedDelivery ? `${v.expectedDelivery} (${code(v.expectedDeliveryBasis)})` : t('mnEddUnknown')}</dd>
             <dt>{t('mnDefinition')}</dt><dd>{v.definitionVersion}</dd>
             <dt>{t('mnProposedBy')}</dt><dd>{v.proposedBy}</dd>
-            <dt>{t('mnExceptions')}</dt><dd>{v.exceptions.length === 0 ? t('mnNoExceptions') : v.exceptions.map(code).join(', ')}</dd>
+            <dt>{t('mnExceptions')}</dt><dd>{(v.exceptions ?? []).length === 0 ? t('mnNoExceptions') : (v.exceptions ?? []).map(code).join(', ')}</dd>
           </dl>
           {review_ && <Field label={t('mnReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>}
           {review_ && v.state === 'PROPOSED' && (
@@ -188,14 +189,14 @@ export function MaternalRecordPage({ id }: { id?: string }) {
               <button className="btn" disabled={decide.busy} onClick={() => post(decide, '/decision', { decision: 'APPROVED', reasonCode: reason })}>{t('mnApprove')}</button>
               <button className="btn" disabled={decide.busy} onClick={() => post(decide, '/decision', { decision: 'REJECTED', reasonCode: reason })}>{t('mnRejectEpisode')}</button>
             </span>)}
-          {review_ && v.state === 'APPROVED' && <button className="btn" disabled={decide.busy} onClick={() => post(decide, '/decision', { decision: 'CLOSED', reasonCode: reason })}>{t('mnClose')}</button>}
+          {review_ && v.state === 'APPROVED' && <ConfirmButton className="btn" label={t('mnClose')} disabled={decide.busy} onConfirm={() => post(decide, '/decision', { decision: 'CLOSED', reasonCode: reason })} />}
           {decide.status}
         </Section>
         <Section title={t('mnNewborns')}>
           <p className="muted">{t('mnNewbornNote')}</p>
-          {v.newbornLinks.length === 0 ? <p className="muted">{t('mnNoNewborns')}</p> : (
+          {(v.newbornLinks ?? []).length === 0 ? <p className="muted">{t('mnNoNewborns')}</p> : (
             <Table caption={t('mnNewborns')} head={[t('mnNewborn'), t('mnBirth'), t('mnEvidence'), t('mnReview')]}
-              rows={v.newbornLinks.map((x) => [x.newbornName, x.newbornBirthDate, x.evidenceRef,
+              rows={(v.newbornLinks ?? []).map((x) => [x.newbornName, x.newbornBirthDate, x.evidenceRef,
                 x.review ? <StatusBadge key="s" text={code(x.review)} tone={x.review === 'VERIFIED' ? 'success' : 'danger'} />
                   : review_ ? <span key="a" className="row-actions">
                     <button className="btn small" disabled={review.busy} onClick={() => post(review, `/newborn-links/${encodeURIComponent(x.linkId)}/review`, { decision: 'VERIFIED', reasonCode: reason })}>{t('mnVerify')}</button>
@@ -212,9 +213,9 @@ export function MaternalRecordPage({ id }: { id?: string }) {
           </>)}
         </Section>
         <Section title={t('mnEvents')}>
-          {v.events.length === 0 ? <p className="muted">{t('mnNoEvents')}</p> : (
+          {(v.events ?? []).length === 0 ? <p className="muted">{t('mnNoEvents')}</p> : (
             <Table caption={t('mnEvents')} head={[t('mnService'), t('mnVisit'), t('mnOutcome'), t('mnTime'), t('mnReview')]}
-              rows={v.events.map((x) => [code(x.serviceCode), x.visitRef, code(x.outcome), when(x.eventTime, lang),
+              rows={(v.events ?? []).map((x) => [code(x.serviceCode), x.visitRef, code(x.outcome), when(x.eventTime, lang),
                 x.verification ? <StatusBadge key="s" text={code(x.verification)} tone={x.verification === 'VERIFIED' ? 'success' : 'danger'} />
                   : review_ ? <span key="a" className="row-actions">
                     <button className="btn small" disabled={review.busy} onClick={() => post(review, `/events/${encodeURIComponent(x.eventId)}/verification`, { decision: 'VERIFIED', reasonCode: reason })}>{t('mnVerify')}</button>
@@ -234,9 +235,9 @@ export function MaternalRecordPage({ id }: { id?: string }) {
           {add.status}
         </Section>
         <Section title={t('mnReferrals')}>
-          {v.referrals.length === 0 ? <p className="muted">{t('mnNoReferrals')}</p> : (
+          {(v.referrals ?? []).length === 0 ? <p className="muted">{t('mnNoReferrals')}</p> : (
             <Table caption={t('mnReferrals')} head={[t('mnReason'), t('mnDestination'), t('mnTime')]}
-              rows={v.referrals.map((x) => [x.reasonCode, x.destinationRef, when(x.occurredAt, lang)])} />)}
+              rows={(v.referrals ?? []).map((x) => [x.reasonCode, x.destinationRef, when(x.occurredAt, lang)])} />)}
           {v.state === 'APPROVED' && (
             <Form busy={refer.busy} submitLabel={t('mnRefer')} onSubmit={submitReferral}>
               <Field label={t('mnReason')}>{(fid) => <input id={fid} value={r.reasonCode} onChange={(e) => setR({ ...r, reasonCode: e.target.value })} required pattern={CODE} />}</Field>
@@ -259,7 +260,7 @@ export function MaternalReports() {
       <Async load={report}>{(r) => (
         <Section title={t('mnRepTitle')}>
           <Table caption={t('mnRepTitle')} head={[t('what'), '#']} rows={[
-            ...r.indicators.map((c) => [t(`mni.${c.indicator}` as Key), c.suppressed ? t('mnRepWithheld') : String(c.value)]),
+            ...(r.indicators ?? []).map((c) => [t(`mni.${c.indicator}` as Key), c.suppressed ? t('mnRepWithheld') : String(c.value)]),
             [t('mnRepUnverified'), String(r.unverifiedEvents)], [t('mnRepLinks'), String(r.unverifiedNewbornLinks)], [t('mnRepReferrals'), String(r.referrals)],
             [t('mnRepEddUnknown'), String(r.expectedDeliveryUnknown)],
             [t('mnRepVersion'), r.definitionVersion ?? t('repNoData')], [t('mnRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />

@@ -39,7 +39,7 @@ export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'em
 
 const cap = (ns: string, ...ops: string[]) => ops.map((o) => `${ns}.${o}`);
 
-export const AREAS: readonly AreaDef[] = [
+const REGISTERED: readonly AreaDef[] = [
   { key: 'overview', base: '/overview', group: 'overview', icon: 'home', namespace: null, requires: [], inSidebar: true, hasRecords: false, hasReports: false },
   { key: 'dashboard', base: '/dashboard', group: 'overview', icon: 'activity', namespace: 'dashboard', requires: cap('dashboard', 'read', 'report.read', 'snapshot.generate', 'snapshot.review', 'snapshot.export'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'surveillanceCases', base: '/surveillance/cases', group: 'surveillance', icon: 'activity', namespace: 'surveillance.cases', requires: cap('surveillance.cases', 'read', 'ingest', 'review', 'policies.propose', 'policies.decide'), inSidebar: true, hasRecords: true, hasReports: true },
@@ -110,8 +110,95 @@ export const AREAS: readonly AreaDef[] = [
   { key: 'account', base: '/account', group: 'overview', icon: 'user', namespace: null, requires: [], inSidebar: false, hasRecords: false, hasReports: false },
 ];
 
+export type AreaStage = 'shell' | 'increment-1' | 'increment-2' | 'deferred' | 'cross-cutting';
+export interface AreaAvailability {
+  /** Delivery stage from docs/ui-ux/routes.json (shell and cross-cutting areas are not contract modules). */
+  stage: AreaStage;
+  /**
+   * Whether the area is routable and shown. Interim owner decision (pending confirmation): a deferred area stays enabled only
+   * when its backend and UI were delivered and merged (traceability rows with CI evidence); otherwise it is hidden and 404s.
+   */
+  enabled: boolean;
+}
+
+/** Explicit stage and enabled flag for every registered area. Typed by AreaKey, so a new area cannot be added without one. */
+export const AVAILABILITY: Readonly<Record<AreaKey, AreaAvailability>> = {
+  overview: { stage: 'shell', enabled: true },
+  dashboard: { stage: 'increment-2', enabled: true },
+  surveillanceCases: { stage: 'increment-2', enabled: true },
+  surveillanceNotifications: { stage: 'increment-2', enabled: true },
+  surveillanceAlerts: { stage: 'deferred', enabled: true },
+  reportsProgrammeDefinitions: { stage: 'deferred', enabled: true },
+  surveillanceLaboratory: { stage: 'deferred', enabled: true },
+  surveillanceOutbreaks: { stage: 'deferred', enabled: true },
+  surveillanceVaccineSafety: { stage: 'deferred', enabled: true },
+  surveillancePharmacovigilance: { stage: 'deferred', enabled: true },
+  surveillanceAntimicrobialResistance: { stage: 'deferred', enabled: true },
+  surveillanceMortality: { stage: 'deferred', enabled: true },
+  integrationsCivilRegistration: { stage: 'deferred', enabled: true },
+  surveillanceOneHealth: { stage: 'deferred', enabled: true },
+  surveillanceContacts: { stage: 'deferred', enabled: true },
+  emergenciesCoordination: { stage: 'deferred', enabled: true },
+  logisticsCommodities: { stage: 'deferred', enabled: true },
+  logisticsColdChain: { stage: 'deferred', enabled: true },
+  programmesChildHealth: { stage: 'deferred', enabled: true },
+  programmesMalaria: { stage: 'increment-2', enabled: true },
+  programmesNcd: { stage: 'deferred', enabled: true },
+  programmesMaternal: { stage: 'deferred', enabled: true },
+  programmesTuberculosis: { stage: 'deferred', enabled: true },
+  programmesHiv: { stage: 'deferred', enabled: true },
+  programmesImmunisation: { stage: 'increment-2', enabled: true },
+  programmesVaccinationCampaigns: { stage: 'deferred', enabled: true },
+  programmesPreventionCampaigns: { stage: 'deferred', enabled: true },
+  programmesNtd: { stage: 'deferred', enabled: true },
+  reportsFacility: { stage: 'increment-2', enabled: true },
+  reportsFacilityPerformance: { stage: 'increment-2', enabled: true },
+  synchronisation: { stage: 'deferred', enabled: true },
+  identityPatients: { stage: 'deferred', enabled: true },
+  reportsDataQuality: { stage: 'deferred', enabled: true },
+  notificationsAdmin: { stage: 'deferred', enabled: true },
+  administrationLanguages: { stage: 'deferred', enabled: true },
+  communityHealthWorkers: { stage: 'deferred', enabled: true },
+  healthWorkers: { stage: 'deferred', enabled: true },
+  subscriptions: { stage: 'deferred', enabled: true },
+  workflows: { stage: 'deferred', enabled: true },
+  forms: { stage: 'deferred', enabled: true },
+  integrationsExchanges: { stage: 'deferred', enabled: true },
+  documents: { stage: 'deferred', enabled: true },
+  integrationsPortal: { stage: 'deferred', enabled: true },
+  reportsExports: { stage: 'deferred', enabled: true },
+  analyticsPopulation: { stage: 'deferred', enabled: true },
+  analyticsResearch: { stage: 'deferred', enabled: true },
+  analyticsMaps: { stage: 'deferred', enabled: true },
+  analyticsForecasting: { stage: 'deferred', enabled: true },
+  analyticsIndicators: { stage: 'deferred', enabled: true },
+  regions: { stage: 'increment-1', enabled: true },
+  facilities: { stage: 'increment-1', enabled: true },
+  administrationImports: { stage: 'cross-cutting', enabled: true },
+  codeSets: { stage: 'increment-1', enabled: true },
+  operationsBackups: { stage: 'deferred', enabled: true },
+  organisations: { stage: 'deferred', enabled: true },
+  supportIncidents: { stage: 'deferred', enabled: true },
+  teamAccess: { stage: 'increment-1', enabled: true },
+  accountSecurity: { stage: 'increment-1', enabled: true },
+  operationsMonitoring: { stage: 'deferred', enabled: true },
+  governanceConsent: { stage: 'deferred', enabled: true },
+  auditTrail: { stage: 'increment-1', enabled: true },
+  account: { stage: 'shell', enabled: true },
+};
+
+/** Every registered area with its availability, including hidden ones (used only by tests and docs). */
+export const ALL_AREAS: readonly (AreaDef & AreaAvailability)[] = REGISTERED.map((a) => ({ ...a, ...AVAILABILITY[a.key] }));
+
+/** Only enabled areas: the sidebar, route matching and the router are built from this list, so hidden areas are unreachable. */
+export const AREAS: readonly AreaDef[] = enabledAreas(ALL_AREAS);
+
+export function enabledAreas<T extends AreaDef & AreaAvailability>(list: readonly T[]): T[] {
+  return list.filter((a) => a.enabled);
+}
+
 export function area(key: AreaKey): AreaDef {
-  const found = AREAS.find((a) => a.key === key);
+  const found = AREAS.find((a) => a.key === key) ?? ALL_AREAS.find((a) => a.key === key);
   if (!found) throw new Error(`Unknown area ${key}`);
   return found;
 }

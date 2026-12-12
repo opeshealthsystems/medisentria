@@ -118,7 +118,7 @@ export function SubscriptionsRecordPage({ id }: { id?: string }) {
             <dt>{t('subSponsor')}</dt><dd>{v.sponsorRef ?? '—'}</dd>
             <dt>{t('subContract')}</dt><dd>{v.contractRef ?? '—'}</dd>
             <dt>{t('subSeats')}</dt><dd>{v.seats}</dd>
-            <dt>{t('subFeatures')}</dt><dd>{v.features.map((x) => t(`subf.${x}` as Key)).join(', ')}</dd>
+            <dt>{t('subFeatures')}</dt><dd>{(v.features ?? []).map((x) => t(`subf.${x}` as Key)).join(', ')}</dd>
             <dt>{t('subValidity')}</dt><dd>{`${v.validFrom} – ${v.validTo}`}</dd>
             <dt>{t('subDecision')}</dt><dd>{v.decisionRef ?? '—'}</dd>
           </dl>
@@ -164,7 +164,7 @@ export function SubscriptionsRecordPage({ id }: { id?: string }) {
         {step.status}
         <Section title={t('subTimeline')}>
           <Table caption={t('subTimeline')} head={[t('what'), t('subRef'), t('subBy'), t('subWhen')]}
-            rows={v.timeline.map((e) => [t(`sube.${e.kind}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />
+            rows={(v.timeline ?? []).map((e) => [t(`sube.${e.kind}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />
         </Section>
       </>)}
     </Page>

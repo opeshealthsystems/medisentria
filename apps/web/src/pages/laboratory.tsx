@@ -137,9 +137,9 @@ export function LaboratoryReports() {
       <Async load={r}>{(x) => (
         <Section title={t('lbPositivity')}>
           <p className="muted">{t('lbReportHelp')}</p>
-          {x.rows.length === 0 ? <p className="muted">{t('lbNone')}</p> : (
+          {(x.rows ?? []).length === 0 ? <p className="muted">{t('lbNone')}</p> : (
             <Table caption={t('lbPositivity')} head={[t('lbTest'), t('lbVerifiedTotal'), t('lbPositive'), t('lbNegative'), t('lbIndeterminate'), t('lbPending'), t('lbCorrected'), t('lbDenominator'), t('lbPositivityPct'), t('lbBasis')]}
-              rows={x.rows.map((w) => [w.testCode, String(w.verifiedEffective), String(w.positive), String(w.negative), String(w.indeterminate), String(w.pendingVerification), String(w.corrected), n(w.denominator), w.positivityPercent === null ? '—' : `${w.positivityPercent} %`, t(`lbn.${w.note}` as Key)])} />)}
+              rows={(x.rows ?? []).map((w) => [w.testCode, String(w.verifiedEffective), String(w.positive), String(w.negative), String(w.indeterminate), String(w.pendingVerification), String(w.corrected), n(w.denominator), w.positivityPercent === null ? '—' : `${w.positivityPercent} %`, t(`lbn.${w.note}` as Key)])} />)}
         </Section>)}</Async>
     </Page>
   );

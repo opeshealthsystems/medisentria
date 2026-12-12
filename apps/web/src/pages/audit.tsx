@@ -99,8 +99,8 @@ export function AuditReports() {
       <p className="muted">{t('sourceNote')}</p>
       <Async load={cov}>{(c) => <>
         <Section title={t('coverage')}><p>{t('allowed')}: {c.allowed} · {t('denied')}: {c.denied} · Σ {c.total}</p>
-          <p role="status" className={c.integrity.valid ? 'ok' : 'bad'}>{c.integrity.valid ? t('intact') : t('broken', { seq: c.integrity.brokenAtSeq ?? '?' })} {t('checked', { n: c.integrity.verifiedCount })}</p></Section>
-        <Section title={t('what')}><Table caption={t('what')} head={[t('what'), '#']} rows={Object.entries(c.byAction).map(([k, v]) => [actionText(k, lang), String(v)])} /></Section>
+          <p role="status" className={c.integrity?.valid ? 'ok' : 'bad'}>{c.integrity?.valid ? t('intact') : t('broken', { seq: c.integrity?.brokenAtSeq ?? '?' })} {t('checked', { n: c.integrity?.verifiedCount })}</p></Section>
+        <Section title={t('what')}><Table caption={t('what')} head={[t('what'), '#']} rows={Object.entries(c.byAction ?? {}).map(([k, v]) => [actionText(k, lang), String(v)])} /></Section>
       </>}</Async>
       <EvidenceExports />
     </Page>

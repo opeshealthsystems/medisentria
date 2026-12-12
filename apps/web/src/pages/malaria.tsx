@@ -143,14 +143,14 @@ export function MalariaRecordPage({ id }: { id?: string }) {
             <dt>{t('malStill')}</dt><dd>{v.stillConfirmed ? t('malStillYes') : t('malStillNo')}{v.caseClassification ? ` · ${label(STATE_LABELS, v.caseClassification, lang)}` : ''}</dd>
             <dt>{t('polVersion')}</dt><dd>{v.policyVersion}</dd>
             <dt>{t('malOutcome')}</dt><dd>{v.latestOutcome ? label(STATE_LABELS, v.latestOutcome, lang) : t('malNoOutcome')}</dd>
-            <dt>{t('malPossible')}</dt><dd>{v.possibleRecurrences.length === 0 ? '—' : v.possibleRecurrences.map((x) => <Link key={x} to={paths.record('programmesMalaria', x)}>{x.slice(0, 8)} </Link>)}</dd>
+            <dt>{t('malPossible')}</dt><dd>{(v.possibleRecurrences ?? []).length === 0 ? '—' : (v.possibleRecurrences ?? []).map((x) => <Link key={x} to={paths.record('programmesMalaria', x)}>{x.slice(0, 8)} </Link>)}</dd>
           </dl>
         </Section>
         <Section title={t('malEvidence')}>
           <p className="muted">{t('malNoDose')}</p>
-          {v.evidence.length === 0 ? <p className="muted">{t('malNoEvidence')}</p> : (
+          {(v.evidence ?? []).length === 0 ? <p className="muted">{t('malNoEvidence')}</p> : (
             <Table caption={t('malEvidence')} head={[t('malKind'), t('malRef'), t('malResult'), t('malDate')]}
-              rows={v.evidence.map((e) => [label(STATE_LABELS, e.kind, lang), e.evidenceRef, label(STATE_LABELS, e.resultCode, lang), when(e.occurredOn, lang)])} />)}
+              rows={(v.evidence ?? []).map((e) => [label(STATE_LABELS, e.kind, lang), e.evidenceRef, label(STATE_LABELS, e.resultCode, lang), when(e.occurredOn, lang)])} />)}
           {can('programmes.malaria.link') && (
             <Form busy={add.busy} submitLabel={t('malAdd')} onSubmit={submitEvidence}>
               <Field label={t('malKind')}>{(fid) => <select id={fid} value={f.kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map((k) => <option key={k} value={k}>{label(STATE_LABELS, k, lang)}</option>)}</select>}</Field>
@@ -163,11 +163,11 @@ export function MalariaRecordPage({ id }: { id?: string }) {
           {add.status}
         </Section>
         <Section title={t('malReviews')}>
-          {v.reconciliations.length > 0 && <Table caption={t('malReviews')} head={[t('malDecision'), t('sigReason')]} rows={v.reconciliations.map((x) => [label(STATE_LABELS, x.decision, lang), x.reasonCode])} />}
+          {(v.reconciliations ?? []).length > 0 && <Table caption={t('malReviews')} head={[t('malDecision'), t('sigReason')]} rows={(v.reconciliations ?? []).map((x) => [label(STATE_LABELS, x.decision, lang), x.reasonCode])} />}
           {can('programmes.malaria.reconcile') && (
             <Form busy={review.busy} submitLabel={t('malReconcileDo')} onSubmit={submitReview}>
               <Field label={t('malDecision')}>{(fid) => <select id={fid} value={r.decision} onChange={(e) => setR({ ...r, decision: e.target.value })}>{['RECURRENCE', 'NEW_ILLNESS', 'FOLLOW_UP_DONE'].map((k) => <option key={k} value={k}>{label(STATE_LABELS, k, lang)}</option>)}</select>}</Field>
-              <Field label={t('malRelated')}>{(fid) => <select id={fid} value={r.relatedRecordId} onChange={(e) => setR({ ...r, relatedRecordId: e.target.value })}><option value="">—</option>{v.possibleRecurrences.map((x) => <option key={x} value={x}>{x.slice(0, 8)}</option>)}</select>}</Field>
+              <Field label={t('malRelated')}>{(fid) => <select id={fid} value={r.relatedRecordId} onChange={(e) => setR({ ...r, relatedRecordId: e.target.value })}><option value="">—</option>{(v.possibleRecurrences ?? []).map((x) => <option key={x} value={x}>{x.slice(0, 8)}</option>)}</select>}</Field>
               <Field label={t('sigReason')}>{(fid) => <input id={fid} value={r.reasonCode} onChange={(e) => setR({ ...r, reasonCode: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
             </Form>)}
           {review.status}
@@ -187,9 +187,9 @@ export function MalariaReports() {
       <Async load={report}>{(r) => (
         <Section title={t('malRepTitle')}>
           <Table caption={t('malRepTitle')} head={[t('what'), '#']} rows={[
-            ...r.cells.map((c) => [t(CELL_LABELS[c.indicator as keyof typeof CELL_LABELS] ?? 'what'), c.suppressed ? t('ncdRepWithheld') : String(c.value)]),
+            ...(r.cells ?? []).map((c) => [t(CELL_LABELS[c.indicator as keyof typeof CELL_LABELS] ?? 'what'), c.suppressed ? t('ncdRepWithheld') : String(c.value)]),
             [t('malRepCoverage'), r.interventionCoveragePercent ?? t('repNoData')]]} />
-          {r.cells.some((c) => c.suppressed) && <p className="muted">{t('moRepSuppressed')}</p>}
+          {(r.cells ?? []).some((c) => c.suppressed) && <p className="muted">{t('moRepSuppressed')}</p>}
         </Section>)}</Async>
     </Page>
   );

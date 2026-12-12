@@ -202,7 +202,7 @@ function ModelRecord({ model, reload }: { model: Model; reload: () => void }) {
       {step.status}
     </Section>
     <Section title={t('fcMonitoring')}>
-      {model.monitoring.length === 0 ? <p className="muted">{t('fcMonitoringNone')}</p> : model.monitoring.map((x) => <MonitorTable key={x.monitoringId} x={x} />)}
+      {(model.monitoring ?? []).length === 0 ? <p className="muted">{t('fcMonitoringNone')}</p> : (model.monitoring ?? []).map((x) => <MonitorTable key={x.monitoringId} x={x} />)}
     </Section>
   </>);
 }
@@ -239,7 +239,7 @@ function RunRecord({ run, reload }: { run: Run; reload: () => void }) {
     <Section title={t('fcRuns')}>
       {run.visible && run.point && run.lower && run.upper ? (
         <Table caption={t('fcRuns')} head={[t('fcPeriod'), t('fcPoint'), t('fcLower'), t('fcUpper')]}
-          rows={run.periods.map((d, i) => [day(d, lang), String(run.point?.[i]), String(run.lower?.[i]), String(run.upper?.[i])])} />
+          rows={(run.periods ?? []).map((d, i) => [day(d, lang), String(run.point?.[i]), String(run.lower?.[i]), String(run.upper?.[i])])} />
       ) : <p role="note" className="notice warning">{t(`fcwithheld.${run.withheldReason ?? 'MODEL_SUSPENDED'}` as Key)}</p>}
     </Section>
     <Section title={t('fcMonitoring')}>
@@ -276,18 +276,18 @@ export function ForecastingReports() {
       <Async load={r}>{(x) => (<>
         <Section title={t('fcSummary')}>
           <Table caption={t('fcSummary')} head={[t('what'), '#']} rows={[
-            [t('fcModelsTotal'), String(x.models)], ...['PROPOSED', 'APPROVED', 'REJECTED', 'SUSPENDED'].map((s) => [t(`fcstate.${s}` as Key), String(x.modelsByState[s] ?? 0)]),
+            [t('fcModelsTotal'), String(x.models)], ...['PROPOSED', 'APPROVED', 'REJECTED', 'SUSPENDED'].map((s) => [t(`fcstate.${s}` as Key), String(x.modelsByState?.[s] ?? 0)]),
             [t('fcFlaggedCount'), String(x.flaggedModels)], [t('fcRunsTotal'), String(x.runs)], [t('fcRunsVisible'), String(x.visibleRuns)], [t('fcRunsMonitored'), String(x.monitoredRuns)], [t('fcRunsUnmonitored'), String(x.unmonitoredRuns)]]} />
         </Section>
         <Section title={t('fcAccuracy')}>
-          {x.accuracy.length === 0 ? <p className="muted">{t('fcModelNone')}</p> : (
+          {(x.accuracy ?? []).length === 0 ? <p className="muted">{t('fcModelNone')}</p> : (
             <Table caption={t('fcAccuracy')} head={[t('fcModelKey'), t('status'), t('fcMae'), t('fcTolerant'), t('fcCoverage'), t('fcRuns'), t('fcLimits')]}
-              rows={x.accuracy.map((a) => [<Link key={a.modelId} to={paths.record('analyticsForecasting', a.modelId)}>{`${t(`fcmodel.${a.modelKey}` as Key)} ${a.modelVersion}`}</Link>, <ModelState key="s" m={a} />,
+              rows={(x.accuracy ?? []).map((a) => [<Link key={a.modelId} to={paths.record('analyticsForecasting', a.modelId)}>{`${t(`fcmodel.${a.modelKey}` as Key)} ${a.modelVersion}`}</Link>, <ModelState key="s" m={a} />,
                 a.meanAbsoluteError === null ? t('fcNotCompared') : String(a.meanAbsoluteError), String(a.toleranceMae), a.meanIntervalCoverage === null ? t('fcNotCompared') : String(a.meanIntervalCoverage), `${a.monitoredRuns} / ${a.runs}`, a.knownLimits])} />)}
         </Section>
         <Section title={t('fcSources')}>
           <Table caption={t('fcSources')} head={[t('what'), t('fcWatermark')]}
-            rows={Object.entries(x.sourceWatermarks).map(([k, v]) => [t(`fcsource.${k}` as Key), v ? when(v, lang) : t('fcWatermarkUnknown')])} />
+            rows={Object.entries(x.sourceWatermarks ?? {}).map(([k, v]) => [t(`fcsource.${k}` as Key), v ? when(v, lang) : t('fcWatermarkUnknown')])} />
         </Section>
       </>)}</Async>
     </Page>

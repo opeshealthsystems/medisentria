@@ -186,8 +186,10 @@ export const STATE_LABELS: Record<string, { en: string; fr: string }> = {
   STOPPED_TREATMENT: { en: 'Stopped treatment', fr: 'Traitement arrêté' },
 };
 
-export function label(map: Record<string, { en: string; fr: string }>, value: string, lang: Lang): string {
-  return map[value]?.[lang] ?? value.replaceAll('_', ' ').toLowerCase();
+export function label(map: Record<string, { en: string; fr: string }>, value: string | null | undefined, lang: Lang): string {
+  // A missing value (field absent from an unexpected response) renders as a dash instead of breaking the page.
+  if (value === null || value === undefined) return '—';
+  return map[value]?.[lang] ?? String(value).replaceAll('_', ' ').toLowerCase();
 }
 
 /** Parse pasted lines "a, b, c" into rows; blank lines ignored. */

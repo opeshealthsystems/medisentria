@@ -122,6 +122,7 @@ test.describe('facility register, suspension and governed exports', () => {
     await page.goto(`/facilities/records/${ID}`);
     await page.getByLabel('Suspension reason code').fill('LICENCE_UNDER_REVIEW');
     await page.getByRole('button', { name: 'Suspend facility' }).click();
+    await page.getByRole('button', { name: 'Confirm' }).click();
     await expect.poll(() => body).toEqual({ reasonCode: 'LICENCE_UNDER_REVIEW' });
   });
 });

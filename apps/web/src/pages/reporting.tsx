@@ -92,7 +92,7 @@ function MappingSection({ mappings }: { mappings: ReturnType<typeof useLoad<Mapp
       {can('reports.facility.mappings.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={mappings}>{(rows) => (
         <Table caption={t('grMappings')} head={[t('grVersion'), t('grRecipient'), t('grLines'), t('status'), t('actions')]}
-          rows={rows.map((m) => [m.versionLabel, m.recipientRef, String(m.elements.length), <State key="s" state={m.state} />,
+          rows={rows.map((m) => [m.versionLabel, m.recipientRef, String((m.elements ?? []).length), <State key="s" state={m.state} />,
             m.state === 'PROPOSED' && can('reports.facility.mappings.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(m.mappingId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(m.mappingId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
@@ -112,7 +112,7 @@ export function ReportsRecordPage({ id }: { id?: string }) {
   const v = current ?? rep.data;
   const base = `${G}/submissions/${encodeURIComponent(id ?? '')}`;
   const run = async (path: string, body?: unknown) => { const r = await step.run(() => api<GReport>('POST', `${base}/${path}`, body ?? {})); if (r) setCurrent(r); };
-  const send = async () => run('dispatch', { attemptId: key.forContent({ id, n: v?.attempts.length ?? 0 }) });
+  const send = async () => run('dispatch', { attemptId: key.forContent({ id, n: (v?.attempts ?? []).length ?? 0 }) });
   const revise = async () => { const r = await step.run(() => api<GReport>('POST', `${base}/revision`, { reportId: key.forContent({ id, revise: true }) })); if (r) { key.done(); nav(paths.record('reportsFacility', r.reportId)); } };
   return (
     <Page areaKey="reportsFacility" kind="record" title={t('recordTitle', { area: t('nav.reportsFacility') })} recordLabel={v ? `${v.period} v${v.version}` : undefined}>
@@ -136,12 +136,12 @@ export function ReportsRecordPage({ id }: { id?: string }) {
           {step.status}
         </Section>
         <Section title={t('grValues')}>
-          <Table caption={t('grValues')} head={[t('what'), t('grElement'), t('grValue')]} rows={v.values.map((x) => [t(`gri.${x.indicatorKey}` as Key), x.elementRef, x.value === null ? t('grMissing') : String(x.value)])} />
+          <Table caption={t('grValues')} head={[t('what'), t('grElement'), t('grValue')]} rows={(Array.isArray(v.values) ? v.values : []).map((x) => [t(`gri.${x.indicatorKey}` as Key), x.elementRef, x.value === null ? t('grMissing') : String(x.value)])} />
         </Section>
         <Section title={t('grAttempts')}>
-          {v.attempts.length === 0 ? <p className="muted">{t('grNone')}</p> : (
+          {(v.attempts ?? []).length === 0 ? <p className="muted">{t('grNone')}</p> : (
             <Table caption={t('grAttempts')} head={[t('grHttp'), t('grReceipt'), t('grImported'), t('grIgnored'), t('grConflicts')]}
-              rows={v.attempts.map((a) => [String(a.httpStatus), a.receiptRef ?? '—', a.imported === null ? '—' : String(a.imported), a.ignored === null ? '—' : String(a.ignored), a.conflicts === null ? '—' : String(a.conflicts)])} />)}
+              rows={(v.attempts ?? []).map((a) => [String(a.httpStatus), a.receiptRef ?? '—', a.imported === null ? '—' : String(a.imported), a.ignored === null ? '—' : String(a.ignored), a.conflicts === null ? '—' : String(a.conflicts)])} />)}
         </Section>
       </>)}
     </Page>

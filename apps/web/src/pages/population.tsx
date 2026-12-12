@@ -133,9 +133,9 @@ export function PopulationRecordPage({ id }: { id?: string }) {
           {step.status}
         </Section>
         <Section title={t('popLines')}>
-          {v.lines.some((l) => l.suppressed) && <p role="note" className="notice info">{t('popThresholdNote', { n: 5 })}</p>}
+          {(v.lines ?? []).some((l) => l.suppressed) && <p role="note" className="notice info">{t('popThresholdNote', { n: 5 })}</p>}
           <Table caption={t('popLines')} head={[t('popArea'), t('popBand'), t('popSex'), t('popPopulation'), t('popLower'), t('popUpper')]}
-            rows={v.lines.map((l) => [l.areaCode, bandText(t, l.ageBand), sexText(t, l.sex), l.suppressed ? t('popWithheldShort') : String(l.population), l.suppressed ? '—' : String(l.ciLower), l.suppressed ? '—' : String(l.ciUpper)])} />
+            rows={(v.lines ?? []).map((l) => [l.areaCode, bandText(t, l.ageBand), sexText(t, l.sex), l.suppressed ? t('popWithheldShort') : String(l.population), l.suppressed ? '—' : String(l.ciLower), l.suppressed ? '—' : String(l.ciUpper)])} />
         </Section>
       </>)}
     </Page>
@@ -156,13 +156,13 @@ export function PopulationReports() {
           <p className="muted">{t('popThresholdNote', { n: x.smallCountThreshold })}</p>
         </Section>
         <Section title={t('popUncovered')}>
-          {x.uncoveredAreas.length === 0 ? <p className="muted">{t('popNoneListed')}</p> : <p>{x.uncoveredAreas.join(', ')}</p>}
+          {(x.uncoveredAreas ?? []).length === 0 ? <p className="muted">{t('popNoneListed')}</p> : <p>{(x.uncoveredAreas ?? []).join(', ')}</p>}
         </Section>
         <Section title={t('popStale')}>
           <Field label={t('popStaleYears')}>{(id) => <input id={id} type="number" min={1} max={50} value={years} onChange={(e) => setYears(e.target.value)} />}</Field>
-          {x.staleVersions.length === 0 ? <p className="muted">{t('popNoneListed')}</p> : (
+          {(x.staleVersions ?? []).length === 0 ? <p className="muted">{t('popNoneListed')}</p> : (
             <Table caption={t('popStale')} head={[t('popYear'), t('popAge'), t('actions')]}
-              rows={x.staleVersions.map((s) => [String(s.referenceYear), String(s.ageYears), <Link key={s.versionId} className="btn small" to={paths.record('analyticsPopulation', s.versionId)}>{t('openRecord')}</Link>])} />)}
+              rows={(x.staleVersions ?? []).map((s) => [String(s.referenceYear), String(s.ageYears), <Link key={s.versionId} className="btn small" to={paths.record('analyticsPopulation', s.versionId)}>{t('openRecord')}</Link>])} />)}
         </Section>
       </>)}</Async>
     </Page>

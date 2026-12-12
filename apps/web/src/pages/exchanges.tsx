@@ -91,8 +91,8 @@ export function ExchangesReports() {
     <Page areaKey="integrationsExchanges" kind="reports" title={t('reportsTitle', { area: t('nav.integrationsExchanges') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('exLag')}><Table caption={t('exLag')} head={[t('what'), '#']} rows={[[t('exPending'), String(x.outboxPending)], [t('exDead'), String(x.outboxDeadLettered)], [t('exOldest'), `${x.oldestPendingSeconds} s`], [t('exQuarantined'), String(x.quarantined)]]} /></Section>
-        <Section title={t('exRejected')}>{Object.keys(x.rejectedByReason).length === 0 ? <p className="muted">{t('exNone')}</p> : <Table caption={t('exRejected')} head={[t('perfReason'), '#']} rows={Object.entries(x.rejectedByReason).map(([k, n]) => [t(`exr.${k}` as Key), String(n)])} />}</Section>
-        <Section title={t('exCompleteness')}><Table caption={t('exCompleteness')} head={[t('exSource'), t('exAppliedCount'), t('exHighest')]} rows={Object.entries(x.appliedBySource).map(([k, n]) => [k, String(n), `v${x.highestVersionBySource[k]}`])} /></Section>
+        <Section title={t('exRejected')}>{Object.keys(x.rejectedByReason ?? {}).length === 0 ? <p className="muted">{t('exNone')}</p> : <Table caption={t('exRejected')} head={[t('perfReason'), '#']} rows={Object.entries(x.rejectedByReason ?? {}).map(([k, n]) => [t(`exr.${k}` as Key), String(n)])} />}</Section>
+        <Section title={t('exCompleteness')}><Table caption={t('exCompleteness')} head={[t('exSource'), t('exAppliedCount'), t('exHighest')]} rows={Object.entries(x.appliedBySource ?? {}).map(([k, n]) => [k, String(n), `v${x.highestVersionBySource?.[k]}`])} /></Section>
       </>)}</Async>
     </Page>
   );

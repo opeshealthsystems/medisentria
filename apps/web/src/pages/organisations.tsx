@@ -63,7 +63,7 @@ export function OrganisationsWorkspace() {
         </div>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('tlNone')}</p> : (
           <Table caption={t('tlList')} head={[t('tlOrganisation'), t('tlRegistration'), t('tlStatus'), t('tlGranted'), t('actions')]}
-            rows={rows.map((x) => [x.organisationRef, x.registrationRef, <Stage key="s" s={x.status} />, x.productEntitlements.join(', ') || '—', <Link key={x.requestId} className="btn small" to={paths.record('organisations', x.requestId)}>{t('openRecord')}</Link>])} />)}</Async>
+            rows={rows.map((x) => [x.organisationRef, x.registrationRef, <Stage key="s" s={x.status} />, (x.productEntitlements ?? []).join(', ') || '—', <Link key={x.requestId} className="btn small" to={paths.record('organisations', x.requestId)}>{t('openRecord')}</Link>])} />)}</Async>
       </Section>
     </Page>
   );
@@ -94,8 +94,8 @@ export function OrganisationsRecordPage({ id }: { id?: string }) {
             <dt>{t('tlRegistration')}</dt><dd>{v.registrationRef}</dd>
             <dt>{t('tlTenant')}</dt><dd>{v.tenantId}</dd>
             <dt>{t('tlController')}</dt><dd>{v.controllerRef}</dd>
-            <dt>{t('tlRequested')}</dt><dd>{v.requestedEntitlements.join(', ')}</dd>
-            <dt>{t('tlGranted')}</dt><dd>{v.productEntitlements.join(', ') || '—'}</dd>
+            <dt>{t('tlRequested')}</dt><dd>{(v.requestedEntitlements ?? []).join(', ')}</dd>
+            <dt>{t('tlGranted')}</dt><dd>{(v.productEntitlements ?? []).join(', ') || '—'}</dd>
             <dt>{t('tlRequestedBy')}</dt><dd>{v.requestedBy}</dd>
             <dt>{t('tlCreated')}</dt><dd>{when(v.createdAt, lang)}</dd>
           </dl>
@@ -123,7 +123,7 @@ export function OrganisationsRecordPage({ id }: { id?: string }) {
           </Section>)}
         {admin && v.status === 'ACTIVE' && (
           <Section title={t('tlSuspendTitle')}>
-            <Form busy={step.busy} submitLabel={t('tlSuspendDo')} onSubmit={() => send('suspend', { reasonCode: reason.reasonCode, continuityRef: reason.continuityRef || null })}>
+            <Form busy={step.busy} confirm submitLabel={t('tlSuspendDo')} onSubmit={() => send('suspend', { reasonCode: reason.reasonCode, continuityRef: reason.continuityRef || null })}>
               <Field label={t('tlReason')}>{(fid) => <input id={fid} value={reason.reasonCode} onChange={(e) => setReason({ ...reason, reasonCode: e.target.value })} required pattern={CODE} />}</Field>
               <Field label={t('tlContinuity')} hint={t('tlContinuityHint')}>{(fid) => <input id={fid} value={reason.continuityRef} onChange={(e) => setReason({ ...reason, continuityRef: e.target.value })} pattern={REF} />}</Field>
             </Form>
@@ -143,16 +143,16 @@ export function OrganisationsRecordPage({ id }: { id?: string }) {
           </Section>
           <Section title={t('tlOffboardTitle')}>
             <p className="muted">{t('tlOffboardNote')}</p>
-            <Form busy={step.busy} submitLabel={t('tlOffboardDo')} onSubmit={() => send('offboard', off)}>
+            <Form busy={step.busy} confirm submitLabel={t('tlOffboardDo')} onSubmit={() => send('offboard', off)}>
               <Field label={t('tlExport')}>{(fid) => <input id={fid} value={off.exportRef} onChange={(e) => setOff({ ...off, exportRef: e.target.value })} required pattern={REF} />}</Field>
               <Field label={t('tlRevocation')}>{(fid) => <input id={fid} value={off.revocationRef} onChange={(e) => setOff({ ...off, revocationRef: e.target.value })} required pattern={REF} />}</Field>
             </Form>
           </Section>
         </>)}
         <Section title={t('tlTimeline')}>
-          {v.timeline.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.timeline ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('tlTimeline')} head={[t('tlStatus'), t('tlBy'), t('tlWhen'), t('tlEvidence')]}
-              rows={v.timeline.map((e, i) => [<Stage key={`s${i}`} s={e.state} />, e.actor, when(e.at, lang), [e.evidenceRef, e.secondaryRef, e.reasonCode].filter(Boolean).join(' · ') || '—'])} />)}
+              rows={(v.timeline ?? []).map((e, i) => [<Stage key={`s${i}`} s={e.state} />, e.actor, when(e.at, lang), [e.evidenceRef, e.secondaryRef, e.reasonCode].filter(Boolean).join(' · ') || '—'])} />)}
         </Section>
       </>)}
     </Page>

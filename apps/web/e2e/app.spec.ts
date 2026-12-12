@@ -641,6 +641,28 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(page.getByText('No data yet')).toBeVisible(); // missing latency is never shown as zero
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test('case definitions are versioned: the version in force is marked and a proposal carries its criteria', async ({ page }) => {
+    const pol = (v: number, state: string, effective: boolean) => ({ policyId: `00000000-0000-4000-8000-00000000000${v}`, codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', notifyWithinHours: 24,
+      legalBasis: 'basis', episodeWindowDays: 21, proposedBy: 'author', state, definitionVersion: v, criteria: `Criteria version ${v}`, effective });
+    let posted: Record<string, unknown> | null = null;
+    await stub(page, [...caps, 'surveillance.cases.policies.propose'], { ...handlers,
+      '/api/v1/surveillance/policies$': (r: Route) => {
+        if (r.request().method() === 'POST') { posted = r.request().postDataJSON(); return r.fulfill({ json: pol(3, 'PROPOSED', false) }); }
+        return r.fulfill({ json: [pol(2, 'APPROVED', true), pol(1, 'APPROVED', false)] });
+      } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/cases');
+    const table = page.getByRole('table', { name: 'Reporting rules' });
+    await expect(table.getByRole('row').filter({ hasText: 'v2' })).toContainText('In force');
+    await expect(table.getByRole('row').filter({ hasText: 'v1' })).toContainText('Replaced by a newer version');
+    await expect(table.getByText('Criteria version 2')).toBeVisible();
+    await page.getByLabel('Condition code covered').fill('A00');
+    await page.getByLabel('Legal basis').fill('basis');
+    await page.getByLabel('Case definition (classification criteria)').fill('Suspected: acute watery diarrhoea.');
+    await page.getByRole('button', { name: 'Propose a rule' }).click();
+    await expect.poll(() => posted?.criteria).toBe('Suspected: acute watery diarrhoea.');
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('French labels and forbidden handling', async ({ page }) => {
     await stub(page, ['surveillance.cases.read'], handlers);
     await signIn(page, '/sign-in');

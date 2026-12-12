@@ -33,5 +33,8 @@ class ConsentGovernanceController {
     @PostMapping("/policies/{id}/notices/{noticeId}/acknowledge") PolicyView ack(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID noticeId, @RequestBody AckBody b) { return service.acknowledgeNotice(Principal.from(jwt), id, noticeId, b.receiptRef()); }
     @PostMapping("/policies/{id}/rights-cases") PolicyView openCase(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CaseBody b) { return service.openRightsCase(Principal.from(jwt), id, b.caseId(), b.subjectRef(), b.caseType()); }
     @PostMapping("/policies/{id}/rights-cases/{caseId}/decision") PolicyView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID caseId, @RequestBody DecideBody b) { return service.decideRightsCase(Principal.from(jwt), id, caseId, b.outcome(), b.decisionRef()); }
+    @GetMapping(value = "/export", produces = "text/csv") org.springframework.http.ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt) {
+        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=consent-policies.csv").header("Cache-Control", "no-store").body(service.exportCsv(Principal.from(jwt)));
+    }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
 }

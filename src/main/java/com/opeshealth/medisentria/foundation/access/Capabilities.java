@@ -349,6 +349,10 @@ public final class Capabilities {
         ALL.put("logistics.commodities.redistribute", com.opeshealth.medisentria.logistics.CommodityService.OFFICER);
         ALL.put("logistics.commodities.respond", com.opeshealth.medisentria.logistics.CommodityService.PHARMACIST);
         ALL.put("logistics.commodities.decide", com.opeshealth.medisentria.logistics.CommodityService.APPROVE);
+        ALL.put("administration.imports.read", com.opeshealth.medisentria.imports.ImportService.READ);
+        ALL.put("administration.imports.report.read", com.opeshealth.medisentria.imports.ImportService.READ);
+        ALL.put("administration.imports.upload", com.opeshealth.medisentria.imports.ImportService.OFFICER);
+        ALL.put("administration.imports.review", com.opeshealth.medisentria.imports.ImportService.REVIEWER);
         ALL.put("operations.backups.read", BackupRecoveryService.READ);
         ALL.put("operations.backups.report.read", BackupRecoveryService.READ);
         ALL.put("operations.backups.schedule", BackupRecoveryService.SCHEDULE);
@@ -394,6 +398,9 @@ public final class Capabilities {
         ALL.put("programmes.prevention-campaigns.deliver", com.opeshealth.medisentria.programmes.PreventionCampaignService.DELIVER);
         ALL.put("programmes.prevention-campaigns.reconcile", com.opeshealth.medisentria.programmes.PreventionCampaignService.RECONCILE);
         ALL.put("programmes.prevention-campaigns.close", com.opeshealth.medisentria.programmes.PreventionCampaignService.CLOSE);
+        ALL.put("programmes.prevention-campaigns.void", com.opeshealth.medisentria.programmes.PreventionCampaignService.VOID);
+        ALL.put("programmes.prevention-campaigns.export.request", com.opeshealth.medisentria.programmes.PreventionCampaignService.EXPORT_REQUEST);
+        ALL.put("programmes.prevention-campaigns.export.decide", com.opeshealth.medisentria.programmes.PreventionCampaignService.EXPORT_DECIDE);
     }
 
     public static List<String> effective(Gate gate, Principal p) {

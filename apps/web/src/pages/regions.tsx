@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api';
+import { api, downloadCsv } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -20,6 +20,7 @@ export function RegionsWorkspace() {
   const key = useRequestKey();
   const [f, setF] = useState({ country: 'CM', authority: '', effective: '', units: '' });
   const [asOf, setAsOf] = useState('');
+  const exp = useAction();
   const [units, setUnits] = useState<Unit[]>([]);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const doImport = async () => {
@@ -56,6 +57,8 @@ export function RegionsWorkspace() {
           <Field label={t('regAsOf')}>{(id) => <input id={id} type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} required />}</Field>
         </Form>
         {look.status}
+        {asOf && <button className="btn small" disabled={exp.busy} onClick={() => exp.run(() => downloadCsv(`/geography/units/export?asOf=${encodeURIComponent(asOf)}`, `geography-units-${asOf}.csv`))}>{t('downloadCsvLabel')}</button>}
+        {exp.status}
         <Table caption={t('regAsOf')} head={[t('colLevel'), t('csCode'), t('colName'), t('colParent')]} rows={units.map((u) => [u.level, u.code, u.name, u.parentCode ?? ''])} />
       </Section>
     </Page>

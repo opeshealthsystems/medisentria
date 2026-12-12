@@ -43,4 +43,6 @@ class CommodityController {
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) LocalDate periodStart, @RequestParam(required = false) LocalDate periodEnd) {
         return service.report(Principal.from(jwt), periodStart, periodEnd);
     }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) LocalDate periodStart, @RequestParam(required = false) LocalDate periodEnd) { return exporter.csv(Principal.from(jwt), "commodity-report", "commodity_monitoring", () -> service.report(Principal.from(jwt), periodStart, periodEnd)); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

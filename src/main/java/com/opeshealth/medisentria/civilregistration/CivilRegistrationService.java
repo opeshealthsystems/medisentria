@@ -32,11 +32,11 @@ public class CivilRegistrationService {
     static final String PURPOSE_NAME = "civil_registration";
     static final Set<String> PURPOSE = Set.of(PURPOSE_NAME);
     static final String CONTRACT = "civil-notice-v1";
-    public static final Gate.Requirement PREPARE = Gate.Requirement.of(Set.of("civil_registry_officer"), PURPOSE, false);
+    public static final Gate.Requirement PREPARE = Gate.Requirement.of(Set.of("civil_liaison", "civil_registry_officer"), PURPOSE, false);
     public static final Gate.Requirement VALIDATE = Gate.Requirement.of(Set.of("registry_steward"), PURPOSE, false);
-    public static final Gate.Requirement SEND = Gate.Requirement.of(Set.of("civil_registry_officer"), PURPOSE, false);
-    public static final Gate.Requirement RECEIVE = Gate.Requirement.of(Set.of("civil_registry_officer"), PURPOSE, false);
-    public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("civil_registry_officer", "registry_steward"), PURPOSE, false);
+    public static final Gate.Requirement SEND = Gate.Requirement.of(Set.of("civil_liaison", "civil_registry_officer"), PURPOSE, false);
+    public static final Gate.Requirement RECEIVE = Gate.Requirement.of(Set.of("civil_liaison", "civil_registry_officer"), PURPOSE, false);
+    public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("civil_liaison", "civil_registry_officer", "registry_steward"), PURPOSE, false);
 
     public record EventView(String state, String ref, String actor, Instant at) {}
     public record ReceiptView(UUID receiptId, String noticeRef, String outcome, String registrationReference, String reasonCode, String eventType, LocalDate eventDate, String registryPersonLink,
@@ -237,9 +237,12 @@ public class CivilRegistrationService {
         gate.require(p, "CIVIL_LIST", READ);
         UUID t = p.scope().tenantId();
         List<Summary> out = new ArrayList<>();
-        for (UUID id : db.queryForList("select notice_id from civil_notice where tenant_id=? order by created_at desc limit 300", UUID.class, t)) {
+        // The state is derived per notice, so the cap is applied after the state filter: an older matching notice is never hidden behind newer non-matching ones.
+        boolean filtered = state != null && !state.isBlank();
+        for (UUID id : db.queryForList("select notice_id from civil_notice where tenant_id=? order by created_at desc" + (filtered ? "" : " limit 300"), UUID.class, t)) {
+            if (out.size() >= 300) break;
             NoticeView v = view(p, id);
-            if (state != null && !state.isBlank() && !v.state().equals(state)) continue;
+            if (filtered && !v.state().equals(state)) continue;
             out.add(new Summary(id, v.noticeRef(), v.eventType(), v.eventDate(), v.state(), v.supersededBy() != null, v.createdAt()));
         }
         audit.record(p, "CIVIL_LIST", "civil_notice", "list", PURPOSE_NAME, "LISTED");

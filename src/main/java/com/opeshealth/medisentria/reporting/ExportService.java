@@ -38,7 +38,7 @@ public class ExportService {
     private final List<ExchangeTransport> transports;
     public ExportService(JdbcTemplate db, Gate gate, AuditService audit, Indicators indicators, List<ExchangeTransport> transports) { this.db = db; this.gate = gate; this.audit = audit; this.indicators = indicators; this.transports = transports; }
 
-    static String sha256(String s) { try { StringBuilder b = new StringBuilder(); for (byte x : MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))) b.append(String.format("%02x", x)); return b.toString(); } catch (Exception e) { throw new IllegalStateException(e); } }
+    public static String sha256(String s) { try { StringBuilder b = new StringBuilder(); for (byte x : MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))) b.append(String.format("%02x", x)); return b.toString(); } catch (Exception e) { throw new IllegalStateException(e); } }
     /** The indicator definition the figures were computed under: the ordered key list plus disclosure policy, so the same hash means the same computation. */
     static String definitionHash() { return sha256(String.join(",", Indicators.KEYS) + "|threshold=" + Disclosure.DEFAULT_THRESHOLD + "|groups=" + Disclosure.GROUPS); }
 

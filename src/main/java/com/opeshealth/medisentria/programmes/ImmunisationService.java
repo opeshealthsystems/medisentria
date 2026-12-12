@@ -239,7 +239,7 @@ public class ImmunisationService {
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getTimestamp(4).toInstant(), rs.getString(5) }, p.scope().tenantId(), c.doseId());
         if (!prior.isEmpty()) {
             Object[] o = prior.getFirst();
-            if (o[0].equals(personId) && o[1].equals(c.vaccineCode()) && o[2].equals(c.doseNumber()) && ((Instant) o[3]).toEpochMilli() == c.administeredAt().toEpochMilli() && o[4].equals(c.evidenceRef())) return person(p, personId);
+            if (o[0].equals(personId) && o[1].equals(c.vaccineCode()) && o[2].equals(c.doseNumber()) && ((Instant) o[3]).equals(c.administeredAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS)) && o[4].equals(c.evidenceRef())) return person(p, personId);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         ScheduleView sch = inForce(p).orElseThrow(() -> gate.reject(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", "NO_APPROVED_SCHEDULE"));

@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
  * revoked in the same transaction. Invariants: no unrestricted impersonation (access is always to a named, non-wildcard scope, for at most eight hours, approved by somebody else,
  * and expires on its own); attached data must be declared redacted and free text is refused when it looks like it carries identifiers; security incidents cannot be classified
  * without a response plan reference. Tables are append-only with forced RLS; state is derived from the latest event. Native implementation (binding reuse decision: NATIVE).
- * Gaps: support access is a recorded authorisation, it does not yet mint a scoped session in the identity module; the response plan reference is not checked against a plan
+ * Support access grants mint a scoped, self-expiring session in the identity module (revoked on revoke/resolve). Gaps: the response plan reference is not checked against a plan
  * register; the redaction check is a heuristic guard, not a de-identification service.
  */
 @Service
@@ -47,7 +47,20 @@ public class SupportCaseService {
     private final JdbcTemplate db;
     private final Gate gate;
     private final AuditService audit;
-    public SupportCaseService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+    private final com.opeshealth.medisentria.foundation.identity.IdentityService identity;
+    public SupportCaseService(JdbcTemplate db, Gate gate, AuditService audit, com.opeshealth.medisentria.foundation.identity.IdentityService identity) { this.db = db; this.gate = gate; this.audit = audit; this.identity = identity; }
+
+    /** Identity session reference minted for one support access grant: distinct per grant (the n-th grant of the case), stable for replays of that grant. */
+    public static String sessionRef(UUID caseId, int grantNumber) { return "support-case:" + caseId + ":" + grantNumber; }
+    static String sessionRef(CaseView v) { return sessionRef(v.caseId(), (int) v.timeline().stream().filter(e -> e.type().equals("ACCESS_GRANTED")).count()); }
+
+    /** Whether the case's support access is currently backed by a live, scoped identity session (and the requested scope matches). */
+    @Transactional(readOnly = true)
+    public boolean accessActive(Principal p, UUID id, String scopeRef) {
+        gate.require(p, "SUPPORT_CASE_READ", READ);
+        CaseView v = view(p, id);
+        return v.accessStatus().equals("GRANTED") && scopeRef != null && scopeRef.equals(v.accessScopeRef()) && identity.supportSessionActive(p, sessionRef(v), Instant.now());
+    }
 
     /** True when free text looks like it carries an identifier (long digit runs, e-mail addresses, telephone numbers). */
     static boolean looksIdentifying(String text) { return text != null && IDENTIFIER_LIKE.matcher(text).find(); }
@@ -178,6 +191,7 @@ public class SupportCaseService {
         if (p.actor().equals(v.accessRequestedBy()) || p.actor().equals(v.openedBy())) throw refuse(p, "SUPPORT_ACCESS_APPROVE", id, "SELF_APPROVAL");
         Integer minutes = v.timeline().reversed().stream().filter(e -> e.type().equals("ACCESS_REQUESTED")).findFirst().orElseThrow().minutes();
         event(p, id, "ACCESS_GRANTED", null, null, approvalRef, v.accessScopeRef(), minutes);
+        identity.issueSupportSession(p, v.accessRequestedBy(), sessionRef(view(p, id)), v.accessScopeRef(), Instant.now().plus(Duration.ofMinutes(minutes)));
         audit.record(p, "SUPPORT_ACCESS_APPROVE", "sc_case", id.toString(), "support_operations", "ACCESS_GRANTED");
         return view(p, id);
     }
@@ -191,6 +205,7 @@ public class SupportCaseService {
         if (v.accessStatus().equals("REVOKED")) return v;
         if (v.accessStatus().equals("NONE")) throw new FoundationExceptions.Conflict("INVALID_STATE_ACCESS_NONE");
         event(p, id, "ACCESS_REVOKED", null, null, reasonCode, v.accessScopeRef(), null);
+        identity.revokeSupportSession(p, sessionRef(v));
         audit.record(p, "SUPPORT_ACCESS_REVOKE", "sc_case", id.toString(), "support_operations", "ACCESS_REVOKED");
         return view(p, id);
     }
@@ -205,6 +220,7 @@ public class SupportCaseService {
         if (!v.status().equals("CLASSIFIED")) throw invalid(v);
         if (!v.accessStatus().equals("NONE") && !v.accessStatus().equals("REVOKED")) {
             event(p, id, "ACCESS_REVOKED", null, null, "CASE_RESOLVED", v.accessScopeRef(), null);
+            identity.revokeSupportSession(p, sessionRef(v));
             audit.record(p, "SUPPORT_ACCESS_REVOKE", "sc_case", id.toString(), "support_operations", "ACCESS_REVOKED");
         }
         event(p, id, "RESOLVED", null, null, closureRef, null, null);
@@ -222,11 +238,16 @@ public class SupportCaseService {
         if (status != null && !status.isBlank()) Check.in(status, STATES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 200) throw new IllegalArgumentException("Invalid search");
-        return db.queryForList("select case_id from sc_case where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i))
+        // Stored-column predicates run in SQL before any cap; derived status is filtered afterwards and only then capped at 200.
+        String like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        return db.queryForList("select case_id from sc_case where tenant_id=? and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz)"
+                + " and (?='' or lower(ticket_ref) like ? or lower(summary) like ?) order by created_at desc", UUID.class, p.scope().tenantId(),
+                ts(from), ts(from), ts(to), ts(to), q, like, like).stream().map(i -> view(p, i))
             .filter(v -> status == null || status.isBlank() || v.status().equals(status))
-            .filter(v -> from == null || !v.createdAt().isBefore(from)).filter(v -> to == null || v.createdAt().isBefore(to))
-            .filter(v -> q.isEmpty() || v.ticketRef().toLowerCase(Locale.ROOT).contains(q) || v.summary().toLowerCase(Locale.ROOT).contains(q)).toList();
+            .limit(200).toList();
     }
+
+    private static java.sql.Timestamp ts(Instant i) { return i == null ? null : java.sql.Timestamp.from(i); }
 
     /** Response SLA and recurring incidents. Response is the first classification. Cases still unanswered past their target count as breached. Mean is null, never zero, when none responded. */
     @Transactional

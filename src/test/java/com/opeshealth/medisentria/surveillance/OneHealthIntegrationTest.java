@@ -181,4 +181,87 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertEquals("OH-D1", capture(c, "OH-D1", null).areaCode());
         assertEquals(1, adminCount("select count(*) from oh_signal where tenant_id=? and geography_version_id=?", c.tenant(), v2), "resolved against the version in force");
     }
+
+    private UUID facilityIn(UUID t, String geographyCode) {
+        UUID f = UUID.randomUUID();
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,1,?,'authority:syn','NATIONAL_REGISTRY','lic:syn',current_date+365,?,'rep:syn','fixture')",
+            t, f, "SYN-" + f.toString().substring(0, 8), geographyCode);
+        adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'ACTIVATED','fixture')", t, f);
+        return f;
+    }
+
+    @Test void aFacilityScopedOfficerSeesAndCapturesOnlyInTheirFacilityArea() { // MS-26 facility/geography scope
+        Ctx c = ctx();
+        adminSql("insert into geography_unit(tenant_id,version_id,code,level,name,parent_code,valid_from) select tenant_id,version_id,'OH-D2','DISTRICT','Fixture district two','OH-R1','2020-01-01' from geography_version where tenant_id=?", c.tenant());
+        UUID fac = facilityIn(c.tenant(), "OH-D1");
+        String local = subject("ohl");
+        grant(c.tenant(), local, "one_health_officer", "one_health_surveillance", "facility:" + fac);
+        var inHealthArea = capture(c, "OH-H1", null);
+        var inDistrict = capture(c, "OH-D1", null);
+        var elsewhere = capture(c, "OH-D2", null);
+        var seen = svc.signals(c.as(local), null, null, null, null).stream().map(SignalView::signalId).toList();
+        assertTrue(seen.contains(inHealthArea.signalId()) && seen.contains(inDistrict.signalId())); assertFalse(seen.contains(elsewhere.signalId()));
+        assertEquals(3, svc.signals(c.as(c.commander()), null, null, null, null).size(), "a tenant-wide grant is unrestricted");
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), elsewhere.signalId()));
+        assertEquals(inDistrict.signalId(), svc.detail(c.as(local), inDistrict.signalId()).signalId());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.capture(c.as(local), UUID.randomUUID(), ref(), "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-D2", SEEN, "MEDIUM", "evidence:x", null));
+        UUID replayId = UUID.randomUUID(); String replayRef = ref();
+        assertEquals("CAPTURED", svc.capture(c.as(local), replayId, replayRef, "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-H1", SEEN, "MEDIUM", "evidence:x", null).status());
+        assertEquals(replayId, svc.capture(c.as(local), replayId, replayRef, "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-H1", SEEN, "MEDIUM", "evidence:x", null).signalId(), "an in-scope replay is idempotent");
+        String moved = subject("ohm"); // same signal, replayed by an officer whose facility lies elsewhere: the replay must not disclose it
+        grant(c.tenant(), moved, "one_health_officer", "one_health_surveillance", "facility:" + facilityIn(c.tenant(), "OH-D2"));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.capture(c.as(moved), replayId, replayRef, "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-H1", SEEN, "MEDIUM", "evidence:x", null));
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.validate(c.as(local), elsewhere.signalId(), "VALIDATED", "HIGH", "LAB_CONFIRMED"), "validation stays a tenant-wide role");
+        String nowhere = subject("ohn");
+        grant(c.tenant(), nowhere, "one_health_officer", "one_health_surveillance", "facility:" + facilityIn(c.tenant(), "OH-R1"));
+        var regional = svc.signals(c.as(nowhere), null, null, null, null).stream().map(SignalView::signalId).collect(java.util.stream.Collectors.toSet());
+        assertEquals(java.util.Set.of(inDistrict.signalId(), elsewhere.signalId()), regional, "a region-level facility sees its districts (direct children) but not health areas two levels down");
+    }
+
+    @Test void aReferralIsSentToItsAuthorityOnlyThroughAConfiguredContractRouteAndEveryAttemptIsKept() { // MS-26 external authority (mock transport)
+        Ctx c = ctx();
+        UUID id = capture(c, "OH-D1", null).signalId();
+        svc.validate(c.as(c.officer2()), id, "VALIDATED", "MEDIUM", "FIELD_VERIFIED");
+        UUID plain = UUID.randomUUID(), down = UUID.randomUUID(), ok = UUID.randomUUID();
+        svc.refer(c.as(c.officer()), id, plain, "WATER", "authority:water-1");
+        svc.refer(c.as(c.officer()), id, down, "WILDLIFE", "mock:down");
+        svc.refer(c.as(c.officer()), id, ok, "ANIMAL_HEALTH", "mock:authority");
+        // No contract route for a plain reference: refused and audited, nothing recorded as sent.
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.dispatch(c.as(c.officer()), id, plain, UUID.randomUUID()));
+        assertEquals(1, denials(c.tenant(), "ONE_HEALTH_AUTHORITY_ROUTE_NOT_CONFIGURED"));
+        // An unavailable authority is recorded as such and can be retried; it is never shown as sent.
+        UUID a1 = UUID.randomUUID();
+        var afterDown = svc.dispatch(c.as(c.officer()), id, down, a1);
+        assertEquals("UNAVAILABLE", afterDown.referrals().stream().filter(r -> r.referralId().equals(down)).findFirst().get().dispatch());
+        assertEquals(afterDown, svc.dispatch(c.as(c.officer()), id, down, a1), "replaying an attempt sends nothing again");
+        svc.dispatch(c.as(c.officer()), id, down, UUID.randomUUID());
+        assertEquals(2, svc.detail(c.as(c.officer()), id).referrals().stream().filter(r -> r.referralId().equals(down)).findFirst().get().dispatchAttempts());
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.dispatch(c.as(c.officer()), id, ok, a1), "an attempt id belongs to one referral");
+        // Accepted once; an accepted referral is not sent twice.
+        var sent = svc.dispatch(c.as(c.officer()), id, ok, UUID.randomUUID());
+        assertEquals("ACCEPTED", sent.referrals().stream().filter(r -> r.referralId().equals(ok)).findFirst().get().dispatch());
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.dispatch(c.as(c.officer()), id, ok, UUID.randomUUID()));
+        assertEquals(1, adminCount("select count(*) from oh_referral_dispatch where tenant_id=? and referral_id=? and outcome='ACCEPTED'", c.tenant(), ok));
+        assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='ONE_HEALTH_REFERRAL_DISPATCH' and decision='ALLOW' and reason_code='ACCEPTED'", c.tenant()));
+        // Sending needs the referring role; the commander may read but not send.
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.dispatch(c.as(c.commander()), id, down, UUID.randomUUID()));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.dispatch(c.as(c.officer()), id, UUID.randomUUID(), UUID.randomUUID()), "an unknown referral is not found");
+    }
+
+    @Test void concurrentDispatchesOfOneReferralReachTheAuthorityOnce() throws Exception { // MS-26 dispatch concurrency
+        Ctx c = ctx();
+        UUID id = capture(c, "OH-D1", null).signalId();
+        svc.validate(c.as(c.officer2()), id, "VALIDATED", "MEDIUM", "FIELD_VERIFIED");
+        UUID referral = UUID.randomUUID();
+        svc.refer(c.as(c.officer()), id, referral, "ANIMAL_HEALTH", "slowtest:authority");
+        int before = SlowTestAuthorityTransport.SENT.get();
+        var start = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Boolean> attempt = () -> { start.await(); try { svc.dispatch(c.as(c.officer()), id, referral, UUID.randomUUID()); return true; } catch (FoundationExceptions.Conflict e) { return false; } };
+            var a = pool.submit(attempt); var b = pool.submit(attempt); start.countDown();
+            assertNotEquals(a.get(30, java.util.concurrent.TimeUnit.SECONDS), b.get(30, java.util.concurrent.TimeUnit.SECONDS), "exactly one dispatch goes through; the other sees it already accepted");
+        }
+        assertEquals(1, SlowTestAuthorityTransport.SENT.get() - before, "the authority receives the referral once");
+        assertEquals(1, adminCount("select count(*) from oh_referral_dispatch where tenant_id=? and referral_id=?", c.tenant(), referral));
+    }
 }

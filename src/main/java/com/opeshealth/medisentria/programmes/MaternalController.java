@@ -33,5 +33,6 @@ class MaternalController {
     @PostMapping("/records/{id}/events/{eventId}/verification") MaternalService.EpisodeView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID eventId, @RequestBody DecisionBody b) { return service.verifyEvent(Principal.from(jwt), id, eventId, b.decision(), b.reasonCode()); }
     @PostMapping("/records/{id}/referrals") MaternalService.EpisodeView refer(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReferralBody b) { return service.refer(Principal.from(jwt), id, b.referralId(), b.reasonCode(), b.destinationRef()); }
     @GetMapping("/report") MaternalService.Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt) { return com.opeshealth.medisentria.reporting.ReportCsv.response("maternal-health-report", service.report(Principal.from(jwt))); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt) { return exporter.csv(Principal.from(jwt), "maternal-health-report", "maternal_health", () -> service.report(Principal.from(jwt))); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

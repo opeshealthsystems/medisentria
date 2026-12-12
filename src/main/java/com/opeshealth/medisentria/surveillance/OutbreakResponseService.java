@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
  * MS-07 outbreak investigation and response. An incident is opened only from an MS-06 threshold signal that a person sent to investigation. State (OPEN, INVESTIGATING, CONFIRMED or
  * RULED_OUT, CLOSED), the commander and task completion are derived from append-only events. Invariants: an outbreak is never confirmed without a government reviewer who is not the
  * commander, with step-up, a protocol reference and at least one linked case; incident ownership changes only when the receiving commander acknowledges a transfer; closing needs
- * every response task complete and a review by someone other than the commander. Gap: the protocol is a reference supplied by the reviewer, not yet checked against a governed protocol register.
+ * every response task complete and a review by someone other than the commander. The protocol must be in the
+ * versioned protocol register: the newest approved version for the incident's condition governs, and the decision records that exact version.
  */
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
@@ -25,11 +26,17 @@ public class OutbreakResponseService {
     public static final Gate.Requirement TASK = Gate.Requirement.of(Set.of("incident_commander", "district_officer"), PURPOSE, false);
     public static final Gate.Requirement DECIDE = Gate.Requirement.of(Set.of("government_reviewer"), PURPOSE, true);
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("incident_commander", "district_officer", "government_reviewer"), PURPOSE, false);
+    public static final Gate.Requirement PROTOCOL_PROPOSE = Gate.Requirement.of(Set.of("incident_commander", "district_officer", "government_reviewer"), PURPOSE, false);
+    public static final Gate.Requirement PROTOCOL_DECIDE = Gate.Requirement.of(Set.of("government_reviewer"), PURPOSE, true);
+
+    public record ProtocolCommand(UUID protocolId, String protocolRef, String conditionCode, String title, String steps) {}
+    /** {@code inForce}: approved and no newer version of the same reference is approved. */
+    public record ProtocolView(UUID protocolId, String protocolRef, int version, String conditionCode, String title, String steps, String proposedBy, String state, String decidedBy, String approvalRef, boolean inForce, Instant createdAt) {}
 
     public record Link(String ref, Instant at) {}
     public record TaskView(UUID taskId, String title, String actionOwner, Instant dueAt, boolean done, boolean overdue, String outcomeRef, Instant doneAt) {}
     public record IncidentView(UUID incidentId, String incidentRef, UUID signalRef, String conditionCode, String status, String commander, UUID pendingTransferId, String pendingTransferTo,
-        String protocolRef, String reviewRef, List<Link> caseRefs, List<Link> sampleRefs, List<TaskView> tasks, Instant createdAt) {}
+        String protocolRef, String reviewRef, List<Link> caseRefs, List<Link> sampleRefs, List<TaskView> tasks, Instant createdAt, Integer protocolVersion) {}
     public record Report(long incidents, long openIncidents, long investigating, long confirmed, long ruledOut, long closed, long noActionYet, long tasks, long tasksDone, long tasksOverdue, double meanHoursToFirstAction) {}
 
     private final JdbcTemplate db;
@@ -38,23 +45,24 @@ public class OutbreakResponseService {
     public OutbreakResponseService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
 
     private static final String STATE = "coalesce((select s.state from ob_state s where s.tenant_id=i.tenant_id and s.incident_id=i.incident_id order by s.seq desc limit 1),'OPEN')";
-    private static final String COMMANDER = "coalesce((select tr.to_commander from ob_transfer_ack a join ob_transfer tr on tr.tenant_id=a.tenant_id and tr.transfer_id=a.transfer_id where a.tenant_id=i.tenant_id and tr.incident_id=i.incident_id order by a.seq desc limit 1), i.commander)";
+    private static final String COMMANDER = "coalesce((select tr.to_commander from ob_transfer_ack a join ob_transfer tr on tr.tenant_id=a.tenant_id and tr.transfer_id=a.transfer_id where a.tenant_id=i.tenant_id and tr.incident_id=i.incident_id and not exists(select 1 from ob_transfer_cancel x where x.tenant_id=tr.tenant_id and x.transfer_id=tr.transfer_id) order by a.seq desc limit 1), i.commander)";
 
     private IncidentView view(Principal p, UUID id) {
         UUID t = p.scope().tenantId();
         var r = db.query("select i.incident_ref,i.evaluation_id,i.condition_code," + STATE + " as st," + COMMANDER + " as cmd,i.created_at,"
             + "(select s.protocol_ref from ob_state s where s.tenant_id=i.tenant_id and s.incident_id=i.incident_id and s.protocol_ref is not null order by s.seq desc limit 1) as proto,"
-            + "(select s.review_ref from ob_state s where s.tenant_id=i.tenant_id and s.incident_id=i.incident_id and s.review_ref is not null order by s.seq desc limit 1) as rev"
+            + "(select s.review_ref from ob_state s where s.tenant_id=i.tenant_id and s.incident_id=i.incident_id and s.review_ref is not null order by s.seq desc limit 1) as rev,"
+            + "(select pr.version from ob_state s join ob_protocol pr on pr.tenant_id=s.tenant_id and pr.protocol_id=s.protocol_id where s.tenant_id=i.tenant_id and s.incident_id=i.incident_id and s.protocol_id is not null order by s.seq desc limit 1) as pv"
             + " from ob_incident i where i.tenant_id=? and i.incident_id=?",
-            (rs, n) -> new Object[] { rs.getString(1), rs.getObject(2, UUID.class), rs.getString(3), rs.getString("st"), rs.getString("cmd"), rs.getTimestamp(6).toInstant(), rs.getString("proto"), rs.getString("rev") }, t, id);
+            (rs, n) -> new Object[] { rs.getString(1), rs.getObject(2, UUID.class), rs.getString(3), rs.getString("st"), rs.getString("cmd"), rs.getTimestamp(6).toInstant(), rs.getString("proto"), rs.getString("rev"), rs.getObject("pv") }, t, id);
         if (r.isEmpty()) throw new FoundationExceptions.Missing();
         Object[] o = r.getFirst();
-        var pending = db.query("select tr.transfer_id,tr.to_commander from ob_transfer tr where tr.tenant_id=? and tr.incident_id=? and not exists(select 1 from ob_transfer_ack a where a.tenant_id=tr.tenant_id and a.transfer_id=tr.transfer_id) order by tr.created_at desc limit 1",
+        var pending = db.query("select tr.transfer_id,tr.to_commander from ob_transfer tr where tr.tenant_id=? and tr.incident_id=? and not exists(select 1 from ob_transfer_ack a where a.tenant_id=tr.tenant_id and a.transfer_id=tr.transfer_id) and not exists(select 1 from ob_transfer_cancel x where x.tenant_id=tr.tenant_id and x.transfer_id=tr.transfer_id) order by tr.created_at desc limit 1",
             (rs, n) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2) }, t, id);
         var tasks = db.query("select k.task_id,k.title,k.action_owner,k.due_at,d.outcome_ref,d.occurred_at from ob_task k left join ob_task_done d on d.tenant_id=k.tenant_id and d.task_id=k.task_id where k.tenant_id=? and k.incident_id=? order by k.created_at,k.task_id",
             (rs, n) -> { Instant due = rs.getTimestamp(4).toInstant(); boolean done = rs.getString(5) != null; return new TaskView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), due, done, !done && due.isBefore(Instant.now()), rs.getString(5), done ? rs.getTimestamp(6).toInstant() : null); }, t, id);
         return new IncidentView(id, (String) o[0], (UUID) o[1], (String) o[2], (String) o[3], (String) o[4], pending.isEmpty() ? null : (UUID) pending.getFirst()[0], pending.isEmpty() ? null : (String) pending.getFirst()[1],
-            (String) o[6], (String) o[7], links(t, id, "CASE"), links(t, id, "SAMPLE"), tasks, (Instant) o[5]);
+            (String) o[6], (String) o[7], links(t, id, "CASE"), links(t, id, "SAMPLE"), tasks, (Instant) o[5], (Integer) o[8]);
     }
 
     private List<Link> links(UUID t, UUID id, String kind) {
@@ -187,13 +195,38 @@ public class OutbreakResponseService {
         Check.required(transferId, "transferId");
         UUID t = p.scope().tenantId();
         view(p, id);
-        var tr = db.query("select tr.to_commander,exists(select 1 from ob_transfer_ack a where a.tenant_id=tr.tenant_id and a.transfer_id=tr.transfer_id) from ob_transfer tr where tr.tenant_id=? and tr.transfer_id=? and tr.incident_id=?",
-            (rs, n) -> new Object[] { rs.getString(1), rs.getBoolean(2) }, t, transferId, id);
+        lockTransfer(t, transferId);
+        var tr = db.query("select tr.to_commander,exists(select 1 from ob_transfer_ack a where a.tenant_id=tr.tenant_id and a.transfer_id=tr.transfer_id),exists(select 1 from ob_transfer_cancel x where x.tenant_id=tr.tenant_id and x.transfer_id=tr.transfer_id) from ob_transfer tr where tr.tenant_id=? and tr.transfer_id=? and tr.incident_id=?",
+            (rs, n) -> new Object[] { rs.getString(1), rs.getBoolean(2), rs.getBoolean(3) }, t, transferId, id);
         if (tr.isEmpty()) throw new FoundationExceptions.Missing();
+        if (Boolean.TRUE.equals(tr.getFirst()[2])) throw new FoundationExceptions.Conflict("TRANSFER_CANCELLED");
         if (!p.actor().equals(tr.getFirst()[0])) throw gate.reject(p, "OUTBREAK_TRANSFER_ACK", "ob_incident", id.toString(), "outbreak_response", "NOT_RECEIVING_COMMANDER");
         if (Boolean.TRUE.equals(tr.getFirst()[1])) return view(p, id);
         db.update("insert into ob_transfer_ack(tenant_id,transfer_id,actor) values (?,?,?)", t, transferId, p.actor());
         audit.record(p, "OUTBREAK_TRANSFER_ACK", "ob_incident", id.toString(), "outbreak_response", "ACKNOWLEDGED");
+        return view(p, id);
+    }
+
+    /** Serialises the terminal events of one handover (acknowledgement, withdrawal): both take this lock and re-read state under it, so exactly one can win. */
+    private void lockTransfer(UUID tenant, UUID transferId) { db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))::text", String.class, "ob_transfer:" + tenant + ":" + transferId); }
+
+    /** The sending commander withdraws a handover that has not been acknowledged; ownership never moved, and a cancelled handover can no longer be acknowledged. Replay-safe. */
+    @Transactional
+    public IncidentView cancelTransfer(Principal p, UUID id, UUID transferId, String reasonCode) {
+        gate.require(p, "OUTBREAK_TRANSFER_CANCEL", MANAGE);
+        Check.required(transferId, "transferId"); Check.match(reasonCode, Check.CODE, "reasonCode");
+        UUID t = p.scope().tenantId();
+        view(p, id);
+        lockTransfer(t, transferId);
+        var tr = db.query("select tr.from_commander,exists(select 1 from ob_transfer_ack a where a.tenant_id=tr.tenant_id and a.transfer_id=tr.transfer_id),(select x.reason_code from ob_transfer_cancel x where x.tenant_id=tr.tenant_id and x.transfer_id=tr.transfer_id) from ob_transfer tr where tr.tenant_id=? and tr.transfer_id=? and tr.incident_id=?",
+            (rs, n) -> new Object[] { rs.getString(1), rs.getBoolean(2), rs.getString(3) }, t, transferId, id);
+        if (tr.isEmpty()) throw new FoundationExceptions.Missing();
+        Object[] o = tr.getFirst();
+        if (!p.actor().equals(o[0])) throw gate.reject(p, "OUTBREAK_TRANSFER_CANCEL", "ob_incident", id.toString(), "outbreak_response", "NOT_SENDING_COMMANDER");
+        if (o[2] != null) { if (o[2].equals(reasonCode)) return view(p, id); throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
+        if (Boolean.TRUE.equals(o[1])) throw new FoundationExceptions.Conflict("TRANSFER_ALREADY_ACKNOWLEDGED");
+        db.update("insert into ob_transfer_cancel(tenant_id,transfer_id,reason_code,actor) values (?,?,?,?)", t, transferId, reasonCode, p.actor());
+        audit.record(p, "OUTBREAK_TRANSFER_CANCEL", "ob_incident", id.toString(), "outbreak_response", "CANCELLED");
         return view(p, id);
     }
 
@@ -208,9 +241,75 @@ public class OutbreakResponseService {
         if (!v.status().equals("INVESTIGATING")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + v.status());
         if (p.actor().equals(v.commander())) throw gate.reject(p, "OUTBREAK_INCIDENT_DECIDE", "ob_incident", id.toString(), "outbreak_response", "CONFIRMER_IS_COMMANDER");
         if (target.equals("CONFIRMED") && v.caseRefs().isEmpty()) throw gate.reject(p, "OUTBREAK_INCIDENT_DECIDE", "ob_incident", id.toString(), "outbreak_response", "NO_LINKED_CASES");
-        db.update("insert into ob_state(tenant_id,incident_id,state,protocol_ref,actor) values (?,?,?,?,?)", p.scope().tenantId(), id, target, protocolRef, p.actor());
+        var inForce = db.queryForList("select x.protocol_id from (" + PROTOCOL_SELECT + ") x where x.tenant_id=? and x.protocol_ref=? and x.condition_code=? and x.in_force", UUID.class, p.scope().tenantId(), protocolRef, v.conditionCode());
+        if (inForce.isEmpty()) throw gate.reject(p, "OUTBREAK_INCIDENT_DECIDE", "ob_incident", id.toString(), "outbreak_response", "PROTOCOL_NOT_APPROVED");
+        db.update("insert into ob_state(tenant_id,incident_id,state,protocol_ref,protocol_id,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), id, target, protocolRef, inForce.getFirst(), p.actor());
         audit.record(p, "OUTBREAK_INCIDENT_DECIDE", "ob_incident", id.toString(), "outbreak_response", target);
         return view(p, id);
+    }
+
+    // ---------- protocol register ----------
+    private static final String P_STATE = "coalesce((select e.state from ob_protocol_event e where e.tenant_id=pr.tenant_id and e.protocol_id=pr.protocol_id),'PROPOSED')";
+    private static final String PROTOCOL_SELECT = "select pr.tenant_id,pr.protocol_id,pr.protocol_ref,pr.version,pr.condition_code,pr.title,pr.steps,pr.proposed_by,pr.created_at," + P_STATE + " as state,"
+        + "(select e.actor from ob_protocol_event e where e.tenant_id=pr.tenant_id and e.protocol_id=pr.protocol_id) as decided_by,"
+        + "(select e.approval_ref from ob_protocol_event e where e.tenant_id=pr.tenant_id and e.protocol_id=pr.protocol_id) as approval_ref,"
+        + "(" + P_STATE + "='APPROVED' and not exists(select 1 from ob_protocol n join ob_protocol_event ne on ne.tenant_id=n.tenant_id and ne.protocol_id=n.protocol_id and ne.state='APPROVED'"
+        + " where n.tenant_id=pr.tenant_id and n.protocol_ref=pr.protocol_ref and n.version>pr.version)) as in_force from ob_protocol pr";
+    private static final org.springframework.jdbc.core.RowMapper<ProtocolView> P_MAP = (rs, n) -> new ProtocolView(rs.getObject("protocol_id", UUID.class), rs.getString("protocol_ref"), rs.getInt("version"),
+        rs.getString("condition_code"), rs.getString("title"), rs.getString("steps"), rs.getString("proposed_by"), rs.getString("state"), rs.getString("decided_by"), rs.getString("approval_ref"),
+        rs.getBoolean("in_force"), rs.getTimestamp("created_at").toInstant());
+    private ProtocolView protocol(UUID t, UUID id) {
+        var r = db.query("select * from (" + PROTOCOL_SELECT + ") x where x.tenant_id=? and x.protocol_id=?", P_MAP, t, id);
+        if (r.isEmpty()) throw new FoundationExceptions.Missing();
+        return r.getFirst();
+    }
+
+    /** Proposes the next numbered version of a protocol reference for one condition. */
+    @Transactional
+    public ProtocolView proposeProtocol(Principal p, ProtocolCommand c) {
+        gate.require(p, "OUTBREAK_PROTOCOL_PROPOSE", PROTOCOL_PROPOSE);
+        Check.required(c, "command"); Check.required(c.protocolId(), "protocolId"); Check.match(c.protocolRef(), Check.REF, "protocolRef"); Check.match(c.conditionCode(), Check.CODE, "conditionCode");
+        Check.text(c.title(), 200, "title"); Check.text(c.steps(), 4000, "steps");
+        UUID t = p.scope().tenantId();
+        var prior = db.query("select * from (" + PROTOCOL_SELECT + ") x where x.tenant_id=? and x.protocol_id=?", P_MAP, t, c.protocolId());
+        if (!prior.isEmpty()) {
+            ProtocolView o = prior.getFirst();
+            if (o.protocolRef().equals(c.protocolRef()) && o.conditionCode().equals(c.conditionCode()) && o.title().equals(c.title()) && o.steps().equals(c.steps())) return o;
+            throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
+        }
+        db.queryForList("select pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, "ob_protocol|" + t + "|" + c.protocolRef());
+        // A reference is bound to one condition: a new version can never move it to another condition (that would silently supersede the first condition's protocol).
+        var bound = db.queryForList("select distinct condition_code from ob_protocol where tenant_id=? and protocol_ref=?", String.class, t, c.protocolRef());
+        if (!bound.isEmpty() && !bound.contains(c.conditionCode()))
+            throw gate.reject(p, "OUTBREAK_PROTOCOL_PROPOSE", "ob_protocol", c.protocolId().toString(), "outbreak_response", "PROTOCOL_CONDITION_MISMATCH");
+        int next = db.queryForObject("select coalesce(max(version),0)+1 from ob_protocol where tenant_id=? and protocol_ref=?", Integer.class, t, c.protocolRef());
+        db.update("insert into ob_protocol(tenant_id,protocol_id,protocol_ref,version,condition_code,title,steps,proposed_by) values (?,?,?,?,?,?,?,?)",
+            t, c.protocolId(), c.protocolRef(), next, c.conditionCode(), c.title(), c.steps(), p.actor());
+        audit.record(p, "OUTBREAK_PROTOCOL_PROPOSE", "ob_protocol", c.protocolId().toString(), "outbreak_response", "PROPOSED");
+        return protocol(t, c.protocolId());
+    }
+
+    /** A government reviewer other than the proposer approves or rejects a protocol version (step-up). A decision is final. */
+    @Transactional
+    public ProtocolView decideProtocol(Principal p, UUID id, String decision, String approvalRef) {
+        Check.required(id, "protocolId"); Check.in(decision, Set.of("APPROVE", "REJECT"), "decision"); Check.match(approvalRef, Check.REF, "approvalRef");
+        gate.require(p, "OUTBREAK_PROTOCOL_DECIDE", PROTOCOL_DECIDE);
+        UUID t = p.scope().tenantId();
+        ProtocolView v = protocol(t, id);
+        String target = decision.equals("APPROVE") ? "APPROVED" : "REJECTED";
+        if (v.state().equals(target)) return v;
+        if (!v.state().equals("PROPOSED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + v.state());
+        if (v.proposedBy().equals(p.actor())) throw gate.reject(p, "OUTBREAK_PROTOCOL_DECIDE", "ob_protocol", id.toString(), "outbreak_response", "SELF_APPROVAL");
+        db.update("insert into ob_protocol_event(tenant_id,protocol_id,state,approval_ref,actor) values (?,?,?,?,?)", t, id, target, approvalRef, p.actor());
+        audit.record(p, "OUTBREAK_PROTOCOL_DECIDE", "ob_protocol", id.toString(), "outbreak_response", target);
+        return protocol(t, id);
+    }
+
+    /** The register, newest version first per reference; versions awaiting a decision and versions in force are listed before the cap applies. */
+    @Transactional(readOnly = true)
+    public List<ProtocolView> protocols(Principal p) {
+        gate.require(p, "OUTBREAK_PROTOCOL_LIST", READ);
+        return db.query("select * from (" + PROTOCOL_SELECT + ") x where x.tenant_id=? order by (x.state='PROPOSED') desc, x.in_force desc, x.protocol_ref, x.version desc limit 200", P_MAP, p.scope().tenantId());
     }
 
     /** Closes a decided incident: every task complete, and a review by a reviewer other than the commander. */

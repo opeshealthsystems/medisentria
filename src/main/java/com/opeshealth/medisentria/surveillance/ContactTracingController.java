@@ -19,9 +19,15 @@ class ContactTracingController {
     private final ContactTracingService service;
     ContactTracingController(ContactTracingService service) { this.service = service; }
 
+    record PurposeDecisionBody(String decision, String approvalRef) {}
+    @PostMapping("/purposes") PurposeView proposePurpose(@AuthenticationPrincipal Jwt jwt, @RequestBody PurposeCommand b) { return service.proposePurpose(Principal.from(jwt), b); }
+    @GetMapping("/purposes") List<PurposeView> purposes(@AuthenticationPrincipal Jwt jwt) { return service.purposes(Principal.from(jwt)); }
+    @PostMapping("/purposes/{id}/decision") PurposeView decidePurpose(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody PurposeDecisionBody b) { return service.decidePurpose(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
+    @PostMapping("/retention-runs") RetentionRun applyRetention(@AuthenticationPrincipal Jwt jwt) { return service.applyRetention(Principal.from(jwt)); }
     @GetMapping("/sets") List<SetView> sets(@AuthenticationPrincipal Jwt jwt) { return service.sets(Principal.from(jwt)); }
     @GetMapping("/assigned") List<ContactView> assigned(@AuthenticationPrincipal Jwt jwt) { return service.assigned(Principal.from(jwt)); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/published") ContactTracingService.PublishedReport published(@AuthenticationPrincipal Jwt jwt) { return service.publishedReport(Principal.from(jwt)); }
     @GetMapping("/incidents/{incidentId}") IncidentContacts forIncident(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID incidentId) { return service.forIncident(Principal.from(jwt), incidentId); }
     @PostMapping("/incidents/{incidentId}/contacts") ContactView create(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID incidentId, @RequestBody CreateBody b) {
         return service.create(Principal.from(jwt), b.contactId(), incidentId, b.personLink(), b.exposureDate(), b.exposureKind(), b.purposeRef(), b.retentionUntil());

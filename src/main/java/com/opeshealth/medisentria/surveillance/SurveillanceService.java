@@ -29,12 +29,24 @@ public class SurveillanceService {
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("surveillance_officer", "district_officer", "government_reviewer"), PURPOSE, false);
     public static final Gate.Requirement RECEIPT = Gate.Requirement.of(Set.of("district_officer", "government_reviewer"), PURPOSE, false);
 
-    public record PolicyCommand(UUID policyId, String codeSystem, String codeVersion, String diseaseCode, int notifyWithinHours, String legalBasis, int episodeWindowDays) {}
-    public record PolicyView(UUID policyId, String codeSystem, String codeVersion, String diseaseCode, int notifyWithinHours, String legalBasis, int episodeWindowDays, String proposedBy, String state) {}
-    public record IngestCommand(UUID signalId, String evidenceRef, String sourceVersion, String patientLink, String codeSystem, String codeVersion, String conditionCode, Instant eventTime) {}
+    /** One version of a case definition. {@code criteria} is the classification text (suspected/probable/confirmed) as approved by the authority. */
+    public record PolicyCommand(UUID policyId, String codeSystem, String codeVersion, String diseaseCode, int notifyWithinHours, String legalBasis, int episodeWindowDays, String criteria) {
+        public PolicyCommand(UUID policyId, String codeSystem, String codeVersion, String diseaseCode, int notifyWithinHours, String legalBasis, int episodeWindowDays) {
+            this(policyId, codeSystem, codeVersion, diseaseCode, notifyWithinHours, legalBasis, episodeWindowDays, null);
+        }
+    }
+    /** {@code effective}: approved and no newer version of the same definition is approved, so it governs new signals. */
+    public record PolicyView(UUID policyId, String codeSystem, String codeVersion, String diseaseCode, int notifyWithinHours, String legalBasis, int episodeWindowDays, String proposedBy, String state,
+                             int definitionVersion, String criteria, boolean effective) {}
+    /** {@code onsetDate}: symptom onset (UTC date), optional; never in the future and never after the report (event) date. */
+    public record IngestCommand(UUID signalId, String evidenceRef, String sourceVersion, String patientLink, String codeSystem, String codeVersion, String conditionCode, Instant eventTime, java.time.LocalDate onsetDate) {
+        public IngestCommand(UUID signalId, String evidenceRef, String sourceVersion, String patientLink, String codeSystem, String codeVersion, String conditionCode, Instant eventTime) {
+            this(signalId, evidenceRef, sourceVersion, patientLink, codeSystem, codeVersion, conditionCode, eventTime, null);
+        }
+    }
     public record SignalView(UUID signalId, String evidenceRef, String sourceVersion, String patientLink, String codeSystem, String codeVersion, String conditionCode,
                              Instant eventTime, UUID policyId, String state, String classification, String reasonCode, String ingestedBy, Instant ingestedAt,
-                             UUID notificationId, String notificationState, UUID episodeId) {}
+                             UUID notificationId, String notificationState, UUID episodeId, Integer casePolicyVersion, java.time.LocalDate onsetDate) {}
     public record PrepareCommand(UUID notificationId, UUID signalId, String recipientRef) {}
     public record NotificationView(UUID notificationId, UUID signalId, String recipientRef, String legalBasis, Instant deadline, int version, String state,
                                    String route, String receiptRef, boolean overdue, String createdBy) {}
@@ -49,9 +61,21 @@ public class SurveillanceService {
     // ---------- policy ----------
     private static final String POLICY_STATE = "(case when exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='REJECTED') then 'REJECTED'"
         + " when exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='APPROVED') then 'APPROVED' else 'PROPOSED' end)";
+    /** Same definition: exact code system, code version and condition code. */
+    private static final String SAME_DEF = "x.tenant_id=c.tenant_id and x.code_system=c.code_system and x.code_version=c.code_version and x.disease_code=c.disease_code";
+    /** The stored version, or (rows proposed before versions were stored) the proposal order within the definition. */
+    private static final String POLICY_VERSION = "coalesce(c.definition_version,(select count(*) from case_policy x where " + SAME_DEF + " and x.proposed_at<=c.proposed_at))::int";
+    private static final String APPROVED_X = "exists(select 1 from case_policy_event e where e.tenant_id=x.tenant_id and e.policy_id=x.policy_id and e.state='APPROVED')"
+        + " and not exists(select 1 from case_policy_event e where e.tenant_id=x.tenant_id and e.policy_id=x.policy_id and e.state='REJECTED')";
+    private static final String POLICY_VERSION_X = "coalesce(x.definition_version,(select count(*) from case_policy y where y.tenant_id=x.tenant_id and y.code_system=x.code_system and y.code_version=x.code_version and y.disease_code=x.disease_code and y.proposed_at<=x.proposed_at))";
     private static final RowMapper<PolicyView> POLICY_MAP = (rs, i) -> new PolicyView(rs.getObject("policy_id", UUID.class), rs.getString("code_system"), rs.getString("code_version"),
-        rs.getString("condition_code"), rs.getInt("notify_within_hours"), rs.getString("legal_basis"), rs.getInt("episode_window_days"), rs.getString("proposed_by"), rs.getString("state"));
-    private static final String POLICY_SELECT = "select c.policy_id,c.code_system,c.code_version,c.disease_code as condition_code,c.notify_within_hours,c.legal_basis,c.episode_window_days,c.proposed_by," + POLICY_STATE + " as state from case_policy c ";
+        rs.getString("condition_code"), rs.getInt("notify_within_hours"), rs.getString("legal_basis"), rs.getInt("episode_window_days"), rs.getString("proposed_by"), rs.getString("state"),
+        rs.getInt("definition_version"), rs.getString("criteria"), rs.getBoolean("effective"));
+    private static final String POLICY_INNER = "(select c.policy_id,c.code_system,c.code_version,c.disease_code as condition_code,c.notify_within_hours,c.legal_basis,c.episode_window_days,c.proposed_by,c.proposed_at,c.tenant_id,"
+        + POLICY_STATE + " as state," + POLICY_VERSION + " as definition_version,c.criteria from case_policy c) c0 ";
+    private static final String EFFECTIVE = "(c0.state='APPROVED' and not exists(select 1 from case_policy x where x.tenant_id=c0.tenant_id and x.code_system=c0.code_system and x.code_version=c0.code_version"
+        + " and x.disease_code=c0.condition_code and " + APPROVED_X + " and " + POLICY_VERSION_X + ">c0.definition_version))";
+    private static final String POLICY_SELECT = "select c0.*," + EFFECTIVE + " as effective from " + POLICY_INNER;
 
     @Transactional
     public PolicyView proposePolicy(Principal p, PolicyCommand c) {
@@ -60,15 +84,21 @@ public class SurveillanceService {
         Check.text(c.codeSystem(), 160, "codeSystem"); Check.text(c.codeVersion(), 80, "codeVersion"); Check.text(c.diseaseCode(), 80, "diseaseCode"); Check.text(c.legalBasis(), 200, "legalBasis");
         if (c.notifyWithinHours() < 1 || c.notifyWithinHours() > 720) throw new IllegalArgumentException("Invalid notifyWithinHours");
         if (c.episodeWindowDays() < 1 || c.episodeWindowDays() > 365) throw new IllegalArgumentException("Invalid episodeWindowDays");
-        var existing = db.query(POLICY_SELECT + "where c.tenant_id=? and c.policy_id=?", POLICY_MAP, p.scope().tenantId(), c.policyId());
+        if (c.criteria() != null) Check.text(c.criteria(), 2000, "criteria");
+        var existing = db.query(POLICY_SELECT + "where c0.tenant_id=? and c0.policy_id=?", POLICY_MAP, p.scope().tenantId(), c.policyId());
         if (!existing.isEmpty()) {
             PolicyView o = existing.getFirst();
             if (o.codeSystem().equals(c.codeSystem()) && o.codeVersion().equals(c.codeVersion()) && o.diseaseCode().equals(c.diseaseCode())
-                && o.notifyWithinHours() == c.notifyWithinHours() && o.legalBasis().equals(c.legalBasis()) && o.episodeWindowDays() == c.episodeWindowDays()) return o;
+                && o.notifyWithinHours() == c.notifyWithinHours() && o.legalBasis().equals(c.legalBasis()) && o.episodeWindowDays() == c.episodeWindowDays()
+                && Objects.equals(o.criteria(), c.criteria())) return o;
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
-        db.update("insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,episode_window_days,proposed_by) values (?,?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), c.policyId(), c.codeSystem(), c.codeVersion(), c.diseaseCode(), c.notifyWithinHours(), c.legalBasis(), c.episodeWindowDays(), p.actor());
+        // Number the version: serialise proposals of one definition so two never claim the same number (a unique index backs this).
+        db.queryForList("select pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, "case_policy|" + p.scope().tenantId() + "|" + c.codeSystem() + "|" + c.codeVersion() + "|" + c.diseaseCode());
+        int next = db.queryForObject("select count(*)+1 from case_policy where tenant_id=? and code_system=? and code_version=? and disease_code=?", Integer.class,
+            p.scope().tenantId(), c.codeSystem(), c.codeVersion(), c.diseaseCode());
+        db.update("insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,episode_window_days,proposed_by,definition_version,criteria) values (?,?,?,?,?,?,?,?,?,?,?)",
+            p.scope().tenantId(), c.policyId(), c.codeSystem(), c.codeVersion(), c.diseaseCode(), c.notifyWithinHours(), c.legalBasis(), c.episodeWindowDays(), p.actor(), next, c.criteria());
         audit.record(p, "POLICY_PROPOSE", "case_policy", c.policyId().toString(), "disease_surveillance", "PROPOSED");
         return policy(p, c.policyId());
     }
@@ -82,6 +112,10 @@ public class SurveillanceService {
         if (v.state().equals(target)) return v;
         if (!v.state().equals("PROPOSED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + v.state());
         if (v.proposedBy().equals(p.actor())) throw gate.reject(p, "POLICY_" + decision, "case_policy", policyId.toString(), "disease_surveillance", "SELF_APPROVAL");
+        // A version decided after a newer version of the same definition was approved can never become the one in force.
+        if (target.equals("APPROVED") && Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from " + POLICY_INNER + " where c0.tenant_id=? and c0.code_system=? and c0.code_version=? and c0.condition_code=?"
+                + " and c0.state='APPROVED' and c0.definition_version>?)", Boolean.class, p.scope().tenantId(), v.codeSystem(), v.codeVersion(), v.diseaseCode(), v.definitionVersion())))
+            throw gate.reject(p, "POLICY_" + decision, "case_policy", policyId.toString(), "disease_surveillance", "SUPERSEDED_VERSION");
         db.update("insert into case_policy_event(tenant_id,policy_id,state,actor,approval_ref) values (?,?,?,?,?)", p.scope().tenantId(), policyId, target, p.actor(), approvalRef);
         audit.record(p, "POLICY_" + decision, "case_policy", policyId.toString(), "disease_surveillance", target);
         return policy(p, policyId);
@@ -90,70 +124,88 @@ public class SurveillanceService {
     @Transactional(readOnly = true)
     public List<PolicyView> policies(Principal p) {
         gate.require(p, "POLICY_LIST", READ);
-        return db.query(POLICY_SELECT + "where c.tenant_id=? order by c.proposed_at desc limit 200", POLICY_MAP, p.scope().tenantId());
+        // Versions awaiting a decision and versions in force come first, so a long history never pushes them past the cap.
+        return db.query(POLICY_SELECT + "where c0.tenant_id=? order by (c0.state='PROPOSED') desc, effective desc, c0.condition_code, c0.code_system, c0.code_version, c0.definition_version desc, c0.proposed_at desc limit 200", POLICY_MAP, p.scope().tenantId());
     }
     /** For other programme modules: the approved policy an item is anchored to (caller enforces its own authorisation). */
     public PolicyView policyFor(Principal p, UUID id) { return policy(p, id); }
     PolicyView policy(Principal p, UUID id) {
-        var rows = db.query(POLICY_SELECT + "where c.tenant_id=? and c.policy_id=?", POLICY_MAP, p.scope().tenantId(), id);
+        var rows = db.query(POLICY_SELECT + "where c0.tenant_id=? and c0.policy_id=?", POLICY_MAP, p.scope().tenantId(), id);
         if (rows.isEmpty()) throw new FoundationExceptions.Missing();
         return rows.getFirst();
     }
     /** The latest approved policy for exactly this code system, version and condition code; nothing broader matches. */
     private Optional<UUID> approvedPolicy(UUID tenant, String system, String version, String code) {
-        var rows = db.query("select c.policy_id from case_policy c where c.tenant_id=? and c.code_system=? and c.code_version=? and c.disease_code=? and " + POLICY_STATE + "='APPROVED' order by c.proposed_at desc limit 1",
+        var rows = db.query("select c.policy_id from case_policy c where c.tenant_id=? and c.code_system=? and c.code_version=? and c.disease_code=? and " + POLICY_STATE + "='APPROVED' order by " + POLICY_VERSION + " desc limit 1",
             (rs, i) -> rs.getObject(1, UUID.class), tenant, system, version, code);
         return rows.stream().findFirst();
     }
+
+    // ---------- facility scope ----------
+    /** Facility-scope filter on a case_signal alias {@code s}, applied inside the query (before any LIMIT). Binds the facility array twice. */
+    private static final String IN_SCOPE = " and (?::uuid[] is null or s.facility_id = any(?::uuid[])) ";
+    private static UUID[] arr(Set<UUID> f) { return f == null ? null : f.toArray(UUID[]::new); }
+    /** Authorises the caller and returns the facilities they may see, or null for a tenant-wide grant. */
+    private UUID[] scope(Principal p, String action, Gate.Requirement r) { return arr(gate.requireScoped(p, action, r)); }
 
     // ---------- signals ----------
     private static final String SIG_STATE = "(select e.state from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1)";
     private static final String SIG_CLASS = "(select e.classification from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id and e.state='CLASSIFIED' order by e.seq desc limit 1)";
     private static final String SIG_REASON = "(select e.reason_code from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1)";
-    private static final String SIG_SELECT = "select s.signal_id,s.evidence_ref,s.source_version,s.patient_link,s.code_system,s.code_version,s.condition_code,s.event_time,"
+    private static final String SIG_SELECT = "select s.onset_date,s.signal_id,s.evidence_ref,s.source_version,s.patient_link,s.code_system,s.code_version,s.condition_code,s.event_time,"
         + "(select e.policy_id from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id and e.policy_id is not null order by e.seq desc limit 1) as policy_id,"
         + SIG_STATE + " as state," + SIG_CLASS + " as classification," + SIG_REASON + " as reason_code,s.ingested_by,s.ingested_at,"
         + "(select case when l.action='LINKED' then l.episode_id end from episode_signal_link l where l.tenant_id=s.tenant_id and l.signal_id=s.signal_id order by l.seq desc limit 1) as episode_id,"
+        + "(select " + POLICY_VERSION + " from case_policy c where c.tenant_id=s.tenant_id and c.policy_id=(select e.policy_id from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id and e.policy_id is not null order by e.seq desc limit 1)) as case_policy_version,"
         + "n.notification_id," + "(select e.state from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id order by e.seq desc limit 1) as notification_state"
         + " from case_signal s left join notification n on n.tenant_id=s.tenant_id and n.signal_id=s.signal_id ";
     private static final RowMapper<SignalView> SIG_MAP = (rs, i) -> new SignalView(rs.getObject("signal_id", UUID.class), rs.getString("evidence_ref"), rs.getString("source_version"),
         rs.getString("patient_link"), rs.getString("code_system"), rs.getString("code_version"), rs.getString("condition_code"),
         rs.getObject("event_time", java.time.OffsetDateTime.class).toInstant(), rs.getObject("policy_id", UUID.class), rs.getString("state"), rs.getString("classification"),
         rs.getString("reason_code"), rs.getString("ingested_by"), rs.getObject("ingested_at", java.time.OffsetDateTime.class).toInstant(),
-        rs.getObject("notification_id", UUID.class), rs.getString("notification_state"), rs.getObject("episode_id", UUID.class));
+        rs.getObject("notification_id", UUID.class), rs.getString("notification_state"), rs.getObject("episode_id", UUID.class),
+        (Integer) rs.getObject("case_policy_version"), rs.getObject("onset_date", java.time.LocalDate.class));
 
     @Transactional
     public SignalView ingest(Principal p, IngestCommand c) {
-        gate.require(p, "SIGNAL_INGEST", INGEST);
+        UUID[] fac = scope(p, "SIGNAL_INGEST", INGEST);
         Check.required(c, "command"); Check.required(c.signalId(), "signalId"); Check.required(c.eventTime(), "eventTime");
+        if (fac != null && !Arrays.asList(fac).contains(p.scope().facilityId()))
+            throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "FACILITY_OUT_OF_SCOPE");
         Check.match(c.evidenceRef(), Check.REF, "evidenceRef"); Check.text(c.sourceVersion(), 80, "sourceVersion"); Check.match(c.patientLink(), Check.REF, "patientLink");
         Check.text(c.codeSystem(), 160, "codeSystem"); Check.text(c.codeVersion(), 80, "codeVersion"); Check.text(c.conditionCode(), 80, "conditionCode");
         Instant when = c.eventTime().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         if (when.isAfter(Instant.now().plus(Duration.ofMinutes(5)))) throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "EVENT_IN_FUTURE");
+        if (c.onsetDate() != null) {
+            if (c.onsetDate().isAfter(java.time.LocalDate.now(java.time.ZoneOffset.UTC))) throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "ONSET_IN_FUTURE");
+            if (c.onsetDate().isAfter(when.atZone(java.time.ZoneOffset.UTC).toLocalDate())) throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "ONSET_AFTER_REPORT");
+        }
         var same = db.query(SIG_SELECT + "where s.tenant_id=? and s.signal_id=?", SIG_MAP, p.scope().tenantId(), c.signalId());
         if (!same.isEmpty()) {
+            signal(p, c.signalId(), fac); // a replay never reveals a signal outside the caller's current facilities
             SignalView o = same.getFirst();
             if (o.evidenceRef().equals(c.evidenceRef()) && o.sourceVersion().equals(c.sourceVersion()) && o.patientLink().equals(c.patientLink()) && o.codeSystem().equals(c.codeSystem())
-                && o.codeVersion().equals(c.codeVersion()) && o.conditionCode().equals(c.conditionCode()) && o.eventTime().equals(when)) return o;
+                && o.codeVersion().equals(c.codeVersion()) && o.conditionCode().equals(c.conditionCode()) && o.eventTime().equals(when)
+                && Objects.equals(o.onsetDate(), c.onsetDate())) return o;
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         var dup = db.query("select signal_id from case_signal where tenant_id=? and evidence_ref=? and source_version=?", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), c.evidenceRef(), c.sourceVersion());
         if (!dup.isEmpty()) throw new FoundationExceptions.Conflict("DUPLICATE_EVIDENCE");
         Optional<UUID> policy = approvedPolicy(p.scope().tenantId(), c.codeSystem(), c.codeVersion(), c.conditionCode());
-        db.update("insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,policy_id,ingested_by) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+        db.update("insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,policy_id,ingested_by,onset_date) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             p.scope().tenantId(), c.signalId(), p.scope().facilityId(), c.evidenceRef(), c.sourceVersion(), c.patientLink(), c.codeSystem(), c.codeVersion(), c.conditionCode(),
-            java.sql.Timestamp.from(when), policy.orElse(null), p.actor());
+            java.sql.Timestamp.from(when), policy.orElse(null), p.actor(), c.onsetDate() == null ? null : java.sql.Date.valueOf(c.onsetDate()));
         db.update("insert into case_signal_event(tenant_id,signal_id,state,reason_code,policy_id,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), c.signalId(),
             policy.isPresent() ? "CANDIDATE" : "QUARANTINED", policy.isPresent() ? null : "NO_APPROVED_POLICY", policy.orElse(null), p.actor());
         audit.record(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", policy.isPresent() ? "CANDIDATE" : "QUARANTINED_NO_APPROVED_POLICY");
-        return signal(p, c.signalId());
+        return signal(p, c.signalId(), fac);
     }
 
     /** After a policy is approved, a quarantined signal can be evaluated again. Candidates and classified signals are never changed. */
     @Transactional
     public SignalView reevaluate(Principal p, UUID signalId) {
-        gate.require(p, "SIGNAL_REEVALUATE", INGEST);
-        SignalView s = signal(p, signalId);
+        UUID[] fac = scope(p, "SIGNAL_REEVALUATE", INGEST);
+        SignalView s = signal(p, signalId, fac);
         if (!s.state().equals("QUARANTINED")) return s;
         Optional<UUID> policy = approvedPolicy(p.scope().tenantId(), s.codeSystem(), s.codeVersion(), s.conditionCode());
         if (policy.isEmpty()) throw gate.reject(p, "SIGNAL_REEVALUATE", "case_signal", signalId.toString(), "disease_surveillance", "NO_APPROVED_POLICY");
@@ -164,9 +216,9 @@ public class SurveillanceService {
 
     @Transactional
     public SignalView classify(Principal p, UUID signalId, String classification) {
-        gate.require(p, "SIGNAL_CLASSIFY", REVIEW);
+        UUID[] fac = scope(p, "SIGNAL_CLASSIFY", REVIEW);
         Check.in(classification, CLASSIFICATIONS, "classification");
-        SignalView s = signal(p, signalId);
+        SignalView s = signal(p, signalId, fac);
         if (s.state().equals("CLASSIFIED") && classification.equals(s.classification())) return s;
         if (!s.state().equals("CANDIDATE")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + s.state());
         // A person decides: the officer who ingested the evidence may not also classify it.
@@ -179,9 +231,9 @@ public class SurveillanceService {
     /** Retraction removes the signal from every projection and withdraws a notification that has not been acknowledged. */
     @Transactional
     public SignalView retract(Principal p, UUID signalId, String reasonCode) {
-        gate.require(p, "SIGNAL_RETRACT", REVIEW);
+        UUID[] fac = scope(p, "SIGNAL_RETRACT", REVIEW);
         Check.match(reasonCode, Check.CODE, "reasonCode");
-        SignalView s = signal(p, signalId);
+        SignalView s = signal(p, signalId, fac);
         if (s.state().equals("RETRACTED")) return s;
         db.update("insert into case_signal_event(tenant_id,signal_id,state,reason_code,policy_id,actor) values (?,?,'RETRACTED',?,?,?)", p.scope().tenantId(), signalId, reasonCode, s.policyId(), p.actor());
         if (s.notificationId() != null && !Set.of("ACKNOWLEDGED", "WITHDRAWN").contains(s.notificationState())) {
@@ -193,16 +245,19 @@ public class SurveillanceService {
 
     @Transactional(readOnly = true)
     public List<SignalView> signals(Principal p, String state) {
-        gate.require(p, "SIGNAL_LIST", READ);
+        UUID[] fac = scope(p, "SIGNAL_LIST", READ);
         if (state != null && !state.isBlank()) {
-            return db.query("select * from (" + SIG_SELECT + "where s.tenant_id=?) x where x.state=? order by x.ingested_at desc limit 200", SIG_MAP, p.scope().tenantId(), Check.in(state, Set.of("CANDIDATE", "QUARANTINED", "CLASSIFIED", "RETRACTED"), "state"));
+            return db.query("select * from (" + SIG_SELECT + "where s.tenant_id=?" + IN_SCOPE + ") x where x.state=? order by x.ingested_at desc limit 200", SIG_MAP, p.scope().tenantId(), fac, fac,
+                Check.in(state, Set.of("CANDIDATE", "QUARANTINED", "CLASSIFIED", "RETRACTED"), "state"));
         }
-        return db.query(SIG_SELECT + "where s.tenant_id=? order by s.ingested_at desc limit 200", SIG_MAP, p.scope().tenantId());
+        return db.query(SIG_SELECT + "where s.tenant_id=?" + IN_SCOPE + "order by s.ingested_at desc limit 200", SIG_MAP, p.scope().tenantId(), fac, fac);
     }
     @Transactional(readOnly = true)
-    public SignalView signalDetail(Principal p, UUID id) { gate.require(p, "SIGNAL_READ", READ); return signal(p, id); }
-    SignalView signal(Principal p, UUID id) {
-        var rows = db.query(SIG_SELECT + "where s.tenant_id=? and s.signal_id=?", SIG_MAP, p.scope().tenantId(), id);
+    public SignalView signalDetail(Principal p, UUID id) { return signal(p, id, scope(p, "SIGNAL_READ", READ)); }
+    SignalView signal(Principal p, UUID id) { return signal(p, id, null); }
+    /** A signal outside the caller's facilities reads as not found. */
+    private SignalView signal(Principal p, UUID id, UUID[] fac) {
+        var rows = db.query(SIG_SELECT + "where s.tenant_id=? and s.signal_id=?" + IN_SCOPE, SIG_MAP, p.scope().tenantId(), id, fac, fac);
         if (rows.isEmpty()) throw new FoundationExceptions.Missing();
         return rows.getFirst();
     }
@@ -212,7 +267,7 @@ public class SurveillanceService {
     private static final String N_SELECT = "select n.notification_id,n.signal_id,n.recipient_ref,n.legal_basis,n.deadline,n.notification_version,n.created_by," + N_STATE + " as state,"
         + "(select e.route from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.route is not null order by e.seq desc limit 1) as route,"
         + "(select e.receipt_ref from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.receipt_ref is not null order by e.seq desc limit 1) as receipt_ref"
-        + " from notification n ";
+        + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id ";
     private static final RowMapper<NotificationView> N_MAP = (rs, i) -> {
         Instant deadline = rs.getObject("deadline", java.time.OffsetDateTime.class).toInstant();
         String state = rs.getString("state");
@@ -223,15 +278,15 @@ public class SurveillanceService {
 
     @Transactional
     public NotificationView prepare(Principal p, PrepareCommand c) {
-        gate.require(p, "NOTIFICATION_PREPARE", INGEST);
+        UUID[] fac = scope(p, "NOTIFICATION_PREPARE", INGEST);
         Check.required(c, "command"); Check.required(c.notificationId(), "notificationId"); Check.required(c.signalId(), "signalId"); Check.match(c.recipientRef(), Check.REF, "recipientRef");
         var same = db.query(N_SELECT + "where n.tenant_id=? and n.notification_id=?", N_MAP, p.scope().tenantId(), c.notificationId());
         if (!same.isEmpty()) {
-            NotificationView o = same.getFirst();
+            NotificationView o = notification(p, c.notificationId(), fac);
             if (o.signalId().equals(c.signalId()) && o.recipientRef().equals(c.recipientRef())) return o;
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
-        SignalView s = signal(p, c.signalId());
+        SignalView s = signal(p, c.signalId(), fac);
         if (!s.state().equals("CLASSIFIED")) throw gate.reject(p, "NOTIFICATION_PREPARE", "case_signal", c.signalId().toString(), "disease_surveillance", "SIGNAL_NOT_CLASSIFIED");
         if (s.notificationId() != null) throw new FoundationExceptions.Conflict("NOTIFICATION_EXISTS");
         PolicyView policy = policy(p, s.policyId());
@@ -240,56 +295,56 @@ public class SurveillanceService {
             p.scope().tenantId(), c.notificationId(), c.signalId(), c.recipientRef(), policy.legalBasis(), java.sql.Timestamp.from(deadline), p.actor());
         db.update("insert into notification_event(tenant_id,notification_id,state,actor) values (?,?,'DRAFT',?)", p.scope().tenantId(), c.notificationId(), p.actor());
         audit.record(p, "NOTIFICATION_PREPARE", "notification", c.notificationId().toString(), "disease_surveillance", "DRAFT");
-        return notification(p, c.notificationId());
+        return notification(p, c.notificationId(), fac);
     }
 
     /** Sending hands the notification to one route. SENT is not success: only a recorded receipt acknowledges it. */
     @Transactional
     public NotificationView send(Principal p, UUID id, String route) {
-        gate.require(p, "NOTIFICATION_SEND", INGEST);
+        UUID[] fac = scope(p, "NOTIFICATION_SEND", INGEST);
         Check.in(route, ROUTES, "route");
-        NotificationView n = notification(p, id);
+        NotificationView n = notification(p, id, fac);
         if (n.state().equals("SENT") && route.equals(n.route())) return n;
         if (!n.state().equals("DRAFT")) throw new FoundationExceptions.Conflict("ALREADY_" + n.state()); // never a second submission through another route
         db.update("insert into notification_event(tenant_id,notification_id,state,route,actor) values (?,?,'SENT',?,?)", p.scope().tenantId(), id, route, p.actor());
         audit.record(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "SENT_" + route);
-        return notification(p, id);
+        return notification(p, id, fac);
     }
 
     @Transactional
     public NotificationView acknowledge(Principal p, UUID id, String receiptRef) {
-        gate.require(p, "NOTIFICATION_ACKNOWLEDGE", RECEIPT);
+        UUID[] fac = scope(p, "NOTIFICATION_ACKNOWLEDGE", RECEIPT);
         Check.match(receiptRef, Check.REF, "receiptRef");
-        NotificationView n = notification(p, id);
+        NotificationView n = notification(p, id, fac);
         if (n.state().equals("ACKNOWLEDGED")) { if (receiptRef.equals(n.receiptRef())) return n; throw new FoundationExceptions.Conflict("RECEIPT_ALREADY_RECORDED"); }
         if (!Set.of("SENT", "ESCALATED").contains(n.state())) throw new FoundationExceptions.Conflict("INVALID_STATE_" + n.state());
         db.update("insert into notification_event(tenant_id,notification_id,state,receipt_ref,actor) values (?,?,'ACKNOWLEDGED',?,?)", p.scope().tenantId(), id, receiptRef, p.actor());
         audit.record(p, "NOTIFICATION_ACKNOWLEDGE", "notification", id.toString(), "disease_surveillance", "ACKNOWLEDGED");
-        return notification(p, id);
+        return notification(p, id, fac);
     }
 
     @Transactional
     public NotificationView escalate(Principal p, UUID id, String reasonCode) {
-        gate.require(p, "NOTIFICATION_ESCALATE", RECEIPT);
+        UUID[] fac = scope(p, "NOTIFICATION_ESCALATE", RECEIPT);
         Check.match(reasonCode, Check.CODE, "reasonCode");
-        NotificationView n = notification(p, id);
+        NotificationView n = notification(p, id, fac);
         if (n.state().equals("ESCALATED")) return n;
         if (!n.state().equals("SENT")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + n.state());
         if (!n.overdue()) throw gate.reject(p, "NOTIFICATION_ESCALATE", "notification", id.toString(), "disease_surveillance", "NOT_OVERDUE");
         db.update("insert into notification_event(tenant_id,notification_id,state,reason_code,actor) values (?,?,'ESCALATED',?,?)", p.scope().tenantId(), id, reasonCode, p.actor());
         audit.record(p, "NOTIFICATION_ESCALATE", "notification", id.toString(), "disease_surveillance", "ESCALATED");
-        return notification(p, id);
+        return notification(p, id, fac);
     }
 
     @Transactional(readOnly = true)
     public List<NotificationView> notifications(Principal p) {
-        gate.require(p, "NOTIFICATION_LIST", READ);
-        return db.query(N_SELECT + "where n.tenant_id=? order by n.created_at desc limit 200", N_MAP, p.scope().tenantId());
+        UUID[] fac = scope(p, "NOTIFICATION_LIST", READ);
+        return db.query(N_SELECT + "where n.tenant_id=?" + IN_SCOPE + "order by n.created_at desc limit 200", N_MAP, p.scope().tenantId(), fac, fac);
     }
     @Transactional(readOnly = true)
-    public NotificationView notificationDetail(Principal p, UUID id) { gate.require(p, "NOTIFICATION_READ", READ); return notification(p, id); }
-    private NotificationView notification(Principal p, UUID id) {
-        var rows = db.query(N_SELECT + "where n.tenant_id=? and n.notification_id=?", N_MAP, p.scope().tenantId(), id);
+    public NotificationView notificationDetail(Principal p, UUID id) { return notification(p, id, scope(p, "NOTIFICATION_READ", READ)); }
+    private NotificationView notification(Principal p, UUID id, UUID[] fac) {
+        var rows = db.query(N_SELECT + "where n.tenant_id=? and n.notification_id=?" + IN_SCOPE, N_MAP, p.scope().tenantId(), id, fac, fac);
         if (rows.isEmpty()) throw new FoundationExceptions.Missing();
         return rows.getFirst();
     }
@@ -297,20 +352,20 @@ public class SurveillanceService {
     /** One scoped snapshot for both reports. Retracted signals and withdrawn notifications are excluded everywhere. */
     @Transactional(readOnly = true)
     public Report report(Principal p) {
-        gate.require(p, "SURVEILLANCE_REPORT", READ);
-        return reportFor(p);
+        return reportFor(p, scope(p, "SURVEILLANCE_REPORT", READ));
     }
 
     /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */
     @Transactional(readOnly = true)
-    public Report reportFor(Principal p) {
-        var signals = db.query(SIG_SELECT + "where s.tenant_id=?", SIG_MAP, p.scope().tenantId());
+    public Report reportFor(Principal p) { return reportFor(p, null); }
+    private Report reportFor(Principal p, UUID[] fac) {
+        var signals = db.query(SIG_SELECT + "where s.tenant_id=?" + IN_SCOPE, SIG_MAP, p.scope().tenantId(), fac, fac);
         long pending = signals.stream().filter(s -> s.state().equals("CANDIDATE")).count();
         long quarantined = signals.stream().filter(s -> s.state().equals("QUARANTINED")).count();
         long classified = signals.stream().filter(s -> s.state().equals("CLASSIFIED")).count();
         var live = signals.stream().filter(s -> !s.state().equals("RETRACTED")).toList();
         Long latency = live.isEmpty() ? null : Math.round(live.stream().mapToLong(s -> Duration.between(s.eventTime(), s.ingestedAt()).toMinutes()).average().orElse(0));
-        var notes = db.query(N_SELECT + "where n.tenant_id=?", N_MAP, p.scope().tenantId());
+        var notes = db.query(N_SELECT + "where n.tenant_id=?" + IN_SCOPE, N_MAP, p.scope().tenantId(), fac, fac);
         long onTime = 0;
         for (NotificationView n : notes) {
             if (!n.state().equals("ACKNOWLEDGED")) continue;

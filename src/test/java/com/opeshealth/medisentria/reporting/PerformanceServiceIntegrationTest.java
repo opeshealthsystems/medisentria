@@ -113,4 +113,14 @@ class PerformanceServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> svc.list(a.as(subject("none"))));
         assertTrue(denials(a.tenant(), "NO_ACTIVE_GRANT") >= 2);
     }
+
+    @Test void anIdenticalRegisterReplayAtANanosecondEdgeIsNotARequestIdReuse() { // replay precision regression
+        Ctx c = ctx();
+        UUID active = facility(c, "SYN-009", true);
+        UUID id = UUID.randomUUID();
+        Instant due = future().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusNanos(999_999_999);
+        var o = svc.register(c.as(c.district()), id, active, "2026-11", 2, due);
+        assertEquals(o, svc.register(c.as(c.district()), id, active, "2026-11", 2, due), "identical replay is accepted unchanged");
+    }
+
 }

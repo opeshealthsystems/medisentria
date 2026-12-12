@@ -70,17 +70,18 @@ public class TuberculosisService {
     // ------------------------------------------------------------------ enrolment
     @Transactional
     public RecordView enrol(Principal p, UUID recordId, UUID episodeId, String enrolmentRef, String facilityRef) {
-        gate.require(p, "TB_ENROL", ENROL);
+        Set<String> scopes = gate.requireScopes(p, "TB_ENROL", ENROL);
         Check.required(recordId, "recordId"); Check.required(episodeId, "episodeId"); Check.match(enrolmentRef, Check.REF, "enrolmentRef"); Check.match(facilityRef, Check.REF, "facilityRef");
         var byId = db.query("select episode_id,enrolment_ref,facility_ref from tb_enrolment where tenant_id=? and record_id=?",
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3) }, p.scope().tenantId(), recordId);
         if (!byId.isEmpty()) {
             Object[] o = byId.getFirst();
-            if (o[0].equals(episodeId) && o[1].equals(enrolmentRef) && o[2].equals(facilityRef)) return record(p, recordId);
+            if (o[0].equals(episodeId) && o[1].equals(enrolmentRef) && o[2].equals(facilityRef)) return scoped(p, scopes, recordId);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         if (!db.queryForList("select 1 from tb_enrolment where tenant_id=? and (episode_id=? or enrolment_ref=?)", Integer.class, p.scope().tenantId(), episodeId, enrolmentRef).isEmpty())
             throw new FoundationExceptions.Conflict("EPISODE_ALREADY_LINKED");
+        if (!Gate.covers(scopes, facilityRef)) throw reject(p, "TB_ENROL", "disease_episode", episodeId, "FACILITY_OUT_OF_SCOPE");
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
         if (pack == null) throw reject(p, "TB_ENROL", "disease_episode", episodeId, "NO_ACTIVE_DEFINITION");
         var e = episodes.episodeFor(p, episodeId);
@@ -100,11 +101,13 @@ public class TuberculosisService {
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
         if (pack == null) return List.of();
         List<Eligible> out = new ArrayList<>();
-        for (UUID id : db.queryForList("select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
-            + " and not exists (select 1 from tb_enrolment r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc limit 200",
-            UUID.class, p.scope().tenantId(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode())) {
+        // Confirmation is derived by the episode engine, so it is checked batch by batch until enough are found; none is lost behind a cap.
+        for (UUID id : ProgrammePaging.collect(db, "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+            + " and not exists (select 1 from tb_enrolment r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc, e.episode_id limit ? offset ?",
+            List.of(p.scope().tenantId(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode()),
+            id -> "CONFIRMED".equals(episodes.episodeFor(p, id).effectiveClassification()), ProgrammePaging.PAGE)) {
             var e = episodes.episodeFor(p, id);
-            if ("CONFIRMED".equals(e.effectiveClassification())) out.add(new Eligible(id, e.patientLink(), e.conditionCode()));
+            out.add(new Eligible(id, e.patientLink(), e.conditionCode()));
         }
         return out;
     }
@@ -112,10 +115,10 @@ public class TuberculosisService {
     // ------------------------------------------------------------------ milestones and outcome reconciliation
     @Transactional
     public RecordView addMilestone(Principal p, UUID recordId, UUID milestoneId, String kind, String sourceEvidence, String resultCode, Instant occurredOn) {
-        gate.require(p, "TB_MILESTONE", RECORD);
+        Set<String> scopes = gate.requireScopes(p, "TB_MILESTONE", RECORD);
         Check.required(recordId, "recordId"); Check.required(milestoneId, "milestoneId"); Check.in(kind, RESULTS.keySet(), "kind");
         Check.match(sourceEvidence, Check.REF, "sourceEvidence"); Check.in(resultCode, RESULTS.get(kind), "resultCode"); Check.required(occurredOn, "occurredOn");
-        RecordView v = record(p, recordId);
+        RecordView v = scoped(p, scopes, recordId);
         var existing = db.query("select record_id,kind,source_evidence,result_code,occurred_on from tb_milestone where tenant_id=? and milestone_id=?",
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getTimestamp(5).toInstant() }, p.scope().tenantId(), milestoneId);
         if (!existing.isEmpty()) {
@@ -127,7 +130,7 @@ public class TuberculosisService {
         if (v.outcome() != null) throw reject(p, "TB_MILESTONE", "tb_enrolment", recordId, "OUTCOME_RECORDED");
         if (kind.equals("OUTCOME") && v.pendingTransfer() != null) throw reject(p, "TB_MILESTONE", "tb_enrolment", recordId, "TB_TRANSFER_PENDING");
         db.update("insert into tb_milestone(tenant_id,milestone_id,record_id,kind,source_evidence,result_code,occurred_on,actor) values (?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), milestoneId, recordId, kind, sourceEvidence, resultCode, java.sql.Timestamp.from(occurredOn), p.actor());
+            p.scope().tenantId(), milestoneId, recordId, kind, sourceEvidence, resultCode, java.sql.Timestamp.from(occurredOn.truncatedTo(java.time.temporal.ChronoUnit.MICROS)), p.actor());
         audit.record(p, "TB_MILESTONE", "tb_enrolment", recordId.toString(), PURPOSE_NAME, kind);
         return record(p, recordId);
     }
@@ -135,9 +138,9 @@ public class TuberculosisService {
     /** A different person checks the milestone against its source evidence. Verifying an outcome reconciles it and closes the record. */
     @Transactional
     public RecordView verifyMilestone(Principal p, UUID recordId, UUID milestoneId, String decision, String reasonCode) {
-        gate.require(p, "TB_VERIFY", VERIFY);
+        Set<String> scopes = gate.requireScopes(p, "TB_VERIFY", VERIFY);
         Check.required(recordId, "recordId"); Check.required(milestoneId, "milestoneId"); Check.in(decision, VERIFY_DECISIONS, "decision"); Check.match(reasonCode, Check.CODE, "reasonCode");
-        RecordView v = record(p, recordId);
+        RecordView v = scoped(p, scopes, recordId);
         MilestoneView m = v.milestones().stream().filter(x -> x.milestoneId().equals(milestoneId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
         if (m.verification() != null) {
             String prior = db.queryForObject("select reason_code from tb_milestone_verification where tenant_id=? and milestone_id=?", String.class, p.scope().tenantId(), milestoneId);
@@ -157,9 +160,9 @@ public class TuberculosisService {
     // ------------------------------------------------------------------ transfer
     @Transactional
     public RecordView requestTransfer(Principal p, UUID recordId, UUID transferId, String transferRef, String toFacility) {
-        gate.require(p, "TB_TRANSFER", TRANSFER);
+        Set<String> scopes = gate.requireScopes(p, "TB_TRANSFER", TRANSFER);
         Check.required(recordId, "recordId"); Check.required(transferId, "transferId"); Check.match(transferRef, Check.REF, "transferRef"); Check.match(toFacility, Check.REF, "toFacility");
-        RecordView v = record(p, recordId);
+        RecordView v = scoped(p, scopes, recordId);
         var existing = db.query("select record_id,transfer_ref,to_facility from tb_transfer where tenant_id=? and transfer_id=?",
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3) }, p.scope().tenantId(), transferId);
         if (!existing.isEmpty()) {
@@ -169,6 +172,7 @@ public class TuberculosisService {
         }
         if (!db.queryForList("select 1 from tb_transfer where tenant_id=? and transfer_ref=?", Integer.class, p.scope().tenantId(), transferRef).isEmpty())
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
+        if (!Gate.covers(scopes, v.holdingFacility())) throw reject(p, "TB_TRANSFER", "tb_enrolment", recordId, "FACILITY_OUT_OF_SCOPE"); // only the holding side sends
         if (v.outcome() != null) throw reject(p, "TB_TRANSFER", "tb_enrolment", recordId, "OUTCOME_RECORDED");
         if (v.pendingTransfer() != null) throw reject(p, "TB_TRANSFER", "tb_enrolment", recordId, "TB_TRANSFER_PENDING");
         if (toFacility.equals(v.holdingFacility())) throw reject(p, "TB_TRANSFER", "tb_enrolment", recordId, "TRANSFER_SAME_FACILITY");
@@ -181,15 +185,16 @@ public class TuberculosisService {
     /** The receiving side acknowledges. Until then the sending facility keeps the record; a different person must acknowledge. */
     @Transactional
     public RecordView acknowledgeTransfer(Principal p, UUID recordId, UUID transferId, String decision, String reasonCode) {
-        gate.require(p, "TB_TRANSFER_ACKNOWLEDGE", TRANSFER);
+        Set<String> scopes = gate.requireScopes(p, "TB_TRANSFER_ACKNOWLEDGE", TRANSFER);
         Check.required(recordId, "recordId"); Check.required(transferId, "transferId"); Check.in(decision, ACK_DECISIONS, "decision"); Check.match(reasonCode, Check.CODE, "reasonCode");
-        RecordView v = record(p, recordId);
+        RecordView v = scoped(p, scopes, recordId);
         TransferView t = v.transfers().stream().filter(x -> x.transferId().equals(transferId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
         if (t.decision() != null) {
             String prior = db.queryForObject("select reason_code from tb_transfer_acknowledgement where tenant_id=? and transfer_id=?", String.class, p.scope().tenantId(), transferId);
             if (t.decision().equals(decision) && reasonCode.equals(prior) && p.actor().equals(t.decidedBy())) return v;
             throw new FoundationExceptions.Conflict("TRANSFER_ALREADY_DECIDED");
         }
+        if (!Gate.covers(scopes, t.toFacility())) throw reject(p, "TB_TRANSFER_ACKNOWLEDGE", "tb_transfer", transferId, "FACILITY_OUT_OF_SCOPE");
         if (t.actor().equals(p.actor())) throw reject(p, "TB_TRANSFER_ACKNOWLEDGE", "tb_transfer", transferId, "TRANSFER_SELF_ACKNOWLEDGE");
         db.update("insert into tb_transfer_acknowledgement(tenant_id,transfer_id,decision,reason_code,actor) values (?,?,?,?,?)", p.scope().tenantId(), transferId, decision, reasonCode, p.actor());
         audit.record(p, "TB_TRANSFER_ACKNOWLEDGE", "tb_transfer", transferId.toString(), PURPOSE_NAME, decision);
@@ -199,10 +204,10 @@ public class TuberculosisService {
     // ------------------------------------------------------------------ follow-up
     @Transactional
     public RecordView assignFollowUp(Principal p, UUID recordId, UUID assignmentId, String assignee, LocalDate dueOn, String reasonCode) {
-        gate.require(p, "TB_FOLLOW_UP_ASSIGN", ASSIGN);
+        Set<String> scopes = gate.requireScopes(p, "TB_FOLLOW_UP_ASSIGN", ASSIGN);
         Check.required(recordId, "recordId"); Check.required(assignmentId, "assignmentId"); Check.match(assignee, Check.OPAQUE, "assignee");
         Check.required(dueOn, "dueOn"); Check.match(reasonCode, Check.CODE, "reasonCode");
-        RecordView v = record(p, recordId);
+        RecordView v = scoped(p, scopes, recordId);
         var existing = db.query("select record_id,assignee,due_on,reason_code from tb_follow_up where tenant_id=? and assignment_id=?",
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getDate(3).toLocalDate(), rs.getString(4) }, p.scope().tenantId(), assignmentId);
         if (!existing.isEmpty()) {
@@ -213,40 +218,61 @@ public class TuberculosisService {
         if (dueOn.isBefore(LocalDate.now())) throw reject(p, "TB_FOLLOW_UP_ASSIGN", "tb_enrolment", recordId, "DUE_DATE_IN_PAST");
         if (v.outcome() != null) throw reject(p, "TB_FOLLOW_UP_ASSIGN", "tb_enrolment", recordId, "OUTCOME_RECORDED");
         if (assignee.equals(p.actor())) throw reject(p, "TB_FOLLOW_UP_ASSIGN", "tb_enrolment", recordId, "ASSIGN_TO_SELF");
-        if (!hasClinicianGrant(p, assignee)) throw reject(p, "TB_FOLLOW_UP_ASSIGN", "tb_enrolment", recordId, "ASSIGNEE_NOT_CLINICIAN");
+        if (!hasClinicianGrant(p, assignee, v.holdingFacility())) throw reject(p, "TB_FOLLOW_UP_ASSIGN", "tb_enrolment", recordId, "ASSIGNEE_NOT_CLINICIAN");
         db.update("insert into tb_follow_up(tenant_id,assignment_id,record_id,assignee,due_on,reason_code,actor) values (?,?,?,?,?,?,?)",
             p.scope().tenantId(), assignmentId, recordId, assignee, java.sql.Date.valueOf(dueOn), reasonCode, p.actor());
         audit.record(p, "TB_FOLLOW_UP_ASSIGN", "tb_enrolment", recordId.toString(), PURPOSE_NAME, "ASSIGNED");
         return record(p, recordId);
     }
 
-    private boolean hasClinicianGrant(Principal p, String subject) {
-        return !db.queryForList("select 1 from access_grant g where g.tenant_id=? and g.subject=? and g.role='assigned_clinician' and g.purpose=? and g.resource_scope='tenant' and g.valid_from<=clock_timestamp() and g.valid_to>clock_timestamp()"
+    private boolean hasClinicianGrant(Principal p, String subject, String facilityRef) {
+        return !db.queryForList("select 1 from access_grant g where g.tenant_id=? and g.subject=? and g.role='assigned_clinician' and g.purpose=? and (g.resource_scope='tenant' or g.resource_scope=?) and g.valid_from<=clock_timestamp() and g.valid_to>clock_timestamp()"
             + " and exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED')"
             + " and not exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state in ('REVOKED','REJECTED'))",
-            Integer.class, p.scope().tenantId(), subject, PURPOSE_NAME).isEmpty();
+            Integer.class, p.scope().tenantId(), subject, PURPOSE_NAME, facilityRef).isEmpty();
     }
 
     // ------------------------------------------------------------------ reads
     @Transactional(readOnly = true)
-    public RecordView detail(Principal p, UUID recordId) { gate.require(p, "TB_READ", READ); return record(p, recordId); }
+    public RecordView detail(Principal p, UUID recordId) { return scoped(p, gate.requireScopes(p, "TB_READ", READ), recordId); }
+
+    /** Facility scope: the holding facility, or the receiving facility of a pending transfer (so it can acknowledge). Others see not found. */
+    static boolean visible(Set<String> scopes, RecordView v) {
+        return Gate.covers(scopes, v.holdingFacility()) || (v.pendingTransfer() != null && Gate.covers(scopes, v.pendingTransfer().toFacility()));
+    }
+
+    private RecordView scoped(Principal p, Set<String> scopes, UUID recordId) {
+        RecordView v = record(p, recordId);
+        if (!visible(scopes, v)) throw new FoundationExceptions.Missing();
+        return v;
+    }
 
     @Transactional(readOnly = true)
-    public List<RecordView> list(Principal p) {
-        gate.require(p, "TB_LIST", READ);
-        return db.queryForList("select record_id from tb_enrolment where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> record(p, id)).toList();
+    public List<RecordView> list(Principal p) { return list(p, 0); }
+
+    /** One page of records visible to the caller (holding facility, or receiving side of a pending transfer), filtered in SQL before the limit. */
+    @Transactional
+    public List<RecordView> list(Principal p, int page) {
+        Set<String> scopes = gate.requireScopes(p, "TB_LIST", READ);
+        Object[] sa = ProgrammePaging.scopeArgs(scopes);
+        return db.queryForList("select r.record_id from tb_enrolment r where r.tenant_id=? and (? or coalesce((select t.to_facility from tb_transfer t join tb_transfer_acknowledgement a on a.tenant_id=t.tenant_id and a.transfer_id=t.transfer_id and a.decision='ACCEPTED'"
+            + " where t.tenant_id=r.tenant_id and t.record_id=r.record_id order by t.seq desc limit 1), r.facility_ref) = any(?)"
+            + " or (select t.to_facility from tb_transfer t where t.tenant_id=r.tenant_id and t.record_id=r.record_id"
+            + " and not exists (select 1 from tb_transfer_acknowledgement a where a.tenant_id=t.tenant_id and a.transfer_id=t.transfer_id) order by t.seq desc limit 1) = any(?)) order by r.created_at desc, r.record_id limit ? offset ?",
+            UUID.class, p.scope().tenantId(), sa[0], sa[1], sa[1], ProgrammePaging.PAGE, ProgrammePaging.offset(page)).stream().map(id -> record(p, id)).toList();
     }
 
     /** Approved outcome and follow-up indicators. Each record counts once, at the facility holding it; verified evidence only. Audited, so not read-only. */
     @Transactional
     public Report report(Principal p) {
-        gate.require(p, "TB_REPORT", REPORT);
+        Set<String> scopes = gate.requireScopes(p, "TB_REPORT", REPORT);
         long enrolled = 0, bacConfirmed = 0, started = 0, pending = 0, unverified = 0, overdue = 0;
         Map<String, Long> outcomes = new LinkedHashMap<>();
         for (String o : List.of("CURED", "TREATMENT_COMPLETED", "TREATMENT_FAILED", "DIED", "LOST_TO_FOLLOW_UP", "NOT_EVALUATED")) outcomes.put(o, 0L);
         Map<String, Long> byFacility = new TreeMap<>();
         for (UUID id : db.queryForList("select record_id from tb_enrolment where tenant_id=?", UUID.class, p.scope().tenantId())) {
             RecordView v = record(p, id);
+            if (!Gate.covers(scopes, v.holdingFacility())) continue; // facility-scoped callers count only records their facilities hold
             if (!v.stillConfirmed()) continue; // counts follow the shared episode engine
             enrolled++;
             byFacility.merge(v.holdingFacility(), 1L, Long::sum);
@@ -315,5 +341,22 @@ public class TuberculosisService {
         }
         return new RecordView(id, (String) head.getFirst()[2], episodeId, ep.patientLink(), pack.programmeRef(), packId, pack.versionLabel(), ep.effectiveClassification(),
             "CONFIRMED".equals(ep.effectiveClassification()), holding, pendingTransfer, outcome, ms, transfers, follow, (String) head.getFirst()[3]);
+    }
+
+    /** Aggregate CSV of the same suppressed report; audited as an export. No record-level or patient data leaves. */
+    @Transactional
+    public String exportCsv(Principal p) {
+        Report r = report(p);
+        List<List<Object>> rows = new ArrayList<>();
+        for (Cell c : r.indicators()) rows.add(Arrays.asList("indicator", c.indicator(), ProgrammeCsv.cell(c.value(), c.suppressed())));
+        for (FacilityCell f : r.byFacility()) rows.add(Arrays.asList("facility", f.facilityRef(), ProgrammeCsv.cell(f.enrolled(), f.suppressed())));
+        rows.add(Arrays.asList("summary", "definitionVersion", r.definitionVersion()));
+        rows.add(Arrays.asList("summary", "treatmentSuccessPercent", r.treatmentSuccessPercent()));
+        rows.add(Arrays.asList("summary", "pendingTransfers", r.pendingTransfers()));
+        rows.add(Arrays.asList("summary", "unverifiedMilestones", r.unverifiedMilestones()));
+        rows.add(Arrays.asList("summary", "followUpOverdue", r.followUpOverdue()));
+        rows.add(Arrays.asList("summary", "sourceWatermark", r.sourceWatermark()));
+        audit.record(p, "TB_EXPORT", "tb_report", PROGRAMME_REF, PURPOSE_NAME, "EXPORTED");
+        return ProgrammeCsv.of(List.of("section", "name", "value"), rows);
     }
 }

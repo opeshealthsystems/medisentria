@@ -41,7 +41,8 @@ public class OneHealthService {
     public static final String DEFINITION_VERSION = "one-health-report-1";
 
     public record Validation(String decision, String confidence, String reasonCode, String actor, Instant at) {}
-    public record Referral(UUID referralId, String authority, String authorityRef, String actor, Instant at) {}
+    /** dispatch: latest outcome of sending the referral to the authority through its contract transport (ACCEPTED, FAILED, UNAVAILABLE), or null if never sent. */
+    public record Referral(UUID referralId, String authority, String authorityRef, String actor, Instant at, String dispatch, int dispatchAttempts) {}
     public record IncidentLink(UUID incidentId, String incidentRef, String actor, Instant at) {}
     public record Feedback(UUID feedbackId, UUID referralId, String outcome, String feedbackRef, String actor, Instant at) {}
     public record SignalView(UUID signalId, String signalRef, String sector, String sourceRef, String signalType, String areaCode, String areaName, String areaLevel, Instant observedAt,
@@ -53,7 +54,9 @@ public class OneHealthService {
     private final JdbcTemplate db;
     private final Gate gate;
     private final AuditService audit;
-    public OneHealthService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+    private final List<OneHealthAuthorityTransport> transports;
+    public static final String AUTHORITY_CONTRACT = "one-health-referral-v1";
+    public OneHealthService(JdbcTemplate db, Gate gate, AuditService audit, List<OneHealthAuthorityTransport> transports) { this.db = db; this.gate = gate; this.audit = audit; this.transports = transports; }
 
     private static boolean same(Instant a, Instant b) { return a.truncatedTo(ChronoUnit.MICROS).equals(b.truncatedTo(ChronoUnit.MICROS)); }
     private static Instant ts(java.sql.Timestamp t) { return t == null ? null : t.toInstant(); }
@@ -74,8 +77,10 @@ public class OneHealthService {
         Object[] o = r.getFirst();
         var val = db.query("select decision,confidence,reason_code,actor,occurred_at from oh_validation where tenant_id=? and signal_id=?",
             (rs, n) -> new Validation(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), ts(rs.getTimestamp(5))), t, id);
-        var refs = db.query("select referral_id,authority,authority_ref,actor,occurred_at from oh_referral where tenant_id=? and signal_id=? order by seq",
-            (rs, n) -> new Referral(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), ts(rs.getTimestamp(5))), t, id);
+        var refs = db.query("select r.referral_id,r.authority,r.authority_ref,r.actor,r.occurred_at,"
+            + "(select d.outcome from oh_referral_dispatch d where d.tenant_id=r.tenant_id and d.referral_id=r.referral_id order by d.seq desc limit 1),"
+            + "(select count(*) from oh_referral_dispatch d where d.tenant_id=r.tenant_id and d.referral_id=r.referral_id) from oh_referral r where r.tenant_id=? and r.signal_id=? order by r.seq",
+            (rs, n) -> new Referral(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), ts(rs.getTimestamp(5)), rs.getString(6), rs.getInt(7)), t, id);
         var links = db.query("select l.incident_id,i.incident_ref,l.actor,l.occurred_at from oh_incident_link l join ob_incident i on i.tenant_id=l.tenant_id and i.incident_id=l.incident_id where l.tenant_id=? and l.signal_id=? order by l.seq",
             (rs, n) -> new IncidentLink(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), ts(rs.getTimestamp(4))), t, id);
         var fb = db.query("select f.feedback_id,f.referral_id,f.outcome,f.feedback_ref,f.actor,f.occurred_at from oh_feedback f join oh_referral r on r.tenant_id=f.tenant_id and r.referral_id=f.referral_id where f.tenant_id=? and r.signal_id=? order by f.seq",
@@ -94,7 +99,7 @@ public class OneHealthService {
      */
     @Transactional
     public SignalView capture(Principal p, UUID signalId, String signalRef, String sector, String sourceRef, String signalType, String areaCode, Instant observedAt, String confidence, String evidenceRef, UUID labResultId) {
-        gate.require(p, "ONE_HEALTH_CAPTURE", CAPTURE);
+        String[] scope = areas(p, gate.requireScoped(p, "ONE_HEALTH_CAPTURE", CAPTURE));
         Check.required(signalId, "signalId"); Check.match(signalRef, Check.CODE, "signalRef"); Check.in(sector, SECTORS, "sector"); Check.match(sourceRef, Check.REF, "sourceRef");
         Check.match(signalType, Check.CODE, "signalType"); Check.match(areaCode, Check.CODE, "areaCode"); Check.required(observedAt, "observedAt"); Check.in(confidence, CONFIDENCE, "confidence");
         Check.match(evidenceRef, Check.REF, "evidenceRef");
@@ -102,6 +107,9 @@ public class OneHealthService {
         var prior = db.query("select signal_ref,sector,source_ref,signal_type,area_code,observed_at,confidence,evidence_ref,lab_result_id from oh_signal where tenant_id=? and signal_id=?",
             (rs, n) -> new Object[] { rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getTimestamp(6).toInstant(), rs.getString(7), rs.getString(8), rs.getObject(9, UUID.class) }, t, signalId);
         if (!prior.isEmpty()) {
+            // A replay must not reveal a signal outside the caller's current areas (a scope may have been narrowed since the first capture).
+            if (scope != null && !Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from oh_signal s where s.tenant_id=? and s.signal_id=? and " + IN_AREAS + ")", Boolean.class, t, signalId, scope, scope, scope, scope)))
+                throw new FoundationExceptions.Missing();
             Object[] o = prior.getFirst();
             if (o[0].equals(signalRef) && o[1].equals(sector) && o[2].equals(sourceRef) && o[3].equals(signalType) && o[4].equals(areaCode) && same((Instant) o[5], observedAt) && o[6].equals(confidence)
                 && o[7].equals(evidenceRef) && Objects.equals(o[8], labResultId)) return view(t, signalId);
@@ -120,6 +128,8 @@ public class OneHealthService {
         if (area.isEmpty()) throw reject(p, "ONE_HEALTH_CAPTURE", signalId, "ONE_HEALTH_AREA_NOT_PUBLISHED");
         String level = (String) area.getFirst()[1];
         if (!level.equals("DISTRICT") && !level.equals("HEALTH_AREA")) throw reject(p, "ONE_HEALTH_CAPTURE", signalId, "ONE_HEALTH_AREA_TOO_COARSE");
+        if (scope != null && !Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from geography_unit u where u.tenant_id=? and u.version_id=? and u.code=? and (u.code = any(?::text[]) or u.parent_code = any(?::text[])))",
+            Boolean.class, t, area.getFirst()[0], areaCode, scope, scope))) throw reject(p, "ONE_HEALTH_CAPTURE", signalId, "AREA_OUT_OF_SCOPE");
         if (labResultId != null && db.queryForList("select 1 from lab_result where tenant_id=? and result_id=?", Integer.class, t, labResultId).isEmpty()) throw new FoundationExceptions.Missing();
         db.update("insert into oh_signal(tenant_id,signal_id,signal_ref,sector,source_ref,signal_type,geography_version_id,area_code,area_level,observed_at,confidence,evidence_ref,lab_result_id,captured_by) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             t, signalId, signalRef, sector, sourceRef, signalType, area.getFirst()[0], areaCode, level, Timestamp.from(observedAt.truncatedTo(ChronoUnit.MICROS)), confidence, evidenceRef, labResultId, p.actor());
@@ -167,6 +177,39 @@ public class OneHealthService {
         return view(t, id);
     }
 
+    /**
+     * Sends one referral to its authority through the secured contract transport for the authority reference. Each attempt is recorded (idempotent per attempt id);
+     * an accepted referral is not sent again, and a failed or unavailable one may be retried. Only the referral, signal type, sector, area and evidence reference
+     * leave the system. An authority without a configured contract route is refused, never silently dropped.
+     */
+    @Transactional
+    public SignalView dispatch(Principal p, UUID id, UUID referralId, UUID attemptId) {
+        String[] scope = areas(p, gate.requireScoped(p, "ONE_HEALTH_REFERRAL_DISPATCH", REFER));
+        Check.required(referralId, "referralId"); Check.required(attemptId, "attemptId");
+        UUID t = p.scope().tenantId();
+        if (scope != null && !Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from oh_signal s where s.tenant_id=? and s.signal_id=? and " + IN_AREAS + ")", Boolean.class, t, id, scope, scope, scope, scope)))
+            throw new FoundationExceptions.Missing();
+        // Serialise dispatches of one referral: the prior-attempt and accepted checks below are made while holding this lock, so two concurrent
+        // attempts can never both reach the authority (a partial unique index also refuses a second ACCEPTED row).
+        db.queryForList("select pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, "oh_referral_dispatch|" + t + "|" + referralId);
+        SignalView v = view(t, id);
+        Referral r = v.referrals().stream().filter(x -> x.referralId().equals(referralId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
+        var prior = db.query("select referral_id from oh_referral_dispatch where tenant_id=? and attempt_id=?", (rs, n) -> rs.getObject(1, UUID.class), t, attemptId);
+        if (!prior.isEmpty()) { if (prior.getFirst().equals(referralId)) return v; throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
+        if ("ACCEPTED".equals(r.dispatch())) throw new FoundationExceptions.Conflict("ONE_HEALTH_REFERRAL_ALREADY_SENT");
+        OneHealthAuthorityTransport route = transports.stream().filter(x -> x.supports(r.authorityRef())).findFirst()
+            .orElseThrow(() -> reject(p, "ONE_HEALTH_REFERRAL_DISPATCH", id, "ONE_HEALTH_AUTHORITY_ROUTE_NOT_CONFIGURED"));
+        Integer status;
+        try {
+            status = route.send(r.authorityRef(), AUTHORITY_CONTRACT, r.authority(), referralId.toString(), v.signalType(), v.sector(), v.areaCode(),
+                v.observedAt().atZone(ZoneOffset.UTC).toLocalDate().toString(), v.evidenceRef());
+        } catch (RuntimeException e) { status = null; }
+        String outcome = status == null || status == 503 ? "UNAVAILABLE" : status >= 200 && status < 300 ? "ACCEPTED" : "FAILED";
+        db.update("insert into oh_referral_dispatch(tenant_id,attempt_id,referral_id,contract_version,http_status,outcome,actor) values (?,?,?,?,?,?,?)", t, attemptId, referralId, AUTHORITY_CONTRACT, status, outcome, p.actor());
+        audit.record(p, "ONE_HEALTH_REFERRAL_DISPATCH", "oh_referral", referralId.toString(), PURPOSE_NAME, outcome);
+        return view(t, id);
+    }
+
     /** Links a validated signal to an outbreak incident. This is an incident link, never an attribution to a human case. */
     @Transactional
     public SignalView linkIncident(Principal p, UUID id, UUID incidentId) {
@@ -199,7 +242,9 @@ public class OneHealthService {
 
     @Transactional
     public SignalView detail(Principal p, UUID id) {
-        gate.require(p, "ONE_HEALTH_VIEW", READ);
+        String[] scope = areas(p, gate.requireScoped(p, "ONE_HEALTH_VIEW", READ));
+        if (scope != null && !Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from oh_signal s where s.tenant_id=? and s.signal_id=? and " + IN_AREAS + ")", Boolean.class, p.scope().tenantId(), id, scope, scope, scope, scope)))
+            throw new FoundationExceptions.Missing(); // outside the caller's facility areas: not found
         SignalView v = view(p.scope().tenantId(), id);
         audit.record(p, "ONE_HEALTH_VIEW", "oh_signal", id.toString(), PURPOSE_NAME, "VIEWED");
         return v;
@@ -208,14 +253,14 @@ public class OneHealthService {
     /** Signals in the tenant, newest first, optionally filtered by status, area and observation period. */
     @Transactional
     public List<SignalView> signals(Principal p, String status, String areaCode, Instant from, Instant to) {
-        gate.require(p, "ONE_HEALTH_LIST", READ);
+        String[] scope = areas(p, gate.requireScoped(p, "ONE_HEALTH_LIST", READ));
         if (status != null) Check.in(status, STATUSES, "status");
         if (areaCode != null) Check.match(areaCode, Check.CODE, "areaCode");
         UUID t = p.scope().tenantId();
-        // The status predicate runs in SQL before the limit, so a filtered page is never emptied by newer signals of another status.
-        var out = db.queryForList("select s.signal_id from oh_signal s where s.tenant_id=? and (?::varchar is null or (" + STATUS_SQL + ")=?) and (?::varchar is null or s.area_code=?)"
+        // The status and area-scope predicates run in SQL before the limit, so a filtered page is never emptied by newer signals of another status or area.
+        var out = db.queryForList("select s.signal_id from oh_signal s where s.tenant_id=? and " + IN_AREAS + " and (?::varchar is null or (" + STATUS_SQL + ")=?) and (?::varchar is null or s.area_code=?)"
             + " and (?::timestamptz is null or s.observed_at>=?) and (?::timestamptz is null or s.observed_at<?) order by s.created_at desc limit 200",
-            UUID.class, t, status, status, areaCode, areaCode, from == null ? null : Timestamp.from(from), from == null ? null : Timestamp.from(from), to == null ? null : Timestamp.from(to), to == null ? null : Timestamp.from(to))
+            UUID.class, t, scope, scope, scope, scope, status, status, areaCode, areaCode, from == null ? null : Timestamp.from(from), from == null ? null : Timestamp.from(from), to == null ? null : Timestamp.from(to), to == null ? null : Timestamp.from(to))
             .stream().map(i -> view(t, i)).toList();
         audit.record(p, "ONE_HEALTH_LIST", "oh_signal", "*", PURPOSE_NAME, "LISTED");
         return out;
@@ -224,9 +269,9 @@ public class OneHealthService {
     /** Cross-sector signals and investigations. Small counts are suppressed; with no signal at all the source is NO_DATA, never "no events". */
     @Transactional
     public Report report(Principal p, Instant from, Instant to) {
-        gate.require(p, "ONE_HEALTH_REPORT", REPORT);
+        String[] scope = areas(p, gate.requireScoped(p, "ONE_HEALTH_REPORT", REPORT));
         UUID t = p.scope().tenantId();
-        var all = db.queryForList("select signal_id from oh_signal where tenant_id=?", UUID.class, t).stream().map(i -> view(t, i)).toList();
+        var all = db.queryForList("select s.signal_id from oh_signal s where s.tenant_id=? and " + IN_AREAS, UUID.class, t, scope, scope, scope, scope).stream().map(i -> view(t, i)).toList();
         Instant watermark = all.stream().map(SignalView::createdAt).max(Comparator.naturalOrder()).orElse(null);
         var in = all.stream().filter(v -> (from == null || !v.observedAt().isBefore(from)) && (to == null || v.observedAt().isBefore(to))).toList();
         Map<String, Long> raw = new LinkedHashMap<>();
@@ -246,6 +291,20 @@ public class OneHealthService {
         List<Row> rows = new ArrayList<>();
         grid.forEach((k, n) -> { boolean small = hidden.contains(k); String[] x = k.split("\\|"); rows.add(new Row(x[0], x[1], small ? null : n, small)); });
         return new Report(DEFINITION_VERSION, watermark, Disclosure.freshness(watermark, Instant.now()), figures, rows);
+    }
+
+    /**
+     * Facility-scope predicate on oh_signal s (4 parameters: the area array, repeated). A facility-scoped reader sees signals in the area of their
+     * facilities' registered geography code, or in an area directly below it (a district facility sees its health areas). Null array: the whole tenant.
+     */
+    private static final String IN_AREAS = "(?::text[] is null or s.area_code = any(?::text[]) or exists(select 1 from geography_unit u where u.tenant_id=s.tenant_id and u.version_id=s.geography_version_id"
+        + " and u.code=s.area_code and u.parent_code = any(?::text[]) and ?::text[] is not null))";
+    /** The geography codes of the caller's facilities (latest registry revision); null for a tenant-wide grant. */
+    private String[] areas(Principal p, Set<UUID> facilities) {
+        if (facilities == null) return null;
+        List<String> codes = new ArrayList<>();
+        for (UUID f : facilities) codes.addAll(db.queryForList("select geography_code from facility_submission where tenant_id=? and facility_ref=? order by revision desc limit 1", String.class, p.scope().tenantId(), f));
+        return codes.toArray(String[]::new);
     }
 
     private static final String ALL_FIGURES = "*FIGURES*";

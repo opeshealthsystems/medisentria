@@ -19,6 +19,7 @@ const facility = { facilityRef: ID, revision: 1, officialCode: 'FAC-DEMO-1', sta
 const release = { releaseId: ID, systemUri: 'http://loinc.org', version: '2.77', edition: 'STANDARD', status: 'IMPORTED', conceptCount: 2, mappingCount: 0, sourceLicence: 'synthetic', contentSha256: 'a'.repeat(64) };
 const version = { versionId: ID, countryCode: 'CM', authorityRef: 'synthetic-authority', effectiveFrom: '2026-01-01', status: 'IMPORTED', unitCount: 3 };
 const auditRow = { seq: 7, actor: 'tester', action: 'ACCESS_LIST', resourceType: 'access_grant', decision: 'ALLOW', reasonCode: null, purpose: 'audit_review', occurredAt: '2026-01-02T10:00:00Z', hash: 'b'.repeat(64) };
+const account = { subject: 'user-7', status: 'SUSPENDED', mfaStatus: 'ENROLLED', sessionExpiry: '2026-01-03T10:00:00Z', deviceRef: 'device-1', lastEventAt: '2026-01-02T10:00:00Z' };
 const secEvent = { seq: 3, eventType: 'SESSION_REVOKED', subject: 'someone', sessionRef: null, deviceRef: null, purpose: 'foundation_administration', occurredAt: '2026-01-02T10:00:00Z', actor: 'tester' };
 
 // Set GALLERY=<dir> to save the final screen of every stubbed test (stubbed API: layout evidence only).
@@ -65,13 +66,17 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
   const json = (data: unknown, status = 200) => (r: Route) => r.fulfill({ status, json: data });
   const table: [RegExp, Handler][] = [
     [/\/access\/me$/, json({ subject: 'tester', roles, capabilities: caps })],
-    [/\/access\/grants$/, json([grant])], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
-    [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)],
+    [/\/access\/grants$/, json([grant])], [/\/access\/grants\/[0-9a-f-]{36}$/, json({ grant, requestedAt: '2026-01-01T09:00:00Z', decisions: [{ state: 'APPROVED', actor: 'approver-1', approvalRef: 'approval:history-1', occurredAt: '2026-01-01T10:00:00Z' }] })], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
+    [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)], [/\/api\/v1\/foundation\/facilities(\?.*)?$/, json([facility])],
     [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
-    [/\/terminology\/releases$/, json([release])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
+    [/\/terminology\/releases$/, json([release])], [/\/terminology\/history\?/, json([{ seq: 1, action: 'PUBLISH', releaseId: ID, previousReleaseId: null, approvalRef: 'approval:pub-1', actor: 'reviewer-1', occurredAt: '2026-01-01T10:00:00Z' }])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
     [/\/audit\/events/, json([auditRow])], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
     [/\/audit\/verification$/, json({ valid: true, verifiedCount: 5, brokenAtSeq: null })],
     [/\/identity\/report$/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
+    [/\/identity\/report\?/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
+    [/\/identity\/accounts\?/, json({ items: [account], nextCursor: null })],
+    [/\/identity\/accounts\/user-7$/, json({ account, timeline: [secEvent] })],
+    [/\/identity\/accounts\/(?!user-7$)[^/?]+$/, json({ error: 'NOT_FOUND' }, 404)],
   ];
   for (const [re, h] of table) await page.route((u) => re.test(u.pathname + u.search), h);
   for (const [pattern, h] of Object.entries(extra)) await page.route((u) => new RegExp(pattern).test(u.pathname), h);
@@ -89,6 +94,37 @@ async function signIn(page: Page, to = '/sign-in') {
 }
 const sidebar = (page: Page) => page.getByRole('navigation', { name: /main navigation|navigation principale/i });
 const links = async (page: Page) => (await sidebar(page).getByRole('link').evaluateAll((els) => els.map((e) => e.getAttribute('href')))).filter(Boolean) as string[];
+
+test.describe('facility register, suspension and governed exports', () => {
+  test('register lists facilities, filters by status and downloads the audited CSV export', async ({ page }) => {
+    const seen: string[] = [];
+    await stub(page, ['facilities.read', 'facilities.review'], {
+      '/api/v1/foundation/facilities/export$': (r) => { seen.push('export'); return r.fulfill({ status: 200, contentType: 'text/csv', body: 'facility_ref,revision\n' }); },
+    });
+    page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/api/v1/foundation/facilities') seen.push(u.search); });
+    await signIn(page);
+    await page.goto('/facilities');
+    await expect(page.getByRole('table', { name: 'Facility register' }).getByText('FAC-DEMO-1')).toBeVisible();
+    await page.getByLabel('Status').selectOption('SUSPENDED');
+    await expect.poll(() => seen).toContain('?state=SUSPENDED');
+    await page.getByRole('button', { name: 'Download CSV' }).click();
+    await expect(page.getByText('Export downloaded (recorded in the audit trail).')).toBeVisible();
+    expect(seen).toContain('export');
+  });
+
+  test('an active facility can be suspended with a reason code by a reviewer', async ({ page }) => {
+    let body: unknown = null;
+    await stub(page, ['facilities.read', 'facilities.review'], {
+      [`/facilities/${ID}$`]: (r) => r.fulfill({ status: 200, json: { ...facility, state: 'ACTIVATED', eligibleForOfficialReports: true } }),
+      [`/facilities/${ID}/suspension$`]: (r) => { body = r.request().postDataJSON(); return r.fulfill({ status: 200, json: { ...facility, state: 'SUSPENDED' } }); },
+    });
+    await signIn(page);
+    await page.goto(`/facilities/records/${ID}`);
+    await page.getByLabel('Suspension reason code').fill('LICENCE_UNDER_REVIEW');
+    await page.getByRole('button', { name: 'Suspend facility' }).click();
+    await expect.poll(() => body).toEqual({ reasonCode: 'LICENCE_UNDER_REVIEW' });
+  });
+});
 
 test.describe('routes and redirects', () => {
   test('signed-out visitors go to sign-in and return to the deep link afterwards', async ({ page }) => {
@@ -295,6 +331,21 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await expect(page.getByRole('button', { name: 'Verify the record' })).toBeEnabled();
   });
 
+  test('audit evidence export: own request cannot be approved here, approved export downloads', async ({ page }) => {
+    const exp = (state: string, requestedBy: string, exportId: string) => ({ exportId, recipientRef: 'regulator:1', periodStart: '2026-01-01T00:00:00Z', periodEnd: '2026-02-01T00:00:00Z', firstSeq: 1, lastSeq: 7, chainHeadSeq: 7, chainHeadHash: 'c'.repeat(64), contentHash: 'a'.repeat(64), requestedBy, state, decidedBy: state === 'APPROVED' ? 'other' : null, approvalRef: null });
+    await stub(page, ['audit-trail.read', 'audit-trail.report.read', 'audit-trail.export.request', 'audit-trail.export.decide'], {
+      '/audit/exports$': (r) => r.fulfill({ json: [exp('REQUESTED', 'tester', ID), exp('APPROVED', 'other', '22222222-2222-4222-8222-222222222222')] }),
+      '/api/v1/foundation/audit/exports/[0-9a-f-]{36}/download$': (r) => r.fulfill({ status: 200, contentType: 'text/csv', body: 'seq,hash\n1,abc\n' }),
+    });
+    await signIn(page);
+    await page.goto('/audit-trail/reports');
+    await expect(page.getByRole('heading', { name: 'Evidence exports' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download' }).click();
+    expect((await download).suggestedFilename()).toMatch(/^audit-evidence-.*\.csv$/);
+  });
+
   test('conflict and unavailable responses are not shown as success', async ({ page }) => {
     await stub(page, everything, { '/access/grants/.*/decision$': (r) => r.fulfill({ status: 409, json: { error: 'CONFLICT', reason: 'INVALID_STATE_APPROVED' } }) });
     await signIn(page);
@@ -314,6 +365,35 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Session ended' })).toBeVisible();
     await page.goto('/account-security/records/999');
     await expect(page.getByRole('alert')).toContainText('not found');
+  });
+
+  test('code set record shows the publication history with approval references', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto(`/code-sets/records/${ID}`);
+    await expect(page.getByRole('heading', { level: 2, name: 'Publication history' })).toBeVisible();
+    await expect(page.getByText('approval:pub-1')).toBeVisible();
+  });
+
+  test('account register lists accounts in plain language and opens the account history', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto('/account-security');
+    const row = page.getByRole('row', { name: /user-7/ });
+    await expect(row).toContainText('Suspended');
+    await expect(row).toContainText('Enrolled');
+    await row.getByRole('link').click();
+    await expect(page).toHaveURL(/\/account-security\/records\/account-user-7$/);
+    await expect(page.getByRole('heading', { level: 2, name: 'Account history' })).toBeVisible();
+    await expect(page.getByText('device-1')).toBeVisible();
+  });
+
+  test('grant record shows the decision history with approval references', async ({ page }) => {
+    await stub(page, everything);
+    await signIn(page);
+    await page.goto(`/team-access/records/${ID}`);
+    await expect(page.getByRole('heading', { level: 2, name: 'Decision history' })).toBeVisible();
+    await expect(page.getByText('approval:history-1')).toBeVisible();
   });
 
   test('personal account is separate from security administration', async ({ page }) => {
@@ -592,6 +672,28 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(page.getByText('No data yet')).toBeVisible(); // missing latency is never shown as zero
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test('case definitions are versioned: the version in force is marked and a proposal carries its criteria', async ({ page }) => {
+    const pol = (v: number, state: string, effective: boolean) => ({ policyId: `00000000-0000-4000-8000-00000000000${v}`, codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', notifyWithinHours: 24,
+      legalBasis: 'basis', episodeWindowDays: 21, proposedBy: 'author', state, definitionVersion: v, criteria: `Criteria version ${v}`, effective });
+    let posted: Record<string, unknown> | null = null;
+    await stub(page, [...caps, 'surveillance.cases.policies.propose'], { ...handlers,
+      '/api/v1/surveillance/policies$': (r: Route) => {
+        if (r.request().method() === 'POST') { posted = r.request().postDataJSON(); return r.fulfill({ json: pol(3, 'PROPOSED', false) }); }
+        return r.fulfill({ json: [pol(2, 'APPROVED', true), pol(1, 'APPROVED', false)] });
+      } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/cases');
+    const table = page.getByRole('table', { name: 'Reporting rules' });
+    await expect(table.getByRole('row').filter({ hasText: 'v2' })).toContainText('In force');
+    await expect(table.getByRole('row').filter({ hasText: 'v1' })).toContainText('Replaced by a newer version');
+    await expect(table.getByText('Criteria version 2')).toBeVisible();
+    await page.getByLabel('Condition code covered').fill('A00');
+    await page.getByLabel('Legal basis').fill('basis');
+    await page.getByLabel('Case definition (classification criteria)').fill('Suspected: acute watery diarrhoea.');
+    await page.getByRole('button', { name: 'Propose a rule' }).click();
+    await expect.poll(() => posted?.criteria).toBe('Suspected: acute watery diarrhoea.');
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('French labels and forbidden handling', async ({ page }) => {
     await stub(page, ['surveillance.cases.read'], handlers);
     await signIn(page, '/sign-in');
@@ -612,7 +714,7 @@ test.describe('malaria programme pages (stubbed API; real-API evidence is in the
     '/api/v1/programmes/malaria/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
     '/api/v1/programmes/malaria/definitions$': (r: Route) => r.fulfill({ json: [] }),
     '/api/v1/programmes/malaria/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
-    '/api/v1/programmes/malaria/report$': (r: Route) => r.fulfill({ json: { confirmedCases: 0, linkedNoLongerConfirmed: 1, tested: 0, testedPositive: 0, treatmentRecorded: 0, deaths: 0, withoutOutcome: 0, preventionRecorded: 0, interventionCoveragePercent: null, recurrenceNotReconciled: 0 } }),
+    '/api/v1/programmes/malaria/report$': (r: Route) => r.fulfill({ json: { suppressionThreshold: 5, interventionCoveragePercent: null, cells: [{ indicator: 'CONFIRMED_CASES', value: 0, suppressed: false }, { indicator: 'LINKED_NO_LONGER_CONFIRMED', value: null, suppressed: true }, { indicator: 'TESTED', value: 0, suppressed: false }] } }),
   };
   test('friendly address, no dose field, a no-longer-confirmed case and missing coverage are shown plainly', async ({ page }) => {
     await stub(page, ['programmes.malaria.read', 'programmes.malaria.report.read'], handlers);
@@ -627,6 +729,8 @@ test.describe('malaria programme pages (stubbed API; real-API evidence is in the
     await expect(page.getByLabel(/dose/i)).toHaveCount(0);
     await page.goto('/programmes/malaria/reports');
     await expect(page.getByText('No data yet')).toBeVisible(); // coverage with no confirmed cases is never shown as zero
+    await expect(page.getByText('Withheld (small number)')).toBeVisible(); // a small count is withheld, never printed
+    await expect(page.getByRole('button', { name: /CSV/i })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('French labels', async ({ page }) => {
@@ -1098,6 +1202,22 @@ test.describe('outbreak alert pages (stubbed API; real-API evidence is in the re
     await expect(page.getByText('Alert latency and false signals').first()).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test('the epidemic curve is by symptom onset and counts unknown onsets separately', async ({ page }) => {
+    let asked = '';
+    await stub(page, ['surveillance.alerts.read', 'surveillance.alerts.report.read'], { ...handlers,
+      '/api/v1/surveillance/alerts/epi-curve': (r: Route) => { asked = r.request().url(); return r.fulfill({ json: { conditionCode: 'B50', from: '2026-12-01', to: '2026-12-03',
+        days: [{ onsetDate: '2026-12-01', cases: 2 }, { onsetDate: '2026-12-02', cases: 0 }, { onsetDate: '2026-12-03', cases: 1 }], casesWithoutOnset: 4 } }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/alerts/reports');
+    await page.getByLabel('Condition code', { exact: true }).fill('B50');
+    await page.getByRole('button', { name: 'Show curve' }).click();
+    const table = page.getByRole('table', { name: 'Epidemic curve by symptom onset' });
+    await expect(table.getByRole('row').filter({ hasText: '2026-12-01' })).toContainText('2');
+    await expect(table.getByRole('row').filter({ hasText: '2026-12-02' })).toContainText('0');
+    await expect(page.getByText('Cases without a known onset date:')).toContainText('4');
+    expect(new URL(asked).searchParams.get('conditionCode')).toBe('B50');
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('French labels', async ({ page }) => {
     await stub(page, ['surveillance.alerts.read'], handlers);
     await signIn(page, '/sign-in');
@@ -1193,6 +1313,7 @@ test.describe('outbreak response pages (stubbed API; real-API evidence is in the
   const handlers = {
     '/api/v1/surveillance/outbreaks/incidents$': (r: Route) => r.fulfill({ json: [inc] }),
     '/api/v1/surveillance/outbreaks/incidents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: inc }),
+    '/api/v1/surveillance/outbreaks/protocols$': (r: Route) => r.fulfill({ json: [] }),
     '/api/v1/surveillance/outbreaks/report$': (r: Route) => r.fulfill({ json: { incidents: 1, openIncidents: 1, investigating: 1, confirmed: 0, ruledOut: 0, closed: 0, noActionYet: 0, tasks: 1, tasksDone: 0, tasksOverdue: 1, meanHoursToFirstAction: 1.5 } }),
     '/api/v1/surveillance/alerts/evaluations$': (r: Route) => r.fulfill({ json: [] }),
   };
@@ -1210,6 +1331,26 @@ test.describe('outbreak response pages (stubbed API; real-API evidence is in the
     await expect(page.getByRole('button', { name: 'Confirm outbreak' })).toHaveCount(0); // deciding needs the reviewer capability
     await page.goto('/surveillance/outbreaks/reports');
     await expect(page.getByText('Mean time to first action').first()).toBeVisible();
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the protocol register shows the version in force and a reviewer approves with a reference', async ({ page }) => {
+    const pr = (v: number, state: string, inForce: boolean) => ({ protocolId: `00000000-0000-4000-8000-00000000000${v}`, protocolRef: 'protocol:malaria-ob', version: v, conditionCode: 'B50',
+      title: 'Malaria outbreak investigation', steps: `Steps of version ${v}`, proposedBy: 'author', state, inForce });
+    let decided: Record<string, unknown> | null = null;
+    await stub(page, ['surveillance.outbreaks.read', 'surveillance.outbreaks.protocols.decide'], { ...handlers,
+      '/api/v1/surveillance/outbreaks/protocols$': (r: Route) => r.fulfill({ json: [pr(3, 'PROPOSED', false), pr(2, 'APPROVED', true), pr(1, 'APPROVED', false)] }),
+      '/api/v1/surveillance/outbreaks/protocols/[0-9a-f-]{36}/decision$': (r: Route) => { decided = r.request().postDataJSON(); return r.fulfill({ json: pr(3, 'APPROVED', true) }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/outbreaks');
+    const table = page.getByRole('table', { name: 'Response and investigation protocols' });
+    await expect(table.getByRole('row').filter({ hasText: 'v2' })).toContainText('In force');
+    await expect(table.getByRole('row').filter({ hasText: 'v1' })).toContainText('Replaced by a newer version');
+    await expect(page.getByRole('button', { name: 'Propose a protocol version' })).toHaveCount(0); // no propose capability
+    const approve = table.getByRole('row').filter({ hasText: 'v3' }).getByRole('button', { name: 'Approve' });
+    await expect(approve).toBeDisabled(); // an approval reference is required first
+    await page.getByLabel('Approval reference', { exact: true }).fill('approval:ob-1');
+    await approve.click();
+    await expect.poll(() => decided).toEqual({ decision: 'APPROVE', approvalRef: 'approval:ob-1' });
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a reviewer sees the decision controls; French labels', async ({ page }) => {
@@ -1233,12 +1374,36 @@ test.describe('contact tracing pages (stubbed API; real-API evidence is in the r
   const set = { incidentId: ID, incidentRef: 'OB-STUB-1', conditionCode: 'B50', retentionUntil: '2027-01-08', restricted: false, closedAt: null, contacts: 1, assigned: 1 };
   const handlers = {
     '/api/v1/surveillance/contacts/sets$': (r: Route) => r.fulfill({ json: [set] }),
+    '/api/v1/surveillance/contacts/purposes$': (r: Route) => r.fulfill({ json: [] }),
     '/api/v1/surveillance/contacts/assigned$': (r: Route) => r.fulfill({ json: [contact] }),
     '/api/v1/surveillance/contacts/incidents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { set, contacts: [contact] } }),
     '/api/v1/surveillance/contacts/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: contact }),
     '/api/v1/surveillance/contacts/report$': (r: Route) => r.fulfill({ json: { sets: 1, restrictedSets: 0, contacts: 1, assigned: 1, followedUp: 1, unreachable: 0, escalations: 1, escalationsAcknowledged: 0, completionPercent: 100, meanEscalationHours: null } }),
     '/api/v1/surveillance/outbreaks/incidents$': (r: Route) => r.fulfill({ json: [{ incidentId: ID, incidentRef: 'OB-STUB-1', conditionCode: 'B50', status: 'INVESTIGATING' }] }),
   };
+  test('the purpose register shows the version in force, a privacy officer approves, and retention restricts without deleting', async ({ page }) => {
+    const pu = (v: number, state: string, inForce: boolean) => ({ purposeId: `00000000-0000-4000-8000-00000000000${v}`, purposeRef: 'purpose:tracing', version: v, description: `Use of version ${v}`,
+      legalBasis: 'basis:act', maxRetentionDays: 90, proposedBy: 'author', state, inForce });
+    let decided: Record<string, unknown> | null = null; let ran = false;
+    await stub(page, ['surveillance.contacts.read', 'surveillance.contacts.purposes.decide', 'surveillance.contacts.close'], { ...handlers,
+      '/api/v1/surveillance/contacts/purposes$': (r: Route) => r.fulfill({ json: [pu(3, 'PROPOSED', false), pu(2, 'APPROVED', true), pu(1, 'APPROVED', false)] }),
+      '/api/v1/surveillance/contacts/purposes/[0-9a-f-]{36}/decision$': (r: Route) => { decided = r.request().postDataJSON(); return r.fulfill({ json: pu(3, 'APPROVED', true) }); },
+      '/api/v1/surveillance/contacts/retention-runs$': (r: Route) => { ran = true; return r.fulfill({ json: { closed: 2, asOf: '2026-12-12' } }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/contacts');
+    const table = page.getByRole('table', { name: 'Approved purposes and retention' });
+    await expect(table.getByRole('row').filter({ hasText: 'v2' })).toContainText('In force');
+    await expect(table.getByRole('row').filter({ hasText: 'v1' })).toContainText('Replaced by a newer version');
+    await expect(page.getByRole('button', { name: 'Propose a purpose version' })).toHaveCount(0);
+    await page.getByLabel('Approval reference', { exact: true }).fill('approval:pu-1');
+    await table.getByRole('row').filter({ hasText: 'v3' }).getByRole('button', { name: 'Approve' }).click();
+    await expect.poll(() => decided).toEqual({ decision: 'APPROVE', approvalRef: 'approval:pu-1' });
+    await expect(page.getByText('Nothing is deleted.')).toBeVisible();
+    await page.getByRole('button', { name: 'Apply retention now' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Contact sets restricted by this run' })).toContainText('2');
+    expect(ran).toBe(true);
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('a tracer sees assigned contacts and can record an outcome; a symptomatic contact shows its escalation', async ({ page }) => {
     await stub(page, ['surveillance.contacts.read', 'surveillance.contacts.outcome'], handlers);
     await signIn(page, '/sign-in');
@@ -1711,6 +1876,37 @@ test.describe('child health pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('button', { name: 'Record measurement' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Assign referral' })).toHaveCount(0);
   });
+  test('criteria: a proposed rule set is approved only with an approval reference; a proposal posts the rules', async ({ page }) => {
+    const set = { criteriaId: ID, versionLabel: 'CH-SYN-2', state: 'PROPOSED', proposedBy: 'officer.synthetic', decidedBy: null, approvalRef: null, packVersion: null,
+      rules: [{ lineNo: 1, measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] };
+    const posted: { path: string; body: unknown }[] = [];
+    const record = (r: Route) => { posted.push({ path: new URL(r.request().url()).pathname, body: r.request().postDataJSON() }); return r.fulfill({ json: { ...set, state: 'APPROVED' } }); };
+    await stub(page, ['programmes.child-health.read', 'programmes.child-health.criteria.propose', 'programmes.child-health.criteria.decide'], {
+      ...handlers,
+      '/api/v1/programmes/child-health/criteria$': (r: Route) => (r.request().method() === 'POST' ? record(r) : r.fulfill({ json: [set] })),
+      '/api/v1/programmes/child-health/criteria/[0-9a-f-]{36}/decision$': record,
+    });
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/child-health');
+    await expect(page.getByRole('heading', { name: 'Growth criteria' })).toBeVisible();
+    await expect(page.getByText('Proposed by officer.synthetic')).toBeVisible();
+    const approve = page.getByRole('button', { name: 'Approve', exact: true });
+    await expect(approve).toBeDisabled();
+    await page.getByLabel('Approval reference').fill('approval:syn-ch-2');
+    await approve.click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toEqual({ path: `/api/v1/programmes/child-health/criteria/${ID}/decision`, body: { decision: 'APPROVE', approvalRef: 'approval:syn-ch-2' } });
+    await page.getByLabel('Version').fill('CH-SYN-3');
+    await page.getByLabel('Method').fill('TAPE');
+    await page.getByLabel('Minimum age (months)').fill('6');
+    await page.getByLabel('Maximum age (months)').fill('59');
+    await page.getByLabel('Upper bound').fill('115');
+    await page.getByLabel('Result against approved criteria').fill('SAM');
+    await page.getByRole('button', { name: 'Propose criteria' }).click();
+    await expect.poll(() => posted.length).toBe(2);
+    expect(posted[1].body).toMatchObject({ versionLabel: 'CH-SYN-3', rules: [{ measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] });
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
 });
 
 test.describe('HIV programme pages (stubbed API; real-API evidence is in the real-stack run)', () => {
@@ -1723,6 +1919,7 @@ test.describe('HIV programme pages (stubbed API; real-API evidence is in the rea
     '/api/v1/programmes/hiv/records$': (r: Route) => r.fulfill({ json: [rec] }),
     '/api/v1/programmes/hiv/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
     '/api/v1/programmes/hiv/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/hiv/report/export$': (r: Route) => r.fulfill({ status: 200, contentType: 'text/csv', body: 'section,name,value\r\nindicator,VIRAL_LOAD_SUPPRESSED,SUPPRESSED\r\n' }),
     '/api/v1/programmes/hiv/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'hiv', definitionVersion: 'v1', suppressionThreshold: 5, suppressedPercentOfTested: null, unverifiedMilestones: 1, followUpOverdue: 1, sourceWatermark: '2026-12-01T10:00:00Z',
       cascade: [{ indicator: 'ENROLLED_CONFIRMED', value: 6, suppressed: false }, { indicator: 'ON_TREATMENT', value: 6, suppressed: false }, { indicator: 'VIRAL_LOAD_TESTED', value: 5, suppressed: false }, { indicator: 'VIRAL_LOAD_SUPPRESSED', value: null, suppressed: true }] } }),
   };
@@ -1739,6 +1936,9 @@ test.describe('HIV programme pages (stubbed API; real-API evidence is in the rea
     await expect(page.getByRole('button', { name: 'Assign follow-up' })).toBeVisible();
     await page.goto('/programmes/hiv/reports');
     await expect(page.getByText('Withheld (small number)')).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download report as CSV' }).click();
+    expect((await download).suggestedFilename()).toBe('hiv-report.csv');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a clinician can verify; French labels', async ({ page }) => {
@@ -2415,6 +2615,24 @@ test.describe('prevention campaign pages (stubbed API; real-API evidence is in t
     await expect(page.getByText('No data received')).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test('voided delivery lines stay visible and an approved coverage export can be downloaded', async ({ page }) => {
+    const voided = { ...camp, status: 'APPROVED', allocations: [{ allocationId: ID, siteRef: 'facility:11111111-1111-4111-8111-111111111111', lotRef: 'LOT-1', supervisor: 'chwsupervisor.synthetic', quantity: 10, delivered: 0, unusedReturned: 0, writtenOff: 0, unaccounted: 10, reconciled: false, writeOffReason: null }],
+      deliveries: [{ deliveryId: ID, allocationId: ID, deliveryRef: 'card:1', evidenceKind: 'INDIVIDUAL', cohortRef: 'member:syn-1', personsReached: 1, quantity: 1, day: '2026-12-05', recordedBy: 'chwsupervisor.synthetic', voided: true, voidReason: 'wrong_member' }] };
+    await stub(page, ['programmes.prevention-campaigns.read', 'programmes.prevention-campaigns.report.read', 'programmes.prevention-campaigns.void', 'programmes.prevention-campaigns.export.request'], {
+      ...handlers,
+      '/api/v1/programmes/prevention-campaigns/campaigns/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: voided }),
+      '/api/v1/programmes/prevention-campaigns/exports$': (r: Route) => r.fulfill({ json: [{ exportId: ID, recipientRef: 'recipient:moh', definitionVersion: 'prevention-coverage-1', contentHash: 'a'.repeat(64), sourceWatermark: null, requestedBy: 'pcmanager.synthetic', state: 'APPROVED', decidedBy: 'pcmanager2.synthetic', approvalRef: 'approval:1' }] }),
+      '/api/v1/programmes/prevention-campaigns/exports/[0-9a-f-]{36}/download$': (r: Route) => r.fulfill({ status: 200, contentType: 'text/csv', body: 'definition_version,round_ref\nprevention-coverage-1,R1\n' }),
+    });
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/prevention-campaigns/records/${ID}`);
+    await expect(page.getByText('Voided: wrong_member')).toBeVisible();
+    await page.goto('/programmes/prevention-campaigns/reports');
+    await expect(page.getByRole('heading', { name: 'Coverage exports' })).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download CSV' }).click();
+    expect((await download).suggestedFilename()).toMatch(/^prevention-coverage-.*\.csv$/);
+  });
   test('prevention campaign pages in French', async ({ page }) => {
     await stub(page, ['programmes.prevention-campaigns.read', 'programmes.prevention-campaigns.report.read'], handlers);
     await signIn(page, '/sign-in');
@@ -2436,6 +2654,7 @@ test.describe('medical commodity pages (stubbed API; backend evidence is in Comm
     '/api/v1/logistics/commodities/snapshots/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { snapshot: snap, history: [snap], lotsAtLocation: [snap], redistributions: [red] } }),
     '/api/v1/logistics/commodities/report': (r: Route) => r.fulfill({ json: { definitionVersion: 'commodity-stock-v1', sourceWatermark: null, periodStart: null, periodEnd: null, positions: 2, counted: 1, unitNotApproved: 1, stale: 0, stockouts: 1, expired: 0,
       expiryRisk: 0, understock: 0, overstock: 0, daysOfStockUnknown: 1, medianDaysOfStock: null, activeFacilities: 3, activeFacilitiesNotReporting: 1, redistributionsOpen: 1, redistributionsReconciled: 0, redistributionsDiscrepancy: 0 } }),
+    '/api/v1/logistics/commodities/report/export$': (r: Route) => r.fulfill({ status: 200, contentType: 'text/csv', headers: { 'Content-Disposition': 'attachment; filename="commodity-report.csv"' }, body: 'field,value\n"positions","2"\n' }),
   };
   test('an officer sees stockouts and unknown days of stock, but no approval or response controls', async ({ page }) => {
     await stub(page, ['logistics.commodities.read', 'logistics.commodities.report.read', 'logistics.commodities.ingest', 'logistics.commodities.redistribute'], handlers);
@@ -2449,6 +2668,9 @@ test.describe('medical commodity pages (stubbed API; backend evidence is in Comm
     await expect(page.getByRole('button', { name: 'Accept request' })).toHaveCount(0);
     await page.goto('/logistics/commodities/reports');
     await expect(page.getByRole('row', { name: /Median days of stock/ }).getByText('Unknown')).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export report (CSV)' }).click();
+    expect((await download).suggestedFilename()).toBe('commodity-report.csv');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a pharmacist sees approval and response controls; French labels', async ({ page }) => {
@@ -2462,6 +2684,24 @@ test.describe('medical commodity pages (stubbed API; backend evidence is in Comm
     await expect(page.getByRole('button', { name: 'Accepter la demande' })).toBeVisible();
     await page.goto('/logistics/commodities');
     await expect(page.getByRole('heading', { level: 1, name: 'Produits médicaux' })).toBeVisible();
+  });
+  test('a source pull goes through the contract connector and an unreachable source is shown as unavailable, never as zero', async ({ page }) => {
+    const pulls = [{ runId: ID, sourceRef: 'mock:down', contractVersion: 'commodity-stock-source-v1', outcome: 'UNAVAILABLE', received: 0, unchanged: 0, stale: 0, refused: 0, actor: 'logofficer.synthetic', at: '2026-12-12T08:00:00Z' }];
+    const posted: unknown[] = [];
+    await stub(page, ['logistics.commodities.read', 'logistics.commodities.source.pull'], { ...handlers,
+      '/api/v1/logistics/commodities/source-pulls$': (r: Route) => {
+        if (r.request().method() !== 'POST') return r.fulfill({ json: pulls });
+        posted.push(r.request().postDataJSON());
+        return r.fulfill({ json: { ...pulls[0], sourceRef: 'mock:lmis', outcome: 'COMPLETED', received: 3 } });
+      } });
+    await signIn(page, '/sign-in');
+    await page.goto('/logistics/commodities');
+    await expect(page.getByRole('row', { name: /mock:down/ }).getByText('Source unavailable')).toBeVisible();
+    await page.getByLabel('Source reference').fill('mock:lmis');
+    await page.getByRole('button', { name: 'Pull from source' }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toMatchObject({ sourceRef: 'mock:lmis' });
+    expect((posted[0] as { runId: string }).runId).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
 
@@ -2537,4 +2777,57 @@ test.describe('one health surveillance pages (stubbed API; real-API evidence is 
     await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('heading', { level: 1, name: 'Surveillance Une seule santé' })).toBeVisible();
   });
+});
+
+test.describe('import centre (stubbed API; backend evidence is in ImportIntegrationTest)', () => {
+  const ds = [{ code: 'health-workers', titleEn: 'Health worker invitations', titleFr: 'Invitations de personnels de santé', descriptionEn: 'Links practitioners.', descriptionFr: 'Rattache des praticiens.', scope: 'FACILITY',
+    columns: [{ key: 'practitioner_ref', labelEn: 'Practitioner reference', labelFr: 'Référence du praticien', type: 'REF', required: true, allowed: [], formatEn: '', formatFr: '', example: 'practitioner:SYN-EXAMPLE' },
+      { key: 'facility_ref', labelEn: 'Facility identifier', labelFr: 'Identifiant de l’établissement', type: 'UUID', required: true, allowed: [], formatEn: '', formatFr: '', example: '' }] }];
+  const batch = { batchId: ID, dataset: 'health-workers', fileName: 'synthetic.csv', fileHash: 'ab'.repeat(32), rowCount: 3, errorCount: 1, state: 'INVALID', reasonCode: null, uploadedBy: 'officer.synthetic', uploadedAt: '2026-12-11T10:00:00Z', decidedBy: null, decidedAt: null };
+  const ready = { ...batch, state: 'VALIDATED', errorCount: 0 };
+  const handlers = (b: typeof batch) => ({
+    '/api/v1/imports/datasets$': (r: Route) => r.fulfill({ json: ds }),
+    '/api/v1/imports/datasets/[a-z-]+/template$': (r: Route) => r.fulfill({ body: '﻿practitioner_ref,facility_ref\r\n', contentType: 'text/csv' }),
+    '/api/v1/imports/batches$': (r: Route) => (r.request().method() === 'POST' ? r.fulfill({ json: b }) : r.fulfill({ json: { items: [b], nextCursor: null } })),
+    '/api/v1/imports/batches/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { batch: b, columns: ['practitioner_ref', 'facility_ref'], problems: b.errorCount ? [{ rowNo: 2, problems: ['facility_ref:UNKNOWN_FACILITY'] }] : [], moreProblems: false } }),
+    '/api/v1/imports/batches/[0-9a-f-]{36}/approval$': (r: Route) => r.fulfill({ json: { ...b, state: 'COMMITTED', decidedBy: 'reviewer.synthetic' } }),
+  });
+  test('an officer downloads a template, uploads a file and sees row problems; no review controls', async ({ page }) => {
+    await stub(page, ['administration.imports.read', 'administration.imports.upload'], handlers(batch));
+    await signIn(page, '/sign-in');
+    await page.goto('/imports');
+    await expect(page.getByRole('heading', { level: 1, name: 'Imports' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Administrative areas' }).first()).toBeVisible();
+    const dl = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download template' }).click();
+    expect((await dl).suggestedFilename()).toBe('health-workers-template.csv');
+    await page.getByLabel('CSV file').setInputFiles({ name: 'synthetic.csv', mimeType: 'text/csv', buffer: Buffer.from('practitioner_ref,facility_ref\npr:syn,x\n') });
+    await page.getByRole('button', { name: 'Upload and check' }).click();
+    await expect(page).toHaveURL(new RegExp(`/imports/records/${ID}$`));
+    await page.getByRole('tab', { name: /Problems/ }).click();
+    await expect(page.getByRole('row', { name: /Facility identifier: no registered facility/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve and save' })).toHaveCount(0);
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a reviewer approves a checked file; French labels', async ({ page }) => {
+    await stub(page, ['administration.imports.read', 'administration.imports.review'], handlers(ready));
+    await signIn(page, '/sign-in');
+    await page.goto(`/imports/records/${ID}`);
+    await page.getByRole('button', { name: 'Approve and save' }).click();
+    await expect(page.getByText('Saved').first()).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await page.goto('/imports');
+    await expect(page.getByRole('heading', { level: 1, name: 'Imports' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Télécharger le modèle' })).toBeVisible();
+  });
+  for (const width of [360, 768, 1280]) {
+    test(`imports page has no horizontal overflow at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await stub(page, ['administration.imports.read', 'administration.imports.upload', 'administration.imports.review'], handlers(batch));
+      await signIn(page, '/sign-in');
+      await page.goto('/imports');
+      await expect(page.getByRole('heading', { level: 1, name: 'Imports' })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    });
+  }
 });

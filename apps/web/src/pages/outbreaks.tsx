@@ -11,7 +11,7 @@ interface Ref { ref: string; at: string }
 interface Task { taskId: string; title: string; actionOwner: string; dueAt: string; done: boolean; overdue: boolean; outcomeRef: string | null; doneAt: string | null }
 interface Incident {
   incidentId: string; incidentRef: string; signalRef: string; conditionCode: string; status: string; commander: string; pendingTransferId: string | null; pendingTransferTo: string | null;
-  protocolRef: string | null; reviewRef: string | null; caseRefs: Ref[]; sampleRefs: Ref[]; tasks: Task[]; createdAt: string;
+  protocolRef: string | null; protocolVersion: number | null; reviewRef: string | null; caseRefs: Ref[]; sampleRefs: Ref[]; tasks: Task[]; createdAt: string;
 }
 interface Evaluation { evaluationId: string; conditionCode: string; asOf: string; outcome: string; review: string | null }
 interface Rep { incidents: number; openIncidents: number; investigating: number; confirmed: number; ruledOut: number; closed: number; noActionYet: number; tasks: number; tasksDone: number; tasksOverdue: number; meanHoursToFirstAction: number }
@@ -57,7 +57,50 @@ export function OutbreaksWorkspace() {
               rows={rows.map((x) => [x.incidentRef, x.conditionCode, <Stage key="s" s={x.status} />, x.commander, <Link key={x.incidentId} className="btn small" to={paths.record('surveillanceOutbreaks', x.incidentId)}>{t('openRecord')}</Link>])} />)}
         </Section>
       </>)}</Async>
+      <ProtocolSection />
     </Page>
+  );
+}
+
+interface Protocol { protocolId: string; protocolRef: string; version: number; conditionCode: string; title: string; steps: string; proposedBy: string; state: string; inForce: boolean }
+function ProtocolSection() {
+  const { t, can } = useSession();
+  const list = useLoad(() => api<Protocol[]>('GET', `${O}/protocols`));
+  const propose = useAction();
+  const decide = useAction();
+  const key = useRequestKey();
+  const [f, setF] = useState({ protocolRef: '', conditionCode: '', title: '', steps: '' });
+  const [approval, setApproval] = useState('');
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const submit = async () => {
+    const protocolId = key.forContent(f);
+    const v = await propose.run(() => api<Protocol>('POST', `${O}/protocols`, { ...f, protocolId }));
+    if (v) { key.done(); list.reload(); }
+  };
+  const act = async (id: string, decision: 'APPROVE' | 'REJECT') => { const r = await decide.run(() => api<Protocol>('POST', `${O}/protocols/${id}/decision`, { decision, approvalRef: approval })); if (r) list.reload(); };
+  return (
+    <Section title={t('obProtoTitle')}>
+      <p className="muted">{t('obProtoHelp')}</p>
+      {can('surveillance.outbreaks.protocols.propose') && (
+        <Form busy={propose.busy} submitLabel={t('obProtoPropose')} onSubmit={submit}>
+          <Field label={t('obProtoRef')}>{(id) => <input id={id} value={f.protocolRef} onChange={set('protocolRef')} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+          <Field label={t('obCondition')}>{(id) => <input id={id} value={f.conditionCode} onChange={set('conditionCode')} required pattern="[A-Za-z0-9_.\-]{1,80}" />}</Field>
+          <Field label={t('obProtoName')}>{(id) => <input id={id} value={f.title} onChange={set('title')} required maxLength={200} />}</Field>
+          <Field label={t('obProtoSteps')}>{(id) => <textarea id={id} value={f.steps} onChange={set('steps')} required maxLength={4000} rows={4} />}</Field>
+        </Form>)}
+      {propose.status}
+      {can('surveillance.outbreaks.protocols.decide') && <Field label={t('obProtoApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
+      <Async load={list}>{(rows) => (
+        <Table caption={t('obProtoTitle')} head={[t('obProtoRef'), t('obCondition'), t('obProtoVersion'), t('obProtoName'), t('obProtoSteps'), t('obStatus'), t('actions')]}
+          rows={rows.map((p) => [p.protocolRef, p.conditionCode,
+            <span key="v">{`v${p.version}`}{p.inForce ? <> <strong>{t('obProtoInForce')}</strong></> : p.state === 'APPROVED' ? <span className="muted"> {t('obProtoReplaced')}</span> : null}</span>,
+            p.title, p.steps, <StatusBadge key="s" text={t(`obProto${p.state}` as 'obProtoPROPOSED')} tone={p.state === 'APPROVED' ? 'success' : p.state === 'REJECTED' ? 'danger' : 'warning'} />,
+            p.state === 'PROPOSED' && can('surveillance.outbreaks.protocols.decide')
+              ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.protocolId, 'APPROVE')}>{t('approve')}</button>
+                <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.protocolId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
+      )}</Async>
+      {decide.status}
+    </Section>
   );
 }
 
@@ -85,7 +128,7 @@ export function OutbreaksRecordPage({ id }: { id?: string }) {
           {v.status === 'CONFIRMED' && <p role="status" className="notice warning">{t('obs.CONFIRMED')}</p>}
           <dl className="facts">
             <dt>{t('obStatus')}</dt><dd><Stage s={v.status} /></dd><dt>{t('obCommanderIs')}</dt><dd>{v.commander}</dd><dt>{t('obOpenedAt')}</dt><dd>{when(v.createdAt, lang)}</dd>
-            <dt>{t('obProtocol')}</dt><dd>{v.protocolRef ?? '—'}</dd><dt>{t('obReviewIs')}</dt><dd>{v.reviewRef ?? '—'}</dd>
+            <dt>{t('obProtocol')}</dt><dd>{v.protocolRef ?? '—'}</dd><dt>{t('obProtocolVersion')}</dt><dd>{v.protocolVersion ? `v${v.protocolVersion}` : '—'}</dd><dt>{t('obReviewIs')}</dt><dd>{v.reviewRef ?? '—'}</dd>
           </dl>
           {manage && v.status === 'OPEN' && <div className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => send('investigate')}>{t('obStart')}</button></div>}
           {step.status}
@@ -120,6 +163,7 @@ export function OutbreaksRecordPage({ id }: { id?: string }) {
             {v.pendingTransferId ? (<>
               <p role="status" className="notice info">{t('obWaiting', { who: v.pendingTransferTo ?? '' })}</p>
               {manage && subject === v.pendingTransferTo && <div className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => send(`transfers/${v.pendingTransferId}/acknowledge`)}>{t('obAck')}</button></div>}
+              {manage && subject === v.commander && <div className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => send(`transfers/${v.pendingTransferId}/cancel`, { reasonCode: 'withdrawn_by_sender' })}>{t('obCancelTransfer')}</button></div>}
             </>) : manage && (
               <Form busy={step.busy} submitLabel={t('obTransferDo')} onSubmit={() => send('transfers', { transferId: transferKey.forContent(tr), ...tr }, () => { transferKey.done(); setTr({ toCommander: '', reasonCode: '' }); })}>
                 <Field label={t('obToCommander')}>{(fid) => <input id={fid} value={tr.toCommander} onChange={(e) => setTr({ ...tr, toCommander: e.target.value })} required pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>

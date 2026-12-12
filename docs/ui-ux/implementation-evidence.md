@@ -21,7 +21,7 @@ Scope: the six foundation areas that are implemented and enabled, plus overview 
 | `/code-sets`, `/records/:recordId`, `/reports` | Import, releases, code lookup; release impact, publish, roll back; release summary | `code-sets.read/import/publish`, `.report.read` |
 | `/team-access`, `/records/:recordId`, `/reports` | Request, list; grant detail with approve, reject, withdraw; expiring and refused-attempt report | `team-access.read/request/decide`, `.report.read` |
 | `/account-security`, `/records/:recordId`, `/reports` | Invite, enrol, end session, suspend; event detail; security report | `account-security.read/invite/contain`, `.report.read` |
-| `/audit-trail`, `/records/:recordId`, `/reports` | Verify, recent actions; entry detail; coverage and integrity | `audit-trail.read`, `.report.read` |
+| `/audit-trail`, `/records/:recordId`, `/reports` | Verify, recent actions, period/result filter; entry detail; coverage and integrity, evidence exports (request, independent approve/reject, download approved) | `audit-trail.read`, `.report.read`, `.export.request`, `.export.decide` |
 
 Original workflows and fields from the earlier pages are all retained (same forms, same API calls); they were redistributed across workspace, detail and report pages rather than removed. No legacy coded links were observed, so no alias redirects exist; unknown or coded paths show a translated 404.
 
@@ -72,3 +72,20 @@ Local run before pushing: 17 unit tests passed; Playwright 36 tests passed after
 Local run: 20 unit tests and 45 Playwright tests pass.
 
 CI for commit `0efe796`: backend [48090627624](https://github.com/opeshealthsystems/medisentria/actions/runs/48090627624) and [48090642046](https://github.com/opeshealthsystems/medisentria/actions/runs/48090642046); web (typecheck, 20 unit, 45 browser) [48090627743](https://github.com/opeshealthsystems/medisentria/actions/runs/48090627743) and [48090642039](https://github.com/opeshealthsystems/medisentria/actions/runs/48090642039); upstream HealthCore [48090642134](https://github.com/opeshealthsystems/medisentria/actions/runs/48090642134). All success.
+
+## Master page/route audit: MS-19 to MS-27 (2026-12-12, build/claude-gaps-ms-c-8)
+Each module has the three master pages (P01 workspace, P02 record workbench, P03 report with governed export), all at the friendly paths in `routes.json`, in the sidebar and behind server-computed capabilities. `check_contract.py` passes. Columns: workspace filters the master P01 lists (cursor, period, search, status), CSV export with a `REPORT_EXPORT` audit event, and data watermark.
+
+| Module | Friendly base (`/records/:recordId`, `/reports`) | Cursor | Period | Search | Status | Export | Watermark | Legacy page mapped |
+|---|---|---|---|---|---|---|---|---|
+| MS-19 | `/programmes/maternal-health` | no | no | no | yes | yes | yes | MAL-F-P10 (workspace) |
+| MS-20 | `/programmes/child-health` | no | yes | yes | yes | yes | yes | none |
+| MS-21 | `/community/health-workers` | no | no | yes | yes | yes | yes | SUR-F-P06 (workspace) |
+| MS-22 | `/surveillance/antimicrobial-resistance` | no | no | yes | yes | yes | yes | none |
+| MS-23 | `/surveillance/pharmacovigilance` | no | no | no | yes | yes (added here) | no | none |
+| MS-24 | `/surveillance/mortality` | no | no | no | yes | yes | yes | SUR-F-P09 (workspace) |
+| MS-25 | `/integrations/civil-registration` | no | no | no | yes | yes | yes | none |
+| MS-26 | `/surveillance/one-health` | no | yes | yes | yes | yes | yes | SUR-N-P10 (workspace) |
+| MS-27 | `/logistics/commodities` | yes | yes | yes | yes | yes | yes | MAL-F-P13, MAL-N-P08 (generic workspace only) |
+
+Remaining gaps, not claimed as done: only MS-27 has server cursor paging (the other lists are capped server-side at 200/300 and filter in SQL before the cap). Period/search filters are missing on MS-19, MS-21 (period), MS-22 (period), MS-23, MS-24 and MS-25. The legacy malaria pages have no malaria-specific views. There is no separate export approval step (export is gated by the report capability and audited). The external routes use mock transports only.

@@ -139,4 +139,60 @@ class SurveillanceServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.acknowledge(a.as(a.district()), nid, "receipt:2"), "a recorded receipt is never replaced");
         assertThrows(FoundationExceptions.Missing.class, () -> svc.notificationDetail(b.as(b.district()), nid));
     }
+
+    private static Principal at(UUID tenant, String who, UUID facility) {
+        Instant now = Instant.now();
+        return new Principal(new com.opeshealth.medisentria.Scope(tenant, facility, who), "jti-" + UUID.randomUUID(), now.minusSeconds(5), now, java.util.Set.of("pwd", "mfa"), null);
+    }
+    /** 201 newer signals at another facility, inserted directly so the in-scope rows sit beyond the 200-row cap of the unfiltered list. */
+    private void flood(UUID tenant, UUID facility) {
+        for (int i = 0; i < 201; i++) {
+            UUID id = UUID.randomUUID();
+            adminSql("insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,ingested_by,ingested_at)"
+                + " values (?,?,?,?,'v1','link:syn-flood',?,?,'Z99',now()-interval '1 hour','fixture',now()+interval '1 hour')", tenant, id, facility, "evidence:flood-" + id, SYSTEM, VERSION);
+            adminSql("insert into case_signal_event(tenant_id,signal_id,state,reason_code,actor) values (?,?,'QUARANTINED','NO_APPROVED_POLICY','fixture')", tenant, id);
+        }
+    }
+
+    @Test void facilityScopedReadersAreFilteredInTheQueryBeforeTheCap() { // MS-03-T03, MS-04-T03 (facility scope)
+        Ctx c = ctx(); approvedPolicy(c, CODE, 24);
+        UUID mine = UUID.randomUUID(), other = UUID.randomUUID();
+        String scoped = subject("scoped"), scopedOfficer = subject("sofficer");
+        grant(c.tenant(), scoped, "district_officer", "disease_surveillance", "facility:" + mine);
+        grant(c.tenant(), scopedOfficer, "surveillance_officer", "disease_surveillance", "facility:" + mine);
+        var in = svc.ingest(at(c.tenant(), c.officer(), mine), ingest(CODE, Instant.now().minus(Duration.ofHours(3))));
+        var out = svc.ingest(at(c.tenant(), c.officer(), other), ingest(CODE, Instant.now().minus(Duration.ofHours(3))));
+        svc.classify(c.as(c.district()), in.signalId(), "CONFIRMED"); svc.classify(c.as(c.district()), out.signalId(), "CONFIRMED");
+        UUID nIn = UUID.randomUUID(), nOut = UUID.randomUUID();
+        svc.prepare(c.as(c.officer()), new PrepareCommand(nIn, in.signalId(), "authority:d1"));
+        svc.prepare(c.as(c.officer()), new PrepareCommand(nOut, out.signalId(), "authority:d1"));
+        flood(c.tenant(), other);
+        Principal s = at(c.tenant(), scoped, mine);
+        // The facility-scoped reader's own signal is older than 201 out-of-scope ones: only a filter inside the query keeps it.
+        var list = svc.signals(s, null);
+        assertEquals(java.util.List.of(in.signalId()), list.stream().map(SignalView::signalId).toList());
+        assertEquals(java.util.List.of(in.signalId()), svc.signals(s, "CLASSIFIED").stream().map(SignalView::signalId).toList());
+        assertEquals(200, svc.signals(c.as(c.district()), null).size(), "a tenant-wide reader keeps the cap");
+        assertFalse(svc.signals(c.as(c.district()), null).stream().anyMatch(v -> v.signalId().equals(in.signalId())), "the cap would hide the in-scope row from a post-filter");
+        assertEquals(java.util.List.of(nIn), svc.notifications(s).stream().map(NotificationView::notificationId).toList());
+        // Outside the scope reads as not found, and commands are refused the same way.
+        assertEquals(in.signalId(), svc.signalDetail(s, in.signalId()).signalId());
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.signalDetail(s, out.signalId()));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.notificationDetail(s, nOut));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.retract(s, out.signalId(), "SOURCE_RETRACTED"));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.send(at(c.tenant(), scopedOfficer, mine), nOut, "FACILITY"));
+        // Report figures count only the caller's facility.
+        var r = svc.report(s);
+        assertEquals(1, r.classified()); assertEquals(0, r.quarantined());
+        assertEquals(201, svc.report(c.as(c.district())).quarantined());
+        // A scoped officer cannot ingest for a facility outside the grant; inside it succeeds.
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.ingest(at(c.tenant(), scopedOfficer, other), ingest(CODE, Instant.now())));
+        assertEquals(1, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"));
+        assertEquals("CANDIDATE", svc.ingest(at(c.tenant(), scopedOfficer, mine), ingest(CODE, Instant.now())).state());
+        // No grant at all is still denied; another tenant sees nothing.
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.signals(at(c.tenant(), subject("none"), mine), null));
+        Ctx b = ctx();
+        grant(b.tenant(), scoped, "district_officer", "disease_surveillance", "facility:" + mine);
+        assertTrue(svc.signals(at(b.tenant(), scoped, mine), null).isEmpty());
+    }
 }

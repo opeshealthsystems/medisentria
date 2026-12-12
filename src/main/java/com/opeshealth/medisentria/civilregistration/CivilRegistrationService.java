@@ -96,19 +96,31 @@ public class CivilRegistrationService {
     /** Prepares a birth or death notification. A death notice must rest on a death MS-24 holds as established, with the same opaque person link and the date of that death. */
     @Transactional
     public NoticeView prepare(Principal p, UUID noticeId, String noticeRef, String eventType, LocalDate eventDate, String personLink, UUID mortalityRecordId, String evidenceRef, String recipientRef, UUID correctsNoticeId) {
-        gate.require(p, "CIVIL_PREPARE", PREPARE);
+        return prepare(p, noticeId, noticeRef, eventType, eventDate, personLink, mortalityRecordId, evidenceRef, recipientRef, correctsNoticeId, null);
+    }
+
+    /** As above, naming the activated facility that prepares the notice (required when the caller's access is facility-scoped). */
+    @Transactional
+    public NoticeView prepare(Principal p, UUID noticeId, String noticeRef, String eventType, LocalDate eventDate, String personLink, UUID mortalityRecordId, String evidenceRef, String recipientRef, UUID correctsNoticeId, UUID facilityRef) {
+        Set<UUID> scope = gate.requireScoped(p, "CIVIL_PREPARE", PREPARE);
         Check.required(noticeId, "noticeId"); Check.match(noticeRef, Check.CODE, "noticeRef"); Check.in(eventType, Set.of("BIRTH", "DEATH"), "eventType"); Check.required(eventDate, "eventDate");
         Check.match(personLink, Check.OPAQUE, "personLink"); Check.match(evidenceRef, Check.REF, "evidenceRef"); Check.match(recipientRef, Check.REF, "recipientRef");
         if (eventType.equals("DEATH") != (mortalityRecordId != null)) throw new IllegalArgumentException("Invalid mortalityRecordId");
         UUID t = p.scope().tenantId();
-        var prior = db.query("select notice_ref,event_type,event_date,person_link,mortality_record_id,evidence_ref,recipient_ref,corrects_notice_id from civil_notice where tenant_id=? and notice_id=?",
-            (rs, i) -> new Object[] { rs.getString(1), rs.getString(2), rs.getDate(3).toLocalDate(), rs.getString(4), rs.getObject(5, UUID.class), rs.getString(6), rs.getString(7), rs.getObject(8, UUID.class) }, t, noticeId);
+        var prior = db.query("select notice_ref,event_type,event_date,person_link,mortality_record_id,evidence_ref,recipient_ref,corrects_notice_id,facility_ref from civil_notice where tenant_id=? and notice_id=?",
+            (rs, i) -> new Object[] { rs.getString(1), rs.getString(2), rs.getDate(3).toLocalDate(), rs.getString(4), rs.getObject(5, UUID.class), rs.getString(6), rs.getString(7), rs.getObject(8, UUID.class), rs.getObject(9, UUID.class) }, t, noticeId);
         if (!prior.isEmpty()) {
+            // A replay is authorised against the stored notice's facility first: a caller whose scope no longer covers it must not read it back this way.
+            if (scope != null) inScope(p, scope, noticeId);
             Object[] o = prior.getFirst();
-            if (o[0].equals(noticeRef) && o[1].equals(eventType) && o[2].equals(eventDate) && o[3].equals(personLink) && Objects.equals(o[4], mortalityRecordId) && o[5].equals(evidenceRef) && o[6].equals(recipientRef) && Objects.equals(o[7], correctsNoticeId)) return view(p, noticeId);
+            if (o[0].equals(noticeRef) && o[1].equals(eventType) && o[2].equals(eventDate) && o[3].equals(personLink) && Objects.equals(o[4], mortalityRecordId) && o[5].equals(evidenceRef) && o[6].equals(recipientRef) && Objects.equals(o[7], correctsNoticeId)
+                && Objects.equals(o[8], facilityRef)) return view(p, noticeId);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         if (!db.queryForList("select 1 from civil_notice where tenant_id=? and notice_ref=?", Integer.class, t, noticeRef).isEmpty()) throw new FoundationExceptions.Conflict("NOTICE_REF_EXISTS");
+        if (scope != null && (facilityRef == null || !scope.contains(facilityRef))) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "FACILITY_OUT_OF_SCOPE");
+        if (facilityRef != null && !com.opeshealth.medisentria.foundation.facility.FacilityEligibility.eligible(db, t, facilityRef))
+            throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "FACILITY_NOT_ACTIVE");
         if (eventDate.isAfter(LocalDate.now(ZoneOffset.UTC).plusDays(1))) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "EVENT_IN_FUTURE");
         if (mortalityRecordId != null) {
             Death d = death(t, mortalityRecordId);
@@ -118,6 +130,7 @@ public class CivilRegistrationService {
             if (!d.eventTime().atZone(ZoneOffset.UTC).toLocalDate().equals(eventDate)) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "EVENT_DATE_MISMATCH");
         }
         if (correctsNoticeId != null) {
+            if (scope != null) inScope(p, scope, correctsNoticeId);
             NoticeView old = view(p, correctsNoticeId);
             if (old.supersededBy() != null) throw new FoundationExceptions.Conflict("STALE_CORRECTION");
             if (!old.eventType().equals(eventType) || !old.personLink().equals(personLink)) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "CORRECTION_MISMATCH");
@@ -125,8 +138,8 @@ public class CivilRegistrationService {
             var live = db.queryForList("select n.notice_id from civil_notice n where n.tenant_id=? and n.event_type=? and n.person_link=? and not exists(select 1 from civil_notice c where c.tenant_id=n.tenant_id and c.corrects_notice_id=n.notice_id)", UUID.class, t, eventType, personLink);
             for (UUID other : live) if (!"REJECTED".equals(view(p, other).state())) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "NOTICE_ALREADY_EXISTS");
         }
-        db.update("insert into civil_notice(tenant_id,notice_id,notice_ref,event_type,event_date,person_link,mortality_record_id,evidence_ref,recipient_ref,corrects_notice_id,prepared_by) values (?,?,?,?,?,?,?,?,?,?,?)",
-            t, noticeId, noticeRef, eventType, Date.valueOf(eventDate), personLink, mortalityRecordId, evidenceRef, recipientRef, correctsNoticeId, p.actor());
+        db.update("insert into civil_notice(tenant_id,notice_id,notice_ref,event_type,event_date,person_link,mortality_record_id,evidence_ref,recipient_ref,corrects_notice_id,prepared_by,facility_ref) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+            t, noticeId, noticeRef, eventType, Date.valueOf(eventDate), personLink, mortalityRecordId, evidenceRef, recipientRef, correctsNoticeId, p.actor(), facilityRef);
         audit.record(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "PREPARED");
         return view(p, noticeId);
     }
@@ -157,8 +170,9 @@ public class CivilRegistrationService {
     /** Sends a validated notice through the transport. A success status only means the registry endpoint accepted it; the notice stays a notification until a receipt arrives. */
     @Transactional
     public NoticeView send(Principal p, UUID noticeId, UUID attemptId) {
-        gate.require(p, "CIVIL_SEND", SEND);
+        Set<UUID> scope = gate.requireScoped(p, "CIVIL_SEND", SEND);
         Check.required(attemptId, "attemptId");
+        if (scope != null) inScope(p, scope, noticeId);
         UUID t = p.scope().tenantId();
         NoticeView n = view(p, noticeId);
         var prior = db.queryForList("select notice_id from civil_notice_attempt where tenant_id=? and attempt_id=?", UUID.class, t, attemptId);
@@ -222,10 +236,18 @@ public class CivilRegistrationService {
         return r.getFirst();
     }
 
+    /** A facility-scoped caller may act on a notice only if it was prepared for one of their facilities; otherwise it is not found. */
+    private void inScope(Principal p, Set<UUID> scope, UUID noticeId) {
+        var f = db.query("select facility_ref from civil_notice where tenant_id=? and notice_id=?", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), noticeId);
+        if (f.isEmpty() || f.getFirst() == null || !scope.contains(f.getFirst())) throw new FoundationExceptions.Missing();
+    }
+    private static UUID[] facilityArray(Set<UUID> facilities) { return facilities == null ? null : facilities.toArray(UUID[]::new); }
+
     // ------------------------------------------------------------------ reads (identifiable: opening a notice and listing are audited)
     @Transactional
     public NoticeView detail(Principal p, UUID id) {
-        gate.require(p, "CIVIL_VIEW", READ);
+        Set<UUID> scope = gate.requireScoped(p, "CIVIL_VIEW", READ);
+        if (scope != null) inScope(p, scope, id);
         NoticeView v = view(p, id);
         audit.record(p, "CIVIL_VIEW", "civil_notice", id.toString(), PURPOSE_NAME, "VIEWED");
         return v;
@@ -234,12 +256,16 @@ public class CivilRegistrationService {
     /** No person link in the list. */
     @Transactional
     public List<Summary> notices(Principal p, String state) {
-        gate.require(p, "CIVIL_LIST", READ);
+        UUID[] fac = facilityArray(gate.requireScoped(p, "CIVIL_LIST", READ));
         UUID t = p.scope().tenantId();
         List<Summary> out = new ArrayList<>();
-        for (UUID id : db.queryForList("select notice_id from civil_notice where tenant_id=? order by created_at desc limit 300", UUID.class, t)) {
+        // The facility predicate runs in SQL; the state is derived per notice, so the cap is applied after the state filter:
+        // an older matching notice is never hidden behind newer non-matching ones.
+        boolean filtered = state != null && !state.isBlank();
+        for (UUID id : db.queryForList("select notice_id from civil_notice where tenant_id=? and (?::uuid[] is null or facility_ref = any(?::uuid[])) order by created_at desc" + (filtered ? "" : " limit 300"), UUID.class, t, fac, fac)) {
+            if (out.size() >= 300) break;
             NoticeView v = view(p, id);
-            if (state != null && !state.isBlank() && !v.state().equals(state)) continue;
+            if (filtered && !v.state().equals(state)) continue;
             out.add(new Summary(id, v.noticeRef(), v.eventType(), v.eventDate(), v.state(), v.supersededBy() != null, v.createdAt()));
         }
         audit.record(p, "CIVIL_LIST", "civil_notice", "list", PURPOSE_NAME, "LISTED");
@@ -259,13 +285,13 @@ public class CivilRegistrationService {
     /** Pending and rejected notices, and registered-versus-reported death completeness as suppressed aggregates. */
     @Transactional
     public Report report(Principal p) {
-        gate.require(p, "CIVIL_REPORT", READ);
+        UUID[] fac = facilityArray(gate.requireScoped(p, "CIVIL_REPORT", READ));
         UUID t = p.scope().tenantId();
         long prepared = 0, validated = 0, failed = 0, pending = 0, registered = 0, rejected = 0;
         Instant oldest = null, watermark = null;
         Map<String, Long> reasons = new TreeMap<>();
         Map<UUID, String> deathState = new HashMap<>();
-        for (UUID id : db.queryForList("select notice_id from civil_notice where tenant_id=?", UUID.class, t)) {
+        for (UUID id : db.queryForList("select notice_id from civil_notice where tenant_id=? and (?::uuid[] is null or facility_ref = any(?::uuid[]))", UUID.class, t, fac, fac)) {
             NoticeView v = view(p, id);
             if (watermark == null || v.createdAt().isAfter(watermark)) watermark = v.createdAt();
             if (!v.events().isEmpty() && (watermark == null || v.events().getLast().at().isAfter(watermark))) watermark = v.events().getLast().at();
@@ -285,7 +311,9 @@ public class CivilRegistrationService {
         long notified = died.stream().filter(i -> deathState.containsKey(i) && Set.of("SENT", "REGISTERED", "REJECTED").contains(deathState.get(i))).count();
         long regd = died.stream().filter(i -> "REGISTERED".equals(deathState.get(i))).count();
         Map<String, Long> raw = new LinkedHashMap<>();
-        raw.put("CIVIL_DEATHS_REPORTED", reported == 0 ? null : reported); raw.put("CIVIL_DEATHS_NOTIFIED", reported == 0 ? null : notified); raw.put("CIVIL_DEATHS_REGISTERED", reported == 0 ? null : regd);
+        // Mortality records carry no facility, so death completeness is a tenant-wide figure: withheld (null, never zero) from a facility-scoped report.
+        boolean noDenominator = reported == 0 || fac != null;
+        raw.put("CIVIL_DEATHS_REPORTED", noDenominator ? null : reported); raw.put("CIVIL_DEATHS_NOTIFIED", noDenominator ? null : notified); raw.put("CIVIL_DEATHS_REGISTERED", noDenominator ? null : regd);
         List<Disclosure.Figure> figures = Disclosure.apply(raw, Disclosure.DEFAULT_THRESHOLD);
         Disclosure.Figure rep = figures.get(0), reg = figures.get(2);
         Double pct = rep.value() == null || reg.value() == null || rep.value() == 0 ? null : Math.round(reg.value() * 1000.0 / rep.value()) / 10.0;

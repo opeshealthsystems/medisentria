@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
+import { ReportExport } from '../components/ReportExport';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -194,6 +195,7 @@ export function TbReports() {
   return (
     <Page areaKey="programmesTuberculosis" kind="reports" title={t('reportsTitle', { area: t('nav.programmesTuberculosis') })}>
       <p className="muted">{t('tbRepHelp')}</p>
+      <ReportExport path={`${B}/report/export`} filename="tuberculosis-report.csv" />
       <Async load={report}>{(r) => (<>
         <Section title={t('tbRepTitle')}>
           <Table caption={t('tbRepTitle')} head={[t('tbRepIndicator'), '#']} rows={[

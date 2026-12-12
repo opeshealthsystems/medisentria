@@ -53,11 +53,13 @@ public class PerformanceService {
     public ObligationView register(Principal p, UUID obligationId, UUID facilityRef, String period, int expected, Instant dueAt) {
         gate.require(p, "PERFORMANCE_REGISTER", REGISTER);
         Check.required(obligationId, "obligationId"); Check.required(facilityRef, "facilityRef"); Check.match(period, java.util.regex.Pattern.compile("[0-9]{4}-(0[1-9]|1[0-2])"), "period"); Check.required(dueAt, "dueAt");
+        // PostgreSQL keeps microseconds and rounds anything finer; store and compare exactly that, so an identical replay is never seen as different.
+        dueAt = dueAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         if (expected < 1 || expected > 1000) throw new IllegalArgumentException("Invalid expected");
         var prior = db.query("select facility_ref,period,expected_count,due_at from perf_obligation where tenant_id=? and obligation_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getTimestamp(4).toInstant() }, p.scope().tenantId(), obligationId);
         if (!prior.isEmpty()) {
             Object[] o = prior.getFirst();
-            if (o[0].equals(facilityRef) && o[1].equals(period) && o[2].equals(expected) && ((Instant) o[3]).toEpochMilli() == dueAt.toEpochMilli()) return view(p, obligationId);
+            if (o[0].equals(facilityRef) && o[1].equals(period) && o[2].equals(expected) && ((Instant) o[3]).equals(dueAt)) return view(p, obligationId);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         if (!eligible(p.scope().tenantId(), facilityRef)) throw gate.reject(p, "PERFORMANCE_REGISTER", "facility", facilityRef.toString(), "facility_performance", "FACILITY_NOT_ACTIVE");

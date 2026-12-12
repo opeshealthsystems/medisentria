@@ -2,7 +2,7 @@ name: real-stack-smoke
 # Browser -> real web build -> real Spring application -> real PostgreSQL 18, signing in through a synthetic OIDC provider. Nothing stubbed.
 on:
   pull_request:
-    paths: ['apps/web/**', 'src/**', 'dev/**', 'build.gradle', '.github/workflows/real-stack-smoke.yml']
+    paths: ['apps/web/**', 'src/**', 'dev/**', 'build.gradle', 'gradle.properties', '.github/workflows/real-stack-smoke.yml']
   push:
     branches: ['build/claude-platform-integration']
 permissions:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '25' }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '9.2.1' }
+        with: { gradle-version: '9.2.1', cache-read-only: false }
       - uses: actions/setup-node@v4
         with: { node-version: '22', cache: npm, cache-dependency-path: apps/web/package-lock.json }
       - name: Provision restricted runtime login

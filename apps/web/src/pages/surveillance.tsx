@@ -12,7 +12,7 @@ interface Signal { signalId: string; evidenceRef: string; sourceVersion: string;
   state: string; classification: string | null; reasonCode: string | null; ingestedBy: string; ingestedAt: string; notificationId: string | null; notificationState: string | null; episodeId: string | null }
 interface Episode { episodeId: string; patientLink: string; conditionCode: string; signalIds: string[]; derivedClassification: string | null; correctedClassification: string | null; correctionReason: string | null; effectiveClassification: string | null }
 interface EpisodeReport { episodesByEffectiveClassification: Record<string, number>; episodesWithoutActiveSignals: number; corrected: number }
-interface Policy { policyId: string; episodeWindowDays: number; codeSystem: string; codeVersion: string; diseaseCode: string; notifyWithinHours: number; legalBasis: string; proposedBy: string; state: string }
+interface Policy { policyId: string; episodeWindowDays: number; codeSystem: string; codeVersion: string; diseaseCode: string; notifyWithinHours: number; legalBasis: string; proposedBy: string; state: string; definitionVersion: number; criteria: string | null; effective: boolean }
 interface Notification { notificationId: string; signalId: string; recipientRef: string; legalBasis: string; deadline: string; version: number; state: string; route: string | null; receiptRef: string | null; overdue: boolean }
 interface Report { signalsPendingClassification: number; quarantined: number; classified: number; averageIngestionLatencyMinutes: number | null;
   notificationsAcknowledgedOnTime: number; notificationsAwaitingReceipt: number; notificationsOverdue: number; notificationsEscalated: number }
@@ -32,14 +32,14 @@ export function CasesWorkspace() {
   const nav = useNavigate();
   const ingest = useAction();
   const key = useRequestKey();
-  const [f, setF] = useState({ evidenceRef: '', sourceVersion: 'v1', patientLink: '', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: '', eventTime: '' });
+  const [f, setF] = useState({ evidenceRef: '', sourceVersion: 'v1', patientLink: '', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: '', eventTime: '', onsetDate: '' });
   const [filter, setFilter] = useState('');
   const signals = useLoad(() => api<Signal[]>('GET', `${S}/signals${filter ? `?state=${filter}` : ''}`), [filter]);
   const policies = useLoad(() => api<Policy[]>('GET', `${S}/policies`));
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
     const signalId = key.forContent(f);
-    const v = await ingest.run(() => api<Signal>('POST', `${S}/signals`, { ...f, signalId, eventTime: new Date(f.eventTime).toISOString() }));
+    const v = await ingest.run(() => api<Signal>('POST', `${S}/signals`, { ...f, signalId, eventTime: new Date(f.eventTime).toISOString(), onsetDate: f.onsetDate || null }));
     if (v) { key.done(); nav(paths.record('surveillanceCases', v.signalId)); }
   };
   return (
@@ -54,6 +54,7 @@ export function CasesWorkspace() {
             <Field label={t('sigCodeVersion')}>{(id) => <input id={id} value={f.codeVersion} onChange={set('codeVersion')} required />}</Field>
             <Field label={t('sigCondition')}>{(id) => <input id={id} value={f.conditionCode} onChange={set('conditionCode')} required />}</Field>
             <Field label={t('sigEventTime')}>{(id) => <input id={id} type="datetime-local" value={f.eventTime} onChange={set('eventTime')} required />}</Field>
+            <Field label={t('sigOnset')}>{(id) => <input id={id} type="date" max={new Date().toISOString().slice(0, 10)} value={f.onsetDate} onChange={set('onsetDate')} />}</Field>
           </Form>
           {ingest.status}
         </Section>
@@ -80,7 +81,7 @@ function PolicySection({ policies }: { policies: ReturnType<typeof useLoad<Polic
   const propose = useAction();
   const decide = useAction();
   const key = useRequestKey();
-  const [f, setF] = useState({ codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: '', notifyWithinHours: '24', legalBasis: '', episodeWindowDays: '21' });
+  const [f, setF] = useState({ codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: '', notifyWithinHours: '24', legalBasis: '', episodeWindowDays: '21', criteria: '' });
   const [approval, setApproval] = useState('');
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
@@ -100,13 +101,16 @@ function PolicySection({ policies }: { policies: ReturnType<typeof useLoad<Polic
           <Field label={t('polHours')}>{(id) => <input id={id} type="number" min={1} max={720} value={f.notifyWithinHours} onChange={set('notifyWithinHours')} required />}</Field>
           <Field label={t('polLegal')}>{(id) => <input id={id} value={f.legalBasis} onChange={set('legalBasis')} required />}</Field>
           <Field label={t('polWindow')}>{(id) => <input id={id} type="number" min={1} max={365} value={f.episodeWindowDays} onChange={set('episodeWindowDays')} required />}</Field>
+          <Field label={t('polCriteria')}>{(id) => <textarea id={id} maxLength={2000} rows={3} value={f.criteria} onChange={set('criteria')} required />}</Field>
         </Form>
       )}
       {propose.status}
       {can('surveillance.cases.policies.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={policies}>{(rows) => (
-        <Table caption={t('polTitle')} head={[t('polCondition'), t('polVersion'), t('polHours'), t('polLegal'), t('status'), t('actions')]}
-          rows={rows.map((p) => [p.diseaseCode, `${p.codeSystem} ${p.codeVersion}`, String(p.notifyWithinHours), p.legalBasis, <Badge key="b" state={p.state} />,
+        <Table caption={t('polTitle')} head={[t('polCondition'), t('polVersion'), t('polRuleVersion'), t('polCriteria'), t('polHours'), t('polLegal'), t('status'), t('actions')]}
+          rows={rows.map((p) => [p.diseaseCode, `${p.codeSystem} ${p.codeVersion}`,
+            <span key="v">{`v${p.definitionVersion}`}{p.effective ? <> <strong>{t('polInForce')}</strong></> : p.state === 'APPROVED' ? <span className="muted"> {t('polSuperseded')}</span> : null}</span>,
+            p.criteria ?? '', String(p.notifyWithinHours), p.legalBasis, <Badge key="b" state={p.state} />,
             p.state === 'PROPOSED' && can('surveillance.cases.policies.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.policyId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.policyId, 'REJECT')}>{t('reject')}</button></span> : ''])} />

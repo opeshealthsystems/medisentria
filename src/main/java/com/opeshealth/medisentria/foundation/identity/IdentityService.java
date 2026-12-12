@@ -25,6 +25,13 @@ public class IdentityService {
     public record EventView(long seq, String eventType, String subject, String sessionRef, String deviceRef, String purpose, String actor, Instant occurredAt) {}
     public record Report(List<EventView> revocationsAndSuspensions, Map<String, Long> deniedByReason, long registeredSessions) {}
     public record Revocation(String kind, String target) {}
+    /** Derived account view: status from the latest suspension/revocation event, MFA from enrolment evidence. */
+    public record Account(String subject, String status, String mfaStatus, Instant sessionExpiry, String deviceRef, Instant lastEventAt) {}
+    public record AccountPage(List<Account> items, String nextCursor) {}
+    public record AccountDetail(Account account, List<EventView> timeline) {}
+    public static final Set<String> ACCOUNT_STATUSES = Set.of("ACTIVE", "SUSPENDED", "REVOKED");
+    /** Governed export: reviewer roles with fresh step-up. */
+    public static final Gate.Requirement EXPORT = Gate.Requirement.of(Set.of("security_admin", "auditor"), Set.of("foundation_administration", "audit_review"), true);
 
     private final JdbcTemplate db;
     private final Gate gate;
@@ -79,6 +86,50 @@ public class IdentityService {
         return last(p, "SESSION_ISSUED", p.actor());
     }
 
+    /**
+     * CORE-22 wiring: issues a support-access session for the requesting agent, bound to one named scope and expiring on its own.
+     * Called only from a support-access approval that has already passed the approver's gate and separation-of-duties checks.
+     * Idempotent per session reference.
+     */
+    @Transactional
+    public void issueSupportSession(Principal approver, String subject, String sessionRef, String scopeRef, Instant expiresAt) {
+        Check.match(subject, Check.OPAQUE, "subject"); Check.match(sessionRef, Check.REF, "sessionRef"); Check.match(scopeRef, Check.REF, "scopeRef");
+        Check.required(expiresAt, "expiresAt");
+        if (!db.queryForList("select 1 from identity_event where tenant_id=? and event_type='SESSION_ISSUED' and session_ref=? limit 1", Integer.class, approver.scope().tenantId(), sessionRef).isEmpty()) return;
+        db.update("insert into identity_event(tenant_id,event_type,subject,session_ref,purpose,detail_ref,actor,expires_at) values (?,?,?,?,?,?,?,?)",
+            approver.scope().tenantId(), "SESSION_ISSUED", subject, sessionRef, "support_operations", scopeRef, approver.actor(), java.sql.Timestamp.from(expiresAt));
+        audit.record(approver, "IDENTITY_SUPPORT_SESSION_ISSUE", "session", sessionRef, "support_operations", "SESSION_ISSUED");
+    }
+
+    /** CORE-22 wiring: revokes a support-access session when the access is revoked or the case resolved. No-op if never issued or already revoked. */
+    @Transactional
+    public void revokeSupportSession(Principal actor, String sessionRef) {
+        Check.match(sessionRef, Check.REF, "sessionRef");
+        UUID t = actor.scope().tenantId();
+        var issued = db.queryForList("select subject from identity_event where tenant_id=? and event_type='SESSION_ISSUED' and session_ref=? limit 1", String.class, t, sessionRef);
+        if (issued.isEmpty()) return;
+        if (!db.queryForList("select 1 from identity_event where tenant_id=? and event_type='SESSION_REVOKED' and session_ref=? limit 1", Integer.class, t, sessionRef).isEmpty()) return;
+        db.update("insert into identity_event(tenant_id,event_type,subject,session_ref,purpose,actor) values (?,?,?,?,?,?)", t, "SESSION_REVOKED", issued.getFirst(), sessionRef, "support_operations", actor.actor());
+        audit.record(actor, "IDENTITY_SUPPORT_SESSION_REVOKE", "session", sessionRef, "support_operations", "SESSION_REVOKED");
+    }
+
+    /** Whether a support-access session is live: issued, not revoked, not expired, and its subject is neither suspended nor revoked since issue. */
+    @Transactional(readOnly = true)
+    public boolean supportSessionActive(Principal p, String sessionRef, Instant now) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        UUID tenantId = p.scope().tenantId();
+        var rows = db.queryForList("select event_type, subject, expires_at, seq from identity_event where tenant_id=? and session_ref=? order by seq", tenantId, sessionRef);
+        if (rows.isEmpty() || !"SESSION_ISSUED".equals(rows.getFirst().get("event_type"))) return false;
+        if (rows.stream().anyMatch(r -> "SESSION_REVOKED".equals(r.get("event_type")))) return false;
+        var exp = (java.sql.Timestamp) rows.getFirst().get("expires_at");
+        if (exp == null || !now.isBefore(exp.toInstant())) return false;
+        String subject = (String) rows.getFirst().get("subject"); long seq = ((Number) rows.getFirst().get("seq")).longValue();
+        // Latest suspension state regardless of when the session was issued (as Gate.sessionProblem does); subject revocation since issue.
+        var status = db.queryForList("select event_type from identity_event where tenant_id=? and subject=? and event_type in ('SUSPENDED','REACTIVATED') order by seq desc limit 1", String.class, tenantId, subject);
+        if (!status.isEmpty() && status.getFirst().equals("SUSPENDED")) return false;
+        return db.queryForList("select 1 from identity_event where tenant_id=? and subject=? and seq>? and event_type='SUBJECT_REVOKED' limit 1", Integer.class, tenantId, subject, seq).isEmpty();
+    }
+
     /** Containment after a stolen token or device: takes effect for new requests immediately. Needs step-up. */
     @Transactional
     public EventView revoke(Principal p, Revocation r) {
@@ -111,12 +162,84 @@ public class IdentityService {
 
     /** Report: authentication anomalies and revoked sessions. */
     @Transactional(readOnly = true)
-    public Report report(Principal p) {
+    public Report report(Principal p) { return report(p, null, null); }
+
+    /** Report for an optional period [from, to). */
+    @Transactional(readOnly = true)
+    public Report report(Principal p, Instant from, Instant to) {
         gate.require(p, "IDENTITY_REPORT", REVIEW);
-        var events = db.query("select * from identity_event where tenant_id=? and event_type in ('SESSION_REVOKED','DEVICE_REVOKED','SUBJECT_REVOKED','SUSPENDED','REACTIVATED') order by seq desc limit 200", MAP, p.scope().tenantId());
-        Long sessions = db.queryForObject("select count(*) from identity_event where tenant_id=? and event_type='SESSION_ISSUED'", Long.class, p.scope().tenantId());
-        return new Report(events, audit.deniedByReason(p.scope()), sessions == null ? 0 : sessions);
+        period(from, to);
+        var events = db.query("select * from identity_event where tenant_id=? and event_type in " + CONTAINMENT + PERIOD + " order by seq desc limit 200", MAP,
+            p.scope().tenantId(), ts(from), ts(from), ts(to), ts(to));
+        Long sessions = db.queryForObject("select count(*) from identity_event where tenant_id=? and event_type='SESSION_ISSUED'" + PERIOD, Long.class,
+            p.scope().tenantId(), ts(from), ts(from), ts(to), ts(to));
+        return new Report(events, audit.deniedByReason(p.scope(), from, to), sessions == null ? 0 : sessions);
     }
+
+    private static final String CONTAINMENT = "('SESSION_REVOKED','DEVICE_REVOKED','SUBJECT_REVOKED','SUSPENDED','REACTIVATED')";
+    private static final String PERIOD = " and (?::timestamptz is null or occurred_at>=?::timestamptz) and (?::timestamptz is null or occurred_at<?::timestamptz)";
+    private static java.sql.Timestamp ts(Instant i) { return i == null ? null : java.sql.Timestamp.from(i); }
+    private static void period(Instant from, Instant to) {
+        if (from != null && to != null && !from.isBefore(to)) throw new IllegalArgumentException("period: from must be before to");
+    }
+
+    private static final String ACCOUNTS = """
+        select s.subject,
+          case when (select e.event_type from identity_event e where e.tenant_id=s.tenant_id and e.subject=s.subject
+                  and e.event_type in ('SUSPENDED','REACTIVATED') order by e.seq desc limit 1)='SUSPENDED' then 'SUSPENDED'
+            when (select e.event_type from identity_event e where e.tenant_id=s.tenant_id and e.subject=s.subject
+                  and e.event_type in ('SUBJECT_REVOKED','REACTIVATED','INVITED') order by e.seq desc limit 1)='SUBJECT_REVOKED' then 'REVOKED'
+            else 'ACTIVE' end as status,
+          case when exists(select 1 from identity_event e where e.tenant_id=s.tenant_id and e.subject=s.subject and e.event_type='MFA_ENROLLED')
+            then 'ENROLLED' else 'NOT_ENROLLED' end as mfa_status,
+          (select max(e.expires_at) from identity_event e where e.tenant_id=s.tenant_id and e.subject=s.subject and e.event_type='SESSION_ISSUED') as session_expiry,
+          (select e.device_ref from identity_event e where e.tenant_id=s.tenant_id and e.subject=s.subject and e.device_ref is not null order by e.seq desc limit 1) as device_ref,
+          s.last_at
+        from (select tenant_id, subject, max(occurred_at) as last_at from identity_event where tenant_id=? and subject is not null group by tenant_id, subject) s
+        """;
+    private static final org.springframework.jdbc.core.RowMapper<Account> ACCOUNT = (rs, i) -> new Account(rs.getString("subject"), rs.getString("status"),
+        rs.getString("mfa_status"), rs.getObject("session_expiry", java.time.OffsetDateTime.class) == null ? null : rs.getObject("session_expiry", java.time.OffsetDateTime.class).toInstant(),
+        rs.getString("device_ref"), rs.getObject("last_at", java.time.OffsetDateTime.class).toInstant());
+
+    /** CORE-06-P01: server-paginated account register (keyset on subject), filtered by status and subject substring. */
+    @Transactional(readOnly = true)
+    public AccountPage accounts(Principal p, String status, String search, String cursor, int limit) {
+        gate.require(p, "IDENTITY_ACCOUNT_LIST", REVIEW);
+        String st = status == null || status.isBlank() ? null : Check.in(status, ACCOUNT_STATUSES, "status");
+        String q = search == null || search.isBlank() ? null : Check.match(search, Check.OPAQUE, "search");
+        String after = cursor == null || cursor.isBlank() ? null : Check.match(cursor, Check.OPAQUE, "cursor");
+        int size = Math.max(1, Math.min(limit, 200));
+        var rows = db.query("select * from (" + ACCOUNTS + ") a where (?::text is null or a.status=?) and (?::text is null or strpos(lower(a.subject), lower(?))>0)"
+            + " and (?::text is null or a.subject>?) order by a.subject limit ?", ACCOUNT, p.scope().tenantId(), st, st, q, q, after, after, size + 1);
+        String next = rows.size() > size ? rows.get(size - 1).subject() : null;
+        return new AccountPage(rows.size() > size ? rows.subList(0, size) : rows, next);
+    }
+
+    /** CORE-06-P02: one account with its full evidence timeline. Missing when the subject has no events in this tenant. */
+    @Transactional(readOnly = true)
+    public AccountDetail account(Principal p, String subject) {
+        gate.require(p, "IDENTITY_ACCOUNT_READ", REVIEW);
+        Check.match(subject, Check.OPAQUE, "subject");
+        var acc = db.query("select * from (" + ACCOUNTS + ") a where a.subject=?", ACCOUNT, p.scope().tenantId(), subject);
+        if (acc.isEmpty()) throw new FoundationExceptions.Missing();
+        var timeline = db.query("select * from identity_event where tenant_id=? and subject=? order by seq", MAP, p.scope().tenantId(), subject);
+        return new AccountDetail(acc.getFirst(), timeline);
+    }
+
+    /** CORE-06-P03: governed CSV export of containment events for a period. Step-up required; audited with row count. No session tokens beyond their reference. */
+    @Transactional
+    public String exportCsv(Principal p, Instant from, Instant to) {
+        gate.require(p, "IDENTITY_EXPORT", EXPORT);
+        period(from, to);
+        var rows = db.query("select * from identity_event where tenant_id=? and event_type in " + CONTAINMENT + PERIOD + " order by seq", MAP,
+            p.scope().tenantId(), ts(from), ts(from), ts(to), ts(to));
+        StringBuilder out = new StringBuilder("seq,event_type,subject,session_ref,device_ref,actor,occurred_at\n");
+        for (EventView e : rows) out.append(e.seq()).append(',').append(e.eventType()).append(',').append(csv(e.subject())).append(',').append(csv(e.sessionRef()))
+            .append(',').append(csv(e.deviceRef())).append(',').append(csv(e.actor())).append(',').append(e.occurredAt()).append('\n');
+        audit.record(p, "IDENTITY_EXPORT", "identity_report", p.scope().tenantId().toString(), "foundation_administration", "EXPORTED_" + rows.size());
+        return out.toString();
+    }
+    private static String csv(String v) { return com.opeshealth.medisentria.foundation.facility.FacilityService.csv(v); }
 
     private EventView last(Principal p, String type, String subject) {
         return db.query("select * from identity_event where tenant_id=? and event_type=? and subject=? order by seq desc limit 1", MAP, p.scope().tenantId(), type, subject).getFirst();

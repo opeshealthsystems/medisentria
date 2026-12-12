@@ -15,7 +15,14 @@ class TerminologyController {
     private final TerminologyService service;
     TerminologyController(TerminologyService service) { this.service = service; }
     @PostMapping("/releases") TerminologyService.ReleaseView importRelease(@AuthenticationPrincipal Jwt jwt, @RequestBody TerminologyService.ImportCommand body) { return service.importRelease(Principal.from(jwt), body); }
-    @GetMapping("/releases") List<TerminologyService.ReleaseView> releases(@AuthenticationPrincipal Jwt jwt) { return service.releases(Principal.from(jwt)); }
+    @GetMapping("/releases") List<TerminologyService.ReleaseView> releases(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String system, @RequestParam(required = false) String status) {
+        return service.releases(Principal.from(jwt), system, status);
+    }
+    @GetMapping("/history") List<TerminologyService.Pointer> history(@AuthenticationPrincipal Jwt jwt, @RequestParam String system) { return service.history(Principal.from(jwt), system); }
+    @GetMapping(value = "/releases/{id}/impact/export", produces = "text/csv") org.springframework.http.ResponseEntity<String> exportImpact(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=code-set-release-impact.csv")
+            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportImpactCsv(Principal.from(jwt), id));
+    }
     @GetMapping("/releases/{id}/impact") TerminologyService.Impact impact(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.impact(Principal.from(jwt), id); }
     @PostMapping("/releases/{id}/publication") TerminologyService.ReleaseView publish(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ApprovalBody body) { return service.publish(Principal.from(jwt), id, body.approvalRef()); }
     @PostMapping("/rollbacks") TerminologyService.ReleaseView rollback(@AuthenticationPrincipal Jwt jwt, @RequestBody RollbackBody body) { return service.rollback(Principal.from(jwt), body.systemUri(), body.approvalRef()); }

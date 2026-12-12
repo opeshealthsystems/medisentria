@@ -126,12 +126,19 @@ public class ImmunisationService {
 
     // ------------------------------------------------------------------ people (HealthCore matcher is called here)
     private static final double CANDIDATE_FLOOR = 0.68;
+    static final int CANDIDATE_BATCH = 500;
 
     private List<Candidate> candidates(Principal p, PersonCommand c) {
         String key = FellegiSunterMatcher.phoneticKey(c.familyName());
-        var rows = db.query("select person_id,family_name,given_name,birth_date,gender,phone from imm_person where tenant_id=? and (family_key=? or birth_date=?) limit 500",
-            (rs, i) -> new Object[] { rs.getObject(1, UUID.class), new Person(rs.getString(2), rs.getString(3), rs.getObject(4, LocalDate.class), rs.getString(5), rs.getString(6)) },
-            p.scope().tenantId(), key, c.birthDate());
+        // Every person in the block is scored: the block is read in stable batches, so a true duplicate is never missed behind a row cap.
+        List<Object[]> rows = new ArrayList<>();
+        for (int off = 0; ; off += CANDIDATE_BATCH) {
+            var batch = db.query("select person_id,family_name,given_name,birth_date,gender,phone from imm_person where tenant_id=? and (family_key=? or birth_date=?) order by person_id limit ? offset ?",
+                (rs, i) -> new Object[] { rs.getObject(1, UUID.class), new Person(rs.getString(2), rs.getString(3), rs.getObject(4, LocalDate.class), rs.getString(5), rs.getString(6)) },
+                p.scope().tenantId(), key, c.birthDate(), CANDIDATE_BATCH, off);
+            rows.addAll(batch);
+            if (batch.size() < CANDIDATE_BATCH) break;
+        }
         List<Candidate> out = new ArrayList<>();
         for (Object[] r : rows) {
             Person o = (Person) r[1];
@@ -232,7 +239,7 @@ public class ImmunisationService {
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getTimestamp(4).toInstant(), rs.getString(5) }, p.scope().tenantId(), c.doseId());
         if (!prior.isEmpty()) {
             Object[] o = prior.getFirst();
-            if (o[0].equals(personId) && o[1].equals(c.vaccineCode()) && o[2].equals(c.doseNumber()) && ((Instant) o[3]).toEpochMilli() == c.administeredAt().toEpochMilli() && o[4].equals(c.evidenceRef())) return person(p, personId);
+            if (o[0].equals(personId) && o[1].equals(c.vaccineCode()) && o[2].equals(c.doseNumber()) && ((Instant) o[3]).equals(c.administeredAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS)) && o[4].equals(c.evidenceRef())) return person(p, personId);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         ScheduleView sch = inForce(p).orElseThrow(() -> gate.reject(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", "NO_APPROVED_SCHEDULE"));
@@ -252,7 +259,7 @@ public class ImmunisationService {
             }
         }
         db.update("insert into imm_dose(tenant_id,dose_id,person_id,schedule_id,vaccine_code,dose_number,administered_at,batch_ref,facility_ref,source,evidence_ref,recorded_by) values (?,?,?,?,?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), c.doseId(), personId, sch.scheduleId(), c.vaccineCode(), c.doseNumber(), java.sql.Timestamp.from(c.administeredAt()), c.batchRef() == null || c.batchRef().isBlank() ? null : c.batchRef(), c.facilityRef(), c.source(), c.evidenceRef(), p.actor());
+            p.scope().tenantId(), c.doseId(), personId, sch.scheduleId(), c.vaccineCode(), c.doseNumber(), java.sql.Timestamp.from(c.administeredAt().truncatedTo(java.time.temporal.ChronoUnit.MICROS)), c.batchRef() == null || c.batchRef().isBlank() ? null : c.batchRef(), c.facilityRef(), c.source(), c.evidenceRef(), p.actor());
         audit.record(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", c.vaccineCode() + "#" + c.doseNumber());
         return person(p, personId);
     }

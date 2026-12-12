@@ -27,7 +27,23 @@ class AntimicrobialResistanceIntegrationTest extends FoundationTestBase {
         grant(t, c.labOfficer(), "surveillance_officer", LAB); grant(t, c.verifier(), "lab_verifier", LAB); grant(t, c.verifier2(), "lab_verifier", LAB);
         grant(t, c.verifier(), "lab_verifier", P); grant(t, c.verifier2(), "lab_verifier", P); grant(t, c.amr(), "amr_officer", P); grant(t, c.amr2(), "amr_officer", P);
         grant(t, c.outsider(), "surveillance_officer", "disease_surveillance");
+        release(t, com.opeshealth.medisentria.foundation.terminology.CodeSystems.SNOMED, ECOLI, KPN);
+        release(t, com.opeshealth.medisentria.foundation.terminology.CodeSystems.ATC, CEFTRIAXONE, CIPRO);
         return c;
+    }
+    /** A published synthetic code-set release (the organism and antimicrobial codes are enforced against the active release). */
+    private void release(UUID t, String system, String... codes) {
+        UUID id = UUID.randomUUID();
+        adminSql("insert into terminology_release(tenant_id,release_id,system_uri,version,edition,source_licence,content_sha256,imported_by) values (?,?,?,'syn-1','SYNTHETIC','synthetic licence',?,'fixture')", t, id, system, "0".repeat(64));
+        for (String code : codes) adminSql("insert into terminology_code(tenant_id,release_id,code,language,display) values (?,?,?,'en',?)", t, id, code, "Synthetic " + code);
+        adminSql("insert into terminology_active(tenant_id,system_uri,release_id,action,approval_ref,content_sha256,actor) values (?,?,?,'PUBLISH','fixture:approval',?,'fixture')", t, system, id, "0".repeat(64));
+    }
+    private UUID activeFacility(UUID t) {
+        UUID f = UUID.randomUUID();
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,1,?,'authority:syn','NATIONAL_REGISTRY','lic:syn',current_date+365,'CM-SYN','rep:syn','fixture')",
+            t, f, "SYN-" + f.toString().substring(0, 8));
+        adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'ACTIVATED','fixture')", t, f);
+        return f;
     }
     private UUID verifiedResult(Ctx c, String specimen) {
         var r = lab.receive(c.as(c.labOfficer()), new LaboratoryService.ReceiveCommand(UUID.randomUUID(), specimen, "AST-PANEL", "https://synthetic.example/lab-tests", "AST", "panel", "POSITIVE", "FINAL", 1));
@@ -50,7 +66,7 @@ class AntimicrobialResistanceIntegrationTest extends FoundationTestBase {
         ReceiveCommand first = cmd(r1, "iso:A", ECOLI, CEFTRIAXONE, "DISK_DIFFUSION", "EUCAST-2026", "R");
         var o = svc.receive(c.as(c.verifier()), first);
         assertEquals("RECEIVED", o.state()); assertNull(o.quarantineReason()); assertTrue(o.labResultEffective()); assertFalse(o.counted()); assertEquals(period(), o.period());
-        assertEquals("NO_ACTIVE_RELEASE", o.organismCodeSet()); assertEquals("SURVEILLANCE_ONLY_NOT_TREATMENT_GUIDANCE", o.note());
+        assertEquals("IN_ACTIVE_RELEASE", o.organismCodeSet()); assertEquals("IN_ACTIVE_RELEASE", o.antimicrobialCodeSet()); assertEquals("SURVEILLANCE_ONLY_NOT_TREATMENT_GUIDANCE", o.note());
         assertEquals(o, svc.receive(c.as(c.verifier()), first), "replay returns the stored observation");
         var v = svc.validate(c.as(c.amr()), o.observationId(), "VALIDATE", null);
         assertEquals("VALIDATED", v.state()); assertTrue(v.counted()); assertEquals(c.amr(), v.validatedBy());
@@ -188,5 +204,41 @@ class AntimicrobialResistanceIntegrationTest extends FoundationTestBase {
         assertEquals(1, received.size()); assertEquals(pending.observationId(), received.getFirst().observationId());
         assertEquals(300, svc.observations(c.as(c.amr()), period(), "QUARANTINED").size());
         assertEquals(300, svc.observations(c.as(c.amr()), period(), null).size(), "unfiltered list stays bounded");
+    }
+
+    @Test void codesOutsideTheActiveReleaseCannotBeValidatedOrCounted() { // MS-22 code-set enforcement
+        Ctx c = ctx();
+        UUID r = verifiedResult(c, "spec:amr-code");
+        // 3092008 is a well-formed SNOMED identifier that is not in this tenant's active release.
+        var o = svc.receive(c.as(c.verifier()), cmd(r, "iso:Z", "3092008", CEFTRIAXONE, "DISK_DIFFUSION", "EUCAST-2026", "R"));
+        assertEquals("NOT_IN_ACTIVE_RELEASE", o.organismCodeSet());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.validate(c.as(c.amr()), o.observationId(), "VALIDATE", null));
+        assertEquals("REJECTED", svc.validate(c.as(c.amr()), o.observationId(), "REJECT", "code_not_released").state(), "it can still be rejected");
+        var drug = svc.receive(c.as(c.verifier()), cmd(r, "iso:Z", ECOLI, "J01CA04", "DISK_DIFFUSION", "EUCAST-2026", "R"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.validate(c.as(c.amr()), drug.observationId(), "VALIDATE", null));
+        assertEquals(1, denials(c.tenant(), "ANTIMICROBIAL_CODE_NOT_IN_ACTIVE_RELEASE"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.submitAggregate(c.as(c.amr()), UUID.randomUUID(), period(), "scope:national", "FIRST_ISOLATE_MONTHLY_V1"), "nothing validated, nothing to aggregate");
+    }
+
+    @Test void aggregateScopeIsStructuredNationalOrOneActiveFacility() { // MS-22 structured scope
+        Ctx c = ctx();
+        UUID f1 = activeFacility(c.tenant()), f2 = activeFacility(c.tenant());
+        UUID r1 = verifiedResult(c, "spec:fac-1"), r2 = verifiedResult(c, "spec:fac-2");
+        var a = svc.receive(c.as(c.verifier()), new ReceiveCommand(UUID.randomUUID(), r1, "iso:F1", ECOLI, CEFTRIAXONE, "DISK_DIFFUSION", "EUCAST-2026", "R", today(), f1));
+        svc.validate(c.as(c.amr()), a.observationId(), "VALIDATE", null);
+        var b = svc.receive(c.as(c.verifier()), new ReceiveCommand(UUID.randomUUID(), r2, "iso:F2", ECOLI, CEFTRIAXONE, "DISK_DIFFUSION", "EUCAST-2026", "S", today(), f2));
+        svc.validate(c.as(c.amr()), b.observationId(), "VALIDATE", null);
+        assertEquals(1, svc.submitAggregate(c.as(c.amr()), UUID.randomUUID(), period(), "facility:" + f1, "FIRST_ISOLATE_MONTHLY_V1").observations());
+        assertEquals(2, svc.submitAggregate(c.as(c.amr()), UUID.randomUUID(), period(), "scope:national", "FIRST_ISOLATE_MONTHLY_V1").observations());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.submitAggregate(c.as(c.amr()), UUID.randomUUID(), period(), "scope:region-1", "FIRST_ISOLATE_MONTHLY_V1"), "free-text scope refused");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.submitAggregate(c.as(c.amr()), UUID.randomUUID(), period(), "facility:" + UUID.randomUUID(), "FIRST_ISOLATE_MONTHLY_V1"), "unknown facility refused");
+        UUID r3 = verifiedResult(c, "spec:fac-3");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.receive(c.as(c.verifier()), new ReceiveCommand(UUID.randomUUID(), r3, "iso:F3", ECOLI, CIPRO, "DISK_DIFFUSION", "EUCAST-2026", "S", today(), UUID.randomUUID())));
+        // An activated facility whose licence has expired is not eligible for official reporting (FacilityService.eligibleForOfficialReports).
+        UUID lapsed = activeFacility(c.tenant());
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,2,?,'authority:syn','NATIONAL_REGISTRY','lic:syn2',current_date-1,'CM-SYN','rep:syn','fixture')",
+            c.tenant(), lapsed, "SYN2-" + lapsed.toString().substring(0, 8));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.receive(c.as(c.verifier()), new ReceiveCommand(UUID.randomUUID(), r3, "iso:F3", ECOLI, CIPRO, "DISK_DIFFUSION", "EUCAST-2026", "S", today(), lapsed)), "expired licence");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.submitAggregate(c.as(c.amr()), UUID.randomUUID(), period(), "facility:" + lapsed, "FIRST_ISOLATE_MONTHLY_V1"), "expired licence");
     }
 }

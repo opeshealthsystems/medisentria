@@ -33,6 +33,16 @@ class ImmunisationServiceIntegrationTest extends FoundationTestBase {
     private PersonCommand person(String fam, String giv, LocalDate born, String phone) { return new PersonCommand(UUID.randomUUID(), fam, giv, born, "female", phone); }
     private DoseCommand dose(String vaccine, int n, int daysAgo) { return new DoseCommand(UUID.randomUUID(), vaccine, n, Instant.now().minus(Duration.ofDays(daysAgo)), "batch:B1", "facility:synthetic-1", "ADMINISTERED", "evidence:card-" + UUID.randomUUID()); }
 
+    @Test void anIdenticalReplayIsIdempotentWhateverTheSubMicrosecondPartOfTheTime() { // root cause of a flaky CI run: PostgreSQL rounds nanoseconds to microseconds, which can cross a millisecond
+        Ctx c = ctx(true);
+        var p = svc.registerPerson(c.as(c.vaccinator()), person("Ngono", "Rose", LocalDate.now().minusDays(200), "670000002"), null).personId();
+        Instant at = Instant.now().minus(Duration.ofDays(100)).truncatedTo(java.time.temporal.ChronoUnit.MILLIS).plusNanos(999_700); // rounds up to the next millisecond in PostgreSQL
+        var d = new DoseCommand(UUID.randomUUID(), "PENTA", 1, at, "batch:B1", "facility:synthetic-1", "ADMINISTERED", "evidence:card-" + UUID.randomUUID());
+        var v = svc.recordDose(c.as(c.vaccinator()), p, d);
+        assertEquals(v, svc.recordDose(c.as(c.vaccinator()), p, d), "the same command replayed is never a conflict");
+        assertEquals(1, adminCount("select count(*) from imm_dose where tenant_id=?", c.tenant()));
+    }
+
     @Test void theScheduleIsApprovedDataAndNothingIsRecordedWithoutIt() { // MS-11-T01
         Ctx c = ctx(false);
         var reg = svc.registerPerson(c.as(c.vaccinator()), person("Mbarga", "Amina", LocalDate.now().minusDays(200), "670000001"), null);
@@ -142,5 +152,17 @@ class ImmunisationServiceIntegrationTest extends FoundationTestBase {
         var cov1 = r.coverage().stream().filter(x -> x.vaccineCode().equals("PENTA") && x.doseNumber() == 1).findFirst().get();
         assertEquals(1, cov1.given()); assertEquals(4, cov1.registered());
         assertEquals("0.0", r.dropoutPercentByVaccine().get("PENTA"), "dropout runs from dose 1 to the last dose; here the one person with dose 1 also has dose 3");
+    }
+
+    @Test void aTrueDuplicateIsFoundEvenBehindMoreThanOneBatchOfSameBirthDatePeople() { // addendum: no filter after LIMIT
+        Ctx a = ctx(true);
+        LocalDate born = LocalDate.now().minusDays(300);
+        // 600 unrelated people born the same day, all sorting before the real person (privileged bulk fixture).
+        adminSql("insert into imm_person(tenant_id,person_id,family_name,given_name,birth_date,gender,phone,family_key,created_by)"
+            + " select ?, ('00000000-0000-4000-8000-'||lpad(g::text,12,'0'))::uuid, 'Zz'||g, 'Q'||g, ?, 'male', null, 'ZZ'||g, 'fixture' from generate_series(1,600) g", a.tenant(), born);
+        adminSql("insert into imm_person(tenant_id,person_id,family_name,given_name,birth_date,gender,phone,family_key,created_by) values (?, 'ffffffff-ffff-4fff-8fff-ffffffffffff', 'Mbarga', 'Amina', ?, 'female', '670000001', ?, 'fixture')",
+            a.tenant(), born, com.opeshealth.healthcore.mpi.match.FellegiSunterMatcher.phoneticKey("Mbarga"));
+        var dup = svc.registerPerson(a.as(a.vaccinator()), person("Mbarga", "Amina", born, "670000001"), null);
+        assertEquals("MATCHED", dup.outcome()); assertEquals(UUID.fromString("ffffffff-ffff-4fff-8fff-ffffffffffff"), dup.personId());
     }
 }

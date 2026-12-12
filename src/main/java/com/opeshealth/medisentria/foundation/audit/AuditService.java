@@ -148,5 +148,17 @@ public class AuditService {
         return out;
     }
 
+    /** Denials by reason within an optional period [from, to). */
+    public Map<String, Long> deniedByReason(Scope scope, java.time.Instant from, java.time.Instant to) {
+        if (from == null && to == null) return deniedByReason(scope);
+        DatabaseScope.bind(db, scope);
+        Map<String, Long> out = new TreeMap<>();
+        java.sql.Timestamp f = from == null ? null : java.sql.Timestamp.from(from), t = to == null ? null : java.sql.Timestamp.from(to);
+        db.query("select reason_code,count(*) from audit_event where tenant_id=? and decision='DENY' and (?::timestamptz is null or occurred_at>=?::timestamptz)"
+            + " and (?::timestamptz is null or occurred_at<?::timestamptz) group by reason_code",
+            (org.springframework.jdbc.core.RowCallbackHandler) rs -> out.put(rs.getString(1), rs.getLong(2)), scope.tenantId(), f, f, t, t);
+        return out;
+    }
+
     public static FoundationExceptions.Unavailable unavailable() { return new FoundationExceptions.Unavailable("AUDIT_UNAVAILABLE"); }
 }

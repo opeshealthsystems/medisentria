@@ -38,6 +38,8 @@ public class MalariaService {
     public record Eligible(UUID episodeId, UUID definitionId, String conditionCode, String patientLink) {}
     public record Report(long confirmedCases, long linkedNoLongerConfirmed, long tested, long testedPositive, long treatmentRecorded, long deaths, long withoutOutcome,
                          long preventionRecorded, String interventionCoveragePercent, long recurrenceNotReconciled) {}
+    /** The published dashboard: every figure passes the same small-cell rules as the other programme reports (NcdService), so a withheld cell carries no number. */
+    public record Dashboard(int suppressionThreshold, List<NcdService.Cell> cells, String interventionCoveragePercent) {}
 
     private final JdbcTemplate db;
     private final Gate gate;
@@ -131,7 +133,7 @@ public class MalariaService {
         }
         if (occurredOn.isAfter(Instant.now().plusSeconds(300))) throw gate.reject(p, "MALARIA_EVIDENCE", "malaria_record", recordId.toString(), "malaria_programme", "FUTURE_DATE");
         db.update("insert into malaria_evidence(tenant_id,evidence_id,record_id,kind,evidence_ref,result_code,occurred_on,actor) values (?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), evidenceId, recordId, kind, evidenceRef, resultCode, java.sql.Timestamp.from(occurredOn), p.actor());
+            p.scope().tenantId(), evidenceId, recordId, kind, evidenceRef, resultCode, java.sql.Timestamp.from(occurredOn.truncatedTo(java.time.temporal.ChronoUnit.MICROS)), p.actor());
         audit.record(p, "MALARIA_EVIDENCE", "malaria_record", recordId.toString(), "malaria_programme", kind);
         return record(p, recordId);
     }
@@ -170,11 +172,13 @@ public class MalariaService {
         for (UUID defId : db.queryForList("select definition_id from malaria_definition where tenant_id=?", UUID.class, p.scope().tenantId())) {
             DefinitionView d = definition(p, defId);
             if (!d.state().equals("APPROVED")) continue;
-            for (UUID id : db.queryForList("select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
-                + " and not exists (select 1 from malaria_record r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc limit 200",
-                UUID.class, p.scope().tenantId(), d.codeSystem(), d.codeVersion(), d.conditionCode())) {
+            // Confirmation is derived by the episode engine: read batch by batch so a confirmed episode is never lost behind newer unconfirmed ones.
+            for (UUID id : ProgrammePaging.collect(db, "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+                + " and not exists (select 1 from malaria_record r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc, e.episode_id limit ? offset ?",
+                List.of(p.scope().tenantId(), d.codeSystem(), d.codeVersion(), d.conditionCode()),
+                id -> "CONFIRMED".equals(episodes.episodeFor(p, id).effectiveClassification()), ProgrammePaging.PAGE)) {
                 var e = episodes.episodeFor(p, id);
-                if ("CONFIRMED".equals(e.effectiveClassification())) out.add(new Eligible(id, defId, e.conditionCode(), e.patientLink()));
+                out.add(new Eligible(id, defId, e.conditionCode(), e.patientLink()));
             }
         }
         return out;
@@ -184,15 +188,65 @@ public class MalariaService {
     public RecordView detail(Principal p, UUID recordId) { gate.require(p, "MALARIA_READ", READ); return record(p, recordId); }
 
     @Transactional(readOnly = true)
-    public List<RecordView> list(Principal p) {
-        gate.require(p, "MALARIA_LIST", READ);
-        return db.queryForList("select record_id from malaria_record where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> record(p, id)).toList();
-    }
+    public List<RecordView> list(Principal p) { return list(p, 0); }
 
     @Transactional(readOnly = true)
-    public Report report(Principal p) {
+    public List<RecordView> list(Principal p, int page) {
+        gate.require(p, "MALARIA_LIST", READ);
+        return db.queryForList("select record_id from malaria_record where tenant_id=? order by created_at desc, record_id limit ? offset ?", UUID.class, p.scope().tenantId(), ProgrammePaging.PAGE, ProgrammePaging.offset(page)).stream().map(id -> record(p, id)).toList();
+    }
+
+    /** The national malaria dashboard. Raw figures never leave: small counts are withheld (primary), a part whose remainder is small is withheld (complementary), and a total split only into small parts is withheld (protection of totals). */
+    @Transactional(readOnly = true)
+    public Dashboard report(Principal p) {
         gate.require(p, "MALARIA_REPORT", READ);
-        return reportFor(p);
+        return publish(reportFor(p));
+    }
+
+    /** Aggregate CSV of the same suppressed dashboard; audited as an export. No record-level or patient data leaves. */
+    @Transactional
+    public String exportCsv(Principal p) {
+        Dashboard d = report(p);
+        List<List<Object>> rows = new ArrayList<>();
+        for (NcdService.Cell c : d.cells()) rows.add(Arrays.asList("indicator", c.indicator(), ProgrammeCsv.cell(c.value(), c.suppressed())));
+        rows.add(Arrays.asList("summary", "interventionCoveragePercent", d.interventionCoveragePercent()));
+        rows.add(Arrays.asList("summary", "suppressionThreshold", d.suppressionThreshold()));
+        audit.record(p, "MALARIA_EXPORT", "malaria_report", "malaria", "malaria_programme", "EXPORTED");
+        return ProgrammeCsv.of(List.of("section", "name", "value"), rows);
+    }
+
+    /** Parts of the confirmed cases that are published beside it; each part and its unpublished remainder must both be safe to disclose. */
+    private static final List<String> PARTS_OF_CONFIRMED = List.of("TESTED", "TESTED_POSITIVE", "TREATMENT_RECORDED", "PREVENTION_RECORDED", "RECURRENCE_NOT_RECONCILED");
+
+    /** Applies the shared programme disclosure rules (NcdService.cell, conditionCells and totalRevealsWithheld) to the raw malaria figures. */
+    static Dashboard publish(Report r) {
+        Map<String, Long> raw = new LinkedHashMap<>();
+        raw.put("CONFIRMED_CASES", r.confirmedCases()); raw.put("LINKED_NO_LONGER_CONFIRMED", r.linkedNoLongerConfirmed());
+        raw.put("TESTED", r.tested()); raw.put("TESTED_POSITIVE", r.testedPositive()); raw.put("TREATMENT_RECORDED", r.treatmentRecorded());
+        raw.put("DEATHS", r.deaths()); raw.put("WITHOUT_OUTCOME", r.withoutOutcome()); raw.put("PREVENTION_RECORDED", r.preventionRecorded());
+        raw.put("RECURRENCE_NOT_RECONCILED", r.recurrenceNotReconciled());
+        Set<String> withheld = new HashSet<>();
+        raw.forEach((k, v) -> { if (NcdService.cell(k, v).suppressed()) withheld.add(k); }); // primary
+        for (String part : PARTS_OF_CONFIRMED) protect("CONFIRMED_CASES", List.of(part), raw, withheld);
+        // Deaths and no-outcome are disjoint parts of confirmed cases: the joint remainder (other recorded outcomes) must be protected too.
+        protect("CONFIRMED_CASES", List.of("DEATHS", "WITHOUT_OUTCOME"), raw, withheld);
+        protect("TESTED", List.of("TESTED_POSITIVE"), raw, withheld); // tested minus positive is the negative/inconclusive remainder
+        List<NcdService.Cell> cells = raw.entrySet().stream().map(e -> withheld.contains(e.getKey()) ? new NcdService.Cell(e.getKey(), null, true) : new NcdService.Cell(e.getKey(), e.getValue(), false)).toList();
+        // Missing is never zero, and a percentage over a withheld figure would reveal it.
+        String coverage = r.confirmedCases() == 0 || withheld.contains("CONFIRMED_CASES") || withheld.contains("PREVENTION_RECORDED") ? null
+            : String.format(Locale.ROOT, "%.1f", 100.0 * r.preventionRecorded() / r.confirmedCases());
+        return new Dashboard(NcdService.SUPPRESSION_THRESHOLD, cells, coverage);
+    }
+
+    /** total = parts + remainder (a disjoint partition). The remainder is not published but follows by subtraction: complementary suppression withholds the part when the remainder is small, and the total is withheld when both are small. */
+    private static void protect(String total, List<String> parts, Map<String, Long> raw, Set<String> withheld) {
+        Map<String, Long> split = new LinkedHashMap<>();
+        long rest = raw.get(total);
+        for (String part : parts) { split.put(part, raw.get(part)); rest -= raw.get(part); }
+        split.put("REMAINDER", rest); // never published, but derivable as total minus the shown parts
+        List<NcdService.Cell> cells = NcdService.conditionCells(split);
+        for (NcdService.Cell c : cells) if (c.suppressed() && parts.contains(c.indicator())) withheld.add(c.indicator());
+        if (NcdService.totalRevealsWithheld(split, cells)) withheld.add(total);
     }
 
     /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */

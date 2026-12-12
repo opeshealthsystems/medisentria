@@ -1,7 +1,7 @@
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, getToken } from '../api';
+import { api, authFetch, getToken } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -68,7 +68,7 @@ export function DocumentsRecordPage({ id }: { id?: string }) {
   const base = `${D}/${encodeURIComponent(id ?? '')}`;
   const run = async (path: string, body: unknown) => { const r = await step.run(() => api<Doc>('POST', `${base}/${path}`, body)); if (r) setCur(r); };
   const download = async () => {
-    const r = await fetch(`/api/v1${base}/content`, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+    const r = await authFetch(`/api/v1${base}/content`, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
     if (!r.ok) { await step.run(() => api('GET', `${base}/content`)); return; }
     const url = URL.createObjectURL(await r.blob()); const a = document.createElement('a'); a.href = url; a.download = 'document'; a.click(); URL.revokeObjectURL(url);
   };

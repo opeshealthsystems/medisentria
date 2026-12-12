@@ -22,7 +22,7 @@ export function Page({ areaKey, kind, title, description, recordLabel, children 
   return (
     <>
       {areaKey !== 'overview' && (
-        <nav aria-label="Breadcrumb" className="breadcrumbs">
+        <nav aria-label={t('breadcrumb')} className="breadcrumbs">
           <ol>{crumbs.map((c, i) => (
             <li key={i}>{c.to ? <Link to={c.to}>{c.label}</Link> : <span aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{c.label}</span>}</li>
           ))}</ol>

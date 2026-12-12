@@ -136,3 +136,19 @@ td { font-variant-numeric:tabular-nums; }
 .btn.danger:hover { background:var(--color-surface); }
 .confirm-inline { display:inline-flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); max-width:100%; padding:var(--space-2); border:1px solid var(--color-danger-text); border-radius:var(--radius-control); background:var(--color-surface); }
 .confirm-text { flex:1 1 14rem; min-width:0; overflow-wrap:anywhere; color:var(--color-danger-text); }
+
+/* Shell navigation (sidebar and top bar). */
+/* Focused fields are never hidden under the sticky top bar. */
+html { scroll-padding-top: calc(var(--header-min-height) + var(--space-4)); }
+/* Desktop: the sidebar stays in view and scrolls on its own, so My account and Sign out are always reachable. */
+@media (min-width: 1024px) {
+  .sidebar { position:sticky; top:var(--header-min-height); align-self:start; height:calc(100vh - var(--header-min-height)); overscroll-behavior:contain; }
+}
+/* Language switch: separated buttons with an unmistakable selected state (not colour alone: weight and underline). */
+.lang { display:inline-flex; gap:var(--space-2); }
+.lang .btn.active { font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.signin .lang { margin-bottom:var(--space-4); }
+/* Square icon-only buttons (menu toggle and drawer close). */
+.btn.icon { width:var(--target-min); height:var(--target-min); min-width:var(--target-min); padding:0; }
+/* Main receives focus from the skip link; no outline box around the whole page. */
+.main:focus { outline:none; }

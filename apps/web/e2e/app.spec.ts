@@ -662,7 +662,7 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await stub(page, caps, handlers);
     await signIn(page, '/sign-in');
     await page.goto('/surveillance/notifications');
-    await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Surveillance notifications' })).toBeVisible();
     await expect(page.getByText('Overdue').first()).toBeVisible();
     await page.goto(`/surveillance/notifications/records/${ID}`);
     await expect(page.getByText('Sent is not complete')).toBeVisible();
@@ -962,7 +962,7 @@ test.describe('notifications pages (stubbed API; real-API evidence is in the rea
     await stub(page, ['administration.notifications.read', 'administration.notifications.report.read', 'administration.notifications.decide', 'administration.notifications.acknowledge'], handlers);
     await signIn(page, '/sign-in');
     await page.goto('/administration/notifications');
-    await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Notification settings' })).toBeVisible();
     await expect(page.getByText('Test route: no real SMS').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Acknowledge' })).toBeVisible();
@@ -978,7 +978,7 @@ test.describe('notifications pages (stubbed API; real-API evidence is in the rea
     await signIn(page, '/sign-in');
     await page.getByRole('button', { name: 'FR' }).first().click();
     await page.goto('/administration/notifications');
-    await expect(page.getByRole('heading', { level: 1, name: 'Notifications' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Paramètres des notifications' })).toBeVisible();
     await expect(page.getByText('Route de test : aucun service SMS').first()).toBeVisible();
   });
 });

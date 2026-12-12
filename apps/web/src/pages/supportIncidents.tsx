@@ -4,6 +4,7 @@ import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
@@ -50,11 +51,13 @@ function OpenForm({ onDone }: { onDone: (id: string) => void }) {
     </Form>
   );
 }
+const FILTERS = { status: oneOf(STATUSES) };
 
 export function SupportIncidentsWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
-  const [status, setStatus] = useState('');
+  const [{ status }, setFilters] = useUrlFilters(FILTERS);
+  const setStatus = (v: string) => setFilters({ status: v });
   const [search, setSearch] = useState('');
   const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(search ? { search } : {}) }).toString();
   const list = useLoad(() => api<SupportCase[]>('GET', `${B}/cases${qs ? `?${qs}` : ''}`), [qs]);

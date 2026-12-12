@@ -89,3 +89,16 @@ Each module has the three master pages (P01 workspace, P02 record workbench, P03
 | MS-27 | `/logistics/commodities` | yes | yes | yes | yes | yes | yes | MAL-F-P13, MAL-N-P08 (generic workspace only) |
 
 Remaining gaps, not claimed as done: only MS-27 has server cursor paging (the other lists are capped server-side at 200/300 and filter in SQL before the cap). Period/search filters are missing on MS-19, MS-21 (period), MS-22 (period), MS-23, MS-24 and MS-25. The legacy malaria pages have no malaria-specific views. There is no separate export approval step (export is gated by the report capability and audited). The external routes use mock transports only.
+
+## Shell navigation and session behaviour (build/claude-fix-b-navigation)
+
+Evidence: `apps/web/src/navigation.test.ts` (unit) and `apps/web/e2e/navigation.spec.ts` (browser, stubbed API).
+
+- Session expiry during use: any 401 clears the token, aborts every in-flight request, sets the session-ended notice and returns to `/sign-in?returnTo=<path>`. A 403 stays a refusal.
+- Sign-out: there is no self-service session revoke endpoint (identity revocation is an administrator containment action), so sign-out clears the browser session and, when the identity provider publishes `end_session_endpoint`, ends that session too. Explicit sign-out goes to `/sign-in` without `returnTo`.
+- Token-paste sign-in is offered only in development builds or builds made with `VITE_ALLOW_TOKEN_SIGNIN=true` (set by the stubbed browser suites).
+- Unsaved changes: the shared form warns before in-app navigation (translated confirm) and before closing the tab.
+- Redirects: trailing slashes and upper-case area prefixes go to the canonical path (record identifiers kept as written); `/regions`, `/terminology`, `/access`, `/audit` and `/home` go to `/administrative-areas`, `/code-sets`, `/team-access`, `/audit-trail` and `/overview`, still guarded.
+- URL filters: `hooks/useUrlFilters.ts` keeps allowlisted status, period and page values in the query string; free-text search never enters the URL. Adopted on backups, organisations, support incidents, imports, neglected tropical diseases and commodities.
+- Shell: sticky desktop sidebar with its own scroll; `scroll-padding-top` for the sticky top bar; one `aria-current` item; translated breadcrumb label and 404/403/sign-in titles; focusable `<main>` for the skip link.
+- Not done: the 768-1023px compact rail. Collapsing labels needs icon-only account and sign-out controls with keyboard tooltips; the drawer is kept at that width.

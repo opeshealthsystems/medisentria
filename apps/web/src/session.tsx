@@ -1,11 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, ApiError, decodeSubject, getToken, setToken } from './api';
+import { useNavigate } from 'react-router-dom';
+import { api, ApiError, decodeSubject, getToken, onSessionExpired, setToken } from './api';
+import { endProviderSession, oidcConfigured } from './oidc';
+import { SIGN_IN_PATH } from './routes';
+import { clearUnsaved } from './hooks/unsavedRegistry';
 import { translate, type Key, type Lang } from './i18n';
 
 interface Session {
   lang: Lang; setLang: (l: Lang) => void; t: (k: Key, v?: Record<string, string | number>) => string;
   token: string | null; subject: string | null; roles: string[]; capabilities: string[]; ready: boolean; unreachable: boolean; can: (key: string) => boolean;
   signIn: (token: string) => boolean; signOut: () => void;
+  /** True after an explicit sign-out: the shell then goes to sign-in without a returnTo. */
+  signedOut: boolean;
 }
 
 const Ctx = createContext<Session | null>(null);
@@ -22,6 +28,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [capabilities, setCapabilities] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
   const [unreachable, setUnreachable] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
+  const navigate = useNavigate();
+
+  // Any 401 during use: api() has already cleared the token, set the notice and aborted in-flight requests. Drop all
+  // session state (the shell unmounts the page, so page state goes with it) and send the person to sign-in, keeping where they were.
+  useEffect(() => {
+    onSessionExpired(() => {
+      clearUnsaved();
+      setTokenState(null); setRoles([]); setCapabilities([]); setSignedOut(false);
+      const here = window.location.pathname;
+      if (here !== SIGN_IN_PATH) navigate(`${SIGN_IN_PATH}?returnTo=${encodeURIComponent(here)}`, { replace: true });
+    });
+    return () => onSessionExpired(null);
+  }, [navigate]);
 
   const setLang = useCallback((l: Lang) => { localStorage.setItem('medisentria.lang', l); setLangState(l); }, []);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
@@ -49,10 +69,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     signIn: (raw) => {
       const clean = raw.trim();
       if (!decodeSubject(clean)) return false;
-      setToken(clean); setTokenState(clean); return true;
+      setToken(clean); setTokenState(clean); setSignedOut(false); return true;
     },
-    signOut: () => { setToken(null); setTokenState(null); setRoles([]); setCapabilities([]); localStorage.removeItem('medisentria.lastRoute'); },
-  }), [lang, setLang, token, roles, capabilities, ready, unreachable]);
+    signOut: () => {
+      // No self-service revoke endpoint exists on the server (identity revocations are an administrator containment action),
+      // so sign-out ends the browser session and, when an identity provider is configured, its session too.
+      clearUnsaved();
+      setSignedOut(true);
+      setToken(null); setTokenState(null); setRoles([]); setCapabilities([]); localStorage.removeItem('medisentria.lastRoute');
+      navigate(SIGN_IN_PATH, { replace: true });
+      if (oidcConfigured()) void endProviderSession().catch(() => undefined);
+    },
+    signedOut,
+  }), [lang, setLang, token, roles, capabilities, ready, unreachable, signedOut, navigate]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

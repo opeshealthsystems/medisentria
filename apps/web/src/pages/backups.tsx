@@ -4,6 +4,7 @@ import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { oneOf, isoDate, useUrlFilters } from '../hooks/useUrlFilters';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { reasonText } from '../codes';
@@ -49,14 +50,15 @@ function ScheduleForm({ onDone }: { onDone: (id: string) => void }) {
     </Form>
   );
 }
+const FILTERS = { status: oneOf(STATUSES), from: isoDate, to: isoDate };
 
 export function BackupsWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
-  const [status, setStatus] = useState('');
+  // Status and period live in the address bar (validated); the free-text search never does.
+  const [{ status, from, to }, setFilters] = useUrlFilters(FILTERS);
+  const setStatus = (v: string) => setFilters({ status: v }); const setFrom = (v: string) => setFilters({ from: v }); const setTo = (v: string) => setFilters({ to: v });
   const [search, setSearch] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
   const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(search ? { search } : {}), ...(from ? { periodStart: new Date(from).toISOString() } : {}), ...(to ? { periodEnd: new Date(to).toISOString() } : {}) }).toString();
   const list = useLoad(() => api<Backup[]>('GET', `${B}/records${qs ? `?${qs}` : ''}`), [qs]);
   return (

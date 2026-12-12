@@ -1,6 +1,7 @@
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { explain } from '../api';
 import { useSession } from '../session';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 
 export function PageHeader({ title, description }: { title: string; description?: string }) {
   return <header className="page-header"><h1 tabIndex={-1} id="page-title">{title}</h1>{description && <p className="muted">{description}</p>}</header>;
@@ -36,8 +37,11 @@ export function useAction() {
 }
 
 export function Form({ onSubmit, busy, submitLabel, children }: { onSubmit: () => void; busy: boolean; submitLabel: string; children: ReactNode }) {
-  const handle = (e: FormEvent) => { e.preventDefault(); onSubmit(); };
-  return <form onSubmit={handle} className="form">{children}<button type="submit" className="btn primary" disabled={busy}>{submitLabel}</button></form>;
+  // Any edit marks the form dirty (warns before leaving); submitting clears it before the page may navigate away.
+  const dirty = useRef(false);
+  useUnsavedChanges(dirty);
+  const handle = (e: FormEvent) => { e.preventDefault(); dirty.current = false; onSubmit(); };
+  return <form onSubmit={handle} onInput={() => { dirty.current = true; }} onChange={() => { dirty.current = true; }} className="form">{children}<button type="submit" className="btn primary" disabled={busy}>{submitLabel}</button></form>;
 }
 
 export function Table({ caption, head, rows }: { caption: string; head: string[]; rows: ReactNode[][] }) {

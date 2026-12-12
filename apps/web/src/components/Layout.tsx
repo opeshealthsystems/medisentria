@@ -7,6 +7,7 @@ import { label, ROLE_LABELS } from '../labels';
 import type { Key } from '../i18n';
 import { Icon } from './icons';
 import { PageBoundary } from './PageBoundary';
+import { UnsavedChangesGuard } from '../hooks/useUnsavedChanges';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex="-1"])';
 
@@ -75,7 +76,7 @@ export function Layout() {
             <ul>
               {g.items.map((a) => (
                 <li key={a.key}>
-                  <NavLink to={a.base} end={false} className={() => (active === a.key ? 'active' : '')} aria-current={active === a.key ? 'page' : undefined}>
+                  <NavLink to={a.base} end={false} className={() => (active === a.key ? 'active' : '')} aria-current={active === a.key ? 'page' : false}>
                     <Icon name={a.icon} /><span>{t(`nav.${a.key}` as Key)}</span>
                   </NavLink>
                 </li>
@@ -87,11 +88,11 @@ export function Layout() {
           <div className="muted">{t('signedInAs')}</div><div className="subject">{subject}</div>
           <div className="muted">{t('roles')}</div>
           <div>{roles.length ? roles.map((r) => label(ROLE_LABELS, r, lang)).join(', ') : t('noRoles')}</div>
-          <Link className={`btn small${active === 'account' ? ' active' : ''}`} to={paths.area('account')}><Icon name="user" size={16} /> {t('nav.account')}</Link>
+          <Link className={`btn small${active === 'account' ? ' active' : ''}`} to={paths.area('account')} aria-current={active === 'account' ? 'page' : undefined}><Icon name="user" size={16} /> {t('nav.account')}</Link>
           <button className="btn small" onClick={signOut}>{t('signOut')}</button>
         </div>
       </nav>
-      <main id="main" className="main">{unreachable && <p role="alert" className="notice error">{t('serverUnreachable')}</p>}<PageBoundary key={location.pathname} title={t('pageCrashedTitle')} message={t('pageCrashed')} retry={t('retry')}><Outlet /></PageBoundary></main>
+      <main id="main" className="main" tabIndex={-1}><UnsavedChangesGuard />{unreachable && <p role="alert" className="notice error">{t('serverUnreachable')}</p>}<PageBoundary key={location.pathname} title={t('pageCrashedTitle')} message={t('pageCrashed')} retry={t('retry')}><Outlet /></PageBoundary></main>
     </div>
   );
 }

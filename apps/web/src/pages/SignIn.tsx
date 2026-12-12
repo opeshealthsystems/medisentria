@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Field, Form, Notice } from '../components/ui';
 import { useSession } from '../session';
-import { RETURN_KEY, beginSignIn, completeSignIn, oidcConfigured } from '../oidc';
+import { RETURN_KEY, beginSignIn, completeSignIn, oidcConfigured, tokenPasteAllowed } from '../oidc';
 
 export function SignIn() {
   const { t, lang, setLang, signIn } = useSession();
@@ -10,6 +10,8 @@ export function SignIn() {
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const oidc = oidcConfigured();
+  const tokenPaste = !oidc && tokenPasteAllowed();
+  useEffect(() => { document.title = `${t('signInTitle')} · ${t('appName')}`; }, [t]);
   const [ended] = useState(() => sessionStorage.getItem('medisentria.notice') === 'sessionEnded');
   useEffect(() => { sessionStorage.removeItem('medisentria.notice'); }, []);
   useEffect(() => {
@@ -29,10 +31,10 @@ export function SignIn() {
         </div>
         <h1>{t('appName')}</h1>
         <h2>{t('signInTitle')}</h2>
-        <p className="muted">{oidc ? t('signInOrgHelp') : t('signInHelp')}</p>
+        <p className="muted">{oidc ? t('signInOrgHelp') : tokenPaste ? t('signInHelp') : t('signInUnavailable')}</p>
         {oidc ? (
           <button className="btn primary" disabled={busy} onClick={() => { setFailed(false); setBusy(true); const back = new URLSearchParams(window.location.search).get('returnTo'); if (back) sessionStorage.setItem(RETURN_KEY, back); beginSignIn().catch(() => { setFailed(true); setBusy(false); }); }}>{busy ? t('signingIn') : t('signInOrg')}</button>
-        ) : (
+        ) : tokenPaste && (
           <Form busy={false} submitLabel={t('signIn')} onSubmit={() => setBad(!signIn(token))}>
             <Field label={t('token')}>{(id) => <textarea id={id} rows={4} value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} required />}</Field>
           </Form>

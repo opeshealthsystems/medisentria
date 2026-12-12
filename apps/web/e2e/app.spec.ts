@@ -1348,12 +1348,36 @@ test.describe('contact tracing pages (stubbed API; real-API evidence is in the r
   const set = { incidentId: ID, incidentRef: 'OB-STUB-1', conditionCode: 'B50', retentionUntil: '2027-01-08', restricted: false, closedAt: null, contacts: 1, assigned: 1 };
   const handlers = {
     '/api/v1/surveillance/contacts/sets$': (r: Route) => r.fulfill({ json: [set] }),
+    '/api/v1/surveillance/contacts/purposes$': (r: Route) => r.fulfill({ json: [] }),
     '/api/v1/surveillance/contacts/assigned$': (r: Route) => r.fulfill({ json: [contact] }),
     '/api/v1/surveillance/contacts/incidents/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { set, contacts: [contact] } }),
     '/api/v1/surveillance/contacts/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: contact }),
     '/api/v1/surveillance/contacts/report$': (r: Route) => r.fulfill({ json: { sets: 1, restrictedSets: 0, contacts: 1, assigned: 1, followedUp: 1, unreachable: 0, escalations: 1, escalationsAcknowledged: 0, completionPercent: 100, meanEscalationHours: null } }),
     '/api/v1/surveillance/outbreaks/incidents$': (r: Route) => r.fulfill({ json: [{ incidentId: ID, incidentRef: 'OB-STUB-1', conditionCode: 'B50', status: 'INVESTIGATING' }] }),
   };
+  test('the purpose register shows the version in force, a privacy officer approves, and retention restricts without deleting', async ({ page }) => {
+    const pu = (v: number, state: string, inForce: boolean) => ({ purposeId: `00000000-0000-4000-8000-00000000000${v}`, purposeRef: 'purpose:tracing', version: v, description: `Use of version ${v}`,
+      legalBasis: 'basis:act', maxRetentionDays: 90, proposedBy: 'author', state, inForce });
+    let decided: Record<string, unknown> | null = null; let ran = false;
+    await stub(page, ['surveillance.contacts.read', 'surveillance.contacts.purposes.decide', 'surveillance.contacts.close'], { ...handlers,
+      '/api/v1/surveillance/contacts/purposes$': (r: Route) => r.fulfill({ json: [pu(3, 'PROPOSED', false), pu(2, 'APPROVED', true), pu(1, 'APPROVED', false)] }),
+      '/api/v1/surveillance/contacts/purposes/[0-9a-f-]{36}/decision$': (r: Route) => { decided = r.request().postDataJSON(); return r.fulfill({ json: pu(3, 'APPROVED', true) }); },
+      '/api/v1/surveillance/contacts/retention-runs$': (r: Route) => { ran = true; return r.fulfill({ json: { closed: 2, asOf: '2026-12-12' } }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/contacts');
+    const table = page.getByRole('table', { name: 'Approved purposes and retention' });
+    await expect(table.getByRole('row').filter({ hasText: 'v2' })).toContainText('In force');
+    await expect(table.getByRole('row').filter({ hasText: 'v1' })).toContainText('Replaced by a newer version');
+    await expect(page.getByRole('button', { name: 'Propose a purpose version' })).toHaveCount(0);
+    await page.getByLabel('Approval reference', { exact: true }).fill('approval:pu-1');
+    await table.getByRole('row').filter({ hasText: 'v3' }).getByRole('button', { name: 'Approve' }).click();
+    await expect.poll(() => decided).toEqual({ decision: 'APPROVE', approvalRef: 'approval:pu-1' });
+    await expect(page.getByText('Nothing is deleted.')).toBeVisible();
+    await page.getByRole('button', { name: 'Apply retention now' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Contact sets restricted by this run' })).toContainText('2');
+    expect(ran).toBe(true);
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('a tracer sees assigned contacts and can record an outcome; a symptomatic contact shows its escalation', async ({ page }) => {
     await stub(page, ['surveillance.contacts.read', 'surveillance.contacts.outcome'], handlers);
     await signIn(page, '/sign-in');

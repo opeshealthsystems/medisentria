@@ -38,10 +38,15 @@ public class SurveillanceService {
     /** {@code effective}: approved and no newer version of the same definition is approved, so it governs new signals. */
     public record PolicyView(UUID policyId, String codeSystem, String codeVersion, String diseaseCode, int notifyWithinHours, String legalBasis, int episodeWindowDays, String proposedBy, String state,
                              int definitionVersion, String criteria, boolean effective) {}
-    public record IngestCommand(UUID signalId, String evidenceRef, String sourceVersion, String patientLink, String codeSystem, String codeVersion, String conditionCode, Instant eventTime) {}
+    /** {@code onsetDate}: symptom onset (UTC date), optional; never in the future and never after the report (event) date. */
+    public record IngestCommand(UUID signalId, String evidenceRef, String sourceVersion, String patientLink, String codeSystem, String codeVersion, String conditionCode, Instant eventTime, java.time.LocalDate onsetDate) {
+        public IngestCommand(UUID signalId, String evidenceRef, String sourceVersion, String patientLink, String codeSystem, String codeVersion, String conditionCode, Instant eventTime) {
+            this(signalId, evidenceRef, sourceVersion, patientLink, codeSystem, codeVersion, conditionCode, eventTime, null);
+        }
+    }
     public record SignalView(UUID signalId, String evidenceRef, String sourceVersion, String patientLink, String codeSystem, String codeVersion, String conditionCode,
                              Instant eventTime, UUID policyId, String state, String classification, String reasonCode, String ingestedBy, Instant ingestedAt,
-                             UUID notificationId, String notificationState, UUID episodeId, Integer casePolicyVersion) {}
+                             UUID notificationId, String notificationState, UUID episodeId, Integer casePolicyVersion, java.time.LocalDate onsetDate) {}
     public record PrepareCommand(UUID notificationId, UUID signalId, String recipientRef) {}
     public record NotificationView(UUID notificationId, UUID signalId, String recipientRef, String legalBasis, Instant deadline, int version, String state,
                                    String route, String receiptRef, boolean overdue, String createdBy) {}
@@ -147,7 +152,7 @@ public class SurveillanceService {
     private static final String SIG_STATE = "(select e.state from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1)";
     private static final String SIG_CLASS = "(select e.classification from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id and e.state='CLASSIFIED' order by e.seq desc limit 1)";
     private static final String SIG_REASON = "(select e.reason_code from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1)";
-    private static final String SIG_SELECT = "select s.signal_id,s.evidence_ref,s.source_version,s.patient_link,s.code_system,s.code_version,s.condition_code,s.event_time,"
+    private static final String SIG_SELECT = "select s.onset_date,s.signal_id,s.evidence_ref,s.source_version,s.patient_link,s.code_system,s.code_version,s.condition_code,s.event_time,"
         + "(select e.policy_id from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id and e.policy_id is not null order by e.seq desc limit 1) as policy_id,"
         + SIG_STATE + " as state," + SIG_CLASS + " as classification," + SIG_REASON + " as reason_code,s.ingested_by,s.ingested_at,"
         + "(select case when l.action='LINKED' then l.episode_id end from episode_signal_link l where l.tenant_id=s.tenant_id and l.signal_id=s.signal_id order by l.seq desc limit 1) as episode_id,"
@@ -159,7 +164,7 @@ public class SurveillanceService {
         rs.getObject("event_time", java.time.OffsetDateTime.class).toInstant(), rs.getObject("policy_id", UUID.class), rs.getString("state"), rs.getString("classification"),
         rs.getString("reason_code"), rs.getString("ingested_by"), rs.getObject("ingested_at", java.time.OffsetDateTime.class).toInstant(),
         rs.getObject("notification_id", UUID.class), rs.getString("notification_state"), rs.getObject("episode_id", UUID.class),
-        (Integer) rs.getObject("case_policy_version"));
+        (Integer) rs.getObject("case_policy_version"), rs.getObject("onset_date", java.time.LocalDate.class));
 
     @Transactional
     public SignalView ingest(Principal p, IngestCommand c) {
@@ -171,20 +176,25 @@ public class SurveillanceService {
         Check.text(c.codeSystem(), 160, "codeSystem"); Check.text(c.codeVersion(), 80, "codeVersion"); Check.text(c.conditionCode(), 80, "conditionCode");
         Instant when = c.eventTime().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         if (when.isAfter(Instant.now().plus(Duration.ofMinutes(5)))) throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "EVENT_IN_FUTURE");
+        if (c.onsetDate() != null) {
+            if (c.onsetDate().isAfter(java.time.LocalDate.now(java.time.ZoneOffset.UTC))) throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "ONSET_IN_FUTURE");
+            if (c.onsetDate().isAfter(when.atZone(java.time.ZoneOffset.UTC).toLocalDate())) throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "ONSET_AFTER_REPORT");
+        }
         var same = db.query(SIG_SELECT + "where s.tenant_id=? and s.signal_id=?", SIG_MAP, p.scope().tenantId(), c.signalId());
         if (!same.isEmpty()) {
             signal(p, c.signalId(), fac); // a replay never reveals a signal outside the caller's current facilities
             SignalView o = same.getFirst();
             if (o.evidenceRef().equals(c.evidenceRef()) && o.sourceVersion().equals(c.sourceVersion()) && o.patientLink().equals(c.patientLink()) && o.codeSystem().equals(c.codeSystem())
-                && o.codeVersion().equals(c.codeVersion()) && o.conditionCode().equals(c.conditionCode()) && o.eventTime().equals(when)) return o;
+                && o.codeVersion().equals(c.codeVersion()) && o.conditionCode().equals(c.conditionCode()) && o.eventTime().equals(when)
+                && Objects.equals(o.onsetDate(), c.onsetDate())) return o;
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         var dup = db.query("select signal_id from case_signal where tenant_id=? and evidence_ref=? and source_version=?", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), c.evidenceRef(), c.sourceVersion());
         if (!dup.isEmpty()) throw new FoundationExceptions.Conflict("DUPLICATE_EVIDENCE");
         Optional<UUID> policy = approvedPolicy(p.scope().tenantId(), c.codeSystem(), c.codeVersion(), c.conditionCode());
-        db.update("insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,policy_id,ingested_by) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+        db.update("insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,policy_id,ingested_by,onset_date) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             p.scope().tenantId(), c.signalId(), p.scope().facilityId(), c.evidenceRef(), c.sourceVersion(), c.patientLink(), c.codeSystem(), c.codeVersion(), c.conditionCode(),
-            java.sql.Timestamp.from(when), policy.orElse(null), p.actor());
+            java.sql.Timestamp.from(when), policy.orElse(null), p.actor(), c.onsetDate() == null ? null : java.sql.Date.valueOf(c.onsetDate()));
         db.update("insert into case_signal_event(tenant_id,signal_id,state,reason_code,policy_id,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), c.signalId(),
             policy.isPresent() ? "CANDIDATE" : "QUARANTINED", policy.isPresent() ? null : "NO_APPROVED_POLICY", policy.orElse(null), p.actor());
         audit.record(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", policy.isPresent() ? "CANDIDATE" : "QUARANTINED_NO_APPROVED_POLICY");

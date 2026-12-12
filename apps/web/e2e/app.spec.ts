@@ -2795,8 +2795,10 @@ test.describe('confirmation before actions that cannot be undone (stubbed API: w
     await expect(page.getByRole('button', { name: 'Confirm', exact: true })).toBeFocused();
     await page.getByRole('button', { name: 'Keep as is' }).click();
     expect(decided).toHaveLength(0);
+    await expect(page.getByRole('button', { name: 'Withdraw', exact: true })).toBeFocused();
     await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
     await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Withdraw', exact: true })).toBeFocused();
     await expect(page.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(0);
     expect(decided).toHaveLength(0);
     await page.getByRole('button', { name: 'Withdraw', exact: true }).click();

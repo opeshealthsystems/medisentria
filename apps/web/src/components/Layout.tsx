@@ -6,6 +6,7 @@ import { useSession } from '../session';
 import { label, ROLE_LABELS } from '../labels';
 import type { Key } from '../i18n';
 import { Icon } from './icons';
+import { PageBoundary } from './PageBoundary';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input,select,textarea,[tabindex]:not([tabindex="-1"])';
 
@@ -90,7 +91,7 @@ export function Layout() {
           <button className="btn small" onClick={signOut}>{t('signOut')}</button>
         </div>
       </nav>
-      <main id="main" className="main">{unreachable && <p role="alert" className="notice error">{t('serverUnreachable')}</p>}<Outlet /></main>
+      <main id="main" className="main">{unreachable && <p role="alert" className="notice error">{t('serverUnreachable')}</p>}<PageBoundary key={location.pathname} title={t('pageCrashedTitle')} message={t('pageCrashed')} retry={t('retry')}><Outlet /></PageBoundary></main>
     </div>
   );
 }

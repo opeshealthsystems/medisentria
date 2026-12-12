@@ -240,4 +240,17 @@ class CommunityHealthIntegrationTest extends FoundationTestBase {
         assertEquals("ASSIGNED", svc.assign(c.as(c.sup()), UUID.randomUUID(), w, "geo:CHW-D1", "household:h", d(1)).status());
         assertEquals(1, denials(c.tenant(), "CATCHMENT_TOO_COARSE"));
     }
+
+    @Test void anIdenticalCaptureReplayAtANanosecondEdgeIsNotARequestIdReuse() throws Exception { // replay precision regression
+        // PostgreSQL keeps microseconds and rounds anything finer, so a time ending in 999,999,999 ns used to land in the next
+        // millisecond and the identical replay was refused as REQUEST_ID_REUSED.
+        Ctx c = ctx(); UUID w = worker(c, c.chw(), true); UUID dev = device(c, c.chw());
+        UUID id = task(c, w).taskId();
+        Instant visit = Instant.now().minus(Duration.ofHours(3)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusNanos(999_999_999);
+        Instant cap = Instant.now().minus(Duration.ofHours(2)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusNanos(999_999_999);
+        var first = capture(c.as(c.chw()), id, visit, cap, dev, "VISIT_COMPLETED");
+        assertEquals(first, capture(c.as(c.chw()), id, visit, cap, dev, "VISIT_COMPLETED"), "identical replay is accepted unchanged");
+        assertEquals(1, adminCount("select count(*) from chw_event where tenant_id=? and kind='VISIT_CAPTURED'", c.tenant()));
+    }
+
 }

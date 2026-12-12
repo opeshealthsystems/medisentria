@@ -13,7 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * MS-06 outbreak detection. Invariants: thresholds are approved data; the count uses only effective PROBABLE or CONFIRMED episodes (never raw signals); the evaluation records
  * reporting completeness, and low or unknown completeness yields INCONCLUSIVE, never "no outbreak"; a threshold signal is for human review and is never a confirmed outbreak;
- * one evaluation per threshold and day (a repeat returns the stored result), so signals are not duplicated; dismissal needs a reason. Gap: the episode open time stands in for onset date.
+ * one evaluation per threshold and day (a repeat returns the stored result), so signals are not duplicated; dismissal needs a reason. Cases are dated by symptom onset: the earliest onset of the episode's currently linked, non-retracted signals; when no onset is known the episode report
+ * (open) date is used for threshold windows, and the epidemic curve counts such cases separately instead of placing them on a guessed day.
  */
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
@@ -26,6 +27,9 @@ public class OutbreakService {
 
     public record ThresholdView(UUID thresholdId, String conditionCode, int windowDays, int minCases, int minCompletenessPercent, String versionLabel, String state, String proposedBy) {}
     public record EvaluationView(UUID evaluationId, UUID thresholdId, String conditionCode, LocalDate asOf, LocalDate windowStart, int caseCount, BigDecimal completenessPercent, String outcome, String review, String reviewReason, String note, Instant createdAt) {}
+    public record CurveDay(LocalDate onsetDate, long cases) {}
+    /** Effective PROBABLE or CONFIRMED episodes by onset date; {@code casesWithoutOnset} were reported in the range but have no known onset. */
+    public record EpiCurve(String conditionCode, LocalDate from, LocalDate to, List<CurveDay> days, long casesWithoutOnset) {}
     public record Report(long evaluations, long signals, long inconclusive, long reviewed, long investigated, long dismissed, double meanHoursToReview, double falseSignalPercent) {}
 
     private final JdbcTemplate db;
@@ -105,7 +109,8 @@ public class OutbreakService {
         if (!th.state().equals("APPROVED")) throw gate.reject(p, "OUTBREAK_EVALUATE", "od_threshold", thresholdId.toString(), "outbreak_detection", "THRESHOLD_NOT_APPROVED");
         LocalDate from = asOf.minusDays(th.windowDays() - 1L);
         int count = 0;
-        for (UUID e : db.queryForList("select episode_id from disease_episode where tenant_id=? and condition_code=? and opened_at >= ? and opened_at < ?", UUID.class, t, th.conditionCode(), Timestamp.valueOf(from.atStartOfDay()), Timestamp.valueOf(asOf.plusDays(1).atStartOfDay()))) {
+        for (UUID e : db.queryForList("select d.episode_id from disease_episode d where d.tenant_id=? and d.condition_code=? and coalesce(" + ONSET + ",(d.opened_at at time zone 'UTC')::date) between ? and ?",
+                UUID.class, t, th.conditionCode(), java.sql.Date.valueOf(from), java.sql.Date.valueOf(asOf))) {
             String eff = episodes.episodeFor(p, e).effectiveClassification();
             if ("PROBABLE".equals(eff) || "CONFIRMED".equals(eff)) count++;
         }
@@ -115,6 +120,32 @@ public class OutbreakService {
         db.update("insert into od_evaluation(tenant_id,evaluation_id,threshold_id,as_of,window_start,case_count,completeness_percent,outcome,evaluated_by) values (?,?,?,?,?,?,?,?,?)", t, evaluationId, thresholdId, java.sql.Date.valueOf(asOf), java.sql.Date.valueOf(from), count, comp, outcome, p.actor());
         audit.record(p, "OUTBREAK_EVALUATE", "od_evaluation", evaluationId.toString(), "outbreak_detection", outcome);
         return evaluation(p, evaluationId);
+    }
+
+    /** Earliest symptom onset among the episode's currently linked signals that are not retracted (alias d = disease_episode). */
+    static final String ONSET = "(select min(s.onset_date) from episode_signal_link l join case_signal s on s.tenant_id=l.tenant_id and s.signal_id=l.signal_id"
+        + " where l.tenant_id=d.tenant_id and l.episode_id=d.episode_id and l.action='LINKED' and not exists(select 1 from episode_signal_link u where u.tenant_id=l.tenant_id and u.signal_id=l.signal_id and u.seq>l.seq)"
+        + " and coalesce((select e.state from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1),'')<>'RETRACTED')";
+
+    /** Epidemic curve by symptom onset for one condition over at most 366 days. Every day in the range is listed, zero days included. */
+    @Transactional(readOnly = true)
+    public EpiCurve epiCurve(Principal p, String conditionCode, LocalDate from, LocalDate to) {
+        gate.require(p, "OUTBREAK_EPI_CURVE", READ);
+        Check.match(conditionCode, Check.CODE, "conditionCode"); Check.required(from, "from"); Check.required(to, "to");
+        if (to.isBefore(from) || from.plusDays(365).isBefore(to)) throw new IllegalArgumentException("Invalid range");
+        UUID t = p.scope().tenantId();
+        Map<LocalDate, Long> byDay = new TreeMap<>();
+        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) byDay.put(d, 0L);
+        long unknown = 0;
+        var rows = db.query("select d.episode_id," + ONSET + " as onset,(d.opened_at at time zone 'UTC')::date as reported from disease_episode d where d.tenant_id=? and d.condition_code=?"
+            + " and coalesce(" + ONSET + ",(d.opened_at at time zone 'UTC')::date) between ? and ?",
+            (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getObject(2, LocalDate.class) }, t, conditionCode, java.sql.Date.valueOf(from), java.sql.Date.valueOf(to));
+        for (Object[] r : rows) {
+            String eff = episodes.episodeFor(p, (UUID) r[0]).effectiveClassification();
+            if (!"PROBABLE".equals(eff) && !"CONFIRMED".equals(eff)) continue;
+            if (r[1] == null) unknown++; else byDay.merge((LocalDate) r[1], 1L, Long::sum);
+        }
+        return new EpiCurve(conditionCode, from, to, byDay.entrySet().stream().map(e -> new CurveDay(e.getKey(), e.getValue())).toList(), unknown);
     }
 
     /** A person reviews a threshold signal: open an investigation, or dismiss it with a reason. Neither confirms an outbreak. */

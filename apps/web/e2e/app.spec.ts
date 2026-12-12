@@ -1129,6 +1129,22 @@ test.describe('outbreak alert pages (stubbed API; real-API evidence is in the re
     await expect(page.getByText('Alert latency and false signals').first()).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test('the epidemic curve is by symptom onset and counts unknown onsets separately', async ({ page }) => {
+    let asked = '';
+    await stub(page, ['surveillance.alerts.read', 'surveillance.alerts.report.read'], { ...handlers,
+      '/api/v1/surveillance/alerts/epi-curve': (r: Route) => { asked = r.request().url(); return r.fulfill({ json: { conditionCode: 'B50', from: '2026-12-01', to: '2026-12-03',
+        days: [{ onsetDate: '2026-12-01', cases: 2 }, { onsetDate: '2026-12-02', cases: 0 }, { onsetDate: '2026-12-03', cases: 1 }], casesWithoutOnset: 4 } }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/alerts/reports');
+    await page.getByLabel('Condition code', { exact: true }).fill('B50');
+    await page.getByRole('button', { name: 'Show curve' }).click();
+    const table = page.getByRole('table', { name: 'Epidemic curve by symptom onset' });
+    await expect(table.getByRole('row').filter({ hasText: '2026-12-01' })).toContainText('2');
+    await expect(table.getByRole('row').filter({ hasText: '2026-12-02' })).toContainText('0');
+    await expect(page.getByText('Cases without a known onset date:')).toContainText('4');
+    expect(new URL(asked).searchParams.get('conditionCode')).toBe('B50');
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
   test('French labels', async ({ page }) => {
     await stub(page, ['surveillance.alerts.read'], handlers);
     await signIn(page, '/sign-in');

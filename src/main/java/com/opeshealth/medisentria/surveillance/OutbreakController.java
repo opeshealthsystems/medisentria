@@ -26,5 +26,8 @@ class OutbreakController {
     @GetMapping("/evaluations") List<EvaluationView> evaluations(@AuthenticationPrincipal Jwt jwt) { return service.evaluations(Principal.from(jwt)); }
     @GetMapping("/evaluations/{id}") EvaluationView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/evaluations/{id}/review") EvaluationView review(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReviewBody b) { return service.review(Principal.from(jwt), id, b.decision(), b.reasonCode()); }
+    @GetMapping("/epi-curve") EpiCurve epiCurve(@AuthenticationPrincipal Jwt jwt, @RequestParam String conditionCode, @RequestParam LocalDate from, @RequestParam LocalDate to) {
+        return service.epiCurve(Principal.from(jwt), conditionCode, from, to);
+    }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
 }

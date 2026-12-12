@@ -32,14 +32,14 @@ export function CasesWorkspace() {
   const nav = useNavigate();
   const ingest = useAction();
   const key = useRequestKey();
-  const [f, setF] = useState({ evidenceRef: '', sourceVersion: 'v1', patientLink: '', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: '', eventTime: '' });
+  const [f, setF] = useState({ evidenceRef: '', sourceVersion: 'v1', patientLink: '', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: '', eventTime: '', onsetDate: '' });
   const [filter, setFilter] = useState('');
   const signals = useLoad(() => api<Signal[]>('GET', `${S}/signals${filter ? `?state=${filter}` : ''}`), [filter]);
   const policies = useLoad(() => api<Policy[]>('GET', `${S}/policies`));
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
     const signalId = key.forContent(f);
-    const v = await ingest.run(() => api<Signal>('POST', `${S}/signals`, { ...f, signalId, eventTime: new Date(f.eventTime).toISOString() }));
+    const v = await ingest.run(() => api<Signal>('POST', `${S}/signals`, { ...f, signalId, eventTime: new Date(f.eventTime).toISOString(), onsetDate: f.onsetDate || null }));
     if (v) { key.done(); nav(paths.record('surveillanceCases', v.signalId)); }
   };
   return (
@@ -54,6 +54,7 @@ export function CasesWorkspace() {
             <Field label={t('sigCodeVersion')}>{(id) => <input id={id} value={f.codeVersion} onChange={set('codeVersion')} required />}</Field>
             <Field label={t('sigCondition')}>{(id) => <input id={id} value={f.conditionCode} onChange={set('conditionCode')} required />}</Field>
             <Field label={t('sigEventTime')}>{(id) => <input id={id} type="datetime-local" value={f.eventTime} onChange={set('eventTime')} required />}</Field>
+            <Field label={t('sigOnset')}>{(id) => <input id={id} type="date" max={new Date().toISOString().slice(0, 10)} value={f.onsetDate} onChange={set('onsetDate')} />}</Field>
           </Form>
           {ingest.status}
         </Section>

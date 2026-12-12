@@ -360,7 +360,7 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await expect(row).toContainText('Suspended');
     await expect(row).toContainText('Enrolled');
     await row.getByRole('link').click();
-    await expect(page).toHaveURL(/\/account-security\/records\/user-7$/);
+    await expect(page).toHaveURL(/\/account-security\/records\/account(:|%3A)user-7$/);
     await expect(page.getByRole('heading', { level: 2, name: 'Account history' })).toBeVisible();
     await expect(page.getByText('device-1')).toBeVisible();
   });

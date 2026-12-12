@@ -22,3 +22,11 @@ export function periodQuery(from: string, to: string): string {
 }
 
 export function periodValid(from: string, to: string): boolean { return !from || !to || from <= to; }
+
+/** Record ids: accounts use an explicit "account:" prefix so an account identifier can never be mistaken for a security event number. */
+export const ACCOUNT_PREFIX = 'account:';
+export const accountRecordId = (subject: string) => `${ACCOUNT_PREFIX}${subject}`;
+export function parseRecordId(id: string | undefined): { kind: 'account'; subject: string } | { kind: 'event'; seq: string } {
+  const v = id ?? '';
+  return v.startsWith(ACCOUNT_PREFIX) ? { kind: 'account', subject: v.slice(ACCOUNT_PREFIX.length) } : { kind: 'event', seq: v };
+}

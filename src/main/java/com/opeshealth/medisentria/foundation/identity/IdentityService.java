@@ -173,7 +173,7 @@ public class IdentityService {
             p.scope().tenantId(), ts(from), ts(from), ts(to), ts(to));
         Long sessions = db.queryForObject("select count(*) from identity_event where tenant_id=? and event_type='SESSION_ISSUED'" + PERIOD, Long.class,
             p.scope().tenantId(), ts(from), ts(from), ts(to), ts(to));
-        return new Report(events, audit.deniedByReason(p.scope()), sessions == null ? 0 : sessions);
+        return new Report(events, audit.deniedByReason(p.scope(), from, to), sessions == null ? 0 : sessions);
     }
 
     private static final String CONTAINMENT = "('SESSION_REVOKED','DEVICE_REVOKED','SUBJECT_REVOKED','SUSPENDED','REACTIVATED')";
@@ -185,9 +185,11 @@ public class IdentityService {
 
     private static final String ACCOUNTS = """
         select s.subject,
-          case (select e.event_type from identity_event e where e.tenant_id=s.tenant_id and e.subject=s.subject
-                  and e.event_type in ('SUSPENDED','REACTIVATED','SUBJECT_REVOKED','INVITED') order by e.seq desc limit 1)
-            when 'SUSPENDED' then 'SUSPENDED' when 'SUBJECT_REVOKED' then 'REVOKED' else 'ACTIVE' end as status,
+          case when (select e.event_type from identity_event e where e.tenant_id=s.tenant_id and e.subject=s.subject
+                  and e.event_type in ('SUSPENDED','REACTIVATED') order by e.seq desc limit 1)='SUSPENDED' then 'SUSPENDED'
+            when (select e.event_type from identity_event e where e.tenant_id=s.tenant_id and e.subject=s.subject
+                  and e.event_type in ('SUBJECT_REVOKED','REACTIVATED','INVITED') order by e.seq desc limit 1)='SUBJECT_REVOKED' then 'REVOKED'
+            else 'ACTIVE' end as status,
           case when exists(select 1 from identity_event e where e.tenant_id=s.tenant_id and e.subject=s.subject and e.event_type='MFA_ENROLLED')
             then 'ENROLLED' else 'NOT_ENROLLED' end as mfa_status,
           (select max(e.expires_at) from identity_event e where e.tenant_id=s.tenant_id and e.subject=s.subject and e.event_type='SESSION_ISSUED') as session_expiry,

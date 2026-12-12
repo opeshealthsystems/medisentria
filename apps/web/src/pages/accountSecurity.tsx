@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, downloadCsv } from '../api';
 import type { Key } from '../i18n';
-import { ACCOUNT_STATUSES, accountsPath, periodQuery, periodValid } from './accountSecurityQuery';
+import { ACCOUNT_STATUSES, accountRecordId, accountsPath, parseRecordId, periodQuery, periodValid } from './accountSecurityQuery';
 import { Async, Field, Form, Section, Table, useAction, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -18,6 +18,8 @@ interface Report { revocationsAndSuspensions: Ev[]; deniedByReason: Record<strin
 
 export function AccountSecurityWorkspace() {
   const { t, can } = useSession();
+  const [refresh, setRefresh] = useState(0);
+  const bump = (r: unknown) => { if (r !== undefined) setRefresh((n) => n + 1); };
   const invite = useAction(); const mfa = useAction(); const end = useAction(); const susp = useAction();
   const [inv, setInv] = useState({ subject: '', ref: '' });
   const [rev, setRev] = useState({ kind: 'SESSION', target: '' });
@@ -26,7 +28,7 @@ export function AccountSecurityWorkspace() {
     <Page areaKey="accountSecurity" kind="workspace" title={t('nav.accountSecurity')} description={t('desc.accountSecurity')}>
       {can('account-security.invite') && (
         <Section title={t('invite')}>
-          <Form busy={invite.busy} submitLabel={t('invite')} onSubmit={async () => { await invite.run(() => api('POST', '/identity/invitations', { subject: inv.subject, invitationRef: inv.ref })); }}>
+          <Form busy={invite.busy} submitLabel={t('invite')} onSubmit={async () => { bump(await invite.run(() => api('POST', '/identity/invitations', { subject: inv.subject, invitationRef: inv.ref }))); }}>
             <Field label={t('grantSubject')}>{(id) => <input id={id} value={inv.subject} onChange={(e) => setInv({ ...inv, subject: e.target.value })} required />}</Field>
             <Field label={t('inviteRef')}>{(id) => <input id={id} value={inv.ref} onChange={(e) => setInv({ ...inv, ref: e.target.value })} required />}</Field>
           </Form>{invite.status}
@@ -37,7 +39,7 @@ export function AccountSecurityWorkspace() {
       </Section>
       {can('account-security.contain') && <>
         <Section title={t('endSession')}>
-          <Form busy={end.busy} submitLabel={t('endSession')} onSubmit={async () => { await end.run(() => api('POST', '/identity/revocations', rev)); }}>
+          <Form busy={end.busy} submitLabel={t('endSession')} onSubmit={async () => { bump(await end.run(() => api('POST', '/identity/revocations', rev))); }}>
             <Field label={t('kind')}>{(id) => <select id={id} value={rev.kind} onChange={(e) => setRev({ ...rev, kind: e.target.value })}>
               <option value="SESSION">{t('kindSession')}</option><option value="DEVICE">{t('kindDevice')}</option><option value="SUBJECT">{t('kindSubject')}</option></select>}</Field>
             <Field label={t('target')}>{(id) => <input id={id} value={rev.target} onChange={(e) => setRev({ ...rev, target: e.target.value })} required />}</Field>
@@ -46,21 +48,21 @@ export function AccountSecurityWorkspace() {
         <Section title={t('suspend')}>
           <Field label={t('grantSubject')}>{(id) => <input id={id} value={sub} onChange={(e) => setSub(e.target.value)} />}</Field>
           <div className="row-actions">
-            <button className="btn" disabled={!sub || susp.busy} onClick={async () => { await susp.run(() => api('POST', '/identity/suspensions', { subject: sub, suspended: true })); }}>{t('suspend')}</button>
-            <button className="btn" disabled={!sub || susp.busy} onClick={async () => { await susp.run(() => api('POST', '/identity/suspensions', { subject: sub, suspended: false })); }}>{t('reactivate')}</button>
+            <button className="btn" disabled={!sub || susp.busy} onClick={async () => { bump(await susp.run(() => api('POST', '/identity/suspensions', { subject: sub, suspended: true }))); }}>{t('suspend')}</button>
+            <button className="btn" disabled={!sub || susp.busy} onClick={async () => { bump(await susp.run(() => api('POST', '/identity/suspensions', { subject: sub, suspended: false }))); }}>{t('reactivate')}</button>
           </div>{susp.status}
         </Section>
       </>}
-      {can('account-security.read') && <AccountRegister />}
+      {can('account-security.read') && <AccountRegister refresh={refresh} />}
     </Page>
   );
 }
 
-function AccountRegister() {
+function AccountRegister({ refresh }: { refresh: number }) {
   const { t, lang } = useSession();
   const [filter, setFilter] = useState({ status: '', search: '' });
   const [cursor, setCursor] = useState<string | null>(null);
-  const page = useLoad(() => api<AccountPage>('GET', accountsPath({ ...filter, cursor })), [filter.status, filter.search, cursor]);
+  const page = useLoad(() => api<AccountPage>('GET', accountsPath({ ...filter, cursor })), [filter.status, filter.search, cursor, refresh]);
   return (
     <Section title={t('acctRegister')}>
       <div className="filter-bar">
@@ -71,7 +73,7 @@ function AccountRegister() {
       <Async load={page}>{(r) => <>
         <Table caption={t('acctRegister')} head={[t('grantSubject'), t('status'), t('acctMfa'), t('acctSessionExpiry'), t('acctLastEvent'), t('actions')]}
           rows={r.items.map((a) => [a.subject, t(`acctStatus_${a.status}` as Key), t(`acctMfa_${a.mfaStatus}` as Key), when(a.sessionExpiry ?? undefined, lang), when(a.lastEventAt, lang),
-            <Link key={a.subject} className="btn small" to={paths.record('accountSecurity', a.subject)}>{t('openRecord')}</Link>])} />
+            <Link key={a.subject} className="btn small" to={paths.record('accountSecurity', accountRecordId(a.subject))}>{t('openRecord')}</Link>])} />
         <div className="row-actions">
           {cursor && <button className="btn small" onClick={() => setCursor(null)}>{t('acctFirstPage')}</button>}
           {r.nextCursor && <button className="btn small" onClick={() => setCursor(r.nextCursor)}>{t('acctNextPage')}</button>}
@@ -81,18 +83,23 @@ function AccountRegister() {
   );
 }
 
-/** Record route: a security event number from the report opens that event; any other identifier opens the account and its history. */
+/** Record route: "account:<id>" opens the account and its history; any other id is a security event number. */
 export function AccountSecurityRecord({ id }: { id?: string }) {
+  const target = parseRecordId(id);
+  return target.kind === 'account' ? <AccountRecord id={target.subject} /> : <EventRecord id={target.seq} />;
+}
+
+function EventRecord({ id }: { id: string }) {
   const { t, lang } = useSession();
   const report = useLoad(() => api<Report>('GET', '/identity/report'));
   if (report.loading && !report.data && !report.error) return <Page areaKey="accountSecurity" kind="record" title={t('recordTitle', { area: t('nav.accountSecurity') })}><p className="muted" role="status">{t('loading')}</p></Page>;
   const e = report.data?.revocationsAndSuspensions.find((x) => String(x.seq) === id);
-  if (!e) return <AccountRecord id={id} />;
+  if (!e) return <Page areaKey="accountSecurity" kind="record" title={t('recordTitle', { area: t('nav.accountSecurity') })}><p role="alert">{t('recordMissing')}</p></Page>;
   return (
     <Page areaKey="accountSecurity" kind="record" title={t('recordTitle', { area: t('nav.accountSecurity') })} recordLabel={`#${e.seq}`}>
       <Section title={eventText(e.eventType, lang)}>
         <dl className="facts">
-          <dt>{t('eventNo')}</dt><dd>{e.seq}</dd><dt>{t('what')}</dt><dd>{eventText(e.eventType, lang)}</dd><dt>{t('who')}</dt><dd>{e.subject ? <Link to={paths.record('accountSecurity', e.subject)}>{e.subject}</Link> : '–'}</dd>
+          <dt>{t('eventNo')}</dt><dd>{e.seq}</dd><dt>{t('what')}</dt><dd>{eventText(e.eventType, lang)}</dd><dt>{t('who')}</dt><dd>{e.subject ? <Link to={paths.record('accountSecurity', accountRecordId(e.subject))}>{e.subject}</Link> : '–'}</dd>
           <dt>{t('requestedBy')}</dt><dd>{e.actor}</dd><dt>{t('when')}</dt><dd>{when(e.occurredAt, lang)}</dd>
         </dl>
       </Section>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountsPath, periodQuery, periodValid } from './accountSecurityQuery';
+import { accountRecordId, accountsPath, parseRecordId, periodQuery, periodValid } from './accountSecurityQuery';
 
 describe('account security queries', () => {
   it('builds a filtered, paged account register path', () => {
@@ -16,5 +16,10 @@ describe('account security queries', () => {
   });
   it('never puts a module code in a path', () => {
     expect(accountsPath({ status: '', search: '' })).not.toMatch(/core-0|CORE/i);
+  });
+  it('keeps account and event record ids distinct, even for numeric account ids', () => {
+    expect(parseRecordId(accountRecordId('3'))).toEqual({ kind: 'account', subject: '3' });
+    expect(parseRecordId('3')).toEqual({ kind: 'event', seq: '3' });
+    expect(parseRecordId(accountRecordId('account:x'))).toEqual({ kind: 'account', subject: 'account:x' });
   });
 });

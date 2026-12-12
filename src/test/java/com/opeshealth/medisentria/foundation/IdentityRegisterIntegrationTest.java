@@ -63,6 +63,28 @@ class IdentityRegisterIntegrationTest extends FoundationTestBase {
         assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='IDENTITY_EXPORT' and decision='ALLOW'", tenant));
     }
 
+    @Test void outstandingSuspensionWinsOverLaterSubjectRevocationLikeEnforcement() { // CORE-06-T02 (review finding)
+        UUID tenant = UUID.randomUUID(); String admin = subject("adm"), user = subject("user");
+        grant(tenant, admin, "security_admin", "foundation_administration");
+        identity.setSuspended(principal(tenant, admin), user, true);
+        identity.revoke(principal(tenant, admin), new IdentityService.Revocation("SUBJECT", user));
+        assertEquals("SUSPENDED", identity.account(principal(tenant, admin), user).account().status());
+        assertThrows(FoundationExceptions.Denied.class, () -> identity.enrollMfa(principal(tenant, user)), "enforcement agrees: still suspended");
+        identity.setSuspended(principal(tenant, admin), user, false);
+        assertEquals("ACTIVE", identity.account(principal(tenant, admin), user).account().status(), "reactivation after revocation lets new logins in");
+        identity.revoke(principal(tenant, admin), new IdentityService.Revocation("SUBJECT", user));
+        assertEquals("REVOKED", identity.account(principal(tenant, admin), user).account().status());
+    }
+
+    @Test void reportDenialCountsUseTheSamePeriod() { // CORE-06-T02 (review finding)
+        UUID tenant = UUID.randomUUID(); String admin = subject("adm"), nobody = subject("n");
+        grant(tenant, admin, "security_admin", "foundation_administration");
+        assertThrows(FoundationExceptions.Denied.class, () -> identity.accounts(principal(tenant, nobody), null, null, null, 10));
+        java.time.Instant now = java.time.Instant.now();
+        assertEquals(1L, identity.report(principal(tenant, admin), now.minusSeconds(3600), now.plusSeconds(60)).deniedByReason().get("NO_ACTIVE_GRANT"));
+        assertTrue(identity.report(principal(tenant, admin), now.plusSeconds(3600), null).deniedByReason().isEmpty());
+    }
+
     @Test void registerIsTenantIsolatedAndRoleDenied() { // CORE-06-T03
         UUID tenantA = UUID.randomUUID(), tenantB = UUID.randomUUID(); String adminA = subject("a"), adminB = subject("b"), tenantAdmin = subject("ta"), user = subject("user");
         grant(tenantA, adminA, "security_admin", "foundation_administration");

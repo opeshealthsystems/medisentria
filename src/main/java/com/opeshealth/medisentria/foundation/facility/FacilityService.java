@@ -31,7 +31,12 @@ public class FacilityService {
 
     public record SubmitCommand(UUID facilityRef, int revision, String officialCode, String licenceRef, LocalDate licenceExpiry, String geographyCode, String representativeRef) {}
     public record FacilityView(UUID facilityRef, int revision, String officialCode, String state, String registryBasis, LocalDate licenceExpiry,
-                               long daysToLicenceExpiry, String geographyCode, boolean eligibleForOfficialReports, String submittedBy) {}
+                               long daysToLicenceExpiry, String geographyCode, boolean eligibleForOfficialReports, String submittedBy,
+                               String licenceRef, String representativeRef) {}
+    public record QueuePage(List<FacilityView> items, String nextCursor) {}
+    /** Pending review states: awaiting review, possible duplicate, approved but not yet activated. */
+    public static final Set<String> QUEUE_STATES = Set.of("SUBMITTED", "DUPLICATE_FLAGGED", "APPROVED");
+    public static final Gate.Requirement REVIEW_QUEUE = Gate.Requirement.of(Set.of("registry_steward", "government_reviewer"), Set.of("registry_management"), false);
     public record Report(List<FacilityView> verified, List<FacilityView> licenceExpiringWithin60Days) {}
 
     private final JdbcTemplate db;
@@ -43,7 +48,7 @@ public class FacilityService {
         this.db = db; this.gate = gate; this.audit = audit; this.registry = registry; this.geography = geography;
     }
 
-    private static final String VIEW = "select s.facility_ref,s.revision,s.official_code,s.registry_basis,s.licence_expiry,s.geography_code,s.submitted_by,"
+    private static final String VIEW = "select s.facility_ref,s.revision,s.official_code,s.registry_basis,s.licence_expiry,s.geography_code,s.submitted_by,s.licence_ref,s.representative_ref,s.submitted_at,"
         + " (select e.state from facility_event e where e.tenant_id=s.tenant_id and e.facility_ref=s.facility_ref order by e.seq desc limit 1) as state"
         + " from facility_submission s where s.tenant_id=? and s.revision=(select max(x.revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref)";
     private static final org.springframework.jdbc.core.RowMapper<FacilityView> MAP = (rs, i) -> {
@@ -51,7 +56,8 @@ public class FacilityService {
         long days = ChronoUnit.DAYS.between(LocalDate.now(ZoneOffset.UTC), expiry);
         String state = rs.getString("state");
         return new FacilityView(rs.getObject("facility_ref", UUID.class), rs.getInt("revision"), rs.getString("official_code"), state,
-            rs.getString("registry_basis"), expiry, days, rs.getString("geography_code"), "ACTIVATED".equals(state) && days >= 0, rs.getString("submitted_by"));
+            rs.getString("registry_basis"), expiry, days, rs.getString("geography_code"), "ACTIVATED".equals(state) && days >= 0, rs.getString("submitted_by"),
+            rs.getString("licence_ref"), rs.getString("representative_ref"));
     };
 
     @Transactional
@@ -166,6 +172,34 @@ public class FacilityService {
     }
     @Transactional(readOnly = true)
     public List<FacilityView> register(Principal p, String state, String geographyCode) { return register(p, state, geographyCode, 0, MAX_PAGE_SIZE); }
+    /**
+     * Reviewer queue: facilities whose latest revision is awaiting review, flagged as a possible duplicate or approved but not
+     * activated, oldest submission first. The state filter is applied in SQL before the cap; the cursor is the last row's
+     * (submitted_at, facility_ref) so pages never skip or repeat rows.
+     */
+    @Transactional(readOnly = true)
+    public QueuePage reviewQueue(Principal p, String state, String cursor, int limit) {
+        gate.require(p, "FACILITY_REVIEW_QUEUE", REVIEW_QUEUE);
+        String st = blank(state);
+        if (st != null && !QUEUE_STATES.contains(st)) throw new IllegalArgumentException("Invalid state");
+        if (limit < 1 || limit > 200) throw new IllegalArgumentException("Invalid limit");
+        java.sql.Timestamp afterAt = null; UUID afterRef = null;
+        if (blank(cursor) != null) {
+            String[] parts = cursor.split("~", 2);
+            try { afterAt = java.sql.Timestamp.from(java.time.Instant.parse(parts[0])); afterRef = UUID.fromString(parts[1]); }
+            catch (RuntimeException ex) { throw new IllegalArgumentException("Invalid cursor"); }
+        }
+        DatabaseScope.bind(db, p.scope());
+        var rows = db.query("select * from (" + VIEW + ") v where v.state in ('SUBMITTED','DUPLICATE_FLAGGED','APPROVED') and (cast(? as varchar) is null or v.state=?)"
+                + " and (cast(? as timestamptz) is null or (v.submitted_at, v.facility_ref) > (cast(? as timestamptz), cast(? as uuid))) order by v.submitted_at, v.facility_ref limit ?",
+            (rs, i) -> new Object[]{MAP.mapRow(rs, i), rs.getObject("submitted_at", java.time.OffsetDateTime.class).toInstant()},
+            p.scope().tenantId(), st, st, afterAt, afterAt, afterRef, limit + 1);
+        boolean more = rows.size() > limit;
+        var page = more ? rows.subList(0, limit) : rows;
+        List<FacilityView> items = page.stream().map(r -> (FacilityView) r[0]).toList();
+        String next = more ? page.getLast()[1] + "~" + items.getLast().facilityRef() : null;
+        return new QueuePage(items, next);
+    }
     private static String blank(String v) { return v == null || v.isBlank() ? null : v; }
 
     /**

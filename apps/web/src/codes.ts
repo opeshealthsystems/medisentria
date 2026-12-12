@@ -180,6 +180,7 @@ const ACTIONS: Record<string, [string, string]> = {
   GEOGRAPHY_EXPORT: ['Exported administrative units', 'Unités administratives exportées'],
   CONSENT_POLICY_EXPORT: ['Exported the information governance policy register', 'Registre des politiques de gouvernance de l’information exporté'],
   FACILITY_READ: ['Viewed a facility', 'Consultation d’une formation sanitaire'],
+  FACILITY_REVIEW_QUEUE: ['Viewed the facility review queue', 'Consultation de la file de vérification des formations sanitaires'],
   FACILITY_REPORT: ['Viewed the facility report', 'Consultation du rapport des formations sanitaires'],
   GEOGRAPHY_IMPORT: ['Imported administrative areas', 'Zones administratives importées'],
   GEOGRAPHY_PUBLISH: ['Published administrative areas', 'Zones administratives publiées'],

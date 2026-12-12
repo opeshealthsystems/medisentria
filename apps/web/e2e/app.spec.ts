@@ -67,7 +67,7 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
   const table: [RegExp, Handler][] = [
     [/\/access\/me$/, json({ subject: 'tester', roles, capabilities: caps })],
     [/\/access\/grants$/, json([grant])], [/\/access\/grants\/[0-9a-f-]{36}$/, json({ grant, requestedAt: '2026-01-01T09:00:00Z', decisions: [{ state: 'APPROVED', actor: 'approver-1', approvalRef: 'approval:history-1', occurredAt: '2026-01-01T10:00:00Z' }] })], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
-    [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)], [/\/api\/v1\/foundation\/facilities(\?.*)?$/, json([facility])],
+    [/\/facilities\/review-queue/, json({ items: [{ ...facility, licenceRef: 'LIC-1', representativeRef: 'REP-1' }], nextCursor: null })], [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)], [/\/api\/v1\/foundation\/facilities(\?.*)?$/, json([facility])],
     [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/[0-9a-f-]{36}$/, json(version)], [/\/terminology\/releases\/[0-9a-f-]{36}$/, json(release)], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
     [/\/terminology\/releases$/, json([release])], [/\/terminology\/history\?/, json([{ seq: 1, action: 'PUBLISH', releaseId: ID, previousReleaseId: null, approvalRef: 'approval:pub-1', actor: 'reviewer-1', occurredAt: '2026-01-01T10:00:00Z' }])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
     [/\/audit\/register\/\d+$/, json(auditRow)], [/\/audit\/register\?/, json({ items: [auditRow], nextBeforeSeq: null })], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
@@ -110,6 +110,47 @@ test.describe('facility register, suspension and governed exports', () => {
     await page.getByRole('button', { name: 'Download CSV' }).click();
     await expect(page.getByText('Export downloaded (recorded in the audit trail).')).toBeVisible();
     expect(seen).toContain('export');
+  });
+
+  test('reviewer queue lists pending facilities; a flagged duplicate offers only resolution; licence and representative references shown', async ({ page }) => {
+    const seen: string[] = [];
+    await stub(page, ['facilities.read', 'facilities.review'], {
+      [`/facilities/${ID}$`]: (r) => r.fulfill({ json: { ...facility, state: 'DUPLICATE_FLAGGED', licenceRef: 'LIC-9', representativeRef: 'REP-9' } }),
+    });
+    page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.endsWith('/review-queue')) seen.push(u.search); });
+    await signIn(page);
+    await page.goto('/facilities');
+    await expect(page.getByRole('table', { name: 'Review queue' }).getByText('FAC-DEMO-1')).toBeVisible();
+    await page.getByLabel('Review stage').selectOption('DUPLICATE_FLAGGED');
+    await expect.poll(() => seen.some((q) => q.includes('state=DUPLICATE_FLAGGED'))).toBe(true);
+    await page.goto(`/facilities/records/${ID}`);
+    await expect(page.getByText('LIC-9')).toBeVisible();
+    await expect(page.getByText('REP-9')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Activate' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /duplicate/i })).toBeVisible();
+  });
+
+  test('a registrar without read access stays on the page with a confirmation after submitting', async ({ page }) => {
+    await stub(page, ['facilities.submit'], { '/api/v1/foundation/facilities$': (r) => r.fulfill({ json: facility }) });
+    await signIn(page);
+    await page.goto('/facilities');
+    await page.getByLabel('Official facility code').fill('FAC-DEMO-1');
+    await page.getByLabel('Licence reference').fill('LIC-1');
+    await page.getByLabel('Licence expires').fill('2027-01-01');
+    await page.getByLabel('Administrative area code').fill('CE-01');
+    await page.getByLabel('Representative reference').fill('REP-1');
+    await page.getByRole('button', { name: 'Register facility' }).click();
+    await expect(page.getByText(`Reference: ${ID}`)).toBeVisible();
+    await expect(page).toHaveURL(/\/facilities$/);
+  });
+
+  test('the audit trail shows an empty state, not a crash, when the register response is an empty list', async ({ page }) => {
+    await stub(page, everything, { '/audit/register$': (r) => r.fulfill({ json: [] }) });
+    await signIn(page);
+    await page.goto('/audit-trail');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
+    await expect(page.getByText('Nothing to show yet.').first()).toBeVisible();
   });
 
   test('an active facility can be suspended with a reason code by a reviewer', async ({ page }) => {
@@ -291,7 +332,7 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     const steps: string[] = [];
     await stub(page, everything, {
       '/api/v1/foundation/facilities$': (r) => (r.request().method() === 'POST' ? r.fulfill({ json: facility }) : r.fulfill({ json: {} })),
-      '/api/v1/foundation/facilities/.*/(approval|activation|duplicate-resolution)$': (r) => { steps.push(new URL(r.request().url()).pathname.split('/').pop()!); return r.fulfill({ json: { ...facility, state: 'VERIFIED' } }); },
+      '/api/v1/foundation/facilities/.*/(approval|activation|duplicate-resolution)$': (r) => { const step = new URL(r.request().url()).pathname.split('/').pop()!; steps.push(step); return r.fulfill({ json: { ...facility, state: step === 'approval' ? 'APPROVED' : 'ACTIVATED' } }); },
     });
     await signIn(page);
     await page.goto('/facilities');
@@ -302,9 +343,11 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await page.getByLabel('Representative reference').fill('REP-1');
     await page.getByRole('button', { name: 'Register facility' }).click();
     await expect(page).toHaveURL(new RegExp(`/facilities/records/${ID}$`));
+    await expect(page.getByRole('button', { name: 'Activate' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Approve' }).click();
-    await expect(page.getByText('Verified').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Activate' }).click();
+    await expect(page.getByRole('button', { name: 'Activate' })).toHaveCount(0);
     expect(steps).toEqual(['approval', 'activation']);
   });
 

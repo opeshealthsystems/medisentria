@@ -50,7 +50,7 @@ public class NcdService {
     public record Eligible(UUID episodeId, String patientLink, String conditionCode) {}
     public record Cell(String indicator, Long value, boolean suppressed) {}
     public record Report(String programmeRef, String definitionVersion, int suppressionThreshold, List<Cell> cells, String followUpAdherencePercent,
-                         long unverifiedMonitoring, Instant sourceWatermark) {}
+                         long unverifiedMonitoring, Instant sourceWatermark, List<Cell> activeByCondition) {}
 
     private final JdbcTemplate db;
     private final Gate gate;
@@ -72,9 +72,8 @@ public class NcdService {
     @Transactional
     public List<Eligible> eligible(Principal p) {
         gate.require(p, "NCD_COHORT", IDENTIFY);
-        PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
-        if (pack == null) return List.of();
         List<Eligible> out = new ArrayList<>();
+        for (PackService.PackView pack : activePacks(p))
         // Confirmation is derived by the episode engine, so it is checked batch by batch until enough are found; none is lost behind a cap.
         for (UUID id : ProgrammePaging.collect(db, "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
             + " and not exists (select 1 from ncd_enrolment r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc, e.episode_id limit ? offset ?",
@@ -84,6 +83,20 @@ public class NcdService {
             out.add(new Eligible(id, e.patientLink(), e.conditionCode()));
         }
         audit.record(p, "NCD_COHORT", "ncd_cohort", PROGRAMME_REF, PURPOSE_NAME, "LISTED");
+        return out;
+    }
+
+    /**
+     * Several noncommunicable conditions: each has its own governed pack, programme "ncd" or "ncd-&lt;condition&gt;" (for example ncd-diabetes),
+     * activated through the normal pack flow. The programme works over every pack active today.
+     */
+    List<PackService.PackView> activePacks(Principal p) {
+        List<PackService.PackView> out = new ArrayList<>();
+        for (String ref : db.queryForList("select distinct programme_ref from pk_pack where tenant_id=? and (programme_ref=? or programme_ref like ?) order by programme_ref",
+            String.class, p.scope().tenantId(), PROGRAMME_REF, PROGRAMME_REF + "-%")) {
+            PackService.PackView k = packs.activePackFor(p, ref, LocalDate.now());
+            if (k != null) out.add(k);
+        }
         return out;
     }
 
@@ -108,11 +121,13 @@ public class NcdService {
             throw new FoundationExceptions.Conflict("NCD_ALREADY_ENROLLED");
         String fp = facilities.problem(p, scopes, facilityRef);
         if (fp != null) throw reject(p, "NCD_ENROL", "disease_episode", episodeId, fp);
-        PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
-        if (pack == null) throw reject(p, "NCD_ENROL", "disease_episode", episodeId, "NCD_NO_ACTIVE_PACK");
+        List<PackService.PackView> active = activePacks(p);
+        if (active.isEmpty()) throw reject(p, "NCD_ENROL", "disease_episode", episodeId, "NCD_NO_ACTIVE_PACK");
         var e = episodes.episodeFor(p, episodeId);
-        if (!(e.codeSystem().equals(pack.codeSystem()) && e.codeVersion().equals(pack.codeVersion()) && e.conditionCode().equals(pack.diseaseCode())))
-            throw reject(p, "NCD_ENROL", "disease_episode", episodeId, "NCD_PACK_MISMATCH");
+        // Several conditions: the episode's exact code picks the condition's own active pack; no pack for that code, no enrolment.
+        PackService.PackView pack = active.stream().filter(k -> e.codeSystem().equals(k.codeSystem()) && e.codeVersion().equals(k.codeVersion()) && e.conditionCode().equals(k.diseaseCode()))
+            .findFirst().orElse(null);
+        if (pack == null) throw reject(p, "NCD_ENROL", "disease_episode", episodeId, "NCD_PACK_MISMATCH");
         // No inferred diagnosis: a screening, suspected or probable result alone never enrols anyone.
         if (!"CONFIRMED".equals(e.effectiveClassification())) throw reject(p, "NCD_ENROL", "disease_episode", episodeId, "NCD_SCREENING_ONLY");
         db.update("insert into ncd_enrolment(tenant_id,record_id,episode_id,pack_id,enrolment_ref,care_plan_ref,created_by) values (?,?,?,?,?,?,?)",
@@ -227,6 +242,7 @@ public class NcdService {
     public Report report(Principal p) {
         Set<String> scopes = gate.requireScopes(p, "NCD_REPORT", REPORT);
         long activeCohort = 0, controlled = 0, due = 0, attended = 0, unverified = 0, overdue = 0;
+        Map<String, Long> byCondition = new TreeMap<>();
         UUID t = p.scope().tenantId();
         for (UUID id : db.queryForList("select record_id from ncd_enrolment where tenant_id=?", UUID.class, t)) {
             RecordView v = record(p, id);
@@ -234,6 +250,7 @@ public class NcdService {
             for (MonitoringView m : v.monitoring()) if (m.verification() == null) unverified++;
             if (!v.active()) continue;
             activeCohort++;
+            byCondition.merge(episodes.episodeFor(p, v.episodeId()).conditionCode(), 1L, Long::sum);
             // Latest by clinical date (occurred_on), not by entry order; ties broken by monitoring id so the choice is deterministic.
             MonitoringView lastControl = latestVerifiedControl(v.monitoring());
             if (lastControl != null && "CONTROLLED".equals(lastControl.resultCode())) controlled++;
@@ -243,14 +260,34 @@ public class NcdService {
         }
         Instant watermark = db.queryForObject("select greatest((select max(created_at) from ncd_enrolment where tenant_id=?),(select max(recorded_at) from ncd_monitoring where tenant_id=?),(select max(occurred_at) from ncd_follow_up where tenant_id=?))",
             (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), t, t, t);
+        for (PackService.PackView k : activePacks(p)) byCondition.putIfAbsent(k.diseaseCode(), 0L);
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
-        List<Cell> cells = new ArrayList<>(List.of(cell("ACTIVE_COHORT", activeCohort), cell("LATEST_CONTROL_VERIFIED_CONTROLLED", controlled)));
+        List<Cell> byConditionCells = conditionCells(byCondition);
+        Cell total = cell("ACTIVE_COHORT", activeCohort);
+        // The total minus the shown condition cells is the sum of the withheld ones; with only primary small cells withheld it can pin them down (3 x 4 = 12).
+        if (!total.suppressed() && totalRevealsWithheld(byCondition, byConditionCells)) total = new Cell("ACTIVE_COHORT", null, true);
+        List<Cell> cells = new ArrayList<>(List.of(total, cell("LATEST_CONTROL_VERIFIED_CONTROLLED", controlled)));
         cells.addAll(followUpCells(due, attended, overdue));
         cells = List.copyOf(cells);
         // Missing is never zero: no due follow-up gives no adherence figure; a withheld cell gives none either, since a percentage would reveal it.
         String pct = cells.get(2).suppressed() || cells.get(3).suppressed() || due == 0 ? null : String.format(Locale.ROOT, "%.1f", 100.0 * attended / due);
         audit.record(p, "NCD_REPORT", "ncd_report", PROGRAMME_REF, PURPOSE_NAME, "GENERATED");
-        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), SUPPRESSION_THRESHOLD, cells, pct, unverified, watermark);
+        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), SUPPRESSION_THRESHOLD, cells, pct, unverified, watermark, byConditionCells);
+    }
+
+    /** Active cohort per condition. The per-condition cells add up to the total, so one withheld cell is protected by also withholding the next smallest non-zero one. */
+    static List<Cell> conditionCells(Map<String, Long> byCondition) {
+        List<Cell> g = new ArrayList<>(byCondition.entrySet().stream().map(x -> cell(x.getKey(), x.getValue())).toList());
+        if (g.stream().filter(Cell::suppressed).count() == 1) {
+            g.stream().filter(c -> !c.suppressed() && c.value() > 0).min(Comparator.comparing(Cell::value)).ifPresent(c -> g.set(g.indexOf(c), new Cell(c.indicator(), null, true)));
+        }
+        return List.copyOf(g);
+    }
+
+    /** True when every withheld condition cell is a primary small cell (no complementary cell among them), so the published total would let them be reconstructed. */
+    static boolean totalRevealsWithheld(Map<String, Long> byCondition, List<Cell> conditionCells) {
+        List<Cell> withheld = conditionCells.stream().filter(Cell::suppressed).toList();
+        return !withheld.isEmpty() && withheld.stream().allMatch(c -> byCondition.get(c.indicator()) < SUPPRESSION_THRESHOLD);
     }
 
     static MonitoringView latestVerifiedControl(List<MonitoringView> ms) {
@@ -322,6 +359,7 @@ public class NcdService {
         Report r = report(p);
         List<List<Object>> rows = new ArrayList<>();
         for (Cell c : r.cells()) rows.add(Arrays.asList("indicator", c.indicator(), ProgrammeCsv.cell(c.value(), c.suppressed())));
+        for (Cell c : r.activeByCondition()) rows.add(Arrays.asList("condition", c.indicator(), ProgrammeCsv.cell(c.value(), c.suppressed())));
         rows.add(Arrays.asList("summary", "definitionVersion", r.definitionVersion()));
         rows.add(Arrays.asList("summary", "followUpAdherencePercent", r.followUpAdherencePercent()));
         rows.add(Arrays.asList("summary", "unverifiedMonitoring", r.unverifiedMonitoring()));

@@ -106,10 +106,12 @@ public class GovernmentReportingService {
     public ReportView prepare(Principal p, UUID reportId, UUID mappingId, String period, String orgUnitRef, Instant dueAt) {
         gate.require(p, "REPORTING_PREPARE", PREPARE);
         Check.required(reportId, "reportId"); Check.required(mappingId, "mappingId"); Check.match(period, java.util.regex.Pattern.compile("[0-9]{4}-(0[1-9]|1[0-2])"), "period"); Check.match(orgUnitRef, Check.REF, "orgUnitRef"); Check.required(dueAt, "dueAt");
+        // PostgreSQL keeps microseconds and rounds anything finer; store and compare exactly that, so an identical replay is never seen as different.
+        dueAt = dueAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         var prior = db.query("select mapping_id,period,org_unit_ref,due_at from gr_report where tenant_id=? and report_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant() }, p.scope().tenantId(), reportId);
         if (!prior.isEmpty()) {
             Object[] o = prior.getFirst();
-            if (o[0].equals(mappingId) && o[1].equals(period) && o[2].equals(orgUnitRef) && ((Instant) o[3]).toEpochMilli() == dueAt.toEpochMilli()) return report(p, reportId);
+            if (o[0].equals(mappingId) && o[1].equals(period) && o[2].equals(orgUnitRef) && ((Instant) o[3]).equals(dueAt)) return report(p, reportId);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         MappingView m = mapping(p, mappingId);

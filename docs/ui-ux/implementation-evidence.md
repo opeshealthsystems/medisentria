@@ -21,7 +21,7 @@ Scope: the six foundation areas that are implemented and enabled, plus overview 
 | `/code-sets`, `/records/:recordId`, `/reports` | Import, releases, code lookup; release impact, publish, roll back; release summary | `code-sets.read/import/publish`, `.report.read` |
 | `/team-access`, `/records/:recordId`, `/reports` | Request, list; grant detail with approve, reject, withdraw; expiring and refused-attempt report | `team-access.read/request/decide`, `.report.read` |
 | `/account-security`, `/records/:recordId`, `/reports` | Invite, enrol, end session, suspend; event detail; security report | `account-security.read/invite/contain`, `.report.read` |
-| `/audit-trail`, `/records/:recordId`, `/reports` | Verify, recent actions; entry detail; coverage and integrity | `audit-trail.read`, `.report.read` |
+| `/audit-trail`, `/records/:recordId`, `/reports` | Verify, recent actions, period/result filter; entry detail; coverage and integrity, evidence exports (request, independent approve/reject, download approved) | `audit-trail.read`, `.report.read`, `.export.request`, `.export.decide` |
 
 Original workflows and fields from the earlier pages are all retained (same forms, same API calls); they were redistributed across workspace, detail and report pages rather than removed. No legacy coded links were observed, so no alias redirects exist; unknown or coded paths show a translated 404.
 

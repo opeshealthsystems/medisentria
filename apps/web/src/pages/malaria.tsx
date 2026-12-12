@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
+import { ReportExport } from '../components/ReportExport';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
@@ -15,8 +16,10 @@ interface MalariaRecord { recordId: string; episodeId: string; definitionId: str
 interface Definition { definitionId: string; policyId: string; codeSystem: string; codeVersion: string; conditionCode: string; state: string; proposedBy: string }
 interface Eligible { episodeId: string; definitionId: string; conditionCode: string; patientLink: string }
 interface PolicyRow { policyId: string; codeSystem: string; codeVersion: string; diseaseCode: string; state: string }
-interface MalariaReport { confirmedCases: number; linkedNoLongerConfirmed: number; tested: number; testedPositive: number; treatmentRecorded: number; deaths: number; withoutOutcome: number;
-  preventionRecorded: number; interventionCoveragePercent: string | null; recurrenceNotReconciled: number }
+interface Cell { indicator: string; value: number | null; suppressed: boolean }
+interface MalariaReport { suppressionThreshold: number; cells: Cell[]; interventionCoveragePercent: string | null }
+const CELL_LABELS = { CONFIRMED_CASES: 'malRepConfirmed', LINKED_NO_LONGER_CONFIRMED: 'malRepNoLonger', TESTED: 'malRepTested', TESTED_POSITIVE: 'malRepPositive', TREATMENT_RECORDED: 'malRepTreated',
+  DEATHS: 'malRepDeaths', WITHOUT_OUTCOME: 'malRepNoOutcome', PREVENTION_RECORDED: 'malRepPrevention', RECURRENCE_NOT_RECONCILED: 'malRepRecurrence' } as const;
 
 const M = '/programmes/malaria';
 const KINDS = ['TEST', 'TREATMENT', 'PREVENTION', 'OUTCOME', 'FOLLOW_UP'];
@@ -180,12 +183,13 @@ export function MalariaReports() {
   return (
     <Page areaKey="programmesMalaria" kind="reports" title={t('reportsTitle', { area: t('nav.programmesMalaria') })}>
       <p className="muted">{t('malRepSource')}</p>
+      <ReportExport path={`${M}/report/export`} filename="malaria-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('malRepTitle')}>
           <Table caption={t('malRepTitle')} head={[t('what'), '#']} rows={[
-            [t('malRepConfirmed'), String(r.confirmedCases)], [t('malRepNoLonger'), String(r.linkedNoLongerConfirmed)], [t('malRepTested'), String(r.tested)], [t('malRepPositive'), String(r.testedPositive)],
-            [t('malRepTreated'), String(r.treatmentRecorded)], [t('malRepDeaths'), String(r.deaths)], [t('malRepNoOutcome'), String(r.withoutOutcome)], [t('malRepPrevention'), String(r.preventionRecorded)],
-            [t('malRepCoverage'), r.interventionCoveragePercent ?? t('repNoData')], [t('malRepRecurrence'), String(r.recurrenceNotReconciled)]]} />
+            ...r.cells.map((c) => [t(CELL_LABELS[c.indicator as keyof typeof CELL_LABELS] ?? 'what'), c.suppressed ? t('ncdRepWithheld') : String(c.value)]),
+            [t('malRepCoverage'), r.interventionCoveragePercent ?? t('repNoData')]]} />
+          {r.cells.some((c) => c.suppressed) && <p className="muted">{t('moRepSuppressed')}</p>}
         </Section>)}</Async>
     </Page>
   );

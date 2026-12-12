@@ -722,6 +722,9 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
   const signal = { signalId: ID, evidenceRef: 'evidence:1', sourceVersion: 'v1', patientLink: 'link:1', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'A00', eventTime: '2026-01-02T10:00:00Z',
     state: 'CANDIDATE', classification: null, reasonCode: null, ingestedBy: 'officer', ingestedAt: '2026-01-02T11:00:00Z', notificationId: null, notificationState: null };
   const notification = { notificationId: ID, signalId: ID, recipientRef: 'authority:d1', legalBasis: 'basis', deadline: '2026-01-03T10:00:00Z', version: 1, state: 'SENT', route: 'FACILITY', receiptRef: null, overdue: true };
+  const EP2 = '00000000-0000-4000-8000-0000000000e2';
+  const episode = { episodeId: ID, patientLink: 'link:1', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'A00', signalIds: [ID], derivedClassification: 'CONFIRMED',
+    correctedClassification: 'CONFIRMED', correctionReason: 'LAB_REVIEW', effectiveClassification: 'CONFIRMED' };
   const caps = ['surveillance.cases.read', 'surveillance.cases.report.read', 'surveillance.cases.review', 'surveillance.notifications.read', 'surveillance.notifications.report.read', 'surveillance.notifications.receipt'];
   const handlers = {
     '/api/v1/surveillance/signals$': (r: Route) => r.fulfill({ json: [signal] }),
@@ -730,7 +733,65 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     '/api/v1/surveillance/notifications$': (r: Route) => r.fulfill({ json: [notification] }),
     '/api/v1/surveillance/notifications/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: notification }),
     '/api/v1/surveillance/report$': (r: Route) => r.fulfill({ json: { signalsPendingClassification: 1, quarantined: 0, classified: 0, averageIngestionLatencyMinutes: null, notificationsAcknowledgedOnTime: 0, notificationsAwaitingReceipt: 0, notificationsOverdue: 1, notificationsEscalated: 0 } }),
+    '/api/v1/surveillance/episodes$': (r: Route) => r.fulfill({ json: [episode, { ...episode, episodeId: EP2, conditionCode: 'B54', patientLink: 'link:2', effectiveClassification: 'PROBABLE', derivedClassification: 'PROBABLE', correctedClassification: null, correctionReason: null }] }),
+    '/api/v1/surveillance/episodes/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: episode }),
+    '/api/v1/surveillance/episode-report$': (r: Route) => r.fulfill({ json: { episodesByEffectiveClassification: { CONFIRMED: 2 }, episodesWithoutActiveSignals: 0, corrected: 1 } }),
+    '/api/v1/episodes/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: [{ episodeId: ID, actor: 'clerk-1', command: { eventId: ID, revision: 1, codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', recordedClassification: 'SUSPECTED', evidenceRef: ID, retracted: false } }] }),
+    '/api/v1/snapshot$': (r: Route) => r.fulfill({ json: { counts: [{ codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', recordedCases: 3, recordedConfirmedClassifications: 1 }], evidenceStatus: 'VALID' } }),
   };
+  test('episode register filters, opens an episode at a friendly address and shows its recorded evidence', async ({ page }) => {
+    await stub(page, [...caps, 'surveillance.overview.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/cases');
+    await expect(page.getByRole('heading', { name: 'Episode register' })).toHaveCount(0); // the case page is unchanged
+    await page.goto('/surveillance/overview');
+    const reg = page.getByRole('table', { name: 'Episode register' });
+    await expect(reg.getByRole('row')).toHaveCount(3);
+    await page.getByLabel('Current classification').selectOption('PROBABLE');
+    await expect(reg.getByRole('row')).toHaveCount(2);
+    await expect(reg).toContainText('B54');
+    await page.getByLabel('Current classification').selectOption('');
+    await page.getByLabel('Condition or person link').fill('a00');
+    await expect(reg.getByRole('row')).toHaveCount(2);
+    await reg.getByRole('link', { name: 'Open episode' }).click();
+    await expect(page).toHaveURL(new RegExp(`/surveillance/overview/records/${ID}$`));
+    await expect(page.getByText('LAB_REVIEW')).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Recorded evidence history' })).toContainText('clerk-1');
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('surveillance overview shows the counts, looks up recorded evidence and reports the evidence snapshot', async ({ page }) => {
+    await stub(page, [...caps, 'surveillance.overview.read', 'surveillance.overview.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/overview');
+    await expect(page.getByRole('heading', { level: 1, name: 'Surveillance overview' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Go to case signals' })).toBeVisible();
+    await page.getByLabel('Episode reference').fill(ID);
+    await page.getByRole('button', { name: 'Open history' }).click();
+    await expect(page).toHaveURL(new RegExp(`/surveillance/overview/records/${ID}$`));
+    await expect(page.getByRole('table', { name: 'Recorded evidence history' })).toContainText('clerk-1');
+    await page.goto('/surveillance/overview/reports');
+    await expect(page.getByRole('table', { name: 'Recorded evidence counts' })).toContainText('A00');
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a facility-scoped reader sees the overview without the tenant-wide episode counts or register', async ({ page }) => {
+    const denied = (r: Route) => r.fulfill({ status: 403, json: { error: 'FORBIDDEN', reason: 'NO_ACTIVE_GRANT' } });
+    await stub(page, [...caps, 'surveillance.overview.read'], { ...handlers, '/api/v1/surveillance/episode-report$': denied, '/api/v1/surveillance/episodes$': denied, '/api/v1/surveillance/episodes/[0-9a-f-]{36}$': denied });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/overview');
+    await expect(page.getByRole('heading', { name: 'Signals', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Episodes', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Episode register' })).toHaveCount(0);
+    await page.goto(`/surveillance/overview/records/${ID}`);
+    await expect(page.getByRole('table', { name: 'Recorded evidence history' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Episode · / })).toHaveCount(0);
+  });
+  test('surveillance overview is hidden without its capability', async ({ page }) => {
+    await stub(page, ['surveillance.cases.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/overview');
+    await expect(page.getByRole('heading', { level: 1, name: 'You do not have access to this area' })).toBeVisible();
+  });
   test('friendly addresses, no module codes, overdue and not-done states are shown', async ({ page }) => {
     await stub(page, caps, handlers);
     await signIn(page, '/sign-in');

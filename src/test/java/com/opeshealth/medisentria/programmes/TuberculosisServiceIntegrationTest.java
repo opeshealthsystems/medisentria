@@ -123,6 +123,10 @@ class TuberculosisServiceIntegrationTest extends FoundationTestBase {
         assertEquals(2, r.byFacility().size(), "transferred record counted at B only");
         assertEquals(5L, r.byFacility().stream().filter(x -> x.facilityRef().equals("facility:A")).findFirst().orElseThrow().enrolled());
         assertTrue(r.byFacility().stream().filter(x -> x.facilityRef().equals("facility:B")).findFirst().orElseThrow().suppressed());
+        String csv = tb.exportCsv(c.as(c.clinician()));
+        assertTrue(csv.contains("indicator,OUTCOME_CURED,SUPPRESSED\r\n")); assertTrue(csv.contains("indicator,OUTCOME_DIED,0\r\n"));
+        assertTrue(csv.contains("facility,facility:A,5\r\n")); assertTrue(csv.contains("facility,facility:B,SUPPRESSED\r\n"));
+        assertFalse(csv.contains("link:"), "no patient link leaves in the export");
         assertEquals(0, r.pendingTransfers()); assertEquals(1, r.unverifiedMilestones()); assertNotNull(r.sourceWatermark());
         assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and action='TB_REPORT'", c.tenant()) >= 1);
     }

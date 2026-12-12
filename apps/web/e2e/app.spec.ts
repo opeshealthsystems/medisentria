@@ -1785,6 +1785,7 @@ test.describe('HIV programme pages (stubbed API; real-API evidence is in the rea
     '/api/v1/programmes/hiv/records$': (r: Route) => r.fulfill({ json: [rec] }),
     '/api/v1/programmes/hiv/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
     '/api/v1/programmes/hiv/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/hiv/report/export$': (r: Route) => r.fulfill({ status: 200, contentType: 'text/csv', body: 'section,name,value\r\nindicator,VIRAL_LOAD_SUPPRESSED,SUPPRESSED\r\n' }),
     '/api/v1/programmes/hiv/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'hiv', definitionVersion: 'v1', suppressionThreshold: 5, suppressedPercentOfTested: null, unverifiedMilestones: 1, followUpOverdue: 1, sourceWatermark: '2026-12-01T10:00:00Z',
       cascade: [{ indicator: 'ENROLLED_CONFIRMED', value: 6, suppressed: false }, { indicator: 'ON_TREATMENT', value: 6, suppressed: false }, { indicator: 'VIRAL_LOAD_TESTED', value: 5, suppressed: false }, { indicator: 'VIRAL_LOAD_SUPPRESSED', value: null, suppressed: true }] } }),
   };
@@ -1801,6 +1802,9 @@ test.describe('HIV programme pages (stubbed API; real-API evidence is in the rea
     await expect(page.getByRole('button', { name: 'Assign follow-up' })).toBeVisible();
     await page.goto('/programmes/hiv/reports');
     await expect(page.getByText('Withheld (small number)')).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download report as CSV' }).click();
+    expect((await download).suggestedFilename()).toBe('hiv-report.csv');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a clinician can verify; French labels', async ({ page }) => {

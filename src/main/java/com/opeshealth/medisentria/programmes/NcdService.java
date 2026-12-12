@@ -293,4 +293,18 @@ public class NcdService {
         return new RecordView(id, (String) h[2], (String) h[3], episodeId, ep.patientLink(), pack.programmeRef(), packId, pack.versionLabel(), ep.effectiveClassification(),
             confirmed, outcome, confirmed && outcome == null, ms, fus.isEmpty() ? null : fus.getLast(), (String) h[4]);
     }
+
+    /** Aggregate CSV of the same suppressed report; audited as an export. No record-level or patient data leaves. */
+    @Transactional
+    public String exportCsv(Principal p) {
+        Report r = report(p);
+        List<List<Object>> rows = new ArrayList<>();
+        for (Cell c : r.cells()) rows.add(Arrays.asList("indicator", c.indicator(), ProgrammeCsv.cell(c.value(), c.suppressed())));
+        rows.add(Arrays.asList("summary", "definitionVersion", r.definitionVersion()));
+        rows.add(Arrays.asList("summary", "followUpAdherencePercent", r.followUpAdherencePercent()));
+        rows.add(Arrays.asList("summary", "unverifiedMonitoring", r.unverifiedMonitoring()));
+        rows.add(Arrays.asList("summary", "sourceWatermark", r.sourceWatermark()));
+        audit.record(p, "NCD_EXPORT", "ncd_report", PROGRAMME_REF, PURPOSE_NAME, "EXPORTED");
+        return ProgrammeCsv.of(List.of("section", "name", "value"), rows);
+    }
 }

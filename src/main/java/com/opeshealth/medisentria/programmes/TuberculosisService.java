@@ -316,4 +316,21 @@ public class TuberculosisService {
         return new RecordView(id, (String) head.getFirst()[2], episodeId, ep.patientLink(), pack.programmeRef(), packId, pack.versionLabel(), ep.effectiveClassification(),
             "CONFIRMED".equals(ep.effectiveClassification()), holding, pendingTransfer, outcome, ms, transfers, follow, (String) head.getFirst()[3]);
     }
+
+    /** Aggregate CSV of the same suppressed report; audited as an export. No record-level or patient data leaves. */
+    @Transactional
+    public String exportCsv(Principal p) {
+        Report r = report(p);
+        List<List<Object>> rows = new ArrayList<>();
+        for (Cell c : r.indicators()) rows.add(Arrays.asList("indicator", c.indicator(), ProgrammeCsv.cell(c.value(), c.suppressed())));
+        for (FacilityCell f : r.byFacility()) rows.add(Arrays.asList("facility", f.facilityRef(), ProgrammeCsv.cell(f.enrolled(), f.suppressed())));
+        rows.add(Arrays.asList("summary", "definitionVersion", r.definitionVersion()));
+        rows.add(Arrays.asList("summary", "treatmentSuccessPercent", r.treatmentSuccessPercent()));
+        rows.add(Arrays.asList("summary", "pendingTransfers", r.pendingTransfers()));
+        rows.add(Arrays.asList("summary", "unverifiedMilestones", r.unverifiedMilestones()));
+        rows.add(Arrays.asList("summary", "followUpOverdue", r.followUpOverdue()));
+        rows.add(Arrays.asList("summary", "sourceWatermark", r.sourceWatermark()));
+        audit.record(p, "TB_EXPORT", "tb_report", PROGRAMME_REF, PURPOSE_NAME, "EXPORTED");
+        return ProgrammeCsv.of(List.of("section", "name", "value"), rows);
+    }
 }

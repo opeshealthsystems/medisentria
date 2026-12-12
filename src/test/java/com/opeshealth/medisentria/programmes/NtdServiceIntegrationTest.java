@@ -184,6 +184,9 @@ class NtdServiceIntegrationTest extends FoundationTestBase {
         assertEquals(1000L, row.verifiedTreated()); assertEquals(1, row.unverifiedEvents()); assertEquals(1, row.rejectedEvents());
         assertEquals(1, row.cohortsWithoutApprovedDenominator()); assertEquals(1000L, row.approvedDenominator()); assertEquals("60.0", row.coveragePercent());
         assertTrue(ntd.report(a.as(a.manager())).sourceWatermark() > 0);
+        String csv = ntd.exportCsv(a.as(a.manager()));
+        assertTrue(csv.startsWith("programmeRef,packVersion,conditionCode,")); assertEquals(2, csv.split("\r\n").length);
+        assertTrue(csv.contains(",1,0,") && csv.contains(",1000,1,1,1000,60.0,"), csv);
         // Tenant isolation and role denial.
         assertTrue(ntd.list(b.as(b.ntdOfficer())).isEmpty());
         assertThrows(FoundationExceptions.Missing.class, () -> ntd.detail(b.as(b.ntdOfficer()), prog));

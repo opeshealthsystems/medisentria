@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
+import { ReportExport } from '../components/ReportExport';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -163,6 +164,7 @@ export function NcdReports() {
   return (
     <Page areaKey="programmesNcd" kind="reports" title={t('reportsTitle', { area: t('nav.programmesNcd') })}>
       <p className="muted">{t('ncdRepHelp')}</p>
+      <ReportExport path={`${N}/report/export`} filename="noncommunicable-diseases-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('ncdRepTitle')}>
           <Table caption={t('ncdRepTitle')} head={[t('what'), '#']} rows={[

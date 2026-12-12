@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
 import { Page } from '../components/Page';
+import { ReportExport } from '../components/ReportExport';
+import { FacilityPicker } from '../components/FacilityPicker';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
@@ -90,7 +92,7 @@ export function NtdRecordPage({ id }: { id?: string }) {
   const [current, setCurrent] = useState<Programme | null>(null);
   const cohortAct = useAction(); const caseAct = useAction(); const eventAct = useAction(); const reviewAct = useAction();
   const cohortKey = useRequestKey(); const caseKey = useRequestKey(); const eventKey = useRequestKey(); const reviewKey = useRequestKey();
-  const [c, setC] = useState({ kind: 'INTERVENTION', cohortRef: '', areaCode: '', ageBand: 'all', sex: 'all', referenceYear: String(new Date().getFullYear() - 1) });
+  const [c, setC] = useState({ kind: 'INTERVENTION', cohortRef: '', areaCode: '', ageBand: 'all', sex: 'all', referenceYear: String(new Date().getFullYear() - 1), facilityRef: '' });
   const [k, setK] = useState({ cohortId: '', episodeId: '' });
   const [e, setE] = useState({ cohortId: '', kind: 'TREATED', peopleCount: '', eventRef: '', occurredOn: '' });
   const [reason, setReason] = useState('TALLY_CHECKED');
@@ -98,7 +100,8 @@ export function NtdRecordPage({ id }: { id?: string }) {
   const done = (x: Programme | undefined | null) => { if (x) { setCurrent(x); eligible.reload(); } return !!x; };
   const submitCohort = async () => {
     const cohortId = cohortKey.forContent(c);
-    const body = c.kind === 'CASE' ? { cohortId, kind: c.kind, cohortRef: c.cohortRef } : { cohortId, ...c, referenceYear: Number(c.referenceYear) };
+    const facilityRef = c.facilityRef || null;
+    const body = c.kind === 'CASE' ? { cohortId, kind: c.kind, cohortRef: c.cohortRef, facilityRef } : { cohortId, ...c, referenceYear: Number(c.referenceYear), facilityRef };
     if (done(await cohortAct.run(() => api<Programme>('POST', `${N}/records/${rid}/cohorts`, body)))) cohortKey.done();
   };
   const submitCase = async () => {
@@ -146,6 +149,7 @@ export function NtdRecordPage({ id }: { id?: string }) {
                 <Field label={t('ntdSex')}>{(fid) => <select id={fid} value={c.sex} onChange={(x) => setC({ ...c, sex: x.target.value })}>{(['all', 'female', 'male'] as const).map((y) => <option key={y} value={y}>{t(`ntdSex.${y}`)}</option>)}</select>}</Field>
                 <Field label={t('ntdYear')}>{(fid) => <input id={fid} type="number" value={c.referenceYear} onChange={(x) => setC({ ...c, referenceYear: x.target.value })} required />}</Field>
               </>)}
+              <FacilityPicker base={N} value={c.facilityRef} onChange={(f) => setC({ ...c, facilityRef: f })} />
             </Form>)}
           {cohortAct.status}
         </Section>
@@ -190,6 +194,7 @@ export function NtdReports() {
   return (
     <Page areaKey="programmesNtd" kind="reports" title={t('reportsTitle', { area: t('nav.programmesNtd') })}>
       <p className="muted">{t('ntdRepSource')}</p>
+      <ReportExport path={`${N}/report/export`} filename="tropical-diseases-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('ntdRepTitle')}>
           {r.programmes.length === 0 ? <p className="muted">{t('ntdNone')}</p> : (

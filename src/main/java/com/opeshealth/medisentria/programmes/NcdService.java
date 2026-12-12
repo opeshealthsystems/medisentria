@@ -46,7 +46,7 @@ public class NcdService {
     public record MonitoringView(UUID monitoringId, String kind, String sourceEvidence, String resultCode, Instant occurredOn, String actor, String verification, String verifiedBy) {}
     public record FollowUpView(UUID assignmentId, String assignee, LocalDate dueOn, String reasonCode, String actor, boolean done, boolean overdue) {}
     public record RecordView(UUID recordId, String enrolmentRef, String carePlanRef, UUID episodeId, String patientLink, String programmeRef, UUID packId, String policyVersion,
-                             String caseClassification, boolean stillConfirmed, String latestOutcome, boolean active, List<MonitoringView> monitoring, FollowUpView followUp, String enrolledBy) {}
+                             String caseClassification, boolean stillConfirmed, String latestOutcome, boolean active, List<MonitoringView> monitoring, FollowUpView followUp, String enrolledBy, String facilityRef) {}
     public record Eligible(UUID episodeId, String patientLink, String conditionCode) {}
     public record Cell(String indicator, Long value, boolean suppressed) {}
     public record Report(String programmeRef, String definitionVersion, int suppressionThreshold, List<Cell> cells, String followUpAdherencePercent,
@@ -57,7 +57,9 @@ public class NcdService {
     private final AuditService audit;
     private final EpisodeService episodes;
     private final PackService packs;
-    public NcdService(JdbcTemplate db, Gate gate, AuditService audit, EpisodeService episodes, PackService packs) {
+    private final ProgrammeFacility facilities;
+    public NcdService(JdbcTemplate db, Gate gate, AuditService audit, EpisodeService episodes, PackService packs, ProgrammeFacility facilities) {
+        this.facilities = facilities;
         this.db = db; this.gate = gate; this.audit = audit; this.episodes = episodes; this.packs = packs;
     }
 
@@ -73,11 +75,13 @@ public class NcdService {
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
         if (pack == null) return List.of();
         List<Eligible> out = new ArrayList<>();
-        for (UUID id : db.queryForList("select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
-            + " and not exists (select 1 from ncd_enrolment r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc limit 200",
-            UUID.class, p.scope().tenantId(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode())) {
+        // Confirmation is derived by the episode engine, so it is checked batch by batch until enough are found; none is lost behind a cap.
+        for (UUID id : ProgrammePaging.collect(db, "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+            + " and not exists (select 1 from ncd_enrolment r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc, e.episode_id limit ? offset ?",
+            List.of(p.scope().tenantId(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode()),
+            id -> "CONFIRMED".equals(episodes.episodeFor(p, id).effectiveClassification()), ProgrammePaging.PAGE)) {
             var e = episodes.episodeFor(p, id);
-            if ("CONFIRMED".equals(e.effectiveClassification())) out.add(new Eligible(id, e.patientLink(), e.conditionCode()));
+            out.add(new Eligible(id, e.patientLink(), e.conditionCode()));
         }
         audit.record(p, "NCD_COHORT", "ncd_cohort", PROGRAMME_REF, PURPOSE_NAME, "LISTED");
         return out;
@@ -85,8 +89,11 @@ public class NcdService {
 
     // ------------------------------------------------------------------ enrolment (clinician links the care plan)
     @Transactional
-    public RecordView enrol(Principal p, UUID recordId, UUID episodeId, String enrolmentRef, String carePlanRef) {
-        gate.require(p, "NCD_ENROL", ENROL);
+    public RecordView enrol(Principal p, UUID recordId, UUID episodeId, String enrolmentRef, String carePlanRef) { return enrol(p, recordId, episodeId, enrolmentRef, carePlanRef, null); }
+
+    @Transactional
+    public RecordView enrol(Principal p, UUID recordId, UUID episodeId, String enrolmentRef, String carePlanRef, String facilityRef) {
+        Set<String> scopes = gate.requireScopes(p, "NCD_ENROL", ENROL);
         Check.required(recordId, "recordId"); Check.required(episodeId, "episodeId");
         Check.match(enrolmentRef, Check.REF, "enrolmentRef"); Check.match(carePlanRef, Check.REF, "carePlanRef");
         var byId = db.query("select episode_id,enrolment_ref,care_plan_ref from ncd_enrolment where tenant_id=? and record_id=?",
@@ -94,11 +101,13 @@ public class NcdService {
         if (!byId.isEmpty()) {
             Object[] o = byId.getFirst();
             // A replay returns the record only to someone who may read it now (same rule as detail()).
-            if (o[0].equals(episodeId) && o[1].equals(enrolmentRef) && o[2].equals(carePlanRef)) return restricted(p, "NCD_ENROL", recordId);
+            if (o[0].equals(episodeId) && o[1].equals(enrolmentRef) && o[2].equals(carePlanRef) && Objects.equals(facilities.current(p, PROGRAMME_REF, recordId), facilityRef)) return restricted(p, scopes, "NCD_ENROL", recordId);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         if (!db.queryForList("select 1 from ncd_enrolment where tenant_id=? and (episode_id=? or enrolment_ref=?)", Integer.class, p.scope().tenantId(), episodeId, enrolmentRef).isEmpty())
             throw new FoundationExceptions.Conflict("NCD_ALREADY_ENROLLED");
+        String fp = facilities.problem(p, scopes, facilityRef);
+        if (fp != null) throw reject(p, "NCD_ENROL", "disease_episode", episodeId, fp);
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
         if (pack == null) throw reject(p, "NCD_ENROL", "disease_episode", episodeId, "NCD_NO_ACTIVE_PACK");
         var e = episodes.episodeFor(p, episodeId);
@@ -108,6 +117,7 @@ public class NcdService {
         if (!"CONFIRMED".equals(e.effectiveClassification())) throw reject(p, "NCD_ENROL", "disease_episode", episodeId, "NCD_SCREENING_ONLY");
         db.update("insert into ncd_enrolment(tenant_id,record_id,episode_id,pack_id,enrolment_ref,care_plan_ref,created_by) values (?,?,?,?,?,?,?)",
             p.scope().tenantId(), recordId, episodeId, pack.packId(), enrolmentRef, carePlanRef, p.actor());
+        if (facilityRef != null) facilities.place(p, PROGRAMME_REF, recordId, facilityRef);
         audit.record(p, "NCD_ENROL", "ncd_enrolment", recordId.toString(), PURPOSE_NAME, "ENROLLED");
         return record(p, recordId);
     }
@@ -115,10 +125,10 @@ public class NcdService {
     // ------------------------------------------------------------------ monitoring
     @Transactional
     public RecordView addMonitoring(Principal p, UUID recordId, UUID monitoringId, String kind, String sourceEvidence, String resultCode, Instant occurredOn) {
-        gate.require(p, "NCD_MONITORING", RECORD);
+        Set<String> scopes = gate.requireScopes(p, "NCD_MONITORING", RECORD);
         Check.required(recordId, "recordId"); Check.required(monitoringId, "monitoringId"); Check.in(kind, RESULTS.keySet(), "kind");
         Check.match(sourceEvidence, Check.REF, "sourceEvidence"); Check.in(resultCode, RESULTS.get(kind), "resultCode"); Check.required(occurredOn, "occurredOn");
-        RecordView v = restricted(p, "NCD_MONITORING", recordId);
+        RecordView v = restricted(p, scopes, "NCD_MONITORING", recordId);
         var existing = db.query("select record_id,kind,source_evidence,result_code,occurred_on from ncd_monitoring where tenant_id=? and monitoring_id=?",
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getTimestamp(5).toInstant() }, p.scope().tenantId(), monitoringId);
         if (!existing.isEmpty()) {
@@ -129,7 +139,7 @@ public class NcdService {
         if (occurredOn.isAfter(Instant.now().plusSeconds(300))) throw reject(p, "NCD_MONITORING", "ncd_enrolment", recordId, "FUTURE_DATE");
         if (v.latestOutcome() != null) throw reject(p, "NCD_MONITORING", "ncd_enrolment", recordId, "NCD_RECORD_CLOSED");
         db.update("insert into ncd_monitoring(tenant_id,monitoring_id,record_id,kind,source_evidence,result_code,occurred_on,actor) values (?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), monitoringId, recordId, kind, sourceEvidence, resultCode, java.sql.Timestamp.from(occurredOn), p.actor());
+            p.scope().tenantId(), monitoringId, recordId, kind, sourceEvidence, resultCode, java.sql.Timestamp.from(occurredOn.truncatedTo(java.time.temporal.ChronoUnit.MICROS)), p.actor());
         audit.record(p, "NCD_MONITORING", "ncd_enrolment", recordId.toString(), PURPOSE_NAME, kind);
         return record(p, recordId);
     }
@@ -137,9 +147,9 @@ public class NcdService {
     /** A different assigned clinician checks the entry against its source evidence. Only verified entries count. */
     @Transactional
     public RecordView verifyMonitoring(Principal p, UUID recordId, UUID monitoringId, String decision, String reasonCode) {
-        gate.require(p, "NCD_VERIFY", VERIFY);
+        Set<String> scopes = gate.requireScopes(p, "NCD_VERIFY", VERIFY);
         Check.required(recordId, "recordId"); Check.required(monitoringId, "monitoringId"); Check.in(decision, REVIEW_DECISIONS, "decision"); Check.match(reasonCode, Check.CODE, "reasonCode");
-        RecordView v = restricted(p, "NCD_VERIFY", recordId);
+        RecordView v = restricted(p, scopes, "NCD_VERIFY", recordId);
         MonitoringView m = v.monitoring().stream().filter(x -> x.monitoringId().equals(monitoringId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
         if (m.verification() != null) {
             String prior = db.queryForObject("select reason_code from ncd_monitoring_review where tenant_id=? and monitoring_id=?", String.class, p.scope().tenantId(), monitoringId);
@@ -155,10 +165,11 @@ public class NcdService {
     // ------------------------------------------------------------------ follow-up
     @Transactional
     public RecordView assignFollowUp(Principal p, UUID recordId, UUID assignmentId, String assignee, LocalDate dueOn, String reasonCode) {
-        gate.require(p, "NCD_FOLLOW_UP_ASSIGN", ASSIGN);
+        Set<String> scopes = gate.requireScopes(p, "NCD_FOLLOW_UP_ASSIGN", ASSIGN);
         Check.required(recordId, "recordId"); Check.required(assignmentId, "assignmentId"); Check.match(assignee, Check.OPAQUE, "assignee");
         Check.required(dueOn, "dueOn"); Check.match(reasonCode, Check.CODE, "reasonCode");
         RecordView v = record(p, recordId);
+        if (!Gate.covers(scopes, v.facilityRef())) throw new FoundationExceptions.Missing();
         var existing = db.query("select record_id,assignee,due_on,reason_code from ncd_follow_up where tenant_id=? and assignment_id=?",
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getDate(3).toLocalDate(), rs.getString(4) }, p.scope().tenantId(), assignmentId);
         if (!existing.isEmpty()) {
@@ -169,47 +180,57 @@ public class NcdService {
         if (dueOn.isBefore(LocalDate.now())) throw reject(p, "NCD_FOLLOW_UP_ASSIGN", "ncd_enrolment", recordId, "NCD_DUE_DATE_PAST");
         if (v.latestOutcome() != null) throw reject(p, "NCD_FOLLOW_UP_ASSIGN", "ncd_enrolment", recordId, "NCD_RECORD_CLOSED");
         if (assignee.equals(p.actor())) throw reject(p, "NCD_FOLLOW_UP_ASSIGN", "ncd_enrolment", recordId, "NCD_SELF_ASSIGNMENT");
-        if (!hasClinicianGrant(p, assignee)) throw reject(p, "NCD_FOLLOW_UP_ASSIGN", "ncd_enrolment", recordId, "NCD_ASSIGNEE_NOT_AUTHORISED");
+        if (!hasClinicianGrant(p, assignee, v.facilityRef())) throw reject(p, "NCD_FOLLOW_UP_ASSIGN", "ncd_enrolment", recordId, "NCD_ASSIGNEE_NOT_AUTHORISED");
         db.update("insert into ncd_follow_up(tenant_id,assignment_id,record_id,assignee,due_on,reason_code,actor) values (?,?,?,?,?,?,?)",
             p.scope().tenantId(), assignmentId, recordId, assignee, java.sql.Date.valueOf(dueOn), reasonCode, p.actor());
         audit.record(p, "NCD_FOLLOW_UP_ASSIGN", "ncd_enrolment", recordId.toString(), PURPOSE_NAME, "ASSIGNED");
         return record(p, recordId);
     }
 
-    private boolean hasClinicianGrant(Principal p, String subject) {
-        return !db.queryForList("select 1 from access_grant g where g.tenant_id=? and g.subject=? and g.role='assigned_clinician' and g.purpose=? and g.resource_scope='tenant' and g.valid_from<=clock_timestamp() and g.valid_to>clock_timestamp()"
+    private boolean hasClinicianGrant(Principal p, String subject, String facilityRef) {
+        return !db.queryForList("select 1 from access_grant g where g.tenant_id=? and g.subject=? and g.role='assigned_clinician' and g.purpose=? and (g.resource_scope='tenant' or g.resource_scope=?) and g.valid_from<=clock_timestamp() and g.valid_to>clock_timestamp()"
             + " and exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED')"
             + " and not exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state in ('REVOKED','REJECTED'))",
-            Integer.class, p.scope().tenantId(), subject, PURPOSE_NAME).isEmpty();
+            Integer.class, p.scope().tenantId(), subject, PURPOSE_NAME, facilityRef == null ? "tenant" : facilityRef).isEmpty();
     }
 
     // ------------------------------------------------------------------ reads
     @Transactional
     public RecordView detail(Principal p, UUID recordId) {
-        gate.require(p, "NCD_READ", READ);
-        RecordView v = restricted(p, "NCD_READ", recordId);
+        Set<String> scopes = gate.requireScopes(p, "NCD_READ", READ);
+        RecordView v = restricted(p, scopes, "NCD_READ", recordId);
         audit.record(p, "NCD_READ", "ncd_enrolment", recordId.toString(), PURPOSE_NAME, "VIEWED");
         return v;
     }
 
     /** The officer sees the programme's records; a clinician sees only the records assigned to them. */
     @Transactional
-    public List<RecordView> list(Principal p) {
-        gate.require(p, "NCD_LIST", READ);
-        boolean officer = gate.can(p, OFFICER);
-        List<RecordView> out = db.queryForList("select record_id from ncd_enrolment where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream()
-            .map(id -> record(p, id)).filter(v -> officer || assigned(p, v)).toList();
+    public List<RecordView> list(Principal p) { return list(p, 0); }
+
+    /** One page. Facility scope and the officer-or-assigned rule are SQL predicates applied before the limit, so a visible record is never cut off. */
+    @Transactional
+    public List<RecordView> list(Principal p, int page) {
+        Set<String> scopes = gate.requireScopes(p, "NCD_LIST", READ);
+        Object[] sa = ProgrammePaging.scopeArgs(scopes), oa = ProgrammePaging.scopeArgs(gate.heldScopes(p, OFFICER));
+        String fac = ProgrammePaging.placed(PROGRAMME_REF);
+        List<RecordView> out = db.queryForList("select r.record_id from ncd_enrolment r where r.tenant_id=? and (? or " + fac + " = any(?))"
+            + " and ((? or " + fac + " = any(?)) or r.created_by=?"
+            + " or (select f.assignee from ncd_follow_up f where f.tenant_id=r.tenant_id and f.record_id=r.record_id order by f.seq desc limit 1)=?)"
+            + " order by r.created_at desc, r.record_id limit ? offset ?",
+            UUID.class, p.scope().tenantId(), sa[0], sa[1], oa[0], oa[1], p.actor(), p.actor(), ProgrammePaging.PAGE, ProgrammePaging.offset(page)).stream()
+            .map(id -> record(p, id)).toList();
         audit.record(p, "NCD_LIST", "ncd_enrolment", PROGRAMME_REF, PURPOSE_NAME, "LISTED");
         return out;
     }
 
     @Transactional
     public Report report(Principal p) {
-        gate.require(p, "NCD_REPORT", REPORT);
+        Set<String> scopes = gate.requireScopes(p, "NCD_REPORT", REPORT);
         long activeCohort = 0, controlled = 0, due = 0, attended = 0, unverified = 0, overdue = 0;
         UUID t = p.scope().tenantId();
         for (UUID id : db.queryForList("select record_id from ncd_enrolment where tenant_id=?", UUID.class, t)) {
             RecordView v = record(p, id);
+            if (!Gate.covers(scopes, v.facilityRef())) continue; // facility-scoped callers see only their facilities
             for (MonitoringView m : v.monitoring()) if (m.verification() == null) unverified++;
             if (!v.active()) continue;
             activeCohort++;
@@ -252,9 +273,10 @@ public class NcdService {
     }
 
     /** Longitudinal detail: officer, or a clinician who enrolled the record or holds its current follow-up. Others are refused and audited. */
-    private RecordView restricted(Principal p, String action, UUID recordId) {
+    private RecordView restricted(Principal p, Set<String> scopes, String action, UUID recordId) {
         RecordView v = record(p, recordId);
-        if (gate.can(p, OFFICER) || assigned(p, v)) return v;
+        if (!Gate.covers(scopes, v.facilityRef())) throw new FoundationExceptions.Missing(); // outside the caller's facility grants
+        if (gate.canAt(p, OFFICER, v.facilityRef()) || assigned(p, v)) return v;
         throw gate.deny(p, action, "ncd_enrolment:" + recordId, "NCD_NOT_ASSIGNED", PURPOSE_NAME);
     }
 
@@ -291,6 +313,26 @@ public class NcdService {
         List<FollowUpView> fus = followUps(p, id);
         boolean confirmed = "CONFIRMED".equals(ep.effectiveClassification());
         return new RecordView(id, (String) h[2], (String) h[3], episodeId, ep.patientLink(), pack.programmeRef(), packId, pack.versionLabel(), ep.effectiveClassification(),
-            confirmed, outcome, confirmed && outcome == null, ms, fus.isEmpty() ? null : fus.getLast(), (String) h[4]);
+            confirmed, outcome, confirmed && outcome == null, ms, fus.isEmpty() ? null : fus.getLast(), (String) h[4], facilities.current(p, PROGRAMME_REF, id));
+    }
+
+    /** Aggregate CSV of the same suppressed report; audited as an export. No record-level or patient data leaves. */
+    @Transactional
+    public String exportCsv(Principal p) {
+        Report r = report(p);
+        List<List<Object>> rows = new ArrayList<>();
+        for (Cell c : r.cells()) rows.add(Arrays.asList("indicator", c.indicator(), ProgrammeCsv.cell(c.value(), c.suppressed())));
+        rows.add(Arrays.asList("summary", "definitionVersion", r.definitionVersion()));
+        rows.add(Arrays.asList("summary", "followUpAdherencePercent", r.followUpAdherencePercent()));
+        rows.add(Arrays.asList("summary", "unverifiedMonitoring", r.unverifiedMonitoring()));
+        rows.add(Arrays.asList("summary", "sourceWatermark", r.sourceWatermark()));
+        audit.record(p, "NCD_EXPORT", "ncd_report", PROGRAMME_REF, PURPOSE_NAME, "EXPORTED");
+        return ProgrammeCsv.of(List.of("section", "name", "value"), rows);
+    }
+
+    /** Facilities the caller may choose when placing a record; same grants as placing one. */
+    @Transactional(readOnly = true)
+    public List<ProgrammeFacility.Option> facilityOptions(Principal p, int page) {
+        return facilities.options(p, gate.requireScopes(p, "NCD_FACILITIES", ENROL), page);
     }
 }

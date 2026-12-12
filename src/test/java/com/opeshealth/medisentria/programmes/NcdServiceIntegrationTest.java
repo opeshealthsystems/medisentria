@@ -107,6 +107,9 @@ class NcdServiceIntegrationTest extends FoundationTestBase {
         assertEquals(6L, r.cells().get(2).value()); assertEquals(6L, r.cells().get(3).value());
         assertEquals("100.0", r.followUpAdherencePercent());
         assertEquals(1, r.unverifiedMonitoring()); assertNotNull(r.sourceWatermark());
+        String csv = ncd.exportCsv(c.as(c.ncdOfficer()));
+        assertTrue(csv.startsWith("section,name,value\r\n")); assertTrue(csv.contains("summary,followUpAdherencePercent,100.0\r\n"));
+        assertFalse(csv.contains("link:"), "no patient link leaves in the export");
         // A verified outcome closes the record and removes it from the active cohort.
         UUID out = UUID.randomUUID();
         ncd.addMonitoring(c.as(c.ncdOfficer()), first, out, "OUTCOME", "evidence:transfer", "TRANSFERRED_OUT", Instant.now());
@@ -253,5 +256,57 @@ class NcdServiceIntegrationTest extends FoundationTestBase {
         UUID fresh = UUID.randomUUID();
         ncd.addMonitoring(c.as(c.clinician2()), rec, fresh, "MONITORING_VISIT", "evidence:new-visit", "ATTENDED", Instant.now());
         assertTrue(ncd.verifyMonitoring(c.as(c.clinician()), rec, fresh, "VERIFIED", "SOURCE_CHECKED").followUp().done());
+    }
+
+    /** A registered synthetic facility (privileged fixture standing in for the CORE-03 registry flow). */
+    private String facility(UUID t) {
+        UUID f = UUID.randomUUID();
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by)"
+            + " values (?,?,1,?,'authority:syn','LICENSED','licence:syn',current_date+365,'GEO-SYN','rep:syn','fixture')", t, f, "SYN-" + f.toString().substring(0, 8));
+        return "facility:" + f;
+    }
+
+    @Test void facilityScopedStaffSeeAndActOnlyAtTheirFacility() { // MS-18 gap closure: facility scope
+        Ctx c = ctx(true);
+        String a = facility(c.tenant()), b = facility(c.tenant());
+        String offA = subject("ncdoA"), clinA = subject("clinA");
+        grant(c.tenant(), offA, "ncd_officer", "ncd_programme", a); grant(c.tenant(), clinA, "assigned_clinician", "ncd_programme", a);
+        UUID atA = UUID.randomUUID(), atB = UUID.randomUUID();
+        assertEquals(a, ncd.enrol(c.as(c.clinician()), atA, episode(c, "link:fa", "CONFIRMED", CODE), "enrolment:fa", "care-plan:fa", a).facilityRef());
+        ncd.enrol(c.as(c.clinician()), atB, episode(c, "link:fb", "CONFIRMED", CODE), "enrolment:fb", "care-plan:fb", b);
+        assertEquals(List.of(atA), ncd.list(c.as(offA)).stream().map(NcdService.RecordView::recordId).toList(), "a facility officer sees only that facility");
+        assertEquals(2, ncd.list(c.as(c.ncdOfficer())).size());
+        assertEquals(atA, ncd.detail(c.as(offA), atA).recordId());
+        assertThrows(FoundationExceptions.Missing.class, () -> ncd.detail(c.as(offA), atB));
+        assertThrows(FoundationExceptions.Missing.class, () -> ncd.assignFollowUp(c.as(offA), atB, UUID.randomUUID(), clinA, LocalDate.now().plusDays(3), "ROUTINE_REVIEW"));
+        assertEquals(clinA, ncd.assignFollowUp(c.as(offA), atA, UUID.randomUUID(), clinA, LocalDate.now().plusDays(3), "ROUTINE_REVIEW").followUp().assignee());
+        assertThrows(FoundationExceptions.Rejected.class, () -> ncd.assignFollowUp(c.as(c.ncdOfficer()), atB, UUID.randomUUID(), clinA, LocalDate.now().plusDays(3), "ROUTINE_REVIEW"),
+            "a clinician scoped to A cannot be assigned a record held at B");
+        UUID ep = episode(c, "link:fx", "CONFIRMED", CODE);
+        assertThrows(FoundationExceptions.Rejected.class, () -> ncd.enrol(c.as(clinA), UUID.randomUUID(), ep, "enrolment:fx", "care-plan:fx", b));
+        assertEquals(1, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"));
+        assertEquals(a, ncd.enrol(c.as(clinA), UUID.randomUUID(), ep, "enrolment:fx", "care-plan:fx", a).facilityRef());
+        assertTrue(ncd.report(c.as(offA)).cells().getFirst().suppressed(), "two active records at A is a small cell");
+    }
+
+    /** 210 newer unconfirmed episodes for the code, and optionally a newer enrolment on each with no facility (privileged bulk fixture). */
+    private void bulk(UUID t, String table, UUID packId, String extraCols, String extraVals) {
+        adminSql("insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by,opened_at)"
+            + " select ?, gen_random_uuid(), ?||g, ?, ?, ?, 'fixture', clock_timestamp()+interval '1 minute' from generate_series(1,210) g", t, table == null ? "link:open-" : "link:bulk-", SYSTEM, VERSION, CODE);
+        if (table != null) adminSql("insert into " + table + "(tenant_id,record_id,episode_id,pack_id,enrolment_ref,created_by,created_at" + extraCols + ")"
+            + " select e.tenant_id, gen_random_uuid(), e.episode_id, ?, 'enrolment:bulk-'||e.patient_link, 'fixture', clock_timestamp()+interval '1 minute'" + extraVals
+            + " from disease_episode e where e.tenant_id=? and e.patient_link like 'link:bulk-%'", packId, t);
+    }
+
+    @Test void assignedRecordsAndEligibleEpisodesAreFoundBeyondTheFirstPage() { // addendum: no filter after LIMIT
+        Ctx c = ctx(true);
+        UUID confirmedLeft = episode(c, "link:old-confirmed", "CONFIRMED", CODE);
+        UUID mine = UUID.randomUUID();
+        var v = ncd.enrol(c.as(c.clinician()), mine, episode(c, "link:old-mine", "CONFIRMED", CODE), "enrolment:old-mine", "care-plan:old");
+        bulk(c.tenant(), "ncd_enrolment", v.packId(), ",care_plan_ref", ",'care-plan:bulk'"); bulk(c.tenant(), null, null, "", "");
+        assertEquals(List.of(mine), ncd.list(c.as(c.clinician())).stream().map(NcdService.RecordView::recordId).toList(), "the clinician's own record is found behind 210 newer ones");
+        assertEquals(200, ncd.list(c.as(c.ncdOfficer())).size());
+        assertEquals(11, ncd.list(c.as(c.ncdOfficer()), 1).size());
+        assertTrue(ncd.eligible(c.as(c.ncdOfficer())).stream().anyMatch(e -> e.episodeId().equals(confirmedLeft)));
     }
 }

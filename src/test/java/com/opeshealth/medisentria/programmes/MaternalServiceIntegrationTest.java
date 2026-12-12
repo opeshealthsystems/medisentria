@@ -205,6 +205,12 @@ class MaternalServiceIntegrationTest extends FoundationTestBase {
         UUID e = UUID.randomUUID();
         mn.recordEvent(a.as(a.midwife()), ep, e, "ANC_VISIT", "visit:r1", null, "ATTENDED", when);
         assertEquals(1, mn.recordEvent(a.as(a.midwife()), ep, e, "ANC_VISIT", "visit:r1", null, "ATTENDED", when).events().size());
+        // Regression: PostgreSQL rounds nanoseconds to microseconds, so a time ending in 999,999,999 ns used to be stored in the next millisecond
+        // and the identical replay was refused as REQUEST_ID_REUSED (intermittent smoke failure).
+        Instant edge = Instant.now().minus(Duration.ofHours(2)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).plusNanos(999_999_999);
+        UUID e2 = UUID.randomUUID();
+        mn.recordEvent(a.as(a.midwife()), ep, e2, "ANC_VISIT", "visit:r-edge", null, "ATTENDED", edge);
+        assertEquals(2, mn.recordEvent(a.as(a.midwife()), ep, e2, "ANC_VISIT", "visit:r-edge", null, "ATTENDED", edge).events().size());
         assertThrows(FoundationExceptions.Conflict.class, () -> mn.recordEvent(a.as(a.midwife()), ep, e, "ANC_VISIT", "visit:r2", null, "ATTENDED", when));
         mn.verifyEvent(a.as(a.officer()), ep, e, "VERIFIED", "SOURCE_CHECKED");
         mn.verifyEvent(a.as(a.officer()), ep, e, "VERIFIED", "SOURCE_CHECKED");
@@ -269,5 +275,40 @@ class MaternalServiceIntegrationTest extends FoundationTestBase {
         assertEquals(new MaternalService.Cell("X", 0L, false), MaternalService.cell("X", 0));
         assertEquals(new MaternalService.Cell("X", null, true), MaternalService.cell("X", 4));
         assertEquals(new MaternalService.Cell("X", 5L, false), MaternalService.cell("X", 5));
+    }
+
+    private UUID activeFacility(UUID t) {
+        UUID f = UUID.randomUUID();
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,1,?,'authority:syn','NATIONAL_REGISTRY','lic:syn',current_date+365,'CM-SYN','rep:syn','fixture')",
+            t, f, "SYN-" + f.toString().substring(0, 8));
+        adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'ACTIVATED','fixture')", t, f);
+        return f;
+    }
+
+    @Test void aFacilityScopedMidwifeWorksOnlyWithTheirFacilityEpisodes() { // MS-19 facility scope
+        Ctx c = ctx(true);
+        UUID mine = activeFacility(c.tenant()), other = activeFacility(c.tenant());
+        String local = subject("mwl");
+        grant(c.tenant(), local, "midwife", "maternal_health", "facility:" + mine);
+        UUID m1 = mother(c, 1), m2 = mother(c, 2), m3 = mother(c, 3);
+        UUID own = UUID.randomUUID();
+        assertThrows(FoundationExceptions.Rejected.class, () -> mn.openEpisode(c.as(local), new EpisodeCommand(UUID.randomUUID(), m1, "MN-SC-0", null, null)), "a facility-scoped midwife must name one of their facilities");
+        assertThrows(FoundationExceptions.Rejected.class, () -> mn.openEpisode(c.as(local), new EpisodeCommand(UUID.randomUUID(), m1, "MN-SC-X", null, null, other)));
+        assertEquals(mine, mn.openEpisode(c.as(local), new EpisodeCommand(own, m1, "MN-SC-1", null, null, mine)).facilityRef());
+        UUID theirs = UUID.randomUUID();
+        mn.openEpisode(c.as(c.midwife()), new EpisodeCommand(theirs, m2, "MN-SC-2", null, null, other));
+        UUID unassigned = approvedEpisode(c, m3, "MN-SC-3");
+        var seen = mn.list(c.as(local)).stream().map(MaternalService.EpisodeView::episodeId).toList();
+        assertEquals(java.util.List.of(own), seen);
+        assertEquals(3, mn.list(c.as(c.midwife())).size(), "a tenant-wide grant is unrestricted");
+        assertThrows(FoundationExceptions.Missing.class, () -> mn.detail(c.as(local), theirs));
+        assertThrows(FoundationExceptions.Missing.class, () -> mn.detail(c.as(local), unassigned), "an episode without a facility is tenant-only");
+        assertThrows(FoundationExceptions.Missing.class, () -> mn.recordEvent(c.as(local), theirs, UUID.randomUUID(), "ANC_VISIT", "visit:x", null, "ATTENDED", Instant.now()));
+        assertEquals(own, mn.detail(c.as(local), own).episodeId());
+        assertThrows(FoundationExceptions.Conflict.class, () -> mn.openEpisode(c.as(c.midwife()), new EpisodeCommand(own, m1, "MN-SC-1", null, null, other)), "replay with another facility is a conflict");
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,2,?,'authority:syn','NATIONAL_REGISTRY','lic:syn',current_date-1,'CM-SYN','rep:syn','fixture')",
+            c.tenant(), other, "SYN-" + other.toString().substring(0, 8)); // activated, but its latest licence has expired: not eligible
+        assertThrows(FoundationExceptions.Rejected.class, () -> mn.openEpisode(c.as(c.midwife()), new EpisodeCommand(UUID.randomUUID(), mother(c, 4), "MN-SC-4", null, null, other)));
+        assertEquals(1, denials(c.tenant(), "FACILITY_NOT_ACTIVE"));
     }
 }

@@ -42,7 +42,7 @@ public class HivService {
     public record MilestoneView(UUID milestoneId, String kind, String sourceEvidence, String resultCode, Instant occurredOn, String actor, String verification, String verifiedBy) {}
     public record FollowUpView(UUID assignmentId, String assignee, LocalDate dueOn, String reasonCode, String actor, boolean done, boolean overdue) {}
     public record RecordView(UUID recordId, String enrolmentRef, UUID episodeId, String patientLink, String programmeRef, UUID packId, String policyVersion,
-                             String caseClassification, boolean stillConfirmed, String latestOutcome, List<MilestoneView> milestones, FollowUpView followUp, String enrolledBy) {}
+                             String caseClassification, boolean stillConfirmed, String latestOutcome, List<MilestoneView> milestones, FollowUpView followUp, String enrolledBy, String facilityRef) {}
     public record Eligible(UUID episodeId, String patientLink, String conditionCode) {}
     public record Cell(String indicator, Long value, boolean suppressed) {}
     public record Report(String programmeRef, String definitionVersion, int suppressionThreshold, List<Cell> cascade, String suppressedPercentOfTested,
@@ -53,8 +53,16 @@ public class HivService {
     private final AuditService audit;
     private final EpisodeService episodes;
     private final PackService packs;
-    public HivService(JdbcTemplate db, Gate gate, AuditService audit, EpisodeService episodes, PackService packs) {
-        this.db = db; this.gate = gate; this.audit = audit; this.episodes = episodes; this.packs = packs;
+    private final ProgrammeFacility facilities;
+    public HivService(JdbcTemplate db, Gate gate, AuditService audit, EpisodeService episodes, PackService packs, ProgrammeFacility facilities) {
+        this.db = db; this.gate = gate; this.audit = audit; this.episodes = episodes; this.packs = packs; this.facilities = facilities;
+    }
+
+    /** Facility scope: a record outside the caller's facility grants is treated as not found. */
+    private RecordView scoped(Principal p, Set<String> scopes, UUID recordId) {
+        RecordView v = record(p, recordId);
+        if (!Gate.covers(scopes, v.facilityRef())) throw new FoundationExceptions.Missing();
+        return v;
     }
 
     private RuntimeException reject(Principal p, String action, String type, Object id, String reason) {
@@ -63,13 +71,18 @@ public class HivService {
 
     // ------------------------------------------------------------------ enrolment
     @Transactional
-    public RecordView enrol(Principal p, UUID recordId, UUID episodeId, String enrolmentRef) {
-        gate.require(p, "HIV_ENROL", ENROL);
+    public RecordView enrol(Principal p, UUID recordId, UUID episodeId, String enrolmentRef) { return enrol(p, recordId, episodeId, enrolmentRef, null); }
+
+    @Transactional
+    public RecordView enrol(Principal p, UUID recordId, UUID episodeId, String enrolmentRef, String facilityRef) {
+        Set<String> scopes = gate.requireScopes(p, "HIV_ENROL", ENROL);
         Check.required(recordId, "recordId"); Check.required(episodeId, "episodeId"); Check.match(enrolmentRef, Check.REF, "enrolmentRef");
         var byId = db.query("select episode_id,enrolment_ref from hiv_enrolment where tenant_id=? and record_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2) }, p.scope().tenantId(), recordId);
-        if (!byId.isEmpty()) { if (byId.getFirst()[0].equals(episodeId) && byId.getFirst()[1].equals(enrolmentRef)) return record(p, recordId); throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
+        if (!byId.isEmpty()) { if (byId.getFirst()[0].equals(episodeId) && byId.getFirst()[1].equals(enrolmentRef) && Objects.equals(facilities.current(p, PROGRAMME_REF, recordId), facilityRef)) return scoped(p, scopes, recordId); throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
         if (!db.queryForList("select 1 from hiv_enrolment where tenant_id=? and (episode_id=? or enrolment_ref=?)", Integer.class, p.scope().tenantId(), episodeId, enrolmentRef).isEmpty())
             throw new FoundationExceptions.Conflict("ALREADY_ENROLLED");
+        String fp = facilities.problem(p, scopes, facilityRef);
+        if (fp != null) throw reject(p, "HIV_ENROL", "disease_episode", episodeId, fp);
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
         if (pack == null) throw reject(p, "HIV_ENROL", "disease_episode", episodeId, "NO_ACTIVE_PACK");
         var e = episodes.episodeFor(p, episodeId);
@@ -78,6 +91,7 @@ public class HivService {
         // No automatic diagnosis: only an episode a person has confirmed in the shared engine can be enrolled.
         if (!"CONFIRMED".equals(e.effectiveClassification())) throw reject(p, "HIV_ENROL", "disease_episode", episodeId, "EPISODE_NOT_CONFIRMED");
         db.update("insert into hiv_enrolment(tenant_id,record_id,episode_id,pack_id,enrolment_ref,created_by) values (?,?,?,?,?,?)", p.scope().tenantId(), recordId, episodeId, pack.packId(), enrolmentRef, p.actor());
+        if (facilityRef != null) facilities.place(p, PROGRAMME_REF, recordId, facilityRef);
         audit.record(p, "HIV_ENROL", "hiv_enrolment", recordId.toString(), PURPOSE_NAME, "ENROLLED");
         return record(p, recordId);
     }
@@ -89,11 +103,13 @@ public class HivService {
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
         if (pack == null) return List.of();
         List<Eligible> out = new ArrayList<>();
-        for (UUID id : db.queryForList("select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
-            + " and not exists (select 1 from hiv_enrolment r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc limit 200",
-            UUID.class, p.scope().tenantId(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode())) {
+        // Confirmation is derived by the episode engine, so it is checked batch by batch until enough are found; none is lost behind a cap.
+        for (UUID id : ProgrammePaging.collect(db, "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+            + " and not exists (select 1 from hiv_enrolment r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc, e.episode_id limit ? offset ?",
+            List.of(p.scope().tenantId(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode()),
+            id -> "CONFIRMED".equals(episodes.episodeFor(p, id).effectiveClassification()), ProgrammePaging.PAGE)) {
             var e = episodes.episodeFor(p, id);
-            if ("CONFIRMED".equals(e.effectiveClassification())) out.add(new Eligible(id, e.patientLink(), e.conditionCode()));
+            out.add(new Eligible(id, e.patientLink(), e.conditionCode()));
         }
         return out;
     }
@@ -101,10 +117,10 @@ public class HivService {
     // ------------------------------------------------------------------ milestones
     @Transactional
     public RecordView addMilestone(Principal p, UUID recordId, UUID milestoneId, String kind, String sourceEvidence, String resultCode, Instant occurredOn) {
-        gate.require(p, "HIV_MILESTONE", RECORD);
+        Set<String> scopes = gate.requireScopes(p, "HIV_MILESTONE", RECORD);
         Check.required(recordId, "recordId"); Check.required(milestoneId, "milestoneId"); Check.in(kind, RESULTS.keySet(), "kind");
         Check.match(sourceEvidence, Check.REF, "sourceEvidence"); Check.in(resultCode, RESULTS.get(kind), "resultCode"); Check.required(occurredOn, "occurredOn");
-        record(p, recordId);
+        scoped(p, scopes, recordId);
         var existing = db.query("select record_id,kind,source_evidence,result_code,occurred_on from hiv_milestone where tenant_id=? and milestone_id=?",
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getTimestamp(5).toInstant() }, p.scope().tenantId(), milestoneId);
         if (!existing.isEmpty()) {
@@ -114,7 +130,7 @@ public class HivService {
         }
         if (occurredOn.isAfter(Instant.now().plusSeconds(300))) throw reject(p, "HIV_MILESTONE", "hiv_enrolment", recordId, "FUTURE_DATE");
         db.update("insert into hiv_milestone(tenant_id,milestone_id,record_id,kind,source_evidence,result_code,occurred_on,actor) values (?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), milestoneId, recordId, kind, sourceEvidence, resultCode, java.sql.Timestamp.from(occurredOn), p.actor());
+            p.scope().tenantId(), milestoneId, recordId, kind, sourceEvidence, resultCode, java.sql.Timestamp.from(occurredOn.truncatedTo(java.time.temporal.ChronoUnit.MICROS)), p.actor());
         audit.record(p, "HIV_MILESTONE", "hiv_enrolment", recordId.toString(), PURPOSE_NAME, kind);
         return record(p, recordId);
     }
@@ -122,9 +138,9 @@ public class HivService {
     /** A different person checks the milestone against its source evidence. Only verified milestones count in the cascade. */
     @Transactional
     public RecordView verifyMilestone(Principal p, UUID recordId, UUID milestoneId, String decision, String reasonCode) {
-        gate.require(p, "HIV_VERIFY", VERIFY);
+        Set<String> scopes = gate.requireScopes(p, "HIV_VERIFY", VERIFY);
         Check.required(recordId, "recordId"); Check.required(milestoneId, "milestoneId"); Check.in(decision, VERIFY_DECISIONS, "decision"); Check.match(reasonCode, Check.CODE, "reasonCode");
-        RecordView v = record(p, recordId);
+        RecordView v = scoped(p, scopes, recordId);
         MilestoneView m = v.milestones().stream().filter(x -> x.milestoneId().equals(milestoneId)).findFirst().orElseThrow(FoundationExceptions.Missing::new);
         if (m.verification() != null) {
             String prior = db.queryForObject("select reason_code from hiv_milestone_verification where tenant_id=? and milestone_id=?", String.class, p.scope().tenantId(), milestoneId);
@@ -140,10 +156,10 @@ public class HivService {
     // ------------------------------------------------------------------ follow-up
     @Transactional
     public RecordView assignFollowUp(Principal p, UUID recordId, UUID assignmentId, String assignee, LocalDate dueOn, String reasonCode) {
-        gate.require(p, "HIV_FOLLOW_UP_ASSIGN", ASSIGN);
+        Set<String> scopes = gate.requireScopes(p, "HIV_FOLLOW_UP_ASSIGN", ASSIGN);
         Check.required(recordId, "recordId"); Check.required(assignmentId, "assignmentId"); Check.match(assignee, Check.OPAQUE, "assignee");
         Check.required(dueOn, "dueOn"); Check.match(reasonCode, Check.CODE, "reasonCode");
-        RecordView v = record(p, recordId);
+        RecordView v = scoped(p, scopes, recordId);
         var existing = db.query("select record_id,assignee,due_on,reason_code from hiv_follow_up where tenant_id=? and assignment_id=?",
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getDate(3).toLocalDate(), rs.getString(4) }, p.scope().tenantId(), assignmentId);
         if (!existing.isEmpty()) {
@@ -154,37 +170,46 @@ public class HivService {
         if (dueOn.isBefore(LocalDate.now())) throw reject(p, "HIV_FOLLOW_UP_ASSIGN", "hiv_enrolment", recordId, "DUE_DATE_PAST");
         if (v.latestOutcome() != null) throw reject(p, "HIV_FOLLOW_UP_ASSIGN", "hiv_enrolment", recordId, "RECORD_CLOSED");
         if (assignee.equals(p.actor())) throw reject(p, "HIV_FOLLOW_UP_ASSIGN", "hiv_enrolment", recordId, "SELF_ASSIGNMENT");
-        if (!hasClinicianGrant(p, assignee)) throw reject(p, "HIV_FOLLOW_UP_ASSIGN", "hiv_enrolment", recordId, "ASSIGNEE_NOT_AUTHORISED");
+        if (!hasClinicianGrant(p, assignee, v.facilityRef())) throw reject(p, "HIV_FOLLOW_UP_ASSIGN", "hiv_enrolment", recordId, "ASSIGNEE_NOT_AUTHORISED");
         db.update("insert into hiv_follow_up(tenant_id,assignment_id,record_id,assignee,due_on,reason_code,actor) values (?,?,?,?,?,?,?)",
             p.scope().tenantId(), assignmentId, recordId, assignee, java.sql.Date.valueOf(dueOn), reasonCode, p.actor());
         audit.record(p, "HIV_FOLLOW_UP_ASSIGN", "hiv_enrolment", recordId.toString(), PURPOSE_NAME, "ASSIGNED");
         return record(p, recordId);
     }
 
-    private boolean hasClinicianGrant(Principal p, String subject) {
-        return !db.queryForList("select 1 from access_grant g where g.tenant_id=? and g.subject=? and g.role='assigned_clinician' and g.purpose=? and g.resource_scope='tenant' and g.valid_from<=clock_timestamp() and g.valid_to>clock_timestamp()"
+    /** The assignee must hold an active clinician grant covering the record: tenant-wide, or for the record's facility. */
+    private boolean hasClinicianGrant(Principal p, String subject, String facilityRef) {
+        return !db.queryForList("select 1 from access_grant g where g.tenant_id=? and g.subject=? and g.role='assigned_clinician' and g.purpose=? and (g.resource_scope='tenant' or g.resource_scope=?) and g.valid_from<=clock_timestamp() and g.valid_to>clock_timestamp()"
             + " and exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED')"
             + " and not exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state in ('REVOKED','REJECTED'))",
-            Integer.class, p.scope().tenantId(), subject, PURPOSE_NAME).isEmpty();
+            Integer.class, p.scope().tenantId(), subject, PURPOSE_NAME, facilityRef == null ? "tenant" : facilityRef).isEmpty();
     }
 
     // ------------------------------------------------------------------ reads
     @Transactional
-    public RecordView detail(Principal p, UUID recordId) { gate.require(p, "HIV_READ", READ); return record(p, recordId); }
+    public RecordView detail(Principal p, UUID recordId) { return scoped(p, gate.requireScopes(p, "HIV_READ", READ), recordId); }
 
     @Transactional
-    public List<RecordView> list(Principal p) {
-        gate.require(p, "HIV_LIST", READ);
-        return db.queryForList("select record_id from hiv_enrolment where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> record(p, id)).toList();
+    public List<RecordView> list(Principal p) { return list(p, 0); }
+
+    /** One page of records; the facility scope is part of the query, so the page is never thinned after the limit. */
+    @Transactional
+    public List<RecordView> list(Principal p, int page) {
+        Set<String> scopes = gate.requireScopes(p, "HIV_LIST", READ);
+        Object[] sa = ProgrammePaging.scopeArgs(scopes);
+        return db.queryForList("select r.record_id from hiv_enrolment r where r.tenant_id=? and (? or " + ProgrammePaging.placed(PROGRAMME_REF) + " = any(?))"
+            + " order by r.created_at desc, r.record_id limit ? offset ?", UUID.class, p.scope().tenantId(), sa[0], sa[1], ProgrammePaging.PAGE, ProgrammePaging.offset(page))
+            .stream().map(id -> record(p, id)).toList();
     }
 
     @Transactional
     public Report report(Principal p) {
-        gate.require(p, "HIV_REPORT", REPORT);
+        Set<String> scopes = gate.requireScopes(p, "HIV_REPORT", REPORT);
         long enrolled = 0, onTreatment = 0, vlTested = 0, vlSuppressed = 0, unverified = 0, overdue = 0;
         Instant watermark = null;
         for (UUID id : db.queryForList("select record_id from hiv_enrolment where tenant_id=?", UUID.class, p.scope().tenantId())) {
             RecordView v = record(p, id);
+            if (!Gate.covers(scopes, v.facilityRef())) continue; // facility-scoped callers see only their facilities
             if (!v.stillConfirmed()) continue; // counts follow the shared episode engine
             enrolled++;
             boolean tr = false, tested = false; String lastVl = null;
@@ -236,6 +261,27 @@ public class HivService {
             follow = new FollowUpView((UUID) o[0], (String) o[1], (LocalDate) o[2], (String) o[3], (String) o[4], done, !done && ((LocalDate) o[2]).isBefore(LocalDate.now()));
         }
         return new RecordView(id, (String) head.getFirst()[2], episodeId, ep.patientLink(), pack.programmeRef(), packId, pack.versionLabel(), ep.effectiveClassification(),
-            "CONFIRMED".equals(ep.effectiveClassification()), outcome, ms, follow, (String) head.getFirst()[3]);
+            "CONFIRMED".equals(ep.effectiveClassification()), outcome, ms, follow, (String) head.getFirst()[3], facilities.current(p, PROGRAMME_REF, id));
+    }
+
+    /** Aggregate CSV of the same suppressed report; audited as an export. No record-level or patient data leaves. */
+    @Transactional
+    public String exportCsv(Principal p) {
+        Report r = report(p);
+        List<List<Object>> rows = new ArrayList<>();
+        for (Cell c : r.cascade()) rows.add(Arrays.asList("indicator", c.indicator(), ProgrammeCsv.cell(c.value(), c.suppressed())));
+        rows.add(Arrays.asList("summary", "definitionVersion", r.definitionVersion()));
+        rows.add(Arrays.asList("summary", "suppressedPercentOfTested", r.suppressedPercentOfTested()));
+        rows.add(Arrays.asList("summary", "unverifiedMilestones", r.unverifiedMilestones()));
+        rows.add(Arrays.asList("summary", "followUpOverdue", r.followUpOverdue()));
+        rows.add(Arrays.asList("summary", "sourceWatermark", r.sourceWatermark()));
+        audit.record(p, "HIV_EXPORT", "hiv_report", PROGRAMME_REF, PURPOSE_NAME, "EXPORTED");
+        return ProgrammeCsv.of(List.of("section", "name", "value"), rows);
+    }
+
+    /** Facilities the caller may choose when placing a record; same grants as placing one. */
+    @Transactional(readOnly = true)
+    public List<ProgrammeFacility.Option> facilityOptions(Principal p, int page) {
+        return facilities.options(p, gate.requireScopes(p, "HIV_FACILITIES", ENROL), page);
     }
 }

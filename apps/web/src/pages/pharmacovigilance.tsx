@@ -6,6 +6,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface OutcomeEvent { outcomeId: string; outcome: string; reviewRef: string; actor: string; at: string }
 interface Product { productId: string; productRef: string; medicineCode: string; batchRef: string; registeredBy: string }
@@ -339,6 +340,7 @@ export function PharmacovigilanceReports() {
           {x.byStatus.length === 0 ? <p className="muted">{t('pvNone')}</p> : (
             <Table caption={t('pvByStatus')} head={[t('pvType'), t('pvStatus'), '#']} rows={x.byStatus.map((b) => [t(`pvt.${b.reportType}` as Key), t(`pvs.${b.status}` as Key), String(b.reports)])} />)}
         </Section></>)}</Async>
+      <ExportCsv path={`${V}/report/export`} filename="pharmacovigilance-report.csv" />
     </Page>
   );
 }

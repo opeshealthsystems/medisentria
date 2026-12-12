@@ -123,6 +123,10 @@ class TuberculosisServiceIntegrationTest extends FoundationTestBase {
         assertEquals(2, r.byFacility().size(), "transferred record counted at B only");
         assertEquals(5L, r.byFacility().stream().filter(x -> x.facilityRef().equals("facility:A")).findFirst().orElseThrow().enrolled());
         assertTrue(r.byFacility().stream().filter(x -> x.facilityRef().equals("facility:B")).findFirst().orElseThrow().suppressed());
+        String csv = tb.exportCsv(c.as(c.clinician()));
+        assertTrue(csv.contains("indicator,OUTCOME_CURED,SUPPRESSED\r\n")); assertTrue(csv.contains("indicator,OUTCOME_DIED,0\r\n"));
+        assertTrue(csv.contains("facility,facility:A,5\r\n")); assertTrue(csv.contains("facility,facility:B,SUPPRESSED\r\n"));
+        assertFalse(csv.contains("link:"), "no patient link leaves in the export");
         assertEquals(0, r.pendingTransfers()); assertEquals(1, r.unverifiedMilestones()); assertNotNull(r.sourceWatermark());
         assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and action='TB_REPORT'", c.tenant()) >= 1);
     }
@@ -227,5 +231,51 @@ class TuberculosisServiceIntegrationTest extends FoundationTestBase {
         assertEquals(new TuberculosisService.Cell("X", 0L, false), TuberculosisService.cell("X", 0));
         assertEquals(new TuberculosisService.Cell("X", null, true), TuberculosisService.cell("X", 4));
         assertEquals(new TuberculosisService.Cell("X", 5L, false), TuberculosisService.cell("X", 5));
+    }
+
+    @Test void facilityScopedStaffFollowTheHoldingFacilityThroughTransfers() { // MS-16 gap closure: facility scope
+        Ctx c = ctx(true);
+        String a = "facility:" + UUID.randomUUID(), b = "facility:" + UUID.randomUUID();
+        String offA = subject("tboA"), offB = subject("tboB");
+        grant(c.tenant(), offA, "tb_programme_officer", "tb_programme", a); grant(c.tenant(), offB, "tb_programme_officer", "tb_programme", b);
+        UUID rec = UUID.randomUUID();
+        tb.enrol(c.as(offA), rec, episode(c, "link:fa", "CONFIRMED", CODE), "enrolment:fa", a);
+        UUID other = UUID.randomUUID();
+        assertThrows(FoundationExceptions.Rejected.class, () -> tb.enrol(c.as(offA), other, episode(c, "link:fb", "CONFIRMED", CODE), "enrolment:fb", b));
+        assertEquals(1, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"));
+        assertEquals(1, tb.list(c.as(offA)).size()); assertTrue(tb.list(c.as(offB)).isEmpty());
+        assertThrows(FoundationExceptions.Missing.class, () -> tb.detail(c.as(offB), rec));
+        // A transfer makes the record visible to the receiving side so it can acknowledge; only the receiving side may acknowledge.
+        UUID tr = UUID.randomUUID();
+        tb.requestTransfer(c.as(offA), rec, tr, "transfer:fa", b);
+        assertEquals(rec, tb.detail(c.as(offB), rec).recordId());
+        String offA2 = subject("tboA2"); grant(c.tenant(), offA2, "tb_programme_officer", "tb_programme", a);
+        assertThrows(FoundationExceptions.Rejected.class, () -> tb.acknowledgeTransfer(c.as(offA2), rec, tr, "ACCEPTED", "RECEIVED"), "the sending side cannot acknowledge");
+        assertEquals(2, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"));
+        assertEquals(b, tb.acknowledgeTransfer(c.as(offB), rec, tr, "ACCEPTED", "RECEIVED").holdingFacility());
+        assertThrows(FoundationExceptions.Missing.class, () -> tb.detail(c.as(offA), rec), "after acceptance the sending facility no longer sees it");
+        assertEquals(1, tb.list(c.as(offB)).size());
+        assertEquals(0L, tb.report(c.as(offA)).indicators().getFirst().value());
+    }
+
+    /** 210 newer unconfirmed episodes for the code, and optionally a newer enrolment on each with no facility (privileged bulk fixture). */
+    private void bulk(UUID t, String table, UUID packId, String extraCols, String extraVals) {
+        adminSql("insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by,opened_at)"
+            + " select ?, gen_random_uuid(), ?||g, ?, ?, ?, 'fixture', clock_timestamp()+interval '1 minute' from generate_series(1,210) g", t, table == null ? "link:open-" : "link:bulk-", SYSTEM, VERSION, CODE);
+        if (table != null) adminSql("insert into " + table + "(tenant_id,record_id,episode_id,pack_id,enrolment_ref,created_by,created_at" + extraCols + ")"
+            + " select e.tenant_id, gen_random_uuid(), e.episode_id, ?, 'enrolment:bulk-'||e.patient_link, 'fixture', clock_timestamp()+interval '1 minute'" + extraVals
+            + " from disease_episode e where e.tenant_id=? and e.patient_link like 'link:bulk-%'", packId, t);
+    }
+
+    @Test void facilityRecordsAndEligibleEpisodesAreFoundBeyondTheFirstPage() { // addendum: no filter after LIMIT
+        Ctx c = ctx(true);
+        String a = "facility:" + UUID.randomUUID(); String offA = subject("tboA"); grant(c.tenant(), offA, "tb_programme_officer", "tb_programme", a);
+        UUID confirmedLeft = episode(c, "link:old-confirmed", "CONFIRMED", CODE);
+        UUID atA = UUID.randomUUID();
+        var v = tb.enrol(c.as(c.tbOfficer()), atA, episode(c, "link:old-a", "CONFIRMED", CODE), "enrolment:old-a", a);
+        bulk(c.tenant(), "tb_enrolment", v.packId(), ",facility_ref", ",'facility:" + UUID.randomUUID() + "'"); bulk(c.tenant(), null, null, "", "");
+        assertEquals(List.of(atA), tb.list(c.as(offA)).stream().map(TuberculosisService.RecordView::recordId).toList());
+        assertEquals(11, tb.list(c.as(c.tbOfficer()), 1).size());
+        assertTrue(tb.eligible(c.as(c.tbOfficer())).stream().anyMatch(e -> e.episodeId().equals(confirmedLeft)));
     }
 }

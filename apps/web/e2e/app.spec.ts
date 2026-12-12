@@ -1742,6 +1742,37 @@ test.describe('child health pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('button', { name: 'Record measurement' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Assign referral' })).toHaveCount(0);
   });
+  test('criteria: a proposed rule set is approved only with an approval reference; a proposal posts the rules', async ({ page }) => {
+    const set = { criteriaId: ID, versionLabel: 'CH-SYN-2', state: 'PROPOSED', proposedBy: 'officer.synthetic', decidedBy: null, approvalRef: null, packVersion: null,
+      rules: [{ lineNo: 1, measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] };
+    const posted: { path: string; body: unknown }[] = [];
+    const record = (r: Route) => { posted.push({ path: new URL(r.request().url()).pathname, body: r.request().postDataJSON() }); return r.fulfill({ json: { ...set, state: 'APPROVED' } }); };
+    await stub(page, ['programmes.child-health.read', 'programmes.child-health.criteria.propose', 'programmes.child-health.criteria.decide'], {
+      ...handlers,
+      '/api/v1/programmes/child-health/criteria$': (r: Route) => (r.request().method() === 'POST' ? record(r) : r.fulfill({ json: [set] })),
+      '/api/v1/programmes/child-health/criteria/[0-9a-f-]{36}/decision$': record,
+    });
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/child-health');
+    await expect(page.getByRole('heading', { name: 'Growth criteria' })).toBeVisible();
+    await expect(page.getByText('Proposed by officer.synthetic')).toBeVisible();
+    const approve = page.getByRole('button', { name: 'Approve', exact: true });
+    await expect(approve).toBeDisabled();
+    await page.getByLabel('Approval reference').fill('approval:syn-ch-2');
+    await approve.click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toEqual({ path: `/api/v1/programmes/child-health/criteria/${ID}/decision`, body: { decision: 'APPROVE', approvalRef: 'approval:syn-ch-2' } });
+    await page.getByLabel('Version').fill('CH-SYN-3');
+    await page.getByLabel('Method').fill('TAPE');
+    await page.getByLabel('Minimum age (months)').fill('6');
+    await page.getByLabel('Maximum age (months)').fill('59');
+    await page.getByLabel('Upper bound').fill('115');
+    await page.getByLabel('Result against approved criteria').fill('SAM');
+    await page.getByRole('button', { name: 'Propose criteria' }).click();
+    await expect.poll(() => posted.length).toBe(2);
+    expect(posted[1].body).toMatchObject({ versionLabel: 'CH-SYN-3', rules: [{ measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] });
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
 });
 
 test.describe('HIV programme pages (stubbed API; real-API evidence is in the real-stack run)', () => {
@@ -1754,6 +1785,7 @@ test.describe('HIV programme pages (stubbed API; real-API evidence is in the rea
     '/api/v1/programmes/hiv/records$': (r: Route) => r.fulfill({ json: [rec] }),
     '/api/v1/programmes/hiv/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: rec }),
     '/api/v1/programmes/hiv/eligible-episodes$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/programmes/hiv/report/export$': (r: Route) => r.fulfill({ status: 200, contentType: 'text/csv', body: 'section,name,value\r\nindicator,VIRAL_LOAD_SUPPRESSED,SUPPRESSED\r\n' }),
     '/api/v1/programmes/hiv/report$': (r: Route) => r.fulfill({ json: { programmeRef: 'hiv', definitionVersion: 'v1', suppressionThreshold: 5, suppressedPercentOfTested: null, unverifiedMilestones: 1, followUpOverdue: 1, sourceWatermark: '2026-12-01T10:00:00Z',
       cascade: [{ indicator: 'ENROLLED_CONFIRMED', value: 6, suppressed: false }, { indicator: 'ON_TREATMENT', value: 6, suppressed: false }, { indicator: 'VIRAL_LOAD_TESTED', value: 5, suppressed: false }, { indicator: 'VIRAL_LOAD_SUPPRESSED', value: null, suppressed: true }] } }),
   };
@@ -1770,6 +1802,9 @@ test.describe('HIV programme pages (stubbed API; real-API evidence is in the rea
     await expect(page.getByRole('button', { name: 'Assign follow-up' })).toBeVisible();
     await page.goto('/programmes/hiv/reports');
     await expect(page.getByText('Withheld (small number)')).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download report as CSV' }).click();
+    expect((await download).suggestedFilename()).toBe('hiv-report.csv');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a clinician can verify; French labels', async ({ page }) => {
@@ -2485,6 +2520,7 @@ test.describe('medical commodity pages (stubbed API; backend evidence is in Comm
     '/api/v1/logistics/commodities/snapshots/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { snapshot: snap, history: [snap], lotsAtLocation: [snap], redistributions: [red] } }),
     '/api/v1/logistics/commodities/report': (r: Route) => r.fulfill({ json: { definitionVersion: 'commodity-stock-v1', sourceWatermark: null, periodStart: null, periodEnd: null, positions: 2, counted: 1, unitNotApproved: 1, stale: 0, stockouts: 1, expired: 0,
       expiryRisk: 0, understock: 0, overstock: 0, daysOfStockUnknown: 1, medianDaysOfStock: null, activeFacilities: 3, activeFacilitiesNotReporting: 1, redistributionsOpen: 1, redistributionsReconciled: 0, redistributionsDiscrepancy: 0 } }),
+    '/api/v1/logistics/commodities/report/export$': (r: Route) => r.fulfill({ status: 200, contentType: 'text/csv', headers: { 'Content-Disposition': 'attachment; filename="commodity-report.csv"' }, body: 'field,value\n"positions","2"\n' }),
   };
   test('an officer sees stockouts and unknown days of stock, but no approval or response controls', async ({ page }) => {
     await stub(page, ['logistics.commodities.read', 'logistics.commodities.report.read', 'logistics.commodities.ingest', 'logistics.commodities.redistribute'], handlers);
@@ -2498,6 +2534,9 @@ test.describe('medical commodity pages (stubbed API; backend evidence is in Comm
     await expect(page.getByRole('button', { name: 'Accept request' })).toHaveCount(0);
     await page.goto('/logistics/commodities/reports');
     await expect(page.getByRole('row', { name: /Median days of stock/ }).getByText('Unknown')).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export report (CSV)' }).click();
+    expect((await download).suggestedFilename()).toBe('commodity-report.csv');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a pharmacist sees approval and response controls; French labels', async ({ page }) => {
@@ -2511,6 +2550,24 @@ test.describe('medical commodity pages (stubbed API; backend evidence is in Comm
     await expect(page.getByRole('button', { name: 'Accepter la demande' })).toBeVisible();
     await page.goto('/logistics/commodities');
     await expect(page.getByRole('heading', { level: 1, name: 'Produits médicaux' })).toBeVisible();
+  });
+  test('a source pull goes through the contract connector and an unreachable source is shown as unavailable, never as zero', async ({ page }) => {
+    const pulls = [{ runId: ID, sourceRef: 'mock:down', contractVersion: 'commodity-stock-source-v1', outcome: 'UNAVAILABLE', received: 0, unchanged: 0, stale: 0, refused: 0, actor: 'logofficer.synthetic', at: '2026-12-12T08:00:00Z' }];
+    const posted: unknown[] = [];
+    await stub(page, ['logistics.commodities.read', 'logistics.commodities.source.pull'], { ...handlers,
+      '/api/v1/logistics/commodities/source-pulls$': (r: Route) => {
+        if (r.request().method() !== 'POST') return r.fulfill({ json: pulls });
+        posted.push(r.request().postDataJSON());
+        return r.fulfill({ json: { ...pulls[0], sourceRef: 'mock:lmis', outcome: 'COMPLETED', received: 3 } });
+      } });
+    await signIn(page, '/sign-in');
+    await page.goto('/logistics/commodities');
+    await expect(page.getByRole('row', { name: /mock:down/ }).getByText('Source unavailable')).toBeVisible();
+    await page.getByLabel('Source reference').fill('mock:lmis');
+    await page.getByRole('button', { name: 'Pull from source' }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0]).toMatchObject({ sourceRef: 'mock:lmis' });
+    expect((posted[0] as { runId: string }).runId).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
 

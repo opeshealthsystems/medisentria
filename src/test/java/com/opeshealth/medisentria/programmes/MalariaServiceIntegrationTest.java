@@ -153,4 +153,14 @@ class MalariaServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> malaria.link(a.as(subject("none")), UUID.randomUUID(), e1, a.definition()));
         assertTrue(denials(a.tenant(), "NO_ACTIVE_GRANT") >= 3);
     }
+
+    @Test void eligibleAndListReachRowsBeyondTheFirstPage() { // addendum: no filter after LIMIT
+        Ctx c = ctx();
+        UUID confirmedLeft = episode(c, "link:old-confirmed", "CONFIRMED", CODE);
+        adminSql("insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by,opened_at)"
+            + " select ?, gen_random_uuid(), 'link:open-'||g, ?, ?, ?, 'fixture', clock_timestamp()+interval '1 minute' from generate_series(1,210) g", c.tenant(), SYSTEM, VERSION, CODE);
+        assertTrue(malaria.eligible(c.as(c.malariaOfficer())).stream().anyMatch(e -> e.episodeId().equals(confirmedLeft)), "found behind 210 newer unconfirmed episodes");
+        assertTrue(malaria.list(c.as(c.malariaOfficer()), 1).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> malaria.list(c.as(c.malariaOfficer()), -1));
+    }
 }

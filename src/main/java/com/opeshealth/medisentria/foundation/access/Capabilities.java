@@ -55,6 +55,11 @@ import java.util.Map;
 public final class Capabilities {
     private Capabilities() {}
 
+    /** Capabilities of services whose services honour facility-scope grants (Gate.requireScoped). */
+    static final java.util.Set<String> FACILITY_SCOPED = java.util.Set.of("logistics.commodities.read", "logistics.commodities.report.read", "logistics.commodities.ingest", "logistics.commodities.redistribute",
+        "surveillance.one-health.read", "surveillance.one-health.report.read", "surveillance.one-health.capture",
+        "programmes.maternal-health.read", "programmes.maternal-health.report.read", "programmes.maternal-health.register", "programmes.maternal-health.record", "programmes.maternal-health.review",
+        "integrations.civil-registration.read", "integrations.civil-registration.report.read", "integrations.civil-registration.prepare", "integrations.civil-registration.send");
     public static final Map<String, Gate.Requirement> ALL = new LinkedHashMap<>();
     static {
         ALL.put("governance.consent.read", ConsentGovernanceService.READ);
@@ -349,6 +354,7 @@ public final class Capabilities {
         ALL.put("logistics.commodities.redistribute", com.opeshealth.medisentria.logistics.CommodityService.OFFICER);
         ALL.put("logistics.commodities.respond", com.opeshealth.medisentria.logistics.CommodityService.PHARMACIST);
         ALL.put("logistics.commodities.decide", com.opeshealth.medisentria.logistics.CommodityService.APPROVE);
+        ALL.put("logistics.commodities.source.pull", com.opeshealth.medisentria.logistics.CommodityService.OFFICER);
         ALL.put("administration.imports.read", com.opeshealth.medisentria.imports.ImportService.READ);
         ALL.put("administration.imports.report.read", com.opeshealth.medisentria.imports.ImportService.READ);
         ALL.put("administration.imports.upload", com.opeshealth.medisentria.imports.ImportService.OFFICER);
@@ -405,7 +411,17 @@ public final class Capabilities {
 
     public static List<String> effective(Gate gate, Principal p) {
         List<String> keys = new ArrayList<>();
-        ALL.forEach((key, requirement) -> { if (gate.can(p, requirement)) keys.add(key); });
+        ALL.forEach((key, requirement) -> {
+            boolean held = FACILITY_SCOPED.contains(key) ? gate.canScoped(p, requirement) : gate.can(p, requirement);
+            if (held || (facilityScoped(key) && !gate.heldScopes(p, requirement).isEmpty()
+                    && (!requirement.stepUp() || p.hasStepUp(java.time.Instant.now())))) keys.add(key);
+        });
         return keys;
+    }
+
+    /** Programmes whose services accept facility-scoped grants (Gate.requireScopes); such staff must see these capabilities too. */
+    static boolean facilityScoped(String key) {
+        return key.startsWith("programmes.hiv.") || key.startsWith("programmes.tuberculosis.")
+                || key.startsWith("programmes.noncommunicable-diseases.") || key.startsWith("programmes.neglected-tropical-diseases.");
     }
 }

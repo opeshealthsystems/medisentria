@@ -92,4 +92,16 @@ class OutbreakProtocolRegisterIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.decide(b.as(b.reviewer()), incident, "CONFIRM", "protocol:x"));
         assertEquals(1, svc.proposeProtocol(b.as(b.cmd()), proto("protocol:x", "B50", "steps")).version(), "each tenant numbers its own versions");
     }
+
+    @Test void aReferenceStaysBoundToItsConditionSoAnotherConditionCannotSupersedeIt() {
+        Ctx c = ctx();
+        UUID incident = investigating(c);
+        var b50 = svc.proposeProtocol(c.as(c.cmd()), proto("protocol:shared", "B50", "B50 steps"));
+        svc.decideProtocol(c.as(c.reviewer()), b50.protocolId(), "APPROVE", "approval:b50");
+        // A new version of the same reference for another condition is refused and audited; the B50 version stays in force.
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.proposeProtocol(c.as(c.cmd()), proto("protocol:shared", "A00", "A00 steps")));
+        assertEquals(1, denials(c.tenant(), "PROTOCOL_CONDITION_MISMATCH"));
+        assertTrue(svc.protocols(c.as(c.district())).stream().filter(p -> p.protocolId().equals(b50.protocolId())).findFirst().orElseThrow().inForce());
+        assertEquals("CONFIRMED", svc.decide(c.as(c.reviewer2()), incident, "CONFIRM", "protocol:shared").status());
+    }
 }

@@ -278,6 +278,10 @@ public class OutbreakResponseService {
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         db.queryForList("select pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, "ob_protocol|" + t + "|" + c.protocolRef());
+        // A reference is bound to one condition: a new version can never move it to another condition (that would silently supersede the first condition's protocol).
+        var bound = db.queryForList("select distinct condition_code from ob_protocol where tenant_id=? and protocol_ref=?", String.class, t, c.protocolRef());
+        if (!bound.isEmpty() && !bound.contains(c.conditionCode()))
+            throw gate.reject(p, "OUTBREAK_PROTOCOL_PROPOSE", "ob_protocol", c.protocolId().toString(), "outbreak_response", "PROTOCOL_CONDITION_MISMATCH");
         int next = db.queryForObject("select coalesce(max(version),0)+1 from ob_protocol where tenant_id=? and protocol_ref=?", Integer.class, t, c.protocolRef());
         db.update("insert into ob_protocol(tenant_id,protocol_id,protocol_ref,version,condition_code,title,steps,proposed_by) values (?,?,?,?,?,?,?,?)",
             t, c.protocolId(), c.protocolRef(), next, c.conditionCode(), c.title(), c.steps(), p.actor());

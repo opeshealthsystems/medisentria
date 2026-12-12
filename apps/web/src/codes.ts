@@ -1051,6 +1051,7 @@ const REASONS: Record<string, [string, string]> = {
   VOIDED: ['withdrawn', 'retiré'],
   BALANCED: ['lot balanced', 'lot équilibré'],
   NOT_ACTION_OWNER: ['only the action owner or the coordinator can complete this action', 'seul le responsable de l’action ou le coordonnateur peut terminer cette action'],
+  PROTOCOL_CONDITION_MISMATCH: ['this protocol reference already belongs to another condition; use a new reference', 'cette référence de protocole appartient déjà à une autre affection ; utilisez une nouvelle référence'],
   PROTOCOL_NOT_APPROVED: ['this protocol has no approved version in force for the incident’s condition', 'ce protocole n’a pas de version approuvée en vigueur pour l’affection de l’incident'],
   CONFIRMER_IS_COMMANDER: ['the incident commander cannot confirm or rule out their own outbreak', 'le commandant d’incident ne peut pas confirmer ni écarter sa propre épidémie'],
   REVIEWER_IS_COMMANDER: ['the incident commander cannot review the closing of their own incident', 'le commandant d’incident ne peut pas revoir la clôture de son propre incident'],

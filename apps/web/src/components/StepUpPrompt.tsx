@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { KeyRound, ShieldAlert } from 'lucide-react';
 import { beginSignIn, oidcConfigured, RETURN_KEY } from '../oidc';
 import { usePub } from './PublicShell';
 import { Notice } from './ui';
@@ -20,12 +20,15 @@ export function StepUpPrompt() {
     beginSignIn({ reauth: true }).catch(() => { setBusy(false); setFailed(true); });
   };
   return (
-    <section className="stepup card" aria-labelledby="stepup-title">
-      <h2 id="stepup-title"><ShieldCheck size={20} aria-hidden="true" focusable="false" /> {p('pub.suTitle')}</h2>
-      <p>{p('pub.suBody')}</p>
-      <p className="muted">{p('pub.suWarn')}</p>
-      <button type="button" className="btn primary" disabled={busy} onClick={go}>{busy ? p('pub.suBusy') : p('pub.suButton')}</button>
-      {failed && <Notice kind="error">{p('pub.suFailed')}</Notice>}
+    <section className="stepup" aria-labelledby="stepup-title">
+      <span className="stepup-icon"><ShieldAlert size={24} aria-hidden="true" focusable="false" /></span>
+      <div className="stepup-body">
+        <h2 id="stepup-title">{p('pub.suTitle')}</h2>
+        <p>{p('pub.suBody')}</p>
+        <p className="muted">{p('pub.suWarn')}</p>
+        <button type="button" className="btn primary" disabled={busy} onClick={go}><KeyRound size={20} aria-hidden="true" focusable="false" />{busy ? p('pub.suBusy') : p('pub.suButton')}</button>
+        {failed && <Notice kind="error">{p('pub.suFailed')}</Notice>}
+      </div>
     </section>
   );
 }

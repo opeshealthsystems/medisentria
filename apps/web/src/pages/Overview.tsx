@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { User, UserX } from 'lucide-react';
 import { usePub } from '../components/PublicShell';
 import { Page } from '../components/Page';
 import { Icon } from '../components/icons';
@@ -17,10 +18,13 @@ export function Overview() {
   return (
     <Page areaKey="overview" kind="workspace" title={count ? t('overviewTitle') : p('pub.naTitle')} description={count ? t('overviewBody') : undefined}>
       {count === 0 && (
-        <section className="card no-access" aria-label={p('pub.naTitle')}>
-          <p>{p('pub.naBody')}</p>
-          <ol><li>{p('pub.naStep1')}</li><li>{p('pub.naStep2')}</li></ol>
-          <Link className="btn" to={paths.area('account')}>{p('pub.naAccount')}</Link>
+        <section className="no-access" aria-label={p('pub.naTitle')}>
+          <span className="no-access-icon"><UserX size={28} aria-hidden="true" focusable="false" /></span>
+          <div className="no-access-body">
+            <p>{p('pub.naBody')}</p>
+            <ol className="no-access-steps"><li><span className="no-access-num" aria-hidden="true">1</span><span>{p('pub.naStep1')}</span></li><li><span className="no-access-num" aria-hidden="true">2</span><span>{p('pub.naStep2')}</span></li></ol>
+            <Link className="btn" to={paths.area('account')}><User size={20} aria-hidden="true" focusable="false" />{p('pub.naAccount')}</Link>
+          </div>
         </section>
       )}
       {groups.map((g) => (

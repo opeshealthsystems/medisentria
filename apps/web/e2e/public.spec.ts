@@ -41,8 +41,21 @@ test('landing page is fully available in French and shows no module codes', asyn
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connexion');
 });
 
+const layoutProblems = (page: Page) => page.evaluate(() => {
+  const out: string[] = [];
+  const vis = (e: Element) => { const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none'; };
+  const ctl = [...document.querySelectorAll('a[href], button, input, select, textarea')].filter((e) => vis(e) && !e.closest('.skip'));
+  for (const e of ctl) { const r = e.getBoundingClientRect(); if (r.height < 43.5) out.push(`short target ${e.tagName} "${(e.textContent ?? '').trim().slice(0, 24)}" h=${Math.round(r.height)}`); }
+  for (let i = 0; i < ctl.length; i++) for (let j = i + 1; j < ctl.length; j++) {
+    if (ctl[i].contains(ctl[j]) || ctl[j].contains(ctl[i])) continue;
+    const a = ctl[i].getBoundingClientRect(), b = ctl[j].getBoundingClientRect();
+    if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push(`overlap "${(ctl[i].textContent ?? '').trim().slice(0, 20)}" / "${(ctl[j].textContent ?? '').trim().slice(0, 20)}"`);
+  }
+  return out;
+});
+
 for (const lang of ['en', 'fr'] as const) {
-  test(`landing and sign-in do not overflow or use text under 14px at every width (${lang})`, async ({ page }) => {
+  test(`landing and sign-in: no overflow, small text, overlap or small targets at every width (${lang})`, async ({ page }) => {
     await page.addInitScript((l) => localStorage.setItem('medisentria.lang', l), lang);
     for (const w of WIDTHS) {
       await page.setViewportSize({ width: w, height: 900 });
@@ -50,24 +63,53 @@ for (const lang of ['en', 'fr'] as const) {
         await page.goto(path);
         expect(await noOverflow(page), `${path} overflows at ${w}`).toBe(true);
         expect(await smallText(page), `${path} has small text at ${w}`).toEqual([]);
+        expect(await layoutProblems(page), `${path} layout at ${w}`).toEqual([]);
       }
     }
   });
 }
 
-test('landing and sign-in have no accessibility violations', async ({ page }) => {
-  for (const path of ['/', '/sign-in']) {
-    await page.goto(path);
-    const results = await new AxeBuilder({ page }).analyze();
-    expect(results.violations.map((v) => v.id), path).toEqual([]);
-  }
-});
+for (const motion of ['no-preference', 'reduce'] as const) {
+  test(`landing and sign-in have no accessibility violations (motion: ${motion})`, async ({ browser }) => {
+    const ctx = await browser.newContext({ reducedMotion: motion });
+    const page = await ctx.newPage();
+    for (const path of ['/', '/sign-in']) {
+      await page.goto(path);
+      await page.waitForTimeout(motion === 'reduce' ? 200 : 2500); // let entrance animations settle
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' ')}`), path).toEqual([]);
+    }
+    await ctx.close();
+  });
+}
 
-test('keyboard: skip link is first, and Sign in is reachable by Tab', async ({ page }) => {
+test('keyboard: skip link is first, Sign in is reachable by Tab, and focus is visible', async ({ page }) => {
   await page.goto('/');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
+  let reached = false;
+  for (let i = 0; i < 12 && !reached; i++) {
+    await page.keyboard.press('Tab');
+    const name = await page.evaluate(() => (document.activeElement as HTMLElement)?.textContent?.trim() ?? '');
+    if (name === 'Sign in') {
+      reached = true;
+      const outline = await page.evaluate(() => { const c = getComputedStyle(document.activeElement!); return { w: parseFloat(c.outlineWidth), s: c.outlineStyle }; });
+      expect(outline.s).not.toBe('none');
+      expect(outline.w).toBeGreaterThanOrEqual(2);
+    }
+  }
+  expect(reached).toBe(true);
 });
+
+test("'/' for a signed-in person still goes to the overview", async ({ page }) => {
+  await stub(page, ['audit-trail.read']);
+  await signIn(page);
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/(overview|audit-trail)/);
+});
+
+// PARTIAL: the re-verify prompt (StepUpPrompt) renders only when an identity provider is configured (VITE_OIDC_ISSUER),
+// which the stubbed build (token sign-in) does not set, so it is not covered here; covered by helper unit tests and OIDC dev-server screenshots.
 
 test('test-only token box is labelled as test only', async ({ page }) => {
   await page.goto('/sign-in');

@@ -166,7 +166,8 @@ function Guard({ areaKey, kind }: { areaKey: AreaKey; kind: PageKind }) {
 /** "/" resolves to the last authorised workspace in this session, otherwise the overview. */
 function Landing() {
   const { capabilities, ready, token } = useSession();
-  if (!token) return <PublicLanding />;
+  // A session that just ended goes to sign-in, where the explanation is shown; everyone else signed out sees the public page.
+  if (!token) return sessionStorage.getItem('medisentria.notice') === 'sessionEnded' ? <Navigate to={SIGN_IN_PATH} replace /> : <PublicLanding />;
   if (!ready) return null;
   const last = localStorage.getItem(LAST_ROUTE_KEY);
   const m = last ? matchPath(last) : null;

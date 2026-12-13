@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -134,13 +135,13 @@ export function OutbreaksRecordPage({ id }: { id?: string }) {
           {step.status}
         </Section>
         <Section title={t('obCases')}>
-          {v.caseRefs.length === 0 ? <p className="muted">{t('none')}</p> : <ul>{v.caseRefs.map((c) => <li key={c.ref}>{c.ref}</li>)}</ul>}
+          {(v.caseRefs ?? []).length === 0 ? <p className="muted">{t('none')}</p> : <ul>{(v.caseRefs ?? []).map((c) => <li key={c.ref}>{c.ref}</li>)}</ul>}
           {manage && live && (
             <Form busy={step.busy} submitLabel={t('obLinkCase')} onSubmit={() => send('cases', { episodeId: caseId }, () => setCaseId(''))}>
               <Field label={t('obCaseId')}>{(fid) => <input id={fid} value={caseId} onChange={(e) => setCaseId(e.target.value)} required pattern="[0-9a-fA-F\-]{36}" />}</Field>
             </Form>)}
           <h3>{t('obSamples')}</h3>
-          {v.sampleRefs.length === 0 ? <p className="muted">{t('none')}</p> : <ul>{v.sampleRefs.map((c) => <li key={c.ref}>{c.ref}</li>)}</ul>}
+          {(v.sampleRefs ?? []).length === 0 ? <p className="muted">{t('none')}</p> : <ul>{(v.sampleRefs ?? []).map((c) => <li key={c.ref}>{c.ref}</li>)}</ul>}
           {manage && live && (
             <Form busy={step.busy} submitLabel={t('obLinkSample')} onSubmit={() => send('samples', { sampleRef: sample }, () => setSample(''))}>
               <Field label={t('obSampleRef')}>{(fid) => <input id={fid} value={sample} onChange={(e) => setSample(e.target.value)} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
@@ -148,9 +149,9 @@ export function OutbreaksRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('obTasks')}>
           <Table caption={t('obTasks')} head={[t('obTask'), t('obTaskOwner'), t('obTaskDue'), t('obStatus'), t('actions')]}
-            rows={v.tasks.map((k) => [k.title, k.actionOwner, when(k.dueAt, lang), <StatusBadge key="s" text={k.done ? t('obDone') : k.overdue ? t('obOverdue') : t('obPendingTask')} tone={k.done ? 'success' : k.overdue ? 'danger' : 'info'} />,
+            rows={(v.tasks ?? []).map((k) => [k.title, k.actionOwner, when(k.dueAt, lang), <StatusBadge key="s" text={k.done ? t('obDone') : k.overdue ? t('obOverdue') : t('obPendingTask')} tone={k.done ? 'success' : k.overdue ? 'danger' : 'info'} />,
               !k.done && can('surveillance.outbreaks.task') ? <button key="c" className="btn small" disabled={!outcome || step.busy} onClick={() => send(`tasks/${k.taskId}/complete`, { outcomeRef: outcome })}>{t('obComplete')}</button> : k.outcomeRef ?? ''])} />
-          {can('surveillance.outbreaks.task') && v.tasks.some((k) => !k.done) && <Field label={t('obOutcomeRef')}>{(fid) => <input id={fid} value={outcome} onChange={(e) => setOutcome(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>}
+          {can('surveillance.outbreaks.task') && (v.tasks ?? []).some((k) => !k.done) && <Field label={t('obOutcomeRef')}>{(fid) => <input id={fid} value={outcome} onChange={(e) => setOutcome(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>}
           {manage && live && (
             <Form busy={step.busy} submitLabel={t('obAssign')} onSubmit={() => send('tasks', { taskId: taskKey.forContent(task), ...task, dueAt: new Date(task.dueAt).toISOString() }, () => { taskKey.done(); setTask({ title: '', actionOwner: '', dueAt: '' }); })}>
               <Field label={t('obTask')}>{(fid) => <input id={fid} value={task.title} onChange={(e) => setTask({ ...task, title: e.target.value })} required maxLength={200} />}</Field>
@@ -163,7 +164,7 @@ export function OutbreaksRecordPage({ id }: { id?: string }) {
             {v.pendingTransferId ? (<>
               <Notice kind="info" role="status">{t('obWaiting', { who: v.pendingTransferTo ?? '' })}</Notice>
               {manage && subject === v.pendingTransferTo && <div className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => send(`transfers/${v.pendingTransferId}/acknowledge`)}>{t('obAck')}</button></div>}
-              {manage && subject === v.commander && <div className="row-actions"><button className="btn small" disabled={step.busy} onClick={() => send(`transfers/${v.pendingTransferId}/cancel`, { reasonCode: 'withdrawn_by_sender' })}>{t('obCancelTransfer')}</button></div>}
+              {manage && subject === v.commander && <div className="row-actions"><ConfirmButton className="btn small" label={t('obCancelTransfer')} disabled={step.busy} onConfirm={() => send(`transfers/${v.pendingTransferId}/cancel`, { reasonCode: 'withdrawn_by_sender' })} /></div>}
             </>) : manage && (
               <Form busy={step.busy} submitLabel={t('obTransferDo')} onSubmit={() => send('transfers', { transferId: transferKey.forContent(tr), ...tr }, () => { transferKey.done(); setTr({ toCommander: '', reasonCode: '' }); })}>
                 <Field label={t('obToCommander')}>{(fid) => <input id={fid} value={tr.toCommander} onChange={(e) => setTr({ ...tr, toCommander: e.target.value })} required pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>
@@ -181,7 +182,7 @@ export function OutbreaksRecordPage({ id }: { id?: string }) {
         {can('surveillance.outbreaks.decide') && (v.status === 'CONFIRMED' || v.status === 'RULED_OUT') && (
           <Section title={t('obClose')}>
             <Field label={t('obReviewRef')}>{(fid) => <input id={fid} value={review} onChange={(e) => setReview(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
-            <div className="row-actions"><button className="btn small" disabled={!review || step.busy} onClick={() => send('close', { reviewRef: review })}>{t('obClose')}</button></div>
+            <div className="row-actions"><ConfirmButton className="btn small" label={t('obClose')} disabled={!review || step.busy} onConfirm={() => send('close', { reviewRef: review })} /></div>
           </Section>)}
       </>)}
     </Page>

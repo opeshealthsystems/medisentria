@@ -83,13 +83,13 @@ export function QualityReports() {
     <Page areaKey="reportsDataQuality" kind="reports" title={t('reportsTitle', { area: t('nav.reportsDataQuality') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('dqUnresolved')}>
-          {Object.keys(x.unresolvedByRule).length === 0 ? <p className="muted">{t('dqNone')}</p> : (
-            <Table caption={t('dqUnresolved')} head={[t('dqRule'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.unresolvedByRule).map(([k, n]) => [t(`dqr.${k}` as Key), String(n)])} />)}
-          <Table caption={t('dqBySeverity')} head={[t('dqSeverity'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.unresolvedBySeverity).map(([k, n]) => [t(`dqv.${k}` as Key), String(n)])} />
+          {Object.keys(x.unresolvedByRule ?? {}).length === 0 ? <p className="muted">{t('dqNone')}</p> : (
+            <Table caption={t('dqUnresolved')} head={[t('dqRule'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.unresolvedByRule ?? {}).map(([k, n]) => [t(`dqr.${k}` as Key), String(n)])} />)}
+          <Table caption={t('dqBySeverity')} head={[t('dqSeverity'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.unresolvedBySeverity ?? {}).map(([k, n]) => [t(`dqv.${k}` as Key), String(n)])} />
           <p>{t('dqResolved')}: {x.resolved}</p>
         </Section>
         <Section title={t('dqTrend')}>
-          <Table caption={t('dqTrend')} head={[t('perfPeriod'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.detectedByMonth).map(([k, n]) => [k, String(n)])} />
+          <Table caption={t('dqTrend')} head={[t('perfPeriod'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.detectedByMonth ?? {}).map(([k, n]) => [k, String(n)])} />
         </Section>
       </>)}</Async>
     </Page>

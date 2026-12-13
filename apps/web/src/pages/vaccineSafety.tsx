@@ -134,9 +134,9 @@ export function VaccineSafetyRecordPage({ id }: { id?: string }) {
             </Form>
           </Section>)}
         <Section title={t('vsOutcomes')}>
-          {v.outcomes.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.outcomes ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('vsOutcomes')} head={[t('vsOutcome'), t('vsReviewRef'), t('vsBy'), t('vsAt')]}
-              rows={v.outcomes.map((o) => [t(`vso.${o.outcome}` as Key), o.reviewRef, o.actor, when(o.at, lang)])} />)}
+              rows={(v.outcomes ?? []).map((o) => [t(`vso.${o.outcome}` as Key), o.reviewRef, o.actor, when(o.at, lang)])} />)}
           {can('surveillance.vaccine-safety.outcome') && (v.status === 'ASSESSED' || v.status === 'OUTCOME_RECORDED') && (
             <Form busy={step.busy} submitLabel={t('vsOutcomeDo')} onSubmit={() => send('outcomes', { outcomeId: outcomeKey.forContent(out), ...out }, () => { outcomeKey.done(); setOut({ outcome: 'RECOVERING', reviewRef: '' }); })}>
               <Field label={t('vsOutcome')}>{(fid) => (
@@ -163,8 +163,8 @@ export function VaccineSafetyReports() {
             [t('vsRepLatency'), x.meanHoursToAssessment === null ? t('vsNoLatency') : `${x.meanHoursToAssessment} h`]]} />
         </Section>
         <Section title={t('vsByStatus')}>
-          {x.byStatus.length === 0 ? <p className="muted">{t('vsNone')}</p> : (
-            <Table caption={t('vsByStatus')} head={[t('vsSeriousness'), t('vsStatus'), t('sumCount')]} numeric={[2]} rows={x.byStatus.map((b) => [t(`vsr.${b.seriousness}` as Key), t(`vss.${b.status}` as Key), String(b.reports)])} />)}
+          {(x.byStatus ?? []).length === 0 ? <p className="muted">{t('vsNone')}</p> : (
+            <Table caption={t('vsByStatus')} head={[t('vsSeriousness'), t('vsStatus'), t('sumCount')]} numeric={[2]} rows={(x.byStatus ?? []).map((b) => [t(`vsr.${b.seriousness}` as Key), t(`vss.${b.status}` as Key), String(b.reports)])} />)}
         </Section></>)}</Async>
     </Page>
   );

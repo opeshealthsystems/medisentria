@@ -61,7 +61,7 @@ export interface MorePages<R> { key: string; items: R[]; next: number | null }
 export function appendPage<R>(prev: MorePages<R> | null, requestKey: string, currentKey: string, page: { items: R[]; nextBeforeSeq: number | null }): MorePages<R> | null {
   if (requestKey !== currentKey) return prev;
   const base = prev && prev.key === currentKey ? prev.items : [];
-  return { key: currentKey, items: [...base, ...page.items], next: page.nextBeforeSeq };
+  return { key: currentKey, items: [...base, ...(page.items ?? [])], next: page.nextBeforeSeq };
 }
 
 export function AuditWorkspace() {
@@ -97,7 +97,7 @@ export function AuditWorkspace() {
         </FilterBar>
       </Section>
       <Section title={t('events')}>
-        <Async load={first}>{(loaded) => { const list = [...loaded.items, ...(cur?.items ?? [])]; return (<>
+        <Async load={first}>{(loaded) => { const list = [...(loaded.items ?? []), ...(cur?.items ?? [])]; return (<>
           {list.length === 0 ? <p className="muted">{t('none')}</p> : (
           <Table caption={t('events')} head={[t('when'), t('who'), t('what'), t('result'), t('actions')]}
             rows={list.map((e) => [when(e.occurredAt, lang), e.actor, actionText(e.action, lang), e.decision === 'DENY' ? `${t('denied')}: ${reasonText(e.reasonCode, lang)}` : t('allowed'),
@@ -144,8 +144,8 @@ export function AuditReports() {
       <p className="muted">{t('sourceNote')}</p>
       <Async load={cov}>{(c) => <>
         <Section title={t('coverage')}><p>{t('allowed')}: {c.allowed} · {t('denied')}: {c.denied} · Σ {c.total}</p>
-          <p role="status"><StatusBadge tone={c.integrity.valid ? 'success' : 'danger'} text={`${c.integrity.valid ? t('intact') : t('broken', { seq: c.integrity.brokenAtSeq ?? '?' })} ${t('checked', { n: c.integrity.verifiedCount })}`} /></p></Section>
-        <Section title={t('what')}><Table caption={t('what')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={Object.entries(c.byAction).map(([k, v]) => [actionText(k, lang), String(v)])} /></Section>
+          <p role="status"><StatusBadge tone={c.integrity?.valid ? 'success' : 'danger'} text={`${c.integrity?.valid ? t('intact') : t('broken', { seq: c.integrity?.brokenAtSeq ?? '?' })} ${t('checked', { n: c.integrity?.verifiedCount })}`} /></p></Section>
+        <Section title={t('what')}><Table caption={t('what')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={Object.entries(c.byAction ?? {}).map(([k, v]) => [actionText(k, lang), String(v)])} /></Section>
       </>}</Async>
       <EvidenceExports />
     </Page>

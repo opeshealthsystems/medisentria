@@ -1,3 +1,4 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, apiText } from '../api';
@@ -126,15 +127,15 @@ export function PreventionRecordPage({ id }: { id?: string }) {
         </Section>
 
         <Section title={t('pcAllocations')}>
-          {v.allocations.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.allocations ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('pcAllocations')} head={[t('pcSite'), t('pcLot'), t('pcSupervisor'), t('pcQuantity'), t('pcDelivered'), t('pcUnused'), t('pcWrittenOff'), t('pcUnaccounted'), t('actions')]}
-              rows={v.allocations.map((a) => [a.siteRef, a.lotRef, a.supervisor, String(a.quantity), String(a.delivered), String(a.unusedReturned), String(a.writtenOff), String(a.unaccounted),
+              rows={(v.allocations ?? []).map((a) => [a.siteRef, a.lotRef, a.supervisor, String(a.quantity), String(a.delivered), String(a.unusedReturned), String(a.writtenOff), String(a.unaccounted),
                 a.reconciled ? <StatusBadge key="r" text={t('pcReconciled')} tone="success" /> : live && can('programmes.prevention-campaigns.reconcile') ? (
                   <span key="b" className="row-actions">
                     <input aria-label={`${t('pcUnused')} ${a.siteRef}`} type="number" min={0} value={unused[a.allocationId] ?? ''} onChange={(e) => setUnused({ ...unused, [a.allocationId]: e.target.value })} />
                     <button className="btn small" disabled={step.busy || unused[a.allocationId] === undefined || unused[a.allocationId] === ''} onClick={() => send('reconcile', { allocationId: a.allocationId, unusedReturned: Number(unused[a.allocationId]), reasonCode: reason || null })}>{t('pcReconcile')}</button>
                   </span>) : ''])} />)}
-          {live && can('programmes.prevention-campaigns.reconcile') && v.allocations.some((a) => !a.reconciled) && <Field label={t('pcWriteOffReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODERE} />}</Field>}
+          {live && can('programmes.prevention-campaigns.reconcile') && (v.allocations ?? []).some((a) => !a.reconciled) && <Field label={t('pcWriteOffReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODERE} />}</Field>}
           {live && v.status === 'APPROVED' && can('programmes.prevention-campaigns.allocate') && (
             <Form busy={step.busy} submitLabel={t('pcAllocate')} onSubmit={() => send('allocations', { allocationId: keys.alloc.forContent(al), ...al, quantity: Number(al.quantity) }, () => { keys.alloc.done(); setAl({ siteRef: '', lotRef: '', supervisor: '', quantity: '' }); })}>
               <Field label={t('pcSite')}>{(fid) => <input id={fid} value={al.siteRef} onChange={(e) => setAl({ ...al, siteRef: e.target.value })} required pattern={SITERE} placeholder="facility:…" aria-describedby="pc-site-hint" />}</Field>
@@ -147,21 +148,21 @@ export function PreventionRecordPage({ id }: { id?: string }) {
 
         <Section title={t('pcDeliveries')}>
           <Notice kind="info" role="note">{t('pcDeliveryNote')}</Notice>
-          {v.deliveries.length === 0 ? <p className="muted">{t('none')}</p> : (
+          {(v.deliveries ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('pcDeliveries')} head={[t('pcDay'), t('pcSite'), t('pcKind'), t('pcDeliveryRef'), t('pcCohortRef'), t('pcPersons'), t('pcQuantity'), t('pcStatus')]}
-              rows={v.deliveries.map((d) => {
-                const reconciled = v.allocations.find((a) => a.allocationId === d.allocationId)?.reconciled ?? false;
+              rows={(v.deliveries ?? []).map((d) => {
+                const reconciled = (v.allocations ?? []).find((a) => a.allocationId === d.allocationId)?.reconciled ?? false;
                 const status = d.voided ? <StatusBadge key="v" text={`${t('pcVoided')}: ${d.voidReason ?? ''}`} tone="danger" />
                   : live && !reconciled && can('programmes.prevention-campaigns.void') ? (
                     <span key="a" className="row-actions">
                       <input aria-label={`${t('pcVoidReason')} ${d.deliveryRef}`} value={voidReason[d.deliveryId] ?? ''} onChange={(e) => setVoidReason({ ...voidReason, [d.deliveryId]: e.target.value })} pattern={CODERE} />
-                      <button className="btn small" disabled={step.busy || !voidReason[d.deliveryId]} onClick={() => send('voids', { deliveryId: d.deliveryId, reasonCode: voidReason[d.deliveryId] })}>{t('pcVoid')}</button>
+                      <ConfirmButton className="btn small" label={t('pcVoid')} disabled={step.busy || !voidReason[d.deliveryId]} onConfirm={() => send('voids', { deliveryId: d.deliveryId, reasonCode: voidReason[d.deliveryId] })} />
                     </span>) : <StatusBadge key="k" text={t('pcCounted')} tone="success" />;
-                return [d.day, v.allocations.find((a) => a.allocationId === d.allocationId)?.siteRef ?? '', t(`pcs.${d.evidenceKind}` as Key), d.deliveryRef, d.cohortRef ?? '—', String(d.personsReached), String(d.quantity), status];
+                return [d.day, (v.allocations ?? []).find((a) => a.allocationId === d.allocationId)?.siteRef ?? '', t(`pcs.${d.evidenceKind}` as Key), d.deliveryRef, d.cohortRef ?? '—', String(d.personsReached), String(d.quantity), status];
               })} />)}
-          {live && can('programmes.prevention-campaigns.deliver') && v.allocations.length > 0 && (
+          {live && can('programmes.prevention-campaigns.deliver') && (v.allocations ?? []).length > 0 && (
             <Form busy={step.busy} submitLabel={t('pcRecord')} onSubmit={() => send('deliveries', { deliveryId: keys.deliver.forContent(dv), allocationId: dv.allocationId, deliveryRef: dv.deliveryRef, evidenceKind: dv.evidenceKind, cohortRef: ind ? dv.cohortRef : null, personsReached: ind ? 1 : Number(dv.personsReached), quantity: Number(dv.quantity), day: dv.day }, () => { keys.deliver.done(); setDv({ ...dv, deliveryRef: '', cohortRef: '', personsReached: '1', quantity: '1' }); })}>
-              <Field label={t('pcSite')}>{(fid) => <select id={fid} value={dv.allocationId} onChange={(e) => setDv({ ...dv, allocationId: e.target.value })} required><option value="">—</option>{v.allocations.map((a) => <option key={a.allocationId} value={a.allocationId}>{`${a.siteRef} / ${a.lotRef}`}</option>)}</select>}</Field>
+              <Field label={t('pcSite')}>{(fid) => <select id={fid} value={dv.allocationId} onChange={(e) => setDv({ ...dv, allocationId: e.target.value })} required><option value="">—</option>{(v.allocations ?? []).map((a) => <option key={a.allocationId} value={a.allocationId}>{`${a.siteRef} / ${a.lotRef}`}</option>)}</select>}</Field>
               <Field label={t('pcKind')}>{(fid) => <select id={fid} value={dv.evidenceKind} onChange={(e) => setDv({ ...dv, evidenceKind: e.target.value })}><option value="AGGREGATE">{t('pcs.AGGREGATE')}</option><option value="INDIVIDUAL">{t('pcs.INDIVIDUAL')}</option></select>}</Field>
               <Field label={t('pcDeliveryRef')}>{(fid) => <input id={fid} value={dv.deliveryRef} onChange={(e) => setDv({ ...dv, deliveryRef: e.target.value })} required pattern={REFRE} />}</Field>
               {ind ? <Field label={t('pcCohortRef')}>{(fid) => <input id={fid} value={dv.cohortRef} onChange={(e) => setDv({ ...dv, cohortRef: e.target.value })} required pattern={OPAQUE} />}</Field>
@@ -174,7 +175,7 @@ export function PreventionRecordPage({ id }: { id?: string }) {
         {live && v.status === 'APPROVED' && can('programmes.prevention-campaigns.close') && (
           <Section title={t('pcClose')}>
             <Field label={t('pcReviewRef')}>{(fid) => <input id={fid} value={review} onChange={(e) => setReview(e.target.value)} pattern={REFRE} />}</Field>
-            <div className="row-actions"><button className="btn small" disabled={!review || step.busy} onClick={() => send('close', { reviewRef: review })}>{t('pcCloseDo')}</button></div>
+            <div className="row-actions"><ConfirmButton className="btn small" label={t('pcCloseDo')} disabled={!review || step.busy} onConfirm={() => send('close', { reviewRef: review })} /></div>
           </Section>)}
       </>)}
     </Page>
@@ -230,15 +231,15 @@ export function PreventionReports() {
         <Section title={t('pcByRound')}>
           <Notice kind="info" role="note">{t('pcCoverageNote')}</Notice>
           <dl className="facts"><dt>{t('pcDefinition')}</dt><dd>{x.definitionVersion}</dd><dt>{t('pcFreshness')}</dt><dd>{t(`pcs.${x.freshness}` as Key)}</dd><dt>{t('pcWatermark')}</dt><dd>{x.sourceWatermark ?? na}</dd></dl>
-          {x.rounds.length === 0 ? <p className="muted">{t('pcNone')}</p> : (
+          {(x.rounds ?? []).length === 0 ? <p className="muted">{t('pcNone')}</p> : (
             <Table caption={t('pcByRound')} head={[t('pcRound'), t('pcCampaigns'), t('pcQuantity'), t('pcDelivered'), t('pcUnused'), t('pcWrittenOff'), t('pcUnaccounted'), t('pcReachedAggregate'), t('pcReachedIndividual'), t('pcDenominator'), t('pcCoverage'), t('pcVariance')]}
-              rows={x.rounds.map((o) => [o.roundRef, `${o.closed} / ${o.campaigns}`, String(o.allocated), String(o.delivered), String(o.unusedReturned), String(o.writtenOff), String(o.unaccounted), String(o.personsAggregate), String(o.personsIndividual),
+              rows={(x.rounds ?? []).map((o) => [o.roundRef, `${o.closed} / ${o.campaigns}`, String(o.allocated), String(o.delivered), String(o.unusedReturned), String(o.writtenOff), String(o.unaccounted), String(o.personsAggregate), String(o.personsIndividual),
                 o.denominator === null ? na : String(o.denominator), pct(o.coveragePercent, na), pct(o.deliveryVariancePercent, na)])} />)}
         </Section>
         <Section title={t('pcExceptions')}>
-          {x.exceptions.length === 0 ? <p className="muted">{t('pcNoExceptions')}</p> : (
+          {(x.exceptions ?? []).length === 0 ? <p className="muted">{t('pcNoExceptions')}</p> : (
             <Table caption={t('pcExceptions')} head={[t('pcRef'), t('pcSite'), t('pcLot'), t('pcQuantity'), t('pcDifference'), t('what'), t('pcReason')]}
-              rows={x.exceptions.map((e) => [e.campaignRef, e.siteRef ?? '—', e.lotRef ?? '—', String(e.quantity), String(e.difference), reasonText(e.code, lang), e.reasonCode ?? '—'])} />)}
+              rows={(x.exceptions ?? []).map((e) => [e.campaignRef, e.siteRef ?? '—', e.lotRef ?? '—', String(e.quantity), String(e.difference), reasonText(e.code, lang), e.reasonCode ?? '—'])} />)}
         </Section>
         <Exports />
       </>)}</Async>

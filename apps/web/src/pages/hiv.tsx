@@ -64,7 +64,7 @@ export function HivWorkspace() {
         <Async load={records}>{(rows) => (
           <Table caption={t('hivList')} head={[t('hivEnrolRef'), t('hivStill'), t('hivOutcome'), t('hivFollowUp'), t('actions')]}
             rows={rows.map((r) => [r.enrolmentRef, r.stillConfirmed ? t('hivYes') : t('hivNo'), r.latestOutcome ? label(STATE_LABELS, r.latestOutcome, lang) : t('hivNoOutcome'),
-              r.followUp ? t(r.followUp.done ? 'hivFollowDone' : r.followUp.overdue ? 'hivFollowOverdue' : 'hivFollowOpen') : '—',
+              r.followUp ? t(r.followUp?.done ? 'hivFollowDone' : r.followUp?.overdue ? 'hivFollowOverdue' : 'hivFollowOpen') : '—',
               <Link key={r.recordId} className="btn small" to={paths.record('programmesHiv', r.recordId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>
@@ -114,9 +114,9 @@ export function HivRecordPage({ id }: { id?: string }) {
         <Section title={t('hivMilestones')}>
           <p className="muted">{t('hivNoClinical')}</p>
           {can('programmes.hiv.verify') && <Field label={t('hivVerifyReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>}
-          {v.milestones.length === 0 ? <p className="muted">{t('hivNoMilestones')}</p> : (
+          {(v.milestones ?? []).length === 0 ? <p className="muted">{t('hivNoMilestones')}</p> : (
             <Table caption={t('hivMilestones')} head={[t('hivKind'), t('hivSource'), t('hivResult'), t('hivDate'), t('hivVerification')]}
-              rows={v.milestones.map((m) => [label(STATE_LABELS, m.kind, lang), m.sourceEvidence, label(STATE_LABELS, m.resultCode, lang), when(m.occurredOn, lang),
+              rows={(v.milestones ?? []).map((m) => [label(STATE_LABELS, m.kind, lang), m.sourceEvidence, label(STATE_LABELS, m.resultCode, lang), when(m.occurredOn, lang),
                 m.verification ? <StatusBadge key="s" text={label(STATE_LABELS, m.verification, lang)} tone={m.verification === 'VERIFIED' ? 'success' : 'danger'} />
                   : can('programmes.hiv.verify')
                     ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(m.milestoneId, 'VERIFIED')}>{t('hivVerify')}</button>
@@ -137,9 +137,9 @@ export function HivRecordPage({ id }: { id?: string }) {
         <Section title={t('hivFollowUp')}>
           {v.followUp ? (
             <dl className="facts">
-              <dt>{t('hivAssignee')}</dt><dd>{v.followUp.assignee}</dd>
-              <dt>{t('hivDue')}</dt><dd>{v.followUp.dueOn}</dd>
-              <dt>{t('status')}</dt><dd>{t(v.followUp.done ? 'hivFollowDone' : v.followUp.overdue ? 'hivFollowOverdue' : 'hivFollowOpen')}</dd>
+              <dt>{t('hivAssignee')}</dt><dd>{v.followUp?.assignee}</dd>
+              <dt>{t('hivDue')}</dt><dd>{v.followUp?.dueOn}</dd>
+              <dt>{t('status')}</dt><dd>{t(v.followUp?.done ? 'hivFollowDone' : v.followUp?.overdue ? 'hivFollowOverdue' : 'hivFollowOpen')}</dd>
             </dl>) : <p className="muted">{t('hivNoFollowUp')}</p>}
           {can('programmes.hiv.follow-up.assign') && (
             <Form busy={assign.busy} submitLabel={t('hivAssign')} onSubmit={submitAssign}>
@@ -164,7 +164,7 @@ export function HivReports() {
       <Async load={report}>{(r) => (
         <Section title={t('hivRepTitle')}>
           <Table caption={t('hivRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
-            ...r.cascade.map((c) => [t(`hivc.${c.indicator}` as Key), c.suppressed ? t('hivRepWithheld') : String(c.value)]),
+            ...(r.cascade ?? []).map((c) => [t(`hivc.${c.indicator}` as Key), c.suppressed ? t('hivRepWithheld') : String(c.value)]),
             [t('hivRepPercent'), r.suppressedPercentOfTested ?? t('repNoData')],
             [t('hivRepUnverified'), String(r.unverifiedMilestones)], [t('hivRepOverdue'), String(r.followUpOverdue)],
             [t('hivRepVersion'), r.definitionVersion ?? t('repNoData')], [t('hivRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />

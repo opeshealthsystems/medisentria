@@ -934,6 +934,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(reviewer.getByText('Outbreak confirmed').first()).toBeVisible();
     await reviewer.getByLabel('Review reference', { exact: true }).fill('review:real-1');
     await reviewer.getByRole('button', { name: 'Close incident' }).last().click();
+    await reviewer.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(reviewer.getByText('every response task must be complete before closing')).toBeVisible();
     await reviewer.screenshot({ path: `${SHOTS}/outbreak-record-en-desktop.png`, fullPage: true });
 
@@ -943,6 +944,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await district.getByRole('button', { name: 'Mark complete' }).click();
     await expect(district.getByText('Done').first()).toBeVisible();
     await reviewer.getByRole('button', { name: 'Close incident' }).last().click();
+    await reviewer.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(reviewer.getByText('Closed').first()).toBeVisible();
 
     const report = await asUser(browser, 'district.synthetic', '/surveillance/outbreaks/reports', 'fr');
@@ -1171,6 +1173,7 @@ test.describe.serial('emergency coordination on the real stack', () => {
     await authority.goto(path);
     await authority.getByLabel('Closing review reference', { exact: true }).fill('review:real-after-action-1');
     await authority.getByRole('button', { name: 'Close emergency' }).click();
+    await authority.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(authority.getByText('every action must be done or waived with a reason before closing')).toBeVisible();
     const district = await asUser(browser, 'district.synthetic', path);
     await district.getByLabel('Outcome reference', { exact: true }).fill('outcome:real-centre-open');
@@ -1180,6 +1183,7 @@ test.describe.serial('emergency coordination on the real stack', () => {
     await authority.screenshot({ path: `${SHOTS}/emergency-record-en-desktop.png`, fullPage: true });
     await authority.getByLabel('Closing review reference', { exact: true }).fill('review:real-after-action-1');
     await authority.getByRole('button', { name: 'Close emergency' }).click();
+    await authority.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(authority.getByText('Closed').first()).toBeVisible();
 
     const report = await asUser(browser, 'district.synthetic', '/emergencies/coordination/reports', 'fr');
@@ -1284,12 +1288,14 @@ test.describe.serial('vaccination campaigns on the real stack', () => {
     await epi.goto(path);
     await epi.getByLabel('Closing review reference', { exact: true }).fill('review:real-close-1');
     await epi.getByRole('button', { name: 'Close campaign' }).click();
+    await epi.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(epi.getByText('doses issued do not equal administered, wasted and returned; the difference needs a reason')).toBeVisible();
     await epi.getByLabel('Reason for doses written off', { exact: true }).fill('cold_box_failure');
     await epi.getByRole('button', { name: 'Reconcile this lot' }).click();
     await expect(epi.getByText('Reconciled').first()).toBeVisible();
     await epi.getByLabel('Closing review reference', { exact: true }).fill('review:real-close-1');
     await epi.getByRole('button', { name: 'Close campaign' }).click();
+    await epi.getByRole('button', { name: 'Confirm', exact: true }).click();
     await expect(epi.getByText('Closed').first()).toBeVisible();
     await epi.screenshot({ path: `${SHOTS}/campaign-record-en-desktop.png`, fullPage: true });
 

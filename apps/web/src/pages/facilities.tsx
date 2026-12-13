@@ -38,7 +38,7 @@ export function queuePath(state: string, cursor: string | null): string {
 export function queueCursor(state: string, first: { state: string; page: QueuePage } | null, more: { state: string; next: string | null } | null): string | null {
   if (!first || first.state !== state) return null;
   if (more && more.state === state) return more.next;
-  return first.page.nextCursor;
+  return first.page?.nextCursor ?? null;
 }
 
 function ReviewQueue() {
@@ -128,7 +128,7 @@ export function FacilitiesWorkspace() {
         <Section title={t('verified')}>
           <Async load={report}>{(r) => (
           <Table caption={t('verified')} head={[t('facCode'), t('status'), t('facExpiry'), t('actions')]}
-            rows={r.verified.map((v) => [v.officialCode, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={toneOf(v.state)} />, v.licenceExpiry,
+            rows={(r.verified ?? []).map((v) => [v.officialCode, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={toneOf(v.state)} />, v.licenceExpiry,
               <Link key={v.facilityRef} className="btn small" to={paths.record('facilities', v.facilityRef)}>{t('openRecord')}</Link>])} />
           )}</Async>
         </Section>
@@ -166,7 +166,7 @@ export function FacilitiesRecord({ id }: { id?: string }) {
             </div>
           )}
           {can('facilities.review') && v.state === 'ACTIVATED' && (
-            <Form busy={step.busy} submitLabel={t('facSuspend')} onSubmit={() => move('suspension')}>
+            <Form busy={step.busy} confirm submitLabel={t('facSuspend')} onSubmit={() => move('suspension')}>
               <Field label={t('facSuspendReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} required pattern="[A-Z][A-Z0-9_]{2,59}" />}</Field>
             </Form>
           )}
@@ -184,8 +184,8 @@ export function FacilitiesReports() {
     <Page areaKey="facilities" kind="reports" title={t('reportsTitle', { area: t('nav.facilities') })}>
       <p className="muted">{t('sourceNote')}</p>
       <Async load={report}>{(r) => <>
-        <Section title={t('verified')}><Table caption={t('verified')} head={[t('facCode'), t('status'), t('facExpiry')]} rows={r.verified.map((v) => [v.officialCode, label(STATE_LABELS, v.state, lang), v.licenceExpiry])} /></Section>
-        <Section title={t('expiringLicences')}><Table caption={t('expiringLicences')} head={[t('facCode'), t('facExpiry')]} rows={r.licenceExpiringWithin60Days.map((v) => [v.officialCode, v.licenceExpiry])} /></Section>
+        <Section title={t('verified')}><Table caption={t('verified')} head={[t('facCode'), t('status'), t('facExpiry')]} rows={(r.verified ?? []).map((v) => [v.officialCode, label(STATE_LABELS, v.state, lang), v.licenceExpiry])} /></Section>
+        <Section title={t('expiringLicences')}><Table caption={t('expiringLicences')} head={[t('facCode'), t('facExpiry')]} rows={(r.licenceExpiringWithin60Days ?? []).map((v) => [v.officialCode, v.licenceExpiry])} /></Section>
       </>}</Async>
     </Page>
   );

@@ -65,9 +65,9 @@ export function RegionsWorkspace() {
           <Field label={t('status')}>{(id) => <select id={id} value={status} onChange={(e) => setFilters({ status: e.target.value })}><option value="">{t('filterAll')}</option>{VERSION_STATUSES.map((s) => <option key={s} value={s}>{label(STATE_LABELS, s, lang)}</option>)}</select>}</Field>
           <Field label={t('regFilterSearch')}>{(id) => <input id={id} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={120} />}</Field>
         </FilterBar>
-        <Async load={report}>{(r) => filterVersions(r.versions, status, search).length === 0 ? <p className="muted">{t('filterNoMatch')}</p> : (
+        <Async load={report}>{(r) => filterVersions(r.versions ?? [], status, search).length === 0 ? <p className="muted">{t('filterNoMatch')}</p> : (
         <Table caption={t('versions')} head={[t('regAuthority'), t('regEffective'), t('status'), t('actions')]}
-          rows={filterVersions(r.versions, status, search).map((v) => [v.authorityRef, v.effectiveFrom, <StatusBadge key="s" text={label(STATE_LABELS, v.status, lang)} tone={toneOf(v.status)} />,
+          rows={filterVersions(r.versions ?? [], status, search).map((v) => [v.authorityRef, v.effectiveFrom, <StatusBadge key="s" text={label(STATE_LABELS, v.status, lang)} tone={toneOf(v.status)} />,
             <Link key={v.versionId} className="btn small" to={paths.record('regions', v.versionId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>
@@ -103,7 +103,7 @@ export function RegionsRecord({ id }: { id?: string }) {
         </Section>
       )}
       <Section title={t('regCompare')}>
-        <Async load={diff}>{(d) => <><p>{t('added')}: {d.added.join(', ') || '–'}</p><p>{t('removed')}: {d.removed.join(', ') || '–'}</p><p>{t('changed')}: {d.changed.join(', ') || '–'}</p></>}</Async>
+        <Async load={diff}>{(d) => <><p>{t('added')}: {(d.added ?? []).join(', ') || '–'}</p><p>{t('removed')}: {(d.removed ?? []).join(', ') || '–'}</p><p>{t('changed')}: {(d.changed ?? []).join(', ') || '–'}</p></>}</Async>
       </Section>
       {v && v.status !== 'PUBLISHED' && can('administrative-areas.publish') && (
         <Section title={t('regPublish')}>
@@ -125,9 +125,9 @@ export function RegionsReports() {
       <p className="muted">{t('sourceNote')}</p>
       <Async load={report}>{(r) => <>
         <Section title={t('versions')}><Table caption={t('versions')} head={[t('regAuthority'), t('regEffective'), t('status'), t('sumCount')]} numeric={[3]}
-          rows={r.versions.map((v) => [v.authorityRef, v.effectiveFrom, label(STATE_LABELS, v.status, lang), String(v.unitCount)])} /></Section>
+          rows={(r.versions ?? []).map((v) => [v.authorityRef, v.effectiveFrom, label(STATE_LABELS, v.status, lang), String(v.unitCount)])} /></Section>
         <Section title={t('unmapped')}><p><strong>{r.unmappedFacilities}</strong></p>
-          {r.unmappedFacilityRefs.length > 0 && <ul>{r.unmappedFacilityRefs.map((f) => <li key={f}><Link to={paths.record('facilities', f)}>{f}</Link></li>)}</ul>}</Section>
+          {(r.unmappedFacilityRefs ?? []).length > 0 && <ul>{(r.unmappedFacilityRefs ?? []).map((f) => <li key={f}><Link to={paths.record('facilities', f)}>{f}</Link></li>)}</ul>}</Section>
       </>}</Async>
       <RegionsReportExport />
     </Page>

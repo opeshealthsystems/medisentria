@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, downloadCsv } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
@@ -24,9 +25,18 @@ const editionOf = (system: string) => (system.endsWith('/icd-10') ? 'WHO_ICD10' 
 
 interface Pointer { seq: number; action: string; releaseId: string; previousReleaseId: string | null; approvalRef: string; actor: string; occurredAt: string }
 
+const RELEASE_STATUSES = ['ACTIVE', 'IMPORTED', 'SUPERSEDED'] as const;
+const CODE_SET_FILTERS = { system: oneOf(SYSTEMS.map(([u]) => u)), status: oneOf(RELEASE_STATUSES) };
+/** Server-side release filter query (system and status are filtered in SQL before the limit). */
+export function releaseQuery(system: string, status: string): string {
+  const qs = new URLSearchParams({ ...(system ? { system } : {}), ...(status ? { status } : {}) }).toString();
+  return `/terminology/releases${qs ? `?${qs}` : ''}`;
+}
+
 export function CodeSetsWorkspace() {
   const { t, lang, can } = useSession();
-  const releases = useLoad(() => api<Release[]>('GET', '/terminology/releases'));
+  const [{ system, status }, setFilters] = useUrlFilters(CODE_SET_FILTERS);
+  const releases = useLoad(() => api<Release[]>('GET', releaseQuery(system, status)), [system, status]);
   const imp = useAction(); const look = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ system: SYSTEMS[0][0], version: '', licence: '', concepts: '' });
@@ -56,7 +66,11 @@ export function CodeSetsWorkspace() {
         </Section>
       )}
       <Section title={t('csReleases')}>
-        <Async load={releases}>{(list) => (
+        <FilterBar>
+          <Field label={t('csSystem')}>{(id) => <select id={id} value={system} onChange={(e) => setFilters({ system: e.target.value })}><option value="">{t('filterAll')}</option>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
+          <Field label={t('status')}>{(id) => <select id={id} value={status} onChange={(e) => setFilters({ status: e.target.value })}><option value="">{t('filterAll')}</option>{RELEASE_STATUSES.map((s) => <option key={s} value={s}>{label(STATE_LABELS, s, lang)}</option>)}</select>}</Field>
+        </FilterBar>
+        <Async load={releases}>{(list) => list.length === 0 ? <p className="muted">{t('filterNoMatch')}</p> : (
         <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('actions')]}
           rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), <StatusBadge key="s" text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} />,
             <Link key={r.releaseId} className="btn small" to={paths.record('codeSets', r.releaseId)}>{t('openRecord')}</Link>])} />

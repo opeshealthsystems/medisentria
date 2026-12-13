@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendPage, EMPTY_FILTER, exportActions, exportDownloadPath, periodFromDates, registerQuery } from './audit';
+import { appendPage, asRegisterPage, EMPTY_FILTER, exportActions, exportDownloadPath, periodFromDates, registerQuery } from './audit';
 import { actionText, reasonText } from '../codes';
 
 describe('audit evidence export helpers', () => {
@@ -58,5 +58,14 @@ describe('older-page responses after a filter change', () => {
     const one = appendPage(null, k, k, { items: [3], nextBeforeSeq: 3 });
     expect(appendPage(one, k, k, { items: [2], nextBeforeSeq: null })).toEqual({ key: k, items: [3, 2], next: null });
     expect(appendPage({ key: 'old', items: [9], next: 9 }, k, k, { items: [1], nextBeforeSeq: null })).toEqual({ key: k, items: [1], next: null });
+  });
+});
+
+describe('empty or malformed register responses', () => {
+  it('treats [], null, an empty body or a missing items list as an empty page', () => {
+    for (const x of [[], null, undefined, '', {}, { items: null }]) expect(asRegisterPage(x)).toEqual({ items: [], nextBeforeSeq: null });
+  });
+  it('keeps a well-formed page', () => {
+    expect(asRegisterPage({ items: [1], nextBeforeSeq: 4 })).toEqual({ items: [1], nextBeforeSeq: 4 });
   });
 });

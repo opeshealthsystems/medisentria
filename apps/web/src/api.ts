@@ -12,7 +12,7 @@ export class ApiError extends Error {
 const BASE = '/api/v1/foundation';
 
 /** Top-level API families served at /api/v1/<family>/...; everything else (including account security at /identity/report etc.) is a foundation endpoint. */
-const TOP_LEVEL = ['/surveillance/', '/support/', '/emergencies/', '/logistics/', '/programmes/', '/reports/', '/dashboard/', '/synchronisation/',
+const TOP_LEVEL = ['/surveillance/', '/episodes/', '/snapshot', '/support/', '/emergencies/', '/logistics/', '/programmes/', '/reports/', '/dashboard/', '/synchronisation/',
   '/administration/', '/integrations/', '/documents', '/analytics/', '/governance/', '/community/', '/operations/', '/imports/',
   // Only patient identity lives under /api/v1/identity; account security (/identity/report, /identity/invitations, ...) is /api/v1/foundation/identity.
   '/identity/patients'];

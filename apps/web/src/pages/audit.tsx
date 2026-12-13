@@ -49,7 +49,12 @@ export function registerQuery(f: RegisterFilter, beforeSeq: number | null, limit
   return `/audit/register?${q.toString()}`;
 }
 
-interface RegisterPage { items: Row[]; nextBeforeSeq: number | null }
+
+/** Tolerate an empty or malformed response (e.g. [] or no body): treat it as an empty page rather than crash. */
+export function asRegisterPage<R>(x: unknown): { items: R[]; nextBeforeSeq: number | null } {
+  const o = x && typeof x === 'object' && !Array.isArray(x) ? (x as { items?: unknown; nextBeforeSeq?: unknown }) : {};
+  return { items: Array.isArray(o.items) ? (o.items as R[]) : Array.isArray(x) ? (x as R[]) : [], nextBeforeSeq: typeof o.nextBeforeSeq === 'number' ? o.nextBeforeSeq : null };
+}
 
 export interface MorePages<R> { key: string; items: R[]; next: number | null }
 /** Append an older page only if it was requested for the filter still applied; a response for an earlier filter is dropped. */
@@ -63,7 +68,7 @@ export function AuditWorkspace() {
   const { t, lang } = useSession();
   const [draft, setDraft] = useState<RegisterFilter>(EMPTY_FILTER);
   const [applied, setApplied] = useState<RegisterFilter>(EMPTY_FILTER);
-  const first = useLoad(() => api<RegisterPage>('GET', registerQuery(applied, null) ?? registerQuery(EMPTY_FILTER, null)!), [applied]);
+  const first = useLoad(() => api<unknown>('GET', registerQuery(applied, null) ?? registerQuery(EMPTY_FILTER, null)!).then((x) => asRegisterPage<Row>(x)), [applied]);
   const [more, setMore] = useState<MorePages<Row> | null>(null);
   const appliedKey = registerQuery(applied, null) ?? '';
   const keyRef = useRef(appliedKey); keyRef.current = appliedKey;
@@ -98,7 +103,7 @@ export function AuditWorkspace() {
               <Link key={e.seq} className="btn small" to={paths.record('auditTrail', e.seq)}>{t('openRecord')}</Link>])} />)}
           {next !== null && <button className="btn" disabled={page.busy} onClick={async () => {
             const requestKey = appliedKey;
-            const r = await page.run(() => api<RegisterPage>('GET', registerQuery(applied, next)!));
+            const r = await page.run(() => api<unknown>('GET', registerQuery(applied, next)!).then((x) => asRegisterPage<Row>(x)));
             if (r) setMore((m) => appendPage(m, requestKey, keyRef.current, r));
           }}>{t('auMore')}</button>}
           {page.status}

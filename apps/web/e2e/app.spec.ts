@@ -67,7 +67,7 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
   const table: [RegExp, Handler][] = [
     [/\/access\/me$/, json({ subject: 'tester', roles, capabilities: caps })],
     [/\/access\/grants$/, json([grant])], [/\/access\/grants\/[0-9a-f-]{36}$/, json({ grant, requestedAt: '2026-01-01T09:00:00Z', decisions: [{ state: 'APPROVED', actor: 'approver-1', approvalRef: 'approval:history-1', occurredAt: '2026-01-01T10:00:00Z' }] })], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
-    [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)], [/\/api\/v1\/foundation\/facilities(\?.*)?$/, json([facility])],
+    [/\/facilities\/review-queue/, json({ items: [{ ...facility, licenceRef: 'LIC-1', representativeRef: 'REP-1' }], nextCursor: null })], [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)], [/\/api\/v1\/foundation\/facilities(\?.*)?$/, json([facility])],
     [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/[0-9a-f-]{36}$/, json(version)], [/\/terminology\/releases\/[0-9a-f-]{36}$/, json(release)], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
     [/\/terminology\/releases$/, json([release])], [/\/terminology\/history\?/, json([{ seq: 1, action: 'PUBLISH', releaseId: ID, previousReleaseId: null, approvalRef: 'approval:pub-1', actor: 'reviewer-1', occurredAt: '2026-01-01T10:00:00Z' }])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
     [/\/audit\/register\/\d+$/, json(auditRow)], [/\/audit\/register\?/, json({ items: [auditRow], nextBeforeSeq: null })], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
@@ -110,6 +110,47 @@ test.describe('facility register, suspension and governed exports', () => {
     await page.getByRole('button', { name: 'Download CSV' }).click();
     await expect(page.getByText('Export downloaded (recorded in the audit trail).')).toBeVisible();
     expect(seen).toContain('export');
+  });
+
+  test('reviewer queue lists pending facilities; a flagged duplicate offers only resolution; licence and representative references shown', async ({ page }) => {
+    const seen: string[] = [];
+    await stub(page, ['facilities.read', 'facilities.review'], {
+      [`/facilities/${ID}$`]: (r) => r.fulfill({ json: { ...facility, state: 'DUPLICATE_FLAGGED', licenceRef: 'LIC-9', representativeRef: 'REP-9' } }),
+    });
+    page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.endsWith('/review-queue')) seen.push(u.search); });
+    await signIn(page);
+    await page.goto('/facilities');
+    await expect(page.getByRole('table', { name: 'Review queue' }).getByText('FAC-DEMO-1')).toBeVisible();
+    await page.getByLabel('Review stage').selectOption('DUPLICATE_FLAGGED');
+    await expect.poll(() => seen.some((q) => q.includes('state=DUPLICATE_FLAGGED'))).toBe(true);
+    await page.goto(`/facilities/records/${ID}`);
+    await expect(page.getByText('LIC-9')).toBeVisible();
+    await expect(page.getByText('REP-9')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Activate' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /duplicate/i })).toBeVisible();
+  });
+
+  test('a registrar without read access stays on the page with a confirmation after submitting', async ({ page }) => {
+    await stub(page, ['facilities.submit'], { '/api/v1/foundation/facilities$': (r) => r.fulfill({ json: facility }) });
+    await signIn(page);
+    await page.goto('/facilities');
+    await page.getByLabel('Official facility code').fill('FAC-DEMO-1');
+    await page.getByLabel('Licence reference').fill('LIC-1');
+    await page.getByLabel('Licence expires').fill('2027-01-01');
+    await page.getByLabel('Administrative area code').fill('CE-01');
+    await page.getByLabel('Representative reference').fill('REP-1');
+    await page.getByRole('button', { name: 'Register facility' }).click();
+    await expect(page.getByText(`Reference: ${ID}`)).toBeVisible();
+    await expect(page).toHaveURL(/\/facilities$/);
+  });
+
+  test('the audit trail shows an empty state, not a crash, when the register response is an empty list', async ({ page }) => {
+    await stub(page, everything, { '/audit/register$': (r) => r.fulfill({ json: [] }) });
+    await signIn(page);
+    await page.goto('/audit-trail');
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit trail' })).toBeVisible();
+    await expect(page.getByText('Nothing to show yet.').first()).toBeVisible();
   });
 
   test('an active facility can be suspended with a reason code by a reviewer', async ({ page }) => {
@@ -292,7 +333,7 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     const steps: string[] = [];
     await stub(page, everything, {
       '/api/v1/foundation/facilities$': (r) => (r.request().method() === 'POST' ? r.fulfill({ json: facility }) : r.fulfill({ json: {} })),
-      '/api/v1/foundation/facilities/.*/(approval|activation|duplicate-resolution)$': (r) => { steps.push(new URL(r.request().url()).pathname.split('/').pop()!); return r.fulfill({ json: { ...facility, state: 'VERIFIED' } }); },
+      '/api/v1/foundation/facilities/.*/(approval|activation|duplicate-resolution)$': (r) => { const step = new URL(r.request().url()).pathname.split('/').pop()!; steps.push(step); return r.fulfill({ json: { ...facility, state: step === 'approval' ? 'APPROVED' : 'ACTIVATED' } }); },
     });
     await signIn(page);
     await page.goto('/facilities');
@@ -303,9 +344,11 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await page.getByLabel('Representative reference').fill('REP-1');
     await page.getByRole('button', { name: 'Register facility' }).click();
     await expect(page).toHaveURL(new RegExp(`/facilities/records/${ID}$`));
+    await expect(page.getByRole('button', { name: 'Activate' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Approve' }).click();
-    await expect(page.getByText('Verified').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Activate' }).click();
+    await expect(page.getByRole('button', { name: 'Activate' })).toHaveCount(0);
     expect(steps).toEqual(['approval', 'activation']);
   });
 
@@ -680,6 +723,9 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
   const signal = { signalId: ID, evidenceRef: 'evidence:1', sourceVersion: 'v1', patientLink: 'link:1', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'A00', eventTime: '2026-01-02T10:00:00Z',
     state: 'CANDIDATE', classification: null, reasonCode: null, ingestedBy: 'officer', ingestedAt: '2026-01-02T11:00:00Z', notificationId: null, notificationState: null };
   const notification = { notificationId: ID, signalId: ID, recipientRef: 'authority:d1', legalBasis: 'basis', deadline: '2026-01-03T10:00:00Z', version: 1, state: 'SENT', route: 'FACILITY', receiptRef: null, overdue: true };
+  const EP2 = '00000000-0000-4000-8000-0000000000e2';
+  const episode = { episodeId: ID, patientLink: 'link:1', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'A00', signalIds: [ID], derivedClassification: 'CONFIRMED',
+    correctedClassification: 'CONFIRMED', correctionReason: 'LAB_REVIEW', effectiveClassification: 'CONFIRMED' };
   const caps = ['surveillance.cases.read', 'surveillance.cases.report.read', 'surveillance.cases.review', 'surveillance.notifications.read', 'surveillance.notifications.report.read', 'surveillance.notifications.receipt'];
   const handlers = {
     '/api/v1/surveillance/signals$': (r: Route) => r.fulfill({ json: [signal] }),
@@ -688,7 +734,65 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     '/api/v1/surveillance/notifications$': (r: Route) => r.fulfill({ json: [notification] }),
     '/api/v1/surveillance/notifications/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: notification }),
     '/api/v1/surveillance/report$': (r: Route) => r.fulfill({ json: { signalsPendingClassification: 1, quarantined: 0, classified: 0, averageIngestionLatencyMinutes: null, notificationsAcknowledgedOnTime: 0, notificationsAwaitingReceipt: 0, notificationsOverdue: 1, notificationsEscalated: 0 } }),
+    '/api/v1/surveillance/episodes$': (r: Route) => r.fulfill({ json: [episode, { ...episode, episodeId: EP2, conditionCode: 'B54', patientLink: 'link:2', effectiveClassification: 'PROBABLE', derivedClassification: 'PROBABLE', correctedClassification: null, correctionReason: null }] }),
+    '/api/v1/surveillance/episodes/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: episode }),
+    '/api/v1/surveillance/episode-report$': (r: Route) => r.fulfill({ json: { episodesByEffectiveClassification: { CONFIRMED: 2 }, episodesWithoutActiveSignals: 0, corrected: 1 } }),
+    '/api/v1/episodes/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: [{ episodeId: ID, actor: 'clerk-1', command: { eventId: ID, revision: 1, codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', recordedClassification: 'SUSPECTED', evidenceRef: ID, retracted: false } }] }),
+    '/api/v1/snapshot$': (r: Route) => r.fulfill({ json: { counts: [{ codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', recordedCases: 3, recordedConfirmedClassifications: 1 }], evidenceStatus: 'VALID' } }),
   };
+  test('episode register filters, opens an episode at a friendly address and shows its recorded evidence', async ({ page }) => {
+    await stub(page, [...caps, 'surveillance.overview.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/cases');
+    await expect(page.getByRole('heading', { name: 'Episode register' })).toHaveCount(0); // the case page is unchanged
+    await page.goto('/surveillance/overview');
+    const reg = page.getByRole('table', { name: 'Episode register' });
+    await expect(reg.getByRole('row')).toHaveCount(3);
+    await page.getByLabel('Current classification').selectOption('PROBABLE');
+    await expect(reg.getByRole('row')).toHaveCount(2);
+    await expect(reg).toContainText('B54');
+    await page.getByLabel('Current classification').selectOption('');
+    await page.getByLabel('Condition or person link').fill('a00');
+    await expect(reg.getByRole('row')).toHaveCount(2);
+    await reg.getByRole('link', { name: 'Open episode' }).click();
+    await expect(page).toHaveURL(new RegExp(`/surveillance/overview/records/${ID}$`));
+    await expect(page.getByText('LAB_REVIEW')).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Recorded evidence history' })).toContainText('clerk-1');
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('surveillance overview shows the counts, looks up recorded evidence and reports the evidence snapshot', async ({ page }) => {
+    await stub(page, [...caps, 'surveillance.overview.read', 'surveillance.overview.report.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/overview');
+    await expect(page.getByRole('heading', { level: 1, name: 'Surveillance overview' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Go to case signals' })).toBeVisible();
+    await page.getByLabel('Episode reference').fill(ID);
+    await page.getByRole('button', { name: 'Open history' }).click();
+    await expect(page).toHaveURL(new RegExp(`/surveillance/overview/records/${ID}$`));
+    await expect(page.getByRole('table', { name: 'Recorded evidence history' })).toContainText('clerk-1');
+    await page.goto('/surveillance/overview/reports');
+    await expect(page.getByRole('table', { name: 'Recorded evidence counts' })).toContainText('A00');
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a facility-scoped reader sees the overview without the tenant-wide episode counts or register', async ({ page }) => {
+    const denied = (r: Route) => r.fulfill({ status: 403, json: { error: 'FORBIDDEN', reason: 'NO_ACTIVE_GRANT' } });
+    await stub(page, [...caps, 'surveillance.overview.read'], { ...handlers, '/api/v1/surveillance/episode-report$': denied, '/api/v1/surveillance/episodes$': denied, '/api/v1/surveillance/episodes/[0-9a-f-]{36}$': denied });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/overview');
+    await expect(page.getByRole('heading', { name: 'Signals', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Episodes', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Episode register' })).toHaveCount(0);
+    await page.goto(`/surveillance/overview/records/${ID}`);
+    await expect(page.getByRole('table', { name: 'Recorded evidence history' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Episode · / })).toHaveCount(0);
+  });
+  test('surveillance overview is hidden without its capability', async ({ page }) => {
+    await stub(page, ['surveillance.cases.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/overview');
+    await expect(page.getByRole('heading', { level: 1, name: 'You do not have access to this area' })).toBeVisible();
+  });
   test('friendly addresses, no module codes, overdue and not-done states are shown', async ({ page }) => {
     await stub(page, caps, handlers);
     await signIn(page, '/sign-in');

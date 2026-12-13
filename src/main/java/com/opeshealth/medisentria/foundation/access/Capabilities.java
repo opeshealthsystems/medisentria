@@ -57,6 +57,7 @@ public final class Capabilities {
 
     /** Capabilities of services whose services honour facility-scope grants (Gate.requireScoped). */
     static final java.util.Set<String> FACILITY_SCOPED = java.util.Set.of("logistics.commodities.read", "logistics.commodities.report.read", "logistics.commodities.ingest", "logistics.commodities.redistribute",
+        "surveillance.overview.read", "surveillance.overview.report.read",
         "surveillance.cases.read", "surveillance.cases.report.read", "surveillance.cases.ingest", "surveillance.cases.review",
         "surveillance.notifications.read", "surveillance.notifications.report.read", "surveillance.notifications.send", "surveillance.notifications.receipt",
         "surveillance.one-health.read", "surveillance.one-health.report.read", "surveillance.one-health.capture",
@@ -114,6 +115,8 @@ public final class Capabilities {
         ALL.put("audit-trail.report.read", AuditReviewService.REVIEW);
         ALL.put("audit-trail.export.request", com.opeshealth.medisentria.foundation.audit.AuditEvidenceService.READ);
         ALL.put("audit-trail.export.decide", com.opeshealth.medisentria.foundation.audit.AuditEvidenceService.DECIDE);
+        ALL.put("surveillance.overview.read", SurveillanceService.READ);
+        ALL.put("surveillance.overview.report.read", SurveillanceService.READ);
         ALL.put("surveillance.cases.read", SurveillanceService.READ);
         ALL.put("surveillance.cases.report.read", SurveillanceService.READ);
         ALL.put("surveillance.cases.ingest", SurveillanceService.INGEST);

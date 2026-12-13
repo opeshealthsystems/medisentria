@@ -94,6 +94,19 @@ const en = {
   'pub.suButton': 'Confirm it is me',
   'pub.suBusy': 'Opening…',
   'pub.suFailed': 'Could not start the confirmation. Please try again.',
+  'pub.carLabel': 'Platform highlights',
+  'pub.carOf': '{n} of {total}',
+  'pub.carPrev': 'Previous slide',
+  'pub.carNext': 'Next slide',
+  'pub.carPause': 'Pause',
+  'pub.carPlay': 'Play',
+  'pub.carShow': 'Show slide {n}',
+  'pub.carAssigned': 'Assigned',
+  'pub.carInProgress': 'In progress',
+  'pub.carDone': 'Done',
+  'pub.carPrepared': 'Prepared',
+  'pub.carApproved': 'Approved by a second person',
+  'pub.carRecorded': 'Recorded',
 } as const;
 
 export type PubKey = keyof typeof en;
@@ -190,6 +203,19 @@ const fr: Record<PubKey, string> = {
   'pub.suButton': 'Confirmer mon identité',
   'pub.suBusy': 'Ouverture…',
   'pub.suFailed': 'La confirmation n’a pas pu démarrer. Veuillez réessayer.',
+  'pub.carLabel': 'Points forts de la plateforme',
+  'pub.carOf': '{n} sur {total}',
+  'pub.carPrev': 'Diapositive précédente',
+  'pub.carNext': 'Diapositive suivante',
+  'pub.carPause': 'Pause',
+  'pub.carPlay': 'Lecture',
+  'pub.carShow': 'Afficher la diapositive {n}',
+  'pub.carAssigned': 'Attribuée',
+  'pub.carInProgress': 'En cours',
+  'pub.carDone': 'Terminée',
+  'pub.carPrepared': 'Préparé',
+  'pub.carApproved': 'Approuvé par une seconde personne',
+  'pub.carRecorded': 'Enregistré',
 };
 
 export const pubDictionaries: Record<Lang, Record<PubKey, string>> = { en, fr };

@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Activity, ArrowRight, BellRing, ClipboardCheck, FlaskConical, Gauge, Handshake, Hospital, Info, Landmark, Languages, Lock, Map as MapIcon, Send, ScrollText, ShieldCheck, Siren, Stethoscope, UserCheck } from 'lucide-react';
 import type { ReactElement } from 'react';
-import { HeroVisual } from '../components/HeroVisual';
+import { HeroCarousel } from '../components/HeroCarousel';
 import { PublicShell, usePub, usePublicTitle } from '../components/PublicShell';
 import { SIGN_IN_PATH } from '../routes';
 import type { PubKey } from '../publicText';
@@ -32,7 +32,7 @@ export function Landing(): ReactElement {
             </div>
             <p className="hero-note"><Info size={16} aria-hidden="true" focusable="false" /><span>{p('pub.heroNote')}</span></p>
           </div>
-          <HeroVisual />
+          <HeroCarousel />
         </div>
       </section>
 

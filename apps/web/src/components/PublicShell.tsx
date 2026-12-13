@@ -1,8 +1,9 @@
 import { useEffect, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import '../public-header.css';
+import { Link, NavLink } from 'react-router-dom';
 import { pubText, type PubKey } from '../publicText';
 import { useSession } from '../session';
-import { SIGN_IN_PATH } from '../routes';
+import { PUBLIC_PATHS, SIGN_IN_PATH } from '../routes';
 
 /** Translator for the public pages (landing and sign-in family). */
 export function usePub(): (key: PubKey) => string {
@@ -35,7 +36,11 @@ export function PublicShell({ children, showSignIn = true }: { children: ReactNo
       <a className="skip" href="#main">{p('pub.skip')}</a>
       <header className="public-header">
         <Link className="public-brand" to="/" aria-label={p('pub.home')}>{t('appName')}</Link>
-        <div className="spacer" />
+        <nav className="public-nav" aria-label={p('pub.navLabel')}>
+          <NavLink to={PUBLIC_PATHS.about}>{p('pub.navAbout')}</NavLink>
+          <NavLink to={PUBLIC_PATHS.monitor}>{p('pub.navMonitor')}</NavLink>
+          <NavLink to={PUBLIC_PATHS.audience}>{p('pub.navWho')}</NavLink>
+        </nav>
         <LanguageSwitch />
         {showSignIn && <Link className="btn" to={SIGN_IN_PATH}>{p('pub.signIn')}</Link>}
       </header>

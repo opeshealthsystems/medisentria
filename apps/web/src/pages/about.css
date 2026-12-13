@@ -1,0 +1,34 @@
+/* About page. Mobile-first (360px base). Flat: 1px borders, no shadows, gradients or glow. Tokens only. Reuses band, feature-grid, steps and cta-band from landing.css. */
+.about-head { padding-bottom:var(--space-6); }
+.about-head h1 { font-size:var(--font-size-display); line-height:1.15; margin:0 0 var(--space-4); }
+.about-lead { font-size:var(--font-size-h3); line-height:1.5; max-width:60ch; margin:0; }
+.about-prose { max-width:72ch; }
+.about-prose p { margin:0 0 var(--space-4); }
+.about-prose p:last-child { margin-bottom:0; }
+.about-split { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-4); margin-top:var(--space-6); }
+.about-card { margin:0; display:flex; flex-direction:column; gap:var(--space-4); min-width:0; }
+.about-card-title { display:flex; align-items:center; gap:var(--space-3); margin:0; color:var(--color-text); }
+.about-list { list-style:none; margin:0; padding:0; display:grid; gap:var(--space-3); }
+.about-list li { display:flex; gap:var(--space-3); align-items:flex-start; min-width:0; }
+.about-list svg { flex-shrink:0; margin-top:2px; color:var(--color-primary); }
+.about-status { display:flex; flex-direction:column; gap:var(--space-4); max-width:var(--form-max); }
+.about-status h2 { margin-bottom:var(--space-2); }
+.about-status p { margin:0 0 var(--space-2); }
+.about-links { list-style:none; margin:var(--space-6) 0 0; padding:0; display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-4); }
+.about-link { display:flex; align-items:center; gap:var(--space-3); margin:0; text-decoration:none; color:var(--color-text); min-height:var(--target-min); min-width:0; }
+.about-link:hover, .about-link:focus-visible { border-color:var(--color-primary); }
+.about-link > svg { flex-shrink:0; color:var(--color-primary); }
+.about-link-text { display:flex; flex-direction:column; gap:var(--space-1); min-width:0; flex:1; }
+.about-link-text strong { color:var(--color-primary-hover); }
+@media (min-width: 768px) {
+  .about-split, .about-links { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .about-status { flex-direction:row; align-items:flex-start; }
+}
+
+/* Five principles: 1 column on phones, 2 from 768px, 3 + 2 from 1024px (no orphan card). */
+@media (min-width: 768px) { .feature-grid.about-principles { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (min-width: 1024px) {
+  .feature-grid.about-principles { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .feature-grid.about-principles > li { grid-column:span 2; }
+  .feature-grid.about-principles > li:nth-child(n+4) { grid-column:span 3; }
+}

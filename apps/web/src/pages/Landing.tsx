@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Activity, ArrowRight, BellRing, ClipboardCheck, FlaskConical, Gauge, Handshake, Hospital, Info, Landmark, Languages, Lock, Map as MapIcon, Send, ScrollText, ShieldCheck, Siren, Stethoscope, UserCheck } from 'lucide-react';
 import type { ReactElement } from 'react';
+import { DnaHelix, PathogenField } from '../components/BioArt';
 import { HeroCarousel } from '../components/HeroCarousel';
 import { PublicShell, usePub, usePublicTitle } from '../components/PublicShell';
 import { SIGN_IN_PATH } from '../routes';
@@ -20,8 +21,10 @@ export function Landing(): ReactElement {
   const k = (key: string) => key as PubKey;
   return (
     <PublicShell>
-      <section className="hero" aria-labelledby="hero-title">
+      <section className="hero on-dark" aria-labelledby="hero-title">
+        <div className="hero-dna-strip" aria-hidden="true"><DnaHelix orientation="horizontal" periods={22} size={32} /></div>
         <div className="hero-inner">
+          <div className="hero-dna" aria-hidden="true"><DnaHelix periods={8} size="100%" /></div>
           <div className="hero-copy">
             <span className="pilot-badge"><FlaskConical size={16} aria-hidden="true" focusable="false" />{p('pub.pilotBadge')}</span>
             <h1 id="hero-title">{p('pub.heroTitle')}</h1>
@@ -32,7 +35,7 @@ export function Landing(): ReactElement {
             </div>
             <p className="hero-note"><Info size={16} aria-hidden="true" focusable="false" /><span>{p('pub.heroNote')}</span></p>
           </div>
-          <HeroCarousel />
+          <div className="hero-stage"><div className="hero-field" aria-hidden="true"><PathogenField layout="band" /></div><HeroCarousel /></div>
         </div>
       </section>
 

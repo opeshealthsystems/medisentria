@@ -1,0 +1,126 @@
+// Text for the public "Who it is for" page. English is the reference; French is typed against it (parity enforced by the build
+// and by audience.test.ts). Role names themselves come from ROLE_LABELS. No module codes or internal identifiers appear here.
+import type { Lang } from './i18n';
+
+const en = {
+  'aud.title': 'Who it is for',
+  'aud.lead': 'MEDISENTRIA is used by many kinds of people, from a data officer in a health centre to national programme teams. Each person is given a role, and each role opens only the pages and actions it needs.',
+  'aud.counts': '{groups} groups · {roles} roles',
+  'aud.jump': 'Jump to a group',
+  'aud.filterLabel': 'Search groups and roles',
+  'aud.filterHint': 'Type a role or a group, for example “midwife” or “laboratory”.',
+  'aud.shown': '{n} of {total} groups shown',
+  'aud.empty': 'No group or role matches your search.',
+  'aud.clear': 'Clear search',
+  'aud.rolesCount': '{n} roles',
+  'aud.rolesCountOne': '1 role',
+  'aud.seesTitle': 'What they can see',
+  'aud.sees': 'Only their assigned area and actions. The server checks every request.',
+  'aud.rolesTitle': 'Roles in this group',
+  'aud.systemsNote': 'Systems that send data on their own, such as a sending system or a gateway, are not people and are not listed here.',
+
+  'aud.g.national.name': 'National and ministry teams',
+  'aud.g.national.does': 'Set national rules, follow programmes across the whole country and review what is submitted for approval.',
+  'aud.g.districts.name': 'Regions and districts',
+  'aud.g.districts.does': 'Watch reports and trends in their own area, check completeness and coordinate with neighbouring areas.',
+  'aud.g.facilities.name': 'Health facilities',
+  'aud.g.facilities.does': 'Register the facility, send reports on time, report notifiable diseases and keep local records accurate.',
+  'aud.g.clinical.name': 'Clinicians and programme teams',
+  'aud.g.clinical.does': 'Follow the people and programmes they are responsible for, such as immunisation, malaria, maternal and child health, HIV and tuberculosis.',
+  'aud.g.response.name': 'Outbreak, emergency and campaign teams',
+  'aud.g.response.does': 'Open and coordinate responses, trace contacts, plan campaigns and record what was done and by whom.',
+  'aud.g.community.name': 'Community health workers and field teams',
+  'aud.g.community.does': 'Capture visits and reports in the community, including where the connection is poor, and keep their devices in order.',
+  'aud.g.labs.name': 'Laboratories and medicine safety',
+  'aud.g.labs.does': 'Verify laboratory results and report on resistance to antimicrobial medicines and on the safety of vaccines and medicines.',
+  'aud.g.supplies.name': 'Pharmacy, supplies and cold chain',
+  'aud.g.supplies.does': 'Follow stock, expiry and storage temperatures so that vaccines and medical commodities are available when needed.',
+  'aud.g.civil.name': 'Civil registration and mortality',
+  'aud.g.civil.does': 'Prepare death notices, certify and code causes of death and exchange records with the civil registry.',
+  'aud.g.analytics.name': 'Data, analytics and reporting',
+  'aud.g.analytics.does': 'Analyse trends, build forecasts and maps, prepare reports and review them before they are shared.',
+  'aud.g.registry.name': 'Registries, standards and integration',
+  'aud.g.registry.does': 'Keep the registers, code sets, forms and data connections consistent, including those used by partner systems.',
+  'aud.g.governance.name': 'Governance, audit and privacy',
+  'aud.g.governance.does': 'Protect privacy, review the audit trail, manage organisations and who may use the platform.',
+  'aud.g.operations.name': 'Technical operations and support',
+  'aud.g.operations.does': 'Keep the platform running and help with incidents, without access to patient content.',
+
+  'aud.safeTitle': 'Who sees what',
+  'aud.safe1': 'Access is denied unless it has been granted. A role name alone never opens anything.',
+  'aud.safe2': 'Administrators manage settings and people, not patient records. They do not see patient details by default.',
+  'aud.safe3': 'Sensitive actions need a second person to approve and a recent two-step sign-in.',
+  'aud.safe4': 'Support access is limited to the task and ends after a set time.',
+  'aud.safe5': 'Every action is recorded in an audit trail that cannot be quietly changed.',
+  'aud.safe6': 'Each person sees only the areas and programmes they are responsible for.',
+  'aud.accessTitle': 'Need access?',
+  'aud.accessBody': 'Accounts are issued by your organisation. If you cannot sign in or your role is missing, ask your organisation administrator to request access for you.',
+  'aud.signIn': 'Sign in',
+} as const;
+
+export type AudienceKey = keyof typeof en;
+
+const fr: Record<AudienceKey, string> = {
+  'aud.title': 'À qui cela s’adresse',
+  'aud.lead': 'MEDISENTRIA est utilisée par de nombreux profils, de l’agent des données d’un centre de santé aux équipes nationales de programme. Chaque personne reçoit un rôle, et chaque rôle n’ouvre que les pages et les actions dont il a besoin.',
+  'aud.counts': '{groups} groupes · {roles} rôles',
+  'aud.jump': 'Aller à un groupe',
+  'aud.filterLabel': 'Rechercher un groupe ou un rôle',
+  'aud.filterHint': 'Saisissez un rôle ou un groupe, par exemple « sage-femme » ou « laboratoire ».',
+  'aud.shown': '{n} groupes sur {total} affichés',
+  'aud.empty': 'Aucun groupe ni rôle ne correspond à votre recherche.',
+  'aud.clear': 'Effacer la recherche',
+  'aud.rolesCount': '{n} rôles',
+  'aud.rolesCountOne': '1 rôle',
+  'aud.seesTitle': 'Ce qu’ils peuvent voir',
+  'aud.sees': 'Seulement leur zone et leurs actions attribuées. Le serveur vérifie chaque demande.',
+  'aud.rolesTitle': 'Rôles de ce groupe',
+  'aud.systemsNote': 'Les systèmes qui envoient des données seuls, comme un système émetteur ou une passerelle, ne sont pas des personnes et ne figurent pas ici.',
+
+  'aud.g.national.name': 'Équipes nationales et ministère',
+  'aud.g.national.does': 'Fixent les règles nationales, suivent les programmes dans tout le pays et examinent ce qui est soumis pour approbation.',
+  'aud.g.districts.name': 'Régions et districts',
+  'aud.g.districts.does': 'Suivent les rapports et les tendances de leur zone, vérifient la complétude et se coordonnent avec les zones voisines.',
+  'aud.g.facilities.name': 'Établissements de santé',
+  'aud.g.facilities.does': 'Enregistrent l’établissement, envoient les rapports à temps, déclarent les maladies à notification obligatoire et tiennent les dossiers locaux à jour.',
+  'aud.g.clinical.name': 'Cliniciens et équipes de programme',
+  'aud.g.clinical.does': 'Suivent les personnes et les programmes dont ils sont responsables : vaccination, paludisme, santé de la mère et de l’enfant, VIH, tuberculose.',
+  'aud.g.response.name': 'Équipes d’épidémies, d’urgences et de campagnes',
+  'aud.g.response.does': 'Ouvrent et coordonnent les ripostes, tracent les contacts, planifient les campagnes et consignent ce qui a été fait et par qui.',
+  'aud.g.community.name': 'Agents communautaires et équipes de terrain',
+  'aud.g.community.does': 'Saisissent les visites et les rapports dans la communauté, même avec une connexion faible, et gardent leurs appareils en état.',
+  'aud.g.labs.name': 'Laboratoires et sécurité des médicaments',
+  'aud.g.labs.does': 'Vérifient les résultats de laboratoire et déclarent la résistance aux antimicrobiens ainsi que la sécurité des vaccins et des médicaments.',
+  'aud.g.supplies.name': 'Pharmacie, approvisionnement et chaîne du froid',
+  'aud.g.supplies.does': 'Suivent les stocks, les péremptions et les températures de stockage pour que vaccins et produits médicaux soient disponibles.',
+  'aud.g.civil.name': 'État civil et mortalité',
+  'aud.g.civil.does': 'Préparent les avis de décès, certifient et codent les causes de décès et échangent avec l’état civil.',
+  'aud.g.analytics.name': 'Données, analyses et rapports',
+  'aud.g.analytics.does': 'Analysent les tendances, produisent prévisions et cartes, préparent les rapports et les relisent avant diffusion.',
+  'aud.g.registry.name': 'Registres, normes et intégration',
+  'aud.g.registry.does': 'Gardent cohérents les registres, jeux de codes, formulaires et connexions de données, y compris ceux des systèmes partenaires.',
+  'aud.g.governance.name': 'Gouvernance, audit et confidentialité',
+  'aud.g.governance.does': 'Protègent la confidentialité, examinent la piste d’audit et gèrent les organisations et les droits d’usage.',
+  'aud.g.operations.name': 'Exploitation technique et assistance',
+  'aud.g.operations.does': 'Maintiennent la plateforme en service et aident lors des incidents, sans accès au contenu des dossiers de patients.',
+
+  'aud.safeTitle': 'Qui voit quoi',
+  'aud.safe1': 'L’accès est refusé tant qu’il n’a pas été accordé. Le nom d’un rôle n’ouvre jamais rien à lui seul.',
+  'aud.safe2': 'Les administrateurs gèrent les paramètres et les personnes, pas les dossiers de patients. Ils ne voient pas les détails des patients par défaut.',
+  'aud.safe3': 'Les actions sensibles exigent l’approbation d’une seconde personne et une connexion récente en deux étapes.',
+  'aud.safe4': 'L’accès d’assistance est limité à la tâche et prend fin après une durée fixée.',
+  'aud.safe5': 'Chaque action est consignée dans une piste d’audit qui ne peut pas être modifiée discrètement.',
+  'aud.safe6': 'Chaque personne ne voit que les zones et les programmes dont elle est responsable.',
+  'aud.accessTitle': 'Besoin d’un accès ?',
+  'aud.accessBody': 'Les comptes sont émis par votre organisation. Si vous ne pouvez pas vous connecter ou si votre rôle manque, demandez à l’administrateur de votre organisation de demander l’accès pour vous.',
+  'aud.signIn': 'Se connecter',
+};
+
+export const audienceDictionaries: Record<Lang, Record<AudienceKey, string>> = { en, fr };
+
+/** Text for the page in a language; {name} placeholders are filled from vars. */
+export function audienceText(lang: Lang, key: AudienceKey, vars?: Record<string, string | number>): string {
+  let text = audienceDictionaries[lang][key];
+  for (const [k, v] of Object.entries(vars ?? {})) text = text.replace(`{${k}}`, String(v));
+  return text;
+}

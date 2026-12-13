@@ -2,10 +2,13 @@ import { useEffect, useState, type ReactElement } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { PageHeader, Notice } from './components/ui';
-import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, RECORD_ID, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
+import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, PUBLIC_PATHS, RECORD_ID, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
 import { useSession } from './session';
 import { SignIn } from './pages/SignIn';
 import { Landing as PublicLanding } from './pages/Landing';
+import { About } from './pages/About';
+import { WhatWeMonitor } from './pages/WhatWeMonitor';
+import { WhoItIsFor } from './pages/WhoItIsFor';
 import { RETURN_KEY } from './oidc';
 import { canonicalRedirect } from './redirects';
 import { Overview } from './pages/Overview';
@@ -204,6 +207,9 @@ export function App() {
     <Routes>
       <Route path={SIGN_IN_PATH} element={<SignInRoute />} />
       <Route path="/" element={<Landing />} />
+      <Route path={PUBLIC_PATHS.about} element={<About />} />
+      <Route path={PUBLIC_PATHS.monitor} element={<WhatWeMonitor />} />
+      <Route path={PUBLIC_PATHS.audience} element={<WhoItIsFor />} />
       <Route element={<Shell />}>
         {AREAS.flatMap((a) => [
           <Route key={a.key} path={a.base} element={<Guard areaKey={a.key} kind="workspace" />} />,

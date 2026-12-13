@@ -1,0 +1,43 @@
+/* "What we monitor": flat, mobile-first, tokens only. Reuses band, feature-grid, card, icon-tile and cta-card from landing.css. */
+.band.mon-head h1 { margin:0 0 var(--space-3); font-size:var(--font-size-h1-mobile); line-height:1.2; }
+.mon-summary { display:flex; align-items:center; gap:var(--space-2); margin:0; color:var(--color-primary); }
+.mon-summary svg { flex-shrink:0; }
+
+.mon-tools { display:grid; gap:var(--space-6); }
+.mon-filter { display:grid; gap:var(--space-2); max-width:var(--form-max); min-width:0; }
+.mon-filter label { font-weight:600; }
+.mon-filter-row { display:flex; flex-wrap:wrap; gap:var(--space-2); align-items:stretch; }
+.mon-filter-box { position:relative; flex:1 1 14rem; min-width:0; display:flex; align-items:center; }
+.mon-filter-box svg { position:absolute; left:var(--space-3); color:var(--color-muted); pointer-events:none; }
+.mon-filter-box input { width:100%; padding-left:calc(var(--space-3) * 3); }
+.mon-count { margin:0; font-size:var(--font-size-sm); }
+.mon-filter small { font-size:var(--font-size-sm); }
+
+.mon-jump h2 { font-size:var(--font-size-h3); margin:0 0 var(--space-3); }
+.chips { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:var(--space-2); }
+.chip { display:inline-flex; align-items:center; gap:var(--space-2); min-height:var(--target-min); padding:var(--space-2) var(--space-4); border:1px solid var(--color-primary); border-radius:999px; background:var(--color-surface); color:var(--color-primary); text-decoration:none; font-size:var(--font-size-sm); font-weight:600; }
+.chip:hover { background:var(--color-selected-bg); }
+.chip svg { flex-shrink:0; }
+
+.band.mon-group { scroll-margin-top:calc(var(--header-min-height) + var(--space-4)); padding-block:var(--space-6); }
+.mon-group-head { display:flex; gap:var(--space-3); align-items:flex-start; margin-bottom:var(--space-4); }
+.mon-group-head > div { min-width:0; }
+.band .mon-group-head h2 { margin:0 0 var(--space-1); }
+.mon-group-head p { margin:0; max-width:64ch; }
+.mon-grid { margin:0; }
+.mon-card-head { display:flex; gap:var(--space-3); align-items:center; min-width:0; }
+.mon-card-head h3 { min-width:0; overflow-wrap:anywhere; hyphens:auto; }
+.mon-group .feature p { overflow-wrap:anywhere; }
+.mon-group + .mon-group, .mon-tools + .mon-group { border-top:0; }
+.band .notice { display:flex; gap:var(--space-3); align-items:flex-start; }
+.band .notice svg { flex-shrink:0; margin-top:2px; }
+
+@media (min-width: 480px) { .mon-head h1 { font-size:var(--font-size-h1); } }
+@media (min-width: 768px) {
+  .mon-group .mon-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .mon-group { padding-block:var(--space-8); }
+}
+@media (min-width: 1280px) { .mon-group .mon-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+/* The alternate band centres its children; here they align with the page content edge. */
+.band-alt.mon-tools > .mon-filter, .band-alt.mon-tools > .mon-jump { margin-inline:0; width:100%; }
+.band-alt.mon-tools > .mon-filter { max-width:var(--form-max); }

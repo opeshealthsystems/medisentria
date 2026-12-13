@@ -64,3 +64,16 @@ Internal IDs below are traceability metadata only. They must never be rendered i
 | MS-34 | DHIS2 and government reporting | `/reports/facility` | increment-2 |
 | MS-35 | Programme configuration and case definitions | `/reports/programme-definitions` | deferred |
 | MS-36 | Facility surveillance performance | `/reports/facility-performance` | increment-2 |
+
+## Public pages (no sign-in, no health data)
+
+These pages are open to anyone, signed in or not, and sit outside the signed-in shell and the 60 modules above. They carry no module codes and no data from the platform. They are registered in `PUBLIC_PATHS` (apps/web/src/routes.ts); none may equal or sit under a signed-in area's base URL or the sign-in path.
+
+| Page | Friendly URL | Purpose |
+|---|---|---|
+| Landing | `/` (signed out; signed-in visitors continue to their last workspace) | What the platform does, four-slide introduction, Sign in |
+| About | `/about` | What the platform is, how it works, its pilot status |
+| What we monitor | `/what-we-monitor` | The areas monitored, grouped in plain language |
+| Who it is for | `/who-it-is-for` | The kinds of users and what each can do |
+
+Sign-in (`/sign-in`) and its notices are separate and are described in the sign-in redesign.

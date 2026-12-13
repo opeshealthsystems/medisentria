@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { Activity, BellRing, Check, ChevronLeft, ChevronRight, ClipboardCheck, FileText, Gauge, Lock, Pause, Play, ScrollText, Siren, UserCheck, type LucideIcon } from 'lucide-react';
+import { Bacterium, Cell, DnaHelix, MonitorRings, VirusParticle } from './BioArt';
 import { usePub } from './PublicShell';
 import type { PubKey } from '../publicText';
 
@@ -18,23 +19,28 @@ function ChartPanel({ flag }: { flag: string }) {
       </svg>
       <span className="chart-point" />
       <span className="chart-flag"><BellRing size={16} aria-hidden="true" focusable="false" />{flag}</span>
+      <div className="panel-detect"><Cell size={52} /><VirusParticle size={76} flagged /><Bacterium size={96} /><VirusParticle size={44} /></div>
     </div>
   );
 }
 
 function LevelsPanel({ rows }: { rows: [string, number][] }) {
   return (
-    <ul className="panel panel-levels" aria-hidden="true">
-      {rows.map(([name, pct], i) => (
-        <li key={name}><span className="level-name">{name}</span><span className="level-track"><span className="level-fill" style={{ width: `${pct}%`, animationDelay: `${200 + i * 160}ms` }} /></span></li>
-      ))}
-    </ul>
+    <div className="panel panel-levels" aria-hidden="true">
+      <div className="rings-wrap"><MonitorRings size={128} /></div>
+      <ul className="levels-list">
+        {rows.map(([name, pct], i) => (
+          <li key={name}><span className="level-name">{name}</span><span className="level-track"><span className="level-fill" style={{ width: `${pct}%`, animationDelay: `${200 + i * 160}ms` }} /></span></li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
 function TasksPanel({ rows }: { rows: [string, string][] }) {
   return (
     <ul className="panel panel-tasks" aria-hidden="true">
+      <li className="panel-dna-h" aria-hidden="true"><DnaHelix orientation="horizontal" periods={14} size={28} /></li>
       {rows.map(([label, tone], i) => (
         <li key={label} className={`task ${tone}`}><span className="task-box"><Check size={16} strokeWidth={2.5} className="task-tick" style={{ animationDelay: `${400 + i * 600}ms` }} aria-hidden="true" focusable="false" /></span><span>{label}</span></li>
       ))}
@@ -45,6 +51,7 @@ function TasksPanel({ rows }: { rows: [string, string][] }) {
 function ChainPanel({ rows }: { rows: [LucideIcon, string][] }) {
   return (
     <div className="panel panel-chain" aria-hidden="true">
+      <div className="panel-dna-v"><DnaHelix periods={5} size={44} /></div>
       <span className="chain-lock"><Lock size={24} strokeWidth={1.75} aria-hidden="true" focusable="false" /></span>
       <ol>
         {rows.map(([I, label], i) => (

@@ -12,21 +12,21 @@
 .public-brand.on-dark { color:var(--color-on-primary); }
 
 /* Hero: light, calm, text first. */
-.hero { background:var(--color-surface); border-bottom:1px solid var(--color-border); padding:var(--space-8) var(--space-4); }
+.hero { position:relative; background:var(--color-primary-hover); color:var(--color-on-primary); padding:0 var(--space-4) var(--space-8); overflow:hidden; }
 .hero-inner { max-width:var(--content-max); margin:0 auto; display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-8); align-items:center; }
 .hero-copy { min-width:0; }
-.hero h1 { font-size:var(--font-size-h1); line-height:1.2; margin:var(--space-4) 0 var(--space-3); color:var(--color-primary-hover); overflow-wrap:break-word; }
-.hero-lead { font-size:var(--font-size-md); line-height:1.6; color:var(--color-text); max-width:60ch; margin:0 0 var(--space-6); }
-.pilot-badge { display:inline-flex; align-items:center; gap:var(--space-2); padding:var(--space-1) var(--space-3); border:1px solid var(--color-info-text); background:var(--color-info-bg); color:var(--color-info-text); border-radius:999px; font-size:var(--font-size-sm); font-weight:600; max-width:100%; }
+.hero h1 { font-size:var(--font-size-h1); line-height:1.15; font-weight:700; margin:var(--space-4) 0 var(--space-3); color:var(--color-on-primary); overflow-wrap:break-word; }
+.hero-lead { font-size:var(--font-size-md); line-height:1.6; color:var(--color-on-primary); max-width:56ch; margin:0 0 var(--space-6); }
+.pilot-badge { display:inline-flex; align-items:center; gap:var(--space-2); padding:var(--space-1) var(--space-3); border:1px solid var(--color-on-primary); color:var(--color-on-primary); border-radius:999px; font-size:var(--font-size-sm); font-weight:600; }
 .pilot-badge svg { flex-shrink:0; }
 .hero-actions { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-3); }
 .hero-actions .btn { gap:var(--space-2); }
-.btn.hero-primary { background:var(--color-primary); color:var(--color-on-primary); border-color:var(--color-primary); font-weight:600; }
-.btn.hero-primary:hover { background:var(--color-primary-hover); }
-.btn.hero-secondary { background:var(--color-surface); color:var(--color-primary); border-color:var(--color-primary); }
-.btn.hero-secondary:hover { background:var(--color-selected-bg); }
-.hero-note { display:flex; gap:var(--space-2); align-items:flex-start; font-size:var(--font-size-sm); color:var(--color-muted); margin:var(--space-4) 0 0; }
-.hero-note svg { flex-shrink:0; margin-top:2px; color:var(--color-primary); }
+.btn.hero-primary { background:var(--color-on-primary); color:var(--color-primary-hover); border-color:var(--color-on-primary); font-weight:700; }
+.btn.hero-primary:hover { background:var(--color-selected-bg); }
+.btn.hero-secondary { background:transparent; color:var(--color-on-primary); border-color:var(--color-on-primary); }
+.btn.hero-secondary:hover { background:var(--color-primary); }
+.hero-note { display:flex; gap:var(--space-2); align-items:flex-start; font-size:var(--font-size-sm); color:var(--color-on-primary); margin:var(--space-4) 0 0; }
+.hero-note svg { flex-shrink:0; margin-top:2px; }
 
 /* Illustration card (content owned by components/HeroVisual.tsx). */
 .journey-card { margin:0; background:var(--color-page); color:var(--color-text); border:1px solid var(--color-border); border-radius:var(--radius-card); padding:var(--space-4); }
@@ -89,7 +89,7 @@
   .public-header { display:flex; padding-inline:var(--space-6); }
   .public-header .spacer { display:block; flex:1; }
   .public-header .btn { width:auto; grid-column:auto; }
-  .hero { padding:var(--space-12) var(--space-6); }
+  .hero { padding:0 var(--space-6) var(--space-12); }
   .hero h1 { font-size:var(--font-size-display); }
   .hero-lead { font-size:var(--font-size-h3); }
   .journey-card { padding:var(--space-6); }
@@ -101,7 +101,7 @@
   .auth-main { padding:var(--space-6); }
 }
 @media (min-width: 1024px) {
-  .hero-inner { grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:var(--space-12); }
+  .hero-inner { grid-template-columns:72px minmax(0,1fr) minmax(0,1fr); gap:var(--space-8); padding-top:var(--space-12); }
   .steps { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .auth { grid-template-columns:minmax(0,5fr) minmax(0,7fr); }
   .auth-panel { display:flex; flex-direction:column; justify-content:space-between; gap:var(--space-8); padding:var(--space-8); background:var(--color-primary-hover); color:var(--color-on-primary); }
@@ -123,10 +123,10 @@
 .slide-head { display:flex; align-items:center; gap:var(--space-3); }
 .slide-title { margin:0; font-size:var(--font-size-h2); line-height:1.3; color:var(--color-primary-hover); }
 .slide-text { margin:0; color:var(--color-text); }
-.panel { margin:0; padding:var(--space-4); list-style:none; background:var(--color-page); border:1px solid var(--color-border); border-radius:var(--radius-control); min-height:11rem; }
+.panel { position:relative; margin:0; padding:var(--space-4); list-style:none; background:var(--color-page); border:1px solid var(--color-border); border-radius:var(--radius-control); min-height:16rem; overflow:hidden; }
 
-.panel-chart { position:relative; padding:0; overflow:hidden; display:flex; }
-.panel-chart > svg { display:block; width:100%; height:11rem; }
+.panel-chart { position:relative; padding:0; overflow:hidden; display:flex; flex-direction:column; }
+.panel-chart > svg { display:block; width:100%; height:10rem; }
 .chart-grid { stroke:var(--color-border); stroke-width:1; vector-effect:non-scaling-stroke; }
 .chart-trace { fill:none; stroke:var(--color-primary); stroke-width:3; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke; }
 .chart-point { position:absolute; left:81.875%; top:25%; width:20px; height:20px; margin:-10px 0 0 -10px; border-radius:50%; background:var(--color-warning-bg); border:1px solid var(--color-warning-text); display:flex; align-items:center; justify-content:center; }
@@ -176,4 +176,47 @@
   .slide-title { font-size:var(--font-size-h1-mobile); }
   .panel { min-height:13rem; }
   .panel-chart > svg { height:13rem; }
+}
+
+/* Public page navigation: second row on phones, inline from 1024px. Flat, 44px targets, current page shown by weight and underline. */
+.public-nav { order:3; flex:1 1 100%; display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-4); }
+.public-nav a { min-height:var(--target-min); display:inline-flex; align-items:center; color:var(--color-text); text-decoration:none; border-bottom:2px solid transparent; }
+.public-nav a:hover { color:var(--color-primary); }
+.public-nav a[aria-current='page'] { font-weight:700; color:var(--color-primary); border-bottom-color:var(--color-primary); }
+@media (min-width: 1024px) { .public-nav { order:0; flex:1 1 auto; margin-left:var(--space-6); } }
+
+/* ===== Hero composition: dark band, helix along one edge, tone-on-tone pathogen art behind the carousel. Art never sits under text. ===== */
+.hero-dna-strip { height:32px; margin:0 calc(var(--space-4) * -1); overflow:hidden; border-bottom:1px solid var(--color-on-primary-divider); }
+.hero-dna-strip .bio { display:block; }
+.hero-dna { display:none; align-self:stretch; position:relative; overflow:hidden; border-inline:1px solid var(--color-on-primary-divider); margin-block:calc(var(--space-12) * -1) 0; }
+.hero-dna .bio { position:absolute; top:0; left:0; width:100%; height:auto; }
+.hero-inner { padding-top:var(--space-6); }
+.hero-stage { position:relative; min-width:0; padding:var(--space-4); border:1px solid var(--color-on-primary-divider); border-radius:var(--radius-card); background:var(--color-primary-hover); overflow:hidden; }
+.hero-field { height:9rem; margin:0 0 var(--space-4); border-bottom:1px solid var(--color-on-primary-divider); overflow:hidden; }
+.hero-field .bio { width:100%; height:100%; }
+.hero-stage .carousel { position:relative; }
+.hero-inner { align-items:start; }
+@media (min-width: 768px) {
+  .hero-dna-strip { margin-inline:calc(var(--space-6) * -1); }
+  .hero-stage { padding:var(--space-6); }
+  .hero-field { height:10rem; margin-bottom:var(--space-6); }
+  .hero h1 { font-size:var(--font-size-display); }
+}
+@media (min-width: 1024px) {
+  .hero-dna-strip { display:none; }
+  .hero-dna { display:block; }
+}
+
+/* Carousel art: detected-pathogen strip (slide 1), monitoring rings (slide 2), helix touches (slides 3 and 4). Flat, decorative. */
+.panel-detect { display:flex; align-items:center; justify-content:space-around; gap:var(--space-3); min-height:6rem; padding:var(--space-2) var(--space-3); border-top:1px solid var(--color-border); background:var(--color-surface); }
+.panel-detect .bio { flex-shrink:1; }
+.panel-levels .rings-wrap { display:none; }
+.panel-dna-h { margin:calc(var(--space-4) * -1) calc(var(--space-4) * -1) var(--space-3); height:28px; border-bottom:1px solid var(--color-border); background:var(--color-surface); overflow:hidden; }
+.panel-dna-v { display:none; }
+@media (min-width: 480px) {
+  .panel-levels { display:grid; grid-template-columns:8rem minmax(0,1fr); align-items:center; column-gap:var(--space-6); }
+  .panel-levels .rings-wrap { display:flex; align-items:center; justify-content:center; }
+  .panel-levels .levels-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:var(--space-4); min-width:0; }
+  .panel-chain { padding-right:calc(var(--space-4) + 44px); }
+  .panel-dna-v { display:block; position:absolute; top:0; right:0; bottom:0; width:44px; border-left:1px solid var(--color-border); background:var(--color-surface); overflow:hidden; }
 }

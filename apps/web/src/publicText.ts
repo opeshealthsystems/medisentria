@@ -6,6 +6,10 @@ const en = {
   'pub.skip': 'Skip to main content',
   'pub.home': 'MEDISENTRIA home',
   'pub.signIn': 'Sign in',
+  'pub.navLabel': 'About the platform',
+  'pub.navAbout': 'About',
+  'pub.navMonitor': 'What we monitor',
+  'pub.navWho': 'Who it is for',
   'pub.language': 'Language',
   'pub.pilotBadge': 'Pilot · synthetic test data only',
 
@@ -115,6 +119,10 @@ const fr: Record<PubKey, string> = {
   'pub.skip': 'Aller au contenu principal',
   'pub.home': 'Accueil MEDISENTRIA',
   'pub.signIn': 'Se connecter',
+  'pub.navLabel': 'À propos de la plateforme',
+  'pub.navAbout': 'À propos',
+  'pub.navMonitor': 'Ce que nous surveillons',
+  'pub.navWho': 'À qui cela s’adresse',
   'pub.language': 'Langue',
   'pub.pilotBadge': 'Pilote · données de test uniquement',
 

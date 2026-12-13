@@ -163,6 +163,7 @@ test.describe('facility register, suspension and governed exports', () => {
     await page.goto(`/facilities/records/${ID}`);
     await page.getByLabel('Suspension reason code').fill('LICENCE_UNDER_REVIEW');
     await page.getByRole('button', { name: 'Suspend facility' }).click();
+    await page.getByRole('button', { name: 'Confirm' }).click();
     await expect.poll(() => body).toEqual({ reasonCode: 'LICENCE_UNDER_REVIEW' });
   });
 });
@@ -509,6 +510,7 @@ test.describe('language, codes and layout', () => {
   const sizes = [360, 390, 768, 1024, 1280, 1440];
   for (const width of sizes) {
     test(`no sideways scrolling or clipping at ${width}px in English and French`, async ({ page }) => {
+      test.slow(); // eight full page loads and screenshots: allow triple time on a busy runner; every assertion is unchanged
       mkdirSync('test-results/screenshots', { recursive: true });
       await page.setViewportSize({ width, height: 900 });
       await stub(page, everything);
@@ -894,8 +896,12 @@ test.describe('immunisation pages (stubbed API; real-API evidence is in the real
     await page.goto(`/programmes/immunisation/records/${ID}`);
     await expect(page.getByText('History unknown: this is not counted as zero doses.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Record dose' })).toHaveCount(0);
+    await page.route((u) => u.pathname === '/api/v1/programmes/immunisation/report/export', (r) => r.fulfill({ body: 'field,value\npeople,0\n', contentType: 'text/csv' }));
     await page.goto('/programmes/immunisation/reports');
     await expect(page.getByText('No schedule is approved yet. No dose can be recorded.')).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export report (CSV)' }).click();
+    expect((await download).suggestedFilename()).toBe('immunisation-report.csv');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('French labels', async ({ page }) => {
@@ -1727,8 +1733,12 @@ test.describe('vaccination campaign pages (stubbed API; real-API evidence is in 
     await expect(page.getByRole('button', { name: 'Record counts' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Close campaign' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Assign site and lot' })).toBeVisible();
+    await page.route((u) => u.pathname === '/api/v1/programmes/vaccination-campaigns/report/export', (r) => r.fulfill({ body: 'field,value\n', contentType: 'text/csv' }));
     await page.goto('/programmes/vaccination-campaigns/reports');
     await expect(page.getByRole('row', { name: /ROUND-1/ }).getByText('Not available').first()).toBeVisible();
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export report (CSV)' }).click();
+    expect((await download).suggestedFilename()).toBe('vaccination-campaigns-report.csv');
     await expect(page.getByText('doses issued do not equal administered, wasted and returned', { exact: false })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
@@ -2040,6 +2050,28 @@ test.describe('child health pages (stubbed API; real-API evidence is in the real
     await expect.poll(() => posted.length).toBe(2);
     expect(posted[1].body).toMatchObject({ versionLabel: 'CH-SYN-3', rules: [{ measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] });
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('criteria: the proposer cannot decide their own proposal, readers see decisions without actions', async ({ page }) => {
+    const own = { criteriaId: ID, versionLabel: 'CH-SYN-4', state: 'PROPOSED', proposedBy: 'tester', decidedBy: null, approvalRef: null, packVersion: null,
+      rules: [{ lineNo: 1, measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] };
+    const done = { ...own, criteriaId: '22222222-2222-4222-8222-222222222222', versionLabel: 'CH-SYN-1', state: 'APPROVED', proposedBy: 'officer.synthetic', decidedBy: 'clinician.synthetic', approvalRef: 'approval:syn-ch-1', packVersion: 'v1' };
+    const extra = { ...handlers, '/api/v1/programmes/child-health/criteria$': (r: Route) => r.fulfill({ json: [own, done] }) };
+    await stub(page, ['programmes.child-health.read', 'programmes.child-health.criteria.propose', 'programmes.child-health.criteria.decide'], extra);
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/child-health');
+    await expect(page.getByText('Your proposal: another clinician must decide')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    await expect(page.getByText('Decided by clinician.synthetic · approval approval:syn-ch-1')).toBeVisible();
+    await page.context().clearCookies();
+    const reader = await page.context().newPage();
+    await stub(reader, ['programmes.child-health.read'], extra);
+    await signIn(reader, '/sign-in');
+    await reader.goto('/programmes/child-health');
+    await expect(reader.getByRole('heading', { name: 'Growth criteria' })).toBeVisible();
+    await expect(reader.getByText('Awaiting a clinician decision')).toBeVisible();
+    await expect(reader.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    await expect(reader.getByRole('button', { name: 'Propose criteria' })).toHaveCount(0);
+    expect(new URL(reader.url()).pathname).not.toMatch(CODE);
   });
 });
 
@@ -3030,5 +3062,67 @@ test.describe('shared styling components (stubbed API)', () => {
     await signIn(page);
     await page.goto('/dashboard');
     await expect(page.getByRole('region', { name: 'Work waiting' }).getByText('Nothing waiting.')).toBeVisible();
+  });
+});
+
+test.describe('governed export on foundation report pages (stubbed API)', () => {
+  test('areas and code set reports offer an audited CSV download; code sets only with the export right', async ({ page }) => {
+    const calls: string[] = [];
+    await stub(page, ['administrative-areas.read', 'administrative-areas.report.read', 'code-sets.read', 'code-sets.report.read', 'code-sets.export'], {
+      '/api/v1/foundation/geography/units/export$': (r: Route) => { calls.push(r.request().url()); return r.fulfill({ body: 'code,name\n', contentType: 'text/csv' }); },
+      '/api/v1/foundation/terminology/releases/[0-9a-f-]{36}/impact/export$': (r: Route) => { calls.push(r.request().url()); return r.fulfill({ body: 'code\n', contentType: 'text/csv' }); },
+    });
+    await signIn(page, '/sign-in');
+    await page.goto('/administrative-areas/reports');
+    await page.getByRole('heading', { name: 'Governed export' }).waitFor();
+    await page.getByLabel('Show areas as of').fill('2026-06-01');
+    let download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download CSV' }).click();
+    expect((await download).suggestedFilename()).toBe('geography-units-2026-06-01.csv');
+    expect(calls.pop()).toContain('asOf=2026-06-01');
+    await page.goto('/code-sets/reports');
+    download = page.waitForEvent('download');
+    await page.getByRole('button', { name: /Download CSV/ }).first().click();
+    expect((await download).suggestedFilename()).toBe('code-set-release-impact-2.77.csv');
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('code set reports hide the export without the export right', async ({ page }) => {
+    await stub(page, ['code-sets.read', 'code-sets.report.read']);
+    await signIn(page, '/sign-in');
+    await page.goto('/code-sets/reports');
+    await expect(page.getByRole('table', { name: 'Releases' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Download CSV/ })).toHaveCount(0);
+  });
+});
+
+test.describe('filter bars on registry workspaces (stubbed API)', () => {
+  test('code sets filter on the server and keep system and status in the address; areas filter by status and text', async ({ page }) => {
+    const seen: string[] = [];
+    await stub(page, ['code-sets.read', 'administrative-areas.read'], {
+      '/api/v1/foundation/terminology/releases$': (r: Route) => { seen.push(new URL(r.request().url()).search); return r.fulfill({ json: new URL(r.request().url()).searchParams.get('status') === 'ACTIVE' ? [] : [release] }); },
+      '/api/v1/foundation/geography/report$': (r: Route) => r.fulfill({ json: { versions: [version, { ...version, versionId: '22222222-2222-4222-8222-222222222222', authorityRef: 'other-board', status: 'PUBLISHED' }], unmappedFacilities: 0, unmappedFacilityRefs: [] } }),
+    });
+    await signIn(page, '/sign-in');
+    await page.goto('/code-sets');
+    const releases = page.getByRole('table', { name: 'Releases' });
+    await expect(releases).toContainText('2.77');
+    await page.getByLabel('Status').selectOption('ACTIVE');
+    await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
+    await expect.poll(() => seen.at(-1)).toBe('?status=ACTIVE');
+    expect(new URL(page.url()).search).toBe('?status=ACTIVE');
+    await page.reload();
+    await expect(page.getByLabel('Status')).toHaveValue('ACTIVE');
+    await page.goto('/administrative-areas');
+    const versions = page.getByRole('table', { name: 'Versions' });
+    await expect(versions.getByRole('row')).toHaveCount(3);
+    await page.getByLabel('Status').selectOption('PUBLISHED');
+    await expect(versions.getByRole('row')).toHaveCount(2);
+    await expect(versions).toContainText('other-board');
+    await page.getByLabel('Status').selectOption('');
+    await page.getByLabel('Authority or country').fill('synthetic');
+    await expect(versions.getByRole('row')).toHaveCount(2);
+    await expect(versions).not.toContainText('other-board');
+    expect(new URL(page.url()).search).not.toContain('synthetic'); // free text never enters the address
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
 });

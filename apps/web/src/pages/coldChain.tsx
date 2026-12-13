@@ -28,7 +28,7 @@ type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const REF = '[A-Za-z0-9_.:\\-]{1,255}';
 const NOTE = '[A-Za-z0-9_.:/#\\-]{1,200}';
 const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
-const tone = (s: string): 'danger' | 'warning' | 'success' | 'info' => (s.startsWith('ALERT_') || s === 'EXCURSION' || s === 'DISCARDED' || s === 'REJECTED' || s === 'DETECTED' || s === 'QUARANTINE_DECLINED' || s === 'UNKNOWN' ? 'danger'
+const tone = (s: string): 'danger' | 'warning' | 'success' | 'info' => ((s ?? '').startsWith('ALERT_') || s === 'EXCURSION' || s === 'DISCARDED' || s === 'REJECTED' || s === 'DETECTED' || s === 'QUARANTINE_DECLINED' || s === 'UNKNOWN' ? 'danger'
   : s === 'OUT_OF_LIMITS_WITHIN_TOLERANCE' || s === 'NO_APPROVED_POLICY' || s === 'SILENT' || s === 'NO_DATA' || s === 'UNCALIBRATED' || s === 'RETEST_PENDING' || s === 'QUARANTINE_REQUESTED' || s === 'PROPOSED' ? 'warning'
     : s === 'WITHIN_LIMITS' || s === 'RELEASED' || s === 'RECONCILED' || s === 'APPROVED' || s === 'FRESH' || s === 'CALIBRATED' || s === 'QUARANTINED' ? 'success' : 'info');
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`ccs.${s}` as Key)} tone={tone(s)} />; }
@@ -180,7 +180,7 @@ export function ColdChainRecordPage({ id }: { id?: string }) {
   const [reason, setReason] = useState(''); const [ref, setRef] = useState(''); const [decline, setDecline] = useState(''); const [basis, setBasis] = useState(''); const [exec, setExec] = useState('');
   const v = cur ?? ex.data;
   const send = async (path: string, body: unknown, after?: () => void) => { const r = await step.run(() => api<Excursion>('POST', `${C}/excursions/${eid}/${path}`, body)); if (r) { setCur(r); after?.(); } };
-  const last = v?.quarantines[v.quarantines.length - 1];
+  const last = v?.quarantines?.[(v.quarantines ?? []).length - 1];
   return (
     <Page areaKey="logisticsColdChain" kind="record" title={t('recordTitle', { area: t('nav.logisticsColdChain') })} recordLabel={v ? `${v.lotRef} · ${v.sensorRef}` : undefined}>
       <Async load={ex}>{() => null}</Async>
@@ -195,12 +195,12 @@ export function ColdChainRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('ccEvidence')}>
           <Table caption={t('ccEvidence')} head={[t('ccObservedAt'), t('ccReading'), t('ccCalibration'), t('ccAssessment')]}
-            rows={v.readings.map((r) => [when(r.observedAt, lang), `${r.reading} °C`, r.calibrationRef ?? '—', <State key="s" s={r.assessment} />])} />
+            rows={(v.readings ?? []).map((r) => [when(r.observedAt, lang), `${r.reading} °C`, r.calibrationRef ?? '—', <State key="s" s={r.assessment} />])} />
         </Section>
         <Section title={t('ccQuarantine')}>
           <Notice kind="info" role="note">{t('ccQuarantineNote')}</Notice>
           <Table caption={t('ccQuarantine')} head={[t('ccReason'), t('ccRequestedBy'), t('ccAddressedTo'), t('ccStatus'), t('ccReference')]}
-            rows={v.quarantines.map((q) => [q.reasonCode, q.requestedBy, q.addressedTo, <State key="s" s={q.state} />, q.ref ?? q.reasonOfDecline ?? ''])} />
+            rows={(v.quarantines ?? []).map((q) => [q.reasonCode, q.requestedBy, q.addressedTo, <State key="s" s={q.state} />, q.ref ?? q.reasonOfDecline ?? ''])} />
           {can('logistics.cold-chain.quarantine') && (v.state === 'DETECTED' || v.state === 'QUARANTINE_DECLINED') && (
             <Form busy={step.busy} submitLabel={t('ccRequestDo')} onSubmit={() => send('quarantine-requests', { requestId: key.forContent({ reason }), reasonCode: reason }, () => { key.done(); setReason(''); })}>
               <Text label={t('ccReason')} value={reason} set={setReason} pattern={CODE} />
@@ -216,7 +216,7 @@ export function ColdChainRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('ccDisposition')}>
           <Table caption={t('ccDisposition')} head={[t('ccDecision'), t('ccBasis'), t('ccBy'), t('ccAt')]}
-            rows={v.dispositions.map((d) => [t(`ccd.${d.decision}` as Key), d.basisRef, d.actor, when(d.at, lang)])} />
+            rows={(v.dispositions ?? []).map((d) => [t(`ccd.${d.decision}` as Key), d.basisRef, d.actor, when(d.at, lang)])} />
           {can('logistics.cold-chain.dispose') && (v.state === 'QUARANTINED' || v.state === 'RETEST_PENDING') && (<>
             <Text label={t('ccBasisRef')} value={basis} set={setBasis} pattern={NOTE} required={false} />
             <div className="row-actions">

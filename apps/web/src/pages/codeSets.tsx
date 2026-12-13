@@ -1,7 +1,9 @@
+import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, downloadCsv } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
@@ -24,9 +26,18 @@ const editionOf = (system: string) => (system.endsWith('/icd-10') ? 'WHO_ICD10' 
 
 interface Pointer { seq: number; action: string; releaseId: string; previousReleaseId: string | null; approvalRef: string; actor: string; occurredAt: string }
 
+const RELEASE_STATUSES = ['ACTIVE', 'IMPORTED', 'SUPERSEDED'] as const;
+const CODE_SET_FILTERS = { system: oneOf(SYSTEMS.map(([u]) => u)), status: oneOf(RELEASE_STATUSES) };
+/** Server-side release filter query (system and status are filtered in SQL before the limit). */
+export function releaseQuery(system: string, status: string): string {
+  const qs = new URLSearchParams({ ...(system ? { system } : {}), ...(status ? { status } : {}) }).toString();
+  return `/terminology/releases${qs ? `?${qs}` : ''}`;
+}
+
 export function CodeSetsWorkspace() {
   const { t, lang, can } = useSession();
-  const releases = useLoad(() => api<Release[]>('GET', '/terminology/releases'));
+  const [{ system, status }, setFilters] = useUrlFilters(CODE_SET_FILTERS);
+  const releases = useLoad(() => api<Release[]>('GET', releaseQuery(system, status)), [system, status]);
   const imp = useAction(); const look = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ system: SYSTEMS[0][0], version: '', licence: '', concepts: '' });
@@ -56,7 +67,11 @@ export function CodeSetsWorkspace() {
         </Section>
       )}
       <Section title={t('csReleases')}>
-        <Async load={releases}>{(list) => (
+        <FilterBar>
+          <Field label={t('csSystem')}>{(id) => <select id={id} value={system} onChange={(e) => setFilters({ system: e.target.value })}><option value="">{t('filterAll')}</option>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
+          <Field label={t('status')}>{(id) => <select id={id} value={status} onChange={(e) => setFilters({ status: e.target.value })}><option value="">{t('filterAll')}</option>{RELEASE_STATUSES.map((s) => <option key={s} value={s}>{label(STATE_LABELS, s, lang)}</option>)}</select>}</Field>
+        </FilterBar>
+        <Async load={releases}>{(list) => list.length === 0 ? <p className="muted">{t('filterNoMatch')}</p> : (
         <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('actions')]}
           rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), <StatusBadge key="s" text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} />,
             <Link key={r.releaseId} className="btn small" to={paths.record('codeSets', r.releaseId)}>{t('openRecord')}</Link>])} />
@@ -97,17 +112,17 @@ export function CodeSetsRecord({ id }: { id?: string }) {
         </Section>
       )}
       <Section title={t('csImpact')}>
-        <Async load={impact}>{(i) => <><p>{t('added')}: {i.added.join(', ') || '–'}</p><p>{t('removed')}: {i.removed.join(', ') || '–'}</p>
-          <p>{t('displayChanged')}: {i.displayChanged.join(', ') || '–'}</p><p>{t('unmappedCodes')}: {i.unmappedCodes.join(', ') || '–'}</p></>}</Async>
+        <Async load={impact}>{(i) => <><p>{t('added')}: {(i.added ?? []).join(', ') || '–'}</p><p>{t('removed')}: {(i.removed ?? []).join(', ') || '–'}</p>
+          <p>{t('displayChanged')}: {(i.displayChanged ?? []).join(', ') || '–'}</p><p>{t('unmappedCodes')}: {(i.unmappedCodes ?? []).join(', ') || '–'}</p></>}</Async>
         {can('code-sets.export') && <p>
           <button className="btn small" disabled={exp.busy} onClick={() => exp.run(() => downloadCsv(`/terminology/releases/${encodeURIComponent(id ?? '')}/impact/export`, 'code-set-release-impact.csv'))}>{t('downloadCsvLabel')}</button>
           {exp.status}
         </p>}
       </Section>
-      {r && history.data && history.data.length > 0 && (
+      {r && history.data && (history.data ?? []).length > 0 && (
         <Section title={t('csHistory')}>
           <Table caption={t('csHistory')} head={[t('when'), t('what'), t('grantApproval'), t('requestedBy')]}
-            rows={history.data.map((h) => [when(h.occurredAt, lang), h.action === 'ROLLBACK' ? t('csRollback') : t('csPublish'), h.approvalRef, h.actor])} />
+            rows={(history.data ?? []).map((h) => [when(h.occurredAt, lang), h.action === 'ROLLBACK' ? t('csRollback') : t('csPublish'), h.approvalRef, h.actor])} />
         </Section>
       )}
       {r && can('code-sets.publish') && (
@@ -116,7 +131,7 @@ export function CodeSetsRecord({ id }: { id?: string }) {
           {!approval && <p className="muted">{t('decisionNeedsRef')}</p>}
           <div className="row-actions">
             {r.status === 'IMPORTED' && <button className="btn primary" disabled={!approval || act.busy} onClick={() => post(`/terminology/releases/${encodeURIComponent(r.releaseId)}/publication`, { approvalRef: approval })}>{t('csPublish')}</button>}
-            {r.status === 'ACTIVE' && <button className="btn" disabled={!approval || act.busy} onClick={() => post('/terminology/rollbacks', { systemUri: r.systemUri, approvalRef: approval })}>{t('csRollback')}</button>}
+            {r.status === 'ACTIVE' && <ConfirmButton className="btn" label={t('csRollback')} disabled={!approval || act.busy} onConfirm={() => post('/terminology/rollbacks', { systemUri: r.systemUri, approvalRef: approval })} />}
           </div>
           {act.status}
         </Section>
@@ -126,16 +141,22 @@ export function CodeSetsRecord({ id }: { id?: string }) {
 }
 
 export function CodeSetsReports() {
-  const { t, lang } = useSession();
+  const { t, lang, can } = useSession();
   const releases = useLoad(() => api<Release[]>('GET', '/terminology/releases'));
+  const exp = useAction();
+  const canExport = can('code-sets.export');
   return (
     <Page areaKey="codeSets" kind="reports" title={t('reportsTitle', { area: t('nav.codeSets') })}>
       <p className="muted">{t('sourceNote')}</p>
       <Section title={t('csReleases')}>
         <Async load={releases}>{(list) => (
-        <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('sumCount'), t('integrityDigest')]} numeric={[4]}
-          rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256.slice(0, 12)}…</span>])} />
+        <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('sumCount'), t('integrityDigest'), ...(canExport ? [t('actions')] : [])]} numeric={[4]}
+          rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256?.slice(0, 12)}…</span>,
+            ...(canExport ? [<button key="x" type="button" className="btn small" disabled={exp.busy} aria-label={`${t('downloadCsvLabel')} ${systemName(r.systemUri)} ${r.version}`}
+              onClick={() => exp.run(() => downloadCsv(`/terminology/releases/${encodeURIComponent(r.releaseId)}/impact/export`, `code-set-release-impact-${r.version}.csv`))}>{t('downloadCsvLabel')}</button>] : [])])} />
         )}</Async>
+        {canExport && <p className="muted">{t('repExportHelp')}</p>}
+        {exp.status}
       </Section>
     </Page>
   );

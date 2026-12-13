@@ -163,15 +163,15 @@ function SignalActions({ e, onDone }: { e: Evaluation; onDone: () => void }) {
     {can('surveillance.pharmacovigilance.signal.review') && e.outcome === 'SIGNAL_FOR_REVIEW' && !e.review && (
       <Form busy={rev.busy} submitLabel={t('pvReviewDo')} onSubmit={async () => { const v = await rev.run(() => api<Evaluation>('POST', `${V}/evaluations/${id}/review`, { decision: r.decision, reasonCode: r.decision === 'DISMISS' ? r.reasonCode : null })); if (v) onDone(); }}>
         <Field label={t('pvDecision')}>{(fid) => (
-          <select id={fid} value={r.decision} onChange={(x) => setR({ ...r, decision: x.target.value })}><option value="INVESTIGATE">{t('pvrv.INVESTIGATE')}</option><option value="DISMISS">{t('pvrv.DISMISS')}</option></select>)}</Field>
-        {r.decision === 'DISMISS' && <Field label={t('pvReason')}>{(fid) => <input id={fid} value={r.reasonCode} onChange={(x) => setR({ ...r, reasonCode: x.target.value })} required pattern={CODE} />}</Field>}
+          <select id={fid} value={r.decision} onChange={(x) => setR({ ...r, decision: x.target?.value })}><option value="INVESTIGATE">{t('pvrv.INVESTIGATE')}</option><option value="DISMISS">{t('pvrv.DISMISS')}</option></select>)}</Field>
+        {r.decision === 'DISMISS' && <Field label={t('pvReason')}>{(fid) => <input id={fid} value={r.reasonCode} onChange={(x) => setR({ ...r, reasonCode: x.target?.value })} required pattern={CODE} />}</Field>}
         {rev.status}
       </Form>)}
     {can('surveillance.pharmacovigilance.submission') && e.review === 'INVESTIGATE' && !e.submission && (
       <Form busy={sub.busy} submitLabel={t('pvSubmissionDo')} onSubmit={async () => { const v = await sub.run(() => api<Evaluation>('POST', `${V}/evaluations/${id}/submission`, { submissionId: subKey.forContent(s), contractVersion: 'v1', ...s })); if (v) { subKey.done(); onDone(); } }}>
         <p className="muted">{t('pvSubmissionNote')}</p>
-        <Field label={t('pvAuthority')}>{(fid) => <input id={fid} value={s.authorityRef} onChange={(x) => setS({ ...s, authorityRef: x.target.value })} required pattern={REF} />}</Field>
-        <Field label={t('pvApprovalRef')}>{(fid) => <input id={fid} value={s.approvalRef} onChange={(x) => setS({ ...s, approvalRef: x.target.value })} required pattern={REF} />}</Field>
+        <Field label={t('pvAuthority')}>{(fid) => <input id={fid} value={s.authorityRef} onChange={(x) => setS({ ...s, authorityRef: x.target?.value })} required pattern={REF} />}</Field>
+        <Field label={t('pvApprovalRef')}>{(fid) => <input id={fid} value={s.approvalRef} onChange={(x) => setS({ ...s, approvalRef: x.target?.value })} required pattern={REF} />}</Field>
         {sub.status}
       </Form>)}
   </>);
@@ -303,9 +303,9 @@ export function PharmacovigilanceRecordPage({ id }: { id?: string }) {
           </Section>)}
         {adr && (
           <Section title={t('pvOutcomes')}>
-            {v.outcomes.length === 0 ? <p className="muted">{t('none')}</p> : (
+            {(v.outcomes ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
               <Table caption={t('pvOutcomes')} head={[t('pvOutcome'), t('pvReviewRef'), t('pvBy'), t('pvAt')]}
-                rows={v.outcomes.map((o) => [t(`pvo.${o.outcome}` as Key), o.reviewRef, o.actor, when(o.at, lang)])} />)}
+                rows={(v.outcomes ?? []).map((o) => [t(`pvo.${o.outcome}` as Key), o.reviewRef, o.actor, when(o.at, lang)])} />)}
             {can('surveillance.pharmacovigilance.outcome') && (v.status === 'ASSESSED' || v.status === 'OUTCOME_RECORDED') && (
               <Form busy={step.busy} submitLabel={t('pvOutcomeDo')} onSubmit={() => send('outcomes', { outcomeId: outcomeKey.forContent(out), ...out }, () => { outcomeKey.done(); setOut({ outcome: 'RECOVERING', reviewRef: '' }); })}>
                 <Field label={t('pvOutcome')}>{(fid) => (
@@ -337,8 +337,8 @@ export function PharmacovigilanceReports() {
             [t('pvRepDismissed'), String(x.signalsDismissed)], [t('pvRepSubmissions'), String(x.submissionsRecorded)]]} />
         </Section>
         <Section title={t('pvByStatus')}>
-          {x.byStatus.length === 0 ? <p className="muted">{t('pvNone')}</p> : (
-            <Table caption={t('pvByStatus')} head={[t('pvType'), t('pvStatus'), t('sumCount')]} numeric={[2]} rows={x.byStatus.map((b) => [t(`pvt.${b.reportType}` as Key), t(`pvs.${b.status}` as Key), String(b.reports)])} />)}
+          {(x.byStatus ?? []).length === 0 ? <p className="muted">{t('pvNone')}</p> : (
+            <Table caption={t('pvByStatus')} head={[t('pvType'), t('pvStatus'), t('sumCount')]} numeric={[2]} rows={(x.byStatus ?? []).map((b) => [t(`pvt.${b.reportType}` as Key), t(`pvs.${b.status}` as Key), String(b.reports)])} />)}
         </Section></>)}</Async>
       <ExportCsv path={`${V}/report/export`} filename="pharmacovigilance-report.csv" />
     </Page>

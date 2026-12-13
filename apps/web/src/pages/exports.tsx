@@ -77,8 +77,8 @@ export function ExportsRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('expFigures')}>
           <Table caption={t('expFigures')} head={[t('what'), t('dashValue'), t('dashFreshness')]}
-            rows={v.figures.map((f) => [t(`gri.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`dashs.${f.status}` as Key), t(`dashf.${f.freshness}` as Key)])} />
-          <p className="muted">{t('expFeedsAt', { when: v.feeds.map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ') })}</p>
+            rows={(v.figures ?? []).map((f) => [t(`gri.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`dashs.${f.status}` as Key), t(`dashf.${f.freshness}` as Key)])} />
+          <p className="muted">{t('expFeedsAt', { when: (v.feeds ?? []).map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ') })}</p>
         </Section>
       </>)}
     </Page>

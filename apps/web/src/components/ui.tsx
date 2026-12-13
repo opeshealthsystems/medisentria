@@ -1,5 +1,7 @@
+import { ConfirmInline, useConfirmStep } from './ConfirmButton';
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { explain } from '../api';
+import { isEmpty } from './useLoad';
 import { useSession } from '../session';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { markSubmitting, settleSubmit } from '../hooks/unsavedRegistry';
@@ -39,13 +41,31 @@ export function useAction() {
   return { run, busy, status };
 }
 
-export function Form({ onSubmit, busy, submitLabel, children }: { onSubmit: () => void; busy: boolean; submitLabel: string; children: ReactNode }) {
+/**
+ * A form with one submit button. With `confirm`, the submit is destructive: after the browser's own validation passes, the
+ * button asks for confirmation inline, and only "Confirm" calls onSubmit; cancelling changes nothing and refocuses the button.
+ */
+export function Form({ onSubmit, busy, submitLabel, children, confirm = false }: { onSubmit: () => void; busy: boolean; submitLabel: string; children: ReactNode; confirm?: boolean }) {
   // Any edit marks the form dirty (warns before leaving). It stays dirty while the save is pending and after a failed save;
   // only a successful action (useAction) clears it, before the page navigates away.
   const dirty = useRef(false);
   useUnsavedChanges(dirty);
-  const handle = (e: FormEvent) => { e.preventDefault(); markSubmitting(dirty); onSubmit(); };
-  return <form onSubmit={handle} onInput={() => { dirty.current = true; }} onChange={() => { dirty.current = true; }} className="form">{children}<div className="form-actions"><button type="submit" className="btn primary" disabled={busy}>{submitLabel}</button></div></form>;
+  const step = useConfirmStep<HTMLButtonElement>(busy);
+  const formRef = useRef<HTMLFormElement>(null);
+  const send = () => { markSubmitting(dirty); onSubmit(); };
+  const handle = (e: FormEvent) => { e.preventDefault(); if (confirm) step.ask(); else send(); };
+  return (
+    <form ref={formRef} onSubmit={handle} onInput={() => { dirty.current = true; }} onChange={() => { dirty.current = true; }} className="form">{children}
+      {confirm && step.asking
+        ? <div className="form-actions"><ConfirmInline label={submitLabel} disabled={busy} onCancel={step.cancel} onConfirm={() => {
+          // Fields may have changed while the prompt was open: re-run the browser's validation before sending.
+          const valid = formRef.current?.reportValidity() ?? true;
+          step.done();
+          if (valid) send();
+        }} /></div>
+        : <div className="form-actions"><button ref={step.opener} type="submit" className="btn primary" disabled={busy}>{submitLabel}</button></div>}
+    </form>
+  );
 }
 
 /** numeric lists the column indexes holding numbers; those columns are right-aligned. */
@@ -76,11 +96,13 @@ export const toneOf = (state: string): 'neutral' | 'info' | 'warning' | 'success
     : ['REQUESTED', 'SUBMITTED', 'IMPORTED'].includes(state) ? 'info' : 'neutral';
 
 /** Shows loading, a failure with a retry button, or the data. A failed or pending request is never displayed as "no records". */
-export function Async<T>({ load, children }: { load: { data: T | null; error: string | null; loading: boolean; reload: () => void }; children: (data: T) => ReactNode }) {
+export function Async<T>({ load, children }: { load: { data: T | null | undefined; error: string | null; loading: boolean; reload: () => void }; children: (data: T) => ReactNode }) {
   const { t } = useSession();
   if (load.error) return <div role="alert" className="notice error">{load.error} <button className="btn small" onClick={load.reload}>{t('retry')}</button></div>;
-  if (load.loading || load.data === null) return <p className="muted" role="status">{t('loading')}</p>;
-  return <>{children(load.data)}</>;
+  if (load.loading) return <p className="muted" role="status">{t('loading')}</p>;
+  // undefined (a 204 or empty body) is treated exactly like null: nothing to show, never passed to the page.
+  if (isEmpty(load.data)) return <p className="muted" role="status">{t('none')}</p>;
+  return <>{children(load.data as T)}</>;
 }
 
 /**

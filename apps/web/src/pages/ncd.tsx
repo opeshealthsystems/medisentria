@@ -70,7 +70,7 @@ export function NcdWorkspace() {
         <Async load={records}>{(rows) => (
           <Table caption={t('ncdList')} head={[t('ncdEnrolRef'), t('ncdActive'), t('ncdOutcome'), t('ncdFollowUp'), t('actions')]}
             rows={rows.map((r) => [r.enrolmentRef, r.active ? t('ncdYes') : t('ncdNo'), r.latestOutcome ? t(k(r.latestOutcome)) : t('ncdNoOutcome'),
-              r.followUp ? t(r.followUp.done ? 'ncdFollowDone' : r.followUp.overdue ? 'ncdFollowOverdue' : 'ncdFollowOpen') : '—',
+              r.followUp ? t(r.followUp?.done ? 'ncdFollowDone' : r.followUp?.overdue ? 'ncdFollowOverdue' : 'ncdFollowOpen') : '—',
               <Link key={r.recordId} className="btn small" to={paths.record('programmesNcd', r.recordId)}>{t('openRecord')}</Link>])} />
         )}</Async>
       </Section>
@@ -122,9 +122,9 @@ export function NcdRecordPage({ id }: { id?: string }) {
         <Section title={t('ncdMonitoring')}>
           <p className="muted">{t('ncdNoClinical')}</p>
           {can(`${NS}.verify`) && <Field label={t('ncdVerifyReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>}
-          {v.monitoring.length === 0 ? <p className="muted">{t('ncdNoMonitoring')}</p> : (
+          {(v.monitoring ?? []).length === 0 ? <p className="muted">{t('ncdNoMonitoring')}</p> : (
             <Table caption={t('ncdMonitoring')} head={[t('ncdKind'), t('ncdSource'), t('ncdResult'), t('ncdDate'), t('ncdVerification')]}
-              rows={v.monitoring.map((m) => [t(k(m.kind)), m.sourceEvidence, t(k(m.resultCode)), when(m.occurredOn, lang),
+              rows={(v.monitoring ?? []).map((m) => [t(k(m.kind)), m.sourceEvidence, t(k(m.resultCode)), when(m.occurredOn, lang),
                 m.verification ? <StatusBadge key="s" text={t(k(m.verification))} tone={m.verification === 'VERIFIED' ? 'success' : 'danger'} />
                   : can(`${NS}.verify`)
                     ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(m.monitoringId, 'VERIFIED')}>{t('ncdVerify')}</button>
@@ -145,9 +145,9 @@ export function NcdRecordPage({ id }: { id?: string }) {
         <Section title={t('ncdFollowUp')}>
           {v.followUp ? (
             <dl className="facts">
-              <dt>{t('ncdAssignee')}</dt><dd>{v.followUp.assignee}</dd>
-              <dt>{t('ncdDue')}</dt><dd>{v.followUp.dueOn}</dd>
-              <dt>{t('status')}</dt><dd>{t(v.followUp.done ? 'ncdFollowDone' : v.followUp.overdue ? 'ncdFollowOverdue' : 'ncdFollowOpen')}</dd>
+              <dt>{t('ncdAssignee')}</dt><dd>{v.followUp?.assignee}</dd>
+              <dt>{t('ncdDue')}</dt><dd>{v.followUp?.dueOn}</dd>
+              <dt>{t('status')}</dt><dd>{t(v.followUp?.done ? 'ncdFollowDone' : v.followUp?.overdue ? 'ncdFollowOverdue' : 'ncdFollowOpen')}</dd>
             </dl>) : <p className="muted">{t('ncdNoFollowUp')}</p>}
           {can(`${NS}.follow-up.assign`) && v.latestOutcome === null && (
             <Form busy={assign.busy} submitLabel={t('ncdAssign')} onSubmit={submitAssign}>
@@ -172,7 +172,7 @@ export function NcdReports() {
       <Async load={report}>{(r) => (
         <Section title={t('ncdRepTitle')}>
           <Table caption={t('ncdRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
-            ...r.cells.map((c) => [t(`ncdc.${c.indicator}` as Key), c.suppressed ? t('ncdRepWithheld') : String(c.value)]),
+            ...(r.cells ?? []).map((c) => [t(`ncdc.${c.indicator}` as Key), c.suppressed ? t('ncdRepWithheld') : String(c.value)]),
             [t('ncdRepAdherence'), r.followUpAdherencePercent ? `${r.followUpAdherencePercent} %` : t('repNoData')],
             [t('ncdRepUnverified'), String(r.unverifiedMonitoring)],
             [t('ncdRepVersion'), r.definitionVersion ?? t('repNoData')], [t('ncdRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />

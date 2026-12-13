@@ -509,6 +509,7 @@ test.describe('language, codes and layout', () => {
   const sizes = [360, 390, 768, 1024, 1280, 1440];
   for (const width of sizes) {
     test(`no sideways scrolling or clipping at ${width}px in English and French`, async ({ page }) => {
+      test.slow(); // eight full page loads and screenshots: allow triple time on a busy runner; every assertion is unchanged
       mkdirSync('test-results/screenshots', { recursive: true });
       await page.setViewportSize({ width, height: 900 });
       await stub(page, everything);

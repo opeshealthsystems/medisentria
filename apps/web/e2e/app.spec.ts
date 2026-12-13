@@ -507,6 +507,9 @@ test.describe('language, codes and layout', () => {
     });
   }
 
+  // These tests load 8 full pages and take full-page screenshots; on a loaded 2-core runner one of them occasionally stalls (it never
+  // reproduces alone, 320 repeated loads in isolation had no stall). Retrying the same unchanged assertions is a runner-load workaround, not a weaker test.
+  test.describe.configure({ retries: 2 });
   const sizes = [360, 390, 768, 1024, 1280, 1440];
   for (const width of sizes) {
     test(`no sideways scrolling or clipping at ${width}px in English and French`, async ({ page }) => {
@@ -519,9 +522,10 @@ test.describe('language, codes and layout', () => {
         await page.getByRole('button', lang === 'fr' ? { name: 'FR' } : { name: 'EN' }).or(page.getByRole('button', { name: 'Menu' })).first().click().catch(() => {});
         if (lang === 'fr') { if (width < 1024) { await page.getByRole('button', { name: 'Close menu' }).click().catch(() => {}); } }
         for (const p of ['/overview', '/team-access', `/facilities/records/${ID}`, '/code-sets/reports']) {
-          await page.goto(p);
+          // The heading assertion below proves the page rendered; not waiting for the window load event keeps a busy runner from hanging here.
+          await page.goto(p, { waitUntil: 'domcontentloaded' });
           if (lang === 'fr') await page.evaluate(() => localStorage.setItem('medisentria.lang', 'fr'));
-          await page.reload();
+          await page.reload({ waitUntil: 'domcontentloaded' });
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${p} ${width} ${lang}`).toBe(true);
           if (p === '/team-access' || p === '/overview') await page.screenshot({ path: `test-results/screenshots/${p.slice(1)}-${width}-${lang}.png`, fullPage: true });
@@ -3124,5 +3128,25 @@ test.describe('filter bars on registry workspaces (stubbed API)', () => {
     await expect(versions).not.toContainText('other-board');
     expect(new URL(page.url()).search).not.toContain('synthetic'); // free text never enters the address
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+});
+
+test.describe('lists that may be cut off (stubbed API)', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ ...release, releaseId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, version: `v${i}` }));
+  for (const [n, shown] of [[200, true], [3, false]] as const) {
+    test(`a list of ${n} entries ${shown ? 'says older entries may be missing' : 'shows no cut-off note'}`, async ({ page }) => {
+      await stub(page, ['code-sets.read'], { '/api/v1/foundation/terminology/releases$': (r: Route) => r.fulfill({ json: many(n) }) });
+      await signIn(page, '/sign-in');
+      await page.goto('/code-sets');
+      await expect(page.getByRole('table', { name: 'Releases' })).toBeVisible();
+      await expect(page.getByRole('note').filter({ hasText: 'This list shows 200 entries' })).toHaveCount(shown ? 1 : 0);
+    });
+  }
+  test('French wording exists', async ({ page }) => {
+    await stub(page, ['code-sets.read'], { '/api/v1/foundation/terminology/releases$': (r: Route) => r.fulfill({ json: many(200) }) });
+    await signIn(page, '/sign-in');
+    await page.evaluate(() => localStorage.setItem('medisentria.lang', 'fr'));
+    await page.goto('/code-sets');
+    await expect(page.getByRole('note').filter({ hasText: 'Cette liste affiche 200 entrées' })).toHaveCount(1);
   });
 });

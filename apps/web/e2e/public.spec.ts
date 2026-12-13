@@ -27,7 +27,7 @@ test('signed-out visitors see the public landing page at /, with a clear sign-in
   await expect(page.getByText('Pilot · synthetic test data only')).toBeVisible();
   await page.getByRole('link', { name: 'Sign in to your workspace' }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
-  expect(await page.title()).toContain('Sign in');
+  await expect(page).toHaveTitle(/Sign in/);
 });
 
 test('landing page is fully available in French and shows no module codes', async ({ page }) => {

@@ -5,6 +5,7 @@ import { PageHeader, Notice } from './components/ui';
 import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, RECORD_ID, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
 import { useSession } from './session';
 import { SignIn } from './pages/SignIn';
+import { Landing as PublicLanding } from './pages/Landing';
 import { RETURN_KEY } from './oidc';
 import { canonicalRedirect } from './redirects';
 import { Overview } from './pages/Overview';
@@ -165,7 +166,7 @@ function Guard({ areaKey, kind }: { areaKey: AreaKey; kind: PageKind }) {
 /** "/" resolves to the last authorised workspace in this session, otherwise the overview. */
 function Landing() {
   const { capabilities, ready, token } = useSession();
-  if (!token) return <Navigate to={SIGN_IN_PATH} replace />;
+  if (!token) return <PublicLanding />;
   if (!ready) return null;
   const last = localStorage.getItem(LAST_ROUTE_KEY);
   const m = last ? matchPath(last) : null;

@@ -1,0 +1,98 @@
+/* ===== Public landing page and sign-in family (tokens only; no gradients, glow or glass; motion is calm and optional) ===== */
+.public { min-height:100vh; display:flex; flex-direction:column; background:var(--color-page); }
+.public-header { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-3); padding:var(--space-3) var(--space-4); min-height:var(--header-min-height); background:var(--color-surface); border-bottom:1px solid var(--color-border); position:sticky; top:0; z-index:var(--z-sticky); }
+.public-brand { font-weight:700; letter-spacing:.06em; color:var(--color-primary-hover); text-decoration:none; min-height:var(--target-min); display:inline-flex; align-items:center; }
+.public-brand.on-dark { color:var(--color-on-primary); }
+.public-main { flex:1; }
+.public-main:focus { outline:none; }
+.public-footer { padding:var(--space-6) var(--space-4); background:var(--color-surface); border-top:1px solid var(--color-border); color:var(--color-muted); font-size:var(--font-size-sm); }
+.public-footer p { margin:0 auto var(--space-2); max-width:var(--content-max); }
+.public-header .btn, .public-header .lang { flex-shrink:0; }
+
+.hero { background:var(--color-primary-hover); color:var(--color-on-primary); padding:var(--space-8) var(--space-4); }
+.hero-inner { max-width:var(--content-max); margin:0 auto; display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-8); align-items:center; }
+.hero h1 { color:var(--color-on-primary); font-size:var(--font-size-display); line-height:1.15; margin:var(--space-4) 0; }
+.hero-lead { font-size:var(--font-size-h3); max-width:60ch; margin:0 0 var(--space-6); }
+.pilot-badge { display:inline-block; padding:var(--space-1) var(--space-3); border:1px solid var(--color-on-primary); border-radius:999px; font-size:var(--font-size-sm); font-weight:600; }
+.hero-actions { display:flex; flex-wrap:wrap; gap:var(--space-3); }
+.hero-note { font-size:var(--font-size-sm); margin:var(--space-4) 0 0; }
+.btn.hero-primary { background:var(--color-on-primary); color:var(--color-primary-hover); border-color:var(--color-on-primary); font-weight:600; }
+.btn.hero-primary:hover { background:var(--color-selected-bg); }
+.btn.hero-secondary { background:transparent; color:var(--color-on-primary); border-color:var(--color-on-primary); }
+.btn.hero-secondary:hover { background:var(--color-primary); }
+.hero :focus-visible, .auth-panel :focus-visible, .cta-card :focus-visible { outline-color:var(--color-focus-on-dark); }
+
+.journey-card { margin:0; background:var(--color-surface); color:var(--color-text); border-radius:var(--radius-card); padding:var(--space-6); }
+.journey-card figcaption { margin-top:var(--space-4); font-size:var(--font-size-sm); color:var(--color-muted); }
+.journey { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; position:relative; }
+.journey::before { content:''; position:absolute; left:19px; top:32px; bottom:32px; width:2px; background:var(--color-primary); transform-origin:top; }
+.journey-step { position:relative; display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2) var(--space-3); padding:var(--space-3) 0 var(--space-3) 0; }
+.journey-dot { position:relative; z-index:1; width:40px; height:40px; border-radius:50%; background:var(--color-selected-bg); color:var(--color-primary); border:2px solid var(--color-primary); display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; }
+.journey-name { font-weight:600; }
+.journey-tag { font-size:var(--font-size-sm); font-weight:600; padding:var(--space-0-5) var(--space-2); border-radius:999px; border:1px solid currentColor; }
+.journey-tag.raised { color:var(--color-warning-text); background:var(--color-warning-bg); }
+.journey-tag.done { color:var(--color-success-text); background:var(--color-success-bg); }
+
+.band { max-width:var(--content-max); margin:0 auto; padding:var(--space-8) var(--space-4); }
+.band-alt { max-width:none; background:var(--color-surface); border-block:1px solid var(--color-border); }
+.band-alt > * { max-width:var(--content-max); margin-inline:auto; }
+.band-alt > .trust-list { margin-inline:0; }
+.band h2 { font-size:var(--font-size-h1-mobile); color:var(--color-primary-hover); margin:0 0 var(--space-3); }
+.band-intro { max-width:72ch; margin:0 0 var(--space-6); }
+.feature-grid { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr)); gap:var(--space-4); }
+.feature { margin:0; }
+.feature h3 { margin-top:var(--space-3); }
+.feature p { margin:0; }
+.feature-icon { display:inline-flex; width:48px; height:48px; align-items:center; justify-content:center; border-radius:var(--radius-control); background:var(--color-selected-bg); color:var(--color-primary); }
+.steps { list-style:none; margin:var(--space-6) auto 0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(14rem,100%),1fr)); gap:var(--space-4); }
+.step { border-top:4px solid var(--color-primary); padding-top:var(--space-3); }
+.step h3 { margin-top:var(--space-2); }
+.step p { margin:0; }
+.step-num { display:inline-flex; width:32px; height:32px; align-items:center; justify-content:center; border-radius:50%; background:var(--color-primary); color:var(--color-on-primary); font-weight:700; }
+.trust-list { list-style:none; margin:var(--space-4) 0 0; padding:0; display:grid; gap:var(--space-3); max-width:var(--form-max); }
+.trust-list li { display:flex; gap:var(--space-3); align-items:flex-start; }
+.trust-list svg { color:var(--color-primary); flex-shrink:0; margin-top:2px; }
+.cta-band { padding-bottom:var(--space-12); }
+.cta-card { background:var(--color-primary-hover); color:var(--color-on-primary); border-radius:var(--radius-card); padding:var(--space-6); display:flex; flex-wrap:wrap; gap:var(--space-6); align-items:center; justify-content:space-between; }
+.cta-card > div { flex:1 1 20rem; min-width:0; }
+.cta-card h2 { color:var(--color-on-primary); }
+.cta-card p { margin:0; max-width:60ch; }
+
+@media (min-width: 768px) {
+  .hero { padding:var(--space-12) var(--space-6); }
+  .band { padding:var(--space-12) var(--space-6); }
+  .band h2 { font-size:var(--font-size-h1); }
+  .public-header { padding-inline:var(--space-6); }
+  .public-footer { padding-inline:var(--space-6); }
+  .auth-main { padding:var(--space-6); }
+}
+@media (min-width: 1024px) {
+  .hero-inner { grid-template-columns:minmax(0,3fr) minmax(0,2fr); }
+  .auth { grid-template-columns:minmax(0,5fr) minmax(0,7fr); }
+  .auth-panel { display:flex; flex-direction:column; justify-content:space-between; gap:var(--space-8); padding:var(--space-8); background:var(--color-primary-hover); color:var(--color-on-primary); }
+  .auth-panel-title { font-size:var(--font-size-h1); line-height:1.25; font-weight:700; margin:var(--space-4) 0 var(--space-2); }
+  .auth-panel-copy p { margin:0; max-width:36ch; }
+  .auth-panel-foot { font-size:var(--font-size-sm); margin:0; }
+  .auth-main { justify-content:center; }
+  .auth-top { max-width:32rem; width:100%; margin-inline:auto; }
+}
+
+/* Calm entrance motion. The resting state is always fully visible; animations only add a short fade from slightly below,
+   so reduced-motion (which disables animation globally above) and old browsers show everything, never a blank page. */
+@keyframes rise { from { opacity:0; transform:translateY(12px); } }
+@keyframes draw { from { transform:scaleY(0); } }
+@keyframes pop { from { opacity:0; transform:scale(.6); } }
+.hero-copy > * { animation:rise 480ms ease-out backwards; }
+.hero-copy > :nth-child(2) { animation-delay:80ms; } .hero-copy > :nth-child(3) { animation-delay:160ms; }
+.hero-copy > :nth-child(4) { animation-delay:240ms; } .hero-copy > :nth-child(5) { animation-delay:320ms; }
+.journey-card { animation:rise 560ms ease-out 200ms backwards; }
+.journey::before { animation:draw 900ms ease-out 400ms backwards; }
+.journey-dot { animation:pop 320ms ease-out backwards; }
+.journey-step:nth-child(1) .journey-dot { animation-delay:300ms; }
+
+.journey-step:nth-child(2) .journey-dot { animation-delay:620ms; }
+.journey-step:nth-child(3) .journey-dot { animation-delay:940ms; }
+.journey-step:nth-child(4) .journey-dot { animation-delay:1260ms; }
+@supports (animation-timeline: view()) {
+  .reveal { animation:rise linear both; animation-timeline:view(); animation-range:entry 0% entry 40%; }
+}

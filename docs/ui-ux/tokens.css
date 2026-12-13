@@ -34,7 +34,7 @@
   --font-size-body: 16px; --line-height-body: 1.5;
   /* Proposed (2026-12-12): type scale, hairline spacing, overlay scrim and divider on the primary bar. */
   --font-size-sm: .875rem; --font-size-table: .9375rem; --font-size-md: 1rem;
-  --font-size-h3: 1.125rem; --font-size-h2: 1.25rem; --font-size-h1: 1.75rem; --font-size-h1-mobile: 1.5rem;
+  --font-size-h3: 1.125rem; --font-size-h2: 1.25rem; --font-size-h1: 1.75rem; --font-size-h1-mobile: 1.5rem; --font-size-display: clamp(2rem, 1.4rem + 2.4vw, 3rem);
   --space-0-5: 2px; --focus-offset: 2px;
   --color-scrim: rgba(11,42,74,.45);
   --color-on-primary-divider: rgba(255,255,255,.5);

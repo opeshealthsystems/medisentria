@@ -20,7 +20,7 @@ function AuthNotice({ kind, role, label, icon, children }: { kind: NoticeKind; r
   return <Notice kind={kind} role={role} label={label}><span className="auth-notice"><span className="auth-notice-icon">{icon ?? <I size={20} aria-hidden="true" focusable="false" />}</span><span>{children}</span></span></Notice>;
 }
 
-export function SignIn() {
+export function SignIn({ onCallbackDone }: { onCallbackDone?: () => void } = {}) {
   const { t, signIn } = useSession();
   const p = usePub();
   const [token, setToken] = useState('');
@@ -39,7 +39,7 @@ export function SignIn() {
     if (!oidc || !params.has('code')) return;
     window.history.replaceState(null, '', window.location.pathname);
     setBusy(true);
-    completeSignIn(params).then((tok) => { if (!signIn(tok)) setFailed(true); }).catch(() => setFailed(true)).finally(() => setBusy(false));
+    completeSignIn(params).then((tok) => { if (signIn(tok)) onCallbackDone?.(); else setFailed(true); }).catch(() => setFailed(true)).finally(() => setBusy(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const start = () => {

@@ -183,6 +183,10 @@ function AfterSignIn({ requested }: { requested: string | null }) {
 function SignInRoute() {
   const { token } = useSession();
   const [params] = useSearchParams();
+  // Returning from the identity provider with a one-time code: the code must be exchanged even when an older token exists
+  // (re-verification for a sensitive action), so the fresh token replaces the stale one before the person moves on.
+  const [exchanging, setExchanging] = useState(() => new URLSearchParams(window.location.search).has('code'));
+  if (exchanging) return <SignIn onCallbackDone={() => setExchanging(false)} />;
   if (token) return <AfterSignIn requested={params.get('returnTo')} />;
   return <SignIn />;
 }

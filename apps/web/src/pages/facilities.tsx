@@ -38,7 +38,7 @@ export function queuePath(state: string, cursor: string | null): string {
 export function queueCursor(state: string, first: { state: string; page: QueuePage } | null, more: { state: string; next: string | null } | null): string | null {
   if (!first || first.state !== state) return null;
   if (more && more.state === state) return more.next;
-  return first.page.nextCursor;
+  return first.page?.nextCursor ?? null;
 }
 
 function ReviewQueue() {

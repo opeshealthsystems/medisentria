@@ -351,7 +351,7 @@ function EpisodeRegister() {
         const shown = filterEpisodes(rows, cls, search);
         return shown.length === 0 ? <p className="muted">{t('epNoMatch')}</p> : (
           <Table caption={t('epRegister')} head={[t('epCondition'), t('epPatient'), t('epSignals'), t('epEffective'), t('actions')]} numeric={[2]}
-            rows={shown.map((e) => [e.conditionCode, e.patientLink, String(e.signalIds.length),
+            rows={shown.map((e) => [e.conditionCode, e.patientLink, String((e.signalIds ?? []).length),
               <span key="c">{e.effectiveClassification ? label(STATE_LABELS, e.effectiveClassification, lang) : t('repNoData')}{e.correctedClassification ? ` (${t('epCorrected')})` : ''}</span>,
               <Link key={e.episodeId} className="btn small" to={episodePath(e.episodeId)}>{t('epOpen')}</Link>])} />);
       }}</Async>
@@ -374,7 +374,7 @@ function EpisodeDetail({ id }: { id: string }) {
           {e.correctionReason && <><dt>{t('epCorrectionReason')}</dt><dd>{e.correctionReason}</dd></>}
         </dl>
         <Table caption={t('epSignalList')} head={[t('epSignalList'), t('actions')]}
-          rows={e.signalIds.map((s, i) => [`${i + 1}`, <Link key={s} className="btn small" to={paths.record('surveillanceCases', s)}>{t('sigOpen')}</Link>])} />
+          rows={(e.signalIds ?? []).map((s, i) => [`${i + 1}`, <Link key={s} className="btn small" to={paths.record('surveillanceCases', s)}>{t('sigOpen')}</Link>])} />
       </Section>)}</Async>
   );
 }
@@ -390,10 +390,10 @@ function EvidenceHistory({ episodeId }: { episodeId: string }) {
   return (
     <Section title={t('evTitle')}>
       <p className="muted">{t('evHelp')}</p>
-      <Async load={hist}>{(rows) => rows.length === 0 ? <p className="muted">{t('evNone')}</p> : (
+      <Async load={hist}>{(raw) => { const rows = Array.isArray(raw) ? raw : []; return rows.length === 0 ? <p className="muted">{t('evNone')}</p> : (
         <Table caption={t('evTitle')} head={[t('evRevision'), t('epCondition'), t('evClassification'), t('evRetracted'), t('evActor')]} numeric={[0]}
           rows={rows.map((r) => [String(r.command.revision), `${r.command.diseaseCode} (${r.command.codeSystem} ${r.command.codeVersion})`,
-            label(STATE_LABELS, r.command.recordedClassification, lang), r.command.retracted ? t('evRetracted') : '—', r.actor])} />)}</Async>
+            label(STATE_LABELS, r.command.recordedClassification, lang), r.command.retracted ? t('evRetracted') : '—', r.actor])} />); }}</Async>
     </Section>
   );
 }
@@ -407,7 +407,7 @@ function EvidenceSnapshotSection() {
       <Async load={snap}>{(s) => (<>
         <p>{t('evStatus')}: <StatusBadge text={s.evidenceStatus} tone={s.evidenceStatus === 'VALID' ? 'success' : 'warning'} /></p>
         <Table caption={t('evSnapshot')} head={[t('epCondition'), t('evCases'), t('evConfirmed')]} numeric={[1, 2]}
-          rows={s.counts.map((c) => [`${c.diseaseCode} (${c.codeSystem} ${c.codeVersion})`, String(c.recordedCases), String(c.recordedConfirmedClassifications)])} />
+          rows={(s.counts ?? []).map((c) => [`${c.diseaseCode} (${c.codeSystem} ${c.codeVersion})`, String(c.recordedCases), String(c.recordedConfirmedClassifications)])} />
       </>)}</Async>
     </Section>
   );
@@ -437,7 +437,7 @@ export function OverviewWorkspace() {
       </>)}</Async>
       <Async load={episodes}>{(r) => r !== DENIED && (
         <Section title={t('ovEpisodes')}>
-          <Counts keys={[...Object.entries(r.episodesByEffectiveClassification).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
+          <Counts keys={[...Object.entries(r.episodesByEffectiveClassification ?? {}).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
             { label: t('epNoActive'), value: r.episodesWithoutActiveSignals }, { label: t('epCorrected'), value: r.corrected }]} />
         </Section>)}</Async>
       <EpisodeRegister />

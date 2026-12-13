@@ -1,6 +1,7 @@
 import { ConfirmInline, useConfirmStep } from './ConfirmButton';
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { explain } from '../api';
+import { explain, isStepUpRequired } from '../api';
+import { StepUpPrompt } from './StepUpPrompt';
 import { isEmpty } from './useLoad';
 import { useSession } from '../session';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
@@ -31,13 +32,14 @@ export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [stepUp, setStepUp] = useState(false);
   const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
-    setBusy(true); setError(null); setDone(false);
+    setBusy(true); setError(null); setDone(false); setStepUp(false);
     try { const r = await fn(); settleSubmit(true); setDone(true); return r; }
-    catch (e) { settleSubmit(false); setError(explain(e, lang)); return undefined; }
+    catch (e) { settleSubmit(false); setError(explain(e, lang)); setStepUp(isStepUpRequired(e)); return undefined; }
     finally { setBusy(false); }
   }, [lang]);
-  const status = <>{error && <Notice kind="error">{error}</Notice>}{done && !error && <Notice kind="success">{t('done')}</Notice>}</>;
+  const status = <>{error && <Notice kind="error">{error}</Notice>}{error && stepUp && <StepUpPrompt />}{done && !error && <Notice kind="success">{t('done')}</Notice>}</>;
   return { run, busy, status };
 }
 

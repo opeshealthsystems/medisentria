@@ -3092,6 +3092,8 @@ test.describe('governed export on foundation report pages (stubbed API)', () => 
     await expect(page.getByRole('table', { name: 'Releases' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Download CSV/ })).toHaveCount(0);
   });
+});
+
 test.describe('filter bars on registry workspaces (stubbed API)', () => {
   test('code sets filter on the server and keep system and status in the address; areas filter by status and text', async ({ page }) => {
     const seen: string[] = [];

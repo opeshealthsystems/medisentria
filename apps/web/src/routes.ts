@@ -3,7 +3,7 @@
 // docs/ui-ux/routes.json and docs/specifications/v3.14.0/traceability.csv. No URL is generated from a code.
 // A route being listed here means it is implemented and enabled; deferred areas are deliberately absent.
 
-export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceOverview' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'programmesNtd' | 'operationsBackups' | 'administrationLanguages' | 'surveillanceMortality' | 'programmesTuberculosis' | 'programmesHiv' | 'operationsMonitoring' | 'supportIncidents' | 'subscriptions' | 'analyticsForecasting' | 'communityHealthWorkers' | 'programmesMaternal' | 'programmesNcd' | 'surveillanceOneHealth' | 'programmesChildHealth' | 'surveillanceAntimicrobialResistance' | 'integrationsCivilRegistration' | 'logisticsCommodities' | 'programmesPreventionCampaigns' | 'administrationImports';
+export type AreaKey = 'overview' | 'facilityDashboard' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceOverview' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'programmesNtd' | 'operationsBackups' | 'administrationLanguages' | 'surveillanceMortality' | 'programmesTuberculosis' | 'programmesHiv' | 'operationsMonitoring' | 'supportIncidents' | 'subscriptions' | 'analyticsForecasting' | 'communityHealthWorkers' | 'programmesMaternal' | 'programmesNcd' | 'surveillanceOneHealth' | 'programmesChildHealth' | 'surveillanceAntimicrobialResistance' | 'integrationsCivilRegistration' | 'logisticsCommodities' | 'programmesPreventionCampaigns' | 'administrationImports';
 
 
 
@@ -41,6 +41,7 @@ const cap = (ns: string, ...ops: string[]) => ops.map((o) => `${ns}.${o}`);
 
 const REGISTERED: readonly AreaDef[] = [
   { key: 'overview', base: '/overview', group: 'overview', icon: 'home', namespace: null, requires: [], inSidebar: true, hasRecords: false, hasReports: false },
+  { key: 'facilityDashboard', base: '/my-facility', group: 'overview', icon: 'hospital', namespace: null, requires: [...cap('surveillance.overview', 'read'), ...cap('surveillance.cases', 'read'), ...cap('surveillance.notifications', 'read'), ...cap('logistics.commodities', 'read'), ...cap('programmes.maternal-health', 'read'), ...cap('programmes.hiv', 'read'), ...cap('programmes.tuberculosis', 'read'), ...cap('programmes.noncommunicable-diseases', 'read'), ...cap('programmes.neglected-tropical-diseases', 'read'), ...cap('surveillance.one-health', 'read'), ...cap('integrations.civil-registration', 'read')], inSidebar: true, hasRecords: false, hasReports: false },
   { key: 'dashboard', base: '/dashboard', group: 'overview', icon: 'gauge', namespace: 'dashboard', requires: cap('dashboard', 'read', 'report.read', 'snapshot.generate', 'snapshot.review', 'snapshot.export'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'surveillanceOverview', base: '/surveillance/overview', group: 'surveillance', icon: 'gauge', namespace: 'surveillance.overview', requires: cap('surveillance.overview', 'read'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'surveillanceCases', base: '/surveillance/cases', group: 'surveillance', icon: 'activity', namespace: 'surveillance.cases', requires: cap('surveillance.cases', 'read', 'ingest', 'review', 'policies.propose', 'policies.decide'), inSidebar: true, hasRecords: true, hasReports: true },
@@ -125,6 +126,7 @@ export interface AreaAvailability {
 /** Explicit stage and enabled flag for every registered area. Typed by AreaKey, so a new area cannot be added without one. */
 export const AVAILABILITY: Readonly<Record<AreaKey, AreaAvailability>> = {
   overview: { stage: 'shell', enabled: true },
+  facilityDashboard: { stage: 'cross-cutting', enabled: true },
   dashboard: { stage: 'increment-2', enabled: true },
   surveillanceOverview: { stage: 'increment-2', enabled: true },
   surveillanceCases: { stage: 'increment-2', enabled: true },
@@ -218,7 +220,9 @@ export const paths = {
 
 /** Capability needed to open each kind of page. */
 export function requiredFor(a: AreaDef, kind: PageKind): readonly string[] {
-  if (!a.namespace) return [];
+  // Areas without a server namespace (overview, account) list no capabilities and are open to everyone signed in;
+  // the facility home lists the facility-scoped read capabilities and opens for any one of them.
+  if (!a.namespace) return a.requires;
   if (kind === 'reports') return [`${a.namespace}.report.read`];
   if (kind === 'record') return [`${a.namespace}.read`];
   return a.requires;

@@ -8,6 +8,7 @@ import { SignIn } from './pages/SignIn';
 import { RETURN_KEY } from './oidc';
 import { canonicalRedirect } from './redirects';
 import { Overview } from './pages/Overview';
+import { FacilityDashboard } from './pages/facilityDashboard';
 import { Account } from './pages/Account';
 import { RegionsWorkspace, RegionsRecord, RegionsReports } from './pages/regions';
 import { FacilitiesWorkspace, FacilitiesRecord, FacilitiesReports } from './pages/facilities';
@@ -72,6 +73,7 @@ import { AuditWorkspace, AuditRecord, AuditReports } from './pages/audit';
 type PageFn = (props: { id?: string }) => ReactElement;
 const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   overview: { workspace: Overview },
+  facilityDashboard: { workspace: FacilityDashboard },
   administrationImports: { workspace: ImportsWorkspace, record: ImportsRecordPage },
   administrationLanguages: { workspace: LanguagesWorkspace, record: LanguagesRecordPage, reports: LanguagesReports },
   surveillanceLaboratory: { workspace: LaboratoryWorkspace, record: LaboratoryRecordPage, reports: LaboratoryReports },

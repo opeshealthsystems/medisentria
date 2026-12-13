@@ -7,6 +7,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface Target { targetId: string; areaRef: string; targetSize: number; sourceRef: string; proposedBy: string; state: string; decidedBy: string | null; approvalRef: string | null }
 interface Evidence { evidenceId: string; assignmentId: string; day: string; administered: number; wasted: number; returned: number; evidenceRef: string; recordedBy: string; voided: boolean }
@@ -177,6 +178,7 @@ export function CampaignsReports() {
   const na = t('vcNotAvailable');
   return (
     <Page areaKey="programmesVaccinationCampaigns" kind="reports" title={t('reportsTitle', { area: t('nav.programmesVaccinationCampaigns') })}>
+      <ExportCsv path={`${C}/report/export`} filename="vaccination-campaigns-report.csv" />
       <Async load={r}>{(x) => (<>
         <Section title={t('vcByRound')}>
           <Notice kind="info" role="note">{t('vcCoverageNote')}</Notice>

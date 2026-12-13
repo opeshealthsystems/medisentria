@@ -8,6 +8,7 @@ import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ExportCsv } from '../components/ExportCsv';
 
 interface DoseRule { vaccineCode: string; doseNumber: number; minAgeDays: number; minIntervalDays: number | null; dueDays: number; overdueGraceDays: number }
 interface Schedule { scheduleId: string; name: string; versionLabel: string; state: string; proposedBy: string; doses: DoseRule[] }
@@ -199,6 +200,7 @@ export function ImmunisationReports() {
   const report = useLoad(() => api<ImReport>('GET', `${I}/report`));
   return (
     <Page areaKey="programmesImmunisation" kind="reports" title={t('reportsTitle', { area: t('nav.programmesImmunisation') })}>
+      <ExportCsv path={`${I}/report/export`} filename="immunisation-report.csv" />
       <Async load={report}>{(r) => (<>
         <Section title={t('imRepTitle')}>
           <p className="muted">{r.scheduleVersion ? `${t('imInForce')}: ${r.scheduleVersion}` : t('imNoSchedule')}</p>

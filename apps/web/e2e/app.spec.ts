@@ -3126,3 +3126,23 @@ test.describe('filter bars on registry workspaces (stubbed API)', () => {
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
 });
+
+test.describe('lists that may be cut off (stubbed API)', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ ...release, releaseId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, version: `v${i}` }));
+  for (const [n, shown] of [[200, true], [3, false]] as const) {
+    test(`a list of ${n} entries ${shown ? 'says older entries may be missing' : 'shows no cut-off note'}`, async ({ page }) => {
+      await stub(page, ['code-sets.read'], { '/api/v1/foundation/terminology/releases$': (r: Route) => r.fulfill({ json: many(n) }) });
+      await signIn(page, '/sign-in');
+      await page.goto('/code-sets');
+      await expect(page.getByRole('table', { name: 'Releases' })).toBeVisible();
+      await expect(page.getByRole('note').filter({ hasText: 'This list shows 200 entries' })).toHaveCount(shown ? 1 : 0);
+    });
+  }
+  test('French wording exists', async ({ page }) => {
+    await stub(page, ['code-sets.read'], { '/api/v1/foundation/terminology/releases$': (r: Route) => r.fulfill({ json: many(200) }) });
+    await signIn(page, '/sign-in');
+    await page.evaluate(() => localStorage.setItem('medisentria.lang', 'fr'));
+    await page.goto('/code-sets');
+    await expect(page.getByRole('note').filter({ hasText: 'Cette liste affiche 200 entrées' })).toHaveCount(1);
+  });
+});

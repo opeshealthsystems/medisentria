@@ -69,17 +69,24 @@ export function Form({ onSubmit, busy, submitLabel, children, confirm = false }:
 }
 
 /** numeric lists the column indexes holding numbers; those columns are right-aligned. */
+/** The server loads lists up to a fixed size (newest first). A list of exactly that size may have older entries that are not shown. */
+export const LIST_LIMITS: readonly number[] = [100, 200, 300, 500, 1000];
+export const mayBeCapped = (n: number): boolean => LIST_LIMITS.includes(n);
+
 export function Table({ caption, head, rows, numeric = [] }: { caption: string; head: string[]; rows: ReactNode[][]; numeric?: number[] }) {
   const num = (j: number) => (numeric.includes(j) ? 'num' : undefined);
   const { t } = useSession();
   if (rows.length === 0) return <p className="muted">{t('none')}</p>;
   return (
+    <>
     <div className="table-wrap" tabIndex={0} role="region" aria-label={caption}>
       <table><caption className="sr-only">{caption}</caption>
         <thead><tr>{head.map((h) => <th key={h} scope="col" className={num(head.indexOf(h))}>{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} data-label={head[j]} className={num(j)}>{c}</td>)}</tr>)}</tbody>
       </table>
     </div>
+    {mayBeCapped(rows.length) && <p className="muted" role="note">{t('listCapNote', { n: rows.length })}</p>}
+    </>
   );
 }
 

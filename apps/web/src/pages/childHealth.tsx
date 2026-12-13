@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
@@ -86,7 +86,7 @@ export function ChildHealthWorkspace() {
                   <button className="btn small" onClick={() => submit({ type: 'DIFFERENT' })}>{t('chDifferent')}</button></span> : t('chNeedsReview')])} />)}
         </Section>
       )}
-      {(can('programmes.child-health.criteria.propose') || can('programmes.child-health.criteria.decide')) && <ChildHealthCriteria />}
+      {(can('programmes.child-health.read') || can('programmes.child-health.criteria.propose') || can('programmes.child-health.criteria.decide')) && <ChildHealthCriteria />}
       <Section title={t('chList')}>
         <Async load={records}>{(p) => (<>
           <p className="muted">{t('chFreshness', { when: when(p.asOf, lang), unverified: String(p.unverifiedMeasurements), open: String(p.openReferrals) })}</p>
@@ -105,7 +105,7 @@ const UPPER = '[A-Z][A-Z0-9_]{1,59}';
 
 /** Governed age-specific classification criteria: one officer proposes a versioned rule set, a different clinician approves it (step-up), bound to the active programme definition. */
 function ChildHealthCriteria() {
-  const { t, lang, can } = useSession();
+  const { t, lang, can, subject } = useSession();
   const list = useLoad(() => api<CriteriaSet[]>('GET', `${C}/criteria`));
   const propose = useAction();
   const decide = useAction();
@@ -128,12 +128,17 @@ function ChildHealthCriteria() {
     <Section title={t('chCriteria')}>
       <p className="muted">{t('chCriteriaHelp')}</p>
       <Async load={list}>{(sets) => sets.length === 0 ? <p className="muted">{t('chCriteriaNone')}</p> : (<>
-        {can('programmes.child-health.criteria.decide') && <Field label={t('chApprovalRef')}>{(id) => <input id={id} value={approvalRef} onChange={(e) => setApprovalRef(e.target.value)} pattern={REF} />}</Field>}
+        {can('programmes.child-health.criteria.decide') && sets.some((c) => c.state === 'PROPOSED' && c.proposedBy !== subject) && <>
+          <Notice kind="info" role="note">{t('chDecideStepUp')}</Notice>
+          <Field label={t('chApprovalRef')}>{(id) => <input id={id} value={approvalRef} onChange={(e) => setApprovalRef(e.target.value)} pattern={REF} />}</Field></>}
         {sets.map((c) => (
           <Table key={c.criteriaId} caption={`${c.versionLabel} · ${st(lang, c.state)}${c.packVersion ? ` · ${c.packVersion}` : ''}`}
             head={[t('chMeasureCode'), t('chMethod'), t('chAgeRange'), t('chBounds'), t('chClassification')]}
             rows={[...c.rules.map((r) => [r.measurementCode, r.method, `${r.minAgeMonths}–${r.maxAgeMonths}`, bound(r), r.classification]),
-              ...(c.state === 'PROPOSED' && can('programmes.child-health.criteria.decide') ? [[t('chProposedBy', { who: c.proposedBy }), '', '', '',
+              ...(c.state !== 'PROPOSED' ? [[t('chDecidedBy', { who: c.decidedBy ?? '—', ref: c.approvalRef ?? '—' }), '', '', '', '']] : []),
+              ...(c.state === 'PROPOSED' && can('programmes.child-health.criteria.decide') && c.proposedBy === subject ? [[t('chProposedBy', { who: c.proposedBy }), '', '', '', t('chOwnProposal')]] : []),
+              ...(c.state === 'PROPOSED' && !can('programmes.child-health.criteria.decide') ? [[t('chProposedBy', { who: c.proposedBy }), '', '', '', t('chAwaitingDecision')]] : []),
+              ...(c.state === 'PROPOSED' && can('programmes.child-health.criteria.decide') && c.proposedBy !== subject ? [[t('chProposedBy', { who: c.proposedBy }), '', '', '',
                 <span key="d" className="row-actions"><button className="btn small" disabled={decide.busy || !approvalRef} onClick={() => doDecide(c.criteriaId, 'APPROVE')}>{t('chApproveCriteria')}</button>
                   <button className="btn small" disabled={decide.busy || !approvalRef} onClick={() => doDecide(c.criteriaId, 'REJECT')}>{t('chRejectCriteria')}</button></span>]] : [])]} />))}
         {decide.status}

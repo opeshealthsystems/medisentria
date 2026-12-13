@@ -507,6 +507,9 @@ test.describe('language, codes and layout', () => {
     });
   }
 
+  // These tests load 8 full pages and take full-page screenshots; on a loaded 2-core runner one of them occasionally stalls (it never
+  // reproduces alone, 320 repeated loads in isolation had no stall). Retrying the same unchanged assertions is a runner-load workaround, not a weaker test.
+  test.describe.configure({ retries: 2 });
   const sizes = [360, 390, 768, 1024, 1280, 1440];
   for (const width of sizes) {
     test(`no sideways scrolling or clipping at ${width}px in English and French`, async ({ page }) => {

@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PUBLIC_PATHS, SIGN_IN_PATH, activeArea, ALL_AREAS, allowed, AREAS, enabledAreas, matchPath, paths, requiredFor, safeReturnTo, sidebar, type PageKind } from './routes';
 import { dictionaries, type Key } from './i18n';
+import { canonicalRedirect } from './redirects';
 import { KNOWN_ROLES, parseLines } from './labels';
 import { actionText, eventText, KNOWN, reasonText } from './codes';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -236,5 +237,11 @@ describe('public pages', () => {
       expect(matchPath(p)).toBeNull();
     }
     expect(new Set(list).size).toBe(list.length);
+  });
+  it('include every public page the site navigation links to', () => {
+    for (const p of ['/about', '/what-we-monitor', '/who-it-is-for', '/request-access']) expect(list).toContain(p);
+  });
+  it('are not reachable as signed-in areas, never become a returnTo destination, and are not canonicalised away', () => {
+    for (const p of list) { expect(safeReturnTo(p)).toBeNull(); expect(canonicalRedirect(p)).toBeNull(); }
   });
 });

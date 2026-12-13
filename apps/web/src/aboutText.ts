@@ -6,6 +6,7 @@ const en = {
   'about.title': 'About MEDISENTRIA',
   'about.lead': 'MEDISENTRIA is a national platform for health intelligence and surveillance. It helps health authorities see threats to public health early and act on them together.',
 
+  'about.figCaption': 'Fig. 1  A paired strand: two sources checked against each other. Illustration only.',
   'about.problemTitle': 'The problem it solves',
   'about.problemBody1': 'Health information is often scattered: reports sit in different systems, arrive late, or are counted in different ways. That makes it hard to see an outbreak forming or to know whether the picture is complete.',
   'about.problemBody2': 'MEDISENTRIA brings those reports together, checks them against clear rules, and shows each team the part of the picture it is responsible for.',
@@ -62,6 +63,7 @@ const fr: Record<AboutKey, string> = {
   'about.title': 'À propos de MEDISENTRIA',
   'about.lead': 'MEDISENTRIA est une plateforme nationale de veille et de surveillance sanitaire. Elle aide les autorités de santé à repérer tôt les menaces pour la santé publique et à agir ensemble.',
 
+  'about.figCaption': 'Fig. 1  Un brin apparié : deux sources qui se vérifient l’une l’autre. Illustration uniquement.',
   'about.problemTitle': 'Le problème qu’elle résout',
   'about.problemBody1': 'L’information sanitaire est souvent dispersée : les rapports se trouvent dans des systèmes différents, arrivent en retard ou sont comptés de manières différentes. Il est alors difficile de voir une épidémie se préparer ou de savoir si le tableau est complet.',
   'about.problemBody2': 'MEDISENTRIA rassemble ces rapports, les vérifie selon des règles claires et montre à chaque équipe la partie du tableau dont elle est responsable.',

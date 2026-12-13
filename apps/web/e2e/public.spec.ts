@@ -111,6 +111,19 @@ test("'/' for a signed-in person still goes to the overview", async ({ page }) =
 // PARTIAL: the re-verify prompt (StepUpPrompt) renders only when an identity provider is configured (VITE_OIDC_ISSUER),
 // which the stubbed build (token sign-in) does not set, so it is not covered here; covered by helper unit tests and OIDC dev-server screenshots.
 
+test('an ended session returns to sign-in with a plain session-ended message', async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem('medisentria.notice', 'sessionEnded'));
+  await page.goto('/sign-in');
+  await expect(page.getByText('Your session has ended or is no longer valid. Please sign in again.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+});
+
+test('the sign-in page links back to the public site and to request access', async ({ page }) => {
+  await page.goto('/sign-in');
+  await expect(page.locator('main').getByRole('link', { name: /home|accueil/i }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /request access|demander l.acc[eè]s/i }).first()).toBeVisible();
+});
+
 test('test-only token box is labelled as test only', async ({ page }) => {
   await page.goto('/sign-in');
   await expect(page.getByText('Test only', { exact: true })).toBeVisible();

@@ -1,10 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical, LifeBuoy, LogIn, LogOut, ShieldCheck, Activity, XCircle } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical, KeyRound, LifeBuoy, LogIn, LogOut, ShieldCheck, UserPlus, XCircle } from 'lucide-react';
 import { Field, Form, Notice, type NoticeKind } from '../components/ui';
 import { LanguageSwitch, usePub, usePublicTitle } from '../components/PublicShell';
+import { Logo, Seal } from '../components/Seal';
+import { useAuthText } from '../authText';
 import { useSession } from '../session';
 import { RETURN_KEY, beginSignIn, completeSignIn, isLocalTestIssuer, oidcConfigured, tokenPasteAllowed } from '../oidc';
+import '../auth.css';
 
 /** One-shot message left for the sign-in page by an earlier action (session expiry or sign-out). Read once, then cleared. */
 type Notice1 = 'sessionEnded' | 'signedOut' | null;
@@ -17,12 +20,18 @@ const ICONS = { warning: AlertTriangle, success: CheckCircle2, error: XCircle, i
 /** Shared Notice with a leading icon so meaning never rests on colour alone. */
 function AuthNotice({ kind, role, label, icon, children }: { kind: NoticeKind; role?: 'alert' | 'status' | 'note'; label?: string; icon?: ReactNode; children: ReactNode }) {
   const I = ICONS[kind];
-  return <Notice kind={kind} role={role} label={label}><span className="auth-notice"><span className="auth-notice-icon">{icon ?? <I size={20} aria-hidden="true" focusable="false" />}</span><span>{children}</span></span></Notice>;
+  return <Notice kind={kind} role={role} label={label}><div className="auth-notice"><span className="auth-notice-icon">{icon ?? <I size={20} aria-hidden="true" focusable="false" />}</span><div className="auth-notice-body">{children}</div></div></Notice>;
 }
 
-export function SignIn() {
+/**
+ * Sign-in page. The identity provider authenticates; the server decides what the person may do on every request.
+ * onCallbackDone is called once a one-time code from the provider has been exchanged and the fresh token stored
+ * (this also covers re-verification for a sensitive action, when an older token still exists).
+ */
+export function SignIn({ onCallbackDone }: { onCallbackDone?: () => void } = {}) {
   const { t, signIn } = useSession();
   const p = usePub();
+  const a = useAuthText();
   const [token, setToken] = useState('');
   const [bad, setBad] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -39,7 +48,7 @@ export function SignIn() {
     if (!oidc || !params.has('code')) return;
     window.history.replaceState(null, '', window.location.pathname);
     setBusy(true);
-    completeSignIn(params).then((tok) => { if (!signIn(tok)) setFailed(true); }).catch(() => setFailed(true)).finally(() => setBusy(false));
+    completeSignIn(params).then((tok) => { if (signIn(tok)) onCallbackDone?.(); else setFailed(true); }).catch(() => setFailed(true)).finally(() => setBusy(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const start = () => {
@@ -48,37 +57,39 @@ export function SignIn() {
     if (back) sessionStorage.setItem(RETURN_KEY, back);
     beginSignIn().catch(() => { setFailed(true); setBusy(false); });
   };
+  const icon = { size: 20, 'aria-hidden': true, focusable: false } as const;
   return (
     <div className="auth">
-      <aside className="auth-panel">
-        <Link className="auth-brand on-dark" to="/" aria-label={p('pub.home')}><Activity size={24} aria-hidden="true" focusable="false" />{t('appName')}</Link>
-        <div className="auth-panel-copy">
-          <span className="auth-panel-icon"><ShieldCheck size={28} aria-hidden="true" focusable="false" /></span>
-          <p className="auth-panel-title">{p('pub.siPanelTitle')}</p>
-          <p>{p('pub.siPanelBody')}</p>
+      <aside className="auth-aside">
+        <Link to="/" aria-label={p('pub.home')} className="auth-logo"><Logo variant="dark" markSize={36} tagline={false} /></Link>
+        <div className="auth-aside-body">
+          <Seal tone="paper" size={240} decorative className="auth-seal" />
+          <p className="auth-statement">{a('auth.statement')}</p>
+          <p className="auth-statement-sub">{a('auth.statementSub')}</p>
         </div>
-        <p className="auth-panel-foot">{p('pub.footerPilot')}</p>
+        <p className="auth-aside-foot"><FlaskConical {...icon} /><span>{p('pub.footerPilot')}</span></p>
       </aside>
       <main className="auth-main" id="main">
         <div className="auth-top">
-          <Link className="auth-brand on-light" to="/" aria-label={p('pub.home')}><Activity size={24} aria-hidden="true" focusable="false" />{t('appName')}</Link>
+          <Link className="auth-link" to="/"><ArrowLeft {...icon} />{p('pub.siBack')}</Link>
           <LanguageSwitch />
         </div>
-        <div className="auth-card">
+        <div className="auth-content">
+          <p className="auth-eyebrow">{a('auth.eyebrow')}</p>
           <h1>{p('pub.siTitle')}</h1>
-          {notice === 'sessionEnded' && <AuthNotice kind="warning" label={p('pub.siEnded')}><strong>{p('pub.siEnded')}.</strong> {t('sessionEnded')}</AuthNotice>}
-          {notice === 'signedOut' && <AuthNotice kind="success" label={p('pub.siSignedOut')} icon={<LogOut size={20} aria-hidden="true" focusable="false" />}><strong>{p('pub.siSignedOut')}.</strong> {p('pub.siSignedOutBody')}</AuthNotice>}
-          {testProvider && <AuthNotice kind="warning" role="note" icon={<FlaskConical size={20} aria-hidden="true" focusable="false" />}><strong>{p('pub.siTestTag')}.</strong> {p('pub.siTestBody')}</AuthNotice>}
+          {notice === 'sessionEnded' && <AuthNotice kind="warning" label={p('pub.siEnded')}><strong>{p('pub.siEnded')}.</strong> {t('sessionEnded')}<p>{a('auth.endedLead')}</p></AuthNotice>}
+          {notice === 'signedOut' && <AuthNotice kind="success" label={p('pub.siSignedOut')} icon={<LogOut {...icon} />}><strong>{p('pub.siSignedOut')}.</strong> {p('pub.siSignedOutBody')}</AuthNotice>}
+          {testProvider && <AuthNotice kind="warning" role="note" icon={<FlaskConical {...icon} />}><span className="auth-tag">{a('auth.testInfra')}</span><p>{a('auth.testLead')}</p></AuthNotice>}
           {oidc ? (
             <>
               <p className="auth-lead">{p('pub.siBody')}</p>
-              <button className="btn primary auth-button" disabled={busy} onClick={start}><LogIn size={20} aria-hidden="true" focusable="false" />{busy ? t('signingIn') : p('pub.siButton')}</button>
-              <p className="auth-hint"><ShieldCheck size={20} aria-hidden="true" focusable="false" /><span>{p('pub.siSecure')}</span></p>
+              <button className="btn primary auth-button" disabled={busy} onClick={start}><LogIn {...icon} />{busy ? t('signingIn') : p('pub.siButton')}</button>
+              <p className="auth-hint"><ShieldCheck {...icon} /><span>{p('pub.siSecure')}</span></p>
             </>
           ) : tokenPaste ? (
             <div className="test-box">
-              <h2><FlaskConical size={20} aria-hidden="true" focusable="false" /><span className="badge warning">{p('pub.siTokenTag')}</span></h2>
-              <p className="auth-lead"><strong>{p('pub.siTokenTitle')}.</strong> {p('pub.siTokenBody')}</p>
+              <span className="auth-tag"><KeyRound size={14} aria-hidden="true" focusable="false" /> {a('auth.testOnly')}</span>
+              <p className="auth-lead"><strong>{p('pub.siTokenTitle')}.</strong> {a('auth.tokenLead')}</p>
               <Form busy={false} submitLabel={t('signIn')} onSubmit={() => setBad(!signIn(token))}>
                 <Field label={t('token')}>{(id) => <textarea id={id} rows={4} value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} required />}</Field>
               </Form>
@@ -86,10 +97,14 @@ export function SignIn() {
           ) : <p className="auth-lead">{t('signInUnavailable')}</p>}
           {failed && <AuthNotice kind="error">{t('signInFailed')}</AuthNotice>}
           {bad && <AuthNotice kind="error">{t('invalidToken')}</AuthNotice>}
-          <p className="auth-hint auth-help"><LifeBuoy size={20} aria-hidden="true" focusable="false" /><span>{p('pub.siHelp')}</span></p>
-          <Link className="auth-back" to="/"><ArrowLeft size={20} aria-hidden="true" focusable="false" />{p('pub.siBack')}</Link>
+          <div className="auth-links">
+            <Link className="auth-link" to="/request-access"><UserPlus {...icon} />{a('auth.requestLink')}</Link>
+            <span className="auth-hint auth-help"><LifeBuoy {...icon} /><span>{p('pub.siHelp')}</span></span>
+          </div>
+          <p className="auth-hint auth-pilot"><FlaskConical {...icon} /><span>{p('pub.footerPilot')}</span></p>
         </div>
       </main>
     </div>
   );
 }
+

@@ -7,7 +7,18 @@ const PAGES = [
   { path: '/about', nav: { en: 'About', fr: 'À propos' } },
   { path: '/what-we-monitor', nav: { en: 'What we monitor', fr: 'Ce que nous surveillons' } },
   { path: '/who-it-is-for', nav: { en: 'Who it is for', fr: 'À qui cela s’adresse' } },
+  { path: '/request-access', nav: { en: 'Request access', fr: /demander l.acc[eè]s/i } },
 ];
+type NavLabel = string | RegExp;
+const label = (n: { en: string; fr: NavLabel }, lang: 'en' | 'fr'): NavLabel => (lang === 'en' ? n.en : n.fr);
+/** The header landmark and its page navigation. Resilient to markup changes: found by role, not by class. */
+const header = (page: Page) => page.getByRole('banner');
+const pageNav = (page: Page) => header(page).getByRole('navigation');
+/** On narrow screens the page links sit behind a menu button (a disclosure); on wide screens they are always visible. */
+const openMenuIfNeeded = async (page: Page) => {
+  const toggle = header(page).locator('button[aria-expanded][aria-controls]');
+  if (await toggle.count() && await toggle.first().isVisible() && (await toggle.first().getAttribute('aria-expanded')) !== 'true') await toggle.first().click();
+};
 const WIDTHS = [360, 390, 768, 1024, 1280, 1440];
 const CODE = /\b(CORE|MS|MF)[-_ ]?\d+|\b[MS]\d{2}\b/;
 const jwt = `x.${Buffer.from(JSON.stringify({ sub: 'tester' })).toString('base64url')}.y`;
@@ -80,7 +91,7 @@ for (const { path } of PAGES) {
         expect(await overlaps(page), `overlap at ${w}`).toEqual([]);
         expect(await shortTargets(page), `short targets at ${w}`).toEqual([]);
         // The header must never grow into a tall block of stacked links on narrow screens.
-        const h = await page.locator('.public-header').evaluate((e) => e.getBoundingClientRect().height);
+        const h = await header(page).evaluate((e) => e.getBoundingClientRect().height);
         expect(h, `header height at ${w}`).toBeLessThanOrEqual(w < 768 ? 200 : w < 1024 ? 140 : 100);
       }
     });
@@ -88,41 +99,140 @@ for (const { path } of PAGES) {
 }
 
 test('header nav reaches every public page and marks the current one', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
-  const nav = page.getByRole('navigation', { name: 'About the platform' });
-  for (const { path, nav: label } of PAGES.filter((p) => p.nav)) {
-    await nav.getByRole('link', { name: label!.en, exact: true }).click();
+  for (const { path, nav: l } of PAGES.filter((p) => p.nav)) {
+    await pageNav(page).getByRole('link', { name: label(l!, 'en'), exact: typeof l!.en === 'string' }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
-    await expect(nav.getByRole('link', { name: label!.en, exact: true })).toHaveAttribute('aria-current', 'page');
-    for (const other of PAGES.filter((p) => p.nav && p.path !== path)) await expect(nav.getByRole('link', { name: other.nav!.en, exact: true })).not.toHaveAttribute('aria-current', 'page');
+    await expect(pageNav(page).getByRole('link', { name: label(l!, 'en'), exact: true })).toHaveAttribute('aria-current', 'page');
+    for (const other of PAGES.filter((p) => p.nav && p.path !== path)) await expect(pageNav(page).getByRole('link', { name: label(other.nav!, 'en') })).not.toHaveAttribute('aria-current', 'page');
   }
-  await page.getByRole('link', { name: 'MEDISENTRIA home' }).click();
+  await header(page).getByRole('link', { name: /MEDISENTRIA/ }).first().click();
   await expect(page).toHaveURL(/\/$/);
+});
+
+test('mobile menu: opens from a button, lists every page, Escape closes it and returns focus to the button', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/about');
+  const toggle = header(page).locator('button[aria-expanded][aria-controls]').first();
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  for (const { nav: l } of PAGES.filter((p) => p.nav)) await expect(pageNav(page).getByRole('link', { name: label(l!, 'en') })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toBeFocused();
+  await expect(pageNav(page).getByRole('link', { name: 'What we monitor' })).toBeHidden();
+  // choosing a page from the open menu navigates and closes the menu
+  await toggle.click();
+  await pageNav(page).getByRole('link', { name: 'Who it is for' }).click();
+  await expect(page).toHaveURL(/\/who-it-is-for$/);
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('wide screens show the page links without a menu button', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/about');
+  await expect(header(page).locator('button[aria-expanded][aria-controls]:visible')).toHaveCount(0);
+  for (const { nav: l } of PAGES.filter((p) => p.nav)) await expect(pageNav(page).getByRole('link', { name: label(l!, 'en') })).toBeVisible();
 });
 
 test('nav is reachable by keyboard', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/about');
-  const link = page.getByRole('navigation', { name: 'About the platform' }).getByRole('link', { name: 'What we monitor', exact: true });
-  for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); if (await link.evaluate((e) => e === document.activeElement)) break; }
+  const link = pageNav(page).getByRole('link', { name: 'What we monitor', exact: true });
+  for (let i = 0; i < 14; i++) { await page.keyboard.press('Tab'); if (await link.evaluate((e) => e === document.activeElement)) break; }
   await expect(link).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/what-we-monitor$/);
 });
 
 test('language choice switches the page, nav and persists across public pages', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/about');
-  await page.getByRole('button', { name: 'FR' }).click();
+  await header(page).getByRole('button', { name: 'FR' }).click();
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('fr');
-  const nav = page.getByRole('navigation', { name: 'À propos de la plateforme' });
-  await expect(nav.getByRole('link', { name: 'Ce que nous surveillons', exact: true })).toBeVisible();
-  await nav.getByRole('link', { name: 'Ce que nous surveillons', exact: true }).click();
+  await expect(pageNav(page).getByRole('link', { name: 'Ce que nous surveillons', exact: true })).toBeVisible();
+  await pageNav(page).getByRole('link', { name: 'Ce que nous surveillons', exact: true }).click();
   await expect(page).toHaveURL(/\/what-we-monitor$/);
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('fr');
-  await nav.getByRole('link', { name: 'À qui cela s’adresse', exact: true }).click();
+  await pageNav(page).getByRole('link', { name: 'À qui cela s’adresse', exact: true }).click();
+  await pageNav(page).getByRole('link', { name: /demander l.acc[eè]s/i }).click();
+  await expect(page).toHaveURL(/\/request-access$/);
   expect(await page.evaluate(() => localStorage.getItem('medisentria.lang'))).toBe('fr');
-  await page.getByRole('button', { name: 'EN' }).click();
-  await expect(page.getByRole('navigation', { name: 'About the platform' })).toBeVisible();
+  await header(page).getByRole('button', { name: 'EN' }).click();
+  await expect(pageNav(page).getByRole('link', { name: 'Request access' })).toBeVisible();
+});
+
+test('every public page has exactly one h1 and its own title', async ({ page }) => {
+  const titles: string[] = [];
+  for (const { path } of PAGES) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    titles.push(await page.title());
+  }
+  expect(new Set(titles).size, titles.join(' | ')).toBe(PAGES.length);
+});
+
+test('English and French have the same page structure and different words', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const { path } of PAGES) {
+    const read = async (lang: 'en' | 'fr') => {
+      await page.addInitScript((l) => localStorage.setItem('medisentria.lang', l), lang);
+      await page.goto(path);
+      await page.evaluate((l) => localStorage.setItem('medisentria.lang', l), lang);
+      await page.reload();
+      return page.evaluate(() => ({ lang: document.documentElement.lang, h1: document.querySelector('h1')!.textContent!.trim(), h2: document.querySelectorAll('h2').length, h3: document.querySelectorAll('h3').length, links: document.querySelectorAll('a[href]').length }));
+    };
+    const en = await read('en');
+    const fr = await read('fr');
+    expect(en.lang, path).toBe('en');
+    expect(fr.lang, path).toBe('fr');
+    expect(fr.h1, `${path} h1 must be translated`).not.toBe(en.h1);
+    expect(fr.h2, `${path} h2 count`).toBe(en.h2);
+    expect(fr.links, `${path} link count`).toBe(en.links);
+    await page.context().clearCookies();
+  }
+});
+
+test('the logo or seal is present, named, and its text is not clipped, at phone and desktop widths', async ({ page }) => {
+  for (const w of [360, 1440]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    for (const { path } of PAGES) {
+      await page.goto(path);
+      const home = header(page).getByRole('link', { name: /MEDISENTRIA/ }).first();
+      await expect(home, `${path} @${w}`).toBeVisible();
+      const info = await home.evaluate((el) => {
+        const r = el.getBoundingClientRect(); const h = el.closest('header')!.getBoundingClientRect();
+        const graphic = el.querySelector('svg, img');
+        const g = graphic?.getBoundingClientRect();
+        const texts = [...el.querySelectorAll('svg text, span, strong')].map((t) => t.getBoundingClientRect()).filter((b) => b.width > 0);
+        return { inside: r.left >= 0 && r.right <= window.innerWidth + 0.5 && r.top >= h.top - 0.5 && r.bottom <= h.bottom + 0.5, hasGraphic: !!graphic, gw: g?.width ?? 0, gh: g?.height ?? 0, clipped: el.scrollWidth > el.clientWidth + 1, textOutside: texts.some((b) => b.left < r.left - 1 || b.right > r.right + 1), overflowHidden: getComputedStyle(el).overflow === 'hidden' && el.scrollWidth > el.clientWidth };
+      });
+      expect(info.hasGraphic, `${path} @${w} logo graphic`).toBe(true);
+      expect(info.gw, `${path} @${w} logo width`).toBeGreaterThanOrEqual(24);
+      expect(Math.abs(info.gw - info.gh) < 1 || info.gw > info.gh, `${path} @${w} logo is not squeezed (w=${info.gw} h=${info.gh})`).toBe(true);
+      expect(info.inside, `${path} @${w} logo inside header`).toBe(true);
+      expect(info.clipped || info.textOutside || info.overflowHidden, `${path} @${w} logo text clipped`).toBe(false);
+    }
+  }
+});
+
+test('a favicon is declared and loads', async ({ page, request }) => {
+  await page.goto('/');
+  const hrefs = await page.locator('link[rel~="icon"]').evaluateAll((els) => els.map((e) => (e as HTMLLinkElement).href));
+  expect(hrefs.length).toBeGreaterThan(0);
+  for (const href of hrefs) { const r = await request.get(href); expect(r.status(), href).toBe(200); expect(r.headers()['content-type'] ?? '', href).toMatch(/image\//); }
+});
+
+test('request access explains the process and collects nothing', async ({ page }) => {
+  await page.goto('/request-access');
+  await expect(page.locator('main form, main input, main textarea, main select')).toHaveCount(0);
+  const hrefs = await page.locator('a[href]').evaluateAll((els) => els.map((e) => e.getAttribute('href') ?? ''));
+  expect(hrefs.filter((h) => /^(mailto|tel|sms):/i.test(h))).toEqual([]);
+  await expect(page.getByRole('link', { name: /sign in/i }).first()).toBeVisible();
 });
 
 test('a signed-in person can still open the public pages', async ({ page }) => {
@@ -138,7 +248,7 @@ test('a signed-in person can still open the public pages', async ({ page }) => {
   await page.goto('/about');
   await expect(page).toHaveURL(/\/about$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-  await expect(page.getByRole('navigation', { name: 'About the platform' })).toBeVisible();
+  await expect(page.getByRole('banner')).toBeVisible();
 });
 
 test('an unknown path while signed out still goes to sign-in', async ({ page }) => {

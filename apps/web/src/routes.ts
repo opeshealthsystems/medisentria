@@ -35,7 +35,7 @@ export interface AreaDef {
 
 export const SIGN_IN_PATH = '/sign-in';
 /** Public pages anyone can open without signing in. They show no health data and are never part of the signed-in shell. */
-export const PUBLIC_PATHS = { about: '/about', monitor: '/what-we-monitor', audience: '/who-it-is-for' } as const;
+export const PUBLIC_PATHS = { about: '/about', monitor: '/what-we-monitor', audience: '/who-it-is-for', access: '/request-access' } as const;
 export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'programmes', 'reports', 'analytics', 'community', 'logistics', 'emergencies', 'governance', 'integrations', 'administration', 'operations'];
 
 

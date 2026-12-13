@@ -9,6 +9,7 @@ import { Landing as PublicLanding } from './pages/Landing';
 import { About } from './pages/About';
 import { WhatWeMonitor } from './pages/WhatWeMonitor';
 import { WhoItIsFor } from './pages/WhoItIsFor';
+import { RequestAccess } from './pages/RequestAccess';
 import { RETURN_KEY } from './oidc';
 import { canonicalRedirect } from './redirects';
 import { Overview } from './pages/Overview';
@@ -210,6 +211,7 @@ export function App() {
       <Route path={PUBLIC_PATHS.about} element={<About />} />
       <Route path={PUBLIC_PATHS.monitor} element={<WhatWeMonitor />} />
       <Route path={PUBLIC_PATHS.audience} element={<WhoItIsFor />} />
+      <Route path={PUBLIC_PATHS.access} element={<RequestAccess />} />
       <Route element={<Shell />}>
         {AREAS.flatMap((a) => [
           <Route key={a.key} path={a.base} element={<Guard areaKey={a.key} kind="workspace" />} />,

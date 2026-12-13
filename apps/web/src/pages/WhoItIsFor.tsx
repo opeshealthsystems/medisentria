@@ -1,112 +1,117 @@
-import { useMemo, useState, type ComponentType } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, ArrowRight, Eye, FlaskConical, Hospital, KeyRound, Landmark, Lock, Map as MapIcon, Network, Package, ScrollText, Scale, Search, ServerCog, ShieldCheck, Siren, Smartphone, Stethoscope, UserCheck, ChartColumn, X } from 'lucide-react';
+import { ArrowRight, Search, X } from 'lucide-react';
 import { PublicShell, usePublicTitle } from '../components/PublicShell';
+import { PageHero } from '../components/PageHero';
 import { useSession } from '../session';
-import { SIGN_IN_PATH } from '../routes';
+import { PUBLIC_PATHS, SIGN_IN_PATH } from '../routes';
 import { AUDIENCE_GROUP_IDS, AUDIENCE_ROLES, audienceRoleCount, type AudienceGroupId } from '../audience';
 import { audienceText, type AudienceKey } from '../audienceText';
 import { label, ROLE_LABELS } from '../labels';
 import './audience.css';
-import { PageHero } from '../components/PageHero';
-import { PathogenField } from '../components/BioArt';
-
-const ART_AUDIENCE = <PathogenField />;
-
-type IconType = ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean; focusable?: boolean }>;
-const ICONS: Record<AudienceGroupId, IconType> = {
-  national: Landmark, districts: MapIcon, facilities: Hospital, clinical: Stethoscope, response: Siren, community: Smartphone, labs: FlaskConical,
-  supplies: Package, civil: ScrollText, analytics: ChartColumn, registry: Network, governance: Scale, operations: ServerCog,
-};
-const SAFE_ICONS: IconType[] = [Lock, UserCheck, KeyRound, Activity, ScrollText, Eye];
 
 /** Lower case without accents, so "sage-femme" and "Sage-Femme" and "sage femme" all match. */
 const fold = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[-_]/g, ' ');
+const pad = (n: number): string => String(n).padStart(2, '0');
 
 export function WhoItIsFor() {
   const { lang } = useSession();
   const a = (k: AudienceKey, v?: Record<string, string | number>) => audienceText(lang, k, v);
   usePublicTitle(a('aud.title'));
   const [query, setQuery] = useState('');
-  const groupText = (id: AudienceGroupId) => ({ name: a(`aud.g.${id}.name` as AudienceKey), does: a(`aud.g.${id}.does` as AudienceKey) });
+  const text = (id: AudienceGroupId) => ({ name: a(`aud.g.${id}.name` as AudienceKey), does: a(`aud.g.${id}.does` as AudienceKey), sees: a(`aud.g.${id}.sees` as AudienceKey) });
 
   const shown = useMemo(() => {
     const q = fold(query.trim());
-    return AUDIENCE_GROUP_IDS.map((id) => {
+    return AUDIENCE_GROUP_IDS.map((id, index) => {
       const roles = AUDIENCE_ROLES[id].map((r) => ({ key: r, name: label(ROLE_LABELS, r, lang) }));
-      if (!q) return { id, roles };
-      const t = { name: a(`aud.g.${id}.name` as AudienceKey), does: a(`aud.g.${id}.does` as AudienceKey) };
-      const groupHit = fold(`${t.name} ${t.does}`).includes(q);
-      const roleHits = roles.filter((r) => fold(r.name).includes(q));
-      if (groupHit) return { id, roles };
-      return roleHits.length ? { id, roles: roleHits } : null;
-    }).filter((g): g is { id: AudienceGroupId; roles: { key: string; name: string }[] } => g !== null);
+      if (!q) return { id, index, roles };
+      const t = text(id);
+      if (fold(`${t.name} ${t.does} ${t.sees}`).includes(q)) return { id, index, roles };
+      const hits = roles.filter((r) => fold(r.name).includes(q));
+      return hits.length ? { id, index, roles: hits } : null;
+    }).filter((g): g is { id: AudienceGroupId; index: number; roles: { key: string; name: string }[] } => g !== null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, lang]);
 
   return (
     <PublicShell>
-      <PageHero id="aud-title" title={a('aud.title')} lead={a('aud.lead')} art={ART_AUDIENCE}>
-        <p className="aud-counts"><Network size={16} aria-hidden="true" focusable="false" /> {a('aud.counts', { groups: AUDIENCE_GROUP_IDS.length, roles: audienceRoleCount() })}</p>
-      </PageHero>
+      <PageHero id="aud-title" title={a('aud.title')} lead={a('aud.lead')} />
 
-      <section className="band band-alt aud-tools" aria-label={a('aud.filterLabel')}>
-        <div className="aud-search">
-          <label htmlFor="aud-q">{a('aud.filterLabel')}</label>
-          <div className="aud-search-row">
-            <Search size={20} aria-hidden="true" focusable="false" className="aud-search-icon" />
-            <input id="aud-q" type="search" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" spellCheck={false} aria-describedby="aud-q-hint" />
-            {query && <button type="button" className="btn icon" onClick={() => setQuery('')}><X size={20} aria-hidden="true" focusable="false" /><span className="sr-only">{a('aud.clear')}</span></button>}
+      <section className="p-surface-bone p-section--tight wi-tools" aria-labelledby="wi-tools-title">
+        <div className="p-container p-grid-12">
+          <div className="p-col-5-lg wi-search">
+            <h2 id="wi-tools-title" className="wi-label">{a('aud.filterLabel')}</h2>
+            <div className="wi-search-row">
+              <Search size={20} aria-hidden="true" focusable="false" className="wi-search-icon" />
+              <input id="wi-q" type="search" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" spellCheck={false}
+                aria-labelledby="wi-tools-title" aria-describedby="wi-q-hint wi-status" />
+              {query && <button type="button" className="wi-clear" onClick={() => setQuery('')}><X size={20} aria-hidden="true" focusable="false" /><span className="sr-only">{a('aud.clear')}</span></button>}
+            </div>
+            <p id="wi-q-hint" className="p-small p-muted">{a('aud.filterHint')}</p>
+            <p id="wi-status" className="p-small wi-status p-num" role="status" aria-live="polite">
+              {a('aud.shown', { n: shown.length, total: AUDIENCE_GROUP_IDS.length })} · {a('aud.counts', { groups: AUDIENCE_GROUP_IDS.length, roles: audienceRoleCount() })}
+            </p>
           </div>
-          <small id="aud-q-hint" className="muted">{a('aud.filterHint')}</small>
-          <p className="aud-status" role="status" aria-live="polite">{a('aud.shown', { n: shown.length, total: AUDIENCE_GROUP_IDS.length })}</p>
+          {shown.length > 0 && (
+            <nav className="p-col-7-lg wi-jump" aria-labelledby="wi-jump-title">
+              <h2 id="wi-jump-title" className="wi-label">{a('aud.jump')}</h2>
+              <ol>{shown.map(({ id, index }) => <li key={id}><a href={`#aud-${id}`}><span className="wi-index p-num" aria-hidden="true">{pad(index + 1)}</span>{text(id).name}</a></li>)}</ol>
+            </nav>
+          )}
         </div>
-
-        {shown.length > 0 && (
-          <nav className="aud-jump" aria-label={a('aud.jump')}>
-            <h2>{a('aud.jump')}</h2>
-            <ul>{shown.map(({ id }) => <li key={id}><a href={`#aud-${id}`}>{groupText(id).name}</a></li>)}</ul>
-          </nav>
-        )}
       </section>
 
-      <section className="band aud-groups">
-        {shown.length === 0 ? (
-          <div className="card aud-empty"><p>{a('aud.empty')}</p><button type="button" className="btn" onClick={() => setQuery('')}>{a('aud.clear')}</button></div>
-        ) : (
-          <ul className="aud-list">
-            {shown.map(({ id, roles }) => {
-              const Icon = ICONS[id];
-              const t = groupText(id);
-              return (
-                <li key={id} id={`aud-${id}`} className="card aud-card">
-                  <div className="aud-card-head">
-                    <span className="feature-icon"><Icon size={24} strokeWidth={1.75} aria-hidden={true} focusable={false} /></span>
-                    <h3>{t.name}</h3>
-                  </div>
-                  <p>{t.does}</p>
-                  <p className="aud-sees"><Eye size={16} aria-hidden="true" focusable="false" /> <span><strong>{a('aud.seesTitle')}.</strong> {a('aud.sees')}</span></p>
-                  <h4 className="aud-roles-title">{a('aud.rolesTitle')} <span className="muted">({roles.length === 1 ? a('aud.rolesCountOne') : a('aud.rolesCount', { n: roles.length })})</span></h4>
-                  <ul className="aud-chips">{roles.map((r) => <li key={r.key} className="aud-chip">{r.name}</li>)}</ul>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <p className="muted aud-note"><ShieldCheck size={16} aria-hidden="true" focusable="false" /> {a('aud.systemsNote')}</p>
+      <section className="p-surface-paper p-section" aria-label={a('aud.title')}>
+        <div className="p-container">
+          {shown.length === 0 ? (
+            <div className="wi-empty"><p className="p-lead">{a('aud.empty')}</p><button type="button" className="p-btn p-btn--ghost" onClick={() => setQuery('')}>{a('aud.clear')}</button></div>
+          ) : (
+            <ol className="wi-list">
+              {shown.map(({ id, index, roles }) => {
+                const t = text(id);
+                return (
+                  <li key={id} id={`aud-${id}`} className="wi-group">
+                    <div className="wi-head">
+                      <span className="wi-index wi-index--big p-num" aria-hidden="true">{pad(index + 1)}</span>
+                      <h3 className="p-h3">{t.name}</h3>
+                    </div>
+                    <div className="wi-body">
+                      <p>{t.does}</p>
+                      <p className="wi-sees"><span className="wi-label">{a('aud.seesTitle')}</span>{t.sees}</p>
+                      <div>
+                        <p className="wi-label">{a('aud.rolesTitle')} · {roles.length === 1 ? a('aud.rolesCountOne') : a('aud.rolesCount', { n: roles.length })}</p>
+                        <ul className="wi-roles">{roles.map((r) => <li key={r.key}>{r.name}</li>)}</ul>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          <p className="p-small p-muted wi-note">{a('aud.systemsNote')}</p>
+        </div>
       </section>
 
-      <section className="band band-alt" aria-labelledby="aud-safe">
-        <h2 id="aud-safe">{a('aud.safeTitle')}</h2>
-        <ul className="trust-list">
-          {([1, 2, 3, 4, 5, 6] as const).map((n, i) => { const I = SAFE_ICONS[i]; return <li key={n}><I size={24} strokeWidth={1.75} aria-hidden={true} focusable={false} /><span>{a(`aud.safe${n}` as AudienceKey)}</span></li>; })}
-        </ul>
+      <section className="p-surface-bone p-section" aria-labelledby="wi-safe">
+        <div className="p-container p-grid-12">
+          <h2 id="wi-safe" className="p-h2 p-col-4-lg">{a('aud.safeTitle')}</h2>
+          <ol className="wi-safe p-col-8-lg">
+            {([1, 2, 3, 4] as const).map((n) => <li key={n}><span className="wi-num p-num" aria-hidden="true">{pad(n)}</span><p>{a(`aud.safe${n}` as AudienceKey)}</p></li>)}
+          </ol>
+        </div>
       </section>
 
-      <section className="band cta-band" aria-labelledby="aud-access">
-        <div className="cta-card">
-          <div><h2 id="aud-access">{a('aud.accessTitle')}</h2><p>{a('aud.accessBody')}</p></div>
-          <Link className="btn hero-primary" to={SIGN_IN_PATH}>{a('aud.signIn')} <ArrowRight size={16} aria-hidden="true" focusable="false" /></Link>
+      <section className="p-surface-ink p-section" aria-labelledby="wi-access">
+        <div className="p-container wi-cta">
+          <div className="p-stack-3">
+            <h2 id="wi-access" className="p-h2">{a('aud.accessTitle')}</h2>
+            <p className="p-lead p-muted">{a('aud.accessBody')}</p>
+          </div>
+          <div className="wi-cta-actions">
+            <Link className="p-btn p-btn--primary p-on-ink" to={PUBLIC_PATHS.access}>{a('aud.accessCta')} <ArrowRight size={18} aria-hidden="true" focusable="false" /></Link>
+            <Link className="p-btn p-btn--ghost p-on-ink" to={SIGN_IN_PATH}>{a('aud.signIn')}</Link>
+          </div>
         </div>
       </section>
     </PublicShell>

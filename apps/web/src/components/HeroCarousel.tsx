@@ -1,138 +1,117 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { Activity, BellRing, Check, ChevronLeft, ChevronRight, ClipboardCheck, FileText, Gauge, Lock, Pause, Play, ScrollText, Siren, UserCheck, type LucideIcon } from 'lucide-react';
-import { Bacterium, Cell, DnaHelix, MonitorRings, VirusParticle } from './BioArt';
-import { usePub } from './PublicShell';
-import type { PubKey } from '../publicText';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { useLanding, type LandingKey } from '../landingText';
+import { ChainPlate, CurvePlate, HelixPlate, MapPlate } from './HeroPlates';
 
 const COUNT = 4;
-const INTERVAL_MS = 7000;
-const SWIPE_PX = 48;
-const ic = { size: 20, strokeWidth: 1.75, 'aria-hidden': true, focusable: false } as const;
+const INTERVAL_MS = 8000;
+const PLATES = [MapPlate, CurvePlate, HelixPlate, ChainPlate] as const;
+const prefersReducedMotion = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** Slide 1: a flat monitoring trace that draws in, with one flagged point. */
-function ChartPanel({ flag }: { flag: string }) {
-  return (
-    <div className="panel panel-chart" aria-hidden="true">
-      <svg viewBox="0 0 320 160" preserveAspectRatio="none" focusable="false">
-        {[40, 80, 120].map((y) => <line key={y} x1="0" x2="320" y1={y} y2={y} className="chart-grid" />)}
-        <polyline className="chart-trace" points="0,120 40,112 80,118 120,100 160,106 200,88 240,92 262,40" />
-      </svg>
-      <span className="chart-point" />
-      <span className="chart-flag"><BellRing size={16} aria-hidden="true" focusable="false" />{flag}</span>
-      <div className="panel-detect"><Cell size={52} /><VirusParticle size={76} flagged /><Bacterium size={96} /><VirusParticle size={44} /></div>
-    </div>
-  );
-}
-
-function LevelsPanel({ rows }: { rows: [string, number][] }) {
-  return (
-    <div className="panel panel-levels" aria-hidden="true">
-      <div className="rings-wrap"><MonitorRings size={128} /></div>
-      <ul className="levels-list">
-        {rows.map(([name, pct], i) => (
-          <li key={name}><span className="level-name">{name}</span><span className="level-track"><span className="level-fill" style={{ width: `${pct}%`, animationDelay: `${200 + i * 160}ms` }} /></span></li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function TasksPanel({ rows }: { rows: [string, string][] }) {
-  return (
-    <ul className="panel panel-tasks" aria-hidden="true">
-      <li className="panel-dna-h" aria-hidden="true"><DnaHelix orientation="horizontal" periods={14} size={28} /></li>
-      {rows.map(([label, tone], i) => (
-        <li key={label} className={`task ${tone}`}><span className="task-box"><Check size={16} strokeWidth={2.5} className="task-tick" style={{ animationDelay: `${400 + i * 600}ms` }} aria-hidden="true" focusable="false" /></span><span>{label}</span></li>
-      ))}
-    </ul>
-  );
-}
-
-function ChainPanel({ rows }: { rows: [LucideIcon, string][] }) {
-  return (
-    <div className="panel panel-chain" aria-hidden="true">
-      <div className="panel-dna-v"><DnaHelix periods={5} size={44} /></div>
-      <span className="chain-lock"><Lock size={24} strokeWidth={1.75} aria-hidden="true" focusable="false" /></span>
-      <ol>
-        {rows.map(([I, label], i) => (
-          <li key={label} style={{ animationDelay: `${250 + i * 300}ms` }}><span className="chain-node"><I size={20} strokeWidth={1.75} aria-hidden="true" focusable="false" /></span><span>{label}</span></li>
-        ))}
-      </ol>
-    </div>
-  );
-}
-
+/**
+ * Four plates in a calm carousel. Accessibility: a labelled region, each slide a group "n of 4", dots as tabs with arrow keys,
+ * a visible Pause/Play control, and no autoplay at all when the visitor prefers reduced motion. Auto-advance also holds while
+ * the pointer is over it, while focus is inside it and while the browser tab is hidden. Only the active slide is reachable.
+ */
 export function HeroCarousel() {
-  const p = usePub();
-  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const l = useLanding();
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(!reduced);
+  const [userPaused, setUserPaused] = useState(prefersReducedMotion);
   const [hover, setHover] = useState(false);
-  const [inside, setInside] = useState(false);
-  const [hidden, setHidden] = useState(typeof document !== 'undefined' && document.hidden);
-  const toggle = useRef<HTMLButtonElement>(null);
+  const [focusIn, setFocusIn] = useState(false);
+  const [tabHidden, setTabHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const startX = useRef<number | null>(null);
-  const go = useCallback((n: number) => setIndex(((n % COUNT) + COUNT) % COUNT), []);
+  const playing = !userPaused && !hover && !focusIn && !tabHidden;
 
   useEffect(() => {
-    const onVis = () => setHidden(document.hidden);
-    document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    const onVisibility = () => setTabHidden(document.hidden);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
+
   useEffect(() => {
-    if (!playing || hover || inside || hidden) return;
-    const id = window.setTimeout(() => go(index + 1), INTERVAL_MS);
+    if (!playing) return undefined;
+    const id = window.setTimeout(() => setIndex((i) => (i + 1) % COUNT), INTERVAL_MS);
     return () => window.clearTimeout(id);
-  }, [index, playing, hover, inside, hidden, go]);
+  }, [playing, index]);
 
-  const slides: { icon: LucideIcon; n: 1 | 2 | 3 | 4; art: ReactNode }[] = [
-    { icon: Siren, n: 1, art: <ChartPanel flag={p('pub.visualSignal')} /> },
-    { icon: Gauge, n: 2, art: <LevelsPanel rows={[[p('pub.lvlFacility'), 38], [p('pub.lvlDistrict'), 58], [p('pub.lvlRegion'), 80], [p('pub.lvlNational'), 100]]} /> },
-    { icon: Activity, n: 3, art: <TasksPanel rows={[[p('pub.carAssigned'), 'neutral'], [p('pub.carInProgress'), 'info'], [p('pub.carDone'), 'success']]} /> },
-    { icon: ClipboardCheck, n: 4, art: <ChainPanel rows={[[FileText, p('pub.carPrepared')], [UserCheck, p('pub.carApproved')], [ScrollText, p('pub.carRecorded')]]} /> },
-  ];
-  const fill = (key: PubKey, v: Record<string, string | number>) => Object.entries(v).reduce((t, [k, x]) => t.replace(`{${k}}`, String(x)), p(key));
+  const go = useCallback((next: number, focus = false) => {
+    const i = (next + COUNT) % COUNT;
+    setIndex(i);
+    if (focus) tabs.current[i]?.focus();
+  }, []);
 
-  const onTabKey = (e: KeyboardEvent) => {
-    const next = e.key === 'ArrowRight' ? index + 1 : e.key === 'ArrowLeft' ? index - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? COUNT - 1 : null;
-    if (next === null) return;
+  const onTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const map: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: COUNT - 1 };
+    if (!(e.key in map)) return;
     e.preventDefault();
-    const n = ((next % COUNT) + COUNT) % COUNT;
-    go(n); tabs.current[n]?.focus();
-  };
-  const down = (e: PointerEvent) => { startX.current = e.pointerType === 'mouse' ? null : e.clientX; };
-  const up = (e: PointerEvent) => {
-    if (startX.current === null) return;
-    const dx = e.clientX - startX.current; startX.current = null;
-    if (Math.abs(dx) >= SWIPE_PX) go(index + (dx < 0 ? 1 : -1));
+    go(map[e.key], true);
   };
 
   return (
-    <section className="carousel" role="region" aria-roledescription="carousel" aria-label={p('pub.carLabel')}
-      onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}
-      onFocus={(e) => setInside(e.target !== toggle.current)}
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInside(false); }}>
-      <div className="slides" aria-live={playing ? 'off' : 'polite'} onPointerDown={down} onPointerUp={up} onPointerCancel={() => { startX.current = null; }}>
-        {slides.map(({ icon: I, n, art }, i) => (
-          <div key={n} id={`slide-${n}`} className={`slide${i === index ? ' active' : ''}`} role="group" aria-roledescription="slide" aria-label={fill('pub.carOf', { n, total: COUNT })} inert={i !== index}>
-            {art}
-            <div className="slide-head"><span className="icon-tile"><I size={24} strokeWidth={1.75} aria-hidden="true" focusable="false" /></span><h2 className="slide-title">{p(`pub.do${n}Title` as PubKey)}</h2></div>
-            <p className="slide-text">{p(`pub.do${n}Body` as PubKey)}</p>
-          </div>
-        ))}
+    <section
+      className="hm-plates"
+      aria-roledescription="carousel"
+      aria-label={l('car.label')}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      onFocus={() => setFocusIn(true)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusIn(false); }}
+    >
+      <div className="hm-slides" aria-live={userPaused ? 'polite' : 'off'} aria-atomic="false">
+        {PLATES.map((Plate, i) => {
+          const n = i + 1;
+          const active = i === index;
+          return (
+            <div
+              key={n}
+              id={`${uid}-slide-${n}`}
+              className="hm-slide"
+              role="group"
+              aria-roledescription="slide"
+              aria-label={l('car.slide', { n, total: COUNT })}
+              data-active={active}
+              aria-hidden={!active}
+              inert={!active}
+            >
+              <div className="hm-plate-head"><b>{l(`car.plate${n}` as LandingKey)}</b><span>{l('car.synthetic')}</span></div>
+              <Plate />
+              <div className="hm-plate-text">
+                <h3>{l(`car.t${n}` as LandingKey)}</h3>
+                <p>{l(`car.d${n}` as LandingKey)}</p>
+              </div>
+            </div>
+          );
+        })}
       </div>
-      <div className="car-controls">
-        <button type="button" className="btn icon" onClick={() => go(index - 1)} aria-label={p('pub.carPrev')}><ChevronLeft {...ic} /></button>
-        <div className="car-dots" role="tablist" aria-label={p('pub.carLabel')} onKeyDown={onTabKey}>
-          {slides.map(({ n }, i) => (
-            <button key={n} type="button" role="tab" ref={(el) => { tabs.current[i] = el; }} className={`car-dot${i === index ? ' on' : ''}`} aria-selected={i === index} aria-controls={`slide-${n}`} tabIndex={i === index ? 0 : -1} aria-label={fill('pub.carShow', { n })} onClick={() => go(i)}><span aria-hidden="true" /></button>
+
+      <div className="hm-controls">
+        <button type="button" className="hm-ctl" onClick={() => go(index - 1)} aria-label={l('car.prev')}><ChevronLeft size={20} aria-hidden="true" focusable="false" /></button>
+        <div className="hm-tabs" role="tablist" aria-label={l('car.tabs')}>
+          {Array.from({ length: COUNT }, (_, i) => (
+            <button
+              key={i}
+              ref={(el) => { tabs.current[i] = el; }}
+              type="button"
+              role="tab"
+              id={`${uid}-tab-${i + 1}`}
+              aria-selected={i === index}
+              aria-controls={`${uid}-slide-${i + 1}`}
+              aria-label={l('car.slide', { n: i + 1, total: COUNT })}
+              tabIndex={i === index ? 0 : -1}
+              className="hm-tab"
+              onClick={() => go(i)}
+              onKeyDown={onTabKey}
+            ><span aria-hidden="true" /></button>
           ))}
         </div>
-        <button type="button" className="btn icon" onClick={() => go(index + 1)} aria-label={p('pub.carNext')}><ChevronRight {...ic} /></button>
-        <button type="button" ref={toggle} className="btn car-toggle" onClick={() => setPlaying(!playing)}>{playing ? <Pause {...ic} /> : <Play {...ic} />}{playing ? p('pub.carPause') : p('pub.carPlay')}</button>
+        <button type="button" className="hm-ctl" onClick={() => go(index + 1)} aria-label={l('car.next')}><ChevronRight size={20} aria-hidden="true" focusable="false" /></button>
+        <button type="button" className="hm-ctl hm-pp" onClick={() => setUserPaused((v) => !v)} aria-pressed={userPaused}>
+          {userPaused ? <Play size={18} aria-hidden="true" focusable="false" /> : <Pause size={18} aria-hidden="true" focusable="false" />}
+          <span>{userPaused ? l('car.play') : l('car.pause')}</span>
+        </button>
       </div>
-      <p className="car-caption">{p('pub.visualCaption')}</p>
     </section>
   );
 }

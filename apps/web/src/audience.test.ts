@@ -20,7 +20,17 @@ describe('audience groups', () => {
       for (const lang of ['en', 'fr'] as const) {
         expect(audienceDictionaries[lang][`aud.g.${id}.name` as keyof typeof audienceDictionaries.en].length).toBeGreaterThan(0);
         expect(audienceDictionaries[lang][`aud.g.${id}.does` as keyof typeof audienceDictionaries.en].length).toBeGreaterThan(0);
+        expect(audienceDictionaries[lang][`aud.g.${id}.sees` as keyof typeof audienceDictionaries.en].length).toBeGreaterThan(0);
       }
+    }
+  });
+});
+
+describe('audience safeguards', () => {
+  it('has exactly four numbered statements in both languages', () => {
+    for (const lang of ['en', 'fr'] as const) {
+      const keys = Object.keys(audienceDictionaries[lang]).filter((k) => /^aud\.safe\d$/.test(k));
+      expect(keys.sort()).toEqual(['aud.safe1', 'aud.safe2', 'aud.safe3', 'aud.safe4']);
     }
   });
 });

@@ -1,0 +1,22 @@
+/* "Request access": four numbered steps, what to prepare, why. Flat, mobile-first (360px base), shared tokens from public.css. */
+
+.public .ra-steps{ display:grid; grid-template-columns:minmax(0,1fr); gap:var(--p-s-8) var(--p-s-8); margin-top:var(--p-s-8); }
+.public .ra-step{ min-width:0; border-top:1px solid var(--p-text); padding-top:var(--p-s-4); }
+.public .ra-step > * + *{ margin-top:var(--p-s-2); }
+.public .ra-num{ display:block; font:300 3rem/1 var(--p-font-serif); color:var(--p-amber-ink); margin-bottom:var(--p-s-3); }
+.public .ra-step p:last-child{ max-width:44ch; }
+@media (min-width:768px){
+  .public .ra-steps{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (min-width:1280px){
+  .public .ra-steps{ grid-template-columns:repeat(4,minmax(0,1fr)); } }
+.public .ra-prep-intro > * + *{ margin-top:var(--p-s-4); }
+.public .ra-prep{ border-top:1px solid var(--p-text); }
+.public .ra-prep li{ display:grid; grid-template-columns:minmax(0,1fr); gap:var(--p-s-1) var(--p-s-6); padding:var(--p-s-4) 0; border-bottom:1px solid var(--p-rule); }
+.public .ra-prep p{ max-width:52ch; }
+@media (min-width:768px){
+  .public .ra-prep li{ grid-template-columns:minmax(0,5fr) minmax(0,7fr); } }
+.public .ra-notsure{ border-top:1px solid var(--p-text); padding-top:var(--p-s-4); align-self:start; }
+.public .ra-notsure > * + *{ margin-top:var(--p-s-2); }
+.public .ra-cta{ display:grid; gap:var(--p-s-6); align-items:center; justify-items:start; }
+@media (min-width:1024px){
+  .public .ra-cta{ grid-template-columns:minmax(0,1fr) auto; gap:var(--p-s-12); } }

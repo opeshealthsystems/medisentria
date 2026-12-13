@@ -1,92 +1,100 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookOpenCheck, ClipboardCheck, Gauge, Globe, Hospital, Landmark, Languages, Lock, Plug, ScrollText, Send, ShieldCheck, Siren, Users, type LucideIcon } from 'lucide-react';
-import { PublicShell, usePublicTitle } from '../components/PublicShell';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { PublicShell, usePublicTitle, usePub } from '../components/PublicShell';
+import { PageHero, HelixLines } from '../components/PageHero';
 import { aboutText, type AboutKey } from '../aboutText';
 import { PUBLIC_PATHS, SIGN_IN_PATH } from '../routes';
 import { useSession } from '../session';
-import { usePub } from '../components/PublicShell';
-import { PageHero } from '../components/PageHero';
-import { DnaHelix } from '../components/BioArt';
 import './about.css';
 
-const ART_ABOUT = <DnaHelix orientation="horizontal" periods={3} />;
-
-const Tile = ({ icon: I }: { icon: LucideIcon }) => <span className="icon-tile"><I size={24} strokeWidth={1.75} aria-hidden="true" focusable="false" /></span>;
-const Dot = ({ icon: I }: { icon: LucideIcon }) => <I size={20} strokeWidth={1.75} aria-hidden="true" focusable="false" />;
+const n2 = (n: number) => String(n).padStart(2, '0');
+const PRINCIPLES = ['p1', 'p2', 'p3', 'p4', 'p5'] as const;
+const FLOW = ['flow1', 'flow2', 'flow3', 'flow4'] as const;
 
 export function About() {
   const { lang } = useSession();
   const p = usePub();
   const a = (k: AboutKey) => aboutText(lang, k);
   usePublicTitle(a('about.title'));
-  const principles: [LucideIcon, string][] = [[Lock, 'p1'], [Gauge, 'p2'], [ScrollText, 'p3'], [Languages, 'p4'], [Plug, 'p5']];
-  const flow: [LucideIcon, string][] = [[Send, 'flow1'], [ClipboardCheck, 'flow2'], [Siren, 'flow3'], [Users, 'flow4']];
   return (
     <PublicShell>
-      <PageHero id="about-title" title={a('about.title')} lead={a('about.lead')} art={ART_ABOUT} />
+      <PageHero id="about-title" title={a('about.title')} lead={a('about.lead')} art={<HelixLines />} caption={a('about.figCaption')} />
 
-      <section className="band band-alt" aria-labelledby="about-problem">
-        <div className="about-prose">
-          <h2 id="about-problem">{a('about.problemTitle')}</h2>
-          <p>{a('about.problemBody1')}</p>
-          <p>{a('about.problemBody2')}</p>
+      <section className="p-section p-container about-block" aria-labelledby="about-problem">
+        <div className="p-grid-12">
+          <div className="p-col-4-lg"><p className="about-num p-num" aria-hidden="true">01</p><h2 id="about-problem" className="p-h2">{a('about.problemTitle')}</h2></div>
+          <div className="p-col-8-lg about-prose p-stack-4"><p className="p-lead">{a('about.problemBody1')}</p><p className="p-body">{a('about.problemBody2')}</p></div>
         </div>
       </section>
 
-      <section className="band" aria-labelledby="about-roles">
-        <h2 id="about-roles">{a('about.roleTitle')}</h2>
-        <div className="about-split">
-          <div className="card about-card">
-            <h3 className="about-card-title"><Tile icon={Hospital} />{a('about.fieldTitle')}</h3>
-            <ul className="about-list">{['field1', 'field2', 'field3'].map((k) => <li key={k}><Dot icon={ShieldCheck} /><span>{a(`about.${k}` as AboutKey)}</span></li>)}</ul>
-          </div>
-          <div className="card about-card">
-            <h3 className="about-card-title"><Tile icon={Landmark} />{a('about.ministryTitle')}</h3>
-            <ul className="about-list">{['ministry1', 'ministry2', 'ministry3'].map((k) => <li key={k}><Dot icon={ShieldCheck} /><span>{a(`about.${k}` as AboutKey)}</span></li>)}</ul>
-          </div>
-        </div>
-      </section>
-
-      <section className="band band-alt" aria-labelledby="about-principles">
-        <h2 id="about-principles">{a('about.principlesTitle')}</h2>
-        <p className="muted band-intro">{a('about.principlesIntro')}</p>
-        <ul className="feature-grid about-principles">
-          {principles.map(([icon, k]) => <li key={k} className="card feature"><Tile icon={icon} /><h3>{a(`about.${k}Title` as AboutKey)}</h3><p className="muted">{a(`about.${k}Body` as AboutKey)}</p></li>)}
-        </ul>
-      </section>
-
-      <section className="band" aria-labelledby="about-flow">
-        <h2 id="about-flow">{a('about.flowTitle')}</h2>
-        <ol className="steps">
-          {flow.map(([icon, k], i) => (
-            <li key={k} className="step"><div className="step-head"><Tile icon={icon} /><span className="step-num" aria-hidden="true">{i + 1}</span></div><h3>{a(`about.${k}Title` as AboutKey)}</h3><p className="muted">{a(`about.${k}Body` as AboutKey)}</p></li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="band band-alt" aria-labelledby="about-status">
-        <div className="about-status">
-          <Tile icon={BookOpenCheck} />
-          <div>
-            <h2 id="about-status">{a('about.statusTitle')}</h2>
-            <p>{a('about.statusBody')}</p>
-            <p className="muted">{a('about.statusNote')}</p>
+      <section className="p-surface-bone" aria-labelledby="about-roles">
+        <div className="p-section p-container about-block">
+          <div className="p-grid-12">
+            <div className="p-col-4-lg"><p className="about-num p-num" aria-hidden="true">02</p><h2 id="about-roles" className="p-h2">{a('about.roleTitle')}</h2></div>
+            <div className="p-col-8-lg about-levels">
+              {(['field', 'ministry'] as const).map((g) => (
+                <div key={g} className="about-level">
+                  <h3 className="p-h3">{a(`about.${g}Title` as AboutKey)}</h3>
+                  <ul className="about-lines">{[1, 2, 3].map((i) => <li key={i}>{a(`about.${g}${i}` as AboutKey)}</li>)}</ul>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
-      <section className="band" aria-labelledby="about-more">
-        <h2 id="about-more">{a('about.moreTitle')}</h2>
-        <ul className="about-links">
-          <li><Link className="card about-link" to={PUBLIC_PATHS.monitor}><Tile icon={Globe} /><span className="about-link-text"><strong>{a('about.moreMonitor')}</strong><span className="muted">{a('about.moreMonitorBody')}</span></span><ArrowRight size={20} aria-hidden="true" focusable="false" /></Link></li>
-          <li><Link className="card about-link" to={PUBLIC_PATHS.audience}><Tile icon={Users} /><span className="about-link-text"><strong>{a('about.moreWho')}</strong><span className="muted">{a('about.moreWhoBody')}</span></span><ArrowRight size={20} aria-hidden="true" focusable="false" /></Link></li>
-        </ul>
+      <section className="p-section p-container about-block" aria-labelledby="about-principles">
+        <div className="p-grid-12">
+          <div className="p-col-4-lg"><p className="about-num p-num" aria-hidden="true">03</p><h2 id="about-principles" className="p-h2">{a('about.principlesTitle')}</h2><p className="p-muted about-intro">{a('about.principlesIntro')}</p></div>
+          <ol className="p-col-8-lg about-rows">
+            {PRINCIPLES.map((k, i) => (
+              <li key={k} className="about-row">
+                <span className="about-row-num p-num" aria-hidden="true">{n2(i + 1)}</span>
+                <h3 className="p-h3">{a(`about.${k}Title` as AboutKey)}</h3>
+                <p className="p-muted">{a(`about.${k}Body` as AboutKey)}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
 
-      <section className="band cta-band" aria-labelledby="about-cta">
-        <div className="cta-card">
-          <div><h2 id="about-cta">{a('about.ctaTitle')}</h2><p>{a('about.ctaBody')}</p></div>
-          <Link className="btn primary" to={SIGN_IN_PATH}>{p('pub.signIn')} <ArrowRight size={18} aria-hidden="true" focusable="false" /></Link>
+      <section className="p-surface-ink" aria-labelledby="about-flow">
+        <div className="p-section p-container">
+          <p className="about-num p-num" aria-hidden="true">04</p>
+          <h2 id="about-flow" className="p-h2">{a('about.flowTitle')}</h2>
+          <ol className="about-flow">
+            {FLOW.map((k, i) => (
+              <li key={k} className="about-step">
+                <span className="about-step-mark p-num" aria-hidden="true">{n2(i + 1)}</span>
+                <h3 className="p-h3">{a(`about.${k}Title` as AboutKey)}</h3>
+                <p className="p-muted">{a(`about.${k}Body` as AboutKey)}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="p-section p-container about-block" aria-labelledby="about-status">
+        <div className="p-grid-12">
+          <div className="p-col-4-lg"><p className="about-num p-num" aria-hidden="true">05</p><h2 id="about-status" className="p-h2">{a('about.statusTitle')}</h2></div>
+          <div className="p-col-8-lg about-status p-stack-4"><p className="p-lead">{a('about.statusBody')}</p><p className="p-muted">{a('about.statusNote')}</p></div>
+        </div>
+      </section>
+
+      <section className="p-surface-bone" aria-labelledby="about-more">
+        <div className="p-section p-container about-block">
+          <h2 id="about-more" className="p-h2">{a('about.moreTitle')}</h2>
+          <ul className="about-links">
+            <li><Link className="about-link" to={PUBLIC_PATHS.monitor}><span><strong className="p-h3">{a('about.moreMonitor')}</strong><span className="p-muted">{a('about.moreMonitorBody')}</span></span><ArrowUpRight size={24} strokeWidth={1.5} aria-hidden="true" focusable="false" /></Link></li>
+            <li><Link className="about-link" to={PUBLIC_PATHS.audience}><span><strong className="p-h3">{a('about.moreWho')}</strong><span className="p-muted">{a('about.moreWhoBody')}</span></span><ArrowUpRight size={24} strokeWidth={1.5} aria-hidden="true" focusable="false" /></Link></li>
+          </ul>
+        </div>
+      </section>
+
+      <section className="p-surface-ink" aria-labelledby="about-cta">
+        <div className="p-section p-container about-cta">
+          <div><h2 id="about-cta" className="p-h2">{a('about.ctaTitle')}</h2><p className="p-muted about-cta-body">{a('about.ctaBody')}</p></div>
+          <Link className="p-btn p-btn--primary p-on-ink" to={SIGN_IN_PATH}>{p('pub.signIn')} <ArrowRight size={18} aria-hidden="true" focusable="false" /></Link>
         </div>
       </section>
     </PublicShell>

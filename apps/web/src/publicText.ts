@@ -10,6 +10,15 @@ const en = {
   'pub.navAbout': 'About',
   'pub.navMonitor': 'What we monitor',
   'pub.navWho': 'Who it is for',
+  'pub.tagline': 'Health intelligence & surveillance',
+  'pub.navAccess': 'Request access',
+  'pub.menuOpen': 'Menu',
+  'pub.menuClose': 'Close menu',
+  'pub.footerNav': 'Pages',
+  'pub.footerLang': 'Every page is available in English and French.',
+  'pub.nfTitle': 'This page does not exist',
+  'pub.nfBody': 'The address may have been typed incorrectly, or the page may have moved.',
+  'pub.nfHome': 'Back to the home page',
   'pub.language': 'Language',
   'pub.pilotBadge': 'Pilot · synthetic test data only',
 
@@ -66,7 +75,7 @@ const en = {
 
   'pub.accessTitle': 'Need access?',
   'pub.accessBody': 'Your organisation creates accounts. If you cannot sign in, ask its administrator to request access for you.',
-  'pub.footerPilot': 'MEDISENTRIA is a pilot. It runs on synthetic test data and has not yet been approved for national release.',
+  'pub.footerPilot': 'MEDISENTRIA is a pilot running on synthetic test data; it has not yet been approved for national release.',
   'pub.footerNoData': 'No health data is shown on public pages.',
 
   'pub.siTitle': 'Sign in',
@@ -123,6 +132,15 @@ const fr: Record<PubKey, string> = {
   'pub.navAbout': 'À propos',
   'pub.navMonitor': 'Ce que nous surveillons',
   'pub.navWho': 'À qui cela s’adresse',
+  'pub.tagline': 'Veille et surveillance sanitaire',
+  'pub.navAccess': 'Demander l’accès',
+  'pub.menuOpen': 'Menu',
+  'pub.menuClose': 'Fermer le menu',
+  'pub.footerNav': 'Pages',
+  'pub.footerLang': 'Chaque page est disponible en français et en anglais.',
+  'pub.nfTitle': 'Cette page n’existe pas',
+  'pub.nfBody': 'L’adresse a peut-être été mal saisie, ou la page a été déplacée.',
+  'pub.nfHome': 'Retour à la page d’accueil',
   'pub.language': 'Langue',
   'pub.pilotBadge': 'Pilote · données de test uniquement',
 
@@ -179,7 +197,7 @@ const fr: Record<PubKey, string> = {
 
   'pub.accessTitle': 'Besoin d’un accès ?',
   'pub.accessBody': 'Votre organisation crée les comptes. Si vous ne pouvez pas vous connecter, demandez l’accès à son administrateur.',
-  'pub.footerPilot': 'MEDISENTRIA est un pilote. Il fonctionne avec des données de test synthétiques et n’a pas encore été approuvé pour un déploiement national.',
+  'pub.footerPilot': 'MEDISENTRIA est un pilote fonctionnant avec des données de test synthétiques ; il n’a pas encore été approuvé pour un déploiement national.',
   'pub.footerNoData': 'Aucune donnée de santé n’est affichée sur les pages publiques.',
 
   'pub.siTitle': 'Connexion',

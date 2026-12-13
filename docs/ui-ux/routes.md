@@ -75,5 +75,6 @@ These pages are open to anyone, signed in or not, and sit outside the signed-in 
 | About | `/about` | What the platform is, how it works, its pilot status |
 | What we monitor | `/what-we-monitor` | The areas monitored, grouped in plain language |
 | Who it is for | `/who-it-is-for` | The kinds of users and what each can do |
+| Request access | `/request-access` | How a person gets an account: accounts are issued by their organisation and access is granted by approval. Informational only: no form, no data collected, no mailto or phone links. There is deliberately no public self-signup |
 
-Sign-in (`/sign-in`) and its notices are separate and are described in the sign-in redesign.
+Sign-in (`/sign-in`) is a public page outside the signed-in shell. It carries three one-shot states on the same address: the session-ended notice (after an expired or revoked session), the signed-out confirmation (after sign-out) and the failure notice. The identity provider's test environment and the developer token box are labelled test-only and never appear in production builds. The no-access page is shown inside the signed-in shell to a person with no active role. Public acceptance checks are in `apps/web/e2e/public.spec.ts` and `public-pages.spec.ts`: one h1 and a unique title per page, no overflow, no text under 14px, 44px targets, no control overlap, axe clean with and without reduced motion, English/French structure parity, mobile menu keyboard behaviour, logo not clipped, favicon served, no module codes.

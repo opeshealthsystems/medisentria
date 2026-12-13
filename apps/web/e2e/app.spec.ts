@@ -519,9 +519,10 @@ test.describe('language, codes and layout', () => {
         await page.getByRole('button', lang === 'fr' ? { name: 'FR' } : { name: 'EN' }).or(page.getByRole('button', { name: 'Menu' })).first().click().catch(() => {});
         if (lang === 'fr') { if (width < 1024) { await page.getByRole('button', { name: 'Close menu' }).click().catch(() => {}); } }
         for (const p of ['/overview', '/team-access', `/facilities/records/${ID}`, '/code-sets/reports']) {
-          await page.goto(p);
+          // The heading assertion below proves the page rendered; not waiting for the window load event keeps a busy runner from hanging here.
+          await page.goto(p, { waitUntil: 'domcontentloaded' });
           if (lang === 'fr') await page.evaluate(() => localStorage.setItem('medisentria.lang', 'fr'));
-          await page.reload();
+          await page.reload({ waitUntil: 'domcontentloaded' });
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${p} ${width} ${lang}`).toBe(true);
           if (p === '/team-access' || p === '/overview') await page.screenshot({ path: `test-results/screenshots/${p.slice(1)}-${width}-${lang}.png`, fullPage: true });

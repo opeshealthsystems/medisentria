@@ -33,7 +33,7 @@
 .stepup-body .notice { margin:0; }
 
 /* No-access page. */
-.no-access { display:flex; gap:var(--space-4); align-items:flex-start; max-width:var(--form-max); padding:var(--space-4); background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-card); }
+.no-access { display:flex; flex-direction:column; gap:var(--space-4); align-items:flex-start; max-width:var(--form-max); padding:var(--space-4); background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-card); }
 .no-access-icon { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:48px; height:48px; border-radius:var(--radius-control); background:var(--color-selected-bg); color:var(--color-primary); }
 .no-access-body { min-width:0; display:flex; flex-direction:column; gap:var(--space-4); align-items:flex-start; }
 .no-access-body p { margin:0; }
@@ -44,13 +44,14 @@
 @media (min-width: 768px) {
   .auth-main { padding:var(--space-6); }
   .stepup, .no-access { padding:var(--space-6); }
+  .no-access { flex-direction:row; }
 }
 @media (min-width: 1024px) {
   .auth { grid-template-columns:minmax(0,5fr) minmax(0,7fr); }
   .auth-panel { display:flex; flex-direction:column; justify-content:space-between; gap:var(--space-8); padding:var(--space-8); background:var(--color-primary-hover); color:var(--color-on-primary); }
   .auth-panel :focus-visible { outline-color:var(--color-focus-on-dark); }
   .auth-panel-icon { display:inline-flex; align-items:center; justify-content:center; width:56px; height:56px; border:1px solid var(--color-on-primary-divider); border-radius:var(--radius-card); }
-  .auth-panel-title { font-size:var(--font-size-h1); line-height:1.25; font-weight:700; margin:var(--space-6) 0 var(--space-3); }
+  .auth-panel-title { font-size:var(--font-size-h1); line-height:1.25; font-weight:700; margin:var(--space-6) 0 var(--space-4); }
   .auth-panel-copy p { max-width:32ch; }
   .auth-panel-copy p:last-child { margin:0; }
   .auth-panel-foot { margin:0; font-size:var(--font-size-sm); max-width:48ch; }

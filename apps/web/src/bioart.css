@@ -37,14 +37,14 @@
 @media (prefers-reduced-motion: reduce) { .dna-flow, .r-sweep, .drift { animation:none !important; } }
 
 /* Tone-on-tone variant for the dark hero: light line work and mid-blue fills, still flat. */
-.on-dark .dna-strand-a { stroke:var(--color-on-primary); } .on-dark .dna-strand-b { stroke:var(--color-selected-bg); }
-.on-dark .dna-rung { stroke:var(--color-on-primary-divider); }
-.on-dark .dna-node-a { fill:var(--color-on-primary); } .on-dark .dna-node-b { fill:var(--color-selected-bg); }
-.on-dark .v-body, .on-dark .c-nucleus, .on-dark .b-body { fill:var(--color-primary); stroke:var(--color-selected-bg); }
-.on-dark .v-core, .on-dark .c-membrane, .on-dark .b-capsule { fill:var(--color-primary-hover); stroke:var(--color-selected-bg); }
-.on-dark .v-stalk, .on-dark .b-nucleoid { stroke:var(--color-selected-bg); } .on-dark .b-flagellum { stroke:var(--color-selected-bg); }
-.on-dark .v-head, .on-dark .v-protein, .on-dark .b-granule, .on-dark .c-nucleolus { fill:var(--color-selected-bg); }
-.on-dark .v-protein.small { fill:var(--color-on-primary-divider); }
-.on-dark .v-head.flagged { fill:var(--color-warning-bg); }
-.on-dark .c-organelle { fill:var(--color-primary-hover); stroke:var(--color-selected-bg); }
-.on-dark .f-dot { fill:var(--color-primary); }
+.bio-dark .dna-strand-a { stroke:var(--color-on-primary); } .bio-dark .dna-strand-b { stroke:var(--color-selected-bg); }
+.bio-dark .dna-rung { stroke:var(--color-on-primary-divider); }
+.bio-dark .dna-node-a { fill:var(--color-on-primary); } .bio-dark .dna-node-b { fill:var(--color-selected-bg); }
+.bio-dark .v-body, .bio-dark .c-nucleus, .bio-dark .b-body { fill:var(--color-primary); stroke:var(--color-selected-bg); }
+.bio-dark .v-core, .bio-dark .c-membrane, .bio-dark .b-capsule { fill:var(--color-primary-hover); stroke:var(--color-selected-bg); }
+.bio-dark .v-stalk, .bio-dark .b-nucleoid { stroke:var(--color-selected-bg); } .bio-dark .b-flagellum { stroke:var(--color-selected-bg); }
+.bio-dark .v-head, .bio-dark .v-protein, .bio-dark .b-granule, .bio-dark .c-nucleolus { fill:var(--color-selected-bg); }
+.bio-dark .v-protein.small { fill:var(--color-on-primary-divider); }
+.bio-dark .v-head.flagged { fill:var(--color-warning-bg); }
+.bio-dark .c-organelle { fill:var(--color-primary-hover); stroke:var(--color-selected-bg); }
+.bio-dark .f-dot { fill:var(--color-primary); }

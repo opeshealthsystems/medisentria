@@ -21,10 +21,10 @@ export function Landing(): ReactElement {
   const k = (key: string) => key as PubKey;
   return (
     <PublicShell>
-      <section className="hero on-dark" aria-labelledby="hero-title">
-        <div className="hero-dna-strip" aria-hidden="true"><DnaHelix orientation="horizontal" periods={22} size={32} /></div>
+      <section className="hero" aria-labelledby="hero-title">
+        <div className="hero-dna-strip bio-dark" aria-hidden="true"><DnaHelix orientation="horizontal" periods={22} size={32} /></div>
         <div className="hero-inner">
-          <div className="hero-dna" aria-hidden="true"><DnaHelix periods={8} size="100%" /></div>
+          <div className="hero-dna bio-dark" aria-hidden="true"><DnaHelix periods={8} size="100%" /></div>
           <div className="hero-copy">
             <span className="pilot-badge"><FlaskConical size={16} aria-hidden="true" focusable="false" />{p('pub.pilotBadge')}</span>
             <h1 id="hero-title">{p('pub.heroTitle')}</h1>
@@ -35,7 +35,7 @@ export function Landing(): ReactElement {
             </div>
             <p className="hero-note"><Info size={16} aria-hidden="true" focusable="false" /><span>{p('pub.heroNote')}</span></p>
           </div>
-          <div className="hero-stage"><div className="hero-field" aria-hidden="true"><PathogenField layout="band" /></div><HeroCarousel /></div>
+          <div className="hero-stage"><div className="hero-field bio-dark" aria-hidden="true"><PathogenField layout="band" /></div><HeroCarousel /></div>
         </div>
       </section>
 

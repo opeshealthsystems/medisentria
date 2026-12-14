@@ -204,7 +204,7 @@ public class ExchangeService {
         gate.require(p, "EXCHANGE_REPORT", READ);
         UUID t = p.scope().tenantId();
         long pending = 0, dead = 0; Instant oldest = null;
-        for (OutboxView o : outbox(p)) {
+        for (OutboxView o : Keyset.all((c, n) -> Keyset.ofIds(db, "ix_outbox", "event_id", "", t, new Object[0], c, n, i -> outbox(p, i)))) {
             if (Set.of("PENDING", "FAILED", "REQUEUED").contains(o.state())) { pending++; if (oldest == null || o.createdAt().isBefore(oldest)) oldest = o.createdAt(); }
             if (o.state().equals("DEAD_LETTERED")) dead++;
         }

@@ -99,6 +99,18 @@ public final class Keyset {
         return new Page<>(pg.items().stream().map(view).toList(), pg.nextCursor());
     }
 
+    /** Reads every page of a list (for reports and other totals that must not depend on the page size). The fetch is called with (cursor, page size) and must not re-run the caller's gate. */
+    public static <T> List<T> all(java.util.function.BiFunction<String, Integer, Page<T>> fetch) {
+        List<T> out = new ArrayList<>();
+        String cursor = null;
+        do {
+            Page<T> pg = fetch.apply(cursor, MAX_SIZE);
+            out.addAll(pg.items());
+            cursor = pg.nextCursor();
+        } while (cursor != null);
+        return out;
+    }
+
     /** Sequence-ordered lists (newest first by a bigint seq): the cursor is the last seq served. */
     public static Long afterSeq(String cursor) {
         if (cursor == null || cursor.isBlank()) return null;

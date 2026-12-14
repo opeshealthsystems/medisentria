@@ -28,6 +28,9 @@ export function usePagedList<T>(path: string | null, limit?: number, offsetPage?
   const [moreError, setMoreError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshingRef = useRef(false);
+  const setRefresh = (v: boolean) => { refreshingRef.current = v; setRefreshing(v); };
   const [tick, setTick] = useState(0);
   const generation = useRef(0);
   const shown = useRef<string | null>(path);
@@ -36,15 +39,17 @@ export function usePagedList<T>(path: string | null, limit?: number, offsetPage?
     // A different list (a new filter) starts clean; a plain reload keeps what is shown until the fresh first page arrives.
     if (shown.current !== path) { shown.current = path; setItems(null); setNext(null); setDone(false); }
     setError(null); setMoreError(null); setBusy(false);
-    if (path === null) { setItems([]); setNext(null); setDone(true); return; }
+    if (path === null) { setItems([]); setNext(null); setDone(true); setRefresh(false); return; }
+    // While the first page is being fetched again (reload or a new filter) Show more is off: a page-three answer must never land on a refreshed page one.
+    setRefresh(true);
     fetchPage<T>(path, null, limit, offsetPage).then((r) => {
       if (generation.current !== mine) return;
-      setItems(r.items); setNext(r.next); setDone(true);
-    }).catch((e) => { if (generation.current === mine) setError(explain(e, lang)); });
+      setItems(r.items); setNext(r.next); setDone(true); setRefresh(false);
+    }).catch((e) => { if (generation.current === mine) { setError(explain(e, lang)); setRefresh(false); } });
     return () => { generation.current++; };
   }, [path, limit, offsetPage, tick, lang]);
   const loadMore = useCallback(() => {
-    if (!next || busy || path === null) return;
+    if (!next || busy || refreshingRef.current || path === null) return;
     const mine = generation.current;
     setBusy(true); setMoreError(null);
     fetchPage<T>(path, next, limit, offsetPage).then((r) => {
@@ -52,6 +57,6 @@ export function usePagedList<T>(path: string | null, limit?: number, offsetPage?
       setItems((cur) => [...(cur ?? []), ...r.items]); setNext(r.next); setBusy(false);
     }).catch((e) => { if (generation.current === mine) { setMoreError(explain(e, lang)); setBusy(false); } });
   }, [next, busy, path, limit, offsetPage, lang]);
-  return { data: items, error, loading: !done && items === null && error === null, reload: () => setTick((n) => n + 1), hasMore: next !== null, loadMore, loadingMore: busy, moreError };
+  return { data: items, error, loading: !done && items === null && error === null, reload: () => { refreshingRef.current = true; setTick((n) => n + 1); }, hasMore: next !== null, loadMore, loadingMore: busy, refreshing, moreError };
 }
 export type PagedList<T> = ReturnType<typeof usePagedList<T>>;

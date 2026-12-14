@@ -92,14 +92,14 @@ export function Table({ caption, head, rows, numeric = [], paged = false }: { ca
 }
 
 /** Load more / count line under a paged list. A real button (keyboard and touch), a polite status for assistive technology, and a retry that keeps the rows already shown. */
-export function Pager({ list, count }: { list: { hasMore: boolean; loadMore: () => void; loadingMore: boolean; moreError: string | null }; count: number }) {
+export function Pager({ list, count }: { list: { hasMore: boolean; loadMore: () => void; loadingMore: boolean; refreshing?: boolean; moreError: string | null }; count: number }) {
   const { t } = useSession();
   if (count === 0 && !list.hasMore) return null;
   return (
     <div className="pager">
       <p className="muted" role="status" aria-live="polite">{list.hasMore ? t('pagerShown', { n: count }) : t('pagerEnd', { n: count })}</p>
       {list.moreError && <div role="alert" className="notice error">{list.moreError}</div>}
-      {list.hasMore && <button type="button" className="btn" disabled={list.loadingMore} aria-busy={list.loadingMore} onClick={list.loadMore}>{list.loadingMore ? t('loading') : t(list.moreError ? 'retry' : 'cmdMore')}</button>}
+      {list.hasMore && <button type="button" className="btn" disabled={list.loadingMore || list.refreshing} aria-busy={list.loadingMore || list.refreshing} onClick={list.loadMore}>{list.loadingMore ? t('loading') : t(list.moreError ? 'retry' : 'cmdMore')}</button>}
     </div>
   );
 }

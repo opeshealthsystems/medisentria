@@ -123,3 +123,45 @@ test('programme registers that page by number: another page is offered while the
   await expect(page.getByText('ENROL203', { exact: true })).toHaveCount(1);
   expect(asked).toEqual(['0', '1']);
 });
+
+test('a reload while later pages are open turns Show more off until the first page is back, so no page is skipped', async ({ page }) => {
+  const exch = CASES.find((c) => c.name === 'exchange outbox')!;
+  const asked: string[] = [];
+  let release: () => void = () => undefined;
+  let hold = false;
+  const gate = new Promise<void>((res) => { release = res; });
+  await page.route(() => true, (r) => {
+    const t = r.request().resourceType();
+    if (t !== 'fetch' && t !== 'xhr') return r.fallback();
+    if (new URL(r.request().url()).pathname.endsWith('/access/me')) return r.fulfill({ json: { subject: 'tester', roles: ['auditor'], capabilities: caps } });
+    return r.fulfill({ json: [] });
+  });
+  await page.route((u) => u.pathname === exch.api, async (r) => {
+    if (r.request().method() === 'POST') { hold = true; return r.fulfill({ json: exch.row(100) }); }
+    const u = new URL(r.request().url());
+    const from = Number(u.searchParams.get('cursor') ?? 0);
+    asked.push(String(from));
+    if (hold && from === 0) await gate;
+    const to = Math.min(from + SIZE, TOTAL);
+    return r.fulfill({ json: Array.from({ length: to - from }, (_, k) => exch.row(from + k + 1)), headers: to < TOTAL ? { 'X-Next-Cursor': String(to) } : {} });
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel(/access token/i).fill(jwt);
+  await page.getByRole('button', { name: /continue/i }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.goto(exch.path);
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Showing 6 entries' })).toBeVisible();
+  await page.getByLabel('Purpose', { exact: true }).fill('case_notification');
+  await page.getByLabel('Content', { exact: true }).fill('{"case":"syn-1"}');
+  await page.getByRole('button', { name: 'Queue message' }).click();
+  // The first page is being read again and is held: Show more must be off, not usable.
+  await expect(page.getByRole('button', { name: 'Show more' })).toBeDisabled();
+  release();
+  await expect(page.getByRole('status').filter({ hasText: 'Showing 3 entries' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show more' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Showing 6 entries' })).toBeVisible();
+  await expect(page.getByText(exch.cell(4), { exact: true })).toHaveCount(1);
+  expect(asked).toEqual(['0', '3', '0', '3']);
+});

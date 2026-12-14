@@ -159,16 +159,13 @@ public class WorkflowService {
         gate.require(p, "WORKFLOW_LIST", PARTICIPATE);
         return Keyset.ofIds(db, "wf_instance", "instance_id", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> instance(p, i));
     }
-    private List<InstanceView> allInstances(Principal p) {
-        return db.queryForList("select instance_id from wf_instance where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> instance(p, i)).toList();
-    }
 
     /** Running instances that have sat in a state longer than that state's timeout. */
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "WORKFLOW_REPORT", READ);
         long running = 0, finished = 0; List<Stuck> stuck = new ArrayList<>(); Map<String, Long> by = new TreeMap<>();
-        for (InstanceView v : allInstances(p)) {
+        for (InstanceView v : Keyset.all((c, n) -> Keyset.ofIds(db, "wf_instance", "instance_id", "", p.scope().tenantId(), new Object[0], c, n, i -> instance(p, i)))) {
             by.merge(v.workflowKey() + " v" + v.version(), 1L, Long::sum);
             if (v.terminal()) { finished++; continue; }
             running++;

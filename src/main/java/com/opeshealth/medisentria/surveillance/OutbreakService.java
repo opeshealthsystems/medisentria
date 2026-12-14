@@ -186,7 +186,7 @@ public class OutbreakService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "OUTBREAK_REPORT", READ);
-        long signals = 0, inc = 0, reviewed = 0, inv = 0, dis = 0; var all = evaluations(p);
+        long signals = 0, inc = 0, reviewed = 0, inv = 0, dis = 0; var all = Keyset.all((c, n) -> Keyset.ofIds(db, "od_evaluation", "evaluation_id", "", p.scope().tenantId(), new Object[0], c, n, i -> evaluation(p, i)));
         for (EvaluationView e : all) {
             if (e.outcome().equals("THRESHOLD_EXCEEDED")) signals++; if (e.outcome().equals("INCONCLUSIVE_LOW_COMPLETENESS")) inc++;
             if (e.review() != null) { reviewed++; if (e.review().equals("INVESTIGATE")) inv++; else dis++; }

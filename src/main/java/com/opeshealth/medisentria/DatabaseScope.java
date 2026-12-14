@@ -13,6 +13,14 @@ public final class DatabaseScope {
                 || !valid(scope.tenantId()) || !valid(scope.facilityId()) || !Scope.validActor(scope.actor())) {
             throw new AccessDeniedException("Active scoped transaction required");
         }
+        // An active transaction on another DataSource must not authorize this JDBC connection.
+        // Synchronization alone may bind an auto-commit connection to the thread.
+        var dataSource=db.getDataSource();
+        if (dataSource==null || !TransactionSynchronizationManager.hasResource(dataSource)
+                || !Boolean.TRUE.equals(db.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>)
+                    connection -> !connection.getAutoCommit()))) {
+            throw new AccessDeniedException("Active scoped JDBC transaction required");
+        }
         String tenant=scope.tenantId().toString(), facility=scope.facilityId().toString();
         String oldTenant=db.queryForObject("select nullif(current_setting('medisentria.tenant_id',true),'')",String.class);
         String oldFacility=db.queryForObject("select nullif(current_setting('medisentria.facility_id',true),'')",String.class);

@@ -43,7 +43,10 @@ class RuntimeDatabaseGuard implements InitializingBean {
                     and t.tgtype=27 and t.tgqual is null and t.tgnargs=0
                     and t.tgattr::text=''
                     and p.pronamespace='public'::regnamespace
-                    and p.proname='deny_evidence_mutation' and not p.prosecdef)
+                    and p.proname='deny_evidence_mutation' and not p.prosecdef
+                    and p.prolang=(select oid from pg_language where lanname='plpgsql')
+                    and btrim(p.prosrc,chr(10)||chr(13)||chr(9)||' ')
+                        = $$begin raise exception 'Evidence is append-only'; end;$$)
                 and not has_schema_privilege(current_user,'public','CREATE')
                 and not has_database_privilege(current_user,current_database(),'CREATE')
                 and (select count(*)=2 and bool_and(c.relrowsecurity and c.relforcerowsecurity and c.relowner<>r.oid)

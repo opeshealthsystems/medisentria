@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -33,7 +34,7 @@ export function MalariaWorkspace() {
   const link = useAction();
   const key = useRequestKey();
   const [pick, setPick] = useState('');
-  const records = useLoad(() => api<MalariaRecord[]>('GET', `${M}/records`));
+  const records = usePagedList<MalariaRecord>(`${M}/records`, undefined, 200);
   const eligible = useLoad(() => (can('programmes.malaria.link') ? api<Eligible[]>('GET', `${M}/eligible-episodes`) : Promise.resolve([] as Eligible[])));
   const definitions = useLoad(() => api<Definition[]>('GET', `${M}/definitions`));
   const submit = async () => {
@@ -60,10 +61,11 @@ export function MalariaWorkspace() {
       )}
       <Section title={t('malList')}>
         <Async load={records}>{(rows) => (
-          <Table caption={t('malList')} head={[t('sigCondition'), t('malStill'), t('malOutcome'), t('actions')]}
+          <Table paged caption={t('malList')} head={[t('sigCondition'), t('malStill'), t('malOutcome'), t('actions')]}
             rows={rows.map((r) => [r.patientLink, r.stillConfirmed ? t('malStillYes') : t('malStillNo'), r.latestOutcome ? label(STATE_LABELS, r.latestOutcome, lang) : t('malNoOutcome'),
               <Link key={r.recordId} className="btn small" to={paths.record('programmesMalaria', r.recordId)}>{t('openRecord')}</Link>])} />
         )}</Async>
+        <Pager list={records} count={records.data?.length ?? 0} />
       </Section>
       <DefinitionSection definitions={definitions} />
     </Page>

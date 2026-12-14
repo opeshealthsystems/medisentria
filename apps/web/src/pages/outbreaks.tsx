@@ -2,9 +2,10 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
@@ -25,11 +26,12 @@ function Stage({ s }: { s: string }) { const { t } = useSession(); return <Statu
 function OpenForm({ taken, onDone }: { taken: Set<string>; onDone: (id: string) => void }) {
   const { t } = useSession();
   const key = useRequestKey();
-  const evs = useLoad(() => api<Evaluation[]>('GET', '/surveillance/alerts/evaluations'));
+  const evs = usePagedList<Evaluation>('/surveillance/alerts/evaluations');
   const open = useAction();
   const [f, setF] = useState({ signalRef: '', incidentRef: '', commander: '' });
   const go = async () => { const incidentId = key.forContent(f); const v = await open.run(() => api<Incident>('POST', `${O}/incidents`, { incidentId, ...f })); if (v) { key.done(); onDone(v.incidentId); } };
   return (
+    <>
     <Async load={evs}>{(rows) => {
       const ready = rows.filter((e) => e.outcome === 'THRESHOLD_EXCEEDED' && e.review === 'INVESTIGATE' && !taken.has(e.evaluationId));
       return ready.length === 0 ? <p className="muted">{t('obNoSignals')}</p> : (
@@ -39,6 +41,8 @@ function OpenForm({ taken, onDone }: { taken: Set<string>; onDone: (id: string) 
           <Field label={t('obCommander')}>{(id) => <input id={id} value={f.commander} onChange={(e) => setF({ ...f, commander: e.target.value })} required pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>
         </Form>);
     }}</Async>
+        <Pager list={evs} count={evs.data?.length ?? 0} />
+    </>
   );
 }
 

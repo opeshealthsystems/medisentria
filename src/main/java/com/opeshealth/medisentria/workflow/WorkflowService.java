@@ -100,9 +100,12 @@ public class WorkflowService {
     public DefinitionView detail(Principal p, UUID id) { gate.require(p, "WORKFLOW_READ", READ); return definition(p, id); }
 
     @Transactional(readOnly = true)
-    public List<DefinitionView> definitions(Principal p) {
+    public List<DefinitionView> definitions(Principal p) { return definitionsPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<DefinitionView> definitionsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "WORKFLOW_LIST", READ);
-        return db.queryForList("select def_id from wf_definition where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> definition(p, i)).toList();
+        return Keyset.ofIds(db, "wf_definition", "def_id", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> definition(p, i));
     }
 
     // ------------------------------------------------------------------ instances
@@ -149,12 +152,12 @@ public class WorkflowService {
     public InstanceView instanceDetail(Principal p, UUID id) { gate.require(p, "WORKFLOW_READ", PARTICIPATE); return instance(p, id); }
 
     @Transactional(readOnly = true)
-    public List<InstanceView> instances(Principal p) {
+    public List<InstanceView> instances(Principal p) { return instancesPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<InstanceView> instancesPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "WORKFLOW_LIST", PARTICIPATE);
-        return allInstances(p);
-    }
-    private List<InstanceView> allInstances(Principal p) {
-        return db.queryForList("select instance_id from wf_instance where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> instance(p, i)).toList();
+        return Keyset.ofIds(db, "wf_instance", "instance_id", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> instance(p, i));
     }
 
     /** Running instances that have sat in a state longer than that state's timeout. */
@@ -162,7 +165,7 @@ public class WorkflowService {
     public Report report(Principal p) {
         gate.require(p, "WORKFLOW_REPORT", READ);
         long running = 0, finished = 0; List<Stuck> stuck = new ArrayList<>(); Map<String, Long> by = new TreeMap<>();
-        for (InstanceView v : allInstances(p)) {
+        for (InstanceView v : Keyset.all((c, n) -> Keyset.ofIds(db, "wf_instance", "instance_id", "", p.scope().tenantId(), new Object[0], c, n, i -> instance(p, i)))) {
             by.merge(v.workflowKey() + " v" + v.version(), 1L, Long::sum);
             if (v.terminal()) { finished++; continue; }
             running++;

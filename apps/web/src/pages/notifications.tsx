@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { parseLines } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -23,8 +24,8 @@ export function CommsWorkspace() {
   const nav = useNavigate();
   const key = useRequestKey();
   const tpls = useLoad(() => (can('administration.notifications.read') ? api<Template[]>('GET', `${N}/templates`) : Promise.resolve([] as Template[])));
-  const msgs = useLoad(() => (can('administration.notifications.read') ? api<Message[]>('GET', `${N}/messages`) : Promise.resolve([] as Message[])));
-  const inbox = useLoad(() => (can('administration.notifications.acknowledge') ? api<Message[]>('GET', `${N}/inbox?lang=${lang}`) : Promise.resolve([] as Message[])), [lang]);
+  const msgs = usePagedList<Message>(can('administration.notifications.read') ? `${N}/messages` : null);
+  const inbox = usePagedList<Message>(can('administration.notifications.acknowledge') ? `${N}/inbox?lang=${lang}` : null);
   const propose = useAction(); const decide = useAction(); const consent = useAction(); const queue = useAction(); const ack = useAction();
   const [tf, setTf] = useState({ templateKey: '', version: '1', channelClass: 'PUBLIC', bodyEn: '', bodyFr: '' });
   const [approval, setApproval] = useState('');
@@ -47,8 +48,8 @@ export function CommsWorkspace() {
         <Section title={t('ntInbox')}>
           <Async load={inbox}>{(rows) => rows.length === 0 ? <p className="muted">{t('ntNone')}</p> : (
             <Table caption={t('ntInbox')} head={[t('ntBody'), t('status'), t('actions')]}
-              rows={rows.map((m) => [m.body, <State key="s" s={m.state} />, ['SENT', 'DELIVERED', 'ESCALATED'].includes(m.state) ? <button key="a" className="btn small" disabled={ack.busy} onClick={() => doAck(m.messageId)}>{t('ntAck')}</button> : ''])} />
-          )}</Async>{ack.status}
+              rows={rows.map((m) => [m.body, <State key="s" s={m.state} />, ['SENT', 'DELIVERED', 'ESCALATED'].includes(m.state) ? <button key="a" className="btn small" disabled={ack.busy} onClick={() => doAck(m.messageId)}>{t('ntAck')}</button> : ''])} paged />
+          )}</Async><Pager list={inbox} count={inbox.data?.length ?? 0} />{ack.status}
         </Section>)}
       {can('administration.notifications.propose') && (
         <Section title={t('ntPropose')}>
@@ -97,8 +98,9 @@ export function CommsWorkspace() {
         <Section title={t('ntMessages')}>
           <Async load={msgs}>{(rows) => rows.length === 0 ? <p className="muted">{t('ntNone')}</p> : (
             <Table caption={t('ntMessages')} head={[t('ntRecipient'), t('ntChannel'), t('ntExpires'), t('status'), t('actions')]}
-              rows={rows.map((m) => [m.recipientRef, t(`ntch.${m.channel}` as Key), when(m.expiresAt, lang), <State key="s" s={m.state} />, <Link key={m.messageId} className="btn small" to={paths.record('notificationsAdmin', m.messageId)}>{t('openRecord')}</Link>])} />
+              rows={rows.map((m) => [m.recipientRef, t(`ntch.${m.channel}` as Key), when(m.expiresAt, lang), <State key="s" s={m.state} />, <Link key={m.messageId} className="btn small" to={paths.record('notificationsAdmin', m.messageId)}>{t('openRecord')}</Link>])} paged />
           )}</Async>
+          <Pager list={msgs} count={msgs.data?.length ?? 0} />
         </Section>)}
     </Page>
   );

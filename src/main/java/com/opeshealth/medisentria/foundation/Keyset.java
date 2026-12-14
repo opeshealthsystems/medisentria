@@ -1,0 +1,124 @@
+package com.opeshealth.medisentria.foundation;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.RowMapper;
+
+/**
+ * One shared keyset (cursor) paging helper. Lists are ordered newest first by (timestamp desc, id desc); the cursor is the
+ * last row served, so a row is never lost or repeated while the list grows. The cursor is opaque text "micros_uuid" (the
+ * same shape the access register already used). Services keep returning the first page to old callers; controllers answer
+ * with the plain JSON array and put the next cursor in the X-Next-Cursor header, so array consumers keep working.
+ * Tenant, facility scope, gates and suppression stay in each service's own SQL: the cursor only narrows what is already allowed.
+ */
+public final class Keyset {
+    private Keyset() {}
+    public static final String HEADER = "X-Next-Cursor";
+    public static final int DEFAULT_SIZE = 200;
+    public static final int MAX_SIZE = 200;
+    /** Predicate to append to a where clause; bind with args(after). Use after the list's own filters, with the ordering columns written out. */
+    public static String seek(String atColumn, String idColumn) {
+        return "(?::timestamptz is null or (" + atColumn + "," + idColumn + ") < (?::timestamptz, ?::uuid))";
+    }
+    public static String order(String atColumn, String idColumn) { return " order by " + atColumn + " desc, " + idColumn + " desc "; }
+
+    public record After(Timestamp at, UUID id) {
+        public static final After START = new After(null, null);
+        /** The three bind values for seek(): at, at, id. */
+        public Object[] args() { return new Object[] { at, at, id }; }
+    }
+    public record Keyed<T>(T item, Instant at, UUID id) {}
+    public record Page<T>(List<T> items, String nextCursor) {
+        public ResponseEntity<List<T>> response() {
+            var b = ResponseEntity.ok();
+            if (nextCursor != null) b.header(HEADER, nextCursor).header("Access-Control-Expose-Headers", HEADER);
+            return b.body(items);
+        }
+    }
+
+    public static After after(String cursor) {
+        if (cursor == null || cursor.isBlank()) return After.START;
+        try {
+            String[] parts = Check.match(cursor, Check.OPAQUE, "cursor").split("_", 2);
+            return new After(Timestamp.from(Instant.EPOCH.plus(Long.parseLong(parts[0]), ChronoUnit.MICROS)), UUID.fromString(parts[1]));
+        } catch (RuntimeException ex) { throw new IllegalArgumentException("Invalid cursor"); }
+    }
+    /** Page size: the old fixed limit unless a smaller one is asked for. */
+    public static int size(Integer limit) { return limit == null ? DEFAULT_SIZE : Math.max(1, Math.min(limit, MAX_SIZE)); }
+
+    /** Maps a row and remembers its ordering key; the select must expose both columns. */
+    public static <T> RowMapper<Keyed<T>> keyed(RowMapper<T> mapper, String atColumn, String idColumn) {
+        return (rs, i) -> new Keyed<>(mapper.mapRow(rs, i), rs.getObject(atColumn, java.time.OffsetDateTime.class).toInstant(), rs.getObject(idColumn, UUID.class));
+    }
+
+    /** rows were read with limit size+1: the extra row only proves another page exists. */
+    public static <T> Page<T> page(List<Keyed<T>> rows, int size) {
+        List<T> items = new ArrayList<>();
+        for (int i = 0; i < Math.min(size, rows.size()); i++) items.add(rows.get(i).item());
+        String next = null;
+        if (rows.size() > size) {
+            Keyed<T> last = rows.get(size - 1);
+            next = ChronoUnit.MICROS.between(Instant.EPOCH, last.at()) + "_" + last.id();
+        }
+        return new Page<>(items, next);
+    }
+
+    /** Bind values in order: the leading values (may include nulls), then the cursor triple for seek(), then the row limit size+1. */
+    public static Object[] binds(After after, int size, Object... leading) {
+        List<Object> all = new ArrayList<>(java.util.Arrays.asList(leading));
+        for (Object o : after.args()) all.add(o);
+        all.add(size + 1);
+        return all.toArray();
+    }
+
+    /**
+     * Keyset page of records that are read by id (the service builds each view from its id): "select id, created_at from table where tenant_id=?"
+     * + extra filter (starts with " and ", binds in leading after the tenant) + cursor + order. The service applies its gate before calling.
+     */
+    public static <T> Page<T> ofIds(org.springframework.jdbc.core.JdbcTemplate db, String table, String idColumn, String extraWhere, UUID tenantId, Object[] extraBinds,
+                                    String cursor, Integer limit, java.util.function.Function<UUID, T> view) {
+        return ofIds(db, table, idColumn, "created_at", extraWhere, tenantId, extraBinds, cursor, limit, view);
+    }
+
+    /** As above for a list ordered by another timestamp column (for example detected_at). */
+    public static <T> Page<T> ofIds(org.springframework.jdbc.core.JdbcTemplate db, String table, String idColumn, String atColumn, String extraWhere, UUID tenantId, Object[] extraBinds,
+                                    String cursor, Integer limit, java.util.function.Function<UUID, T> view) {
+        var after = after(cursor);
+        int size = size(limit);
+        Object[] leading = new Object[1 + extraBinds.length];
+        leading[0] = tenantId;
+        System.arraycopy(extraBinds, 0, leading, 1, extraBinds.length);
+        var rows = db.query("select " + idColumn + ", " + atColumn + " from " + table + " where tenant_id=?" + extraWhere + " and " + seek(atColumn, idColumn) + order(atColumn, idColumn) + "limit ?",
+            keyed((rs, i) -> rs.getObject(idColumn, UUID.class), atColumn, idColumn), binds(after, size, leading));
+        var pg = page(rows, size);
+        return new Page<>(pg.items().stream().map(view).toList(), pg.nextCursor());
+    }
+
+    /** Reads every page of a list (for reports and other totals that must not depend on the page size). The fetch is called with (cursor, page size) and must not re-run the caller's gate. */
+    public static <T> List<T> all(java.util.function.BiFunction<String, Integer, Page<T>> fetch) {
+        List<T> out = new ArrayList<>();
+        String cursor = null;
+        do {
+            Page<T> pg = fetch.apply(cursor, MAX_SIZE);
+            out.addAll(pg.items());
+            cursor = pg.nextCursor();
+        } while (cursor != null);
+        return out;
+    }
+
+    /** Sequence-ordered lists (newest first by a bigint seq): the cursor is the last seq served. */
+    public static Long afterSeq(String cursor) {
+        if (cursor == null || cursor.isBlank()) return null;
+        try { return Long.parseLong(Check.match(cursor, Check.OPAQUE, "cursor")); } catch (RuntimeException ex) { throw new IllegalArgumentException("Invalid cursor"); }
+    }
+    /** rows were read with limit size+1 in seq desc order. */
+    public static <T> Page<T> seqPage(List<T> rows, int size, java.util.function.ToLongFunction<T> seq) {
+        List<T> items = new ArrayList<>(rows.subList(0, Math.min(size, rows.size())));
+        return new Page<>(items, rows.size() > size ? String.valueOf(seq.applyAsLong(items.getLast())) : null);
+    }
+}

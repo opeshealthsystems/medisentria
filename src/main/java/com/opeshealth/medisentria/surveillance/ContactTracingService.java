@@ -317,13 +317,21 @@ public class ContactTracingService {
 
     /** Contact sets (counts only, no contacts or person references). Tracers see only sets that hold a contact assigned to them. */
     @Transactional(readOnly = true)
-    public List<SetView> sets(Principal p) {
+    public List<SetView> sets(Principal p) { return setsPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<SetView> setsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "CONTACT_SET_LIST", READ);
         UUID t = p.scope().tenantId();
         boolean all = gate.can(p, INCIDENT_READ) || gate.can(p, PRIVACY);
-        List<UUID> ids = all ? db.queryForList("select incident_id from ct_set where tenant_id=? order by created_at desc limit 200", UUID.class, t)
-            : db.queryForList("select s.incident_id from ct_set s where s.tenant_id=? and not " + EXPIRED + " and exists(select 1 from ct_contact c where c.tenant_id=s.tenant_id and c.incident_id=s.incident_id and " + ASSIGNEE + "=?) order by s.created_at desc limit 200", UUID.class, t, p.actor());
-        return ids.stream().map(i -> setView(t, i)).toList();
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        var map = Keyset.keyed((rs, i) -> rs.getObject("incident_id", UUID.class), "created_at", "incident_id");
+        var ids = all ? db.query("select incident_id, created_at from ct_set where tenant_id=? and " + Keyset.seek("created_at", "incident_id") + Keyset.order("created_at", "incident_id") + "limit ?", map, Keyset.binds(after, size, t))
+            : db.query("select s.incident_id, s.created_at from ct_set s where s.tenant_id=? and not " + EXPIRED + " and exists(select 1 from ct_contact c where c.tenant_id=s.tenant_id and c.incident_id=s.incident_id and " + ASSIGNEE + "=?) and "
+                + Keyset.seek("s.created_at", "s.incident_id") + Keyset.order("s.created_at", "s.incident_id") + "limit ?", map, Keyset.binds(after, size, t, p.actor()));
+        var pg = Keyset.page(ids, size);
+        return new Keyset.Page<>(pg.items().stream().map(i -> setView(t, i)).toList(), pg.nextCursor());
     }
 
     /** Follow-up completion rate and escalation latency. Aggregate only. */

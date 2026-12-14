@@ -2,9 +2,10 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, downloadCsv } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { KNOWN_ROLES } from '../labels';
 import { label, PURPOSE_LABELS, ROLE_LABELS, STATE_LABELS } from '../labels';
 import { reasonText } from '../codes';
@@ -19,7 +20,7 @@ const PURPOSES = ['foundation_administration', 'registry_management', 'terminolo
 
 export function TeamAccessWorkspace() {
   const { t, lang, can } = useSession();
-  const grants = useLoad(() => api<Grant[]>('GET', '/access/grants'));
+  const grants = usePagedList<Grant>('/access/grants');
   const create = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ subject: '', role: 'auditor', purpose: 'audit_review', scope: 'tenant', from: '', to: '' });
@@ -54,8 +55,9 @@ export function TeamAccessWorkspace() {
           <Table caption={t('grants')} head={[t('grantSubject'), t('grantRole'), t('grantPurpose'), t('grantTo'), t('status'), t('actions')]}
             rows={list.map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), label(PURPOSE_LABELS, g.purpose, lang), when(g.validTo, lang),
               <StatusBadge key="s" text={label(STATE_LABELS, g.state, lang)} tone={toneOf(g.state)} />,
-              <Link key={g.grantId} className="btn small" to={paths.record('teamAccess', g.grantId)}>{t('openRecord')}</Link>])} />
+              <Link key={g.grantId} className="btn small" to={paths.record('teamAccess', g.grantId)}>{t('openRecord')}</Link>])} paged />
           )}</Async>
+          <Pager list={grants} count={grants.data?.length ?? 0} />
         </Section>
       )}
     </Page>
@@ -64,18 +66,17 @@ export function TeamAccessWorkspace() {
 
 export function TeamAccessRecord({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
-  const grants = useLoad(() => api<Grant[]>('GET', '/access/grants'));
   const decide = useAction();
   const [approval, setApproval] = useState('');
-  const g = grants.data?.find((x) => x.grantId === id);
   const history = useLoad(() => (can('team-access.read') ? api<GrantDetail>('GET', `/access/grants/${encodeURIComponent(id ?? '')}`) : Promise.resolve(null)), [id]);
+  const g = history.data?.grant;
   const act = async (decision: 'APPROVE' | 'REJECT' | 'REVOKE') => {
     await decide.run(() => api('POST', `/access/grants/${encodeURIComponent(id ?? '')}/decision`, { decision, approvalRef: approval }));
-    grants.reload(); history.reload();
+    history.reload();
   };
   return (
     <Page areaKey="teamAccess" kind="record" title={t('recordTitle', { area: t('nav.teamAccess') })} recordLabel={g?.subject}>
-      <Async load={grants}>{() => !g ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
+      <Async load={history}>{() => !g ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
       {g && (
         <Section title={g.subject}>
           <dl className="facts">

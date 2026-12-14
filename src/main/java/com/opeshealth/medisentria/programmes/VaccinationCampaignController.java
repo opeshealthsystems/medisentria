@@ -4,6 +4,7 @@ import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.programmes.VaccinationCampaignService.*;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.http.ResponseEntity;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -24,7 +25,7 @@ class VaccinationCampaignController {
     VaccinationCampaignController(VaccinationCampaignService service) { this.service = service; }
 
     @PostMapping("/campaigns") CampaignView plan(@AuthenticationPrincipal Jwt jwt, @RequestBody PlanBody b) { return service.plan(Principal.from(jwt), b.campaignId(), b.campaignRef(), b.name(), b.vaccineCode(), b.roundLabel(), b.startsOn(), b.endsOn()); }
-    @GetMapping("/campaigns") List<CampaignView> list(@AuthenticationPrincipal Jwt jwt) { return service.campaigns(Principal.from(jwt)); }
+    @GetMapping("/campaigns") ResponseEntity<List<CampaignView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.campaignsPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/campaigns/{id}") CampaignView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/campaigns/{id}/targets") CampaignView target(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody TargetBody b) { return service.proposeTarget(Principal.from(jwt), id, b.targetId(), b.areaRef(), b.targetSize(), b.sourceRef()); }
     @PostMapping("/campaigns/{id}/targets/{targetId}/decision") CampaignView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID targetId, @RequestBody DecisionBody b) { return service.decideTarget(Principal.from(jwt), id, targetId, b.decision(), b.approvalRef()); }

@@ -2,9 +2,10 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { parseLines } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -32,7 +33,7 @@ function parseFields(text: string): Omit<FieldDef, never>[] {
 export function FormsWorkspace() {
   const { t, can } = useSession();
   const key = useRequestKey();
-  const forms = useLoad(() => api<FormDef[]>('GET', `${F}/definitions`));
+  const forms = usePagedList<FormDef>(`${F}/definitions`);
   const propose = useAction(); const decide = useAction();
   const [df, setDf] = useState({ formKey: '', version: '1', fields: '' });
   const [approval, setApproval] = useState('');
@@ -57,8 +58,9 @@ export function FormsWorkspace() {
               <span key="a" className="row-actions"><Link className="btn small" to={paths.record('forms', d.formId)}>{t('openRecord')}</Link>
                 {d.state === 'PROPOSED' && can('administration.forms.decide') && (<><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(d.formId, 'APPROVE')}>{t('fmPublish')}</button>
                   <button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(d.formId, 'REJECT')}>{t('reject')}</button></>)}
-                {d.state === 'APPROVED' && can('administration.forms.decide') && <ConfirmButton label={t('fmRetire')} disabled={!approval || decide.busy} onConfirm={() => doDecide(d.formId, 'RETIRE')} />}</span>])} />
-        )}</Async>{decide.status}
+                {d.state === 'APPROVED' && can('administration.forms.decide') && <ConfirmButton label={t('fmRetire')} disabled={!approval || decide.busy} onConfirm={() => doDecide(d.formId, 'RETIRE')} />}</span>])} paged />
+        )}</Async>
+        <Pager list={forms} count={forms.data?.length ?? 0} />{decide.status}
       </Section>
     </Page>
   );
@@ -73,7 +75,7 @@ function visible(f: FieldDef, answers: Record<string, string>, all: FieldDef[]):
 export function FormsRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
   const form = useLoad(() => api<FormDef>('GET', `${F}/definitions/${encodeURIComponent(id ?? '')}`), [id]);
-  const resps = useLoad(() => api<Resp[]>('GET', `${F}/definitions/${encodeURIComponent(id ?? '')}/responses`), [id]);
+  const resps = usePagedList<Resp>(`${F}/definitions/${encodeURIComponent(id ?? '')}/responses`);
   const submit = useAction();
   const key = useRequestKey();
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -109,7 +111,8 @@ export function FormsRecordPage({ id }: { id?: string }) {
         {can('administration.forms.read') && (
           <Section title={t('fmResponses')}>
             <Async load={resps}>{(rows) => rows.length === 0 ? <p className="muted">{t('fmNone')}</p> : (
-              <Table caption={t('fmResponses')} head={[t('fmVersionUsed'), t('fmBy'), t('ntWhen')]} rows={rows.map((r) => [`v${r.version}`, r.submittedBy, when(r.createdAt, lang)])} />)}</Async>
+              <Table caption={t('fmResponses')} head={[t('fmVersionUsed'), t('fmBy'), t('ntWhen')]} rows={rows.map((r) => [`v${r.version}`, r.submittedBy, when(r.createdAt, lang)])} paged />)}</Async>
+            <Pager list={resps} count={resps.data?.length ?? 0} />
           </Section>)}
       </>)}
     </Page>

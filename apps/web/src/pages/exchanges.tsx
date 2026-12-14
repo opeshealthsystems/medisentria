@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
@@ -20,8 +21,8 @@ function OState({ s }: { s: string }) { const { t } = useSession(); return <Stat
 export function ExchangesWorkspace() {
   const { t, lang, can } = useSession();
   const key = useRequestKey();
-  const inbox = useLoad(() => api<In[]>('GET', `${X}/inbound`));
-  const outbox = useLoad(() => api<Out[]>('GET', `${X}/outbound`));
+  const inbox = usePagedList<In>(`${X}/inbound`);
+  const outbox = usePagedList<Out>(`${X}/outbound`);
   const act = useAction(); const enq = useAction();
   const [f, setF] = useState({ destination: 'mock:ok', purpose: '', payload: '' });
   const [note, setNote] = useState<string | null>(null);
@@ -38,8 +39,9 @@ export function ExchangesWorkspace() {
         {note && <p role="status">{note}</p>}
         <Async load={inbox}>{(rows) => rows.length === 0 ? <p className="muted">{t('exNone')}</p> : (
           <Table caption={t('exInbound')} head={[t('exSource'), t('exRecord'), t('exVersion'), t('status'), t('ntWhen')]}
-            rows={rows.map((i) => [i.sourceNamespace, i.sourceRef, `v${i.sourceVersion}`, <span key="s"><StatusBadge text={t(`exi.${i.outcome}` as Key)} tone={iTone(i.outcome)} />{i.reason ? ` ${t(`exr.${i.reason}` as Key)}` : ''}</span>, when(i.receivedAt, lang)])} />
+            rows={rows.map((i) => [i.sourceNamespace, i.sourceRef, `v${i.sourceVersion}`, <span key="s"><StatusBadge text={t(`exi.${i.outcome}` as Key)} tone={iTone(i.outcome)} />{i.reason ? ` ${t(`exr.${i.reason}` as Key)}` : ''}</span>, when(i.receivedAt, lang)])} paged />
         )}</Async>
+        <Pager list={inbox} count={inbox.data?.length ?? 0} />
       </Section>
       {can('integrations.exchanges.operate') && (
         <Section title={t('exEnqueue')}>
@@ -56,8 +58,8 @@ export function ExchangesWorkspace() {
               <span key="a" className="row-actions"><Link className="btn small" to={paths.record('integrationsExchanges', o.eventId)}>{t('openRecord')}</Link>
                 {can('integrations.exchanges.operate') && ['PENDING', 'FAILED', 'REQUEUED'].includes(o.state) && <button className="btn small" disabled={act.busy} onClick={() => deliver(o)}>{t('exDeliver')}</button>}
                 {can('integrations.exchanges.operate') && o.state === 'SENT' && <button className="btn small" disabled={act.busy} onClick={() => ack(o)}>{t('exAck')}</button>}
-                {can('integrations.exchanges.operate') && o.state === 'DEAD_LETTERED' && <button className="btn small" disabled={act.busy} onClick={() => requeue(o)}>{t('exRequeue')}</button>}</span>])} />
-        )}</Async>{act.status}
+                {can('integrations.exchanges.operate') && o.state === 'DEAD_LETTERED' && <button className="btn small" disabled={act.busy} onClick={() => requeue(o)}>{t('exRequeue')}</button>}</span>])} paged />
+        )}</Async><Pager list={outbox} count={outbox.data?.length ?? 0} />{act.status}
       </Section>
     </Page>
   );
@@ -65,12 +67,10 @@ export function ExchangesWorkspace() {
 
 export function ExchangesRecordPage({ id }: { id?: string }) {
   const { t, lang } = useSession();
-  const list = useLoad(() => api<Out[]>('GET', `${X}/outbound`), [id]);
+  const list = useLoad(() => api<Out>('GET', `${X}/outbound/${encodeURIComponent(id ?? '')}`), [id]);
   return (
     <Page areaKey="integrationsExchanges" kind="record" title={t('recordTitle', { area: t('nav.integrationsExchanges') })} recordLabel={id?.slice(0, 8)}>
-      <Async load={list}>{(rows) => {
-        const o = rows.find((x) => x.eventId === id);
-        if (!o) return <p className="muted">{t('exNone')}</p>;
+      <Async load={list}>{(o) => {
         return (
           <Section title={o.destination}>
             <Notice kind="info" role="note">{t('exTestRoute')}</Notice>

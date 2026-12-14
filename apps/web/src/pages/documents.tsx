@@ -2,9 +2,10 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, authFetch, getToken } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
@@ -22,7 +23,7 @@ export function DocumentsWorkspace() {
   const nav = useNavigate();
   const key = useRequestKey();
   const [subject, setSubject] = useState('');
-  const list = useLoad(() => api<Doc[]>('GET', `${D}${subject ? `?subjectRef=${encodeURIComponent(subject)}` : ''}`), [subject]);
+  const list = usePagedList<Doc>(`${D}${subject ? `?subjectRef=${encodeURIComponent(subject)}` : ''}`);
   const up = useAction();
   const [f, setF] = useState({ subjectRef: '', classification: 'RESTRICTED', contentType: 'application/pdf', retentionUntil: '' });
   const [file, setFile] = useState<File | null>(null);
@@ -51,8 +52,9 @@ export function DocumentsWorkspace() {
         <Field label={t('docFilter')}>{(id) => <input id={id} value={subject} onChange={(e) => setSubject(e.target.value)} />}</Field>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('docNone')}</p> : (
           <Table caption={t('docList')} head={[t('docSubject'), t('docClass'), t('docRetention'), t('status'), t('actions')]}
-            rows={rows.map((d) => [d.subjectRef, t(`docc.${d.classification}` as Key), d.retentionUntil, <State key="s" d={d} />, <Link key={d.docId} className="btn small" to={paths.record('documents', d.docId)}>{t('openRecord')}</Link>])} />
+            rows={rows.map((d) => [d.subjectRef, t(`docc.${d.classification}` as Key), d.retentionUntil, <State key="s" d={d} />, <Link key={d.docId} className="btn small" to={paths.record('documents', d.docId)}>{t('openRecord')}</Link>])} paged />
         )}</Async>
+        <Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

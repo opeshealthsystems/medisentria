@@ -71,6 +71,25 @@ export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknow
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
+/** One page of a keyset-paged list: the array body plus the opaque cursor of the next page (X-Next-Cursor), or null at the end. */
+export interface PageResult<T> { items: T[]; next: string | null }
+export async function apiPage<T>(path: string): Promise<PageResult<T>> {
+  const response = await authFetch(apiUrl(path), { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+  if (!response.ok) {
+    let reason = '';
+    try { const j = await response.json(); reason = String(j.reason ?? j.message ?? j.detail ?? ''); } catch { /* no body */ }
+    throw new ApiError(response.status, reason);
+  }
+  let body: unknown = null;
+  try { body = response.status === 204 ? [] : await response.json(); } catch { /* empty body */ }
+  return { items: Array.isArray(body) ? (body as T[]) : [], next: response.headers.get('X-Next-Cursor') };
+}
+/** Appends the cursor and page-size parameters to a list path that may already carry a query string. */
+export function pagedPath(path: string, cursor: string | null, limit?: number): string {
+  const q = [cursor ? `cursor=${encodeURIComponent(cursor)}` : '', limit ? `limit=${limit}` : ''].filter(Boolean).join('&');
+  return q ? `${path}${path.includes('?') ? '&' : '?'}${q}` : path;
+}
+
 /** Fetch a governed CSV export (server audits it) and hand it to the browser as a file. */
 export async function downloadCsv(path: string, filename: string): Promise<string> {
   const response = await authFetch(((path.startsWith('/governance/')) ? '/api/v1' : BASE) + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });

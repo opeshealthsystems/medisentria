@@ -121,19 +121,25 @@ public class FormService {
     public ResponseView responseDetail(Principal p, UUID id) { gate.require(p, "FORM_RESPONSE_READ", READ); return response(p, id); }
 
     @Transactional(readOnly = true)
-    public List<ResponseView> responses(Principal p, UUID formId) {
+    public List<ResponseView> responses(Principal p, UUID formId) { return responsesPage(p, formId, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ResponseView> responsesPage(Principal p, UUID formId, String cursor, Integer limit) {
         gate.require(p, "FORM_RESPONSE_LIST", READ);
         form(p, formId);
-        return db.queryForList("select response_id from fm_response where tenant_id=? and form_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId(), formId).stream().map(i -> response(p, i)).toList();
+        return Keyset.ofIds(db, "fm_response", "response_id", " and form_id=?", p.scope().tenantId(), new Object[] { formId }, cursor, limit, i -> response(p, i));
     }
 
     @Transactional(readOnly = true)
     public FormView detail(Principal p, UUID id) { gate.require(p, "FORM_READ", READ); return form(p, id); }
 
     @Transactional(readOnly = true)
-    public List<FormView> forms(Principal p) {
+    public List<FormView> forms(Principal p) { return formsPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<FormView> formsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "FORM_LIST", READ);
-        return db.queryForList("select form_id from fm_form where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> form(p, i)).toList();
+        return Keyset.ofIds(db, "fm_form", "form_id", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> form(p, i));
     }
 
     @Transactional(readOnly = true)

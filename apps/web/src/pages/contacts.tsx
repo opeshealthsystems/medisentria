@@ -2,9 +2,10 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
@@ -80,7 +81,7 @@ function SetCard({ s, onClosed }: { s: SetView; onClosed: () => void }) {
 export function ContactsWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
-  const sets = useLoad(() => api<SetView[]>('GET', `${C}/sets`));
+  const sets = usePagedList<SetView>(`${C}/sets`);
   const mine = useLoad(() => (can('surveillance.contacts.outcome') ? api<Contact[]>('GET', `${C}/assigned`) : Promise.resolve([] as Contact[])));
   return (
     <Page areaKey="surveillanceContacts" kind="workspace" title={t('nav.surveillanceContacts')} description={t('desc.surveillanceContacts')}>
@@ -101,6 +102,7 @@ export function ContactsWorkspace() {
               </dl>
               <SetCard s={s} onClosed={sets.reload} />
             </div>))}</>))}</Async>
+        <Pager list={sets} count={sets.data?.length ?? 0} />
       </Section>
       <PurposeSection onRetention={sets.reload} />
     </Page>

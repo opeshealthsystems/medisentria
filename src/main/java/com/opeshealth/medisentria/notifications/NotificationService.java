@@ -216,6 +216,29 @@ public class NotificationService {
         return db.queryForList("select message_id from nt_message where tenant_id=? order by created_at desc limit 300", UUID.class, p.scope().tenantId()).stream().map(i -> message(p, i, "en")).toList();
     }
 
+    /** Keyset page of all messages, newest first. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<MessageView> listPage(Principal p, String cursor, Integer limit) {
+        gate.require(p, "NOTIFICATION_LIST", READ);
+        return page(p, "", new Object[] { p.scope().tenantId() }, cursor, limit, "en");
+    }
+
+    /** Keyset page of the caller's own messages. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<MessageView> inboxPage(Principal p, String lang, String cursor, Integer limit) {
+        gate.require(p, "NOTIFICATION_INBOX", ACK);
+        return page(p, " and recipient_ref=?", new Object[] { p.scope().tenantId(), p.actor() }, cursor, limit, lang);
+    }
+
+    private Keyset.Page<MessageView> page(Principal p, String extra, Object[] leading, String cursor, Integer limit, String lang) {
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        var ids = db.query("select message_id, created_at from nt_message where tenant_id=?" + extra + " and " + Keyset.seek("created_at", "message_id") + Keyset.order("created_at", "message_id") + "limit ?",
+            Keyset.keyed((rs, i) -> rs.getObject("message_id", UUID.class), "created_at", "message_id"), Keyset.binds(after, size, leading));
+        var pg = Keyset.page(ids, size);
+        return new Keyset.Page<>(pg.items().stream().map(i -> message(p, i, lang)).toList(), pg.nextCursor());
+    }
+
     /** A recipient sees only their own messages. */
     @Transactional(readOnly = true)
     public List<MessageView> inbox(Principal p, String lang) {

@@ -103,11 +103,16 @@ public class ExchangeService {
     }
 
     @Transactional(readOnly = true)
-    public List<InboxView> inbox(Principal p) {
+    public List<InboxView> inbox(Principal p) { return inboxPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<InboxView> inboxPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "EXCHANGE_INBOX", READ);
         UUID t = p.scope().tenantId();
-        return db.query("select i.seq,i.source_namespace,i.event_id,i.source_ref,i.source_version,i.outcome,i.reason,i.received_at,exists(select 1 from ix_inbox_event e where e.tenant_id=i.tenant_id and e.inbox_seq=i.seq) as redriven from ix_inbox i where i.tenant_id=? order by i.seq desc limit 300",
-            (rs, n) -> new InboxView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getBoolean("redriven") ? "APPLIED" : rs.getString(6), rs.getBoolean("redriven") ? null : rs.getString(7), rs.getTimestamp(8).toInstant()), t);
+        Long afterSeq = Keyset.afterSeq(cursor);
+        int size = Keyset.size(limit);
+        return Keyset.seqPage(db.query("select i.seq,i.source_namespace,i.event_id,i.source_ref,i.source_version,i.outcome,i.reason,i.received_at,exists(select 1 from ix_inbox_event e where e.tenant_id=i.tenant_id and e.inbox_seq=i.seq) as redriven from ix_inbox i where i.tenant_id=? and (?::bigint is null or i.seq < ?::bigint) order by i.seq desc limit ?",
+            (rs, n) -> new InboxView(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getBoolean("redriven") ? "APPLIED" : rs.getString(6), rs.getBoolean("redriven") ? null : rs.getString(7), rs.getTimestamp(8).toInstant()), t, afterSeq, afterSeq, size + 1), size, InboxView::seq);
     }
 
     // ------------------------------------------------------------------ outbound
@@ -125,6 +130,13 @@ public class ExchangeService {
         db.update("insert into ix_outbox(tenant_id,event_id,destination,purpose,contract_version,payload,payload_hash,created_by) values (?,?,?,?,?,?,?,?)", p.scope().tenantId(), eventId, destination, purpose, contractVersion, payload, hash, p.actor());
         audit.record(p, "EXCHANGE_ENQUEUE", "ix_outbox", eventId.toString(), "data_exchange", "QUEUED");
         return outbox(p, eventId);
+    }
+
+    /** One outbound message by id, so the record page does not depend on the message being in the first page of the list. */
+    @Transactional(readOnly = true)
+    public OutboxView outboxDetail(Principal p, UUID id) {
+        gate.require(p, "EXCHANGE_OUTBOX", READ);
+        return outbox(p, id);
     }
 
     private OutboxView outbox(Principal p, UUID id) {
@@ -179,9 +191,12 @@ public class ExchangeService {
     }
 
     @Transactional(readOnly = true)
-    public List<OutboxView> outbox(Principal p) {
+    public List<OutboxView> outbox(Principal p) { return outboxPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<OutboxView> outboxPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "EXCHANGE_OUTBOX", READ);
-        return db.queryForList("select event_id from ix_outbox where tenant_id=? order by created_at desc limit 300", UUID.class, p.scope().tenantId()).stream().map(i -> outbox(p, i)).toList();
+        return Keyset.ofIds(db, "ix_outbox", "event_id", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> outbox(p, i));
     }
 
     @Transactional(readOnly = true)

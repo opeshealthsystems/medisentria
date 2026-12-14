@@ -1202,6 +1202,7 @@ test.describe('data exchange pages (stubbed API; real-API evidence is in the rea
   const handlers = {
     '/api/v1/integrations/exchanges/inbound$': (r: Route) => r.fulfill({ json: inbox }),
     '/api/v1/integrations/exchanges/outbound$': (r: Route) => r.fulfill({ json: [out] }),
+    '/api/v1/integrations/exchanges/outbound/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: out }),
     '/api/v1/integrations/exchanges/report$': (r: Route) => r.fulfill({ json: { outboxPending: 0, outboxDeadLettered: 1, oldestPendingSeconds: 0, quarantined: 1, rejectedByReason: { HASH_MISMATCH: 2 }, appliedBySource: { 'lab-syn': 1 }, highestVersionBySource: { 'lab-syn': 1 } } }),
   };
   test('a gap is quarantined and visible, acknowledged is not approved, and the route is labelled as a test', async ({ page }) => {

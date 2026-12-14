@@ -50,6 +50,7 @@ class RuntimeDatabaseGuard implements InitializingBean {
                 and not has_any_column_privilege(current_user,'public.episode_evidence','UPDATE')
                 and not has_table_privilege(current_user,'public.episode_evidence','DELETE,TRUNCATE,TRIGGER')
                 and not has_table_privilege(current_user,'public.flyway_schema_history','INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+                and not has_any_column_privilege(current_user,'public.flyway_schema_history','INSERT,UPDATE')
             from pg_roles r where r.rolname=current_user
             """,Boolean.class);
         if (!Boolean.TRUE.equals(safe)) throw new IllegalStateException("Restricted MEDISENTRIA database role, forced RLS and active evidence revision trigger required");

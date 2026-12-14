@@ -42,6 +42,29 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsUnexpectedEpisodeColumnUpdatePrivileges() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        for (String column : List.of("tenant_id", "facility_id")) {
+            String grant = "UPDATE (" + column + ") ON public.episode";
+            assertFalse(db.queryForObject("select has_column_privilege(current_user,'public.episode',?,'UPDATE')",
+                Boolean.class, column));
+            try {
+                admin.execute("GRANT " + grant + " TO medisentria_runtime");
+                assertTrue(db.queryForObject("select has_column_privilege(current_user,'public.episode',?,'UPDATE')",
+                    Boolean.class, column));
+                assertFalse(db.queryForObject("select has_table_privilege(current_user,'public.episode','UPDATE')", Boolean.class));
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db));
+            } finally {
+                admin.execute("REVOKE " + grant + " FROM medisentria_runtime");
+            }
+            RuntimeDatabaseGuard.verify(db);
+        }
+    }
+
     @Test void legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

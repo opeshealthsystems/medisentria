@@ -244,7 +244,10 @@ public class OneHealthService {
     public SignalView detail(Principal p, UUID id) {
         String[] scope = areas(p, gate.requireScoped(p, "ONE_HEALTH_VIEW", READ));
         if (scope != null && !Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from oh_signal s where s.tenant_id=? and s.signal_id=? and " + IN_AREAS + ")", Boolean.class, p.scope().tenantId(), id, scope, scope, scope, scope)))
-            throw gate.outOfScope(p, "ONE_HEALTH_VIEW", "oh_signal", id.toString(), PURPOSE_NAME); // outside the caller's facility areas: not found
+        {   // not found when it does not exist in this tenant; a scope violation (audited) only when it exists outside the caller's facility areas
+            if (db.queryForList("select 1 from oh_signal where tenant_id=? and signal_id=?", Integer.class, p.scope().tenantId(), id).isEmpty()) throw new FoundationExceptions.Missing();
+            throw gate.outOfScope(p, "ONE_HEALTH_VIEW", "oh_signal", id.toString(), PURPOSE_NAME);
+        }
         SignalView v = view(p.scope().tenantId(), id);
         audit.record(p, "ONE_HEALTH_VIEW", "oh_signal", id.toString(), PURPOSE_NAME, "VIEWED");
         return v;

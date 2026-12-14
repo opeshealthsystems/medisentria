@@ -151,6 +151,34 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         RuntimeDatabaseGuard.verify(db);
     }
 
+    @Test void runtimeGuardRejectsRevisionFunctionBodyAndSearchPathDrift() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        String original = admin.queryForObject(
+            "select pg_get_functiondef('public.require_next_episode_evidence_revision()'::regprocedure)", String.class);
+        assertNotNull(original);
+        try {
+            admin.execute("create or replace function public.require_next_episode_evidence_revision() "
+                + "returns trigger language plpgsql set search_path = pg_catalog as $begin return new; end;$");
+            assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                "Runtime guard accepted replacement of the revision function");
+        } finally {
+            admin.execute(original);
+        }
+        RuntimeDatabaseGuard.verify(db);
+        try {
+            admin.execute("alter function public.require_next_episode_evidence_revision() reset search_path");
+            assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                "Runtime guard accepted missing revision function search_path");
+        } finally {
+            admin.execute(original);
+        }
+        RuntimeDatabaseGuard.verify(db);
+    }
+
     @Test void legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

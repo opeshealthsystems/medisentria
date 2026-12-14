@@ -37,6 +37,15 @@ class RuntimeDatabaseGuard implements InitializingBean {
                 and (select count(*)=2 and bool_and(c.relrowsecurity and c.relforcerowsecurity and c.relowner<>r.oid)
                     from pg_class c where c.relnamespace='public'::regnamespace
                     and c.relname in ('episode','episode_evidence') and c.relkind='r')
+                -- V2 defines exactly five policies; additional permissive policies can bypass scope.
+                and (select count(*)=5 and bool_and(p.polpermissive and p.polroles=array[0::oid]
+                    and (p.polrelid,p.polname::text,p.polcmd::text,p.polqual is not null,p.polwithcheck is not null) in (
+                        ('public.episode'::regclass,'episode_scoped_select','r',true,false),
+                        ('public.episode'::regclass,'episode_scoped_insert','a',false,true),
+                        ('public.episode'::regclass,'episode_scoped_lock','w',true,true),
+                        ('public.episode_evidence'::regclass,'evidence_scoped_select','r',true,false),
+                        ('public.episode_evidence'::regclass,'evidence_scoped_insert','a',false,true)))
+                    from pg_policy p where p.polrelid in ('public.episode'::regclass,'public.episode_evidence'::regclass))
                 and has_table_privilege(current_user,'public.episode','SELECT')
                 and has_table_privilege(current_user,'public.episode','INSERT')
                 and has_column_privilege(current_user,'public.episode','episode_id','UPDATE')

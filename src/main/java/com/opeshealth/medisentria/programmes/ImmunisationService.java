@@ -127,6 +127,40 @@ public class ImmunisationService {
         return inForce(p).map(s -> new GovernedVaccines(s.versionLabel(), s.doses().stream().map(DoseRule::vaccineCode).collect(java.util.stream.Collectors.toSet())));
     }
 
+    /** Doses of the tracer vaccine (the vaccine with the most doses in the approved schedule; ties by code) recorded at exactly these facilities in one calendar year. */
+    public record TracerDoses(String vaccineCode, int lastDoseNumber, Instant watermark, long firstDoses, long lastDoses) {}
+
+    /** Age band of the approved denominator used for coverage: under five years. The schedule does not carry its own target group, so this is a stated proxy, not a clinical definition. */
+    public static final String COVERAGE_BAND = "0-4";
+
+    /**
+     * For roll-up dashboards that enforce their own authorisation. A dose belongs to a facility when its facility reference is that registered facility's id (bare or as "facility:id"); doses with
+     * any other reference belong to no facility. Null when no schedule is approved or no dose was ever recorded at these facilities (unknown, never zero). Voided doses are not counted.
+     */
+    @Transactional(readOnly = true)
+    public TracerDoses tracerDosesForFacilities(Principal p, Set<UUID> facilities, int year) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        if (facilities == null || facilities.isEmpty()) return null;
+        Optional<ScheduleView> sch = inForce(p);
+        if (sch.isEmpty()) return null;
+        Map<String, Integer> last = new TreeMap<>();
+        for (DoseRule d : sch.get().doses()) last.merge(d.vaccineCode(), d.doseNumber(), Math::max);
+        String vaccine = last.entrySet().stream().max(Comparator.<Map.Entry<String, Integer>>comparingInt(Map.Entry::getValue).thenComparing(Map.Entry::getKey, Comparator.reverseOrder())).orElseThrow().getKey();
+        int lastNo = last.get(vaccine);
+        String[] refs = facilities.stream().flatMap(f -> java.util.stream.Stream.of(f.toString(), "facility:" + f)).toArray(String[]::new);
+        UUID t = p.scope().tenantId();
+        java.sql.Timestamp mark = db.queryForObject("select max(created_at) from imm_dose where tenant_id=? and facility_ref = any(?::text[])", java.sql.Timestamp.class, t, refs);
+        if (mark == null) return null;
+        Instant from = java.time.LocalDate.of(year, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant(), to = java.time.LocalDate.of(year + 1, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        long[] n = new long[2];
+        int[] nos = { 1, lastNo };
+        for (int i = 0; i < 2; i++) {
+            n[i] = db.queryForObject("select count(*) from imm_dose d where d.tenant_id=? and d.facility_ref = any(?::text[]) and d.vaccine_code=? and d.dose_number=? and d.administered_at>=? and d.administered_at<?"
+                + " and not exists(select 1 from imm_dose_void v where v.tenant_id=d.tenant_id and v.dose_id=d.dose_id)", Long.class, t, refs, vaccine, nos[i], java.sql.Timestamp.from(from), java.sql.Timestamp.from(to));
+        }
+        return new TracerDoses(vaccine, lastNo, mark.toInstant(), n[0], n[1]);
+    }
+
     // ------------------------------------------------------------------ people (HealthCore matcher is called here)
     private static final double CANDIDATE_FLOOR = 0.68;
     static final int CANDIDATE_BATCH = 500;

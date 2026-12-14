@@ -4,6 +4,7 @@ import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.reporting.Disclosure;
 import com.opeshealth.medisentria.surveillance.MortalityRules;
+import com.opeshealth.medisentria.surveillance.MortalityService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Date;
@@ -280,6 +281,38 @@ public class CivilRegistrationService {
         List<ReceiptView> out = db.queryForList("select receipt_id from civil_receipt where tenant_id=? and match_status<>'MATCHED' order by seq desc limit 300", UUID.class, t).stream().map(i -> receipt(t, i)).toList();
         audit.record(p, "CIVIL_RECEIPTS", "civil_receipt", "list", PURPOSE_NAME, "LISTED");
         return out;
+    }
+
+    /** Registration gaps for exactly these facilities. Null means no data exists there (unknown, never zero). */
+    public record FacilityFigures(Instant watermark, Long noticesPending, Long noticesRejected, Long deathsNotRegistered) {}
+
+    /**
+     * For roll-up dashboards that enforce their own authorisation; an empty set reads nothing. Notices count at the facility that prepared them (a notice with no facility is outside every
+     * facility roll-up); a correction supersedes the notice it corrects. Deaths are the mortality records of the facility (the facility of the episode's linked case signal) whose current outcome is a death.
+     */
+    @Transactional(readOnly = true)
+    public FacilityFigures figuresForFacilities(Principal p, Set<UUID> facilities) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        UUID t = p.scope().tenantId();
+        UUID[] fac = (facilities == null ? Set.<UUID>of() : facilities).toArray(UUID[]::new);
+        if (fac.length == 0) return new FacilityFigures(null, null, null, null);
+        String state = "coalesce((select ev.state from civil_notice_event ev where ev.tenant_id=n.tenant_id and ev.notice_id=n.notice_id order by ev.seq desc limit 1),'PREPARED')";
+        Object[] nt = db.queryForObject("select count(*) filter (where not sup and st in ('PREPARED','VALIDATED','SEND_FAILED','SENT')), count(*) filter (where not sup and st='REJECTED'), count(*), max(at) from ("
+            + "select " + state + " st, exists(select 1 from civil_notice c where c.tenant_id=n.tenant_id and c.corrects_notice_id=n.notice_id) sup,"
+            + " greatest(n.created_at,(select max(ev.occurred_at) from civil_notice_event ev where ev.tenant_id=n.tenant_id and ev.notice_id=n.notice_id)) at"
+            + " from civil_notice n where n.tenant_id=? and n.facility_ref = any(?::uuid[])) x",
+            (rs, i) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getTimestamp(4) }, t, fac);
+        Object[] dt = db.queryForObject("select count(*), count(*) filter (where not exists(select 1 from civil_notice n where n.tenant_id=r.tenant_id and n.mortality_record_id=r.record_id and " + state
+            + "='REGISTERED' and not exists(select 1 from civil_notice c where c.tenant_id=n.tenant_id and c.corrects_notice_id=n.notice_id))), max(at) from ("
+            + "select r.tenant_id, r.record_id, (select o.outcome from mort_outcome o where o.tenant_id=r.tenant_id and o.record_id=r.record_id order by o.seq desc limit 1) cur,"
+            + " (select o.occurred_at from mort_outcome o where o.tenant_id=r.tenant_id and o.record_id=r.record_id order by o.seq desc limit 1) at"
+            + " from mort_record r join disease_episode e on e.tenant_id=r.tenant_id and e.episode_id=r.episode_id where r.tenant_id=? and " + MortalityService.EPISODE_FACILITY + " = any(?::uuid[])) r where cur='DIED'",
+            (rs, i) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getTimestamp(3) }, t, fac);
+        long notices = (long) nt[2], deaths = (long) dt[0];
+        if (notices == 0 && deaths == 0) return new FacilityFigures(null, null, null, null);
+        java.sql.Timestamp a = (java.sql.Timestamp) nt[3], b = (java.sql.Timestamp) dt[2];
+        java.sql.Timestamp mark = a == null ? b : b == null ? a : (a.after(b) ? a : b);
+        return new FacilityFigures(mark == null ? null : mark.toInstant(), notices == 0 ? null : (Long) nt[0], notices == 0 ? null : (Long) nt[1], deaths == 0 ? null : (Long) dt[1]);
     }
 
     /** Pending and rejected notices, and registered-versus-reported death completeness as suppressed aggregates. */

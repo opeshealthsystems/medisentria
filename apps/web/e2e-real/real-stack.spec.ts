@@ -2020,3 +2020,53 @@ test.describe.serial('facility, district and regional dashboards on the real sta
     await fr.screenshot({ path: `${SHOTS}/dashboard-region-fr-mobile.png`, fullPage: true });
   });
 });
+
+
+// Governed link between a cold-chain location and a registered facility, then the facility and district dashboards (needs the cold chain test above for the location "store-1").
+test.describe.serial('cold chain facility link and the dashboards on the real stack', () => {
+  const value = (card: import('@playwright/test').Locator, label: string) => card.locator('dt', { hasText: label }).locator('xpath=following-sibling::dd[1]');
+  const F1 = '55555555-5555-4555-8555-555555550001';
+
+  test('a link is proposed by one person and approved by another; then only that facility and its district see the excursions', async ({ browser }) => {
+    test.setTimeout(240_000);
+    const facility = await asUser(browser, 'facility1.synthetic', '/dashboard/facility');
+    const card = facility.getByRole('article', { name: 'SYN-DASH-F1' });
+    await expect(value(card, 'Cold chain excursions open')).toHaveText('No data'); // no approved link yet: unknown, never zero
+    await expect(value(card, 'Deaths without a coded cause')).toHaveText('No data');
+    await expect(value(card, 'First-dose coverage')).toHaveText('No data');
+
+    const officer = await asUser(browser, 'coldofficer.synthetic', '/logistics/cold-chain');
+    await expect(officer.getByRole('heading', { name: 'Links to registered facilities' })).toBeVisible();
+    await officer.getByLabel('Location to link', { exact: true }).fill('store-1');
+    await officer.getByLabel('Facility identifier').fill(F1);
+    await officer.getByRole('button', { name: 'Propose link' }).click();
+    await expect(officer.getByRole('row', { name: new RegExp(`store-1.*${F1}`) }).getByText('Waiting for approval')).toBeVisible();
+    await expect(officer.getByRole('row', { name: new RegExp(F1) }).getByRole('button', { name: 'Approve link' })).toHaveCount(0); // the officer holds no approval right
+    await facility.reload();
+    await expect(value(card, 'Cold chain excursions open')).toHaveText('No data'); // an unapproved link changes nothing
+
+    const reviewer = await asUser(browser, 'reviewer.synthetic', '/logistics/cold-chain');
+    await reviewer.getByLabel('Approval reference', { exact: true }).last().fill('approval:real-link-1');
+    await reviewer.getByRole('row', { name: new RegExp(F1) }).getByRole('button', { name: 'Approve link' }).click();
+    await expect(reviewer.getByRole('row', { name: new RegExp(F1) }).getByText('Approved')).toBeVisible();
+    await reviewer.screenshot({ path: `${SHOTS}/coldchain-links-en-desktop.png`, fullPage: true });
+
+    await facility.reload();
+    await expect(value(card, 'Cold chain excursions open')).toHaveText(/^\d+$/); // readings exist at the linked location, so a number is a real number
+    await expect(value(card, 'Deaths without a coded cause')).toHaveText('No data');
+    await facility.screenshot({ path: `${SHOTS}/dashboard-facility-sources-en-desktop.png`, fullPage: true });
+
+    const other = await asUser(browser, 'facility2.synthetic', '/dashboard/facility');
+    await expect(other.getByRole('article', { name: 'SYN-DASH-F2' }).getByText('You have no access to this source for this facility.').first()).toBeVisible();
+    await expect(other.getByText('SYN-DASH-F1')).toHaveCount(0);
+
+    const district = await asUser(browser, 'districtdash.synthetic', '/dashboard/district');
+    await expect(value(district.getByRole('article', { name: 'SYN-DASH-F1' }), 'Cold chain excursions open')).toHaveText(/^\d+$|^Withheld \(small count\)$/);
+    await expect(value(district.getByRole('article', { name: 'SYN-DASH-F2' }), 'Cold chain excursions open')).toHaveText('No data');
+    await expect(value(district.getByRole('article', { name: 'Dashboard demo district one' }), 'First-dose coverage')).toHaveText('No data');
+    const fr = await asUser(browser, 'facility1.synthetic', '/dashboard/facility', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByText('Écarts de la chaîne du froid ouverts')).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/dashboard-facility-sources-fr-mobile.png`, fullPage: true });
+  });
+});

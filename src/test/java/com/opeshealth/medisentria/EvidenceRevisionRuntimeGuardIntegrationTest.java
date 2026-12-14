@@ -65,6 +65,30 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsColumnWritesToFlywayHistory() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        for (String privilege : List.of("INSERT", "UPDATE")) {
+            String grant = privilege + " (installed_rank) ON public.flyway_schema_history";
+            assertFalse(db.queryForObject("select has_any_column_privilege(current_user,'public.flyway_schema_history',?)",
+                Boolean.class, privilege));
+            try {
+                admin.execute("GRANT " + grant + " TO medisentria_runtime");
+                assertTrue(db.queryForObject("select has_column_privilege(current_user,'public.flyway_schema_history','installed_rank',?)",
+                    Boolean.class, privilege));
+                assertFalse(db.queryForObject("select has_table_privilege(current_user,'public.flyway_schema_history',?)",
+                    Boolean.class, privilege));
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db));
+            } finally {
+                admin.execute("REVOKE " + grant + " FROM medisentria_runtime");
+            }
+            RuntimeDatabaseGuard.verify(db);
+        }
+    }
+
     @Test void legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

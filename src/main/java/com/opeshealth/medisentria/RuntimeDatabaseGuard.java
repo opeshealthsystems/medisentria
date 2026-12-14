@@ -75,6 +75,11 @@ class RuntimeDatabaseGuard implements InitializingBean {
                     and has_column_privilege(current_user,'public.episode',a.attname::text,'UPDATE'))
                 and has_table_privilege(current_user,'public.episode_evidence','SELECT')
                 and has_table_privilege(current_user,'public.episode_evidence','INSERT')
+                -- Runtime evidence privileges are usable but must never be delegable.
+                and not has_any_column_privilege(current_user,'public.episode',
+                    'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+                and not has_any_column_privilege(current_user,'public.episode_evidence',
+                    'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
                 and not has_table_privilege(current_user,'public.episode','UPDATE,DELETE,TRUNCATE,TRIGGER')
                 and not has_any_column_privilege(current_user,'public.episode_evidence','UPDATE')
                 and not has_table_privilege(current_user,'public.episode_evidence','DELETE,TRUNCATE,TRIGGER')

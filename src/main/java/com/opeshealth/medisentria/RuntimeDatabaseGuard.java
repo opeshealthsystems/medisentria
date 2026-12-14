@@ -73,7 +73,7 @@ class RuntimeDatabaseGuard implements InitializingBean {
                     and has_table_privilege(current_user,c.oid,'SELECT')
                     and has_table_privilege(current_user,c.oid,'INSERT')
                     and not has_any_column_privilege(current_user,c.oid,'UPDATE,REFERENCES')
-                    and not has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER')
+                    and not has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
                     and not has_any_column_privilege(current_user,c.oid,
                         'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
                     and (select count(*)=2 and bool_and(
@@ -101,11 +101,12 @@ class RuntimeDatabaseGuard implements InitializingBean {
                     'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
                 and not has_any_column_privilege(current_user,'public.episode_evidence',
                     'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
-                and not has_table_privilege(current_user,'public.episode','UPDATE,DELETE,TRUNCATE,TRIGGER')
-                and not has_any_column_privilege(current_user,'public.episode_evidence','UPDATE')
-                and not has_table_privilege(current_user,'public.episode_evidence','DELETE,TRUNCATE,TRIGGER')
-                and not has_table_privilege(current_user,'public.flyway_schema_history','INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
-                and not has_any_column_privilege(current_user,'public.flyway_schema_history','INSERT,UPDATE')
+                and not has_table_privilege(current_user,'public.episode','UPDATE,DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+                and not has_any_column_privilege(current_user,'public.episode','REFERENCES')
+                and not has_any_column_privilege(current_user,'public.episode_evidence','UPDATE,REFERENCES')
+                and not has_table_privilege(current_user,'public.episode_evidence','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+                and not has_table_privilege(current_user,'public.flyway_schema_history','INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+                and not has_any_column_privilege(current_user,'public.flyway_schema_history','INSERT,UPDATE,REFERENCES')
             from pg_roles r where r.rolname=current_user
             """,Boolean.class);
         if (!Boolean.TRUE.equals(safe)) throw new IllegalStateException("Restricted MEDISENTRIA database role, forced RLS and active evidence revision trigger required");

@@ -14,8 +14,9 @@ const en = {
   'auth.testOnly': 'Test only',
   'auth.testLead': 'You are using a synthetic test sign-in. It holds no real accounts and is never used in production.',
   'auth.tokenLead': 'Paste a token issued for a synthetic account. This box does not exist in production builds.',
-  'auth.signedOutLead': 'You are signed out of this browser. If this is a shared computer, close the window.',
-  'auth.endedLead': 'For your security, sessions end after a period without activity or when access changes.',
+  'auth.signedOutLead': 'If this is a shared computer, close the window.',
+  'auth.endedTitle': 'For your security',
+  'auth.endedLead': 'Sessions end after a period without activity or when access changes.',
   'auth.naEyebrow': 'Access pending',
   'auth.naHow': 'Access is issued by your organisation and approved by a second person. Nothing here can be unlocked from this screen.',
 } as const;
@@ -32,8 +33,9 @@ const fr: Record<AuthKey, string> = {
   'auth.testOnly': 'Test uniquement',
   'auth.testLead': 'Vous utilisez une connexion de test synthétique. Elle ne contient aucun compte réel et n’est jamais utilisée en production.',
   'auth.tokenLead': 'Collez un jeton émis pour un compte synthétique. Ce champ n’existe pas dans les versions de production.',
-  'auth.signedOutLead': 'Vous êtes déconnecté de ce navigateur. Sur un ordinateur partagé, fermez la fenêtre.',
-  'auth.endedLead': 'Pour votre sécurité, les sessions se terminent après une période d’inactivité ou lorsque les accès changent.',
+  'auth.signedOutLead': 'Sur un ordinateur partagé, fermez la fenêtre.',
+  'auth.endedTitle': 'Pour votre sécurité',
+  'auth.endedLead': 'Les sessions se terminent après une période d’inactivité ou lorsque les accès changent.',
   'auth.naEyebrow': 'Accès en attente',
   'auth.naHow': 'L’accès est délivré par votre organisation et approuvé par une seconde personne. Rien ne peut être débloqué depuis cet écran.',
 };

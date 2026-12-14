@@ -31,6 +31,7 @@ const en = {
   'ra.notSureTitle': 'Not sure who your administrator is?',
   'ra.notSureBody': 'Ask your organisation’s focal point for MEDISENTRIA, or your supervisor.',
   'ra.signIn': 'Sign in',
+  'ra.figCaption': 'Fig. 1  Each ring is a check before access is granted. Illustration only.',
 } as const;
 
 export type AccessKey = keyof typeof en;
@@ -63,6 +64,7 @@ const fr: Record<AccessKey, string> = {
   'ra.notSureTitle': 'Vous ne savez pas qui est votre administrateur ?',
   'ra.notSureBody': 'Demandez au point focal MEDISENTRIA de votre organisation, ou à votre responsable.',
   'ra.signIn': 'Se connecter',
+  'ra.figCaption': 'Fig. 1  Chaque anneau est une vérification avant l’octroi d’un accès. Illustration uniquement.',
 };
 
 export const accessDictionaries: Record<Lang, Record<AccessKey, string>> = { en, fr };

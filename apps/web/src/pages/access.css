@@ -20,3 +20,11 @@
 .public .ra-cta{ display:grid; gap:var(--p-s-6); align-items:center; justify-items:start; }
 @media (min-width:1024px){
   .public .ra-cta{ grid-template-columns:minmax(0,1fr) auto; gap:var(--p-s-12); } }
+
+/* Heading-to-body spacing (the shared p-stack helper loses to the global p reset, so spacing is set here). */
+.public .ra-stack > * + *{ margin-top:var(--p-s-4); }
+.public .ra-why-title{ margin-bottom:var(--p-s-4); }
+
+/* The restrained linework figure in the hero: tablet width and up only (hidden on phones). */
+.public .page-hero[aria-labelledby="ra-title"] .page-hero-figure{ display:none; }
+@media (min-width:768px){ .public .page-hero[aria-labelledby="ra-title"] .page-hero-figure{ display:block; } }

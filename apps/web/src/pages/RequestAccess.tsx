@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { PublicShell, usePublicTitle } from '../components/PublicShell';
-import { PageHero } from '../components/PageHero';
+import { PageHero, RingLines } from '../components/PageHero';
 import { useSession } from '../session';
 import { PUBLIC_PATHS, SIGN_IN_PATH } from '../routes';
 import { accessText, type AccessKey } from '../accessText';
@@ -19,7 +19,7 @@ export function RequestAccess() {
   usePublicTitle(a('ra.title'));
   return (
     <PublicShell>
-      <PageHero id="ra-title" title={a('ra.title')} lead={a('ra.lead')} />
+      <PageHero id="ra-title" title={a('ra.title')} lead={a('ra.lead')} art={<RingLines />} caption={a('ra.figCaption')} />
 
       <section className="p-surface-paper p-section" aria-labelledby="ra-how">
         <div className="p-container">
@@ -53,7 +53,7 @@ export function RequestAccess() {
 
       <section className="p-surface-paper p-section" aria-labelledby="ra-why">
         <div className="p-container p-grid-12">
-          <div className="p-col-6-lg p-stack-3">
+          <div className="p-col-6-lg ra-stack">
             <h2 id="ra-why" className="p-h2">{a('ra.whyTitle')}</h2>
             <p className="p-lead">{a('ra.why')}</p>
           </div>
@@ -66,7 +66,7 @@ export function RequestAccess() {
 
       <section className="p-surface-ink p-section" aria-labelledby="ra-have">
         <div className="p-container ra-cta">
-          <div className="p-stack-3">
+          <div className="ra-stack">
             <h2 id="ra-have" className="p-h2">{a('ra.haveTitle')}</h2>
             <p className="p-lead p-muted">{a('ra.haveBody')}</p>
           </div>

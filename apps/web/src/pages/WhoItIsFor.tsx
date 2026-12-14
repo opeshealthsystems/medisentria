@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Search, X } from 'lucide-react';
 import { PublicShell, usePublicTitle } from '../components/PublicShell';
-import { PageHero } from '../components/PageHero';
+import { PageHero, HelixLines } from '../components/PageHero';
 import { useSession } from '../session';
 import { PUBLIC_PATHS, SIGN_IN_PATH } from '../routes';
 import { AUDIENCE_GROUP_IDS, AUDIENCE_ROLES, audienceRoleCount, type AudienceGroupId } from '../audience';
@@ -36,7 +36,7 @@ export function WhoItIsFor() {
 
   return (
     <PublicShell>
-      <PageHero id="aud-title" title={a('aud.title')} lead={a('aud.lead')} />
+      <PageHero id="aud-title" title={a('aud.title')} lead={a('aud.lead')} art={<HelixLines />} caption={a('aud.figCaption')} />
 
       <section className="p-surface-bone p-section--tight wi-tools" aria-labelledby="wi-tools-title">
         <div className="p-container p-grid-12">
@@ -62,7 +62,7 @@ export function WhoItIsFor() {
         </div>
       </section>
 
-      <section className="p-surface-paper p-section" aria-label={a('aud.title')}>
+      <div className="p-surface-paper p-section">
         <div className="p-container">
           {shown.length === 0 ? (
             <div className="wi-empty"><p className="p-lead">{a('aud.empty')}</p><button type="button" className="p-btn p-btn--ghost" onClick={() => setQuery('')}>{a('aud.clear')}</button></div>
@@ -91,7 +91,7 @@ export function WhoItIsFor() {
           )}
           <p className="p-small p-muted wi-note">{a('aud.systemsNote')}</p>
         </div>
-      </section>
+      </div>
 
       <section className="p-surface-bone p-section" aria-labelledby="wi-safe">
         <div className="p-container p-grid-12">
@@ -104,7 +104,7 @@ export function WhoItIsFor() {
 
       <section className="p-surface-ink p-section" aria-labelledby="wi-access">
         <div className="p-container wi-cta">
-          <div className="p-stack-3">
+          <div className="wi-stack">
             <h2 id="wi-access" className="p-h2">{a('aud.accessTitle')}</h2>
             <p className="p-lead p-muted">{a('aud.accessBody')}</p>
           </div>

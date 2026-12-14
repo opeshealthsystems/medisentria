@@ -78,7 +78,7 @@ export function HeroCarousel() {
               <div className="hm-plate-head"><b>{l(`car.plate${n}` as LandingKey)}</b><span>{l('car.synthetic')}</span></div>
               <Plate />
               <div className="hm-plate-text">
-                <h3>{l(`car.t${n}` as LandingKey)}</h3>
+                <p className="hm-plate-title">{l(`car.t${n}` as LandingKey)}</p>
                 <p>{l(`car.d${n}` as LandingKey)}</p>
               </div>
             </div>

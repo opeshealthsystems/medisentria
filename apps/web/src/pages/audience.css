@@ -59,3 +59,6 @@
 @media (min-width:1024px){
   .public .wi-cta{ grid-template-columns:minmax(0,1fr) auto; gap:var(--p-s-12); }
 .public .wi-cta-actions .p-btn{ flex:0 0 auto; } }
+
+/* Heading-to-body spacing in the closing band. */
+.public .wi-stack > * + *{ margin-top:var(--p-s-4); }

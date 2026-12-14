@@ -8,7 +8,7 @@
 .hm-copy .p-display { margin-top:var(--p-s-4); }
 .hm-copy .p-lead { margin-top:var(--p-s-4); }
 .hm-actions { display:grid; gap:var(--p-s-3); margin-top:var(--p-s-6); max-width:28rem; }
-.hm-note { margin-top:var(--p-s-4); max-width:44ch; }
+.hm-copy .hm-note { margin-top:var(--p-s-6); max-width:44ch; line-height:1.6; }
 .hm-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:var(--p-s-8) 0 0; border-top:1px solid var(--p-rule-ink); }
 .hm-stats > div { display:flex; flex-direction:column-reverse; gap:var(--p-s-1); padding:var(--p-s-4) var(--p-s-3) var(--p-s-4) 0; min-width:0; }
 .hm-stats dd { margin:0; font:400 clamp(2rem, 1.5rem + 2vw, 2.75rem)/1 var(--p-font-serif); font-variant-numeric:tabular-nums lining-nums; color:var(--p-bone); }
@@ -45,7 +45,7 @@
 .hm-legend small { display:block; font-size:var(--p-fs-small); line-height:1.3; color:var(--p-dim); }
 .hm-glyph { flex:none; }
 .hm-plate-text { padding:var(--p-s-4); border-top:1px solid var(--p-rule-ink); }
-.hm-plate-text h3 { font:400 var(--p-fs-h3)/1.2 var(--p-font-serif); color:var(--p-bone); margin:0 0 var(--p-s-2); }
+.hm-plate-text .hm-plate-title { font:400 var(--p-fs-h3)/1.2 var(--p-font-serif); color:var(--p-bone); margin:0 0 var(--p-s-2); }
 .hm-plate-text p { color:var(--p-dim); font-size:var(--p-fs-body); line-height:1.55; max-width:48ch; }
 
 /* plate drawings (class names used inside the inline SVG) */

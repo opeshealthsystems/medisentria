@@ -24,7 +24,9 @@ test('signed-out visitors see the public landing page at /, with a clear sign-in
   await page.goto('/');
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('One national picture');
-  await expect(page.getByText('Pilot · synthetic test data only')).toBeVisible();
+  // Pilot status is stated in the first screen (the hero label) and in full in the footer; neither claim may disappear.
+  await expect(page.getByRole('main').getByText(/pilot/i).first()).toBeVisible();
+  await expect(page.getByRole('contentinfo')).toContainText(/pilot.*synthetic test data.*not yet been approved for national release/i);
   await page.getByRole('link', { name: 'Sign in to your workspace' }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page).toHaveTitle(/Sign in/);
@@ -85,6 +87,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 
 test('keyboard: skip link is first, Sign in is reachable by Tab, and focus is visible', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('link', { name: 'Skip to main content' }).waitFor();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
   let reached = false;

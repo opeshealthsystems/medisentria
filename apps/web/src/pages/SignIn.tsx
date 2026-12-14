@@ -77,8 +77,8 @@ export function SignIn({ onCallbackDone }: { onCallbackDone?: () => void } = {})
         <div className="auth-content">
           <p className="auth-eyebrow">{a('auth.eyebrow')}</p>
           <h1>{p('pub.siTitle')}</h1>
-          {notice === 'sessionEnded' && <AuthNotice kind="warning" label={p('pub.siEnded')}><strong>{p('pub.siEnded')}.</strong> {t('sessionEnded')}<p>{a('auth.endedLead')}</p></AuthNotice>}
-          {notice === 'signedOut' && <AuthNotice kind="success" label={p('pub.siSignedOut')} icon={<LogOut {...icon} />}><strong>{p('pub.siSignedOut')}.</strong> {p('pub.siSignedOutBody')}</AuthNotice>}
+          {notice === 'sessionEnded' && <AuthNotice kind="warning" label={p('pub.siEnded')}><strong className="auth-notice-title">{a('auth.endedTitle')}</strong><p>{t('sessionEnded')} {a('auth.endedLead')}</p></AuthNotice>}
+          {notice === 'signedOut' && <AuthNotice kind="success" label={p('pub.siSignedOut')} icon={<LogOut {...icon} />}><strong className="auth-notice-title">{p('pub.siSignedOut')}.</strong><p>{a('auth.signedOutLead')}</p></AuthNotice>}
           {testProvider && <AuthNotice kind="warning" role="note" icon={<FlaskConical {...icon} />}><span className="auth-tag">{a('auth.testInfra')}</span><p>{a('auth.testLead')}</p></AuthNotice>}
           {oidc ? (
             <>

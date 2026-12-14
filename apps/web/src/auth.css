@@ -109,3 +109,6 @@
 /* Pilot notice under the links: phones and tablets only (from 1024px the ink panel carries it). */
 .auth .auth-pilot { margin-top:var(--space-8); padding-top:var(--space-4); border-top:1px solid var(--a-rule); }
 @media (min-width: 1024px) { .auth .auth-pilot { display:none; } }
+/* Notice heading, then a single body paragraph. */
+.auth .auth-notice-title { display:block; margin-bottom:var(--space-1); }
+.auth .auth-notice-body p { margin:0; }

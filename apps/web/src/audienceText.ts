@@ -66,6 +66,7 @@ const en = {
   'aud.accessTitle': 'Need access?',
   'aud.accessBody': 'Accounts are issued by your organisation. If you cannot sign in or your role is missing, ask your organisation administrator to request access for you.',
   'aud.signIn': 'Sign in',
+  'aud.figCaption': 'Fig. 1  Many roles, one set of rules. Illustration only.',
   'aud.accessCta': 'How to get access',
 } as const;
 
@@ -135,6 +136,7 @@ const fr: Record<AudienceKey, string> = {
   'aud.accessTitle': 'Besoin d’un accès ?',
   'aud.accessBody': 'Les comptes sont émis par votre organisation. Si vous ne pouvez pas vous connecter ou si votre rôle manque, demandez à l’administrateur de votre organisation de demander l’accès pour vous.',
   'aud.signIn': 'Se connecter',
+  'aud.figCaption': 'Fig. 1  De nombreux rôles, un seul ensemble de règles. Illustration uniquement.',
   'aud.accessCta': "Comment obtenir un accès",
 };
 

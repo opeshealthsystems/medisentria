@@ -70,6 +70,7 @@ for (const { path } of PAGES) {
 
   test(`${path}: keyboard starts at the skip link and shows a visible focus ring`, async ({ page }) => {
     await page.goto(path);
+    await page.getByRole('link', { name: /skip to main content/i }).waitFor(); // the app must have rendered before Tab is pressed
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: /skip to main content/i })).toBeFocused();
     await page.keyboard.press('Tab');

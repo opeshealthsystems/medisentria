@@ -108,6 +108,28 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRequiresBothAppendOnlyTriggersForOriginSessions() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        for (String target : List.of("public.episode immutable_episode",
+                                     "public.episode_evidence immutable_evidence")) {
+            String[] parts = target.split(" ");
+            for (String mode : List.of("DISABLE TRIGGER", "ENABLE REPLICA TRIGGER")) {
+                try {
+                    admin.execute("alter table " + parts[0] + " " + mode + " " + parts[1]);
+                    assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                        "Runtime guard accepted inactive append-only trigger: " + target + " " + mode);
+                } finally {
+                    admin.execute("alter table " + parts[0] + " ENABLE TRIGGER " + parts[1]);
+                }
+                RuntimeDatabaseGuard.verify(db);
+            }
+        }
+    }
+
     @Test void legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

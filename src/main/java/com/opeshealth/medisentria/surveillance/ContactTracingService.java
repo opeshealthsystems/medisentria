@@ -301,9 +301,17 @@ public class ContactTracingService {
         return c;
     }
 
-    /** One incident's contacts, filtered to what the caller may see. There is deliberately no operation that spans incidents. First page only; see forIncidentPage. */
+    /** One incident's contacts, filtered to what the caller may see, read page by page (in-process callers); the web reads forIncidentPage. There is deliberately no operation that spans incidents. */
     @Transactional(readOnly = true)
-    public IncidentContacts forIncident(Principal p, UUID incidentId) { return forIncidentPage(p, incidentId, null, null).item(); }
+    public IncidentContacts forIncident(Principal p, UUID incidentId) {
+        List<ContactView> all = new java.util.ArrayList<>();
+        SetView set = null; String cursor = null;
+        do {
+            var pg = forIncidentPage(p, incidentId, cursor, Keyset.MAX_SIZE);
+            set = pg.item().set(); all.addAll(pg.item().contacts()); cursor = pg.nextCursor();
+        } while (cursor != null);
+        return new IncidentContacts(set, all);
+    }
 
     /** The contacts of one incident, newest first, one keyset page at a time (the set summary is repeated on every page). */
     @Transactional(readOnly = true)

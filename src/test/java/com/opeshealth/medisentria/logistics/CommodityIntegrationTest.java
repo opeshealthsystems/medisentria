@@ -206,8 +206,8 @@ class CommodityIntegrationTest extends FoundationTestBase {
         approvedConversion(c, "FEFO-1", "BOX10", "10");
         var early = snap(c, "FEFO-1", "L-EARLY", "store-f", "1", "BOX10", 1, today().plusDays(100), "1");
         var lots = svc.detail(c.as(c.reviewer()), early.snapshotId()).lotsAtLocation();
-        assertEquals(200, lots.size());
-        assertEquals("L-EARLY", lots.get(0).lotRef()); assertEquals("L00250", lots.get(1).lotRef()); assertEquals("L00052", lots.getLast().lotRef());
+        assertEquals(251, lots.size(), "every lot of the product at the location, no cap");
+        assertEquals("L-EARLY", lots.get(0).lotRef()); assertEquals("L00250", lots.get(1).lotRef()); assertEquals("L00001", lots.getLast().lotRef());
     }
 
     @Test void concurrentApprovalsOfCompetingConversionsCannotBothCommit() throws Exception { // MS-27 review: serialised approvals

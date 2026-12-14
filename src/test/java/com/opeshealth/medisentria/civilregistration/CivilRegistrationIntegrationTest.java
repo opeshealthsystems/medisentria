@@ -294,7 +294,11 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
                 c.tenant(), UUID.randomUUID(), "CAP-" + i + "-" + UUID.randomUUID().toString().substring(0, 6), "link:cap-" + i);
         var validated = svc.notices(c.as(c.steward()), "VALIDATED");
         assertEquals(1, validated.size()); assertEquals(old.noticeId(), validated.getFirst().noticeId());
-        assertEquals(300, svc.notices(c.as(c.steward()), null).size(), "the unfiltered list keeps its cap");
-        assertEquals(300, svc.notices(c.as(c.steward()), "PREPARED").size(), "the filtered list is capped after filtering");
+        var first = svc.noticesPage(c.as(c.steward()), null, null, null);
+        assertEquals(200, first.items().size()); assertNotNull(first.nextCursor(), "the page is 200 and says there is more");
+        assertEquals(306, svc.notices(c.as(c.steward()), null).size(), "the array method walks every page");
+        assertEquals(305, svc.notices(c.as(c.steward()), "PREPARED").size(), "the filtered list is complete after filtering");
+        var filteredFirst = svc.noticesPage(c.as(c.steward()), "PREPARED", null, 50);
+        assertTrue(filteredFirst.items().size() >= 50 && filteredFirst.nextCursor() != null);
     }
 }

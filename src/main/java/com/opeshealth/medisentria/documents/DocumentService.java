@@ -137,7 +137,7 @@ public class DocumentService {
     public Report report(Principal p) {
         gate.require(p, "DOCUMENT_REPORT", READ);
         Map<String, Long> by = new TreeMap<>(); long q = 0, inf = 0, held = 0, expired = 0;
-        for (DocumentView d : list(p, null)) {
+        for (DocumentView d : Keyset.all((c, n) -> listPage(p, null, c, n))) { // every document, so the report never depends on the page size
             by.merge(d.state(), 1L, Long::sum);
             if (d.state().equals("QUARANTINED")) q++; if (d.state().equals("INFECTED")) inf++;
             boolean past = !d.retentionUntil().isAfter(LocalDate.now());

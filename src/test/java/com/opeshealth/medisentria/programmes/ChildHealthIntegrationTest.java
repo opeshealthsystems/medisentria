@@ -253,7 +253,12 @@ class ChildHealthIntegrationTest extends FoundationTestBase {
         var open = ch.list(c.as(c.officer()), "REFERRAL_OPEN", null, LocalDate.now().plusDays(1), null);
         assertEquals(1, open.items().size(), "an older REFERRAL_OPEN record is found despite the LIMIT");
         assertEquals(reg.childId(), open.items().getFirst().childId());
-        assertEquals(200, ch.list(c.as(c.officer()), "REGISTERED", null, LocalDate.now().plusDays(1), null).items().size());
+        assertEquals(210, ch.list(c.as(c.officer()), "REGISTERED", null, LocalDate.now().plusDays(1), null).items().size(), "the array method walks every page");
+        var firstPage = ch.listPage(c.as(c.officer()), "REGISTERED", null, LocalDate.now().plusDays(1), null, null, null);
+        assertEquals(200, firstPage.item().items().size()); assertNotNull(firstPage.nextCursor());
+        var secondPage = ch.listPage(c.as(c.officer()), "REGISTERED", null, LocalDate.now().plusDays(1), null, firstPage.nextCursor(), null);
+        assertEquals(10, secondPage.item().items().size()); assertNull(secondPage.nextCursor());
+        assertEquals(firstPage.item().unverifiedMeasurements(), secondPage.item().unverifiedMeasurements(), "the counters do not depend on the page");
         ch.recordOutcome(c.as(c.chw2()), reg.childId(), r.referrals().getFirst().referralId(), "COMPLETED", "ATTENDED_FACILITY");
         assertEquals(1, ch.list(c.as(c.officer()), "REFERRAL_CLOSED", null, LocalDate.now().plusDays(1), null).items().size());
         // Assignment and outcome were recorded today: a period ending yesterday excludes them, one covering today includes them.

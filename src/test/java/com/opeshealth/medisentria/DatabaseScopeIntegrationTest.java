@@ -178,6 +178,28 @@ class DatabaseScopeIntegrationTest {
         });
     }
 
+    @Test void transactionOnDifferentDataSourceCannotAuthorizeScopeBinding() {
+        Scope s=scope();
+        var independent=new DriverManagerDataSource(migrationUrl,migrationUser,migrationPassword);
+        var foreignTx=new TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(independent));
+        foreignTx.executeWithoutResult(status->{
+            assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.hasResource(dataSource));
+            assertThrows(AccessDeniedException.class,()->DatabaseScope.bind(db,s));
+            // JdbcTemplate may synchronize a second connection without starting a transaction on it.
+            assertTrue(db.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>) Connection::getAutoCommit));
+            assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.hasResource(dataSource));
+            assertThrows(AccessDeniedException.class,()->DatabaseScope.bind(db,s));
+            assertNull(db.queryForObject("select nullif(current_setting('medisentria.tenant_id',true),'')",String.class));
+            assertNull(db.queryForObject("select nullif(current_setting('medisentria.facility_id',true),'')",String.class));
+            assertNull(db.queryForObject("select nullif(current_setting('medisentria.actor',true),'')",String.class));
+        });
+        new TransactionTemplate(transactions).executeWithoutResult(status->{
+            DatabaseScope.bind(db,s);
+            assertEquals(s.actor(),db.queryForObject("select current_setting('medisentria.actor',true)",String.class));
+        });
+    }
+
     @Test void bindingWithoutTransactionFailsClosed(){
         assertThrows(AccessDeniedException.class,()->DatabaseScope.bind(db,scope()));
     }

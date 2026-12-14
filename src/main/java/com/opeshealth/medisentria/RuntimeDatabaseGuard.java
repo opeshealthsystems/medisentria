@@ -66,6 +66,19 @@ class RuntimeDatabaseGuard implements InitializingBean {
                         ('public.episode_evidence'::regclass,'evidence_scoped_select','r',true,false),
                         ('public.episode_evidence'::regclass,'evidence_scoped_insert','a',false,true)))
                     from pg_policy p where p.polrelid in ('public.episode'::regclass,'public.episode_evidence'::regclass))
+                -- V4-V10 foundation tables are tenant-scoped and append-only.
+                and (select count(*)=13 and bool_and(c.relrowsecurity and c.relforcerowsecurity
+                    and c.relowner<>r.oid and (select count(*)=2 and bool_and(
+                        p.polpermissive and p.polroles=array[0::oid] and (
+                            (p.polname::text=c.relname::text||'_scoped_select' and p.polcmd='r'
+                                and p.polqual is not null and p.polwithcheck is null)
+                            or (p.polname::text=c.relname::text||'_scoped_insert' and p.polcmd='a'
+                                and p.polqual is null and p.polwithcheck is not null)))
+                        from pg_policy p where p.polrelid=c.oid))
+                    from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r'
+                    and c.relname in ('audit_event','identity_event','access_grant','access_grant_event',
+                        'geography_version','geography_unit','geography_event','facility_submission','facility_event',
+                        'terminology_release','terminology_code','terminology_mapping','terminology_active'))
                 and has_table_privilege(current_user,'public.episode','SELECT')
                 and has_table_privilege(current_user,'public.episode','INSERT')
                 and has_column_privilege(current_user,'public.episode','episode_id','UPDATE')

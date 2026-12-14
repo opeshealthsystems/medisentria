@@ -37,7 +37,9 @@ class EvidenceService {
     }
     private static final org.springframework.jdbc.core.RowMapper<Evidence> MAP=(rs,i)->{
         try {
-            return new Evidence(rs.getObject("episode_id",UUID.class),new Command(rs.getObject("event_id",UUID.class),rs.getInt("revision"),rs.getString("code_system"),rs.getString("code_version"),rs.getString("disease_code"),rs.getString("recorded_classification"),rs.getObject("evidence_ref",UUID.class),rs.getBoolean("retracted")),rs.getString("actor"));
+            String actor=rs.getString("actor");
+            if(!Scope.validActor(actor)) throw new ApiErrors.Conflict();
+            return new Evidence(rs.getObject("episode_id",UUID.class),new Command(rs.getObject("event_id",UUID.class),rs.getInt("revision"),rs.getString("code_system"),rs.getString("code_version"),rs.getString("disease_code"),rs.getString("recorded_classification"),rs.getObject("evidence_ref",UUID.class),rs.getBoolean("retracted")),actor);
         } catch(IllegalArgumentException invalidStoredEvidence) {
             throw new ApiErrors.Conflict();
         }
@@ -59,9 +61,10 @@ class EvidenceService {
                     or btrim(disease_code,?)=''
                     or length(code_system)+regexp_count(code_system collate "C",?)>160
                     or length(code_version)+regexp_count(code_version collate "C",?)>80
-                    or length(disease_code)+regexp_count(disease_code collate "C",?)>80)>0
+                    or length(disease_code)+regexp_count(disease_code collate "C",?)>80
+                    or btrim(actor,?)='' or length(actor)+regexp_count(actor collate "C",?)>255)>0
             from episode_evidence where tenant_id=? and facility_id=? and episode_id=?
-            """,Boolean.class,BLANK_CHARS,BLANK_CHARS,BLANK_CHARS,SUPPLEMENTARY,SUPPLEMENTARY,SUPPLEMENTARY,scope.tenantId(),scope.facilityId(),episode));
+            """,Boolean.class,BLANK_CHARS,BLANK_CHARS,BLANK_CHARS,SUPPLEMENTARY,SUPPLEMENTARY,SUPPLEMENTARY,BLANK_CHARS,SUPPLEMENTARY,scope.tenantId(),scope.facilityId(),episode));
         if(invalid) throw new ApiErrors.Conflict();
         var replay=db.query("select "+COLUMNS+" from episode_evidence where tenant_id=? and facility_id=? and event_id=?",MAP,scope.tenantId(),scope.facilityId(),command.eventId());
         Evidence next=new Evidence(episode,command,scope.actor());
@@ -99,7 +102,8 @@ class EvidenceService {
                     (btrim(code_system,?)='' or btrim(code_version,?)='' or btrim(disease_code,?)=''
                         or length(code_system)+regexp_count(code_system collate "C",?)>160
                         or length(code_version)+regexp_count(code_version collate "C",?)>80
-                        or length(disease_code)+regexp_count(disease_code collate "C",?)>80) as invalid_code,
+                        or length(disease_code)+regexp_count(disease_code collate "C",?)>80
+                        or btrim(actor,?)='' or length(actor)+regexp_count(actor collate "C",?)>255) as invalid_evidence,
                     row_number() over(partition by episode_id order by revision desc) as latest_rank,
                     count(*) over(partition by episode_id) as revision_count
                 from episode_evidence where tenant_id=? and facility_id=?
@@ -107,7 +111,7 @@ class EvidenceService {
                 select 1 from ranked
                 where revision::bigint<>revision_count-latest_rank+1
                     or (retracted and (latest_rank<>1 or revision=1))
-                    or invalid_code
+                    or invalid_evidence
                 limit 1
             )
             select code_system,code_version,disease_code,count(*) as n,
@@ -120,7 +124,7 @@ class EvidenceService {
             """,(rs,i)->{
                 if(rs.getBoolean("invalid")) throw new ApiErrors.Conflict();
                 return new Count(rs.getString(1),rs.getString(2),rs.getString(3),rs.getLong(4),rs.getLong(5));
-            },BLANK_CHARS,BLANK_CHARS,BLANK_CHARS,SUPPLEMENTARY,SUPPLEMENTARY,SUPPLEMENTARY,s.tenantId(),s.facilityId());
+            },BLANK_CHARS,BLANK_CHARS,BLANK_CHARS,SUPPLEMENTARY,SUPPLEMENTARY,SUPPLEMENTARY,BLANK_CHARS,SUPPLEMENTARY,s.tenantId(),s.facilityId());
         return new Snapshot(List.copyOf(rows),"RECORDED_ROWS_ONLY_LAB_AND_ALERTS_UNVERIFIED");
     }
 }

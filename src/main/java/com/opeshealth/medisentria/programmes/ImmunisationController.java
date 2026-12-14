@@ -3,6 +3,7 @@ package com.opeshealth.medisentria.programmes;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.programmes.ImmunisationService.*;
 import java.util.List;
+import org.springframework.http.ResponseEntity;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -24,11 +25,11 @@ class ImmunisationController {
 
     @PostMapping("/schedules") ScheduleView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody ScheduleCommand b) { return service.proposeSchedule(Principal.from(jwt), b); }
     @PostMapping("/schedules/{id}/decision") ScheduleView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideSchedule(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
-    @GetMapping("/schedules") List<ScheduleView> schedules(@AuthenticationPrincipal Jwt jwt) { return service.schedules(Principal.from(jwt)); }
+    @GetMapping("/schedules") ResponseEntity<List<ScheduleView>> schedules(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.schedulesPage(Principal.from(jwt), cursor, limit).response(); }
 
     @PostMapping("/person-matches") List<Candidate> matches(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.findCandidates(Principal.from(jwt), cmd(b)); }
     @PostMapping("/people") Registration register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.registerPerson(Principal.from(jwt), cmd(b), b.decision()); }
-    @GetMapping("/people") List<PersonView> people(@AuthenticationPrincipal Jwt jwt) { return service.people(Principal.from(jwt)); }
+    @GetMapping("/people") ResponseEntity<List<PersonView>> people(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.peoplePage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/people/{id}") PersonView person(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/people/{id}/doses") PersonView dose(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DoseCommand b) { return service.recordDose(Principal.from(jwt), id, b); }
     @PostMapping("/people/{id}/unknown-history") PersonView unknown(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody UnknownBody b) { return service.declareUnknownHistory(Principal.from(jwt), id, b.eventId(), b.vaccineCode(), b.reasonCode()); }

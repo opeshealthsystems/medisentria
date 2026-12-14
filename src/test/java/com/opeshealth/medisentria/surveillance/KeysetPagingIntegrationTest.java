@@ -24,6 +24,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class KeysetPagingIntegrationTest extends FoundationTestBase {
     @Autowired SurveillanceService svc;
     @Autowired FormService forms;
+    @Autowired com.opeshealth.medisentria.foundation.access.AccessService access;
     static final String SYSTEM = "ICD-10-WHO", VERSION = "2019";
 
     private record Ctx(UUID tenant, String officer, String admin, String reviewer, String collector) {
@@ -124,5 +125,23 @@ class KeysetPagingIntegrationTest extends FoundationTestBase {
         assertThrows(RuntimeException.class, () -> forms.responsesPage(other.as(other.admin()), form, null, 4), "another tenant cannot read the form's responses");
         assertEquals(1, forms.formsPage(c.as(c.admin()), null, 5).items().size());
         assertTrue(forms.formsPage(other.as(other.admin()), null, 5).items().isEmpty());
+    }
+
+    @Test void accessGrantListPagesWithoutLossOrRepeatAndFiltersBySubject() {
+        UUID t = UUID.randomUUID(), other = UUID.randomUUID();
+        String requester = subject("req"), reviewer = subject("rev"), otherReq = subject("req");
+        grant(t, requester, "tenant_admin", "foundation_administration"); grant(t, reviewer, "security_admin", "foundation_administration"); grant(other, otherReq, "tenant_admin", "foundation_administration");
+        Set<UUID> mine = new HashSet<>();
+        String target = subject("target");
+        for (int i = 0; i < 7; i++)
+            mine.add(access.request(principal(t, requester), new com.opeshealth.medisentria.foundation.access.AccessService.RequestCommand(UUID.randomUUID(), i < 3 ? target : subject("sub"), "registry_steward", "tenant", "registry_management",
+                java.time.Instant.now().minusSeconds(60), java.time.Instant.now().plusSeconds(86400))).grantId());
+        access.request(principal(other, otherReq), new com.opeshealth.medisentria.foundation.access.AccessService.RequestCommand(UUID.randomUUID(), subject("sub"), "registry_steward", "tenant", "registry_management",
+            java.time.Instant.now().minusSeconds(60), java.time.Instant.now().plusSeconds(86400)));
+        var all = walk(cur -> access.listPage(principal(t, reviewer), null, cur, 3), com.opeshealth.medisentria.foundation.access.AccessService.GrantView::grantId, 3);
+        assertEquals(9, all.size(), "the 7 requests plus the 2 fixture grants of this tenant, none from the other tenant");
+        assertTrue(all.stream().map(com.opeshealth.medisentria.foundation.access.AccessService.GrantView::grantId).collect(java.util.stream.Collectors.toSet()).containsAll(mine));
+        assertEquals(3, walk(cur -> access.listPage(principal(t, reviewer), target, cur, 2), com.opeshealth.medisentria.foundation.access.AccessService.GrantView::grantId, 2).size());
+        assertEquals(9, access.list(principal(t, reviewer), null).size());
     }
 }

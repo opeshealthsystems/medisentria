@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, FilterBar } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, FilterBar } from '../components/ui';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { FacilityPicker } from '../components/FacilityPicker';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
@@ -42,7 +43,7 @@ export function NtdWorkspace() {
   const [{ status }, setFilters] = useUrlFilters(FILTERS);
   const setStatus = (v: string) => setFilters({ status: v });
   const [search, setSearch] = useState('');
-  const list = useLoad(() => api<Programme[]>('GET', `${N}/records`));
+  const list = usePagedList<Programme>(`${N}/records`, undefined, 200);
   const options = useLoad(() => (can(`${NS}.activate`) ? api<PackOption[]>('GET', `${N}/packages`) : Promise.resolve([] as PackOption[])));
   const submit = async () => {
     const programmeId = key.forContent({ pack, indicator });
@@ -78,10 +79,11 @@ export function NtdWorkspace() {
         <Async load={list}>{(rows) => {
           const shown = rows.filter((r) => (!status || r.status === status) && (!search || `${r.programmeRef} ${r.conditionCode}`.toLowerCase().includes(search.toLowerCase())));
           return shown.length === 0 ? <p className="muted">{t('ntdNone')}</p> : (
-            <Table caption={t('ntdList')} head={[t('ntdProgramme'), t('ntdCondition'), t('ntdIndicator'), t('status'), t('actions')]}
+            <Table paged caption={t('ntdList')} head={[t('ntdProgramme'), t('ntdCondition'), t('ntdIndicator'), t('status'), t('actions')]}
               rows={shown.map((r) => [`${r.programmeRef} · ${r.packVersion}`, r.conditionCode, r.indicatorVersion, <Badge key="b" state={r.status} />,
                 <Link key={r.programmeId} className="btn small" to={paths.record('programmesNtd', r.programmeId)}>{t('openRecord')}</Link>])} />);
         }}</Async>
+        <Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

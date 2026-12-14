@@ -3,9 +3,10 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ExportCsv } from '../components/ExportCsv';
@@ -58,7 +59,7 @@ function PlanForm({ onDone }: { onDone: (id: string) => void }) {
 export function CampaignsWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
-  const list = useLoad(() => api<Campaign[]>('GET', `${C}/campaigns`));
+  const list = usePagedList<Campaign>(`${C}/campaigns`);
   return (
     <Page areaKey="programmesVaccinationCampaigns" kind="workspace" title={t('nav.programmesVaccinationCampaigns')} description={t('desc.programmesVaccinationCampaigns')}>
       <Notice kind="info" role="note">{t('vcNote')}</Notice>
@@ -66,11 +67,12 @@ export function CampaignsWorkspace() {
         {can('programmes.vaccination-campaigns.plan') && <Section title={t('vcPlanTitle')}><PlanForm onDone={(id) => nav(paths.record('programmesVaccinationCampaigns', id))} /></Section>}
         <Section title={t('vcList')}>
           {rows.length === 0 ? <p className="muted">{t('vcNone')}</p> : (
-            <Table caption={t('vcList')} head={[t('vcRef'), t('vcName'), t('vcRound'), t('vcVaccine'), t('vcCoverage'), t('vcStatus'), t('actions')]}
+            <Table paged caption={t('vcList')} head={[t('vcRef'), t('vcName'), t('vcRound'), t('vcVaccine'), t('vcCoverage'), t('vcStatus'), t('actions')]}
               rows={rows.map((x) => [x.campaignRef, x.name, x.roundLabel, x.vaccineCode, pct(x.coveragePercent, t('vcNotAvailable')), <State key="s" s={x.status} />,
                 <Link key={x.campaignId} className="btn small" to={paths.record('programmesVaccinationCampaigns', x.campaignId)}>{t('openRecord')}</Link>])} />)}
         </Section>
       </>)}</Async>
+        <Pager list={list} count={list.data?.length ?? 0} />
     </Page>
   );
 }

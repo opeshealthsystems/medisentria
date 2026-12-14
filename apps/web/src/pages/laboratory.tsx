@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
@@ -23,8 +24,8 @@ export function LaboratoryWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey(); const dkey = useRequestKey();
-  const results = useLoad(() => api<Result[]>('GET', `${A}/results`));
-  const dens = useLoad(() => api<Denominator[]>('GET', `${A}/denominators`));
+  const results = usePagedList<Result>(`${A}/results`);
+  const dens = usePagedList<Denominator>(`${A}/denominators`);
   const recv = useAction(); const propose = useAction(); const decide = useAction();
   const [rf, setRf] = useState({ specimenRef: '', testCode: '', systemUri: 'https://synthetic.example/lab-tests', methodCode: '', resultValue: '', interpretation: 'POSITIVE', resultKind: 'FINAL', sourceVersion: '1' });
   const [df, setDf] = useState({ testCode: '', period: thisMonth(), testsPerformed: '', basisRef: '' });
@@ -58,9 +59,10 @@ export function LaboratoryWorkspace() {
         </Section>)}
       <Section title={t('lbResults')}>
         <Async load={results}>{(rows) => rows.length === 0 ? <p className="muted">{t('lbNone')}</p> : (
-          <Table caption={t('lbResults')} head={[t('lbSpecimen'), t('lbTest'), t('lbVersion'), t('lbInterp'), t('status'), t('actions')]}
+          <Table paged caption={t('lbResults')} head={[t('lbSpecimen'), t('lbTest'), t('lbVersion'), t('lbInterp'), t('status'), t('actions')]}
             rows={rows.map((x) => [x.specimenRef, x.testCode, String(x.sourceVersion), t(`lbi.${x.interpretation}` as Key), <State key="s" s={x.state} />, <Link key={x.resultId} className="btn small" to={paths.record('surveillanceLaboratory', x.resultId)}>{t('openRecord')}</Link>])} />
         )}</Async>
+        <Pager list={results} count={results.data?.length ?? 0} />
       </Section>
       <Section title={t('lbDenominators')}>
         <p className="muted">{t('lbDenHelp')}</p>
@@ -74,10 +76,11 @@ export function LaboratoryWorkspace() {
         {propose.status}
         {can('surveillance.laboratory.denominators.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
         <Async load={dens}>{(rows) => rows.length === 0 ? <p className="muted">{t('lbNone')}</p> : (
-          <Table caption={t('lbDenominators')} head={[t('lbTest'), t('lbPeriod'), t('lbDenTests'), t('status'), t('actions')]}
+          <Table paged caption={t('lbDenominators')} head={[t('lbTest'), t('lbPeriod'), t('lbDenTests'), t('status'), t('actions')]}
             rows={rows.map((x) => [x.testCode, x.period, String(x.testsPerformed), <StatusBadge key="s" text={t(`alts.${x.state}` as Key)} tone={x.state === 'APPROVED' ? 'success' : x.state === 'REJECTED' ? 'danger' : 'info'} />,
               x.state === 'PROPOSED' && can('surveillance.laboratory.denominators.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.denominatorId, 'APPROVE')}>{t('approve')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.denominatorId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
-        )}</Async>{decide.status}
+        )}</Async>
+        <Pager list={dens} count={dens.data?.length ?? 0} />{decide.status}
       </Section>
     </Page>
   );

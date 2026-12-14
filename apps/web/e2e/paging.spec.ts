@@ -21,6 +21,10 @@ const CASES: Case[] = [
     row: (i) => ({ instanceId: uid(i), defId: uid(99), workflowKey: 'WF', version: 1, subjectRef: `subject-wf:${i}`, current: 'OPEN', terminal: false, enteredAt: '2026-01-02T11:00:00Z', next: [], history: [] }) },
   { name: 'form definitions', path: '/administration/forms', api: '/api/v1/administration/forms/definitions', cell: (i) => `FORMKEY${i} v1`,
     row: (i) => ({ formId: uid(i), formKey: `FORMKEY${i}`, version: 1, state: 'APPROVED', proposedBy: 'p', fields: [], responses: 0 }) },
+  { name: 'team access grants', path: '/team-access', api: '/api/v1/foundation/access/grants', cell: (i) => `person-${i}@example.test`,
+    row: (i) => ({ grantId: uid(i), subject: `person-${i}@example.test`, role: 'auditor', resourceScope: 'tenant', purpose: 'audit_review', validFrom: '2026-01-01T00:00:00Z', validTo: '2027-01-01T00:00:00Z', requestedBy: 'r', state: 'APPROVED' }) },
+  { name: 'cold chain lots', path: '/logistics/cold-chain', api: '/api/v1/logistics/cold-chain/lots', cell: (i) => `LOTREF${i}`,
+    row: (i) => ({ lotId: uid(i), lotRef: `LOTREF${i}`, productRef: 'VAC', locationRef: 'store-1', sourceOwner: 'o' }) },
   { name: 'exchange outbox', path: '/integrations/exchanges', api: '/api/v1/integrations/exchanges/outbound', cell: (i) => `mock:dest${i}`,
     row: (i) => ({ eventId: uid(i), destination: `mock:dest${i}`, purpose: 'p', contractVersion: 'v1', state: 'PENDING', attempts: 0, createdAt: '2026-01-02T11:00:00Z' }) },
 ];
@@ -92,3 +96,30 @@ for (const c of CASES) {
     });
   });
 }
+
+test('programme registers that page by number: another page is offered while the last one is full', async ({ page }) => {
+  const asked: string[] = [];
+  const row = (i: number) => ({ recordId: uid(i), enrolmentRef: `ENROL${i}`, episodeId: uid(1), patientLink: 'l', programmeRef: 'p', packId: uid(2), policyVersion: 'v1', stillConfirmed: true, latestOutcome: null, followUp: null });
+  await page.route(() => true, (r) => {
+    const t = r.request().resourceType();
+    if (t !== 'fetch' && t !== 'xhr') return r.fallback();
+    if (new URL(r.request().url()).pathname.endsWith('/access/me')) return r.fulfill({ json: { subject: 'tester', roles: ['auditor'], capabilities: caps } });
+    return r.fulfill({ json: [] });
+  });
+  await page.route((u) => u.pathname === '/api/v1/programmes/hiv/records', (r) => {
+    const n = Number(new URL(r.request().url()).searchParams.get('page') ?? 0);
+    asked.push(String(n));
+    return r.fulfill({ json: n === 0 ? Array.from({ length: 200 }, (_, k) => row(k + 1)) : [row(201), row(202), row(203)] });
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel(/access token/i).fill(jwt);
+  await page.getByRole('button', { name: /continue/i }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.goto('/programmes/hiv');
+  await expect(page.getByRole('status').filter({ hasText: 'Showing 200 entries' })).toBeVisible();
+  await expect(page.getByText(/most the page loads at once/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'All 203 entries are shown' })).toBeVisible();
+  await expect(page.getByText('ENROL203', { exact: true })).toHaveCount(1);
+  expect(asked).toEqual(['0', '1']);
+});

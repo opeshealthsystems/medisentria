@@ -317,3 +317,12 @@ begin
   insert into terminology_code(tenant_id,release_id,code,language,display) values (t,rel,'A41.9','en','Sepsis, unspecified'),(t,rel,'J18.9','en','Pneumonia, unspecified');
   insert into terminology_active(tenant_id,system_uri,release_id,action,approval_ref,content_sha256,actor) values (t,'http://hl7.org/fhir/sid/icd-10',rel,'PUBLISH','seed:synthetic-approval',repeat('0',64),'seed');
 end $$;
+
+-- Paging fixture: 205 outbound messages (more than one page of 200) so the real-stack run can prove Show more and cursor paging. Fixed purpose, synthetic.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111';
+begin
+  insert into ix_outbox(tenant_id,event_id,destination,purpose,contract_version,payload,payload_hash,created_by,created_at)
+    select t, ('88888888-8888-4888-8888-' || lpad(n::text, 12, '0'))::uuid, 'mock:ok', 'paging_seed', 'v1', '{"seed":' || n || '}', repeat('0', 64), 'seed', now() - (n || ' minutes')::interval
+    from generate_series(1, 205) n;
+end $$;

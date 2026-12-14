@@ -240,9 +240,12 @@ public class VaccinationCampaignService {
     public CampaignView detail(Principal p, UUID id) { gate.require(p, "CAMPAIGN_READ", READ); return view(p, id); }
 
     @Transactional(readOnly = true)
-    public List<CampaignView> campaigns(Principal p) {
+    public List<CampaignView> campaigns(Principal p) { return campaignsPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<CampaignView> campaignsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "CAMPAIGN_LIST", READ);
-        return db.queryForList("select campaign_id from cp_campaign where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i)).toList();
+        return Keyset.ofIds(db, "cp_campaign", "campaign_id", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> view(p, i));
     }
 
     /** Coverage and wastage by round. Coverage is null (not zero) unless every campaign of the round has an approved denominator. Exceptions list unbalanced lots, write-offs and over-target counts. */

@@ -82,13 +82,19 @@ public final class Keyset {
      */
     public static <T> Page<T> ofIds(org.springframework.jdbc.core.JdbcTemplate db, String table, String idColumn, String extraWhere, UUID tenantId, Object[] extraBinds,
                                     String cursor, Integer limit, java.util.function.Function<UUID, T> view) {
+        return ofIds(db, table, idColumn, "created_at", extraWhere, tenantId, extraBinds, cursor, limit, view);
+    }
+
+    /** As above for a list ordered by another timestamp column (for example detected_at). */
+    public static <T> Page<T> ofIds(org.springframework.jdbc.core.JdbcTemplate db, String table, String idColumn, String atColumn, String extraWhere, UUID tenantId, Object[] extraBinds,
+                                    String cursor, Integer limit, java.util.function.Function<UUID, T> view) {
         var after = after(cursor);
         int size = size(limit);
         Object[] leading = new Object[1 + extraBinds.length];
         leading[0] = tenantId;
         System.arraycopy(extraBinds, 0, leading, 1, extraBinds.length);
-        var rows = db.query("select " + idColumn + ", created_at from " + table + " where tenant_id=?" + extraWhere + " and " + seek("created_at", idColumn) + order("created_at", idColumn) + "limit ?",
-            keyed((rs, i) -> rs.getObject(idColumn, UUID.class), "created_at", idColumn), binds(after, size, leading));
+        var rows = db.query("select " + idColumn + ", " + atColumn + " from " + table + " where tenant_id=?" + extraWhere + " and " + seek(atColumn, idColumn) + order(atColumn, idColumn) + "limit ?",
+            keyed((rs, i) -> rs.getObject(idColumn, UUID.class), atColumn, idColumn), binds(after, size, leading));
         var pg = page(rows, size);
         return new Page<>(pg.items().stream().map(view).toList(), pg.nextCursor());
     }

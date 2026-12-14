@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.http.ResponseEntity;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -31,14 +32,14 @@ class ColdChainController {
     @GetMapping("/sensors") List<SensorView> sensors(@AuthenticationPrincipal Jwt jwt) { return service.sensors(Principal.from(jwt)); }
     @PostMapping("/sensors/{sensorRef}/calibrations") SensorView calibration(@AuthenticationPrincipal Jwt jwt, @PathVariable String sensorRef, @RequestBody CalibrationBody b) { return service.recordCalibration(Principal.from(jwt), b.calibrationId(), sensorRef, b.calibrationRef(), b.validFrom(), b.validUntil()); }
     @PostMapping("/lots") LotView lot(@AuthenticationPrincipal Jwt jwt, @RequestBody LotBody b) { return service.registerLot(Principal.from(jwt), b.lotId(), b.lotRef(), b.productRef(), b.locationRef()); }
-    @GetMapping("/lots") List<LotView> lots(@AuthenticationPrincipal Jwt jwt) { return service.lots(Principal.from(jwt)); }
+    @GetMapping("/lots") ResponseEntity<List<LotView>> lots(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.lotsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/policies") PolicyView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody PolicyBody b) { return service.proposePolicy(Principal.from(jwt), b.policyId(), b.productRef(), b.versionLabel(), b.minC(), b.maxC(), b.maxMinutesOutside()); }
-    @GetMapping("/policies") List<PolicyView> policies(@AuthenticationPrincipal Jwt jwt) { return service.policies(Principal.from(jwt)); }
+    @GetMapping("/policies") ResponseEntity<List<PolicyView>> policies(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.policiesPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/policies/{id}/decision") PolicyView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody PolicyDecisionBody b) { return service.decidePolicy(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @PostMapping("/readings") ReadingView ingest(@AuthenticationPrincipal Jwt jwt, @RequestBody ReadingBody b) { return service.ingest(Principal.from(jwt), b.readingId(), b.sensorRef(), b.lotRef(), b.reading(), b.unit(), b.observedAt()); }
-    @GetMapping("/readings") List<ReadingView> readings(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String sensorRef) { return service.readings(Principal.from(jwt), sensorRef); }
+    @GetMapping("/readings") ResponseEntity<List<ReadingView>> readings(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String sensorRef, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.readingsPage(Principal.from(jwt), sensorRef, cursor, limit).response(); }
     @GetMapping("/alerts") List<AlertView> alerts(@AuthenticationPrincipal Jwt jwt) { return service.alerts(Principal.from(jwt)); }
-    @GetMapping("/excursions") List<ExcursionView> excursions(@AuthenticationPrincipal Jwt jwt) { return service.excursions(Principal.from(jwt)); }
+    @GetMapping("/excursions") ResponseEntity<List<ExcursionView>> excursions(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.excursionsPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/excursions/{id}") ExcursionView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/excursions/{id}/quarantine-requests") ExcursionView request(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody QuarantineBody b) { return service.requestQuarantine(Principal.from(jwt), id, b.requestId(), b.reasonCode()); }
     @PostMapping("/excursions/{id}/quarantine-response") ExcursionView respond(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ResponseBody b) { return service.respondQuarantine(Principal.from(jwt), id, b.decision(), b.ref(), b.reasonCode()); }

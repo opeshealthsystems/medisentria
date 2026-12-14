@@ -178,15 +178,24 @@ public class LaboratoryService {
     public ResultView detail(Principal p, UUID id) { gate.require(p, "LAB_RESULT_READ", READ); return result(p, id); }
 
     @Transactional(readOnly = true)
-    public List<ResultView> results(Principal p) {
+    public List<ResultView> results(Principal p) { return resultsPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ResultView> resultsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "LAB_RESULT_LIST", READ);
-        return db.query(SELECT + "where r.tenant_id=? order by r.received_at desc limit 300", MAP, p.scope().tenantId());
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        return Keyset.page(db.query(SELECT + "where r.tenant_id=? and " + Keyset.seek("r.received_at", "r.result_id") + Keyset.order("r.received_at", "r.result_id") + "limit ?",
+            Keyset.keyed(MAP, "received_at", "result_id"), Keyset.binds(after, size, p.scope().tenantId())), size);
     }
 
     @Transactional(readOnly = true)
-    public List<DenominatorView> denominators(Principal p) {
+    public List<DenominatorView> denominators(Principal p) { return denominatorsPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<DenominatorView> denominatorsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "LAB_DENOMINATOR_LIST", READ);
-        return db.queryForList("select denominator_id from lab_denominator where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> denominator(p, i)).toList();
+        return Keyset.ofIds(db, "lab_denominator", "denominator_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> denominator(p, i));
     }
 
     /** Test positivity for a month (default: the current month), from verified effective results verified in that month. No figure without an approved denominator. */

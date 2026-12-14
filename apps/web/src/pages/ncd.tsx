@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { FacilityPicker } from '../components/FacilityPicker';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
@@ -39,7 +40,7 @@ export function NcdWorkspace() {
   const [ref, setRef] = useState('');
   const [plan, setPlan] = useState('');
   const [facility, setFacility] = useState('');
-  const records = useLoad(() => api<NcdRecord[]>('GET', `${N}/records`));
+  const records = usePagedList<NcdRecord>(`${N}/records`, undefined, 200);
   const cohort = useLoad(() => api<Eligible[]>('GET', `${N}/cohort`));
   const submit = async () => {
     const recordId = key.forContent({ pick, ref, plan, facility });
@@ -68,11 +69,12 @@ export function NcdWorkspace() {
       </Section>
       <Section title={t('ncdList')}>
         <Async load={records}>{(rows) => (
-          <Table caption={t('ncdList')} head={[t('ncdEnrolRef'), t('ncdActive'), t('ncdOutcome'), t('ncdFollowUp'), t('actions')]}
+          <Table paged caption={t('ncdList')} head={[t('ncdEnrolRef'), t('ncdActive'), t('ncdOutcome'), t('ncdFollowUp'), t('actions')]}
             rows={rows.map((r) => [r.enrolmentRef, r.active ? t('ncdYes') : t('ncdNo'), r.latestOutcome ? t(k(r.latestOutcome)) : t('ncdNoOutcome'),
               r.followUp ? t(r.followUp?.done ? 'ncdFollowDone' : r.followUp?.overdue ? 'ncdFollowOverdue' : 'ncdFollowOpen') : '—',
               <Link key={r.recordId} className="btn small" to={paths.record('programmesNcd', r.recordId)}>{t('openRecord')}</Link>])} />
         )}</Async>
+        <Pager list={records} count={records.data?.length ?? 0} />
       </Section>
     </Page>
   );

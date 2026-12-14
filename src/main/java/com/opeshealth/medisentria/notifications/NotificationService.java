@@ -250,7 +250,14 @@ public class NotificationService {
     public Report report(Principal p) {
         gate.require(p, "NOTIFICATION_REPORT", READ);
         Map<String, Long> byState = new TreeMap<>(); long failures = 0, onTime = 0, late = 0, overdue = 0;
-        for (MessageView m : list(p)) {
+        // Every message, page by page: a report must not silently stop at the first page.
+        List<MessageView> all = new ArrayList<>();
+        String cursor = null;
+        do {
+            var pg = page(p, "", new Object[] { p.scope().tenantId() }, cursor, null, "en");
+            all.addAll(pg.items()); cursor = pg.nextCursor();
+        } while (cursor != null);
+        for (MessageView m : all) {
             byState.merge(m.state(), 1L, Long::sum);
             if (m.attempts().stream().anyMatch(a -> a.httpStatus() >= 300)) failures++;
             if (m.ackBy() == null) continue;

@@ -1896,4 +1896,38 @@ test.describe.serial('forecasting on the real stack', () => {
     await expect(fr.getByText('Exactitude et limites par modèle').first()).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/forecasting-reports-fr-mobile.png`, fullPage: true });
   });
+  test('paging: an outbound list longer than one page is served by cursor, shows Show more, and loses or repeats nothing', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const admin = await asUser(browser, 'exadmin.synthetic', '/integrations/exchanges');
+    // The API: the first page is a plain array with the next cursor in a header; walking 80 at a time reaches every row exactly once.
+    const walked = await admin.evaluate(async () => {
+      const headers = { Authorization: `Bearer ${sessionStorage.getItem('medisentria.token')}` };
+      const ids: string[] = []; let cursor: string | null = null; let pages = 0; let firstIsArray = false;
+      do {
+        const r = await fetch(`/api/v1/integrations/exchanges/outbound?limit=80${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { headers });
+        const body = await r.json(); if (pages === 0) firstIsArray = Array.isArray(body);
+        for (const o of body) ids.push(o.eventId);
+        cursor = r.headers.get('X-Next-Cursor'); pages++;
+      } while (cursor && pages < 20);
+      const bad = await fetch('/api/v1/integrations/exchanges/outbound?cursor=not-a-cursor', { headers });
+      return { ids, pages, firstIsArray, badStatus: bad.status };
+    });
+    expect(walked.firstIsArray).toBe(true);
+    expect(walked.pages).toBeGreaterThanOrEqual(3);
+    expect(walked.ids.length).toBeGreaterThanOrEqual(205);
+    expect(new Set(walked.ids).size).toBe(walked.ids.length);
+    expect(walked.badStatus).toBe(400);
+    // The page: 200 rows, then Show more loads the rest; the cut-off notice is gone.
+    await expect(admin.getByRole('status').filter({ hasText: 'Showing 200 entries' })).toBeVisible();
+    await expect(admin.getByText(/most the page loads at once/)).toHaveCount(0);
+    await admin.getByRole('button', { name: 'Show more', exact: true }).click();
+    await expect(admin.getByRole('status').filter({ hasText: /All \d+ entries are shown/ })).toBeVisible();
+    await expect(admin.getByRole('button', { name: 'Show more', exact: true })).toHaveCount(0);
+    await admin.screenshot({ path: `${SHOTS}/paging-exchanges-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'exadmin.synthetic', '/integrations/exchanges', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('status').filter({ hasText: '200 entrées affichées' })).toBeVisible();
+    await expect(fr.getByRole('button', { name: 'Afficher plus', exact: true })).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/paging-exchanges-fr-mobile.png`, fullPage: true });
+  });
 });

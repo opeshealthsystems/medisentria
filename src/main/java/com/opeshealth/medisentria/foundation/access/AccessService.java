@@ -132,12 +132,18 @@ public class AccessService {
     }
 
     @Transactional(readOnly = true)
-    public List<GrantView> list(Principal p, String subject) {
+    public List<GrantView> list(Principal p, String subject) { return listPage(p, subject, null, null).items(); }
+
+    /** Plain grant list, keyset paged newest first (the filtered, searchable register is {@link #register}). */
+    @Transactional(readOnly = true)
+    public Keyset.Page<GrantView> listPage(Principal p, String subject, String cursor, Integer limit) {
         gate.require(p, "ACCESS_LIST", REVIEW);
-        if (subject != null && !subject.isBlank()) {
-            return db.query(SELECT + "where g.tenant_id=? and g.subject=? order by g.requested_at desc limit 200", MAP, p.scope().tenantId(), Check.match(subject, Check.OPAQUE, "subject"));
-        }
-        return db.query(SELECT + "where g.tenant_id=? order by g.requested_at desc limit 200", MAP, p.scope().tenantId());
+        String subj = subject != null && !subject.isBlank() ? Check.match(subject, Check.OPAQUE, "subject") : null;
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        return Keyset.page(db.query(SELECT.replace(" from access_grant g ", ", g.requested_at from access_grant g ") + "where g.tenant_id=? and (?::text is null or g.subject=?) and "
+            + Keyset.seek("g.requested_at", "g.grant_id") + Keyset.order("g.requested_at", "g.grant_id") + "limit ?",
+            Keyset.keyed(MAP, "requested_at", "grant_id"), Keyset.binds(after, size, p.scope().tenantId(), subj, subj)), size);
     }
 
     /** CORE-07-P01: register filtered by state, role and subject substring; keyset paging on (requested_at desc, grant_id). */

@@ -2956,6 +2956,7 @@ test.describe('confirmation before actions that cannot be undone (stubbed API: w
     const approved = { ...grant, state: 'APPROVED' };
     await stub(page, everything, {
       '/access/grants$': (r) => r.fulfill({ json: [approved] }),
+      '/access/grants/[0-9a-f-]{36}$': (r) => r.fulfill({ json: { grant: approved, requestedAt: '2026-01-01T09:00:00Z', decisions: [] } }),
       '/access/grants/.*/decision$': (r) => { decided.push(r.request().postDataJSON()); return r.fulfill({ json: { ...approved, state: 'REVOKED' } }); },
     });
     await signIn(page, `/sign-in?returnTo=/team-access/records/${ID}`);

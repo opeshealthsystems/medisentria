@@ -18,8 +18,9 @@ class AccessController {
     @PostMapping("/grants/{grantId}/decision") AccessService.GrantView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID grantId, @RequestBody DecisionBody body) {
         return service.decide(Principal.from(jwt), grantId, body.decision(), body.approvalRef());
     }
-    @GetMapping("/grants") List<AccessService.GrantView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String subject) {
-        return service.list(Principal.from(jwt), subject);
+    @GetMapping("/grants") org.springframework.http.ResponseEntity<List<AccessService.GrantView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String subject,
+            @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
+        return service.listPage(Principal.from(jwt), subject, cursor, limit).response();
     }
     @GetMapping("/register") AccessService.GrantPage register(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String state, @RequestParam(required = false) String role,
             @RequestParam(required = false) String search, @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "50") int limit) {

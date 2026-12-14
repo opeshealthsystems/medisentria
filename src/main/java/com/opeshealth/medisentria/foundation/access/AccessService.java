@@ -238,7 +238,7 @@ public class AccessService {
     @Transactional(readOnly = true)
     public ExpiryReport report(Principal p) {
         gate.require(p, "ACCESS_REPORT", REVIEW);
-        var expiring = db.query("select * from (" + SELECT + "where g.tenant_id=?) x where x.state='APPROVED' and x.valid_to<=clock_timestamp()+interval '30 days' order by x.valid_to limit 200",
+        var expiring = db.query("select * from (" + SELECT + "where g.tenant_id=?) x where x.state='APPROVED' and x.valid_to<=clock_timestamp()+interval '30 days' order by x.valid_to",
             MAP, p.scope().tenantId());
         return new ExpiryReport(expiring, audit.deniedByReason(p.scope()));
     }

@@ -23,7 +23,7 @@ export function AlertsWorkspace() {
   const nav = useNavigate();
   const key = useRequestKey();
   const ths = usePagedList<Threshold>(`${A}/thresholds`);
-  const evs = useLoad(() => api<Evaluation[]>('GET', `${A}/evaluations`));
+  const evs = usePagedList<Evaluation>(`${A}/evaluations`);
   const propose = useAction(); const decide = useAction(); const evalA = useAction();
   const [tf, setTf] = useState({ conditionCode: '', windowDays: '14', minCases: '3', minCompletenessPercent: '80', versionLabel: '' });
   const [approval, setApproval] = useState('');
@@ -60,9 +60,10 @@ export function AlertsWorkspace() {
       </Section>
       <Section title={t('alEvaluations')}>
         <Async load={evs}>{(rows) => rows.length === 0 ? <p className="muted">{t('alNone')}</p> : (
-          <Table caption={t('alEvaluations')} head={[t('alCondition'), t('alAsOf'), t('alCases'), t('alCompleteness'), t('status'), t('actions')]}
+          <Table paged caption={t('alEvaluations')} head={[t('alCondition'), t('alAsOf'), t('alCases'), t('alCompleteness'), t('status'), t('actions')]}
             rows={rows.map((x) => [x.conditionCode, x.asOf, String(x.caseCount), pct(x.completenessPercent), <Outcome key="o" s={x.outcome} />, <Link key={x.evaluationId} className="btn small" to={paths.record('surveillanceAlerts', x.evaluationId)}>{t('openRecord')}</Link>])} />
         )}</Async>
+        <Pager list={evs} count={evs.data?.length ?? 0} />
       </Section>
     </Page>
   );

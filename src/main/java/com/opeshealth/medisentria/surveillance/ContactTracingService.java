@@ -245,9 +245,18 @@ public class ContactTracingService {
 
     /** The register; versions awaiting a decision and versions in force are listed before the cap applies. */
     @Transactional(readOnly = true)
-    public List<PurposeView> purposes(Principal p) {
+    public List<PurposeView> purposes(Principal p) { return Keyset.all((c, n) -> purposesPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<PurposeView> purposesPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "CONTACT_PURPOSE_LIST", READ);
-        return db.query("select * from (" + PURPOSE_SELECT + ") x where x.tenant_id=? order by (x.state='PROPOSED') desc, x.in_force desc, x.purpose_ref, x.version desc limit 200", P_MAP, p.scope().tenantId());
+        UUID t = p.scope().tenantId();
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        return Keyset.register(cursor,
+            () -> db.query("select * from (" + PURPOSE_SELECT + ") x where x.tenant_id=? and (x.state='PROPOSED' or x.in_force) order by (x.state='PROPOSED') desc, x.in_force desc, x.purpose_ref, x.version desc", P_MAP, t),
+            () -> Keyset.page(db.query("select * from (" + PURPOSE_SELECT + ") x where x.tenant_id=? and not (x.state='PROPOSED' or x.in_force) and " + Keyset.seek("x.created_at", "x.purpose_id") + Keyset.order("x.created_at", "x.purpose_id") + "limit ?",
+                Keyset.keyed(P_MAP, "created_at", "purpose_id"), Keyset.binds(after, size, t)), size));
     }
 
     /**

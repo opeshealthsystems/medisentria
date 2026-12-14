@@ -2,7 +2,8 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -51,9 +52,9 @@ function parseValues(text: string, allowMissing: boolean): (number | null)[] | n
 export function ForecastingWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
-  const models = useLoad(() => api<Model[]>('GET', `${P}/models`));
-  const series = useLoad(() => api<Ser[]>('GET', `${P}/series`));
-  const runs = useLoad(() => api<Run[]>('GET', `${P}/runs`));
+  const models = usePagedList<Model>(`${P}/models`);
+  const series = usePagedList<Ser>(`${P}/series`);
+  const runs = usePagedList<Run>(`${P}/runs`);
   const mKey = useRequestKey(); const sKey = useRequestKey(); const rKey = useRequestKey();
   const mAct = useAction(); const sAct = useAction(); const rAct = useAction();
   const [badValues, setBadValues] = useState(false);
@@ -92,10 +93,10 @@ export function ForecastingWorkspace() {
       <Disclaimer />
       <Section title={t('fcModels')}>
         <Async load={models}>{(rows) => rows.length === 0 ? <p className="muted">{t('fcModelNone')}</p> : (
-          <Table caption={t('fcModels')} head={[t('fcModelKey'), t('fcVersion'), t('fcIndicator'), t('status'), t('actions')]}
+          <Table paged caption={t('fcModels')} head={[t('fcModelKey'), t('fcVersion'), t('fcIndicator'), t('status'), t('actions')]}
             rows={rows.map((x) => [t(`fcmodel.${x.modelKey}` as Key), x.modelVersion, indicator(t, x.indicatorKey), <ModelState key="s" m={x} />,
               <Link key={x.modelId} className="btn small" to={paths.record('analyticsForecasting', x.modelId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={models} count={models.data?.length ?? 0} />
       </Section>
       {can('analytics.forecasting.propose') && (
         <Section title={t('fcPropose')}>
@@ -120,9 +121,9 @@ export function ForecastingWorkspace() {
       <Section title={t('fcSeries')}>
         <p className="muted">{t('fcSeriesHelp')}</p>
         <Async load={series}>{(rows) => rows.length === 0 ? <p className="muted">{t('fcSeriesNone')}</p> : (
-          <Table caption={t('fcSeries')} head={[t('fcIndicator'), t('fcUnit'), t('fcFirstPeriod'), t('fcPoints'), t('fcMissing'), t('fcComplete')]}
+          <Table paged caption={t('fcSeries')} head={[t('fcIndicator'), t('fcUnit'), t('fcFirstPeriod'), t('fcPoints'), t('fcMissing'), t('fcComplete')]}
             rows={rows.map((x) => [indicator(t, x.indicatorKey), t(`fcunit.${x.unit}` as Key), day(x.firstPeriod, lang), String(x.pointCount), String(x.missingCount), String(x.completenessPercent)])} />
-        )}</Async>
+        )}</Async><Pager list={series} count={series.data?.length ?? 0} />
         {can('analytics.forecasting.propose') && (
           <Form busy={sAct.busy} submitLabel={t('fcSeriesDo')} onSubmit={registerSeries}>
             <Field label={t('fcIndicator')}>{(id) => <select id={id} value={s.indicatorKey} onChange={(e) => setS({ ...s, indicatorKey: e.target.value })}>{KEYS.map((k) => <option key={k} value={k}>{indicator(t, k)}</option>)}</select>}</Field>
@@ -145,10 +146,10 @@ export function ForecastingWorkspace() {
         </Section>)}
       <Section title={t('fcRuns')}>
         <Async load={runs}>{(rows) => rows.length === 0 ? <p className="muted">{t('fcRunNone')}</p> : (
-          <Table caption={t('fcRuns')} head={[t('fcIndicator'), t('fcVersion'), t('fcHorizon'), t('status'), t('actions')]}
+          <Table paged caption={t('fcRuns')} head={[t('fcIndicator'), t('fcVersion'), t('fcHorizon'), t('status'), t('actions')]}
             rows={rows.map((x) => [indicator(t, x.indicatorKey), x.modelVersion, String(x.horizon), x.visible ? <StatusBadge key="v" text={t('fcstate.APPROVED')} tone="success" /> : <StatusBadge key="v" text={t(`fcstate.${x.modelState}` as Key)} tone={tone(x.modelState)} />,
               <Link key={x.runId} className="btn small" to={paths.record('analyticsForecasting', x.runId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={runs} count={runs.data?.length ?? 0} />
       </Section>
     </Page>
   );

@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.reporting.IndicatorService.*;
 import java.util.List;
@@ -18,7 +19,7 @@ class IndicatorController {
     IndicatorController(IndicatorService service) { this.service = service; }
 
     @PostMapping IndicatorView define(@AuthenticationPrincipal Jwt jwt, @RequestBody DefineCommand b) { return service.define(Principal.from(jwt), b); }
-    @GetMapping List<IndicatorView> list(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping ResponseEntity<List<IndicatorView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
     @GetMapping("/snapshots/{id}") SnapshotView snapshot(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.snapshotDetail(Principal.from(jwt), id); }
     @GetMapping("/{id}") IndicatorView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
@@ -26,5 +27,5 @@ class IndicatorController {
     @PostMapping("/{id}/decision") IndicatorView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @PostMapping("/{id}/retirement") IndicatorView retire(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody RetireBody b) { return service.retire(Principal.from(jwt), id, b.approvalRef()); }
     @PostMapping("/{id}/snapshots") SnapshotView generate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody GenerateBody b) { return service.generate(Principal.from(jwt), b.snapshotId(), id, b.period()); }
-    @GetMapping("/{id}/snapshots") List<SnapshotView> snapshots(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.snapshots(Principal.from(jwt), id); }
+    @GetMapping("/{id}/snapshots") ResponseEntity<List<SnapshotView>> snapshots(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.snapshotsPage(Principal.from(jwt), id, cursor, limit).response(); }
 }

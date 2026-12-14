@@ -89,14 +89,21 @@ public class CommodityService {
         return pullRow(t, runId).orElseThrow();
     }
 
-    /** The latest source pulls (most recent first). */
+    /** Every source pull (most recent first), read page by page; the web reads pullsPage. */
     @Transactional
-    public List<PullView> pulls(Principal p) {
+    public List<PullView> pulls(Principal p) { return Keyset.all((c, n) -> pullsPage(p, c, n)); }
+
+    @Transactional
+    public Keyset.Page<PullView> pullsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "COMMODITY_SOURCE_PULL_LIST", OFFICER);
-        return db.query(PULL_SQL + " order by seq desc limit 50", (rs, n) -> pullOf(rs), p.scope().tenantId());
+        Long after = Keyset.afterSeq(cursor);
+        int size = Keyset.size(limit);
+        var rows = db.query(PULL_SQL + " and (?::bigint is null or seq < ?) order by seq desc limit ?", (rs, n) -> new Seq<>(pullOf(rs), rs.getLong("seq")), p.scope().tenantId(), after, after, size + 1);
+        var pg = Keyset.seqPage(rows, size, Seq::seq);
+        return new Keyset.Page<>(pg.items().stream().map(Seq::item).toList(), pg.nextCursor());
     }
 
-    private static final String PULL_SQL = "select run_id,source_ref,contract_version,outcome,received,unchanged,stale,refused,actor,occurred_at from cm_source_pull where tenant_id=?";
+    private static final String PULL_SQL = "select run_id,source_ref,contract_version,outcome,received,unchanged,stale,refused,actor,occurred_at,seq from cm_source_pull where tenant_id=?";
     private static PullView pullOf(ResultSet rs) throws SQLException {
         return new PullView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getInt(5), rs.getInt(6), rs.getInt(7), rs.getInt(8), rs.getString(9), rs.getTimestamp(10).toInstant());
     }
@@ -152,10 +159,21 @@ public class CommodityService {
         return r.getFirst();
     }
 
+    /** Every conversion, read page by page; the web reads conversionsPage. */
     @Transactional
-    public List<ConversionView> conversions(Principal p) {
+    public List<ConversionView> conversions(Principal p) { return Keyset.all((c, n) -> conversionsPage(p, c, n)); }
+
+    private record Seq<T>(T item, long seq) {}
+
+    @Transactional
+    public Keyset.Page<ConversionView> conversionsPage(Principal p, String cursor, Integer limit) {
         gate.requireScoped(p, "COMMODITY_LIST", READ); // approved unit conversions are tenant reference data, visible to facility-scoped readers too
-        return db.queryForList("select conversion_id from cm_conversion where tenant_id=? order by seq desc limit 500", UUID.class, p.scope().tenantId()).stream().map(i -> conversion(p, i)).toList();
+        Long after = Keyset.afterSeq(cursor);
+        int size = Keyset.size(limit);
+        var rows = db.query("select conversion_id, seq from cm_conversion where tenant_id=? and (?::bigint is null or seq < ?) order by seq desc limit ?",
+            (rs, n) -> new Seq<>(rs.getObject(1, UUID.class), rs.getLong(2)), p.scope().tenantId(), after, after, size + 1);
+        var pg = Keyset.seqPage(rows, size, Seq::seq);
+        return new Keyset.Page<>(pg.items().stream().map(r -> conversion(p, r.item())).toList(), pg.nextCursor());
     }
 
     // ---- snapshots ---------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -274,10 +292,10 @@ public class CommodityService {
         if (locs != null && !Arrays.asList(locs).contains(s.locationRef())) throw new FoundationExceptions.Missing(); // outside the caller's facilities: not found
         UUID t = p.scope().tenantId();
         Instant now = Instant.now();
-        var history = db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and s.product_code=? and s.lot_ref=? and s.location_ref=? order by s.source_version desc limit 100",
+        var history = db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and s.product_code=? and s.lot_ref=? and s.location_ref=? order by s.source_version desc",
             (rs, n) -> snapRow(rs, now), t, s.productCode(), s.lotRef(), s.locationRef());
         var lots = db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and s.product_code=? and s.location_ref=? and not exists (select 1 from cm_snapshot n where n.tenant_id=s.tenant_id and n.product_code=s.product_code and n.lot_ref=s.lot_ref and n.location_ref=s.location_ref and n.source_version>s.source_version)"
-            + " order by s.expiry_date asc nulls last, s.lot_ref, s.snapshot_id limit 200", (rs, n) -> snapRow(rs, now), t, s.productCode(), s.locationRef());
+            + " order by s.expiry_date asc nulls last, s.lot_ref, s.snapshot_id", (rs, n) -> snapRow(rs, now), t, s.productCode(), s.locationRef());
         var keyIds = history.stream().map(SnapshotView::snapshotId).toList();
         return new Detail(s, history, CommodityRules.fefo(lots, SnapshotView::lotRef, SnapshotView::expiryDate), redistributionsFor(t, keyIds));
     }
@@ -285,7 +303,7 @@ public class CommodityService {
     // ---- redistribution ----------------------------------------------------------------------------------------------------------------------------------------------------------
 
     private static final String RED_SQL = "select r.request_id,r.snapshot_id,s.product_code,s.lot_ref,s.location_ref,r.to_location_ref,r.base_quantity,s.base_unit,r.reason_code,r.requested_by,r.requested_at,"
-        + "x.decision,x.ref,x.actor,c.receipt_ref,c.received_base_quantity,c.actor,c.outcome from cm_redistribution r join cm_snapshot s on s.tenant_id=r.tenant_id and s.snapshot_id=r.snapshot_id"
+        + "x.decision,x.ref,x.actor,c.receipt_ref,c.received_base_quantity,c.actor,c.outcome,r.seq from cm_redistribution r join cm_snapshot s on s.tenant_id=r.tenant_id and s.snapshot_id=r.snapshot_id"
         + " left join cm_redistribution_response x on x.tenant_id=r.tenant_id and x.request_id=r.request_id left join cm_receipt c on c.tenant_id=r.tenant_id and c.request_id=r.request_id where r.tenant_id=? ";
     private static final String RED_SCOPE = "and (?::text[] is null or s.location_ref = any(?::text[]) or r.to_location_ref = any(?::text[])) ";
     private static RedistributionView redRow(ResultSet rs) throws SQLException {
@@ -303,11 +321,19 @@ public class CommodityService {
         return r.getFirst();
     }
 
+    /** Every redistribution the caller may see, read page by page; the web reads redistributionsPage. */
     @Transactional
-    public List<RedistributionView> redistributions(Principal p) {
+    public List<RedistributionView> redistributions(Principal p) { return Keyset.all((c, n) -> redistributionsPage(p, c, n)); }
+
+    @Transactional
+    public Keyset.Page<RedistributionView> redistributionsPage(Principal p, String cursor, Integer limit) {
         String[] locs = locations(gate.requireScoped(p, "COMMODITY_LIST", READ));
-        // The facility predicate runs in SQL before the limit.
-        return db.query(RED_SQL + RED_SCOPE + "order by r.seq desc limit 200", (rs, n) -> redRow(rs), p.scope().tenantId(), locs, locs, locs);
+        Long after = Keyset.afterSeq(cursor);
+        int size = Keyset.size(limit);
+        // The facility predicate runs in SQL before the page cut.
+        var rows = db.query(RED_SQL + RED_SCOPE + "and (?::bigint is null or r.seq < ?) order by r.seq desc limit ?", (rs, n) -> new Seq<>(redRow(rs), rs.getLong(19)), p.scope().tenantId(), locs, locs, locs, after, after, size + 1);
+        var pg = Keyset.seqPage(rows, size, Seq::seq);
+        return new Keyset.Page<>(pg.items().stream().map(Seq::item).toList(), pg.nextCursor());
     }
 
     /** A request to move stock from the snapshot's location. Only from the current, normalised snapshot, never more than it holds, and to an activated facility when the destination names one. */

@@ -291,21 +291,22 @@ public class MortalityService {
     }
 
     /** A summary only: reference, outcome, stage and exceptions. No person link and no cause of death. */
+    /** Every matching record, read page by page; the web reads recordsPage. */
     @Transactional
-    public List<Summary> records(Principal p, String status) {
+    public List<Summary> records(Principal p, String status) { return Keyset.all((c, n) -> recordsPage(p, status, c, n)); }
+
+    @Transactional
+    public Keyset.Page<Summary> recordsPage(Principal p, String status, String cursor, Integer limit) {
         gate.require(p, "MORTALITY_LIST", READ);
         UUID t = p.scope().tenantId();
-        List<Summary> out = new ArrayList<>();
-        // The status is derived per record, so the cap is applied after the status filter: an older matching record is never hidden behind newer non-matching ones.
+        // The status is derived per record, so the page is filled after the status filter (Keyset.filled): an older matching record is never hidden behind newer non-matching ones.
         boolean filtered = status != null && !status.isBlank();
-        for (UUID id : db.queryForList("select record_id from mort_record where tenant_id=? order by created_at desc" + (filtered ? "" : " limit 300"), UUID.class, t)) {
-            if (out.size() >= 300) break;
+        var pg = Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "mort_record", "record_id", "created_at", "", t, new Object[0], c, n, id -> {
             State s = state(t, id);
-            if (filtered && !s.status().equals(status)) continue;
-            out.add(new Summary(id, s.head().recordRef(), s.outcome().outcome(), s.outcome().eventTime(), s.status(), s.discrepancies(), s.head().createdAt()));
-        }
+            return new Summary(id, s.head().recordRef(), s.outcome().outcome(), s.outcome().eventTime(), s.status(), s.discrepancies(), s.head().createdAt());
+        }), s -> !filtered || s.status().equals(status));
         audit.record(p, "MORTALITY_LIST", "mort_record", "list", PURPOSE_NAME, "LISTED");
-        return out;
+        return pg;
     }
 
     @Transactional

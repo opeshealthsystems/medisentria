@@ -189,22 +189,31 @@ public class IndicatorService {
     @Transactional(readOnly = true)
     public IndicatorView detail(Principal p, UUID id) { gate.require(p, "INDICATOR_READ", READ); return view(p.scope().tenantId(), id); }
 
+    /** Every indicator version, read page by page; the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<IndicatorView> list(Principal p) {
+    public List<IndicatorView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    /** Newest first (key and version are shown on each row). */
+    @Transactional(readOnly = true)
+    public Keyset.Page<IndicatorView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "INDICATOR_LIST", READ);
         UUID t = p.scope().tenantId();
-        return db.queryForList("select indicator_id from ni_indicator where tenant_id=? order by indicator_key,version desc limit 200", UUID.class, t).stream().map(i -> view(t, i)).toList();
+        return Keyset.ofIds(db, "ni_indicator", "indicator_id", "created_at", "", t, new Object[0], cursor, limit, i -> view(t, i));
     }
 
     @Transactional(readOnly = true)
     public SnapshotView snapshotDetail(Principal p, UUID snapshotId) { gate.require(p, "INDICATOR_SNAPSHOT_READ", READ); return snapshot(p.scope().tenantId(), snapshotId); }
 
+    /** Every snapshot of one indicator, read page by page; the web reads snapshotsPage. */
     @Transactional(readOnly = true)
-    public List<SnapshotView> snapshots(Principal p, UUID indicatorId) {
+    public List<SnapshotView> snapshots(Principal p, UUID indicatorId) { return Keyset.all((c, n) -> snapshotsPage(p, indicatorId, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<SnapshotView> snapshotsPage(Principal p, UUID indicatorId, String cursor, Integer limit) {
         gate.require(p, "INDICATOR_SNAPSHOT_LIST", READ);
         UUID t = p.scope().tenantId();
         row(t, indicatorId);
-        return db.queryForList("select snapshot_id from ni_snapshot where tenant_id=? and indicator_id=? order by period desc limit 200", UUID.class, t, indicatorId).stream().map(i -> snapshot(t, i)).toList();
+        return Keyset.ofIds(db, "ni_snapshot", "snapshot_id", "created_at", " and indicator_id=?", t, new Object[] { indicatorId }, cursor, limit, i -> snapshot(t, i));
     }
 
     @Transactional(readOnly = true)

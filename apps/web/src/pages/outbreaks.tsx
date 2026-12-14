@@ -49,7 +49,7 @@ function OpenForm({ taken, onDone }: { taken: Set<string>; onDone: (id: string) 
 export function OutbreaksWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
-  const list = useLoad(() => api<Incident[]>('GET', `${O}/incidents`));
+  const list = usePagedList<Incident>(`${O}/incidents`);
   return (
     <Page areaKey="surveillanceOutbreaks" kind="workspace" title={t('nav.surveillanceOutbreaks')} description={t('desc.surveillanceOutbreaks')}>
       <Notice kind="info" role="note">{t('obNote')}</Notice>
@@ -58,10 +58,10 @@ export function OutbreaksWorkspace() {
           <Section title={t('obOpenTitle')}><OpenForm taken={new Set(rows.map((r) => r.signalRef))} onDone={(id) => nav(paths.record('surveillanceOutbreaks', id))} /></Section>)}
         <Section title={t('obIncidents')}>
           {rows.length === 0 ? <p className="muted">{t('obNone')}</p> : (
-            <Table caption={t('obIncidents')} head={[t('obRef'), t('obCondition'), t('obStatus'), t('obCommanderIs'), t('actions')]}
+            <Table paged caption={t('obIncidents')} head={[t('obRef'), t('obCondition'), t('obStatus'), t('obCommanderIs'), t('actions')]}
               rows={rows.map((x) => [x.incidentRef, x.conditionCode, <Stage key="s" s={x.status} />, x.commander, <Link key={x.incidentId} className="btn small" to={paths.record('surveillanceOutbreaks', x.incidentId)}>{t('openRecord')}</Link>])} />)}
         </Section>
-      </>)}</Async>
+      </>)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       <ProtocolSection />
     </Page>
   );
@@ -70,7 +70,7 @@ export function OutbreaksWorkspace() {
 interface Protocol { protocolId: string; protocolRef: string; version: number; conditionCode: string; title: string; steps: string; proposedBy: string; state: string; inForce: boolean }
 function ProtocolSection() {
   const { t, can } = useSession();
-  const list = useLoad(() => api<Protocol[]>('GET', `${O}/protocols`));
+  const list = usePagedList<Protocol>(`${O}/protocols`);
   const propose = useAction();
   const decide = useAction();
   const key = useRequestKey();
@@ -96,14 +96,14 @@ function ProtocolSection() {
       {propose.status}
       {can('surveillance.outbreaks.protocols.decide') && <Field label={t('obProtoApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={list}>{(rows) => (
-        <Table caption={t('obProtoTitle')} head={[t('obProtoRef'), t('obCondition'), t('obProtoVersion'), t('obProtoName'), t('obProtoSteps'), t('obStatus'), t('actions')]}
+        <Table paged caption={t('obProtoTitle')} head={[t('obProtoRef'), t('obCondition'), t('obProtoVersion'), t('obProtoName'), t('obProtoSteps'), t('obStatus'), t('actions')]}
           rows={rows.map((p) => [p.protocolRef, p.conditionCode,
             <span key="v">{`v${p.version}`}{p.inForce ? <> <strong>{t('obProtoInForce')}</strong></> : p.state === 'APPROVED' ? <span className="muted"> {t('obProtoReplaced')}</span> : null}</span>,
             p.title, p.steps, <StatusBadge key="s" text={t(`obProto${p.state}` as 'obProtoPROPOSED')} tone={p.state === 'APPROVED' ? 'success' : p.state === 'REJECTED' ? 'danger' : 'warning'} />,
             p.state === 'PROPOSED' && can('surveillance.outbreaks.protocols.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.protocolId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.protocolId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
-      )}</Async>
+      )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       {decide.status}
     </Section>
   );

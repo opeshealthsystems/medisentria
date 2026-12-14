@@ -286,13 +286,13 @@ public class PackService {
         gate.require(p, "PACK_REFERENCES", READ);
         UUID t = p.scope().tenantId();
         var policies = db.query("select c.policy_id,c.disease_code,c.code_system,c.code_version from case_policy c where c.tenant_id=? and exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='APPROVED')"
-            + " and not exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='REJECTED') order by c.proposed_at desc limit 200",
+            + " and not exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='REJECTED') order by c.proposed_at desc",
             (rs, i) -> new RefItem(rs.getObject(1, UUID.class), rs.getString(2) + " (" + rs.getString(3) + " " + rs.getString(4) + ")"), t);
-        var workflows = db.query("select d.def_id,d.workflow_key,d.version from wf_definition d where d.tenant_id=? and (select e.state from wf_definition_event e where e.tenant_id=d.tenant_id and e.def_id=d.def_id order by e.seq desc limit 1)='APPROVED' order by d.created_at desc limit 200",
+        var workflows = db.query("select d.def_id,d.workflow_key,d.version from wf_definition d where d.tenant_id=? and (select e.state from wf_definition_event e where e.tenant_id=d.tenant_id and e.def_id=d.def_id order by e.seq desc limit 1)='APPROVED' order by d.created_at desc",
             (rs, i) -> new RefItem(rs.getObject(1, UUID.class), rs.getString(2) + " v" + rs.getInt(3)), t);
-        var forms = db.query("select d.form_id,d.form_key,d.version from fm_form d where d.tenant_id=? and (select e.state from fm_form_event e where e.tenant_id=d.tenant_id and e.form_id=d.form_id order by e.seq desc limit 1)='APPROVED' order by d.created_at desc limit 200",
+        var forms = db.query("select d.form_id,d.form_key,d.version from fm_form d where d.tenant_id=? and (select e.state from fm_form_event e where e.tenant_id=d.tenant_id and e.form_id=d.form_id order by e.seq desc limit 1)='APPROVED' order by d.created_at desc",
             (rs, i) -> new RefItem(rs.getObject(1, UUID.class), rs.getString(2) + " v" + rs.getInt(3)), t);
-        var valueSets = db.query("select r.release_id,r.system_uri,r.version from terminology_release r where r.tenant_id=? and r.release_id=(select a.release_id from terminology_active a where a.tenant_id=r.tenant_id and a.system_uri=r.system_uri order by a.seq desc limit 1) order by r.imported_at desc limit 200",
+        var valueSets = db.query("select r.release_id,r.system_uri,r.version from terminology_release r where r.tenant_id=? and r.release_id=(select a.release_id from terminology_active a where a.tenant_id=r.tenant_id and a.system_uri=r.system_uri order by a.seq desc limit 1) order by r.imported_at desc",
             (rs, i) -> new RefItem(rs.getObject(1, UUID.class), rs.getString(2) + " " + rs.getString(3)), t);
         return new References(policies, workflows, forms, valueSets);
     }

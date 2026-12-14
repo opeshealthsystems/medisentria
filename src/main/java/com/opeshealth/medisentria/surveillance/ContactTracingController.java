@@ -22,7 +22,7 @@ class ContactTracingController {
 
     record PurposeDecisionBody(String decision, String approvalRef) {}
     @PostMapping("/purposes") PurposeView proposePurpose(@AuthenticationPrincipal Jwt jwt, @RequestBody PurposeCommand b) { return service.proposePurpose(Principal.from(jwt), b); }
-    @GetMapping("/purposes") List<PurposeView> purposes(@AuthenticationPrincipal Jwt jwt) { return service.purposes(Principal.from(jwt)); }
+    @GetMapping("/purposes") ResponseEntity<List<PurposeView>> purposes(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.purposesPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/purposes/{id}/decision") PurposeView decidePurpose(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody PurposeDecisionBody b) { return service.decidePurpose(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @PostMapping("/retention-runs") RetentionRun applyRetention(@AuthenticationPrincipal Jwt jwt) { return service.applyRetention(Principal.from(jwt)); }
     @GetMapping("/sets") ResponseEntity<List<SetView>> sets(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.setsPage(Principal.from(jwt), cursor, limit).response(); }

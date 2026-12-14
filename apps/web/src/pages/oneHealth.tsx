@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Notice, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when } from '../components/ui';
+import { Async, Field, Form, Notice, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -72,7 +73,7 @@ export function OneHealthWorkspace() {
   if (q.from) qs.set('from', new Date(q.from).toISOString());
   if (q.to) qs.set('to', new Date(q.to).toISOString());
   const query = qs.toString();
-  const list = useLoad(() => api<Signal[]>('GET', `${V}/signals${query ? `?${query}` : ''}`), [query]);
+  const list = usePagedList<Signal>(`${V}/signals${query ? `?${query}` : ''}`);
   return (
     <Page areaKey={AREA} kind="workspace" title={t('nav.surveillanceOneHealth')} description={t('desc.surveillanceOneHealth')}>
       <Notice kind="info" role="note">{t('ohNote')}</Notice>
@@ -89,10 +90,10 @@ export function OneHealthWorkspace() {
       <Async load={list}>{(rows) => (
         <Section title={t('ohSignals')}>
           {rows.length === 0 ? <p className="muted">{t('ohNone')}</p> : (
-            <Table caption={t('ohSignals')} head={[t('ohRef'), t('ohSector'), t('ohType'), t('ohArea'), t('ohObserved'), t('ohStatus'), t('actions')]}
+            <Table paged caption={t('ohSignals')} head={[t('ohRef'), t('ohSector'), t('ohType'), t('ohArea'), t('ohObserved'), t('ohStatus'), t('actions')]}
               rows={rows.map((x) => [x.signalRef, t(`ohsec.${x.sector}` as Key), x.signalType, `${x.areaName} (${x.areaCode})`, when(x.observedAt, lang), <Stage key="s" s={x.status} />,
                 <Link key={x.signalId} className="btn small" to={paths.record(AREA, x.signalId)}>{t('openRecord')}</Link>])} />)}
-        </Section>)}</Async>
+        </Section>)}</Async><Pager list={list} count={list.data?.length ?? 0} />
     </Page>
   );
 }

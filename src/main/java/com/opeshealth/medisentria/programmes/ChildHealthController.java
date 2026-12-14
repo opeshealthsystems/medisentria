@@ -26,7 +26,7 @@ class ChildHealthController {
 
     @PostMapping("/criteria") ChildHealthService.CriteriaView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody CriteriaBody b) { return service.proposeCriteria(Principal.from(jwt), b.criteriaId(), b.versionLabel(), b.rules()); }
     @PostMapping("/criteria/{id}/decision") ChildHealthService.CriteriaView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideCriteria(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
-    @GetMapping("/criteria") List<ChildHealthService.CriteriaView> criteria(@AuthenticationPrincipal Jwt jwt) { return service.criteriaSets(Principal.from(jwt)); }
+    @GetMapping("/criteria") ResponseEntity<List<ChildHealthService.CriteriaView>> criteria(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.criteriaSetsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/candidates") List<ChildHealthService.Candidate> candidates(@AuthenticationPrincipal Jwt jwt, @RequestBody ChildHealthService.ChildCommand b) { return service.findCandidates(Principal.from(jwt), b); }
     @PostMapping("/records") ChildHealthService.Registration register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.register(Principal.from(jwt), b.child(), b.decision()); }
     @GetMapping("/records") ResponseEntity<ChildHealthService.Page> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) LocalDate periodStart,

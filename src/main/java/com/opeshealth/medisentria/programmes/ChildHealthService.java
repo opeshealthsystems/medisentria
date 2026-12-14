@@ -132,10 +132,14 @@ public class ChildHealthService {
         return criteria(p, criteriaId);
     }
 
+    /** Every criteria set, read page by page; the web reads criteriaSetsPage. */
     @Transactional
-    public List<CriteriaView> criteriaSets(Principal p) {
+    public List<CriteriaView> criteriaSets(Principal p) { return Keyset.all((c, n) -> criteriaSetsPage(p, c, n)); }
+
+    @Transactional
+    public Keyset.Page<CriteriaView> criteriaSetsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "CHILD_HEALTH_CRITERIA_LIST", READ);
-        return db.queryForList("select criteria_id from ch_criteria_set where tenant_id=? order by created_at desc limit 50", UUID.class, t(p)).stream().map(id -> criteria(p, id)).toList();
+        return Keyset.ofIds(db, "ch_criteria_set", "criteria_id", "created_at", "", t(p), new Object[0], cursor, limit, id -> criteria(p, id));
     }
 
     private CriteriaView criteria(Principal p, UUID id) {

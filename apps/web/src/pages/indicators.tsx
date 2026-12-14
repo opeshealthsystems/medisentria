@@ -2,7 +2,8 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -32,7 +33,7 @@ export function IndicatorsWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const list = useLoad(() => api<Ind[]>('GET', I));
+  const list = usePagedList<Ind>(I);
   const create = useAction();
   const [f, setF] = useState({ key: '', version: '1', name: '', numeratorKey: FIGURES[8], denominatorKey: FIGURES[7], exclusionKeys: [] as string[], scale: 'PERCENT', unit: '', provenance: '' });
   const toggle = (k: string) => setF({ ...f, exclusionKeys: f.exclusionKeys.includes(k) ? (f.exclusionKeys ?? []).filter((x) => x !== k) : [...f.exclusionKeys, k] });
@@ -58,9 +59,9 @@ export function IndicatorsWorkspace() {
         </Section>)}
       <Section title={t('indiList')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('indiNone')}</p> : (
-          <Table caption={t('indiList')} head={[t('indiName'), t('indiVersion'), t('status'), t('actions')]}
+          <Table paged caption={t('indiList')} head={[t('indiName'), t('indiVersion'), t('status'), t('actions')]}
             rows={rows.map((x) => [x.name, `v${x.version}`, <State key="s" x={x} />, <Link key={x.indicatorId} className="btn small" to={paths.record('analyticsIndicators', x.indicatorId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );
@@ -70,7 +71,7 @@ export function IndicatorsRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
   const base = `${I}/${encodeURIComponent(id ?? '')}`;
   const ind = useLoad(() => api<Ind>('GET', base), [id]);
-  const snaps = useLoad(() => api<Snap[]>('GET', `${base}/snapshots`), [id]);
+  const snaps = usePagedList<Snap>(`${base}/snapshots`);
   const step = useAction();
   const fxStep = useAction();
   const gen = useAction();
@@ -138,10 +139,10 @@ export function IndicatorsRecordPage({ id }: { id?: string }) {
           </Section>)}
         <Section title={t('indiSnapshots')}>
           <Async load={snaps}>{(rows) => rows.length === 0 ? <p className="muted">{t('indiSnapshotNone')}</p> : (
-            <Table caption={t('indiSnapshots')} head={[t('indiPeriod'), t('indiResult'), t('indiSampleNum'), t('indiSampleDen'), t('dashFreshness')]}
+            <Table paged caption={t('indiSnapshots')} head={[t('indiPeriod'), t('indiResult'), t('indiSampleNum'), t('indiSampleDen'), t('dashFreshness')]}
               rows={rows.map((s) => [s.period, <Result key="r" s={s} />, s.status === 'VALUE' ? String(s.numerator) : '—', s.status === 'VALUE' ? String(s.denominator) : '—',
                 (s.feeds ?? []).map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ')])} />
-          )}</Async>
+          )}</Async><Pager list={snaps} count={snaps.data?.length ?? 0} />
           {snaps.data?.some((s) => s.status === 'UNDEFINED') && <Notice kind="info" role="note">{t('indiUndefinedNote')}</Notice>}
           {snaps.data?.some((s) => s.status === 'SUPPRESSED') && <Notice kind="info" role="note">{t('indiSuppressedNote')}</Notice>}
         </Section>

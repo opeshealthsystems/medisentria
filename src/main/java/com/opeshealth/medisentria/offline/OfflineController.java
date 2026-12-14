@@ -28,7 +28,7 @@ class OfflineController {
     @PostMapping("/devices/{id}/wipe-confirmation") DeviceView wipe(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody EvidenceBody b) { return service.confirmWipe(Principal.from(jwt), id, b.evidenceRef()); }
     @GetMapping("/devices/{id}/reference-data") ReferenceData reference(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.referenceData(Principal.from(jwt), id); }
     @PostMapping("/devices/{id}/batches") BatchResult sync(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody BatchBody b) { return service.sync(Principal.from(jwt), id, b.transactions()); }
-    @GetMapping("/devices/{id}/transactions") List<TxView> transactions(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.transactions(Principal.from(jwt), id); }
+    @GetMapping("/devices/{id}/transactions") ResponseEntity<List<TxView>> transactions(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.transactionsPage(Principal.from(jwt), id, cursor, limit).response(); }
     @PostMapping("/devices/{id}/transactions/{seq}/resolution") TxView resolve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable long seq, @RequestBody ResolveBody b) { return service.resolve(Principal.from(jwt), id, seq, b.decision(), b.rationaleRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
 }

@@ -23,8 +23,9 @@ class AntimicrobialResistanceController {
     @PostMapping("/observations") ObservationView receive(@AuthenticationPrincipal Jwt jwt, @RequestBody ReceiveBody b) {
         return service.receive(Principal.from(jwt), new ReceiveCommand(b.observationId(), b.labResultId(), b.isolateRef(), b.organismCode(), b.antimicrobialCode(), b.method(), b.breakpointVersion(), b.interpretation(), b.collectedOn(), b.facilityRef()));
     }
-    @GetMapping("/observations") List<ObservationView> observations(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period, @RequestParam(required = false) String state) {
-        return service.observations(Principal.from(jwt), period, state);
+    @GetMapping("/observations") ResponseEntity<List<ObservationView>> observations(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period, @RequestParam(required = false) String state,
+        @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
+        return service.observationsPage(Principal.from(jwt), period, state, cursor, limit).response();
     }
     @GetMapping("/observations/{id}") ObservationView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/observations/{id}/validation") ObservationView validate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ValidateBody b) { return service.validate(Principal.from(jwt), id, b.decision(), b.reasonCode()); }

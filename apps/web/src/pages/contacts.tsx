@@ -1,7 +1,7 @@
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, apiAll, apiPageBody, explain, pagedPath } from '../api';
 import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -25,10 +25,10 @@ type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const oTone = (s: string | null) => (s === 'SYMPTOMATIC' ? 'danger' : s === 'UNREACHABLE' ? 'warning' : s === 'REACHED' || s === 'CLEARED' ? 'success' : 'neutral') as 'danger' | 'warning' | 'success' | 'neutral';
 function Outcome({ s }: { s: string | null }) { const { t } = useSession(); return <StatusBadge text={s ? t(`cto.${s}` as Key) : t('ctNoOutcome')} tone={oTone(s)} />; }
 
-function ContactRows({ rows }: { rows: Contact[] }) {
+function ContactRows({ rows }: { rows: Contact[] }) { // always a keyset page (or more): the Pager sits with the caller
   const { t } = useSession();
   return rows.length === 0 ? <p className="muted">{t('ctNoContacts')}</p> : (
-    <Table caption={t('ctContacts')} head={[t('ctPersonShort'), t('ctExposureDate'), t('ctKind'), t('ctAssignee'), t('ctOutcome'), t('actions')]}
+    <Table paged caption={t('ctContacts')} head={[t('ctPersonShort'), t('ctExposureDate'), t('ctKind'), t('ctAssignee'), t('ctOutcome'), t('actions')]}
       rows={rows.map((c) => [c.personLink, c.exposureDate, t(`ctk.${c.exposureKind}` as Key), c.assignee ?? t('ctUnassigned'), <Outcome key="o" s={c.outcome} />,
         <Link key={c.contactId} className="btn small" to={paths.record('surveillanceContacts', c.contactId)}>{t('openRecord')}</Link>])} />);
 }
@@ -36,7 +36,7 @@ function ContactRows({ rows }: { rows: Contact[] }) {
 function RecordForm({ onDone }: { onDone: (id: string) => void }) {
   const { t } = useSession();
   const key = useRequestKey();
-  const incs = useLoad(() => api<Incident[]>('GET', '/surveillance/outbreaks/incidents'));
+  const incs = useLoad(() => apiAll<Incident>('/surveillance/outbreaks/incidents'));
   const rec = useAction();
   const [f, setF] = useState({ incidentId: '', personLink: '', exposureDate: new Date().toISOString().slice(0, 10), exposureKind: 'HOUSEHOLD', purposeRef: '', retentionUntil: '' });
   const go = async () => {
@@ -63,8 +63,19 @@ function RecordForm({ onDone }: { onDone: (id: string) => void }) {
 function SetCard({ s, onClosed }: { s: SetView; onClosed: () => void }) {
   const { t, can } = useSession();
   const [open, setOpen] = useState<IncidentContacts | null>(null);
+  const [next, setNext] = useState<string | null>(null);
+  const [more, setMore] = useState({ busy: false, error: null as string | null });
+  const { lang } = useSession();
   const show = useAction(); const close = useAction();
-  const load = async () => { const r = await show.run(() => api<IncidentContacts>('GET', `${C}/incidents/${encodeURIComponent(s.incidentId)}`)); if (r) setOpen(r); };
+  const base = `${C}/incidents/${encodeURIComponent(s.incidentId)}`;
+  // The body is the set with one page of its contacts; the next page's cursor travels in the X-Next-Cursor header.
+  const load = async () => { const r = await show.run(() => apiPageBody<IncidentContacts>(base)); if (r?.body) { setOpen(r.body); setNext(r.next); } };
+  const loadMore = async () => {
+    if (!next || more.busy) return;
+    setMore({ busy: true, error: null });
+    try { const r = await apiPageBody<IncidentContacts>(pagedPath(base, next)); if (r.body) setOpen((cur) => (cur ? { ...cur, contacts: [...cur.contacts, ...r.body!.contacts] } : r.body)); setNext(r.next); setMore({ busy: false, error: null }); }
+    catch (e) { setMore({ busy: false, error: explain(e, lang) }); }
+  };
   const doClose = async () => { const r = await close.run(() => api<SetView>('POST', `${C}/incidents/${encodeURIComponent(s.incidentId)}/close`, { reasonCode: 'retention_elapsed' })); if (r) onClosed(); };
   return (
     <>
@@ -73,7 +84,7 @@ function SetCard({ s, onClosed }: { s: SetView; onClosed: () => void }) {
         {can('surveillance.contacts.close') && s.restricted && !s.closedAt && <ConfirmButton label={t('ctClose')} disabled={close.busy} onConfirm={doClose} />}
       </div>
       {show.status}{close.status}
-      {open && <ContactRows rows={open.contacts} />}
+      {open && <><ContactRows rows={open.contacts} /><Pager list={{ hasMore: next !== null, loadMore, loadingMore: more.busy, moreError: more.error }} count={open.contacts.length} /></>}
     </>
   );
 }
@@ -82,14 +93,14 @@ export function ContactsWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const sets = usePagedList<SetView>(`${C}/sets`);
-  const mine = useLoad(() => (can('surveillance.contacts.outcome') ? api<Contact[]>('GET', `${C}/assigned`) : Promise.resolve([] as Contact[])));
+  const mine = usePagedList<Contact>(can('surveillance.contacts.outcome') ? `${C}/assigned` : null);
   return (
     <Page areaKey="surveillanceContacts" kind="workspace" title={t('nav.surveillanceContacts')} description={t('desc.surveillanceContacts')}>
       <Notice kind="info" role="note">{t('ctNote')}</Notice>
       {can('surveillance.contacts.create') && can('surveillance.outbreaks.read') && (
         <Section title={t('ctRecordTitle')}><RecordForm onDone={(id) => nav(paths.record('surveillanceContacts', id))} /></Section>)}
       {can('surveillance.contacts.outcome') && (
-        <Section title={t('ctMine')}><Async load={mine}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ctNoMine')}</p> : <ContactRows rows={rows} />)}</Async></Section>)}
+        <Section title={t('ctMine')}><Async load={mine}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ctNoMine')}</p> : <ContactRows rows={rows} />)}</Async><Pager list={mine} count={mine.data?.length ?? 0} /></Section>)}
       <Section title={t('ctSets')}>
         <Async load={sets}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ctNoSets')}</p> : (
           <>{rows.map((s) => (
@@ -112,7 +123,7 @@ export function ContactsWorkspace() {
 interface Purpose { purposeId: string; purposeRef: string; version: number; description: string; legalBasis: string; maxRetentionDays: number; proposedBy: string; state: string; inForce: boolean }
 function PurposeSection({ onRetention }: { onRetention: () => void }) {
   const { t, can } = useSession();
-  const list = useLoad(() => api<Purpose[]>('GET', `${C}/purposes`));
+  const list = usePagedList<Purpose>(`${C}/purposes`);
   const propose = useAction(); const decide = useAction(); const run = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ purposeRef: '', description: '', legalBasis: '', maxRetentionDays: '90' });
@@ -139,7 +150,7 @@ function PurposeSection({ onRetention }: { onRetention: () => void }) {
       {propose.status}
       {can('surveillance.contacts.purposes.decide') && <Field label={t('ctPuApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={list}>{(rows) => (
-        <Table caption={t('ctPuTitle')} head={[t('ctPurpose'), t('ctPuVersion'), t('ctPuDescription'), t('ctPuLegal'), t('ctPuMaxDays'), t('ctStatus'), t('actions')]}
+        <Table paged caption={t('ctPuTitle')} head={[t('ctPurpose'), t('ctPuVersion'), t('ctPuDescription'), t('ctPuLegal'), t('ctPuMaxDays'), t('ctStatus'), t('actions')]}
           rows={rows.map((p) => [p.purposeRef,
             <span key="v">{`v${p.version}`}{p.inForce ? <> <strong>{t('ctPuInForce')}</strong></> : p.state === 'APPROVED' ? <span className="muted"> {t('ctPuReplaced')}</span> : null}</span>,
             p.description, p.legalBasis, String(p.maxRetentionDays),
@@ -147,7 +158,7 @@ function PurposeSection({ onRetention }: { onRetention: () => void }) {
             p.state === 'PROPOSED' && can('surveillance.contacts.purposes.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.purposeId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.purposeId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
-      )}</Async>
+      )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       {decide.status}
       {can('surveillance.contacts.close') && (<>
         <p className="muted">{t('ctRetentionHelp')}</p>

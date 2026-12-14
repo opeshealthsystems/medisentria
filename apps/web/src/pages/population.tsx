@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { parseLines } from '../labels';
@@ -30,7 +31,7 @@ export function PopulationWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const list = useLoad(() => api<Ver[]>('GET', P));
+  const list = usePagedList<Ver>(P);
   const create = useAction();
   const look = useAction();
   const [found, setFound] = useState<Lookup | null>(null);
@@ -89,9 +90,9 @@ export function PopulationWorkspace() {
         </Section>)}
       <Section title={t('popList')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('popNone')}</p> : (
-          <Table caption={t('popList')} head={[t('popYear'), t('popKind'), t('popSource'), t('status'), t('actions')]}
+          <Table paged caption={t('popList')} head={[t('popYear'), t('popKind'), t('popSource'), t('status'), t('actions')]}
             rows={rows.map((x) => [String(x.referenceYear), <Kind key="k" k={x.kind} />, x.source, <State key="s" x={x} />, <Link key={x.versionId} className="btn small" to={paths.record('analyticsPopulation', x.versionId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

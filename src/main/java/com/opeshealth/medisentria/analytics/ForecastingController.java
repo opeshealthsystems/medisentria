@@ -18,7 +18,7 @@ class ForecastingController {
     ForecastingController(ForecastingService service) { this.service = service; }
 
     @PostMapping("/series") SeriesView registerSeries(@AuthenticationPrincipal Jwt jwt, @RequestBody SeriesCommand b) { return service.registerSeries(Principal.from(jwt), b); }
-    @GetMapping("/series") List<SeriesView> listSeries(@AuthenticationPrincipal Jwt jwt) { return service.listSeries(Principal.from(jwt)); }
+    @GetMapping("/series") ResponseEntity<List<SeriesView>> listSeries(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listSeriesPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/series/{id}") SeriesView series(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.seriesDetail(Principal.from(jwt), id); }
 
     @PostMapping("/models") ModelView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody ModelCommand b) { return service.proposeModel(Principal.from(jwt), b); }

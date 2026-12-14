@@ -169,11 +169,15 @@ public class AuditEvidenceService {
         return find(t, exportId).orElseThrow();
     }
 
+    /** Every export, read page by page; the web reads exportsPage. */
     @Transactional
-    public List<ExportView> exports(Principal p) {
+    public List<ExportView> exports(Principal p) { return Keyset.all((c, n) -> exportsPage(p, c, n)); }
+
+    @Transactional
+    public Keyset.Page<ExportView> exportsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "AUDIT_EXPORT_LIST", READ);
         UUID t = p.scope().tenantId();
-        var out = db.queryForList("select export_id from audit_export where tenant_id=? order by created_at desc limit 200", UUID.class, t).stream().map(i -> find(t, i).orElseThrow()).toList();
+        var out = Keyset.ofIds(db, "audit_export", "export_id", "created_at", "", t, new Object[0], cursor, limit, i -> find(t, i).orElseThrow());
         audit.record(p, "AUDIT_EXPORT_LIST", "audit_export", "list", PURPOSE, "VIEWED");
         return out;
     }

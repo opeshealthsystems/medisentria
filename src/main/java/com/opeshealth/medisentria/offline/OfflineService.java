@@ -233,13 +233,19 @@ public class OfflineService {
 
     // ------------------------------------------------------------------ review
     @Transactional(readOnly = true)
-    public List<TxView> transactions(Principal p, UUID deviceRef) {
+    public List<TxView> transactions(Principal p, UUID deviceRef) { return Keyset.all((c, n) -> transactionsPage(p, deviceRef, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<TxView> transactionsPage(Principal p, UUID deviceRef, String cursor, Integer limit) {
         gate.require(p, "OFFLINE_TRANSACTIONS", READ);
         device(p, deviceRef);
-        return db.query("select t.local_seq,t.subject_ref,t.base_version,t.finality,t.captured_at,t.device_hlc,t.server_hlc,t.outcome,t.reason,t.applied_version,t.received_at,"
-            + "(select c.decision from offline_conflict_event c where c.tenant_id=t.tenant_id and c.device_ref=t.device_ref and c.local_seq=t.local_seq) as res from offline_tx t where t.tenant_id=? and t.device_ref=? order by t.local_seq desc limit 200",
+        Long after = Keyset.afterSeq(cursor);
+        int size = Keyset.size(limit);
+        var rows = db.query("select t.local_seq,t.subject_ref,t.base_version,t.finality,t.captured_at,t.device_hlc,t.server_hlc,t.outcome,t.reason,t.applied_version,t.received_at,"
+            + "(select c.decision from offline_conflict_event c where c.tenant_id=t.tenant_id and c.device_ref=t.device_ref and c.local_seq=t.local_seq) as res from offline_tx t where t.tenant_id=? and t.device_ref=? and (?::bigint is null or t.local_seq<?) order by t.local_seq desc limit ?",
             (rs, i) -> new TxView(rs.getLong(1), rs.getString(2), rs.getInt(3), rs.getString(4), rs.getTimestamp(5).toInstant(), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9), (Integer) rs.getObject(10), rs.getTimestamp(11).toInstant(), rs.getString("res")),
-            p.scope().tenantId(), deviceRef);
+            p.scope().tenantId(), deviceRef, after, after, size + 1);
+        return Keyset.seqPage(rows, size, TxView::localSeq);
     }
 
     /** Resolves a conflict by a person, never by clock order. The person is not the device operator who made the edit. */

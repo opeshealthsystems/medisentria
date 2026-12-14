@@ -27,7 +27,7 @@ class SurveillanceController {
 
     @PostMapping("/policies") SurveillanceService.PolicyView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody SurveillanceService.PolicyCommand body) { return service.proposePolicy(Principal.from(jwt), body); }
     @PostMapping("/policies/{id}/decision") SurveillanceService.PolicyView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody body) { return service.decidePolicy(Principal.from(jwt), id, body.decision(), body.approvalRef()); }
-    @GetMapping("/policies") List<SurveillanceService.PolicyView> policies(@AuthenticationPrincipal Jwt jwt) { return service.policies(Principal.from(jwt)); }
+    @GetMapping("/policies") ResponseEntity<List<SurveillanceService.PolicyView>> policies(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.policiesPage(Principal.from(jwt), cursor, limit).response(); }
 
     @PostMapping("/signals") SurveillanceService.SignalView ingest(@AuthenticationPrincipal Jwt jwt, @RequestBody SurveillanceService.IngestCommand body) { return service.ingest(Principal.from(jwt), body); }
     @PostMapping("/signals/{id}/reevaluation") SurveillanceService.SignalView reevaluate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.reevaluate(Principal.from(jwt), id); }

@@ -307,9 +307,18 @@ public class OutbreakResponseService {
 
     /** The register, newest version first per reference; versions awaiting a decision and versions in force are listed before the cap applies. */
     @Transactional(readOnly = true)
-    public List<ProtocolView> protocols(Principal p) {
+    public List<ProtocolView> protocols(Principal p) { return Keyset.all((c, n) -> protocolsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ProtocolView> protocolsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "OUTBREAK_PROTOCOL_LIST", READ);
-        return db.query("select * from (" + PROTOCOL_SELECT + ") x where x.tenant_id=? order by (x.state='PROPOSED') desc, x.in_force desc, x.protocol_ref, x.version desc limit 200", P_MAP, p.scope().tenantId());
+        UUID t = p.scope().tenantId();
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        return Keyset.register(cursor,
+            () -> db.query("select * from (" + PROTOCOL_SELECT + ") x where x.tenant_id=? and (x.state='PROPOSED' or x.in_force) order by (x.state='PROPOSED') desc, x.in_force desc, x.protocol_ref, x.version desc", P_MAP, t),
+            () -> Keyset.page(db.query("select * from (" + PROTOCOL_SELECT + ") x where x.tenant_id=? and not (x.state='PROPOSED' or x.in_force) and " + Keyset.seek("x.created_at", "x.protocol_id") + Keyset.order("x.created_at", "x.protocol_id") + "limit ?",
+                Keyset.keyed(P_MAP, "created_at", "protocol_id"), Keyset.binds(after, size, t)), size));
     }
 
     /** Closes a decided incident: every task complete, and a review by a reviewer other than the commander. */

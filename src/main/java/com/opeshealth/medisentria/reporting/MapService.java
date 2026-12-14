@@ -186,7 +186,7 @@ public class MapService {
     public Report report(Principal p) {
         gate.require(p, "MAP_REPORT", READ);
         UUID t = p.scope().tenantId();
-        var geos = db.query("select v.version_id,v.authority_ref,v.effective_from from geography_version v where v.tenant_id=? and exists(select 1 from geography_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id and e.state='PUBLISHED') order by v.effective_from desc limit 50",
+        var geos = db.query("select v.version_id,v.authority_ref,v.effective_from from geography_version v where v.tenant_id=? and exists(select 1 from geography_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id and e.state='PUBLISHED') order by v.effective_from desc",
             (rs, i) -> new GeographyView(rs.getObject(1, UUID.class), rs.getString(2), rs.getDate(3).toLocalDate()), t);
         Map<String, Long> byState = new TreeMap<>(), byStatus = new TreeMap<>();
         db.query("select " + STATE + " as st,count(*) from map_snapshot x where x.tenant_id=? group by 1", rs -> { byState.put(rs.getString(1), rs.getLong(2)); }, t);

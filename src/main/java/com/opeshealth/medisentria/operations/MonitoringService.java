@@ -188,22 +188,25 @@ public class MonitoringService {
     public IncidentView detail(Principal p, UUID id) { gate.require(p, "MONITORING_READ", READ); return view(p, id); }
 
     @Transactional(readOnly = true)
-    public List<IncidentView> incidents(Principal p, String status, String search, LocalDate periodStart, LocalDate periodEnd) {
+    public List<IncidentView> incidents(Principal p, String status, String search, LocalDate periodStart, LocalDate periodEnd) { return Keyset.all((c, n) -> incidentsPage(p, status, search, periodStart, periodEnd, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<IncidentView> incidentsPage(Principal p, String status, String search, LocalDate periodStart, LocalDate periodEnd, String cursor, Integer limit) {
         gate.require(p, "MONITORING_LIST", READ);
         if (status != null && !status.isBlank()) Check.in(status, STATUSES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
-        return ids(p, periodStart, periodEnd, 500).stream().map(i -> view(p, i))
-            .filter(v -> status == null || status.isBlank() || v.status().equals(status))
-            .filter(v -> q.isEmpty() || v.serviceRef().toLowerCase(Locale.ROOT).contains(q) || v.metricRef().toLowerCase(Locale.ROOT).contains(q) || v.tenantScope().toLowerCase(Locale.ROOT).contains(q))
-            .limit(200).toList();
+        return Keyset.filled(cursor, limit, (c, n) -> idsPage(p, periodStart, periodEnd, c, n),
+            v -> (status == null || status.isBlank() || v.status().equals(status))
+                && (q.isEmpty() || v.serviceRef().toLowerCase(Locale.ROOT).contains(q) || v.metricRef().toLowerCase(Locale.ROOT).contains(q) || v.tenantScope().toLowerCase(Locale.ROOT).contains(q)));
     }
 
-    private List<UUID> ids(Principal p, LocalDate from, LocalDate to, int limit) {
+    /** One keyset page of incident views in the period (the period runs in SQL). */
+    private Keyset.Page<IncidentView> idsPage(Principal p, LocalDate from, LocalDate to, String cursor, Integer limit) {
         if (from != null && to != null && to.isBefore(from)) throw new IllegalArgumentException("Invalid periodEnd");
         Timestamp a = from == null ? Timestamp.from(Instant.EPOCH) : Timestamp.from(from.atStartOfDay(ZoneOffset.UTC).toInstant());
         Timestamp b = to == null ? Timestamp.from(Instant.parse("9999-01-01T00:00:00Z")) : Timestamp.from(to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
-        return db.queryForList("select incident_id from mon_incident where tenant_id=? and created_at>=? and created_at<? order by created_at desc limit " + limit, UUID.class, p.scope().tenantId(), a, b);
+        return Keyset.ofIds(db, "mon_incident", "incident_id", "created_at", " and created_at>=? and created_at<?", p.scope().tenantId(), new Object[] { a, b }, cursor, limit, i -> view(p, i));
     }
 
     /** SLO burn rate, availability and resource usage. Mean time to recover is null where nothing recovered (missing is never zero); the watermark is null when nothing was recorded. */
@@ -211,7 +214,7 @@ public class MonitoringService {
     public Report report(Principal p, LocalDate periodStart, LocalDate periodEnd) {
         gate.require(p, "MONITORING_REPORT", READ);
         UUID t = p.scope().tenantId();
-        var all = ids(p, periodStart, periodEnd, 5000).stream().map(i -> view(p, i)).toList();
+        var all = Keyset.all((c, n) -> idsPage(p, periodStart, periodEnd, c, n));
         long open = all.stream().filter(v -> !Set.of("RECOVERED", "REVIEWED").contains(v.status())).count();
         Map<String, Long> bySeverity = new TreeMap<>();
         for (String s : MonitoringRules.SEVERITIES) bySeverity.put(s, all.stream().filter(v -> v.severity().equals(s)).count());

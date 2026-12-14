@@ -142,4 +142,38 @@ public final class Keyset {
         List<T> items = new ArrayList<>(rows.subList(0, Math.min(size, rows.size())));
         return new Page<>(items, rows.size() > size ? ref.apply(items.getLast()) : null);
     }
+
+    /** Most rows read by one request for a list whose filter can only be applied after each row is built. */
+    public static final int SCAN_BUDGET = 2000;
+
+    /**
+     * Page of a list with a filter that is applied after each row is built (a derived status, a text search over the built view). Reads raw keyset pages of the requested size
+     * until enough rows pass the filter, the list ends, or the scan budget is spent; in the last case the page may be short (even empty) but still carries the cursor, so a
+     * later page can continue. The page may hold up to one raw page more than asked. Rows that pass are never skipped or repeated.
+     */
+    public static <T> Page<T> filled(String cursor, Integer limit, java.util.function.BiFunction<String, Integer, Page<T>> raw, java.util.function.Predicate<T> keep) {
+        int size = size(limit);
+        List<T> out = new ArrayList<>();
+        String next = cursor;
+        int scanned = 0;
+        do {
+            Page<T> pg = raw.apply(next, size);
+            scanned += size;
+            for (T item : pg.items()) if (keep.test(item)) out.add(item);
+            next = pg.nextCursor();
+        } while (next != null && out.size() < size && scanned < SCAN_BUDGET);
+        return new Page<>(out, next);
+    }
+
+    /**
+     * Governance registers (policies, protocols, purposes) list the versions awaiting a decision and the versions in force first. Those are always all returned on the
+     * first page (they are the ones a person must see); the rest of the history follows newest first by keyset, and later pages hold history only.
+     */
+    public static <T> Page<T> register(String cursor, java.util.function.Supplier<List<T>> pinned, java.util.function.Supplier<Page<T>> history) {
+        Page<T> h = history.get();
+        if (cursor != null && !cursor.isBlank()) return h;
+        List<T> items = new ArrayList<>(pinned.get());
+        items.addAll(h.items());
+        return new Page<>(items, h.nextCursor());
+    }
 }

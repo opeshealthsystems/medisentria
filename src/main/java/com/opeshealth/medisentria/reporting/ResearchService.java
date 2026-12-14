@@ -371,11 +371,16 @@ public class ResearchService {
     @Transactional(readOnly = true)
     public EvaluationView evaluationDetail(Principal p, UUID id) { gate.require(p, "RESEARCH_EVALUATION_READ", READ); return evaluationView(p.scope().tenantId(), id); }
 
+    /** Every evaluation version, read page by page; the web reads evaluationsPage. */
     @Transactional(readOnly = true)
-    public List<EvaluationView> evaluations(Principal p) {
+    public List<EvaluationView> evaluations(Principal p) { return Keyset.all((c, n) -> evaluationsPage(p, c, n)); }
+
+    /** Newest first (key and version are shown on each row). */
+    @Transactional(readOnly = true)
+    public Keyset.Page<EvaluationView> evaluationsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "RESEARCH_EVALUATION_LIST", READ);
         UUID t = p.scope().tenantId();
-        return db.queryForList("select evaluation_id from rs_evaluation where tenant_id=? order by evaluation_key,version desc limit 200", UUID.class, t).stream().map(i -> evaluationView(t, i)).toList();
+        return Keyset.ofIds(db, "rs_evaluation", "evaluation_id", "created_at", "", t, new Object[0], cursor, limit, i -> evaluationView(t, i));
     }
 
     /** Approved studies and the data-use audit: every study, what has been released, what is waiting, what expires soon, and how many released figures were withheld or missing. */

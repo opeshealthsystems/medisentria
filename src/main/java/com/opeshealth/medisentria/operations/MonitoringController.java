@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.operations;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.operations.MonitoringService.*;
 import java.time.LocalDate;
@@ -22,9 +23,10 @@ class MonitoringController {
     MonitoringController(MonitoringService service) { this.service = service; }
 
     @PostMapping("/incidents") IncidentView detect(@AuthenticationPrincipal Jwt jwt, @RequestBody DetectBody b) { return service.detect(Principal.from(jwt), b.incidentId(), b.serviceRef(), b.tenantScope(), b.severity(), b.metricRef(), b.sloTarget(), b.observedValue()); }
-    @GetMapping("/incidents") List<IncidentView> incidents(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search,
-        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodStart, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodEnd) {
-        return service.incidents(Principal.from(jwt), status, search, periodStart, periodEnd);
+    @GetMapping("/incidents") ResponseEntity<List<IncidentView>> incidents(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodStart, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodEnd,
+        @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
+        return service.incidentsPage(Principal.from(jwt), status, search, periodStart, periodEnd, cursor, limit).response();
     }
     @GetMapping("/incidents/{id}") IncidentView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/incidents/{id}/triage") IncidentView triage(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody TriageBody b) { return service.triage(Principal.from(jwt), id, b.blastRadius(), b.affectedServices(), b.incidentOwner()); }

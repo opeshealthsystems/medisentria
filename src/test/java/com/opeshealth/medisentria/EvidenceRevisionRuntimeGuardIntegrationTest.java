@@ -334,6 +334,30 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRequiresFoundationAppendOnlyTriggers() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        for (String name : List.of("audit_event", "identity_event", "access_grant", "access_grant_event",
+                "geography_version", "geography_unit", "geography_event", "facility_submission", "facility_event",
+                "terminology_release", "terminology_code", "terminology_mapping", "terminology_active")) {
+            String table = "public." + name;
+            String trigger = "immutable_" + name;
+            for (String mode : List.of("DISABLE TRIGGER", "ENABLE REPLICA TRIGGER")) {
+                try {
+                    admin.execute("alter table " + table + " " + mode + " " + trigger);
+                    assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                        "Runtime guard accepted inactive foundation trigger: " + name + " " + mode);
+                } finally {
+                    admin.execute("alter table " + table + " ENABLE TRIGGER " + trigger);
+                }
+                RuntimeDatabaseGuard.verify(db);
+            }
+        }
+    }
+
     @Test void legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

@@ -252,6 +252,32 @@ class EvidenceIntegrationTest {
         }
     }
 
+    @Test void malformedTextCannotEnterEvidenceCommandsAndValidUnicodeRoundTrips(){
+        String supplementary=Character.toString(0x1F600);
+        for(int field=0;field<3;field++){
+            Scope s=scope(); UUID episode=UUID.randomUUID();
+            var codes=new String[]{"urn:synthetic:codes","1","B"};
+            for(String malformed:java.util.List.of("A"+(char)0+"B","A"+(char)0xD800+"B",
+                    "A"+(char)0xDC00+"B","A"+(char)0xDC00+(char)0xD800)){
+                codes[field]=malformed;
+                assertThrows(IllegalArgumentException.class,()->new EvidenceService.Command(
+                    UUID.randomUUID(),1,codes[0],codes[1],codes[2],"CONFIRMED",UUID.randomUUID(),false));
+            }
+            assertTrue(service.snapshot(s).counts().isEmpty());
+            codes[field]=supplementary.repeat(field==0?80:40);
+            var valid=new EvidenceService.Command(UUID.randomUUID(),1,codes[0],codes[1],codes[2],
+                "CONFIRMED",UUID.randomUUID(),false);
+            assertEquals(valid,service.append(s,episode,valid).command());
+            assertEquals(valid,service.history(s,episode).getFirst().command());
+            assertEquals(valid,service.append(s,episode,valid).command());
+            var count=service.snapshot(s).counts().getFirst();
+            assertEquals(codes[0],count.codeSystem());
+            assertEquals(codes[1],count.codeVersion());
+            assertEquals(codes[2],count.diseaseCode());
+            assertEquals(1,count.recordedCases());
+        }
+    }
+
     private void assertRevisionViolation(Scope s,UUID episode,EvidenceService.Command command,boolean createEpisode){
         var error=assertThrows(DataAccessException.class,()->new TransactionTemplate(transactions).executeWithoutResult(status->{
             DatabaseScope.bind(db,s);

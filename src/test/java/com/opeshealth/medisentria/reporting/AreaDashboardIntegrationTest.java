@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class AreaDashboardIntegrationTest extends FoundationTestBase {
     @Autowired AreaDashboardService svc;
     @Autowired AccessService access;
+    @Autowired DataQualityService dq;
 
     /** Region R1 holds districts D1 (areas H1, H2) and D2 (area H3); region R2 holds district D3 (area H4). One active facility in each health area. */
     private record World(UUID tenant, UUID f1, UUID f2, UUID f3, UUID f4, String r1, String d1, String d2, String d3, String r2) {}
@@ -156,5 +157,34 @@ class AreaDashboardIntegrationTest extends FoundationTestBase {
         assertEquals(w.d1(), svc.district(principal(w.tenant(), who), null).areaCode());
         assertEquals("REVOKED", access.decide(principal(w.tenant(), approver), id, "REVOKE", "approval:syn-2").state());
         assertThrows(FoundationExceptions.Denied.class, () -> svc.district(principal(w.tenant(), who), null), "revoked");
+    }
+
+    @Test void anOmittedSmallGroupStillWithholdsTheTotal() { // T07: more than 200 rows
+        World w = world();
+        UUID big = null, small = null;
+        String h = "H1-" + w.d1().substring(3);
+        for (int i = 0; i <= 200; i++) { UUID f = facility(w.tenant(), String.format("SYN-F-%03d", i), h); if (i == 0) big = f; if (i == 200) small = f; }
+        overdue(w.tenant(), big, 6); overdue(w.tenant(), small, 3);
+        String o = subject("cap");
+        grant(w.tenant(), o, "district_data_officer", "area_dashboard", "area:" + w.d1());
+        View v = svc.district(principal(w.tenant(), o), null);
+        assertTrue(v.rowsCapped()); assertEquals(200, v.rows().size());
+        assertTrue(v.rows().stream().noneMatch(r -> "SYN-F-200".equals(r.name())), "the small facility is not listed");
+        assertEquals(6L, fig(v.rows().getFirst(), "REPORTS_OVERDUE").value());
+        FigureView total = fig(v.total(), "REPORTS_OVERDUE");
+        assertNull(total.value(), "6 visible and a total of 9 would reveal the omitted 3"); assertEquals("LINKED", total.status());
+    }
+
+    @Test void deniedDetectionsDoNotMakeQualityChecksLookFresh() { // T08
+        World w = world();
+        String a = subject("dq"), steward = subject("st"), stranger = subject("sx");
+        grant(w.tenant(), a, "facility_data_officer", "data_quality", "facility:" + w.f1());
+        grant(w.tenant(), steward, "data_steward", "data_quality");
+        grant(w.tenant(), stranger, "auditor", "audit_review");
+        assertThrows(FoundationExceptions.Denied.class, () -> dq.detect(principal(w.tenant(), stranger))); // audited DENY on DQ_DETECT
+        FigureView q = fig(svc.facility(principal(w.tenant(), a)).rows().getFirst(), "QUALITY_ISSUES_OPEN");
+        assertEquals("NO_DATA", q.status(), "a denied attempt is not a check that ran");
+        dq.detect(principal(w.tenant(), steward));
+        assertEquals("OK", fig(svc.facility(principal(w.tenant(), a)).rows().getFirst(), "QUALITY_ISSUES_OPEN").status());
     }
 }

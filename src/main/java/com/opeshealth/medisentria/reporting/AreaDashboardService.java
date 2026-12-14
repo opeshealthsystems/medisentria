@@ -207,16 +207,17 @@ public class AreaDashboardService {
             for (AreaFacility f : inside) byDistrict.computeIfAbsent(Optional.ofNullable(tree.ancestorAt(f.geographyCode(), "DISTRICT")).orElse(""), k -> new TreeSet<>()).add(f.facilityRef());
             byDistrict.forEach((code, set) -> groups.add(new Group(code.isEmpty() ? null : code, code.isEmpty() ? null : tree.name(code), "DISTRICT", null, code.isEmpty() ? null : tree.name(code), chosen.name(), set)));
         }
+        // Disclosure is decided over ALL groups, then only the first rows are listed: an omitted small group still withholds the total.
         boolean capped = groups.size() > MAX_AREA_ROWS;
-        List<Group> shown = capped ? groups.subList(0, MAX_AREA_ROWS) : groups;
         Collection<String> sources = SOURCES.keySet();
         Raw total = read(p, all, sources);
-        List<Raw> raws = shown.stream().map(g -> read(p, g.fac(), sources)).toList();
+        List<Raw> raws = groups.stream().map(g -> read(p, g.fac(), sources)).toList();
+        List<Group> shown = capped ? groups.subList(0, MAX_AREA_ROWS) : groups;
         List<List<FigureView>> figs = new ArrayList<>();
-        for (int i = 0; i <= shown.size(); i++) figs.add(new ArrayList<>());
+        for (int i = 0; i <= groups.size(); i++) figs.add(new ArrayList<>());
         for (Metric m : AREA_METRICS) {
             var r = AreaDisclosure.apply(total.values().get(m.key()), raws.stream().map(x -> x.values().get(m.key())).toList(), Disclosure.DEFAULT_THRESHOLD);
-            for (int i = 0; i < shown.size(); i++) figs.get(i).add(new FigureView(m.key(), r.rows().get(i).value(), r.rows().get(i).status(), m.source(), fresh(raws.get(i).marks().get(m.source()), now)));
+            for (int i = 0; i < groups.size(); i++) figs.get(i).add(new FigureView(m.key(), r.rows().get(i).value(), r.rows().get(i).status(), m.source(), fresh(raws.get(i).marks().get(m.source()), now)));
             figs.getLast().add(new FigureView(m.key(), r.total().value(), r.total().status(), m.source(), fresh(total.marks().get(m.source()), now)));
         }
         List<RowView> rows = new ArrayList<>();

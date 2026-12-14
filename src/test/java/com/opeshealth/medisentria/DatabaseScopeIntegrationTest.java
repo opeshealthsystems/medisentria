@@ -138,6 +138,46 @@ class DatabaseScopeIntegrationTest {
         assertEquals(subject,service.history(valid,episode).getFirst().actor());
     }
 
+    @Test void joinedTransactionCannotSwitchActorWithinSameFacility() {
+        Scope original=scope();
+        Scope other=new Scope(original.tenantId(),original.facilityId(),"different-synthetic-actor");
+        UUID accepted=UUID.randomUUID(), denied=UUID.randomUUID();
+        var tx=new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status->{
+            DatabaseScope.bind(db,original);
+            DatabaseScope.bind(db,original);
+            assertThrows(AccessDeniedException.class,()->DatabaseScope.bind(db,other));
+            assertEquals(original.actor(),db.queryForObject("select current_setting('medisentria.actor',true)",String.class));
+            assertEquals(original.actor(),service.append(original,accepted,command()).actor());
+        });
+        // A failed service call must roll back without creating an episode.
+        assertThrows(AccessDeniedException.class,()->tx.executeWithoutResult(status->{
+            DatabaseScope.bind(db,original);
+            service.append(other,denied,command());
+        }));
+        assertThrows(ApiErrors.Missing.class,()->service.history(original,denied));
+        assertEquals(original.actor(),service.history(original,accepted).getFirst().actor());
+        // A fresh transaction may use a different authorized actor in the same facility.
+        assertEquals(other.actor(),service.append(other,denied,command()).actor());
+        assertEquals(2L,service.snapshot(original).counts().getFirst().recordedCases());
+    }
+
+    @Test void partialTransactionScopeCannotBeCompletedByApplicationBinding() {
+        Scope s=scope();
+        var tx=new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status->{
+            db.queryForObject("select set_config('medisentria.tenant_id',?,true)",String.class,s.tenantId().toString());
+            db.queryForObject("select set_config('medisentria.facility_id',?,true)",String.class,s.facilityId().toString());
+            assertThrows(AccessDeniedException.class,()->DatabaseScope.bind(db,s));
+            assertNull(db.queryForObject("select nullif(current_setting('medisentria.actor',true),'')",String.class));
+            status.setRollbackOnly();
+        });
+        tx.executeWithoutResult(status->{
+            DatabaseScope.bind(db,s);
+            assertEquals(s.actor(),db.queryForObject("select current_setting('medisentria.actor',true)",String.class));
+        });
+    }
+
     @Test void bindingWithoutTransactionFailsClosed(){
         assertThrows(AccessDeniedException.class,()->DatabaseScope.bind(db,scope()));
     }

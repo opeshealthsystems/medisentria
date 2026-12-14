@@ -130,6 +130,27 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsReplacedAppendOnlyFunctionBody() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        String original = admin.queryForObject(
+            "select pg_get_functiondef('public.deny_evidence_mutation()'::regprocedure)", String.class);
+        assertNotNull(original);
+        try {
+            // Keep trigger bindings, function identity, language and invoker mode unchanged.
+            admin.execute("create or replace function public.deny_evidence_mutation() "
+                + "returns trigger language plpgsql as $$begin return old; end;$$");
+            assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                "Runtime guard accepted a replaced append-only function body");
+        } finally {
+            admin.execute(original);
+        }
+        RuntimeDatabaseGuard.verify(db);
+    }
+
     @Test void legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

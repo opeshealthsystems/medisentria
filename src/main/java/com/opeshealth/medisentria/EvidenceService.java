@@ -23,6 +23,8 @@ class EvidenceService {
     // Use exactly the runtime's Java whitespace set for PostgreSQL btrim, rather
     // than a locale-dependent regex or SQL's default space-only trimming.
     private static final String BLANK_CHARS=javaWhitespace();
+    // PostgreSQL varchar bounds count code points; Java String.length counts UTF-16 units.
+    private static final String SUPPLEMENTARY="["+Character.toString(0x10000)+"-"+Character.toString(0x10FFFF)+"]";
     private static String javaWhitespace() {
         var chars=new StringBuilder();
         for(int c=0;c<=Character.MAX_CODE_POINT;c++)
@@ -50,9 +52,12 @@ class EvidenceService {
                 or coalesce(min(revision) filter (where retracted)=1,false)
                 or coalesce(max(revision) filter (where retracted)<>max(revision),false)
                 or count(*) filter (where btrim(code_system,?)='' or btrim(code_version,?)=''
-                    or btrim(disease_code,?)='')>0
+                    or btrim(disease_code,?)=''
+                    or length(code_system)+regexp_count(code_system collate "C",?)>160
+                    or length(code_version)+regexp_count(code_version collate "C",?)>80
+                    or length(disease_code)+regexp_count(disease_code collate "C",?)>80)>0
             from episode_evidence where tenant_id=? and facility_id=? and episode_id=?
-            """,Boolean.class,BLANK_CHARS,BLANK_CHARS,BLANK_CHARS,scope.tenantId(),scope.facilityId(),episode));
+            """,Boolean.class,BLANK_CHARS,BLANK_CHARS,BLANK_CHARS,SUPPLEMENTARY,SUPPLEMENTARY,SUPPLEMENTARY,scope.tenantId(),scope.facilityId(),episode));
         if(invalid) throw new ApiErrors.Conflict();
         var replay=db.query("select "+COLUMNS+" from episode_evidence where tenant_id=? and facility_id=? and event_id=?",MAP,scope.tenantId(),scope.facilityId(),command.eventId());
         Evidence next=new Evidence(episode,command,scope.actor());
@@ -87,7 +92,10 @@ class EvidenceService {
         var rows=db.query("""
             with ranked as (
                 select code_system,code_version,disease_code,recorded_classification,retracted,revision,
-                    (btrim(code_system,?)='' or btrim(code_version,?)='' or btrim(disease_code,?)='') as invalid_code,
+                    (btrim(code_system,?)='' or btrim(code_version,?)='' or btrim(disease_code,?)=''
+                        or length(code_system)+regexp_count(code_system collate "C",?)>160
+                        or length(code_version)+regexp_count(code_version collate "C",?)>80
+                        or length(disease_code)+regexp_count(disease_code collate "C",?)>80) as invalid_code,
                     row_number() over(partition by episode_id order by revision desc) as latest_rank,
                     count(*) over(partition by episode_id) as revision_count
                 from episode_evidence where tenant_id=? and facility_id=?
@@ -108,7 +116,7 @@ class EvidenceService {
             """,(rs,i)->{
                 if(rs.getBoolean("invalid")) throw new ApiErrors.Conflict();
                 return new Count(rs.getString(1),rs.getString(2),rs.getString(3),rs.getLong(4),rs.getLong(5));
-            },BLANK_CHARS,BLANK_CHARS,BLANK_CHARS,s.tenantId(),s.facilityId());
+            },BLANK_CHARS,BLANK_CHARS,BLANK_CHARS,SUPPLEMENTARY,SUPPLEMENTARY,SUPPLEMENTARY,s.tenantId(),s.facilityId());
         return new Snapshot(List.copyOf(rows),"RECORDED_ROWS_ONLY_LAB_AND_ALERTS_UNVERIFIED");
     }
 }

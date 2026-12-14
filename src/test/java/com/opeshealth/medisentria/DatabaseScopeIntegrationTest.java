@@ -116,6 +116,28 @@ class DatabaseScopeIntegrationTest {
         RuntimeDatabaseGuard.verify(db);
     }
 
+    @Test void malformedInternalActorCannotBindOrCreateEvidence() {
+        Scope valid=scope();
+        UUID episode=UUID.randomUUID();
+        var command=command();
+        for(String subject:java.util.Arrays.asList(null, "", " ", "A"+(char)0+"B",
+                "A"+(char)0xD800+"B", "A"+(char)0xDC00+"B", "A".repeat(256))) {
+            Scope invalid=new Scope(valid.tenantId(),valid.facilityId(),subject);
+            new TransactionTemplate(transactions).executeWithoutResult(status->{
+                assertThrows(AccessDeniedException.class,()->DatabaseScope.bind(db,invalid));
+                assertNull(db.queryForObject("select nullif(current_setting('medisentria.tenant_id',true),'')",String.class));
+                assertNull(db.queryForObject("select nullif(current_setting('medisentria.facility_id',true),'')",String.class));
+            });
+            assertThrows(AccessDeniedException.class,()->service.append(invalid,episode,command));
+        }
+        assertThrows(ApiErrors.Missing.class,()->service.history(valid,episode));
+        assertTrue(service.snapshot(valid).counts().isEmpty());
+        String subject=Character.toString(0x1F600).repeat(127)+"A";
+        Scope unicode=new Scope(valid.tenantId(),valid.facilityId(),subject);
+        assertEquals(subject,service.append(unicode,episode,command).actor());
+        assertEquals(subject,service.history(valid,episode).getFirst().actor());
+    }
+
     @Test void bindingWithoutTransactionFailsClosed(){
         assertThrows(AccessDeniedException.class,()->DatabaseScope.bind(db,scope()));
     }

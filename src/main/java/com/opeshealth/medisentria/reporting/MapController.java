@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.reporting.MapService.*;
 import java.util.List;
@@ -17,7 +18,7 @@ class MapController {
     MapController(MapService service) { this.service = service; }
 
     @PostMapping SnapshotView create(@AuthenticationPrincipal Jwt jwt, @RequestBody CreateCommand b) { return service.create(Principal.from(jwt), b); }
-    @GetMapping List<SnapshotView> list(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping ResponseEntity<List<SnapshotView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
     @GetMapping("/{id}") SnapshotView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/{id}/decision") SnapshotView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef()); }

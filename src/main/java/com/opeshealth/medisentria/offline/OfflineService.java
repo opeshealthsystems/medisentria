@@ -126,10 +126,14 @@ public class OfflineService {
     @Transactional(readOnly = true)
     public DeviceView detail(Principal p, UUID id) { gate.require(p, "OFFLINE_READ", READ); return device(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<DeviceView> list(Principal p) {
+    public List<DeviceView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<DeviceView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "OFFLINE_LIST", READ);
-        return db.queryForList("select device_ref from offline_device where tenant_id=? order by created_at desc limit 300", UUID.class, p.scope().tenantId()).stream().map(i -> device(p, i)).toList();
+        return Keyset.ofIds(db, "offline_device", "device_ref", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> device(p, i));
     }
 
     private DeviceView activeFor(Principal p, UUID deviceRef, String action) {

@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.programmes;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import java.time.Instant;
 import java.util.List;
@@ -23,7 +24,7 @@ class MalariaController {
 
     @PostMapping("/definitions") MalariaService.DefinitionView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody DefinitionBody b) { return service.proposeDefinition(Principal.from(jwt), b.definitionId(), b.policyId()); }
     @PostMapping("/definitions/{id}/decision") MalariaService.DefinitionView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideDefinition(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
-    @GetMapping("/definitions") List<MalariaService.DefinitionView> definitions(@AuthenticationPrincipal Jwt jwt) { return service.definitions(Principal.from(jwt)); }
+    @GetMapping("/definitions") ResponseEntity<List<MalariaService.DefinitionView>> definitions(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.definitionsPage(Principal.from(jwt), cursor, limit).response(); }
 
     @PostMapping("/records") MalariaService.RecordView link(@AuthenticationPrincipal Jwt jwt, @RequestBody LinkBody b) { return service.link(Principal.from(jwt), b.recordId(), b.episodeId(), b.definitionId()); }
     @GetMapping("/records") List<MalariaService.RecordView> records(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "0") int page) { return service.list(Principal.from(jwt), page); }

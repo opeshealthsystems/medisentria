@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.offline;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.offline.OfflineService.*;
 import java.time.Instant;
@@ -21,7 +22,7 @@ class OfflineController {
     OfflineController(OfflineService service) { this.service = service; }
 
     @PostMapping("/devices") DeviceView enroll(@AuthenticationPrincipal Jwt jwt, @RequestBody EnrollBody b) { return service.enroll(Principal.from(jwt), b.deviceRef(), b.label(), b.operatorSubject(), b.publicKey(), b.expiresAt()); }
-    @GetMapping("/devices") List<DeviceView> list(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping("/devices") ResponseEntity<List<DeviceView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/devices/{id}") DeviceView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/devices/{id}/revocation") DeviceView revoke(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReasonBody b) { return service.revoke(Principal.from(jwt), id, b.reasonRef()); }
     @PostMapping("/devices/{id}/wipe-confirmation") DeviceView wipe(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody EvidenceBody b) { return service.confirmWipe(Principal.from(jwt), id, b.evidenceRef()); }

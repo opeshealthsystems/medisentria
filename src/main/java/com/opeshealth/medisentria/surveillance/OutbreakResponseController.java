@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.surveillance;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.surveillance.OutbreakResponseService.*;
 import java.time.Instant;
@@ -26,7 +27,7 @@ class OutbreakResponseController {
     OutbreakResponseController(OutbreakResponseService service) { this.service = service; }
 
     @PostMapping("/incidents") IncidentView open(@AuthenticationPrincipal Jwt jwt, @RequestBody OpenBody b) { return service.open(Principal.from(jwt), b.incidentId(), b.incidentRef(), b.signalRef(), b.commander()); }
-    @GetMapping("/incidents") List<IncidentView> incidents(@AuthenticationPrincipal Jwt jwt) { return service.incidents(Principal.from(jwt)); }
+    @GetMapping("/incidents") ResponseEntity<List<IncidentView>> incidents(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.incidentsPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/incidents/{id}") IncidentView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/incidents/{id}/investigate") IncidentView investigate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.investigate(Principal.from(jwt), id); }
     @PostMapping("/incidents/{id}/cases") IncidentView linkCase(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CaseBody b) { return service.linkCase(Principal.from(jwt), id, b.episodeId()); }

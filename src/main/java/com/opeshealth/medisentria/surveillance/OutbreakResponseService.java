@@ -330,10 +330,14 @@ public class OutbreakResponseService {
     @Transactional(readOnly = true)
     public IncidentView detail(Principal p, UUID id) { gate.require(p, "OUTBREAK_INCIDENT_READ", READ); return view(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads incidentsPage. */
     @Transactional(readOnly = true)
-    public List<IncidentView> incidents(Principal p) {
+    public List<IncidentView> incidents(Principal p) { return Keyset.all((c, n) -> incidentsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<IncidentView> incidentsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "OUTBREAK_INCIDENT_LIST", READ);
-        return db.queryForList("select incident_id from ob_incident where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i)).toList();
+        return Keyset.ofIds(db, "ob_incident", "incident_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> view(p, i));
     }
 
     /** Open incidents and response SLA: overdue tasks and the mean time from opening to the first recorded action (state change, link, task or transfer). */

@@ -89,10 +89,14 @@ public class MalariaService {
         return definition(p, definitionId);
     }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads definitionsPage. */
     @Transactional(readOnly = true)
-    public List<DefinitionView> definitions(Principal p) {
+    public List<DefinitionView> definitions(Principal p) { return Keyset.all((c, n) -> definitionsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<DefinitionView> definitionsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "MALARIA_DEFINITION_LIST", READ);
-        return db.queryForList("select definition_id from malaria_definition where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> definition(p, id)).toList();
+        return Keyset.ofIds(db, "malaria_definition", "definition_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> definition(p, id));
     }
 
     // ------------------------------------------------------------------ records

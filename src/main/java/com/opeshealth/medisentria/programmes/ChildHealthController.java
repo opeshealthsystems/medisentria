@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.programmes;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import java.time.LocalDate;
 import java.util.List;
@@ -28,8 +29,9 @@ class ChildHealthController {
     @GetMapping("/criteria") List<ChildHealthService.CriteriaView> criteria(@AuthenticationPrincipal Jwt jwt) { return service.criteriaSets(Principal.from(jwt)); }
     @PostMapping("/candidates") List<ChildHealthService.Candidate> candidates(@AuthenticationPrincipal Jwt jwt, @RequestBody ChildHealthService.ChildCommand b) { return service.findCandidates(Principal.from(jwt), b); }
     @PostMapping("/records") ChildHealthService.Registration register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.register(Principal.from(jwt), b.child(), b.decision()); }
-    @GetMapping("/records") ChildHealthService.Page list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) LocalDate periodStart,
-        @RequestParam(required = false) LocalDate periodEnd, @RequestParam(required = false) String search) { return service.list(Principal.from(jwt), status, periodStart, periodEnd, search); }
+    @GetMapping("/records") ResponseEntity<ChildHealthService.Page> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) LocalDate periodStart,
+        @RequestParam(required = false) LocalDate periodEnd, @RequestParam(required = false) String search, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
+        return service.listPage(Principal.from(jwt), status, periodStart, periodEnd, search, cursor, limit).response(); }
     @GetMapping("/records/{id}") ChildHealthService.RecordView record(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/records/{id}/measurements") ChildHealthService.RecordView measure(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ChildHealthService.MeasurementCommand b) { return service.recordMeasurement(Principal.from(jwt), id, b); }
     @PostMapping("/records/{id}/measurements/{measurementId}/verification") ChildHealthService.RecordView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID measurementId, @RequestBody VerifyBody b) { return service.verifyMeasurement(Principal.from(jwt), id, measurementId, b.decision(), b.reasonCode()); }

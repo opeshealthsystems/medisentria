@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.foundation.audit;
 
+import com.opeshealth.medisentria.foundation.Keyset;
 import com.opeshealth.medisentria.DatabaseScope;
 import com.opeshealth.medisentria.foundation.Check;
 import com.opeshealth.medisentria.foundation.FoundationExceptions;

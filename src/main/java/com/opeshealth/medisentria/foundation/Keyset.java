@@ -41,6 +41,15 @@ public final class Keyset {
         }
     }
 
+    /** A page whose body is one object (not an array) that carries the page's rows; the cursor still travels in the header. */
+    public record Paged<T>(T item, String nextCursor) {
+        public ResponseEntity<T> response() {
+            var b = ResponseEntity.ok();
+            if (nextCursor != null) b.header(HEADER, nextCursor).header("Access-Control-Expose-Headers", HEADER);
+            return b.body(item);
+        }
+    }
+
     public static After after(String cursor) {
         if (cursor == null || cursor.isBlank()) return After.START;
         try {
@@ -93,8 +102,9 @@ public final class Keyset {
         Object[] leading = new Object[1 + extraBinds.length];
         leading[0] = tenantId;
         System.arraycopy(extraBinds, 0, leading, 1, extraBinds.length);
-        var rows = db.query("select " + idColumn + ", " + atColumn + " from " + table + " where tenant_id=?" + extraWhere + " and " + seek(atColumn, idColumn) + order(atColumn, idColumn) + "limit ?",
-            keyed((rs, i) -> rs.getObject(idColumn, UUID.class), atColumn, idColumn), binds(after, size, leading));
+        // Columns may carry an alias prefix (c.child_id); they are re-labelled so the row mapper does not depend on how they are written.
+        var rows = db.query("select " + idColumn + " as k_id, " + atColumn + " as k_at from " + table + " where tenant_id=?" + extraWhere + " and " + seek(atColumn, idColumn) + order(atColumn, idColumn) + "limit ?",
+            keyed((rs, i) -> rs.getObject("k_id", UUID.class), "k_at", "k_id"), binds(after, size, leading));
         var pg = page(rows, size);
         return new Page<>(pg.items().stream().map(view).toList(), pg.nextCursor());
     }
@@ -120,5 +130,16 @@ public final class Keyset {
     public static <T> Page<T> seqPage(List<T> rows, int size, java.util.function.ToLongFunction<T> seq) {
         List<T> items = new ArrayList<>(rows.subList(0, Math.min(size, rows.size())));
         return new Page<>(items, rows.size() > size ? String.valueOf(seq.applyAsLong(items.getLast())) : null);
+    }
+
+    /** Lists ordered by a text reference ascending (sensor_ref and the like, characters limited by Check.OPAQUE): the cursor is the last reference served. */
+    public static String afterRef(String cursor) {
+        if (cursor == null || cursor.isBlank()) return null;
+        try { return Check.match(cursor, Check.OPAQUE, "cursor"); } catch (RuntimeException ex) { throw new IllegalArgumentException("Invalid cursor"); }
+    }
+    /** rows were read with limit size+1 in reference order. */
+    public static <T> Page<T> refPage(List<T> rows, int size, java.util.function.Function<T, String> ref) {
+        List<T> items = new ArrayList<>(rows.subList(0, Math.min(size, rows.size())));
+        return new Page<>(items, rows.size() > size ? ref.apply(items.getLast()) : null);
     }
 }

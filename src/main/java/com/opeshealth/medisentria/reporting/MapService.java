@@ -171,11 +171,15 @@ public class MapService {
     @Transactional(readOnly = true)
     public SnapshotView detail(Principal p, UUID id) { gate.require(p, "MAP_READ", READ); return view(p.scope().tenantId(), id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<SnapshotView> list(Principal p) {
+    public List<SnapshotView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<SnapshotView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "MAP_LIST", READ);
         UUID t = p.scope().tenantId();
-        return db.queryForList("select snapshot_id from map_snapshot where tenant_id=? order by created_at desc limit 200", UUID.class, t).stream().map(i -> view(t, i)).toList();
+        return Keyset.ofIds(db, "map_snapshot", "snapshot_id", "created_at", "", t, new Object[0], cursor, limit, i -> view(t, i));
     }
 
     @Transactional(readOnly = true)

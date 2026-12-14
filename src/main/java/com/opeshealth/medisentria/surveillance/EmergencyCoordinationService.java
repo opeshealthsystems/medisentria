@@ -286,10 +286,14 @@ public class EmergencyCoordinationService {
     @Transactional(readOnly = true)
     public EmergencyView detail(Principal p, UUID id) { gate.require(p, "EMERGENCY_READ", READ); return view(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads emergenciesPage. */
     @Transactional(readOnly = true)
-    public List<EmergencyView> emergencies(Principal p) {
+    public List<EmergencyView> emergencies(Principal p) { return Keyset.all((c, n) -> emergenciesPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<EmergencyView> emergenciesPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "EMERGENCY_LIST", READ);
-        return db.queryForList("select emergency_id from ec_emergency where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i)).toList();
+        return Keyset.ofIds(db, "ec_emergency", "emergency_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> view(p, i));
     }
 
     /** Open emergencies by level, unfulfilled resource requests, overdue actions and communications issued versus waiting for approval. Closed emergencies count only in the totals. */

@@ -48,7 +48,7 @@ class SurveillanceController {
     @PostMapping("/signals/{id}/split") EpisodeService.EpisodeView split(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SplitBody body) { return episodes.split(Principal.from(jwt), id, body.episodeId(), body.reasonCode()); }
     @GetMapping("/signals/{id}/episode-candidates") List<UUID> candidates(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return episodes.candidateEpisodes(Principal.from(jwt), id); }
     @PostMapping("/episodes/{id}/correction") EpisodeService.EpisodeView correct(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CorrectBody body) { return episodes.correct(Principal.from(jwt), id, body.classification(), body.reasonCode()); }
-    @GetMapping("/episodes") List<EpisodeService.EpisodeView> episodeList(@AuthenticationPrincipal Jwt jwt) { return episodes.list(Principal.from(jwt)); }
+    @GetMapping("/episodes") ResponseEntity<List<EpisodeService.EpisodeView>> episodeList(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return episodes.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/episodes/{id}") EpisodeService.EpisodeView episode(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return episodes.detail(Principal.from(jwt), id); }
     @GetMapping("/episode-report") EpisodeService.EpisodeReport episodeReport(@AuthenticationPrincipal Jwt jwt) { return episodes.report(Principal.from(jwt)); }
 }

@@ -157,10 +157,14 @@ public class PortalService {
     @Transactional(readOnly = true)
     public ClientView detail(Principal p, UUID id) { gate.require(p, "PORTAL_READ", READ); return client(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<ClientView> list(Principal p) {
+    public List<ClientView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ClientView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "PORTAL_LIST", READ);
-        return db.queryForList("select client_id from api_client where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> client(p, i)).toList();
+        return Keyset.ofIds(db, "api_client", "client_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> client(p, i));
     }
 
     @Transactional(readOnly = true)

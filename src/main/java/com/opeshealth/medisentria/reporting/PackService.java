@@ -300,10 +300,14 @@ public class PackService {
     @Transactional(readOnly = true)
     public PackView detail(Principal p, UUID id) { gate.require(p, "PACK_READ", READ); return pack(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads packsPage. */
     @Transactional(readOnly = true)
-    public List<PackView> packs(Principal p) {
+    public List<PackView> packs(Principal p) { return Keyset.all((c, n) -> packsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<PackView> packsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "PACK_LIST", READ);
-        return db.queryForList("select pack_id from pk_pack where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> pack(p, i)).toList();
+        return Keyset.ofIds(db, "pk_pack", "pack_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> pack(p, i));
     }
 
     @Transactional(readOnly = true)

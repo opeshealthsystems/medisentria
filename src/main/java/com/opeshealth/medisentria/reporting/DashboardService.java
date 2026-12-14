@@ -92,10 +92,14 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public SnapshotView detail(Principal p, UUID id) { gate.require(p, "DASHBOARD_SNAPSHOT_READ", READ); return snapshot(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<SnapshotView> list(Principal p) {
+    public List<SnapshotView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<SnapshotView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "DASHBOARD_SNAPSHOT_LIST", READ);
-        return db.queryForList("select snapshot_id from dash_snapshot where tenant_id=? order by created_at desc limit 100", UUID.class, p.scope().tenantId()).stream().map(i -> snapshot(p, i)).toList();
+        return Keyset.ofIds(db, "dash_snapshot", "snapshot_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> snapshot(p, i));
     }
 
     @Transactional

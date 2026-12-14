@@ -257,11 +257,15 @@ public class ForecastingService {
         return runView(t, c.runId());
     }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listRunsPage. */
     @Transactional(readOnly = true)
-    public List<RunView> listRuns(Principal p) {
+    public List<RunView> listRuns(Principal p) { return Keyset.all((c, n) -> listRunsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<RunView> listRunsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "FORECAST_LIST", READ);
         UUID t = p.scope().tenantId();
-        return db.queryForList("select run_id from fc_run where tenant_id=? order by created_at desc, run_id limit 200", UUID.class, t).stream().map(i -> runView(t, i)).toList();
+        return Keyset.ofIds(db, "fc_run", "run_id", "created_at", "", t, new Object[0], cursor, limit, i -> runView(t, i));
     }
 
     // ---- monitoring ---------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -297,11 +301,15 @@ public class ForecastingService {
 
     // ---- reads --------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listModelsPage. */
     @Transactional(readOnly = true)
-    public List<ModelView> listModels(Principal p) {
+    public List<ModelView> listModels(Principal p) { return Keyset.all((c, n) -> listModelsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ModelView> listModelsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "FORECAST_LIST", READ);
         UUID t = p.scope().tenantId();
-        return db.queryForList("select model_id from fc_model where tenant_id=? order by created_at desc, model_id limit 200", UUID.class, t).stream().map(i -> modelView(t, i, false)).toList();
+        return Keyset.ofIds(db, "fc_model", "model_id", "created_at", "", t, new Object[0], cursor, limit, i -> modelView(t, i, false));
     }
 
     @Transactional(readOnly = true)

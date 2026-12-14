@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.programmes;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.programmes.PreventionCampaignService.*;
 import java.time.LocalDate;
@@ -24,7 +25,7 @@ class PreventionCampaignController {
     PreventionCampaignController(PreventionCampaignService service) { this.service = service; }
 
     @PostMapping("/campaigns") CampaignView plan(@AuthenticationPrincipal Jwt jwt, @RequestBody PlanBody b) { return service.plan(Principal.from(jwt), b.campaignId(), b.campaignRef(), b.name(), b.interventionCode(), b.roundRef(), b.areaCode(), b.ageBand(), b.sex(), b.populationYear(), b.startsOn(), b.endsOn()); }
-    @GetMapping("/campaigns") List<Summary> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status) { return service.campaigns(Principal.from(jwt), status); }
+    @GetMapping("/campaigns") ResponseEntity<List<Summary>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.campaignsPage(Principal.from(jwt), status, cursor, limit).response(); }
     @GetMapping("/campaigns/{id}") CampaignView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/campaigns/{id}/decision") CampaignView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @PostMapping("/campaigns/{id}/allocations") CampaignView allocate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AllocateBody b) { return service.allocate(Principal.from(jwt), id, b.allocationId(), b.siteRef(), b.lotRef(), b.supervisor(), b.quantity()); }
@@ -34,7 +35,7 @@ class PreventionCampaignController {
     @PostMapping("/campaigns/{id}/voids") CampaignView voidDelivery(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody VoidBody b) { return service.voidDelivery(Principal.from(jwt), id, b.deliveryId(), b.reasonCode()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
     @PostMapping("/exports") ExportView requestExport(@AuthenticationPrincipal Jwt jwt, @RequestBody ExportBody b) { return service.requestExport(Principal.from(jwt), b.exportId(), b.recipientRef()); }
-    @GetMapping("/exports") List<ExportView> exports(@AuthenticationPrincipal Jwt jwt) { return service.exports(Principal.from(jwt)); }
+    @GetMapping("/exports") ResponseEntity<List<ExportView>> exports(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.exportsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/exports/{id}/decision") ExportView decideExport(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideExport(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @GetMapping("/exports/{id}/download") org.springframework.http.ResponseEntity<String> download(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         ExportFile f = service.downloadExport(Principal.from(jwt), id);

@@ -354,11 +354,15 @@ public class ResearchService {
     @Transactional(readOnly = true)
     public RequestView detail(Principal p, UUID id) { gate.require(p, "RESEARCH_READ", READ); return requestView(p.scope().tenantId(), id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<RequestView> list(Principal p) {
+    public List<RequestView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<RequestView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "RESEARCH_LIST", READ);
         UUID t = p.scope().tenantId();
-        return db.queryForList("select request_id from rs_request where tenant_id=? order by created_at desc,request_id limit 200", UUID.class, t).stream().map(i -> requestView(t, i)).toList();
+        return Keyset.ofIds(db, "rs_request", "request_id", "created_at", "", t, new Object[0], cursor, limit, i -> requestView(t, i));
     }
 
     @Transactional(readOnly = true)

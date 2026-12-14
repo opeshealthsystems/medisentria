@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.reporting.PackService.*;
 import java.time.LocalDate;
@@ -23,7 +24,7 @@ class PackController {
     @PostMapping PackView draft(@AuthenticationPrincipal Jwt jwt, @RequestBody DraftBody b) {
         return service.draft(Principal.from(jwt), new DraftCommand(b.packId(), b.programmeRef(), b.versionLabel(), b.environment(), b.casePolicyId(), b.workflowDefId(), b.formId(), b.valueSetReleaseId(), b.reportPolicyRef(), b.fixtures()));
     }
-    @GetMapping List<PackView> packs(@AuthenticationPrincipal Jwt jwt) { return service.packs(Principal.from(jwt)); }
+    @GetMapping ResponseEntity<List<PackView>> packs(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.packsPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/{id}") PackView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/{id}/fixture-runs") PackView runFixtures(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody RunBody b) { return service.runFixtures(Principal.from(jwt), id, b.runId()); }
     @PostMapping("/{id}/clinical-sign-off") PackView sign(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ApprovalBody b) { return service.clinicalSignOff(Principal.from(jwt), id, b.approvalRef()); }

@@ -108,10 +108,14 @@ public class EpisodeService {
     @Transactional(readOnly = true)
     public EpisodeView detail(Principal p, UUID episodeId) { gate.require(p, "EPISODE_READ", SurveillanceService.READ); return episode(p, episodeId); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<EpisodeView> list(Principal p) {
+    public List<EpisodeView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<EpisodeView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "EPISODE_LIST", SurveillanceService.READ);
-        return db.queryForList("select episode_id from disease_episode where tenant_id=? order by opened_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> episode(p, id)).toList();
+        return Keyset.ofIds(db, "disease_episode", "episode_id", "opened_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> episode(p, id));
     }
 
     @Transactional(readOnly = true)

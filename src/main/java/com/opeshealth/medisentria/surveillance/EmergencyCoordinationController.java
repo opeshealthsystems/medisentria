@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.surveillance;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.surveillance.EmergencyCoordinationService.*;
 import java.time.Instant;
@@ -27,7 +28,7 @@ class EmergencyCoordinationController {
     EmergencyCoordinationController(EmergencyCoordinationService service) { this.service = service; }
 
     @PostMapping("/emergencies") EmergencyView open(@AuthenticationPrincipal Jwt jwt, @RequestBody OpenBody b) { return service.open(Principal.from(jwt), b.emergencyId(), b.emergencyRef(), b.title(), b.incidentId()); }
-    @GetMapping("/emergencies") List<EmergencyView> list(@AuthenticationPrincipal Jwt jwt) { return service.emergencies(Principal.from(jwt)); }
+    @GetMapping("/emergencies") ResponseEntity<List<EmergencyView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.emergenciesPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/emergencies/{id}") EmergencyView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/emergencies/{id}/level-requests") EmergencyView requestLevel(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody LevelBody b) { return service.requestLevel(Principal.from(jwt), id, b.requestId(), b.level(), b.reasonCode()); }
     @PostMapping("/emergencies/{id}/level-decision") EmergencyView decideLevel(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody LevelDecisionBody b) { return service.decideLevel(Principal.from(jwt), id, b.requestId(), b.decision(), b.authorityRef()); }

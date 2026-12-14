@@ -256,10 +256,14 @@ public class AntimicrobialResistanceService {
     @Transactional
     public AggregateView aggregateDetail(Principal p, UUID id) { gate.require(p, "AMR_AGGREGATE_READ", READ); return aggregate(p, id, true); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads aggregatesPage. */
     @Transactional
-    public List<AggregateView> aggregates(Principal p) {
+    public List<AggregateView> aggregates(Principal p) { return Keyset.all((c, n) -> aggregatesPage(p, c, n)); }
+
+    @Transactional
+    public Keyset.Page<AggregateView> aggregatesPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "AMR_AGGREGATE_LIST", READ);
-        return db.queryForList("select aggregate_id from amr_aggregate where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> aggregate(p, i, true)).toList();
+        return Keyset.ofIds(db, "amr_aggregate", "aggregate_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> aggregate(p, i, true));
     }
 
     /** Approved resistance rates and testing completeness for a month (default: the current month). Completeness is null, never zero, when nothing was received. */

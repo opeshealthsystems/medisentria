@@ -76,10 +76,14 @@ public class DataQualityService {
     @Transactional(readOnly = true)
     public IssueView detail(Principal p, UUID id) { gate.require(p, "DQ_READ", READ); return issue(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<IssueView> list(Principal p) {
+    public List<IssueView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<IssueView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "DQ_LIST", READ);
-        return db.queryForList("select issue_id from dq_issue where tenant_id=? order by created_at desc limit 300", UUID.class, p.scope().tenantId()).stream().map(i -> issue(p, i)).toList();
+        return Keyset.ofIds(db, "dq_issue", "issue_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> issue(p, i));
     }
 
     @Transactional

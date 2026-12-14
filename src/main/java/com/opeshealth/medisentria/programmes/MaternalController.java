@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.programmes;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import java.time.Instant;
 import java.util.List;
@@ -24,7 +25,7 @@ class MaternalController {
     @PostMapping("/people/candidates") List<MaternalService.Candidate> candidates(@AuthenticationPrincipal Jwt jwt, @RequestBody MaternalService.PersonCommand b) { return service.findCandidates(Principal.from(jwt), b); }
     @PostMapping("/people") MaternalService.Registration register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.registerPerson(Principal.from(jwt), b.person(), b.decision()); }
     @PostMapping("/records") MaternalService.EpisodeView open(@AuthenticationPrincipal Jwt jwt, @RequestBody MaternalService.EpisodeCommand b) { return service.openEpisode(Principal.from(jwt), b); }
-    @GetMapping("/records") List<MaternalService.EpisodeView> records(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping("/records") ResponseEntity<List<MaternalService.EpisodeView>> records(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/records/{id}") MaternalService.EpisodeView record(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/records/{id}/decision") MaternalService.EpisodeView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideEpisode(Principal.from(jwt), id, b.decision(), b.reasonCode()); }
     @PostMapping("/records/{id}/newborn-links") MaternalService.EpisodeView link(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody LinkBody b) { return service.proposeNewbornLink(Principal.from(jwt), id, b.linkId(), b.newbornId(), b.evidenceRef()); }

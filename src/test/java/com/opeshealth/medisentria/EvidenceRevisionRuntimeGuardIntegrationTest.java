@@ -162,7 +162,7 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         assertNotNull(original);
         try {
             admin.execute("create or replace function public.require_next_episode_evidence_revision() "
-                + "returns trigger language plpgsql set search_path = pg_catalog as $begin return new; end;$");
+                + "returns trigger language plpgsql set search_path = pg_catalog as 'begin return new; end;'");
             assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
                 "Runtime guard accepted replacement of the revision function");
         } finally {

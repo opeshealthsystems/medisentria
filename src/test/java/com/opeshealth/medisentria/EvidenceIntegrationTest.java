@@ -278,6 +278,43 @@ class EvidenceIntegrationTest {
         }
     }
 
+
+    @Test void malformedHistoricalActorCannotBeHiddenByLaterValidCorrection(){
+        String supplementary=Character.toString(0x1F600);
+        String boundary=supplementary.repeat(127)+"A";
+        for(String malformed:java.util.List.of("", " ", "\t\u2003", supplementary.repeat(128))){
+            Scope scope=scope();
+            Scope valid=new Scope(scope.tenantId(),scope.facilityId(),boundary);
+            UUID episode=UUID.randomUUID();
+            var first=cmd(1,"A",false);
+            assertEquals(boundary,service.append(valid,episode,first).actor());
+            assertEquals(boundary,service.history(valid,episode).getFirst().actor());
+            assertEquals(1,service.snapshot(valid).counts().getFirst().recordedCases());
+            new TransactionTemplate(transactions).executeWithoutResult(status->{
+                DatabaseScope.bind(db,valid);
+                db.update("insert into episode_evidence(tenant_id,facility_id,episode_id,revision,event_id,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor) values(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    valid.tenantId(),valid.facilityId(),episode,2,UUID.randomUUID(),"urn:synthetic:codes","1","B","CONFIRMED",UUID.randomUUID(),false,malformed);
+                insertEvidence(valid,episode,cmd(3,"C",false));
+            });
+            assertThrows(ApiErrors.Conflict.class,()->service.history(valid,episode));
+            assertThrows(ApiErrors.Conflict.class,()->service.snapshot(valid));
+            assertThrows(ApiErrors.Conflict.class,()->service.append(valid,episode,first));
+            assertThrows(ApiErrors.Conflict.class,()->service.append(valid,episode,cmd(4,"D",false)));
+            new TransactionTemplate(transactions).executeWithoutResult(status->{
+                DatabaseScope.bind(db,valid);
+                assertEquals(3L,db.queryForObject("select count(*) from episode_evidence where tenant_id=? and facility_id=? and episode_id=?",
+                    Long.class,valid.tenantId(),valid.facilityId(),episode).longValue());
+            });
+            for(Scope other:java.util.List.of(new Scope(valid.tenantId(),UUID.randomUUID(),valid.actor()),
+                    new Scope(UUID.randomUUID(),valid.facilityId(),valid.actor()))){
+                var command=cmd(1,"C",false);
+                assertEquals(command,service.append(other,episode,command).command());
+                assertEquals(1,service.history(other,episode).size());
+                assertEquals(1,service.snapshot(other).counts().getFirst().recordedCases());
+            }
+        }
+    }
+
     private void assertRevisionViolation(Scope s,UUID episode,EvidenceService.Command command,boolean createEpisode){
         var error=assertThrows(DataAccessException.class,()->new TransactionTemplate(transactions).executeWithoutResult(status->{
             DatabaseScope.bind(db,s);

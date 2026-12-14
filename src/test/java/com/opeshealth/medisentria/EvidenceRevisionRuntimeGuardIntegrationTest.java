@@ -89,6 +89,25 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsUnexpectedEvidenceScopePolicies() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        for (String table : List.of("public.episode", "public.episode_evidence")) {
+            try {
+                admin.execute("create policy synthetic_extra_scope on " + table
+                    + " for select to medisentria_runtime using (true)");
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                    "Runtime guard accepted an unexpected permissive policy on " + table);
+            } finally {
+                admin.execute("drop policy if exists synthetic_extra_scope on " + table);
+            }
+            RuntimeDatabaseGuard.verify(db);
+        }
+    }
+
     @Test void legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

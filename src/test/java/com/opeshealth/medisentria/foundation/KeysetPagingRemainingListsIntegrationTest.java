@@ -42,9 +42,9 @@ class KeysetPagingRemainingListsIntegrationTest extends FoundationTestBase {
         return all;
     }
 
-    // ---- text-reference cursor (cold-chain sensors) ----------------------------------------------------------------------------------------------------------------------------
+    // ---- text-reference tie-break cursor (cold-chain sensors) ----------------------------------------------------------------------------------------------------------------------------
 
-    @Test void coldChainSensorsPageByReferenceWithoutLossAndInOneTenant() {
+    @Test void coldChainSensorsPageNewestFirstWithoutLossAndInOneTenant() {
         UUID t = UUID.randomUUID(), other = UUID.randomUUID();
         String off = subject("cc"), ooff = subject("cc");
         grant(t, off, "cold_chain_officer", "cold_chain_monitoring"); grant(other, ooff, "cold_chain_officer", "cold_chain_monitoring");
@@ -54,7 +54,7 @@ class KeysetPagingRemainingListsIntegrationTest extends FoundationTestBase {
         var all = walk(c -> coldChain.sensorsPage(principal(t, off), c, 5), ColdChainService.SensorView::sensorRef, 3);
         assertEquals(mine, new HashSet<>(all.stream().map(ColdChainService.SensorView::sensorRef).toList()), "none lost, none from another tenant");
         assertEquals(12, coldChain.sensors(principal(t, off)).size(), "the array method returns every sensor");
-        assertEquals("SENSOR-000", all.getFirst().sensorRef(), "ordered by reference");
+        assertEquals("SENSOR-011", all.getFirst().sensorRef(), "newest first: the sensor registered last is on the first page");
         assertThrows(IllegalArgumentException.class, () -> coldChain.sensorsPage(principal(t, off), "bad cursor!", 5));
     }
 

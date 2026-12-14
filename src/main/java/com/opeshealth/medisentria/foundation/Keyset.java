@@ -78,6 +78,12 @@ public final class Keyset {
     }
 
     /** Bind values in order: the leading values (may include nulls), then the cursor triple for seek(), then the row limit size+1. */
+    public static Object[] binds(AfterRef after, int size, Object... leading) {
+        List<Object> all = new ArrayList<>(java.util.Arrays.asList(leading));
+        for (Object o : after.args()) all.add(o);
+        all.add(size + 1);
+        return all.toArray();
+    }
     public static Object[] binds(After after, int size, Object... leading) {
         List<Object> all = new ArrayList<>(java.util.Arrays.asList(leading));
         for (Object o : after.args()) all.add(o);
@@ -132,15 +138,25 @@ public final class Keyset {
         return new Page<>(items, rows.size() > size ? String.valueOf(seq.applyAsLong(items.getLast())) : null);
     }
 
-    /** Lists ordered by a text reference ascending (sensor_ref and the like, characters limited by Check.OPAQUE): the cursor is the last reference served. */
-    public static String afterRef(String cursor) {
-        if (cursor == null || cursor.isBlank()) return null;
-        try { return Check.match(cursor, Check.OPAQUE, "cursor"); } catch (RuntimeException ex) { throw new IllegalArgumentException("Invalid cursor"); }
+    /** Newest-first lists whose key is a text reference (a sensor reference, characters limited by Check.OPAQUE): the cursor is "micros_reference" of the last row served. */
+    public record AfterRef(Timestamp at, String ref) {
+        public static final AfterRef START = new AfterRef(null, null);
+        /** The three bind values for seekRef(): at, at, ref. */
+        public Object[] args() { return new Object[] { at, at, ref }; }
     }
-    /** rows were read with limit size+1 in reference order. */
-    public static <T> Page<T> refPage(List<T> rows, int size, java.util.function.Function<T, String> ref) {
+    public static String seekRef(String atColumn, String refColumn) { return "(?::timestamptz is null or (" + atColumn + "," + refColumn + ") < (?::timestamptz, ?::text))"; }
+    public static AfterRef afterRef(String cursor) {
+        if (cursor == null || cursor.isBlank()) return AfterRef.START;
+        try {
+            String[] parts = Check.match(cursor, Check.OPAQUE, "cursor").split("_", 2);
+            return new AfterRef(Timestamp.from(Instant.EPOCH.plus(Long.parseLong(parts[0]), ChronoUnit.MICROS)), Check.match(parts[1], Check.OPAQUE, "cursor"));
+        } catch (RuntimeException ex) { throw new IllegalArgumentException("Invalid cursor"); }
+    }
+    /** rows were read with limit size+1 in (at desc, reference desc) order. */
+    public static <T> Page<T> refPage(List<T> rows, int size, java.util.function.Function<T, Instant> at, java.util.function.Function<T, String> ref) {
         List<T> items = new ArrayList<>(rows.subList(0, Math.min(size, rows.size())));
-        return new Page<>(items, rows.size() > size ? ref.apply(items.getLast()) : null);
+        String next = rows.size() > size ? ChronoUnit.MICROS.between(Instant.EPOCH, at.apply(items.getLast())) + "_" + ref.apply(items.getLast()) : null;
+        return new Page<>(items, next);
     }
 
     /** Most rows read by one request for a list whose filter can only be applied after each row is built. */

@@ -256,11 +256,13 @@ public class ColdChainService {
     @Transactional(readOnly = true)
     public Keyset.Page<SensorView> sensorsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "COLDCHAIN_READ", READ);
-        String after = Keyset.afterRef(cursor);
+        var after = Keyset.afterRef(cursor);
         int size = Keyset.size(limit);
-        var refs = db.queryForList("select sensor_ref from cc_sensor where tenant_id=? and (?::text is null or sensor_ref > ?) order by sensor_ref limit ?", String.class, p.scope().tenantId(), after, after, size + 1);
-        var pg = Keyset.refPage(refs, size, r -> r);
-        return new Keyset.Page<>(pg.items().stream().map(s -> sensor(p, s)).toList(), pg.nextCursor());
+        // Newest first like every other list, so a sensor registered a moment ago is on the first page; the reference breaks ties.
+        var rows = db.query("select sensor_ref, created_at from cc_sensor where tenant_id=? and " + Keyset.seekRef("created_at", "sensor_ref") + " order by created_at desc, sensor_ref desc limit ?",
+            (rs, n) -> new Object[] { rs.getString(1), rs.getObject(2, java.time.OffsetDateTime.class).toInstant() }, Keyset.binds(after, size, p.scope().tenantId()));
+        var pg = Keyset.refPage(rows, size, r -> (Instant) r[1], r -> (String) r[0]);
+        return new Keyset.Page<>(pg.items().stream().map(r -> sensor(p, (String) r[0])).toList(), pg.nextCursor());
     }
     @Transactional(readOnly = true)
     public List<LotView> lots(Principal p) { return lotsPage(p, null, null).items(); }

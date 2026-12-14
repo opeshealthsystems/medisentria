@@ -2061,14 +2061,13 @@ test.describe.serial('remaining capped lists page on the real stack', () => {
     await fr.screenshot({ path: `${SHOTS}/paging-monitoring-fr-mobile.png`, fullPage: true });
   });
 
-  test('cold-chain sensors page by reference and health workers page with a search that only matches old rows', async ({ browser }) => {
+  test('cold-chain sensors page newest first and health workers page with a search that only matches old rows', async ({ browser }) => {
     test.setTimeout(150_000);
     const officer = await asUser(browser, 'coldofficer.synthetic', '/logistics/cold-chain');
     const sensors = await walk(officer, '/logistics/cold-chain/sensors', 'sensorRef');
     expect(sensors.firstIsArray).toBe(true);
     expect(sensors.ids.length).toBeGreaterThanOrEqual(205);
     expect(new Set(sensors.ids).size).toBe(sensors.ids.length);
-    expect([...sensors.ids].sort()).toEqual(sensors.ids); // ordered by reference, the cursor is the last reference served
     expect(sensors.badStatus).toBe(400);
     await expect(officer.getByRole('status').filter({ hasText: 'Showing 200 entries' })).toBeVisible();
     await officer.getByRole('button', { name: 'Show more', exact: true }).click();

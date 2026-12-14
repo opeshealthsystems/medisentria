@@ -69,6 +69,14 @@ class RuntimeDatabaseGuard implements InitializingBean {
                 -- V4-V10 foundation tables are tenant-scoped and append-only.
                 and (select count(*)=13 and bool_and(c.relrowsecurity and c.relforcerowsecurity
                     and c.relowner<>r.oid
+                    -- V4-V9 attach the same append-only function to every foundation table.
+                    and exists(select 1 from pg_trigger t
+                        join pg_proc p on p.oid=t.tgfoid
+                        where t.tgrelid=c.oid and t.tgname::text='immutable_'||c.relname::text
+                        and not t.tgisinternal and t.tgenabled in ('O','A')
+                        and t.tgtype=27 and t.tgqual is null and t.tgnargs=0
+                        and t.tgattr::text=''
+                        and p.oid='public.deny_evidence_mutation()'::regprocedure)
                     -- V10 grants only SELECT and INSERT, without delegation.
                     and has_table_privilege(current_user,c.oid,'SELECT')
                     and has_table_privilege(current_user,c.oid,'INSERT')

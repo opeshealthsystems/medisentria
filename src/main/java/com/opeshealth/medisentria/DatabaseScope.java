@@ -10,7 +10,7 @@ public final class DatabaseScope {
     private DatabaseScope() {}
     public static void bind(JdbcTemplate db, Scope scope) {
         if (!TransactionSynchronizationManager.isActualTransactionActive() || scope == null
-                || !valid(scope.tenantId()) || !valid(scope.facilityId())) {
+                || !valid(scope.tenantId()) || !valid(scope.facilityId()) || !Scope.validActor(scope.actor())) {
             throw new AccessDeniedException("Active scoped transaction required");
         }
         String tenant=scope.tenantId().toString(), facility=scope.facilityId().toString();

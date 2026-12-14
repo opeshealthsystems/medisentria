@@ -68,7 +68,15 @@ class RuntimeDatabaseGuard implements InitializingBean {
                     from pg_policy p where p.polrelid in ('public.episode'::regclass,'public.episode_evidence'::regclass))
                 -- V4-V10 foundation tables are tenant-scoped and append-only.
                 and (select count(*)=13 and bool_and(c.relrowsecurity and c.relforcerowsecurity
-                    and c.relowner<>r.oid and (select count(*)=2 and bool_and(
+                    and c.relowner<>r.oid
+                    -- V10 grants only SELECT and INSERT, without delegation.
+                    and has_table_privilege(current_user,c.oid,'SELECT')
+                    and has_table_privilege(current_user,c.oid,'INSERT')
+                    and not has_any_column_privilege(current_user,c.oid,'UPDATE,REFERENCES')
+                    and not has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER')
+                    and not has_any_column_privilege(current_user,c.oid,
+                        'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+                    and (select count(*)=2 and bool_and(
                         p.polpermissive and p.polroles=array[0::oid] and (
                             (p.polname::text=c.relname::text||'_scoped_select' and p.polcmd='r'
                                 and p.polqual is not null and p.polwithcheck is null)

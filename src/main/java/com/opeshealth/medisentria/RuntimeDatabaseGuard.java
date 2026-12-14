@@ -40,6 +40,10 @@ class RuntimeDatabaseGuard implements InitializingBean {
                 and has_table_privilege(current_user,'public.episode','SELECT')
                 and has_table_privilege(current_user,'public.episode','INSERT')
                 and has_column_privilege(current_user,'public.episode','episode_id','UPDATE')
+                and not exists(select 1 from pg_attribute a
+                    where a.attrelid='public.episode'::regclass and a.attnum>0
+                    and not a.attisdropped and a.attname<>'episode_id'
+                    and has_column_privilege(current_user,'public.episode',a.attname::text,'UPDATE'))
                 and has_table_privilege(current_user,'public.episode_evidence','SELECT')
                 and has_table_privilege(current_user,'public.episode_evidence','INSERT')
                 and not has_table_privilege(current_user,'public.episode','UPDATE,DELETE,TRUNCATE,TRIGGER')

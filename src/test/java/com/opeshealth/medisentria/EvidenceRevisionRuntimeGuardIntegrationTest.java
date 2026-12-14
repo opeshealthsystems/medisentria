@@ -240,6 +240,58 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsFoundationPrivilegeDrift() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        for (String name : List.of("audit_event", "identity_event", "access_grant", "access_grant_event",
+                "geography_version", "geography_unit", "geography_event", "facility_submission", "facility_event",
+                "terminology_release", "terminology_code", "terminology_mapping", "terminology_active")) {
+            String table = "public." + name;
+            String columnPrivilege = "select has_any_column_privilege(current_user,?::text,?::text)";
+            String tablePrivilege = "select has_table_privilege(current_user,?::text,?::text)";
+            assertFalse(db.queryForObject(columnPrivilege, Boolean.class, table, "UPDATE"));
+            try {
+                admin.execute("GRANT UPDATE (tenant_id) ON " + table + " TO medisentria_runtime");
+                assertTrue(db.queryForObject(columnPrivilege, Boolean.class, table, "UPDATE"));
+                assertFalse(db.queryForObject(tablePrivilege, Boolean.class, table, "UPDATE"));
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db), name + " column UPDATE");
+            } finally {
+                admin.execute("REVOKE UPDATE (tenant_id) ON " + table + " FROM medisentria_runtime");
+            }
+            RuntimeDatabaseGuard.verify(db);
+            assertFalse(db.queryForObject(tablePrivilege, Boolean.class, table, "TRUNCATE"));
+            try {
+                admin.execute("GRANT TRUNCATE ON " + table + " TO medisentria_runtime");
+                assertTrue(db.queryForObject(tablePrivilege, Boolean.class, table, "TRUNCATE"));
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db), name + " TRUNCATE");
+            } finally {
+                admin.execute("REVOKE TRUNCATE ON " + table + " FROM medisentria_runtime");
+            }
+            RuntimeDatabaseGuard.verify(db);
+            assertFalse(db.queryForObject(columnPrivilege, Boolean.class, table, "SELECT WITH GRANT OPTION"));
+            try {
+                admin.execute("GRANT SELECT ON " + table + " TO medisentria_runtime WITH GRANT OPTION");
+                assertTrue(db.queryForObject(columnPrivilege, Boolean.class, table, "SELECT WITH GRANT OPTION"));
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db), name + " delegable SELECT");
+            } finally {
+                admin.execute("REVOKE GRANT OPTION FOR SELECT ON " + table + " FROM medisentria_runtime");
+            }
+            RuntimeDatabaseGuard.verify(db);
+            assertTrue(db.queryForObject(tablePrivilege, Boolean.class, table, "INSERT"));
+            try {
+                admin.execute("REVOKE INSERT ON " + table + " FROM medisentria_runtime");
+                assertFalse(db.queryForObject(tablePrivilege, Boolean.class, table, "INSERT"));
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db), name + " missing INSERT");
+            } finally {
+                admin.execute("GRANT INSERT ON " + table + " TO medisentria_runtime");
+            }
+            RuntimeDatabaseGuard.verify(db);
+        }
+    }
+
     @Test void legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

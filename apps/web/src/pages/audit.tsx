@@ -186,7 +186,9 @@ function EvidenceExports() {
       </Form>
       {canDecide && rows.some((e) => e.state === 'REQUESTED') && <Field label={t('auApprovalRef')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REFRE} />}</Field>}
       {step.status}
-      {rows.length === 0 ? <p className="muted">{t('none')}</p> : (
+      {list.error && <div role="alert" className="notice error">{list.error} <button className="btn small" onClick={list.reload}>{t('retry')}</button></div>}
+      {list.loading && <p className="muted" role="status">{t('loading')}</p>}
+      {!list.error && !list.loading && rows.length === 0 ? <p className="muted">{t('none')}</p> : rows.length === 0 ? null : (
         <Table paged caption={t('auExports')} head={[t('auRecipient'), t('auPeriod'), t('auEntries'), t('auState'), t('auRequestedBy'), t('auDecidedBy'), t('integrityDigest'), t('actions')]}
           rows={rows.map((e) => {
             const acts = exportActions(e, subject ?? undefined, canDecide);

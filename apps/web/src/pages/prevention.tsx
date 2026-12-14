@@ -208,7 +208,9 @@ function Exports() {
       </Form>
       {canDecide && rows.some((e) => e.state === 'REQUESTED') && <Field label={t('pcApprovalRef')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REFRE} />}</Field>}
       {step.status}
-      {rows.length === 0 ? <p className="muted">{t('none')}</p> : (
+      {list.error && <div role="alert" className="notice error">{list.error} <button className="btn small" onClick={list.reload}>{t('retry')}</button></div>}
+      {list.loading && <p className="muted" role="status">{t('loading')}</p>}
+      {!list.error && !list.loading && rows.length === 0 ? <p className="muted">{t('none')}</p> : rows.length === 0 ? null : (
         <Table paged caption={t('pcExports')} head={[t('pcRecipient'), t('pcStatus'), t('pcRequestedBy'), t('pcApprovedBy'), t('pcHash'), t('actions')]}
           rows={rows.map((e) => [e.recipientRef, t(`pcs.${e.state}` as Key), e.requestedBy, e.decidedBy ?? '—', e.contentHash.slice(0, 12),
             e.state === 'APPROVED' ? <button key="d" className="btn small" disabled={step.busy} onClick={() => download(e)}>{t('pcDownload')}</button>

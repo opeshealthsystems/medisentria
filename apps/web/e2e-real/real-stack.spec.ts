@@ -1921,7 +1921,7 @@ test.describe.serial('forecasting on the real stack', () => {
     await expect(admin.getByRole('status').filter({ hasText: 'Showing 200 entries' })).toBeVisible();
     await expect(admin.getByText(/most the page loads at once/)).toHaveCount(0);
     await admin.getByRole('button', { name: 'Show more', exact: true }).click();
-    await expect(admin.getByRole('status').filter({ hasText: /All \d+ entries are shown/ })).toBeVisible();
+    await expect(admin.getByRole('status').filter({ hasText: /All 2\d\d entries are shown/ })).toBeVisible();
     await expect(admin.getByRole('button', { name: 'Show more', exact: true })).toHaveCount(0);
     await admin.screenshot({ path: `${SHOTS}/paging-exchanges-en-desktop.png`, fullPage: true });
     const fr = await asUser(browser, 'exadmin.synthetic', '/integrations/exchanges', 'fr');

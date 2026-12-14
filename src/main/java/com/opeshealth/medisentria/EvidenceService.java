@@ -12,7 +12,11 @@ class EvidenceService {
         Command {
             if(eventId==null || evidenceRef==null || revision<1 || !bounded(codeSystem,160)||!bounded(codeVersion,80)||!bounded(diseaseCode,80)||recordedClassification==null||!Set.of("SUSPECTED","PROBABLE","CONFIRMED").contains(recordedClassification)) throw new IllegalArgumentException("Invalid recorded evidence");
         }
-        private static boolean bounded(String value,int max) { return value!=null&&!value.isBlank()&&value.length()<=max; }
+        private static boolean bounded(String value,int max) {
+            // PostgreSQL text cannot retain NUL or malformed UTF-16; reject before encoding.
+            return value!=null&&!value.isBlank()&&value.length()<=max
+                &&value.codePoints().noneMatch(c->c==0 || (c>=Character.MIN_SURROGATE && c<=Character.MAX_SURROGATE));
+        }
     }
     record Evidence(UUID episodeId,Command command,String actor) {}
     record Count(String codeSystem,String codeVersion,String diseaseCode,long recordedCases,long recordedConfirmedClassifications) {}

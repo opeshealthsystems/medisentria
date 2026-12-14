@@ -430,6 +430,7 @@ public final class Capabilities {
             if (held || (facilityScoped(key) && !gate.heldScopes(p, requirement).isEmpty()
                     && (!requirement.stepUp() || p.hasStepUp(java.time.Instant.now())))) keys.add(key);
         });
+        keys.addAll(com.opeshealth.medisentria.reporting.AreaDashboardService.capabilities(gate, p));
         return keys;
     }
 

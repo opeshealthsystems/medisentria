@@ -383,7 +383,16 @@ public class CommodityService {
     /** Stockouts, days of stock and expiry risk over current positions observed in the period. Snapshots in unapproved units are not counted; unknown days of stock are counted as unknown. */
     @Transactional
     public Report report(Principal p, LocalDate periodStart, LocalDate periodEnd) {
-        String[] locs = locations(gate.requireScoped(p, "COMMODITY_REPORT", READ));
+        return reportAt(p, locations(gate.requireScoped(p, "COMMODITY_REPORT", READ)), periodStart, periodEnd);
+    }
+
+    /** The same report over exactly these facilities, for roll-up dashboards that enforce their own area authorisation. An empty set reads nothing (never the whole tenant). */
+    @Transactional(readOnly = true)
+    public Report reportForFacilities(Principal p, Set<UUID> facilities) {
+        return reportAt(p, locations(facilities == null ? Set.of() : facilities), null, null);
+    }
+
+    private Report reportAt(Principal p, String[] locs, LocalDate periodStart, LocalDate periodEnd) {
         if (periodStart != null && periodEnd != null && periodEnd.isBefore(periodStart)) throw new IllegalArgumentException("Invalid period");
         UUID t = p.scope().tenantId();
         // Aggregates over the whole current population in SQL (no row cap). The median of days of stock matches CommodityRules.median: the mean of the two middle values, rounded down.

@@ -355,6 +355,18 @@ public class SurveillanceService {
         return reportFor(p, scope(p, "SURVEILLANCE_REPORT", READ));
     }
 
+    /** The same figures over exactly these facilities, for roll-up dashboards that enforce their own area authorisation. Missing facilities never widen the scope: an empty set reads nothing. */
+    @Transactional(readOnly = true)
+    public Report reportForFacilities(Principal p, Set<UUID> facilities) { return reportFor(p, arr(facilities == null ? Set.of() : facilities)); }
+
+    /** When surveillance data last arrived for exactly these facilities (null when none ever did, which is not the same as no cases). */
+    @Transactional(readOnly = true)
+    public Instant watermarkForFacilities(Principal p, Set<UUID> facilities) {
+        java.sql.Timestamp t = db.queryForObject("select max(e.occurred_at) from case_signal_event e join case_signal s on s.tenant_id=e.tenant_id and s.signal_id=e.signal_id where e.tenant_id=? and s.facility_id = any(?::uuid[])",
+            java.sql.Timestamp.class, p.scope().tenantId(), arr(facilities == null ? Set.of() : facilities));
+        return t == null ? null : t.toInstant();
+    }
+
     /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */
     @Transactional(readOnly = true)
     public Report reportFor(Principal p) { return reportFor(p, null); }

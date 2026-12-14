@@ -210,6 +210,36 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsFoundationRlsConfigurationDrift() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        for (String name : List.of("audit_event", "identity_event", "access_grant", "access_grant_event",
+                "geography_version", "geography_unit", "geography_event", "facility_submission", "facility_event",
+                "terminology_release", "terminology_code", "terminology_mapping", "terminology_active")) {
+            String table = "public." + name;
+            try {
+                admin.execute("alter table " + table + " no force row level security");
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                    "Runtime guard accepted unforced foundation RLS: " + name);
+            } finally {
+                admin.execute("alter table " + table + " force row level security");
+            }
+            RuntimeDatabaseGuard.verify(db);
+            try {
+                admin.execute("create policy synthetic_extra_scope on " + table
+                    + " for select to medisentria_runtime using (true)");
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                    "Runtime guard accepted an unexpected foundation policy: " + name);
+            } finally {
+                admin.execute("drop policy if exists synthetic_extra_scope on " + table);
+            }
+            RuntimeDatabaseGuard.verify(db);
+        }
+    }
+
     @Test void legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

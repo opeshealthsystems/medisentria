@@ -191,6 +191,10 @@ public final class Capabilities {
         ALL.put("reports.facility-performance.verify", PerformanceService.VERIFY);
         ALL.put("dashboard.read", DashboardService.READ);
         ALL.put("dashboard.report.read", DashboardService.READ);
+        // The three area dashboards are computed in effective() below (area and facility scopes are not "tenant" grants); these placeholders only register the keys.
+        ALL.put("dashboard.facility.read", com.opeshealth.medisentria.reporting.AreaDashboardService.FACILITY_PAGE);
+        ALL.put("dashboard.district.read", com.opeshealth.medisentria.reporting.AreaDashboardService.DISTRICT);
+        ALL.put("dashboard.region.read", com.opeshealth.medisentria.reporting.AreaDashboardService.REGION);
         ALL.put("dashboard.snapshot.generate", DashboardService.GENERATE);
         ALL.put("dashboard.snapshot.review", DashboardService.REVIEW);
         ALL.put("dashboard.snapshot.export", DashboardService.EXPORT);
@@ -430,7 +434,7 @@ public final class Capabilities {
             if (held || (facilityScoped(key) && !gate.heldScopes(p, requirement).isEmpty()
                     && (!requirement.stepUp() || p.hasStepUp(java.time.Instant.now())))) keys.add(key);
         });
-        keys.addAll(com.opeshealth.medisentria.reporting.AreaDashboardService.capabilities(gate, p));
+        com.opeshealth.medisentria.reporting.AreaDashboardService.capabilities(gate, p).forEach((k) -> { if (!keys.contains(k)) keys.add(k); });
         return keys;
     }
 

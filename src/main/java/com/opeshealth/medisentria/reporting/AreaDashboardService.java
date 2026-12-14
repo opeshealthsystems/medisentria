@@ -34,6 +34,8 @@ public class AreaDashboardService {
     static final Pattern AREA = Pattern.compile("[A-Z0-9][A-Z0-9_.-]{1,39}");
     public static final Gate.Requirement DISTRICT = Gate.Requirement.of(Set.of("district_data_officer"), PURPOSE, false);
     public static final Gate.Requirement REGION = Gate.Requirement.of(Set.of("regional_data_officer"), PURPOSE, false);
+    /** Registers the capability key only: no role is named "facility_dashboard_page", so this is never held as a tenant grant. The real decision is {@link #capabilities}. */
+    public static final Gate.Requirement FACILITY_PAGE = Gate.Requirement.of(Set.of("facility_dashboard_page"), PURPOSE, false);
     static final int MAX_FACILITY_ROWS = 50, MAX_AREA_ROWS = 200;
 
     /** Sources and the owning service requirement that authorises each one for a facility-scoped person. */

@@ -15,7 +15,9 @@ const serverCapabilities = [...capabilitiesJava.matchAll(/ALL\.put\("([a-z-]+\.[
 /** Later-stage contract modules that are implemented and enabled; every other later-stage module must stay unreachable. */
 const DELIVERED = ['/surveillance/overview', '/surveillance/cases', '/surveillance/notifications', '/programmes/malaria', '/programmes/immunisation', '/reports/facility', '/reports/facility-performance', '/dashboard', '/synchronisation', '/reports/data-quality', '/administration/notifications', '/administration/workflows', '/administration/forms', '/integrations/exchanges', '/documents', '/integrations/developer-portal', '/reports/exports', '/surveillance/alerts', '/surveillance/laboratory', '/surveillance/outbreaks', '/reports/programme-definitions', '/surveillance/contacts', '/analytics/indicators', '/analytics/population', '/emergencies/coordination', '/programmes/vaccination-campaigns', '/logistics/cold-chain', '/surveillance/vaccine-safety', '/surveillance/pharmacovigilance', '/analytics/research', '/analytics/maps', '/identity/patients', '/administration/health-workers', '/administration/organisations', '/governance/consent', '/programmes/neglected-tropical-diseases', '/operations/backups', '/administration/languages', '/surveillance/mortality', '/programmes/tuberculosis', '/programmes/hiv', '/operations/monitoring', '/support/incidents', '/administration/subscriptions', '/analytics/forecasting', '/community/health-workers', '/programmes/maternal-health', '/programmes/noncommunicable-diseases', '/surveillance/one-health', '/programmes/child-health', '/surveillance/antimicrobial-resistance', '/integrations/civil-registration', '/logistics/commodities', '/programmes/prevention-campaigns'];
 /** Cross-cutting tools that are not one of the 60 specified modules (routes.json cannot list them): each must be documented in docs/ui-ux and must not shadow a contract path. */
-const CROSS_CUTTING = ['/imports'];
+const CROSS_CUTTING = ['/imports', '/dashboard/facility', '/dashboard/district', '/dashboard/region'];
+/** The page of docs/ui-ux that documents each cross-cutting path. */
+const CROSS_CUTTING_DOC: Record<string, string> = { '/imports': 'imports.md', '/dashboard/facility': 'dashboards.md', '/dashboard/district': 'dashboards.md', '/dashboard/region': 'dashboards.md' };
 const CODE = /\b(CORE|MS|MF|SCR|P0\d)[-_ ]?\d*/i;
 
 
@@ -39,7 +41,7 @@ describe('route registry', () => {
     expect(ours).toEqual(implemented);
     for (const c of CROSS_CUTTING) {
       expect(modules.some((m) => m.path === c || m.pages.some((p) => p.path.startsWith(`${c}/`) || p.path === c))).toBe(false);
-      expect(readFileSync(resolve(root, `docs/ui-ux${c}.md`), 'utf8')).toContain(c);
+      expect(readFileSync(resolve(root, `docs/ui-ux/${CROSS_CUTTING_DOC[c]}`), 'utf8')).toContain(c);
     }
     for (const m of modules.filter((x) => x.stage !== 'increment-1' && !DELIVERED.includes(x.path))) expect(matchPath(m.path)).toBeNull();
   });
@@ -59,7 +61,7 @@ describe('route registry', () => {
   });
   it('only references capabilities the server actually computes', () => {
     expect(serverCapabilities.length).toBeGreaterThan(15);
-    for (const a of AREAS) for (const kind of ['workspace', 'record', 'reports'] as const) for (const c of requiredFor(a, kind)) expect(serverCapabilities).toContain(c);
+    for (const a of AREAS) for (const kind of ['workspace', 'record', 'reports'] as const) if (kind === 'workspace' || (kind === 'record' ? a.hasRecords : a.hasReports)) for (const c of requiredFor(a, kind)) expect(serverCapabilities).toContain(c);
   });
 });
 

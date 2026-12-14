@@ -54,6 +54,7 @@ import { CommsWorkspace, CommsRecordPage, CommsReports } from './pages/notificat
 import { QualityWorkspace, QualityRecordPage, QualityReports } from './pages/dataQuality';
 import { SyncWorkspace, SyncRecordPage, SyncReports } from './pages/synchronisation';
 import { DashboardWorkspace, DashboardRecordPage, DashboardReports } from './pages/dashboard';
+import { DashboardFacilityWorkspace, DashboardDistrictWorkspace, DashboardRegionWorkspace } from './pages/dashboards';
 import { PerformanceWorkspace, PerformanceRecordPage, PerformanceReports } from './pages/performance';
 import { ReportsWorkspace, ReportsRecordPage, ReportsReports } from './pages/reporting';
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
@@ -111,6 +112,9 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   reportsDataQuality: { workspace: QualityWorkspace, record: QualityRecordPage, reports: QualityReports },
   synchronisation: { workspace: SyncWorkspace, record: SyncRecordPage, reports: SyncReports },
   dashboard: { workspace: DashboardWorkspace, record: DashboardRecordPage, reports: DashboardReports },
+  dashboardFacility: { workspace: DashboardFacilityWorkspace },
+  dashboardDistrict: { workspace: DashboardDistrictWorkspace },
+  dashboardRegion: { workspace: DashboardRegionWorkspace },
   account: { workspace: Account },
   regions: { workspace: RegionsWorkspace, record: RegionsRecord, reports: RegionsReports },
   facilities: { workspace: FacilitiesWorkspace, record: FacilitiesRecord, reports: FacilitiesReports },

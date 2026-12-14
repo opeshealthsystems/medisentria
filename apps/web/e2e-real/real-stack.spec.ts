@@ -1897,3 +1897,92 @@ test.describe.serial('forecasting on the real stack', () => {
     await fr.screenshot({ path: `${SHOTS}/forecasting-reports-fr-mobile.png`, fullPage: true });
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Facility, district and regional dashboards on the real stack (seeded area tree SYN-DASH-*, facilities SYN-DASH-F1..F4, five synthetic dashboard people).
+test.describe.serial('facility, district and regional dashboards on the real stack', () => {
+  const value = (card: import('@playwright/test').Locator, label: string) => card.locator('dt', { hasText: label }).locator('xpath=following-sibling::dd[1]');
+
+  test('a facility person lands on the overview, follows the link and sees only their own facility, with missing figures as words', async ({ browser }) => {
+    const p = await asUser(browser, 'facility1.synthetic', '/overview');
+    await expect(p.getByRole('heading', { name: 'Your dashboard' })).toBeVisible();
+    await p.getByRole('link', { name: 'Open the facility dashboard' }).click();
+    await expect(p).toHaveURL(/\/dashboard\/facility$/);
+    await expect(p.getByRole('heading', { level: 1, name: 'Facility dashboard' })).toBeVisible();
+    const card = p.getByRole('article', { name: 'SYN-DASH-F1' });
+    await expect(card).toBeVisible();
+    await expect(card.getByText('Dashboard demo district one · Dashboard demo region one')).toBeVisible();
+    await expect(value(card, 'Reports overdue')).toHaveText('3');
+    await expect(value(card, 'Reports due soon')).toHaveText('1');
+    await expect(value(card, 'Follow-ups assigned to you')).toHaveText('1');
+    await expect(value(card, 'Stockouts')).toHaveText('No data');
+    await expect(value(card, 'Case signals waiting for classification')).toHaveText('No data');
+    await expect(p.getByRole('article')).toHaveCount(1);
+    await expect(p.getByText('SYN-DASH-F2')).toHaveCount(0);
+    await p.screenshot({ path: `${SHOTS}/dashboard-facility-en-desktop.png`, fullPage: true });
+    // The district and regional dashboards are not offered, and a typed address is refused.
+    await expect(p.locator('a[href="/dashboard/district"]')).toHaveCount(0);
+    await p.goto('/dashboard/district');
+    await expect(p.getByRole('heading', { level: 1, name: 'You do not have access to this area' })).toBeVisible();
+
+    const other = await asUser(browser, 'facility2.synthetic', '/dashboard/facility');
+    await expect(other.getByRole('article', { name: 'SYN-DASH-F2' })).toBeVisible();
+    await expect(other.getByText('SYN-DASH-F1')).toHaveCount(0);
+    await expect(value(other.getByRole('article', { name: 'SYN-DASH-F2' }), 'Reports overdue')).toHaveText('7');
+    await expect(other.getByText('You have no access to this source for this facility.').first()).toBeVisible();
+
+    const fr = await asUser(browser, 'facility1.synthetic', '/dashboard/facility', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('heading', { level: 1, name: 'Tableau de bord de la formation sanitaire' })).toBeVisible();
+    await expect(fr.getByText('Aucune donnée', { exact: true }).first()).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/dashboard-facility-fr-mobile.png`, fullPage: true });
+  });
+
+  test('a district data officer sees only the facilities of their district; small counts and the total they would reveal are withheld', async ({ browser }) => {
+    const d1 = await asUser(browser, 'districtdash.synthetic', '/dashboard/district');
+    await expect(d1.getByRole('heading', { level: 1, name: 'District dashboard' })).toBeVisible();
+    await expect(d1.getByRole('article', { name: 'SYN-DASH-F1' })).toBeVisible();
+    await expect(d1.getByRole('article', { name: 'SYN-DASH-F2' })).toBeVisible();
+    await expect(d1.getByText('SYN-DASH-F3')).toHaveCount(0);
+    await expect(d1.getByText('SYN-DASH-F4')).toHaveCount(0);
+    await expect(value(d1.getByRole('article', { name: 'SYN-DASH-F1' }), 'Reports overdue')).toHaveText('Withheld (small count)');
+    await expect(value(d1.getByRole('article', { name: 'SYN-DASH-F2' }), 'Reports overdue')).toHaveText('7');
+    const whole = d1.getByRole('article', { name: 'Dashboard demo district one' });
+    await expect(value(whole, 'Reports overdue')).toHaveText('Withheld (protects a small count)');
+    await expect(value(whole, 'Stockouts')).toHaveText('No data');
+    await expect(d1.getByLabel('Area')).toHaveCount(0);
+    await d1.screenshot({ path: `${SHOTS}/dashboard-district-en-desktop.png`, fullPage: true });
+    await d1.goto('/dashboard/region');
+    await expect(d1.getByRole('heading', { level: 1, name: 'You do not have access to this area' })).toBeVisible();
+    await d1.goto('/dashboard/facility');
+    await expect(d1.getByRole('heading', { level: 1, name: 'You do not have access to this area' })).toBeVisible();
+
+    const d2 = await asUser(browser, 'districtdash2.synthetic', '/dashboard/district');
+    await expect(d2.getByRole('article', { name: 'SYN-DASH-F3' })).toBeVisible();
+    await expect(d2.getByText('SYN-DASH-F1')).toHaveCount(0);
+    await expect(value(d2.getByRole('article', { name: 'SYN-DASH-F3' }), 'Reports overdue')).toHaveText('6');
+    await expect(value(d2.getByRole('article', { name: 'Dashboard demo district two' }), 'Reports overdue')).toHaveText('6');
+  });
+
+  test('a regional data officer sees the districts of their region only, rolled up', async ({ browser }) => {
+    const r = await asUser(browser, 'regiondash.synthetic', '/dashboard/region');
+    await expect(r.getByRole('heading', { level: 1, name: 'Regional dashboard' })).toBeVisible();
+    await expect(r.getByRole('article', { name: 'Dashboard demo district one' })).toHaveCount(1);
+    await expect(r.getByRole('article', { name: 'Dashboard demo district two' })).toHaveCount(1);
+    await expect(r.getByText('Dashboard demo district three')).toHaveCount(0);
+    await expect(r.getByText('SYN-DASH-F4')).toHaveCount(0);
+    const whole = r.getByRole('article', { name: 'Dashboard demo region one' });
+    await expect(value(whole, 'Reports overdue')).toHaveText('16'); // 3 + 7 in district one, 6 in district two: every row is large enough to show
+    await expect(value(r.getByRole('article', { name: 'Dashboard demo district one' }), 'Reports overdue')).toHaveText('10');
+    await expect(value(whole, 'Open follow-ups')).toHaveText('Withheld (small count)'); // the one open follow-up is itself a small count
+    await expect(value(r.getByRole('article', { name: 'Dashboard demo district one' }), 'Open follow-ups')).toHaveText('Withheld (small count)');
+    await expect(value(r.getByRole('article', { name: 'Dashboard demo district two' }), 'Open follow-ups')).toHaveText('0');
+    await r.screenshot({ path: `${SHOTS}/dashboard-region-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'regiondash.synthetic', '/dashboard/region', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('heading', { level: 1, name: 'Tableau de bord de la région' })).toBeVisible();
+    await expect(fr.getByRole('article', { name: 'Dashboard demo region one' })).toBeVisible();
+    await expect(fr.getByText('Toute la région')).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/dashboard-region-fr-mobile.png`, fullPage: true });
+  });
+});

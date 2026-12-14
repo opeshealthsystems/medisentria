@@ -126,6 +126,20 @@ public class DataQualityService {
         return issue(p, id);
     }
 
+    /** Unresolved issues about exactly these facilities (their licence, or a report obligation of theirs) and when the checks last ran, for dashboards that enforce their own authorisation. No run yet: lastCheck is null (no data, not zero). */
+    public record AreaFigures(long unresolved, Instant lastCheck) {}
+
+    @Transactional(readOnly = true)
+    public AreaFigures figuresForFacilities(Principal p, Set<UUID> facilities) {
+        UUID t = p.scope().tenantId();
+        UUID[] fac = (facilities == null ? Set.<UUID>of() : facilities).toArray(UUID[]::new);
+        long open = db.queryForObject("select count(*) from dq_issue i where i.tenant_id=? and " + STATE + " <> 'RESOLVED' and ((i.rule_code='VALIDITY_LICENCE_EXPIRED' and i.source_ref = any(?::text[]))"
+            + " or (i.rule_code='TIMELINESS_REPORT_OVERDUE' and i.source_ref in (select o.obligation_id::text from perf_obligation o where o.tenant_id=i.tenant_id and o.facility_ref = any(?::uuid[]))))",
+            Long.class, t, java.util.Arrays.stream(fac).map(UUID::toString).toArray(String[]::new), fac);
+        java.sql.Timestamp last = db.queryForObject("select max(occurred_at) from audit_event where tenant_id=? and action='DQ_DETECT' and decision='ALLOW'", java.sql.Timestamp.class, t);
+        return new AreaFigures(open, last == null ? null : last.toInstant());
+    }
+
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "DQ_REPORT", READ);

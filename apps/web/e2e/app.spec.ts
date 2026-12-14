@@ -74,6 +74,9 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
     [/\/audit\/verification$/, json({ valid: true, verifiedCount: 5, brokenAtSeq: null })],
     [/\/identity\/report$/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
     [/\/identity\/report\?/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
+    [/\/identity\/report\/events\/3$/, json(secEvent)],
+    [/\/identity\/report\/events\/\d+$/, json({ error: 'NOT_FOUND' }, 404)],
+    [/\/identity\/report\/events(\?.*)?$/, json([secEvent])],
     [/\/identity\/accounts\?/, json({ items: [account], nextCursor: null })],
     [/\/identity\/accounts\/user-7$/, json({ account, timeline: [secEvent] })],
     [/\/identity\/accounts\/(?!user-7$)[^/?]+$/, json({ error: 'NOT_FOUND' }, 404)],
@@ -106,7 +109,7 @@ test.describe('facility register, suspension and governed exports', () => {
     await page.goto('/facilities');
     await expect(page.getByRole('table', { name: 'Facility register' }).getByText('FAC-DEMO-1')).toBeVisible();
     await page.getByLabel('Status').selectOption('SUSPENDED');
-    await expect.poll(() => seen).toContain('?state=SUSPENDED');
+    await expect.poll(() => seen).toContain('?state=SUSPENDED&page=0'); // paged by number: the first page is asked for explicitly
     await page.getByRole('button', { name: 'Download CSV' }).click();
     await expect(page.getByText('Export downloaded (recorded in the audit trail).')).toBeVisible();
     expect(seen).toContain('export');

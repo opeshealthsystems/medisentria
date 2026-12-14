@@ -15,7 +15,7 @@
 
 .mon-index ul { margin-top:var(--p-s-3); display:flex; flex-wrap:wrap; gap:0 var(--p-s-6); }
 .mon-index a { display:flex; justify-content:space-between; align-items:center; gap:var(--p-s-3); min-height:var(--p-target); text-decoration:none; border-bottom:1px solid var(--p-rule); }
-.mon-index li { flex:1 1 14rem; min-width:0; }
+.mon-index li { flex:1 1 9.5rem; min-width:0; }
 .mon-index a:hover span:first-child { text-decoration:underline; text-underline-offset:.25em; text-decoration-thickness:1px; }
 .mon-n { font-family:var(--p-font-mono); font-size:var(--p-fs-small); color:var(--p-muted); }
 

@@ -38,7 +38,7 @@ export function MapPlate() {
             const s = STATES[c.key];
             return (
               <g key={c.key}>
-                <polygon points={hexPoints(c.x, c.y)} className={`hm-hex${s ? ` s-${s}` : ''}`} fill={s === 'review' ? `url(#${pid})` : undefined} />
+                <polygon points={hexPoints(c.x, c.y)} className={`hm-hex${s ? ` s-${s}` : ''}`} style={s === 'review' ? { fill: `url(#${pid})` } : undefined} />
                 {s === 'signal' && <><circle cx={c.x} cy={c.y} r="14" className="hm-ring" /><circle cx={c.x} cy={c.y} r="4" className="hm-pip-dark" /></>}
                 {s === 'responded' && <circle cx={c.x} cy={c.y} r="4" className="hm-pip-dark" />}
                 {!s && QUIET_DOTS.has(c.key) && <circle cx={c.x} cy={c.y} r="2" className="hm-pip" />}
@@ -63,7 +63,7 @@ function Glyph({ kind }: { kind: CellState | 'above' | 'within' | 'threshold' })
       {(kind === 'signal' || kind === 'review' || kind === 'responded') && (
         <>
           {kind === 'review' && <defs><pattern id={pid} width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" className="hm-hatch" strokeWidth="1.6" /></pattern></defs>}
-          <polygon points="11,1.5 19.2,6.25 19.2,15.75 11,20.5 2.8,15.75 2.8,6.25" className={`hm-hex s-${kind}`} fill={kind === 'review' ? `url(#${pid})` : undefined} />
+          <polygon points="11,1.5 19.2,6.25 19.2,15.75 11,20.5 2.8,15.75 2.8,6.25" className={`hm-hex s-${kind}`} style={kind === 'review' ? { fill: `url(#${pid})` } : undefined} />
           {kind !== 'review' && <circle cx="11" cy="11" r="2.6" className="hm-pip-dark" />}
         </>
       )}

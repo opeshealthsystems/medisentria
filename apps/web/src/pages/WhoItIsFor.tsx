@@ -50,7 +50,7 @@ export function WhoItIsFor() {
             </div>
             <p id="wi-q-hint" className="p-small p-muted">{a('aud.filterHint')}</p>
             <p id="wi-status" className="p-small wi-status p-num" role="status" aria-live="polite">
-              {a('aud.shown', { n: shown.length, total: AUDIENCE_GROUP_IDS.length })} · {a('aud.counts', { groups: AUDIENCE_GROUP_IDS.length, roles: audienceRoleCount() })}
+              {query.trim() ? a('aud.shown', { n: shown.length, total: AUDIENCE_GROUP_IDS.length }) : a('aud.counts', { groups: AUDIENCE_GROUP_IDS.length, roles: audienceRoleCount() })}
             </p>
           </div>
           {shown.length > 0 && (

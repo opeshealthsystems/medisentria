@@ -64,3 +64,6 @@
   .public-footer__notice { grid-column:1 / -1; border-top:1px solid var(--p-rule-ink); padding-top:var(--p-s-6); max-width:none; }
 }
 @media (min-width:1024px) { .public-footer__inner { grid-template-columns:minmax(0,5fr) minmax(0,3fr) minmax(0,4fr); } .public-footer__notice { grid-column:auto; border-top:0; padding-top:0; } }
+
+/* Visually hidden labels still follow the 14px minimum. */
+.public-header__menu .sr-only { font-size:var(--p-fs-small); }

@@ -48,8 +48,7 @@ export function SealMark({ size = 40, tone = 'ink', minimal, label = 'MEDISENTRI
       <circle className="f-bg" cx="32" cy="32" r="32" />
       {!min && <circle className="s-fg" cx="32" cy="32" r="28" strokeWidth="1.6" />}
       {!min && <path className="s-acc" d={MARK_HEX} strokeWidth="2.2" strokeLinejoin="round" />}
-      <path className="s-fg" d={pts} strokeWidth={pw} strokeLinecap="round" strokeLinejoin="round" />
-      {min && <circle className="s-acc" cx="29" cy="14" r="4.2" strokeWidth="1.6" style={{ fill: 'var(--seal-acc-strong)', stroke: 'var(--seal-bg)' }} />}
+      <path className={min ? 's-acc' : 's-fg'} d={pts} strokeWidth={pw} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

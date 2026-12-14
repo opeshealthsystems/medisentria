@@ -2,7 +2,7 @@
    Role names are plain inline text separated by thin middots, not boxes. */
 
 .public .wi-label{ font-family:var(--p-font-mono); font-size:var(--p-fs-small); line-height:1.4; letter-spacing:.04em; color:var(--p-muted); font-weight:500; margin:0 0 var(--p-s-2); }
-.public .wi-index{ font-family:var(--p-font-mono); font-size:var(--p-fs-small); color:var(--p-amber-ink); letter-spacing:.04em; }
+.public .wi-index{ flex:none; white-space:nowrap; font-family:var(--p-font-mono); font-size:var(--p-fs-small); color:var(--p-amber-ink); letter-spacing:.04em; }
 .public .wi-index--big{ display:block; margin-bottom:var(--p-s-2); }
 
 /* Search */

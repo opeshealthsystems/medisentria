@@ -64,7 +64,7 @@ export function PublicShell({ children, showSignIn = true, tone = 'light' }: { c
       <a className="skip" href="#main">{p('pub.skip')}</a>
       <header className="public-header" data-tone={tone} data-open={open}>
         <div className="p-container public-header__bar">
-          <Link className="public-header__brand" to="/" aria-label={p('pub.home')}><Logo variant={tone === 'dark' ? 'dark' : 'light'} tagline={p('pub.tagline')} /></Link>
+          <Link className="public-header__brand" to="/"><Logo variant={tone === 'dark' ? 'dark' : 'light'} tagline={p('pub.tagline')} /></Link>
           <nav id="public-menu" className="public-nav" aria-label={p('pub.navLabel')}>
             {links.map(([to, key]) => <NavLink key={to} to={to}>{p(key)}</NavLink>)}
           </nav>

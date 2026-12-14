@@ -21,8 +21,8 @@ public class AccessService {
     public static final Set<String> ROLES = Set.of("epidemiologist", "partner_developer", "api_gateway", "document_officer", "exchange_client", "form_admin", "data_collector", "workflow_admin", "notification_admin", "communications_reviewer", "assigned_officer", "data_steward", "facility_data_officer", "device_admin", "device_operator", "facility_integration_officer", "national_programme_officer", "registry_steward", "government_reviewer", "facility_registrar", "security_admin",
         "tenant_admin", "privacy_officer", "terminology_steward", "clinical_reviewer", "auditor", "surveillance_officer", "district_officer",
         "malaria_officer", "incident_commander", "facility_surveillance_officer", "vaccinator", "epi_officer",
-        "reporting_officer", "report_reviewer", "integration_admin", "facility_admin", "analyst", "lab_verifier", "programme_steward", "contact_tracer", "indicator_steward", "emergency_coordinator", "emergency_authority", "population_steward", "campaign_planner", "campaign_site_lead", "cold_chain_officer", "stock_owner", "safety_assessor", "safety_reporter", "pharmacovigilance_officer", "data_governance_reviewer", "researcher", "geospatial_analyst", "registration_officer", "identity_steward", "tenant_registrar", "ntd_officer", "campaign_manager", "assigned_clinician", "death_certifier", "hiv_programme_officer", "localisation_steward", "mortality_coder", "mortality_officer", "sre", "tb_programme_officer", "subscription_admin", "support_agent", "forecasting_analyst", "chw", "chw_supervisor", "maternal_officer", "midwife", "ncd_officer", "one_health_officer", "child_health_officer", "amr_officer", "civil_registry_officer", "logistics_officer", "pharmacist", "import_officer", "import_reviewer", "civil_liaison");
-    public static final Set<String> PURPOSES = Set.of("foundation_administration", "registry_management", "terminology_management", "audit_review", "disease_surveillance", "malaria_programme", "immunisation_programme", "government_reporting", "facility_performance", "national_dashboard", "offline_operations", "data_quality", "communication", "workflow_operations", "form_collection", "data_exchange", "document_management", "api_access", "report_export", "outbreak_detection", "laboratory_surveillance", "outbreak_response", "programme_definitions", "contact_tracing", "national_indicators", "emergency_coordination", "population_denominators", "vaccination_campaigns", "cold_chain_monitoring", "vaccine_safety", "pharmacovigilance", "research_evaluation", "geospatial_analysis", "patient_identity", "workforce_registry", "tenant_lifecycle", "information_governance", "ntd_programme", "backup_recovery", "hiv_programme", "localisation", "mortality_surveillance", "system_monitoring", "subscription_licensing", "support_operations", "forecasting", "community_health", "maternal_health", "ncd_programme", "one_health_surveillance", "child_health_programme", "antimicrobial_resistance", "civil_registration", "commodity_monitoring", "prevention_campaigns", "data_import");
+        "reporting_officer", "report_reviewer", "integration_admin", "facility_admin", "analyst", "lab_verifier", "programme_steward", "contact_tracer", "indicator_steward", "emergency_coordinator", "emergency_authority", "population_steward", "campaign_planner", "campaign_site_lead", "cold_chain_officer", "stock_owner", "safety_assessor", "safety_reporter", "pharmacovigilance_officer", "data_governance_reviewer", "researcher", "geospatial_analyst", "registration_officer", "identity_steward", "tenant_registrar", "ntd_officer", "campaign_manager", "assigned_clinician", "death_certifier", "hiv_programme_officer", "localisation_steward", "mortality_coder", "mortality_officer", "sre", "tb_programme_officer", "subscription_admin", "support_agent", "forecasting_analyst", "chw", "chw_supervisor", "maternal_officer", "midwife", "ncd_officer", "one_health_officer", "child_health_officer", "amr_officer", "civil_registry_officer", "logistics_officer", "pharmacist", "import_officer", "import_reviewer", "civil_liaison", "district_data_officer", "regional_data_officer");
+    public static final Set<String> PURPOSES = Set.of("foundation_administration", "registry_management", "terminology_management", "audit_review", "disease_surveillance", "malaria_programme", "immunisation_programme", "government_reporting", "facility_performance", "national_dashboard", "offline_operations", "data_quality", "communication", "workflow_operations", "form_collection", "data_exchange", "document_management", "api_access", "report_export", "outbreak_detection", "laboratory_surveillance", "outbreak_response", "programme_definitions", "contact_tracing", "national_indicators", "emergency_coordination", "population_denominators", "vaccination_campaigns", "cold_chain_monitoring", "vaccine_safety", "pharmacovigilance", "research_evaluation", "geospatial_analysis", "patient_identity", "workforce_registry", "tenant_lifecycle", "information_governance", "ntd_programme", "backup_recovery", "hiv_programme", "localisation", "mortality_surveillance", "system_monitoring", "subscription_licensing", "support_operations", "forecasting", "community_health", "maternal_health", "ncd_programme", "one_health_surveillance", "child_health_programme", "antimicrobial_resistance", "civil_registration", "commodity_monitoring", "prevention_campaigns", "data_import", "area_dashboard");
     /** Separation of duties: a subject may not hold both roles of a pair at the same time. */
     static final Map<String, Set<String>> CONFLICTS = Map.ofEntries(
         Map.entry("registry_steward", Set.of("government_reviewer")),
@@ -36,7 +36,9 @@ public class AccessService {
         Map.entry("mortality_coder", Set.of("death_certifier")),
         Map.entry("researcher", Set.of("data_governance_reviewer")),
         Map.entry("data_governance_reviewer", Set.of("researcher")));
-    private static final Pattern SCOPE = Pattern.compile("tenant|facility:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    private static final Pattern SCOPE = Pattern.compile("tenant|facility:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|area:[A-Z0-9][A-Z0-9_.-]{1,39}");
+    /** Roles that exist only for roll-up dashboards: always scoped to one published administrative area ("area:CODE"), never tenant-wide or to a facility. */
+    public static final Map<String, String> AREA_ROLE_LEVEL = Map.of("district_data_officer", "DISTRICT", "regional_data_officer", "REGION");
     static final Duration MAX_DURATION = Duration.ofDays(366);
     public static final Gate.Requirement ADMIN = Gate.Requirement.of(Set.of("security_admin", "tenant_admin"), Set.of("foundation_administration"), false);
     public static final Gate.Requirement DECIDE = Gate.Requirement.of(Set.of("security_admin"), Set.of("foundation_administration"), true);
@@ -56,7 +58,8 @@ public class AccessService {
     private final JdbcTemplate db;
     private final Gate gate;
     private final AuditService audit;
-    public AccessService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+    private final com.opeshealth.medisentria.foundation.geography.GeographyService geography;
+    public AccessService(JdbcTemplate db, Gate gate, AuditService audit, com.opeshealth.medisentria.foundation.geography.GeographyService geography) { this.db = db; this.gate = gate; this.audit = audit; this.geography = geography; }
 
     private static final String STATE = "case when exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='REVOKED') then 'REVOKED'"
         + " when exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='REJECTED') then 'REJECTED'"
@@ -79,6 +82,16 @@ public class AccessService {
         // Normalise to the database's microsecond precision so replay comparison and storage agree (the driver rounds, not truncates).
         c = new RequestCommand(c.requestId(), c.subject(), c.role(), c.resourceScope(), c.purpose(), micro(c.validFrom()), micro(c.validTo()));
         if (!c.validTo().isAfter(c.validFrom())) throw new IllegalArgumentException("Invalid validity");
+        boolean areaRole = AREA_ROLE_LEVEL.containsKey(c.role()), areaScope = c.resourceScope().startsWith("area:");
+        if (areaRole != areaScope) {
+            throw gate.reject(p, "ACCESS_REQUEST", "access_grant", c.requestId().toString(), "foundation_administration", areaRole ? "AREA_ROLE_NEEDS_AREA_SCOPE" : "AREA_SCOPE_ONLY_FOR_AREA_ROLES");
+        }
+        if (areaRole && !"area_dashboard".equals(c.purpose())) {
+            throw gate.reject(p, "ACCESS_REQUEST", "access_grant", c.requestId().toString(), "foundation_administration", "AREA_ROLE_NEEDS_AREA_PURPOSE");
+        }
+        if (areaRole && !geography.unitLevelsAsOf(p.scope(), java.time.LocalDate.now(java.time.ZoneOffset.UTC), c.resourceScope().substring("area:".length())).contains(AREA_ROLE_LEVEL.get(c.role()))) {
+            throw gate.reject(p, "ACCESS_REQUEST", "access_grant", c.requestId().toString(), "foundation_administration", "AREA_NOT_IN_FORCE");
+        }
         if (Duration.between(c.validFrom(), c.validTo()).compareTo(MAX_DURATION) > 0) {
             throw gate.reject(p, "ACCESS_REQUEST", "access_grant", c.requestId().toString(), "foundation_administration", "GRANT_TOO_LONG");
         }

@@ -3,7 +3,7 @@
 // docs/ui-ux/routes.json and docs/specifications/v3.14.0/traceability.csv. No URL is generated from a code.
 // A route being listed here means it is implemented and enabled; deferred areas are deliberately absent.
 
-export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceOverview' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'programmesNtd' | 'operationsBackups' | 'administrationLanguages' | 'surveillanceMortality' | 'programmesTuberculosis' | 'programmesHiv' | 'operationsMonitoring' | 'supportIncidents' | 'subscriptions' | 'analyticsForecasting' | 'communityHealthWorkers' | 'programmesMaternal' | 'programmesNcd' | 'surveillanceOneHealth' | 'programmesChildHealth' | 'surveillanceAntimicrobialResistance' | 'integrationsCivilRegistration' | 'logisticsCommodities' | 'programmesPreventionCampaigns' | 'administrationImports';
+export type AreaKey = 'overview' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceOverview' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'dashboardFacility' | 'dashboardDistrict' | 'dashboardRegion' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'programmesNtd' | 'operationsBackups' | 'administrationLanguages' | 'surveillanceMortality' | 'programmesTuberculosis' | 'programmesHiv' | 'operationsMonitoring' | 'supportIncidents' | 'subscriptions' | 'analyticsForecasting' | 'communityHealthWorkers' | 'programmesMaternal' | 'programmesNcd' | 'surveillanceOneHealth' | 'programmesChildHealth' | 'surveillanceAntimicrobialResistance' | 'integrationsCivilRegistration' | 'logisticsCommodities' | 'programmesPreventionCampaigns' | 'administrationImports';
 
 
 
@@ -42,6 +42,9 @@ const cap = (ns: string, ...ops: string[]) => ops.map((o) => `${ns}.${o}`);
 const REGISTERED: readonly AreaDef[] = [
   { key: 'overview', base: '/overview', group: 'overview', icon: 'home', namespace: null, requires: [], inSidebar: true, hasRecords: false, hasReports: false },
   { key: 'dashboard', base: '/dashboard', group: 'overview', icon: 'gauge', namespace: 'dashboard', requires: cap('dashboard', 'read', 'report.read', 'snapshot.generate', 'snapshot.review', 'snapshot.export'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'dashboardFacility', base: '/dashboard/facility', group: 'overview', icon: 'hospital', namespace: 'dashboard.facility', requires: cap('dashboard.facility', 'read'), inSidebar: true, hasRecords: false, hasReports: false },
+  { key: 'dashboardDistrict', base: '/dashboard/district', group: 'overview', icon: 'map', namespace: 'dashboard.district', requires: cap('dashboard.district', 'read'), inSidebar: true, hasRecords: false, hasReports: false },
+  { key: 'dashboardRegion', base: '/dashboard/region', group: 'overview', icon: 'globe', namespace: 'dashboard.region', requires: cap('dashboard.region', 'read'), inSidebar: true, hasRecords: false, hasReports: false },
   { key: 'surveillanceOverview', base: '/surveillance/overview', group: 'surveillance', icon: 'gauge', namespace: 'surveillance.overview', requires: cap('surveillance.overview', 'read'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'surveillanceCases', base: '/surveillance/cases', group: 'surveillance', icon: 'activity', namespace: 'surveillance.cases', requires: cap('surveillance.cases', 'read', 'ingest', 'review', 'policies.propose', 'policies.decide'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'surveillanceNotifications', base: '/surveillance/notifications', group: 'surveillance', icon: 'bell', namespace: 'surveillance.notifications', requires: cap('surveillance.notifications', 'read', 'send', 'receipt'), inSidebar: true, hasRecords: true, hasReports: true },
@@ -126,6 +129,9 @@ export interface AreaAvailability {
 export const AVAILABILITY: Readonly<Record<AreaKey, AreaAvailability>> = {
   overview: { stage: 'shell', enabled: true },
   dashboard: { stage: 'increment-2', enabled: true },
+  dashboardFacility: { stage: 'cross-cutting', enabled: true },
+  dashboardDistrict: { stage: 'cross-cutting', enabled: true },
+  dashboardRegion: { stage: 'cross-cutting', enabled: true },
   surveillanceOverview: { stage: 'increment-2', enabled: true },
   surveillanceCases: { stage: 'increment-2', enabled: true },
   surveillanceNotifications: { stage: 'increment-2', enabled: true },
@@ -245,6 +251,8 @@ export function matchPath(pathname: string): Match | null {
       try { id = decodeURIComponent(rest[1]); } catch { return null; }
       return RECORD_ID.test(id) ? { area: a, kind: 'record', id } : null;
     }
+    // Not one of this area's pages: a longer registered base (for example /dashboard/facility under /dashboard) may still match.
+    if (AREAS.some((b) => b !== a && b.base.startsWith(`${a.base}/`))) continue;
     return null;
   }
   return null;

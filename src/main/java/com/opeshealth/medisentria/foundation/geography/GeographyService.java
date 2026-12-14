@@ -169,6 +169,18 @@ public class GeographyService {
         return out;
     }
 
+    /** Internal (not exposed over HTTP): every published unit in force on this date (code, level, name, parent), for roll-up hierarchies. */
+    @Transactional(readOnly = true)
+    public List<UnitView> unitsEffective(Scope scope, LocalDate date) { return unitsAsOf(scope, date); }
+
+    /** Internal (not exposed over HTTP): the levels at which this code exists in the geography in force on this date (empty when it is not in force). */
+    @Transactional(readOnly = true)
+    public Set<String> unitLevelsAsOf(Scope scope, LocalDate date, String code) {
+        Set<String> out = new TreeSet<>();
+        unitsAsOf(scope, date).stream().filter(u -> u.code().equals(code)).forEach(u -> out.add(u.level()));
+        return out;
+    }
+
     /** Internal (not exposed over HTTP): the published geography version in force on this date, or null. */
     @Transactional(readOnly = true)
     public UUID publishedVersionAsOf(Scope scope, LocalDate date) {

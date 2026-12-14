@@ -20,7 +20,22 @@ class EvidenceService {
     private final JdbcTemplate db;
     EvidenceService(JdbcTemplate db){this.db=db;}
     private static final String COLUMNS="episode_id,event_id,revision,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor";
-    private static final org.springframework.jdbc.core.RowMapper<Evidence> MAP=(rs,i)->new Evidence(rs.getObject("episode_id",UUID.class),new Command(rs.getObject("event_id",UUID.class),rs.getInt("revision"),rs.getString("code_system"),rs.getString("code_version"),rs.getString("disease_code"),rs.getString("recorded_classification"),rs.getObject("evidence_ref",UUID.class),rs.getBoolean("retracted")),rs.getString("actor"));
+    // Use exactly the runtime's Java whitespace set for PostgreSQL btrim, rather
+    // than a locale-dependent regex or SQL's default space-only trimming.
+    private static final String BLANK_CHARS=javaWhitespace();
+    private static String javaWhitespace() {
+        var chars=new StringBuilder();
+        for(int c=0;c<=Character.MAX_CODE_POINT;c++)
+            if(Character.isWhitespace(c)) chars.appendCodePoint(c);
+        return chars.toString();
+    }
+    private static final org.springframework.jdbc.core.RowMapper<Evidence> MAP=(rs,i)->{
+        try {
+            return new Evidence(rs.getObject("episode_id",UUID.class),new Command(rs.getObject("event_id",UUID.class),rs.getInt("revision"),rs.getString("code_system"),rs.getString("code_version"),rs.getString("disease_code"),rs.getString("recorded_classification"),rs.getObject("evidence_ref",UUID.class),rs.getBoolean("retracted")),rs.getString("actor"));
+        } catch(IllegalArgumentException invalidStoredEvidence) {
+            throw new ApiErrors.Conflict();
+        }
+    };
     @Transactional
     public Evidence append(Scope scope,UUID episode,Command command){
         DatabaseScope.bind(db,scope);
@@ -34,8 +49,10 @@ class EvidenceService {
                 or count(*) filter (where retracted)>1
                 or coalesce(min(revision) filter (where retracted)=1,false)
                 or coalesce(max(revision) filter (where retracted)<>max(revision),false)
+                or count(*) filter (where btrim(code_system,?)='' or btrim(code_version,?)=''
+                    or btrim(disease_code,?)='')>0
             from episode_evidence where tenant_id=? and facility_id=? and episode_id=?
-            """,Boolean.class,scope.tenantId(),scope.facilityId(),episode));
+            """,Boolean.class,BLANK_CHARS,BLANK_CHARS,BLANK_CHARS,scope.tenantId(),scope.facilityId(),episode));
         if(invalid) throw new ApiErrors.Conflict();
         var replay=db.query("select "+COLUMNS+" from episode_evidence where tenant_id=? and facility_id=? and event_id=?",MAP,scope.tenantId(),scope.facilityId(),command.eventId());
         Evidence next=new Evidence(episode,command,scope.actor());
@@ -70,6 +87,7 @@ class EvidenceService {
         var rows=db.query("""
             with ranked as (
                 select code_system,code_version,disease_code,recorded_classification,retracted,revision,
+                    (btrim(code_system,?)='' or btrim(code_version,?)='' or btrim(disease_code,?)='') as invalid_code,
                     row_number() over(partition by episode_id order by revision desc) as latest_rank,
                     count(*) over(partition by episode_id) as revision_count
                 from episode_evidence where tenant_id=? and facility_id=?
@@ -77,6 +95,7 @@ class EvidenceService {
                 select 1 from ranked
                 where revision::bigint<>revision_count-latest_rank+1
                     or (retracted and (latest_rank<>1 or revision=1))
+                    or invalid_code
                 limit 1
             )
             select code_system,code_version,disease_code,count(*) as n,
@@ -89,7 +108,7 @@ class EvidenceService {
             """,(rs,i)->{
                 if(rs.getBoolean("invalid")) throw new ApiErrors.Conflict();
                 return new Count(rs.getString(1),rs.getString(2),rs.getString(3),rs.getLong(4),rs.getLong(5));
-            },s.tenantId(),s.facilityId());
+            },BLANK_CHARS,BLANK_CHARS,BLANK_CHARS,s.tenantId(),s.facilityId());
         return new Snapshot(List.copyOf(rows),"RECORDED_ROWS_ONLY_LAB_AND_ALERTS_UNVERIFIED");
     }
 }

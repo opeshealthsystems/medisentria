@@ -140,4 +140,17 @@ class ColdChainFacilityLinkIntegrationTest extends FoundationTestBase {
         assertNull(svc.figuresForFacilities(b.as(b.reviewer()), Set.of(a.f1())).watermark(), "another tenant cannot reach it even with the facility id");
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.proposeLink(b.as(b.officer()), UUID.randomUUID(), "store-1", a.f1()), "nor register a link to it");
     }
+
+    @Test void aReadingBelongsToTheLocationOfItsLotNotOfItsSensor() { // T06
+        Ctx c = ctx();
+        svc.registerSensor(c.as(c.officer()), "S-1", "sensor-room");
+        svc.recordCalibration(c.as(c.officer()), UUID.randomUUID(), "S-1", "cal:s1", LocalDate.now(ZoneOffset.UTC).minusDays(3), LocalDate.now(ZoneOffset.UTC).plusDays(60));
+        svc.registerLot(c.as(c.owner()), UUID.randomUUID(), "LOT-1", "VAC-A", "lot-store"); // the lot sits elsewhere than the sensor
+        policy(c, "VAC-A"); excursion(c, "S-1", "LOT-1");
+        link(c, "lot-store", c.f1());
+        FacilityFigures f = svc.figuresForFacilities(c.as(c.reviewer()), Set.of(c.f1()));
+        assertNotNull(f.watermark(), "data presence follows the lot's location, like the excursion"); assertEquals(1, f.openExcursions());
+        link(c, "sensor-room", c.f2());
+        assertNull(svc.figuresForFacilities(c.as(c.reviewer()), Set.of(c.f2())).watermark(), "linking only the sensor's room shows nothing for a lot kept elsewhere");
+    }
 }

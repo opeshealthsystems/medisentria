@@ -247,4 +247,20 @@ class AreaDashboardSourcesIntegrationTest extends FoundationTestBase {
         assertNull(v.tracerVaccine());
         assertEquals("NO_DATA", fig(v.total(), "IMM_DROPOUT").status());
     }
+
+    @Test void theTracerIsTheVaccineWithTheMostScheduledDosesEvenWithGapsInDoseNumbers() { // T07
+        World w = world();
+        UUID s = UUID.randomUUID();
+        adminSql("insert into imm_schedule(tenant_id,schedule_id,name,version_label,proposed_by) values (?,?,'Synthetic gappy schedule',?,'fixture')", w.tenant(), s, "v-" + s.toString().substring(0, 6));
+        for (Object[] d : new Object[][] { {"AAA", 1}, {"AAA", 2}, {"AAA", 3}, {"BBB", 1}, {"BBB", 4} })
+            adminSql("insert into imm_schedule_dose(tenant_id,schedule_id,vaccine_code,dose_number,min_age_days,min_interval_days,due_days,overdue_grace_days) values (?,?,?,?,0,0,30,30)", w.tenant(), s, d[0], d[1]);
+        adminSql("insert into imm_schedule_event(tenant_id,schedule_id,state,actor,approval_ref) values (?,?,'APPROVED','fixture','fixture:approval')", w.tenant(), s);
+        doses(w.tenant(), s, w.f1().toString(), "AAA", 1, 10, false); doses(w.tenant(), s, w.f1().toString(), "AAA", 3, 5, false);
+        doses(w.tenant(), s, w.f1().toString(), "BBB", 1, 40, false); doses(w.tenant(), s, w.f1().toString(), "BBB", 4, 40, false);
+        String p = subject("fi");
+        grant(w.tenant(), p, "vaccinator", "immunisation_programme", "facility:" + w.f1());
+        View v = svc.facility(principal(w.tenant(), p));
+        assertEquals("AAA", v.tracerVaccine(), "three scheduled doses beat two, although BBB has the highest dose number");
+        assertEquals(500L, fig(v.rows().getFirst(), "IMM_DROPOUT").value(), "(10 - 5) / 10 uses AAA dose 1 and its last dose 3");
+    }
 }

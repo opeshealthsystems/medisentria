@@ -143,9 +143,10 @@ public class ImmunisationService {
         if (facilities == null || facilities.isEmpty()) return null;
         Optional<ScheduleView> sch = inForce(p);
         if (sch.isEmpty()) return null;
-        Map<String, Integer> last = new TreeMap<>();
-        for (DoseRule d : sch.get().doses()) last.merge(d.vaccineCode(), d.doseNumber(), Math::max);
-        String vaccine = last.entrySet().stream().max(Comparator.<Map.Entry<String, Integer>>comparingInt(Map.Entry::getValue).thenComparing(Map.Entry::getKey, Comparator.reverseOrder())).orElseThrow().getKey();
+        Map<String, Integer> last = new TreeMap<>(), entries = new TreeMap<>();
+        for (DoseRule d : sch.get().doses()) { last.merge(d.vaccineCode(), d.doseNumber(), Math::max); entries.merge(d.vaccineCode(), 1, Integer::sum); }
+        // The tracer is the vaccine with the most scheduled doses (not the highest dose number: numbers need not be consecutive); ties by code. The last dose is its highest number.
+        String vaccine = entries.entrySet().stream().max(Comparator.<Map.Entry<String, Integer>>comparingInt(Map.Entry::getValue).thenComparing(Map.Entry::getKey, Comparator.reverseOrder())).orElseThrow().getKey();
         int lastNo = last.get(vaccine);
         String[] refs = facilities.stream().flatMap(f -> java.util.stream.Stream.of(f.toString(), "facility:" + f)).toArray(String[]::new);
         UUID t = p.scope().tenantId();

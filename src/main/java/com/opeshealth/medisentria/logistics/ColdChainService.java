@@ -193,7 +193,7 @@ public class ColdChainService {
 
     /**
      * Open excursions and open quarantines at the locations governed-linked to exactly these facilities, for roll-up dashboards that enforce their own authorisation. An excursion belongs to the
-     * location of its lot as linked today. Facilities without any approved link, or whose linked locations never reported, give a null watermark (no data, never zero).
+     * location of its lot as linked today. A reading belongs to the location of its lot (the same attribution as its excursions), whatever location its sensor is registered at. Facilities without any approved link, or whose linked locations never reported, give a null watermark (no data, never zero).
      */
     @Transactional(readOnly = true)
     public FacilityFigures figuresForFacilities(Principal p, Set<UUID> facilities) {
@@ -201,7 +201,7 @@ public class ColdChainService {
         UUID t = p.scope().tenantId();
         UUID[] fac = (facilities == null ? Set.<UUID>of() : facilities).toArray(UUID[]::new);
         if (fac.length == 0) return new FacilityFigures(null, 0, 0);
-        java.sql.Timestamp mark = db.queryForObject(LINKED + "select max(r.received_at) from cc_reading r join cc_sensor s on s.tenant_id=r.tenant_id and s.sensor_ref=r.sensor_ref where r.tenant_id=? and s.location_ref in (select location_ref from mine)",
+        java.sql.Timestamp mark = db.queryForObject(LINKED + "select max(r.received_at) from cc_reading r join cc_lot l on l.tenant_id=r.tenant_id and l.lot_ref=r.lot_ref where r.tenant_id=? and l.location_ref in (select location_ref from mine)",
             java.sql.Timestamp.class, t, fac, t);
         if (mark == null) return new FacilityFigures(null, 0, 0);
         var rows = db.query(LINKED + "select (select coalesce(s.state,'REQUESTED') from cc_quarantine_request q left join cc_quarantine_response s on s.tenant_id=q.tenant_id and s.request_id=q.request_id where q.tenant_id=e.tenant_id and q.excursion_id=e.excursion_id order by q.seq desc limit 1),"

@@ -28,7 +28,7 @@ class DocumentController {
         try { bytes = Base64.getDecoder().decode(b.contentBase64()); } catch (Exception e) { throw new IllegalArgumentException("Invalid content"); }
         return service.upload(Principal.from(jwt), b.docId(), b.subjectRef(), b.classification(), b.contentType(), b.retentionUntil(), bytes);
     }
-    @GetMapping List<DocumentView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String subjectRef) { return service.list(Principal.from(jwt), subjectRef); }
+    @GetMapping ResponseEntity<List<DocumentView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String subjectRef, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), subjectRef, cursor, limit).response(); }
     @GetMapping("/{id}") DocumentView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/{id}/scan") DocumentView scan(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.scan(Principal.from(jwt), id); }
     @GetMapping("/{id}/content") ResponseEntity<byte[]> content(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {

@@ -4,6 +4,7 @@ import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.surveillance.ContactTracingService.*;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.http.ResponseEntity;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -24,7 +25,7 @@ class ContactTracingController {
     @GetMapping("/purposes") List<PurposeView> purposes(@AuthenticationPrincipal Jwt jwt) { return service.purposes(Principal.from(jwt)); }
     @PostMapping("/purposes/{id}/decision") PurposeView decidePurpose(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody PurposeDecisionBody b) { return service.decidePurpose(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @PostMapping("/retention-runs") RetentionRun applyRetention(@AuthenticationPrincipal Jwt jwt) { return service.applyRetention(Principal.from(jwt)); }
-    @GetMapping("/sets") List<SetView> sets(@AuthenticationPrincipal Jwt jwt) { return service.sets(Principal.from(jwt)); }
+    @GetMapping("/sets") ResponseEntity<List<SetView>> sets(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.setsPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/assigned") List<ContactView> assigned(@AuthenticationPrincipal Jwt jwt) { return service.assigned(Principal.from(jwt)); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
     @GetMapping("/report/published") ContactTracingService.PublishedReport published(@AuthenticationPrincipal Jwt jwt) { return service.publishedReport(Principal.from(jwt)); }

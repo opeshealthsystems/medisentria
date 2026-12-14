@@ -104,9 +104,12 @@ public class ImmunisationService {
     }
 
     @Transactional(readOnly = true)
-    public List<ScheduleView> schedules(Principal p) {
+    public List<ScheduleView> schedules(Principal p) { return schedulesPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ScheduleView> schedulesPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "IMMUNISATION_SCHEDULE_LIST", READ);
-        return db.queryForList("select schedule_id from imm_schedule where tenant_id=? order by created_at desc limit 100", UUID.class, p.scope().tenantId()).stream().map(id -> schedule(p, id)).toList();
+        return Keyset.ofIds(db, "imm_schedule", "schedule_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> schedule(p, id));
     }
 
     /** The most recently approved schedule: the one in force. */
@@ -296,9 +299,12 @@ public class ImmunisationService {
     public PersonView detail(Principal p, UUID personId) { gate.require(p, "IMMUNISATION_PERSON_READ", READ); return person(p, personId); }
 
     @Transactional(readOnly = true)
-    public List<PersonView> people(Principal p) {
+    public List<PersonView> people(Principal p) { return peoplePage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<PersonView> peoplePage(Principal p, String cursor, Integer limit) {
         gate.require(p, "IMMUNISATION_PERSON_LIST", READ);
-        return db.queryForList("select person_id from imm_person where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> person(p, id)).toList();
+        return Keyset.ofIds(db, "imm_person", "person_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> person(p, id));
     }
 
     /** Dose follow-up status of a registered person, for in-process composition (child health). The caller enforces its own authorisation. Empty when the person is unknown in this tenant. */

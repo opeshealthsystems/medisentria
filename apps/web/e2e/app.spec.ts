@@ -1202,6 +1202,7 @@ test.describe('data exchange pages (stubbed API; real-API evidence is in the rea
   const handlers = {
     '/api/v1/integrations/exchanges/inbound$': (r: Route) => r.fulfill({ json: inbox }),
     '/api/v1/integrations/exchanges/outbound$': (r: Route) => r.fulfill({ json: [out] }),
+    '/api/v1/integrations/exchanges/outbound/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: out }),
     '/api/v1/integrations/exchanges/report$': (r: Route) => r.fulfill({ json: { outboxPending: 0, outboxDeadLettered: 1, oldestPendingSeconds: 0, quarantined: 1, rejectedByReason: { HASH_MISMATCH: 2 }, appliedBySource: { 'lab-syn': 1 }, highestVersionBySource: { 'lab-syn': 1 } } }),
   };
   test('a gap is quarantined and visible, acknowledged is not approved, and the route is labelled as a test', async ({ page }) => {
@@ -2955,6 +2956,7 @@ test.describe('confirmation before actions that cannot be undone (stubbed API: w
     const approved = { ...grant, state: 'APPROVED' };
     await stub(page, everything, {
       '/access/grants$': (r) => r.fulfill({ json: [approved] }),
+      '/access/grants/[0-9a-f-]{36}$': (r) => r.fulfill({ json: { grant: approved, requestedAt: '2026-01-01T09:00:00Z', decisions: [] } }),
       '/access/grants/.*/decision$': (r) => { decided.push(r.request().postDataJSON()); return r.fulfill({ json: { ...approved, state: 'REVOKED' } }); },
     });
     await signIn(page, `/sign-in?returnTo=/team-access/records/${ID}`);
@@ -3149,4 +3151,115 @@ test.describe('lists that may be cut off (stubbed API)', () => {
     await page.goto('/code-sets');
     await expect(page.getByRole('note').filter({ hasText: 'Cette liste affiche 200 entrées' })).toHaveCount(1);
   });
+});
+
+test.describe('facility, district and regional dashboards (stubbed API; scope is proven by the Java integration tests and the real-stack run)', () => {
+  const NOW = '2026-12-14T10:00:00Z';
+  const fig = (key: string, source: string, value: number | null, status: string, freshness = 'FRESH') => ({ key, value, status, source, freshness });
+  const reporting = (over: number | null, st = 'OK', fresh = 'FRESH') => [fig('REPORTS_DUE', 'REPORTING', 1, 'OK', fresh), fig('REPORTS_OVERDUE', 'REPORTING', over, st, fresh), fig('FOLLOW_UPS_MINE', 'REPORTING', 1, 'OK', fresh)];
+  const facilityView = {
+    level: 'FACILITY', areaCode: null, areaName: null, areas: [], total: null, smallCellThreshold: 5, rowsCapped: false, facilityCount: 1, generatedAt: NOW,
+    feeds: [{ source: 'SURVEILLANCE', lastReceived: null, freshness: 'NO_DATA' }, { source: 'REPORTING', lastReceived: '2026-12-13T10:00:00Z', freshness: 'FRESH' }],
+    rows: [{ code: 'SYN-DASH-F1', name: 'SYN-DASH-F1', level: 'FACILITY', facilityRef: ID, district: 'Dashboard demo district one', region: 'Dashboard demo region one', facilities: 1, figures: [
+      fig('SIGNALS_AWAITING', 'SURVEILLANCE', null, 'NO_DATA', 'NO_DATA'), fig('NOTIFICATIONS_AWAITING', 'SURVEILLANCE', null, 'NO_DATA', 'NO_DATA'), fig('NOTIFICATIONS_OVERDUE', 'SURVEILLANCE', null, 'NO_DATA', 'NO_DATA'),
+      ...reporting(3),
+      fig('STOCKOUTS', 'STOCK', null, 'NOT_PERMITTED', 'NOT_PERMITTED'), fig('STOCK_EXPIRY_RISK', 'STOCK', null, 'NOT_PERMITTED', 'NOT_PERMITTED'),
+      fig('QUALITY_ISSUES_OPEN', 'QUALITY', 0, 'OK', 'FRESH')] }],
+  };
+  const areaRows = (level: string) => [
+    { code: 'A', name: 'Alpha', level, facilityRef: level === 'FACILITY' ? ID : null, district: 'Dashboard demo district one', region: 'Dashboard demo region one', facilities: 2, figures: [...reporting(null, 'SUPPRESSED'), fig('STOCKOUTS', 'STOCK', null, 'NO_DATA', 'NO_DATA')] },
+    { code: 'B', name: 'Bravo', level, facilityRef: level === 'FACILITY' ? '22222222-2222-2222-2222-222222222222' : null, district: 'Dashboard demo district one', region: 'Dashboard demo region one', facilities: 3, figures: [...reporting(9), fig('STOCKOUTS', 'STOCK', null, 'NO_DATA', 'NO_DATA')] },
+  ];
+  const areaView = (level: string, areas: { code: string; name: string }[]) => ({
+    level, areaCode: areas[0].code, areaName: areas[0].name, areas, smallCellThreshold: 5, rowsCapped: false, facilityCount: 5, generatedAt: NOW,
+    feeds: [{ source: 'REPORTING', lastReceived: '2026-12-13T10:00:00Z', freshness: 'FRESH' }, { source: 'STOCK', lastReceived: null, freshness: 'NO_DATA' }],
+    total: { code: areas[0].code, name: areas[0].name, level, facilityRef: null, district: null, region: null, facilities: 5, figures: [...reporting(null, 'LINKED'), fig('STOCKOUTS', 'STOCK', null, 'NO_DATA', 'NO_DATA')] },
+    rows: areaRows(level === 'REGION' ? 'DISTRICT' : 'FACILITY'),
+  });
+
+  test('facility dashboard: own figures, no data and no access are words, never zero; overview links to it; no codes in URLs', async ({ page }) => {
+    await stub(page, ['dashboard.facility.read'], { '/api/v1/dashboard/facility$': (r: Route) => r.fulfill({ json: facilityView }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/overview');
+    await expect(page.getByRole('heading', { name: 'Your dashboard' })).toBeVisible();
+    await page.getByRole('link', { name: 'Open the facility dashboard' }).click();
+    await expect(page).toHaveURL(/\/dashboard\/facility$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Facility dashboard' })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: /breadcrumb/i }).getByText('Facility dashboard')).toBeVisible();
+    const card = page.getByRole('article', { name: 'SYN-DASH-F1' });
+    await expect(card.getByText('Dashboard demo district one · Dashboard demo region one')).toBeVisible();
+    await expect(card.getByText('Reports overdue')).toBeVisible();
+    await expect(card.getByText('3', { exact: true })).toBeVisible();
+    await expect(card.getByText('No data', { exact: true }).first()).toBeVisible();
+    await expect(card.getByText('You have no access to this source')).toHaveCount(1);
+    await expect(card.getByText('No data received').first()).toBeVisible();
+    await expect(card.getByText('0', { exact: true })).toHaveCount(1); // only the one real zero (quality items checked, none open)
+    await expect(page.getByText('At least one source is silent or stale.')).toBeVisible();
+    await expect(page.locator('a[href="/dashboard/facility"]').first()).toBeAttached(); // the sidebar entry (a closed drawer on small screens)
+    expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+
+  test('district dashboard: withheld counts withhold the total; the other area dashboards stay hidden', async ({ page }) => {
+    await stub(page, ['dashboard.district.read'], { '/api/v1/dashboard/district$': (r: Route) => r.fulfill({ json: areaView('DISTRICT', [{ code: 'D1', name: 'Dashboard demo district one' }]) }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/dashboard/district');
+    await expect(page.getByRole('heading', { level: 1, name: 'District dashboard' })).toBeVisible();
+    await expect(page.getByText(/Counts above zero and below 5 are withheld/)).toBeVisible();
+    await expect(page.getByRole('article', { name: 'Alpha' }).getByText('Withheld (small count)')).toBeVisible();
+    await expect(page.getByRole('article', { name: 'Bravo' }).getByText('9', { exact: true })).toBeVisible();
+    await expect(page.getByRole('article', { name: 'Dashboard demo district one' }).getByText('Withheld (protects a small count)')).toBeVisible();
+    await expect(page.getByLabel('Area')).toHaveCount(0); // one granted area: nothing to choose
+    await expect(page.getByRole('link', { name: 'Regional dashboard' })).toHaveCount(0);
+    await page.goto('/dashboard/region');
+    await expect(page.getByRole('heading', { level: 1, name: 'Regional dashboard' })).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(/not allowed|not permitted|access/i);
+  });
+
+  test('regional dashboard: choose among granted areas; French labels', async ({ page }) => {
+    const seen: string[] = [];
+    await stub(page, ['dashboard.region.read'], { '/api/v1/dashboard/region': (r: Route) => { seen.push(r.request().url()); return r.fulfill({ json: areaView('REGION', [{ code: 'R1', name: 'Region one' }, { code: 'R2', name: 'Region two' }]) }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/dashboard/region');
+    await expect(page.getByRole('heading', { level: 1, name: 'Regional dashboard' })).toBeVisible();
+    await page.getByLabel('Area').selectOption('R2');
+    await expect.poll(() => seen.some((u) => u.includes('area=R2'))).toBe(true);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Tableau de bord de la région' })).toBeVisible();
+    await expect(page.getByText('Masqué (protège un petit effectif)').first()).toBeVisible();
+    await expect(page.getByText('Aucune donnée', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Toute la région')).toBeVisible();
+  });
+
+  for (const [w, h] of [[360, 800], [390, 844], [768, 1024], [1024, 768], [1280, 800], [1440, 900]] as const) {
+    test(`layout at ${w}px: no sideways scroll, nothing under 14px, no cards overlapping`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h });
+      await stub(page, ['dashboard.district.read', 'dashboard.facility.read'], {
+        '/api/v1/dashboard/district$': (r: Route) => r.fulfill({ json: areaView('DISTRICT', [{ code: 'D1', name: 'Dashboard demo district one' }, { code: 'D2', name: 'Dashboard demo district two' }]) }),
+        '/api/v1/dashboard/facility$': (r: Route) => r.fulfill({ json: facilityView }),
+      });
+      await signIn(page, '/sign-in');
+      for (const path of ['/dashboard/district', '/dashboard/facility']) {
+        await page.goto(path);
+        await expect(page.locator('.dash-card').first()).toBeVisible();
+        const problems = await page.evaluate(() => {
+          const out: string[] = [];
+          if (document.documentElement.scrollWidth > window.innerWidth + 1) out.push(`page scrolls sideways ${document.documentElement.scrollWidth} > ${window.innerWidth}`);
+          for (const e of Array.from(document.querySelectorAll('.main *'))) {
+            const r = e.getBoundingClientRect(); const cs = getComputedStyle(e);
+            if (r.width === 0 || r.height === 0 || cs.display === 'none' || cs.visibility === 'hidden') continue;
+            const own = Array.from(e.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim());
+            if (own && parseFloat(cs.fontSize) < 14) out.push(`small text ${cs.fontSize}: ${(e.textContent ?? '').trim().slice(0, 30)}`);
+            if (e.closest('.dash-card') && r.right > window.innerWidth + 1) out.push(`card content wider than screen: ${(e.textContent ?? '').trim().slice(0, 30)}`);
+          }
+          const cards = Array.from(document.querySelectorAll('.dash-card')).map((c) => c.getBoundingClientRect());
+          for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) {
+            const a = cards[i], b = cards[j];
+            if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(`cards overlap ${i}/${j}`);
+          }
+          return out;
+        });
+        expect(problems, path).toEqual([]);
+      }
+    });
+  }
 });

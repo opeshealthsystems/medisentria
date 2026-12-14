@@ -124,12 +124,13 @@ public class DocumentService {
     public DocumentView detail(Principal p, UUID id) { gate.require(p, "DOCUMENT_READ", READ); return view(p, id); }
 
     @Transactional(readOnly = true)
-    public List<DocumentView> list(Principal p, String subjectRef) {
+    public List<DocumentView> list(Principal p, String subjectRef) { return listPage(p, subjectRef, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<DocumentView> listPage(Principal p, String subjectRef, String cursor, Integer limit) {
         gate.require(p, "DOCUMENT_LIST", READ);
-        UUID t = p.scope().tenantId();
-        List<UUID> ids = subjectRef == null || subjectRef.isBlank() ? db.queryForList("select doc_id from doc_document where tenant_id=? order by created_at desc limit 300", UUID.class, t)
-            : db.queryForList("select doc_id from doc_document where tenant_id=? and subject_ref=? order by created_at desc limit 300", UUID.class, t, subjectRef);
-        return ids.stream().map(i -> view(p, i)).toList();
+        boolean all = subjectRef == null || subjectRef.isBlank();
+        return Keyset.ofIds(db, "doc_document", "doc_id", all ? "" : " and subject_ref=?", p.scope().tenantId(), all ? new Object[0] : new Object[] { subjectRef }, cursor, limit, i -> view(p, i));
     }
 
     @Transactional(readOnly = true)

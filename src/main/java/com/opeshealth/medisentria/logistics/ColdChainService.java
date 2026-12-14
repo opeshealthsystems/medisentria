@@ -219,11 +219,17 @@ public class ColdChainService {
     }
 
     @Transactional(readOnly = true)
-    public List<ReadingView> readings(Principal p, String sensorRef) {
+    public List<ReadingView> readings(Principal p, String sensorRef) { return readingsPage(p, sensorRef, null, 100).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ReadingView> readingsPage(Principal p, String sensorRef, String cursor, Integer limit) {
         gate.require(p, "COLDCHAIN_READ", READ);
         if (sensorRef != null) Check.match(sensorRef, Check.OPAQUE, "sensorRef");
-        return db.query("select sensor_ref,lot_ref,reading,unit,observed_at,received_at,sensor_state,calibration_ref,policy_version,assessment,excursion_id,reading_id from cc_reading where tenant_id=? and (?::text is null or sensor_ref=?) order by observed_at desc limit 100",
-            (rs, n) -> readingRow(rs, rs.getObject(12, UUID.class)), p.scope().tenantId(), sensorRef, sensorRef);
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        return Keyset.page(db.query("select sensor_ref,lot_ref,reading,unit,observed_at,received_at,sensor_state,calibration_ref,policy_version,assessment,excursion_id,reading_id from cc_reading where tenant_id=? and (?::text is null or sensor_ref=?) and "
+            + Keyset.seek("observed_at", "reading_id") + Keyset.order("observed_at", "reading_id") + "limit ?",
+            Keyset.keyed((rs, n) -> readingRow(rs, rs.getObject(12, UUID.class)), "observed_at", "reading_id"), Keyset.binds(after, size, p.scope().tenantId(), sensorRef, sensorRef)), size);
     }
 
     /** Sensors whose latest reading is an alert (unknown or uncalibrated). An alert stays open until a later reading from that sensor is trusted. */
@@ -240,14 +246,20 @@ public class ColdChainService {
         return db.queryForList("select sensor_ref from cc_sensor where tenant_id=? order by sensor_ref limit 500", String.class, p.scope().tenantId()).stream().map(s -> sensor(p, s)).toList();
     }
     @Transactional(readOnly = true)
-    public List<LotView> lots(Principal p) {
+    public List<LotView> lots(Principal p) { return lotsPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<LotView> lotsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "COLDCHAIN_READ", READ);
-        return db.queryForList("select lot_id from cc_lot where tenant_id=? order by created_at desc limit 500", UUID.class, p.scope().tenantId()).stream().map(i -> lot(p, i)).toList();
+        return Keyset.ofIds(db, "cc_lot", "lot_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> lot(p, i));
     }
     @Transactional(readOnly = true)
-    public List<PolicyView> policies(Principal p) {
+    public List<PolicyView> policies(Principal p) { return policiesPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<PolicyView> policiesPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "COLDCHAIN_READ", READ);
-        return db.queryForList("select policy_id from cc_policy where tenant_id=? order by created_at desc limit 500", UUID.class, p.scope().tenantId()).stream().map(i -> policy(p, i)).toList();
+        return Keyset.ofIds(db, "cc_policy", "policy_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> policy(p, i));
     }
 
     // ---- excursions --------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -274,9 +286,12 @@ public class ColdChainService {
     public ExcursionView detail(Principal p, UUID id) { gate.require(p, "COLDCHAIN_READ", READ); return excursion(p, id); }
 
     @Transactional(readOnly = true)
-    public List<ExcursionView> excursions(Principal p) {
+    public List<ExcursionView> excursions(Principal p) { return excursionsPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ExcursionView> excursionsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "COLDCHAIN_LIST", READ);
-        return db.queryForList("select excursion_id from cc_excursion where tenant_id=? order by detected_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> excursion(p, i)).toList();
+        return Keyset.ofIds(db, "cc_excursion", "excursion_id", "detected_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> excursion(p, i));
     }
 
     /** A request to the lot's source owner to quarantine. It changes nothing in stock: the owner confirms or declines. */

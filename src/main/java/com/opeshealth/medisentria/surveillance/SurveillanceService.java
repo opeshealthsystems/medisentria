@@ -243,14 +243,24 @@ public class SurveillanceService {
         return signal(p, signalId);
     }
 
+    /** First page (newest 200), kept for callers that want a plain list. */
     @Transactional(readOnly = true)
-    public List<SignalView> signals(Principal p, String state) {
+    public List<SignalView> signals(Principal p, String state) { return signalsPage(p, state, null, null).items(); }
+
+    /** Keyset page, newest first; the scope filter and state filter run in SQL before the page limit. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<SignalView> signalsPage(Principal p, String state, String cursor, Integer limit) {
         UUID[] fac = scope(p, "SIGNAL_LIST", READ);
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        var map = Keyset.keyed(SIG_MAP, "ingested_at", "signal_id");
         if (state != null && !state.isBlank()) {
-            return db.query("select * from (" + SIG_SELECT + "where s.tenant_id=?" + IN_SCOPE + ") x where x.state=? order by x.ingested_at desc limit 200", SIG_MAP, p.scope().tenantId(), fac, fac,
-                Check.in(state, Set.of("CANDIDATE", "QUARANTINED", "CLASSIFIED", "RETRACTED"), "state"));
+            return Keyset.page(db.query("select * from (" + SIG_SELECT + "where s.tenant_id=?" + IN_SCOPE + ") x where x.state=? and " + Keyset.seek("x.ingested_at", "x.signal_id")
+                + Keyset.order("x.ingested_at", "x.signal_id") + "limit ?", map,
+                Keyset.binds(after, size, p.scope().tenantId(), fac, fac, Check.in(state, Set.of("CANDIDATE", "QUARANTINED", "CLASSIFIED", "RETRACTED"), "state"))), size);
         }
-        return db.query(SIG_SELECT + "where s.tenant_id=?" + IN_SCOPE + "order by s.ingested_at desc limit 200", SIG_MAP, p.scope().tenantId(), fac, fac);
+        return Keyset.page(db.query(SIG_SELECT + "where s.tenant_id=?" + IN_SCOPE + "and " + Keyset.seek("s.ingested_at", "s.signal_id") + Keyset.order("s.ingested_at", "s.signal_id") + "limit ?", map,
+            Keyset.binds(after, size, p.scope().tenantId(), fac, fac)), size);
     }
     @Transactional(readOnly = true)
     public SignalView signalDetail(Principal p, UUID id) { return signal(p, id, scope(p, "SIGNAL_READ", READ)); }
@@ -264,7 +274,7 @@ public class SurveillanceService {
 
     // ---------- notifications ----------
     private static final String N_STATE = "(select e.state from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id order by e.seq desc limit 1)";
-    private static final String N_SELECT = "select n.notification_id,n.signal_id,n.recipient_ref,n.legal_basis,n.deadline,n.notification_version,n.created_by," + N_STATE + " as state,"
+    private static final String N_SELECT = "select n.created_at,n.notification_id,n.signal_id,n.recipient_ref,n.legal_basis,n.deadline,n.notification_version,n.created_by," + N_STATE + " as state,"
         + "(select e.route from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.route is not null order by e.seq desc limit 1) as route,"
         + "(select e.receipt_ref from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.receipt_ref is not null order by e.seq desc limit 1) as receipt_ref"
         + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id ";
@@ -337,9 +347,15 @@ public class SurveillanceService {
     }
 
     @Transactional(readOnly = true)
-    public List<NotificationView> notifications(Principal p) {
+    public List<NotificationView> notifications(Principal p) { return notificationsPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<NotificationView> notificationsPage(Principal p, String cursor, Integer limit) {
         UUID[] fac = scope(p, "NOTIFICATION_LIST", READ);
-        return db.query(N_SELECT + "where n.tenant_id=?" + IN_SCOPE + "order by n.created_at desc limit 200", N_MAP, p.scope().tenantId(), fac, fac);
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        return Keyset.page(db.query(N_SELECT + "where n.tenant_id=?" + IN_SCOPE + "and " + Keyset.seek("n.created_at", "n.notification_id") + Keyset.order("n.created_at", "n.notification_id") + "limit ?",
+            Keyset.keyed(N_MAP, "created_at", "notification_id"), Keyset.binds(after, size, p.scope().tenantId(), fac, fac)), size);
     }
     @Transactional(readOnly = true)
     public NotificationView notificationDetail(Principal p, UUID id) { return notification(p, id, scope(p, "NOTIFICATION_READ", READ)); }
@@ -353,6 +369,18 @@ public class SurveillanceService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         return reportFor(p, scope(p, "SURVEILLANCE_REPORT", READ));
+    }
+
+    /** The same figures over exactly these facilities, for roll-up dashboards that enforce their own area authorisation. Missing facilities never widen the scope: an empty set reads nothing. */
+    @Transactional(readOnly = true)
+    public Report reportForFacilities(Principal p, Set<UUID> facilities) { return reportFor(p, arr(facilities == null ? Set.of() : facilities)); }
+
+    /** When surveillance data last arrived for exactly these facilities (null when none ever did, which is not the same as no cases). */
+    @Transactional(readOnly = true)
+    public Instant watermarkForFacilities(Principal p, Set<UUID> facilities) {
+        java.sql.Timestamp t = db.queryForObject("select max(e.occurred_at) from case_signal_event e join case_signal s on s.tenant_id=e.tenant_id and s.signal_id=e.signal_id where e.tenant_id=? and s.facility_id = any(?::uuid[])",
+            java.sql.Timestamp.class, p.scope().tenantId(), arr(facilities == null ? Set.of() : facilities));
+        return t == null ? null : t.toInstant();
     }
 
     /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */

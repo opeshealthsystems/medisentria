@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { label, parseLines, ROLE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -23,8 +24,8 @@ export function FlowsWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const defs = useLoad(() => (can('administration.workflows.definitions.read') ? api<Definition[]>('GET', `${W}/definitions`) : Promise.resolve([] as Definition[])));
-  const insts = useLoad(() => api<Instance[]>('GET', `${W}/instances`));
+  const defs = usePagedList<Definition>(can('administration.workflows.definitions.read') ? `${W}/definitions` : null);
+  const insts = usePagedList<Instance>(`${W}/instances`);
   const propose = useAction(); const decide = useAction(); const start = useAction(); const sim = useAction();
   const [df, setDf] = useState({ workflowKey: '', version: '1', states: '', transitions: '' });
   const [approval, setApproval] = useState('');
@@ -59,8 +60,8 @@ export function FlowsWorkspace() {
           <Table caption={t('wfDefinitions')} head={[t('wfKey'), t('wfStates'), t('wfTransitions'), t('status'), t('actions')]}
             rows={rows.map((d) => [`${d.workflowKey} v${d.version}`, (d.states ?? []).map((s) => s.key).join(' → '), (d.transitions ?? []).map((x) => `${x.from}→${x.to} (${label(ROLE_LABELS, x.role, 'en')})`).join('; '), <StatusBadge key="s" text={t(`wfs.${d.state}` as Key)} tone={tone(d.state)} />,
               d.state === 'PROPOSED' && can('administration.workflows.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(d.defId, 'APPROVE')}>{t('approve')}</button>
-                <button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(d.defId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
-        )}</Async>{decide.status}
+                <button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(d.defId, 'REJECT')}>{t('reject')}</button></span> : ''])} paged />
+        )}</Async><Pager list={defs} count={defs.data?.length ?? 0} />{decide.status}
       </Section>
       <Async load={defs}>{(rows) => (<>
         <Section title={t('wfDryRun')}>
@@ -79,8 +80,9 @@ export function FlowsWorkspace() {
       <Section title={t('wfInstances')}>
         <Async load={insts}>{(rows) => rows.length === 0 ? <p className="muted">{t('wfNone')}</p> : (
           <Table caption={t('wfInstances')} head={[t('wfSubject'), t('wfKey'), t('wfCurrent'), t('actions')]}
-            rows={rows.map((i) => [i.subjectRef, `${i.workflowKey} v${i.version}`, i.current, <Link key={i.instanceId} className="btn small" to={paths.record('workflows', i.instanceId)}>{t('openRecord')}</Link>])} />
+            rows={rows.map((i) => [i.subjectRef, `${i.workflowKey} v${i.version}`, i.current, <Link key={i.instanceId} className="btn small" to={paths.record('workflows', i.instanceId)}>{t('openRecord')}</Link>])} paged />
         )}</Async>
+        <Pager list={insts} count={insts.data?.length ?? 0} />
       </Section>
     </Page>
   );

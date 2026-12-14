@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api';
-import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -34,7 +35,7 @@ export function CasesWorkspace() {
   const key = useRequestKey();
   const [f, setF] = useState({ evidenceRef: '', sourceVersion: 'v1', patientLink: '', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: '', eventTime: '', onsetDate: '' });
   const [filter, setFilter] = useState('');
-  const signals = useLoad(() => api<Signal[]>('GET', `${S}/signals${filter ? `?state=${filter}` : ''}`), [filter]);
+  const signals = usePagedList<Signal>(`${S}/signals${filter ? `?state=${filter}` : ''}`);
   const policies = useLoad(() => api<Policy[]>('GET', `${S}/policies`));
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
@@ -68,8 +69,9 @@ export function CasesWorkspace() {
         <Async load={signals}>{(rows) => (
           <Table caption={t('sigList')} head={[t('sigCondition'), t('status'), t('sigEventTime'), t('sigIngested'), t('actions')]}
             rows={rows.map((s) => [s.conditionCode, <Badge key="b" state={s.state} />, when(s.eventTime, lang), when(s.ingestedAt, lang),
-              <Link key={s.signalId} className="btn small" to={paths.record('surveillanceCases', s.signalId)}>{t('openRecord')}</Link>])} />
+              <Link key={s.signalId} className="btn small" to={paths.record('surveillanceCases', s.signalId)}>{t('openRecord')}</Link>])} paged />
         )}</Async>
+        <Pager list={signals} count={signals.data?.length ?? 0} />
       </Section>
       <PolicySection policies={policies} />
     </Page>
@@ -247,15 +249,16 @@ export function CasesReports() {
 // ---------------------------------------------------------------- notifications
 export function NotificationsWorkspace() {
   const { t, lang } = useSession();
-  const list = useLoad(() => api<Notification[]>('GET', `${S}/notifications`));
+  const list = usePagedList<Notification>(`${S}/notifications`);
   return (
     <Page areaKey="surveillanceNotifications" kind="workspace" title={t('nav.surveillanceNotifications')} description={t('desc.surveillanceNotifications')}>
       <Section title={t('notList')}>
         <Async load={list}>{(rows) => (
           <Table caption={t('notList')} head={[t('notRecipient'), t('status'), t('notDeadline'), t('actions')]}
             rows={rows.map((n) => [n.recipientRef, <span key="s"><Badge state={n.state} /> {n.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />}</span>, when(n.deadline, lang),
-              <Link key={n.notificationId} className="btn small" to={paths.record('surveillanceNotifications', n.notificationId)}>{t('openRecord')}</Link>])} />
+              <Link key={n.notificationId} className="btn small" to={paths.record('surveillanceNotifications', n.notificationId)}>{t('openRecord')}</Link>])} paged />
         )}</Async>
+        <Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

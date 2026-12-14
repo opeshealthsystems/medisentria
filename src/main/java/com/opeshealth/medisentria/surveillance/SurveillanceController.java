@@ -2,6 +2,7 @@ package com.opeshealth.medisentria.surveillance;
 
 import com.opeshealth.medisentria.foundation.Principal;
 import java.util.List;
+import org.springframework.http.ResponseEntity;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -32,14 +33,14 @@ class SurveillanceController {
     @PostMapping("/signals/{id}/reevaluation") SurveillanceService.SignalView reevaluate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.reevaluate(Principal.from(jwt), id); }
     @PostMapping("/signals/{id}/classification") SurveillanceService.SignalView classify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ClassifyBody body) { return service.classify(Principal.from(jwt), id, body.classification()); }
     @PostMapping("/signals/{id}/retraction") SurveillanceService.SignalView retract(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReasonBody body) { return service.retract(Principal.from(jwt), id, body.reasonCode()); }
-    @GetMapping("/signals") List<SurveillanceService.SignalView> signals(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String state) { return service.signals(Principal.from(jwt), state); }
+    @GetMapping("/signals") ResponseEntity<List<SurveillanceService.SignalView>> signals(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String state, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.signalsPage(Principal.from(jwt), state, cursor, limit).response(); }
     @GetMapping("/signals/{id}") SurveillanceService.SignalView signal(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.signalDetail(Principal.from(jwt), id); }
 
     @PostMapping("/notifications") SurveillanceService.NotificationView prepare(@AuthenticationPrincipal Jwt jwt, @RequestBody SurveillanceService.PrepareCommand body) { return service.prepare(Principal.from(jwt), body); }
     @PostMapping("/notifications/{id}/dispatch") SurveillanceService.NotificationView send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SendBody body) { return service.send(Principal.from(jwt), id, body.route()); }
     @PostMapping("/notifications/{id}/receipt") SurveillanceService.NotificationView acknowledge(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReceiptBody body) { return service.acknowledge(Principal.from(jwt), id, body.receiptRef()); }
     @PostMapping("/notifications/{id}/escalation") SurveillanceService.NotificationView escalate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReasonBody body) { return service.escalate(Principal.from(jwt), id, body.reasonCode()); }
-    @GetMapping("/notifications") List<SurveillanceService.NotificationView> notifications(@AuthenticationPrincipal Jwt jwt) { return service.notifications(Principal.from(jwt)); }
+    @GetMapping("/notifications") ResponseEntity<List<SurveillanceService.NotificationView>> notifications(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.notificationsPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/notifications/{id}") SurveillanceService.NotificationView notification(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.notificationDetail(Principal.from(jwt), id); }
     @GetMapping("/report") SurveillanceService.Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
 

@@ -317,3 +317,69 @@ begin
   insert into terminology_code(tenant_id,release_id,code,language,display) values (t,rel,'A41.9','en','Sepsis, unspecified'),(t,rel,'J18.9','en','Pneumonia, unspecified');
   insert into terminology_active(tenant_id,system_uri,release_id,action,approval_ref,content_sha256,actor) values (t,'http://hl7.org/fhir/sid/icd-10',rel,'PUBLISH','seed:synthetic-approval',repeat('0',64),'seed');
 end $$;
+
+-- Paging fixture: 205 outbound messages (more than one page of 200) so the real-stack run can prove Show more and cursor paging. Fixed purpose, synthetic.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111';
+begin
+  insert into ix_outbox(tenant_id,event_id,destination,purpose,contract_version,payload,payload_hash,created_by,created_at)
+    select t, ('88888888-8888-4888-8888-' || lpad(n::text, 12, '0'))::uuid, 'mock:ok', 'paging_seed', 'v1', '{"seed":' || n || '}', repeat('0', 64), 'seed', now() - (n || ' minutes')::interval
+    from generate_series(1, 205) n;
+end $$;
+
+-- Dashboards demo (facility, district, region). Synthetic. Fixed identifiers (5555...). The published geography above gains a small area tree: region SYN-DASH-R1 with districts
+-- SYN-DASH-D1 (health areas H1, H2) and SYN-DASH-D2 (H3), and region SYN-DASH-R2 with district SYN-DASH-D3 (H4). One active facility per health area, each with report obligations that
+-- are overdue (one of two reports received, so the data quality checks find only "1/2" items) and one not yet due. Counts are chosen to show suppression: SYN-DASH-F1 has 3 overdue (small), F2 has 7.
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111'; v uuid := '44444444-4444-4444-8444-444444444441'; f uuid; ob uuid; i int; n int; code text; area text;
+begin
+  insert into geography_unit(tenant_id,version_id,code,level,name,parent_code,valid_from) values
+    (t,v,'SYN-DASH-R1','REGION','Dashboard demo region one',null,'2020-01-01'),
+    (t,v,'SYN-DASH-R2','REGION','Dashboard demo region two',null,'2020-01-01'),
+    (t,v,'SYN-DASH-D1','DISTRICT','Dashboard demo district one','SYN-DASH-R1','2020-01-01'),
+    (t,v,'SYN-DASH-D2','DISTRICT','Dashboard demo district two','SYN-DASH-R1','2020-01-01'),
+    (t,v,'SYN-DASH-D3','DISTRICT','Dashboard demo district three','SYN-DASH-R2','2020-01-01'),
+    (t,v,'SYN-DASH-H1','HEALTH_AREA','Dashboard demo health area one','SYN-DASH-D1','2020-01-01'),
+    (t,v,'SYN-DASH-H2','HEALTH_AREA','Dashboard demo health area two','SYN-DASH-D1','2020-01-01'),
+    (t,v,'SYN-DASH-H3','HEALTH_AREA','Dashboard demo health area three','SYN-DASH-D2','2020-01-01'),
+    (t,v,'SYN-DASH-H4','HEALTH_AREA','Dashboard demo health area four','SYN-DASH-D3','2020-01-01');
+  for i in 1..4 loop
+    f := ('55555555-5555-4555-8555-55555555000' || i)::uuid; code := 'SYN-DASH-F' || i; area := 'SYN-DASH-H' || i;
+    insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by)
+      values (t,f,1,code,'authority:synthetic','SYNTHETIC','lic:synthetic',current_date+365,area,'rep:synthetic','seed');
+    insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (t,f,1,'ACTIVATED','seed');
+    n := case i when 1 then 3 when 2 then 7 when 3 then 6 else 2 end;
+    for k in 1..n loop
+      ob := ('55555555-5555-4555-8555-5501' || lpad(i::text, 2, '0') || lpad(k::text, 2, '0') || '0000')::uuid;
+      insert into perf_obligation(tenant_id,obligation_id,facility_ref,period,expected_count,due_at,registered_by)
+        values (t,ob,f,'2026-' || lpad(k::text, 2, '0'),2,now() - interval '10 days','seed');
+      insert into perf_receipt(tenant_id,receipt_id,obligation_id,report_ref,reported_cases,quality,recorded_by)
+        values (t,('55555555-5555-4555-8555-5601' || lpad(i::text, 2, '0') || lpad(k::text, 2, '0') || '0000')::uuid,ob,'report:syn-dash-' || i || '-' || k,1,'COMPLETE','seed');
+    end loop;
+  end loop;
+  insert into perf_obligation(tenant_id,obligation_id,facility_ref,period,expected_count,due_at,registered_by)
+    values (t,'55555555-5555-4555-8555-555555559901','55555555-5555-4555-8555-555555550001','2026-12',1,now() + interval '20 days','seed');
+  insert into perf_task(tenant_id,task_id,obligation_id,reason_code,assigned_to,created_by)
+    values (t,'55555555-5555-4555-8555-555555559902','55555555-5555-4555-8555-550101010000','REMINDER_SENT','facility1.synthetic','seed');
+end $$;
+
+-- Dashboard people. A facility person holds facility-scope grants only (never tenant-wide); district and regional data officers hold one published area each ("area:CODE").
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111'; g uuid; r record;
+begin
+  for r in select * from (values
+    ('facility1.synthetic','facility_admin','facility_performance','facility:55555555-5555-4555-8555-555555550001'),
+    ('facility1.synthetic','surveillance_officer','disease_surveillance','facility:55555555-5555-4555-8555-555555550001'),
+    ('facility1.synthetic','pharmacist','commodity_monitoring','facility:55555555-5555-4555-8555-555555550001'),
+    ('facility1.synthetic','facility_data_officer','data_quality','facility:55555555-5555-4555-8555-555555550001'),
+    ('facility2.synthetic','facility_admin','facility_performance','facility:55555555-5555-4555-8555-555555550002'),
+    ('districtdash.synthetic','district_data_officer','area_dashboard','area:SYN-DASH-D1'),
+    ('districtdash2.synthetic','district_data_officer','area_dashboard','area:SYN-DASH-D2'),
+    ('regiondash.synthetic','regional_data_officer','area_dashboard','area:SYN-DASH-R1')) as v(subject,role,purpose,scope)
+  loop
+    g := gen_random_uuid();
+    insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)
+      values (t,g,r.subject,r.role,r.scope,r.purpose,now()-interval '1 hour',now()+interval '30 days','seed');
+    insert into access_grant_event(tenant_id,grant_id,state,actor,approval_ref) values (t,g,'APPROVED','seed-approver','seed:synthetic-approval');
+  end loop;
+end $$;

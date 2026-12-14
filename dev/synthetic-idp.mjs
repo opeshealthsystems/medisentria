@@ -127,6 +127,11 @@ const USERS = {
   'chw2.synthetic': 'Synthetic community health worker (second)',
   'chclinician.synthetic': 'Synthetic child health clinician',
   'chclinician2.synthetic': 'Synthetic child health clinician (second)',
+  'facility1.synthetic': 'Synthetic facility officer (facility one)',
+  'facility2.synthetic': 'Synthetic facility administrator (facility two)',
+  'districtdash.synthetic': 'Synthetic district data officer (district one)',
+  'districtdash2.synthetic': 'Synthetic district data officer (district two)',
+  'regiondash.synthetic': 'Synthetic regional data officer (region one)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });

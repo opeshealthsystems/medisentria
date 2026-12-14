@@ -292,6 +292,48 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsMaintenanceAndUnexpectedReferences() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        String tablePrivilege = "select has_table_privilege(current_user,?::text,?::text)";
+        for (String name : List.of("audit_event", "identity_event", "access_grant", "access_grant_event",
+                "geography_version", "geography_unit", "geography_event", "facility_submission", "facility_event",
+                "terminology_release", "terminology_code", "terminology_mapping", "terminology_active",
+                "episode", "episode_evidence", "flyway_schema_history")) {
+            String table = "public." + name;
+            assertFalse(db.queryForObject(tablePrivilege, Boolean.class, table, "MAINTAIN"));
+            try {
+                admin.execute("GRANT MAINTAIN ON TABLE " + table + " TO medisentria_runtime");
+                assertTrue(db.queryForObject(tablePrivilege, Boolean.class, table, "MAINTAIN"));
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db), name + " MAINTAIN");
+            } finally {
+                admin.execute("REVOKE MAINTAIN ON TABLE " + table + " FROM medisentria_runtime");
+            }
+            assertFalse(db.queryForObject(tablePrivilege, Boolean.class, table, "MAINTAIN"));
+            RuntimeDatabaseGuard.verify(db);
+        }
+        String columnPrivilege = "select has_any_column_privilege(current_user,?::text,?::text)";
+        for (var target : List.of(List.of("episode", "tenant_id"), List.of("episode_evidence", "tenant_id"),
+                List.of("flyway_schema_history", "installed_rank"))) {
+            String table = "public." + target.get(0);
+            String grant = "REFERENCES (" + target.get(1) + ") ON TABLE " + table;
+            assertFalse(db.queryForObject(columnPrivilege, Boolean.class, table, "REFERENCES"));
+            try {
+                admin.execute("GRANT " + grant + " TO medisentria_runtime");
+                assertTrue(db.queryForObject(columnPrivilege, Boolean.class, table, "REFERENCES"));
+                assertFalse(db.queryForObject(tablePrivilege, Boolean.class, table, "REFERENCES"));
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db), table + " REFERENCES");
+            } finally {
+                admin.execute("REVOKE " + grant + " FROM medisentria_runtime");
+            }
+            assertFalse(db.queryForObject(columnPrivilege, Boolean.class, table, "REFERENCES"));
+            RuntimeDatabaseGuard.verify(db);
+        }
+    }
+
     @Test void legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

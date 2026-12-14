@@ -3193,7 +3193,7 @@ test.describe('facility, district and regional dashboards (stubbed API; scope is
     await expect(card.getByText('No data received').first()).toBeVisible();
     await expect(card.getByText('0', { exact: true })).toHaveCount(1); // only the one real zero (quality items checked, none open)
     await expect(page.getByText('At least one source is silent or stale.')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Facility dashboard' }).first()).toBeAttached();
+    await expect(page.locator('a[href="/dashboard/facility"]').first()).toBeAttached(); // the sidebar entry (a closed drawer on small screens)
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
 

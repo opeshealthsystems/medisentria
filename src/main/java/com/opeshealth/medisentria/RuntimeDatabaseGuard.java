@@ -32,6 +32,18 @@ class RuntimeDatabaseGuard implements InitializingBean {
                         and p.pronamespace='public'::regnamespace
                         and p.proname='require_next_episode_evidence_revision'
                         and not p.prosecdef)
+                -- V1/V2 append-only triggers must protect both tables, including the
+                -- episode_id UPDATE privilege required solely for row locking.
+                and (select count(*)=2 from pg_trigger t
+                    join pg_proc p on p.oid=t.tgfoid
+                    where (t.tgrelid,t.tgname::text) in (
+                        ('public.episode'::regclass,'immutable_episode'),
+                        ('public.episode_evidence'::regclass,'immutable_evidence'))
+                    and not t.tgisinternal and t.tgenabled in ('O','A')
+                    and t.tgtype=27 and t.tgqual is null and t.tgnargs=0
+                    and t.tgattr::text=''
+                    and p.pronamespace='public'::regnamespace
+                    and p.proname='deny_evidence_mutation' and not p.prosecdef)
                 and not has_schema_privilege(current_user,'public','CREATE')
                 and not has_database_privilege(current_user,current_database(),'CREATE')
                 and (select count(*)=2 and bool_and(c.relrowsecurity and c.relforcerowsecurity and c.relowner<>r.oid)

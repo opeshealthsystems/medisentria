@@ -179,6 +179,37 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         RuntimeDatabaseGuard.verify(db);
     }
 
+    @Test void runtimeGuardRejectsEvidencePrivilegeDelegation() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        for (var target : List.of(
+                List.of("SELECT", "public.episode", "SELECT"),
+                List.of("INSERT", "public.episode", "INSERT"),
+                List.of("SELECT", "public.episode_evidence", "SELECT"),
+                List.of("INSERT", "public.episode_evidence", "INSERT"),
+                List.of("UPDATE (episode_id)", "public.episode", "UPDATE"))) {
+            String privilege = target.get(0) + " ON " + target.get(1);
+            String query = "select has_any_column_privilege(current_user,?::text,?::text)";
+            String grantOption = target.get(2) + " WITH GRANT OPTION";
+            assertTrue(db.queryForObject(query, Boolean.class, target.get(1), target.get(2)));
+            assertFalse(db.queryForObject(query, Boolean.class, target.get(1), grantOption));
+            try {
+                admin.execute("GRANT " + privilege + " TO medisentria_runtime WITH GRANT OPTION");
+                assertTrue(db.queryForObject(query, Boolean.class, target.get(1), grantOption));
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                    "Runtime guard accepted delegable evidence privilege: " + privilege);
+            } finally {
+                admin.execute("REVOKE GRANT OPTION FOR " + privilege + " FROM medisentria_runtime");
+            }
+            assertTrue(db.queryForObject(query, Boolean.class, target.get(1), target.get(2)));
+            assertFalse(db.queryForObject(query, Boolean.class, target.get(1), grantOption));
+            RuntimeDatabaseGuard.verify(db);
+        }
+    }
+
     @Test void legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

@@ -302,6 +302,7 @@ class MaternalServiceIntegrationTest extends FoundationTestBase {
         assertEquals(java.util.List.of(own), seen);
         assertEquals(3, mn.list(c.as(c.midwife())).size(), "a tenant-wide grant is unrestricted");
         assertThrows(FoundationExceptions.Missing.class, () -> mn.detail(c.as(local), theirs));
+        assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and decision='DENY' and reason_code='FACILITY_OUT_OF_SCOPE' and action=?", c.tenant(), "MATERNAL_READ") >= 1, "a cross-facility read is refused and audited: MATERNAL_READ");
         assertThrows(FoundationExceptions.Missing.class, () -> mn.detail(c.as(local), unassigned), "an episode without a facility is tenant-only");
         assertThrows(FoundationExceptions.Missing.class, () -> mn.recordEvent(c.as(local), theirs, UUID.randomUUID(), "ANC_VISIT", "visit:x", null, "ATTENDED", Instant.now()));
         assertEquals(own, mn.detail(c.as(local), own).episodeId());

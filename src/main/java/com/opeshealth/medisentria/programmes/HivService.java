@@ -61,7 +61,7 @@ public class HivService {
     /** Facility scope: a record outside the caller's facility grants is treated as not found. */
     private RecordView scoped(Principal p, Set<String> scopes, UUID recordId) {
         RecordView v = record(p, recordId);
-        if (!Gate.covers(scopes, v.facilityRef())) throw new FoundationExceptions.Missing();
+        if (!Gate.covers(scopes, v.facilityRef())) throw gate.outOfScope(p, "HIV_RECORD_ACCESS", "hiv_enrolment", recordId.toString(), PURPOSE_NAME);
         return v;
     }
 

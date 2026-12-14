@@ -253,11 +253,12 @@ class CommodityIntegrationTest extends FoundationTestBase {
         assertEquals(1, page.items().size()); assertEquals(a.snapshotId(), page.items().getFirst().snapshotId());
         assertEquals(2, svc.positions(c.as(c.off1()), null, null, null, null, null).items().size(), "a tenant-wide grant is unrestricted");
         assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), b.snapshotId()));
+        assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and decision='DENY' and reason_code='FACILITY_OUT_OF_SCOPE' and action=?", c.tenant(), "COMMODITY_READ") >= 1, "a cross-facility read is refused and audited: COMMODITY_READ");
         assertEquals(a.snapshotId(), svc.detail(c.as(local), a.snapshotId()).snapshot().snapshotId());
         Report rep = svc.report(c.as(local), null, null);
         assertEquals(1, rep.positions()); assertEquals(0, rep.stockouts(), "the other facility's stockout is not in this facility's report"); assertEquals(1, rep.activeFacilities());
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.receive(c.as(local), UUID.randomUUID(), "SYN-FAC", "LOT-C", "facility:" + other, d("1"), "BOX10", ago(1), 1, null, null));
-        assertEquals(1, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"));
+        assertEquals(2, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"), "refused commands and, since the facility-scope sweep, refused reads by id");
         assertNotNull(svc.receive(c.as(local), UUID.randomUUID(), "SYN-FAC", "LOT-C", "facility:" + mine, d("1"), "BOX10", ago(1), 1, null, null));
         assertFalse(svc.conversions(c.as(local)).isEmpty(), "approved conversions are tenant reference data");
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.requestRedistribution(c.as(local), b.snapshotId(), UUID.randomUUID(), "facility:" + mine, d("1"), "stockout_cover"));

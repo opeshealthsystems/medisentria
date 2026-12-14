@@ -268,7 +268,10 @@ public class SurveillanceService {
     /** A signal outside the caller's facilities reads as not found. */
     private SignalView signal(Principal p, UUID id, UUID[] fac) {
         var rows = db.query(SIG_SELECT + "where s.tenant_id=? and s.signal_id=?" + IN_SCOPE, SIG_MAP, p.scope().tenantId(), id, fac, fac);
-        if (rows.isEmpty()) throw new FoundationExceptions.Missing();
+        if (rows.isEmpty()) {
+            if (fac != null && !db.query(SIG_SELECT + "where s.tenant_id=? and s.signal_id=?", SIG_MAP, p.scope().tenantId(), id).isEmpty()) throw gate.outOfScope(p, "SIGNAL_ACCESS", "case_signal", id.toString(), "disease_surveillance");
+            throw new FoundationExceptions.Missing();
+        }
         return rows.getFirst();
     }
 
@@ -361,7 +364,10 @@ public class SurveillanceService {
     public NotificationView notificationDetail(Principal p, UUID id) { return notification(p, id, scope(p, "NOTIFICATION_READ", READ)); }
     private NotificationView notification(Principal p, UUID id, UUID[] fac) {
         var rows = db.query(N_SELECT + "where n.tenant_id=? and n.notification_id=?" + IN_SCOPE, N_MAP, p.scope().tenantId(), id, fac, fac);
-        if (rows.isEmpty()) throw new FoundationExceptions.Missing();
+        if (rows.isEmpty()) {
+            if (fac != null && !db.query(N_SELECT + "where n.tenant_id=? and n.notification_id=?", N_MAP, p.scope().tenantId(), id).isEmpty()) throw gate.outOfScope(p, "NOTIFICATION_ACCESS", "notification", id.toString(), "disease_surveillance");
+            throw new FoundationExceptions.Missing();
+        }
         return rows.getFirst();
     }
 

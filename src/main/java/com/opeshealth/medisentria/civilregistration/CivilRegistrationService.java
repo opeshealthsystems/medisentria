@@ -239,7 +239,8 @@ public class CivilRegistrationService {
     /** A facility-scoped caller may act on a notice only if it was prepared for one of their facilities; otherwise it is not found. */
     private void inScope(Principal p, Set<UUID> scope, UUID noticeId) {
         var f = db.query("select facility_ref from civil_notice where tenant_id=? and notice_id=?", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), noticeId);
-        if (f.isEmpty() || f.getFirst() == null || !scope.contains(f.getFirst())) throw new FoundationExceptions.Missing();
+        if (f.isEmpty()) throw new FoundationExceptions.Missing();
+        if (f.getFirst() == null || !scope.contains(f.getFirst())) throw gate.outOfScope(p, "CIVIL_ACCESS", "civil_notice", noticeId.toString(), PURPOSE_NAME);
     }
     private static UUID[] facilityArray(Set<UUID> facilities) { return facilities == null ? null : facilities.toArray(UUID[]::new); }
 

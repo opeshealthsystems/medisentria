@@ -179,6 +179,8 @@ class SurveillanceServiceIntegrationTest extends FoundationTestBase {
         assertEquals(in.signalId(), svc.signalDetail(s, in.signalId()).signalId());
         assertThrows(FoundationExceptions.Missing.class, () -> svc.signalDetail(s, out.signalId()));
         assertThrows(FoundationExceptions.Missing.class, () -> svc.notificationDetail(s, nOut));
+        assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and decision='DENY' and reason_code='FACILITY_OUT_OF_SCOPE' and action=?", c.tenant(), "SIGNAL_ACCESS") >= 1, "a cross-facility read is refused and audited: SIGNAL_ACCESS");
+        assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and decision='DENY' and reason_code='FACILITY_OUT_OF_SCOPE' and action=?", c.tenant(), "NOTIFICATION_ACCESS") >= 1, "a cross-facility read is refused and audited: NOTIFICATION_ACCESS");
         assertThrows(FoundationExceptions.Missing.class, () -> svc.retract(s, out.signalId(), "SOURCE_RETRACTED"));
         assertThrows(FoundationExceptions.Missing.class, () -> svc.send(at(c.tenant(), scopedOfficer, mine), nOut, "FACILITY"));
         // Report figures count only the caller's facility.
@@ -187,7 +189,7 @@ class SurveillanceServiceIntegrationTest extends FoundationTestBase {
         assertEquals(201, svc.report(c.as(c.district())).quarantined());
         // A scoped officer cannot ingest for a facility outside the grant; inside it succeeds.
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.ingest(at(c.tenant(), scopedOfficer, other), ingest(CODE, Instant.now())));
-        assertEquals(1, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"));
+        assertEquals(5, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"), "refused commands and, since the facility-scope sweep, refused reads by id");
         assertEquals("CANDIDATE", svc.ingest(at(c.tenant(), scopedOfficer, mine), ingest(CODE, Instant.now())).state());
         // No grant at all is still denied; another tenant sees nothing.
         assertThrows(FoundationExceptions.Denied.class, () -> svc.signals(at(c.tenant(), subject("none"), mine), null));

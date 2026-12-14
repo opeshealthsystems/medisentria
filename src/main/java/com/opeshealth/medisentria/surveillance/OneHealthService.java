@@ -109,7 +109,7 @@ public class OneHealthService {
         if (!prior.isEmpty()) {
             // A replay must not reveal a signal outside the caller's current areas (a scope may have been narrowed since the first capture).
             if (scope != null && !Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from oh_signal s where s.tenant_id=? and s.signal_id=? and " + IN_AREAS + ")", Boolean.class, t, signalId, scope, scope, scope, scope)))
-                throw new FoundationExceptions.Missing();
+                throw gate.outOfScope(p, "ONE_HEALTH_CAPTURE", "oh_signal", signalId.toString(), PURPOSE_NAME);
             Object[] o = prior.getFirst();
             if (o[0].equals(signalRef) && o[1].equals(sector) && o[2].equals(sourceRef) && o[3].equals(signalType) && o[4].equals(areaCode) && same((Instant) o[5], observedAt) && o[6].equals(confidence)
                 && o[7].equals(evidenceRef) && Objects.equals(o[8], labResultId)) return view(t, signalId);
@@ -244,7 +244,7 @@ public class OneHealthService {
     public SignalView detail(Principal p, UUID id) {
         String[] scope = areas(p, gate.requireScoped(p, "ONE_HEALTH_VIEW", READ));
         if (scope != null && !Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from oh_signal s where s.tenant_id=? and s.signal_id=? and " + IN_AREAS + ")", Boolean.class, p.scope().tenantId(), id, scope, scope, scope, scope)))
-            throw new FoundationExceptions.Missing(); // outside the caller's facility areas: not found
+            throw gate.outOfScope(p, "ONE_HEALTH_VIEW", "oh_signal", id.toString(), PURPOSE_NAME); // outside the caller's facility areas: not found
         SignalView v = view(p.scope().tenantId(), id);
         audit.record(p, "ONE_HEALTH_VIEW", "oh_signal", id.toString(), PURPOSE_NAME, "VIEWED");
         return v;

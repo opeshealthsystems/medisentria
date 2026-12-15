@@ -1,0 +1,135 @@
+"""Validate synthetic Gradle test evidence without exporting test names or payloads."""
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+MODULES = {"application": "build/test-results/test",
+           "healthcore_reuse": "third_party/healthcore/build/test-results/test"}
+GUARD = "com.opeshealth.medisentria.EvidenceRevisionRuntimeGuardIntegrationTest"
+REQUIRED = ("runtimeGuardRejectsEvidencePolicyPredicateDrift",
+            "runtimeGuardRejectsFoundationPolicyPredicateDrift")
+COUNTS = ("tests", "failures", "errors", "skipped")
+
+
+def collect(directory):
+    totals = dict.fromkeys(COUNTS, 0)
+    matches = {name: [] for name in REQUIRED}
+    valid = invalid = 0
+    for report in sorted(directory.glob("TEST-*.xml")):
+        try:
+            suite = ET.parse(report).getroot()
+            declared = {key: int(suite.attrib[key]) for key in COUNTS}
+            cases = suite.findall("testcase")
+            actual = {"tests": len(cases), "failures": 0, "errors": 0, "skipped": 0}
+            found = []
+            for case in cases:
+                states = [key for key in ("failure", "error", "skipped") if case.find(key) is not None]
+                if len(states) > 1:
+                    raise ValueError("ambiguous testcase outcome")
+                state = states[0] if states else "passed"
+                if states:
+                    actual[{"failure": "failures", "error": "errors", "skipped": "skipped"}[state]] += 1
+                name = case.get("name", "").removesuffix("()")
+                if case.get("classname") == GUARD and name in matches:
+                    found.append((name, state))
+            if suite.tag != "testsuite" or declared != actual:
+                raise ValueError("inconsistent report counters")
+        except (OSError, ET.ParseError, KeyError, ValueError):
+            invalid += 1
+            continue
+        valid += 1
+        for key in COUNTS:
+            totals[key] += actual[key]
+        for name, state in found:
+            matches[name].append(state)
+    status = "partial" if invalid and valid else "invalid" if invalid else "present" if valid else "missing"
+    return {"status": status, "valid_files": valid, "invalid_files": invalid,
+            "counts": totals if valid else None}, matches
+
+
+def evidence(root, regression):
+    reports = {}
+    checks = {}
+    for module, relative in MODULES.items():
+        reports[module], matches = collect(root / relative)
+        if module == "application":
+            checks = {name: states[0] if len(states) == 1 else "duplicate" if states else "missing"
+                      for name, states in matches.items()}
+    verified = regression == "success" and all(
+        report["status"] == "present" and report["counts"]["tests"] > report["counts"]["skipped"]
+        and report["counts"]["failures"] == report["counts"]["errors"] == 0
+        for report in reports.values()) and all(state == "passed" for state in checks.values())
+    return {"schema_version": 1, "regression_step": regression if regression in
+            {"success", "failure", "skipped", "cancelled"} else "unknown",
+            "modules": reports, "required_guard_regressions": checks,
+            "evidence_verified": verified, "scope": "component test evidence only; not a release decision"}
+
+
+class EvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+
+    def put(self, module, filename, cases, failures=0, errors=0, skipped=0):
+        directory = self.root / MODULES[module]
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / filename).write_text(f'<testsuite tests="{len(cases)}" failures="{failures}" errors="{errors}" skipped="{skipped}">' + ''.join(cases) + '<system-out>PRIVATE_TEST_MARKER</system-out></testsuite>')
+
+    def good(self):
+        self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{name}()"/>' for name in REQUIRED])
+        self.put("healthcore_reuse", "TEST-reuse.xml", ['<testcase classname="PRIVATE_TEST_MARKER" name="PRIVATE_TEST_MARKER"/>'])
+
+    def test_complete_evidence_and_no_payload_leak(self):
+        self.good()
+        result = evidence(self.root, "success")
+        self.assertTrue(result["evidence_verified"])
+        self.assertNotIn("PRIVATE_TEST_MARKER", json.dumps(result))
+
+    def test_missing_module_and_failed_step(self):
+        self.good()
+        (self.root / MODULES["healthcore_reuse"] / "TEST-reuse.xml").unlink()
+        self.assertFalse(evidence(self.root, "success")["evidence_verified"])
+        self.assertIsNone(evidence(self.root, "failure")["modules"]["healthcore_reuse"]["counts"])
+
+    def test_skipped_guard_is_not_passed(self):
+        self.good()
+        self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{REQUIRED[0]}()"><skipped/></testcase>', f'<testcase classname="{GUARD}" name="{REQUIRED[1]}()"/>'], skipped=1)
+        self.assertFalse(evidence(self.root, "success")["evidence_verified"])
+        self.assertEqual(evidence(self.root, "success")["required_guard_regressions"][REQUIRED[0]], "skipped")
+
+    def test_inconsistent_xml_is_partial(self):
+        self.good()
+        self.put("application", "TEST-invalid.xml", ['<testcase/>'], failures=1)
+        result = evidence(self.root, "success")
+        self.assertEqual(result["modules"]["application"]["status"], "partial")
+        self.assertFalse(result["evidence_verified"])
+
+    def test_duplicate_guard_and_unsuccessful_step(self):
+        self.good()
+        self.assertFalse(evidence(self.root, "failure")["evidence_verified"])
+        self.put("application", "TEST-duplicate.xml", [f'<testcase classname="{GUARD}" name="{REQUIRED[0]}()"/>'])
+        result = evidence(self.root, "success")
+        self.assertEqual(result["required_guard_regressions"][REQUIRED[0]], "duplicate")
+        self.assertFalse(result["evidence_verified"])
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--self-test"]:
+        unittest.main(argv=[sys.argv[0]])
+    else:
+        outcome = os.environ.get("REGRESSION_OUTCOME", "unknown")
+        result = evidence(Path.cwd(), outcome)
+        payload = json.dumps(result, indent=2) + "\n"
+        destination = Path(sys.argv[1])
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(payload, encoding="utf-8")
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                summary.write("## Synthetic test evidence\n\n```json\n" + payload + "```\n")
+        print(payload, end="")
+        sys.exit(0 if outcome != "success" or result["evidence_verified"] else 1)

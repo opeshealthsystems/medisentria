@@ -28,6 +28,7 @@ jobs:
       APP_AUTH_JWKS_URI: http://localhost:9999/synthetic/jwks
     steps:
       - uses: actions/checkout@v4
+        id: checkout
         with:
           persist-credentials: false
       - uses: actions/setup-java@v4
@@ -37,6 +38,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.2.1'
+      - name: Verify synthetic evidence collector regressions
+        run: python3 .github/scripts/verify_product_ci_evidence.py --self-test
       - name: Test bounded Gradle preflight recovery
         run: bash .github/scripts/test-gradle-classpath-preflight.sh
       - name: Resolve Gradle configuration before database migrations
@@ -50,6 +53,7 @@ jobs:
           APP_MIGRATION_DB_PASSWORD: synthetic-ci-only
         run: gradle --no-daemon clean migrateSchema
       - name: Run all existing regression tests and assemble runtime JAR
+        id: regression
         env:
           TEST_MIGRATION_DB_USER: product_ci
           TEST_MIGRATION_DB_PASSWORD: synthetic-ci-only
@@ -76,3 +80,16 @@ jobs:
             sleep 1
           done
           echo "Runtime health check timed out"; exit 1
+      - name: Verify and record synthetic component test evidence
+        if: always() && steps.checkout.outcome == 'success'
+        env:
+          REGRESSION_OUTCOME: ${{ steps.regression.outcome }}
+        run: python3 .github/scripts/verify_product_ci_evidence.py "$RUNNER_TEMP/medisentria-ci-evidence/evidence.json"
+      - name: Retain only aggregate synthetic test evidence
+        if: always() && steps.checkout.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: medisentria-ci-evidence
+          path: ${{ runner.temp }}/medisentria-ci-evidence/evidence.json
+          if-no-files-found: error
+          retention-days: 7

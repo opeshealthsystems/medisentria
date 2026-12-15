@@ -34,9 +34,9 @@ class RuntimeDatabaseGuard implements InitializingBean {
                         and not p.prosecdef
                         and p.prolang=(select oid from pg_language where lanname='plpgsql')
                         and p.proconfig=array['search_path=pg_catalog']
-                        -- SHA-256 of the V11 function body, trimming only boundary whitespace.
+                        -- SHA-256 of the V12 function body, trimming only boundary whitespace.
                         and encode(sha256(convert_to(btrim(p.prosrc,chr(10)||chr(13)||chr(9)||' '),
-                            'UTF8')),'hex')='13fa9bacd2b659cc84c0726769e7aed3bf4fb37c55e908f4e96181eea7b49e44')
+                            'UTF8')),'hex')='0edd079e2596c417bd1a65225abeab0e0c2419ce8780d16abb21e111bd51c96c')
                 -- V1/V2 append-only triggers must protect both tables, including the
                 -- episode_id UPDATE privilege required solely for row locking.
                 and (select count(*)=2 from pg_trigger t

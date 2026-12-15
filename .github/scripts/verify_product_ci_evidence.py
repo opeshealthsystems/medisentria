@@ -18,7 +18,8 @@ REQUIRED = ("runtimeGuardRejectsEvidencePolicyPredicateDrift",
             "directGeographySqlEnforcesTenantAndVersionIsolation",
             "directFacilitySqlEnforcesTenantAndRevisionIsolation",
             "directTerminologySqlEnforcesTenantAndReleaseIsolation",
-            "directEvidenceSqlEnforcesTenantAndFacilityIsolation")
+            "directEvidenceSqlEnforcesTenantAndFacilityIsolation",
+            "legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes")
 COUNTS = ("tests", "failures", "errors", "skipped")
 
 

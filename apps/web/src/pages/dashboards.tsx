@@ -10,9 +10,11 @@ import './dashboards.css';
 interface Figure { key: string; value: number | null; status: string; source: string; freshness: string }
 interface Row { code: string | null; name: string | null; level: string; facilityRef: string | null; district: string | null; region: string | null; facilities: number; figures: Figure[] }
 interface Feed { source: string; lastReceived: string | null; freshness: string }
-interface View { level: 'FACILITY' | 'DISTRICT' | 'REGION'; areaCode: string | null; areaName: string | null; areas: { code: string; name: string }[]; rows: Row[]; total: Row | null; feeds: Feed[]; smallCellThreshold: number; rowsCapped: boolean; facilityCount: number; generatedAt: string }
+interface View { level: 'FACILITY' | 'DISTRICT' | 'REGION'; areaCode: string | null; areaName: string | null; areas: { code: string; name: string }[]; rows: Row[]; total: Row | null; feeds: Feed[]; smallCellThreshold: number; rowsCapped: boolean; facilityCount: number; generatedAt: string; tracerVaccine: string | null; coverageYear: number | null }
 
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+/** Percentages arrive as tenths of a percent. */
+const PERCENT = new Set(['IMM_FIRST_DOSE_COVERAGE', 'IMM_LAST_DOSE_COVERAGE', 'IMM_DROPOUT']);
 const tone = (f: string) => (f === 'FRESH' ? 'success' : f === 'STALE' ? 'warning' : 'neutral') as 'success' | 'warning' | 'neutral';
 
 function Fresh({ f }: { f: string }) {
@@ -23,7 +25,10 @@ function Fresh({ f }: { f: string }) {
 function Value({ f }: { f: Figure }) {
   const { t, lang } = useSession();
   // A figure is a number only when it is OK. Missing, withheld and not-permitted are words, never a zero.
-  if (f.status === 'OK' && f.value !== null) return <dd><span className="dash-num">{f.value.toLocaleString(lang)}</span></dd>;
+  if (f.status === 'OK' && f.value !== null) {
+    const shown = PERCENT.has(f.key) ? `${(f.value / 10).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %` : f.value.toLocaleString(lang);
+    return <dd><span className="dash-num">{shown}</span></dd>;
+  }
   return <dd className="dash-missing">{t(`areas.${f.status}` as Key)}</dd>;
 }
 
@@ -83,6 +88,7 @@ function AreaDashboard({ areaKey, level, url }: { areaKey: AreaKey; level: View[
           <li>{t('dashAsOf', { when: when(v.generatedAt, lang) })}</li>
           {level !== 'FACILITY' && <li>{t('areaFacilityCount', { n: String(v.facilityCount) })}</li>}
         </ul>
+        {v.tracerVaccine && <p className="muted dash-tracer" role="note">{t('areaTracer', { vaccine: v.tracerVaccine, year: String(v.coverageYear ?? new Date(v.generatedAt).getUTCFullYear()) })}</p>}
         {v.total && <Section title={t(`areaWhole.${level}` as Key)}><div className="dash-grid"><Card row={v.total} whole={v.total.name ?? t(`areaWhole.${level}` as Key)} /></div></Section>}
         <Section title={t(`areaBreakdown.${level}` as Key)}>
           {(v.rows ?? []).length === 0 ? <p className="muted">{t('areaNoRows')}</p> : <div className="dash-grid">{v.rows.map((r) => <Card key={r.facilityRef ?? r.code ?? 'none'} row={r} />)}</div>}

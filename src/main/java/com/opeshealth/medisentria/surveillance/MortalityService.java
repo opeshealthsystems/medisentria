@@ -312,6 +312,37 @@ public class MortalityService {
     @Transactional
     public MccdDefinition.Definition definition(Principal p) { gate.require(p, "MORTALITY_DEFINITION", READ); return MccdDefinition.definition(); }
 
+    /**
+     * The facility of an episode or a mortality record: records carry no facility of their own, so it is the facility of the first case signal still linked to the episode (links are append-only;
+     * a later UNLINKED removes one). An episode with no linked signal belongs to no facility and is outside every facility roll-up. Alias {@code e} must expose tenant_id and episode_id.
+     */
+    public static final String EPISODE_FACILITY = "(select s.facility_id from episode_signal_link k join case_signal s on s.tenant_id=k.tenant_id and s.signal_id=k.signal_id where k.tenant_id=e.tenant_id and k.episode_id=e.episode_id and k.action='LINKED'"
+        + " and not exists(select 1 from episode_signal_link u where u.tenant_id=k.tenant_id and u.episode_id=k.episode_id and u.signal_id=k.signal_id and u.action='UNLINKED' and u.seq>k.seq) order by k.seq limit 1)";
+
+    /** Completeness gaps for exactly these facilities. Null counts mean no mortality or episode data exists there (unknown, never zero). */
+    public record FacilityFigures(Instant watermark, Long outcomesMissing, Long deathsUncoded) {}
+
+    /** For roll-up dashboards that enforce their own authorisation. An empty set reads nothing (never the whole tenant). Aggregates only: no person link, no cause of death. */
+    @Transactional(readOnly = true)
+    public FacilityFigures figuresForFacilities(Principal p, Set<UUID> facilities) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        UUID t = p.scope().tenantId();
+        UUID[] fac = (facilities == null ? Set.<UUID>of() : facilities).toArray(UUID[]::new);
+        if (fac.length == 0) return new FacilityFigures(null, null, null);
+        Object[] ep = db.queryForObject("select count(*), count(*) filter (where not exists(select 1 from mort_record r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id)), max(e.opened_at) from disease_episode e where e.tenant_id=? and " + EPISODE_FACILITY + " = any(?::uuid[])",
+            (rs, n) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getTimestamp(3) }, t, fac);
+        Object[] rec = db.queryForObject("select count(*), count(*) filter (where cur='DIED' and not coded), max(at) from (select (select o.outcome from mort_outcome o where o.tenant_id=e.tenant_id and o.record_id=r.record_id order by o.seq desc limit 1) cur,"
+            + " (select o.occurred_at from mort_outcome o where o.tenant_id=e.tenant_id and o.record_id=r.record_id order by o.seq desc limit 1) at,"
+            + " coalesce((select c.certificate_id from mort_certificate c where c.tenant_id=e.tenant_id and c.record_id=r.record_id order by c.seq desc limit 1) = (select k.certificate_id from mort_coding k where k.tenant_id=e.tenant_id and k.record_id=r.record_id order by k.seq desc limit 1), false) coded"
+            + " from mort_record r join disease_episode e on e.tenant_id=r.tenant_id and e.episode_id=r.episode_id where r.tenant_id=? and " + EPISODE_FACILITY + " = any(?::uuid[])) x",
+            (rs, n) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getTimestamp(3) }, t, fac);
+        long episodes = (long) ep[0], records = (long) rec[0];
+        if (episodes == 0 && records == 0) return new FacilityFigures(null, null, null);
+        java.sql.Timestamp a = (java.sql.Timestamp) ep[2], b = (java.sql.Timestamp) rec[2];
+        java.sql.Timestamp mark = a == null ? b : b == null ? a : (a.after(b) ? a : b);
+        return new FacilityFigures(mark == null ? null : mark.toInstant(), episodes == 0 ? null : (Long) ep[1], records == 0 ? null : (Long) rec[1]);
+    }
+
     /** Aggregates only. The period filters the event time of the current outcome. */
     @Transactional
     public Report report(Principal p, Instant from, Instant to) {

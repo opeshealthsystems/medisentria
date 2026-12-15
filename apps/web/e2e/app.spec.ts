@@ -3177,7 +3177,10 @@ test.describe('facility, district and regional dashboards (stubbed API; scope is
       fig('SIGNALS_AWAITING', 'SURVEILLANCE', null, 'NO_DATA', 'NO_DATA'), fig('NOTIFICATIONS_AWAITING', 'SURVEILLANCE', null, 'NO_DATA', 'NO_DATA'), fig('NOTIFICATIONS_OVERDUE', 'SURVEILLANCE', null, 'NO_DATA', 'NO_DATA'),
       ...reporting(3),
       fig('STOCKOUTS', 'STOCK', null, 'NOT_PERMITTED', 'NOT_PERMITTED'), fig('STOCK_EXPIRY_RISK', 'STOCK', null, 'NOT_PERMITTED', 'NOT_PERMITTED'),
-      fig('QUALITY_ISSUES_OPEN', 'QUALITY', 0, 'OK', 'FRESH')] }],
+      fig('QUALITY_ISSUES_OPEN', 'QUALITY', 0, 'OK', 'FRESH'),
+      fig('COLD_EXCURSIONS_OPEN', 'COLD_CHAIN', 2, 'OK', 'FRESH'), fig('COLD_QUARANTINES_OPEN', 'COLD_CHAIN', null, 'NO_DATA', 'NO_DATA'),
+      fig('IMM_FIRST_DOSE_COVERAGE', 'IMMUNISATION', null, 'NO_DENOMINATOR', 'FRESH'), fig('IMM_DROPOUT', 'IMMUNISATION', 125, 'OK', 'FRESH')] }],
+    tracerVaccine: 'PENTA', coverageYear: null,
   };
   const areaRows = (level: string) => [
     { code: 'A', name: 'Alpha', level, facilityRef: level === 'FACILITY' ? ID : null, district: 'Dashboard demo district one', region: 'Dashboard demo region one', facilities: 2, figures: [...reporting(null, 'SUPPRESSED'), fig('STOCKOUTS', 'STOCK', null, 'NO_DATA', 'NO_DATA')] },
@@ -3187,7 +3190,7 @@ test.describe('facility, district and regional dashboards (stubbed API; scope is
     level, areaCode: areas[0].code, areaName: areas[0].name, areas, smallCellThreshold: 5, rowsCapped: false, facilityCount: 5, generatedAt: NOW,
     feeds: [{ source: 'REPORTING', lastReceived: '2026-12-13T10:00:00Z', freshness: 'FRESH' }, { source: 'STOCK', lastReceived: null, freshness: 'NO_DATA' }],
     total: { code: areas[0].code, name: areas[0].name, level, facilityRef: null, district: null, region: null, facilities: 5, figures: [...reporting(null, 'LINKED'), fig('STOCKOUTS', 'STOCK', null, 'NO_DATA', 'NO_DATA')] },
-    rows: areaRows(level === 'REGION' ? 'DISTRICT' : 'FACILITY'),
+    rows: areaRows(level === 'REGION' ? 'DISTRICT' : 'FACILITY'), tracerVaccine: null, coverageYear: null,
   });
 
   test('facility dashboard: own figures, no data and no access are words, never zero; overview links to it; no codes in URLs', async ({ page }) => {
@@ -3210,6 +3213,22 @@ test.describe('facility, district and regional dashboards (stubbed API; scope is
     await expect(page.getByText('At least one source is silent or stale.')).toBeVisible();
     await expect(page.locator('a[href="/dashboard/facility"]').first()).toBeAttached(); // the sidebar entry (a closed drawer on small screens)
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+
+  test('facility dashboard: cold chain, no denominator and percentages are words and numbers, never a guessed zero', async ({ page }) => {
+    await stub(page, ['dashboard.facility.read'], { '/api/v1/dashboard/facility$': (r: Route) => r.fulfill({ json: facilityView }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/dashboard/facility');
+    const card = page.getByRole('article', { name: 'SYN-DASH-F1' });
+    const value = (label: string) => card.locator('dt', { hasText: label }).locator('xpath=following-sibling::dd[1]');
+    await expect(value('Cold chain excursions open')).toHaveText('2');
+    await expect(value('Lots in quarantine or awaiting a decision')).toHaveText('No data');
+    await expect(value('First-dose coverage')).toHaveText('No approved denominator');
+    await expect(value('Dropout between first and last dose')).toHaveText('12.5 %');
+    await expect(page.getByText(/coverage and dropout use PENTA/)).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(card.locator('dt', { hasText: 'Couverture de la première dose' }).locator('xpath=following-sibling::dd[1]')).toHaveText('Pas de dénominateur approuvé');
+    await expect(page.getByText('Chaîne du froid').first()).toBeVisible();
   });
 
   test('district dashboard: withheld counts withhold the total; the other area dashboards stay hidden', async ({ page }) => {

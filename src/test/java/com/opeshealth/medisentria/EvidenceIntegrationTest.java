@@ -138,6 +138,66 @@ class EvidenceIntegrationTest {
         assertEquals(2,service.history(a,episode).size());
     }
 
+    @Test void independentScopesCommitWhileAnotherScopeRollsBack() {
+        Scope a=scope();
+        Scope b=new Scope(a.tenantId(),UUID.randomUUID(),a.actor());
+        Scope c=new Scope(UUID.randomUUID(),a.facilityId(),a.actor());
+        UUID episode=UUID.randomUUID(), event=UUID.randomUUID(), evidence=UUID.randomUUID();
+        var first=cmd(1,"INITIAL",false);
+        for(var s:java.util.List.of(a,b,c)) service.append(s,episode,first);
+        var uncommitted=new EvidenceService.Command(event,2,"urn:synthetic:codes","1","A","CONFIRMED",evidence,true);
+        var correctionB=new EvidenceService.Command(event,2,"urn:synthetic:codes","1","B","CONFIRMED",evidence,false);
+        var correctionC=new EvidenceService.Command(event,2,"urn:synthetic:codes","1","C","CONFIRMED",evidence,false);
+        try(var pool=Executors.newFixedThreadPool(2)){
+            new TransactionTemplate(transactions).executeWithoutResult(status->{
+                assertEquals(uncommitted,service.append(a,episode,uncommitted).command());
+                int holderPid=db.queryForObject("select pg_backend_pid()",Integer.class);
+                // Hold the first scope's uncommitted correction and episode lock until
+                // both independent transactions have committed on other connections.
+                var left=pool.submit(()->commitInIndependentScope(b,episode,correctionB,holderPid));
+                var right=pool.submit(()->commitInIndependentScope(c,episode,correctionC,holderPid));
+                try {
+                    assertEquals(correctionB,left.get(15,TimeUnit.SECONDS));
+                    assertEquals(correctionC,right.get(15,TimeUnit.SECONDS));
+                    var visible=pool.submit(()->service.history(a,episode));
+                    assertEquals(java.util.List.of(first),
+                        visible.get(10,TimeUnit.SECONDS).stream().map(EvidenceService.Evidence::command).toList());
+                    assertEquals(uncommitted,service.history(a,episode).getLast().command());
+                } catch(InterruptedException interrupted){
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError("Interrupted while verifying independent scope commits",interrupted);
+                } catch(ExecutionException | TimeoutException failure){
+                    throw new AssertionError("Independent scope did not complete while first scope held its lock",failure);
+                } finally {
+                    status.setRollbackOnly();
+                }
+            });
+        }
+        assertEquals(java.util.List.of(first),service.history(a,episode).stream().map(EvidenceService.Evidence::command).toList());
+        assertEquals("INITIAL",service.snapshot(a).counts().getFirst().diseaseCode());
+        for(var s:java.util.List.of(b,c)){
+            var expected=s.equals(b)?correctionB:correctionC;
+            assertEquals(java.util.List.of(first,expected),service.history(s,episode).stream().map(EvidenceService.Evidence::command).toList());
+            assertEquals(expected,service.append(s,episode,expected).command());
+            assertEquals(1,service.snapshot(s).counts().size());
+            assertEquals(expected.diseaseCode(),service.snapshot(s).counts().getFirst().diseaseCode());
+            assertEquals(1,service.snapshot(s).counts().getFirst().recordedCases());
+        }
+        // The rolled-back event remains available in its own scope only.
+        assertEquals(uncommitted,service.append(a,episode,uncommitted).command());
+        assertTrue(service.snapshot(a).counts().isEmpty());
+        assertEquals(2,service.history(a,episode).size());
+    }
+
+    private EvidenceService.Command commitInIndependentScope(Scope s,UUID episode,EvidenceService.Command command,int holderPid){
+        return new TransactionTemplate(transactions).execute(status->{
+            DatabaseScope.bind(db,s);
+            db.queryForObject("select set_config('statement_timeout','10s',true)",String.class);
+            assertNotEquals(holderPid,db.queryForObject("select pg_backend_pid()",Integer.class));
+            return service.append(s,episode,command).command();
+        });
+    }
+
     private boolean appendAfterGate(Scope s,UUID episode,EvidenceService.Command command,CountDownLatch gate) throws InterruptedException {
         gate.await();
         try { service.append(s,episode,command);return true; }

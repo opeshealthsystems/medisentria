@@ -95,8 +95,13 @@ class RuntimeDatabaseGuard implements InitializingBean {
                             (p.polname::text=c.relname::text||'_scoped_select' and p.polcmd='r'
                                 and p.polqual is not null and p.polwithcheck is null)
                             or (p.polname::text=c.relname::text||'_scoped_insert' and p.polcmd='a'
-                                and p.polqual is null and p.polwithcheck is not null)))
-                        from pg_policy p where p.polrelid=c.oid))
+                                and p.polqual is null and p.polwithcheck is not null))
+                        -- Foundation policies are tenant-scoped (not facility-scoped).
+                        and (p.polqual is null or coalesce(pg_get_expr(p.polqual,p.polrelid,false)=scope.expected,false))
+                        and (p.polwithcheck is null or coalesce(pg_get_expr(p.polwithcheck,p.polrelid,false)=scope.expected,false)))
+                        from pg_policy p cross join (values (
+                            $$(tenant_id = (NULLIF(current_setting('medisentria.tenant_id'::text, true), ''::text))::uuid)$$
+                        )) scope(expected) where p.polrelid=c.oid))
                     from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r'
                     and c.relname in ('audit_event','identity_event','access_grant','access_grant_event',
                         'geography_version','geography_unit','geography_event','facility_submission','facility_event',

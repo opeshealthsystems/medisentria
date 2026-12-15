@@ -23,7 +23,8 @@ REQUIRED = ("runtimeGuardRejectsEvidencePolicyPredicateDrift",
             "directEvidenceTextRejectsBlankAndOversizedUtf16",
             "runtimeGuardRejectsEvidenceUniqueKeyDrift",
             "runtimeGuardRejectsEvidenceParentForeignKeyDrift",
-            "runtimeGuardRejectsEvidenceNullabilityDrift")
+            "runtimeGuardRejectsEvidenceNullabilityDrift",
+            "runtimeGuardRejectsEvidenceCheckConstraintDrift")
 COUNTS = ("tests", "failures", "errors", "skipped")
 
 

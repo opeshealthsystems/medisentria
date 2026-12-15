@@ -722,6 +722,100 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void directGeographySqlEnforcesTenantAndVersionIsolation() throws Exception {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        RuntimeDatabaseGuard.verify(db);
+        UUID a=UUID.randomUUID(), b=UUID.randomUUID(), facility=UUID.randomUUID();
+        UUID shared=UUID.randomUUID(), onlyA=UUID.randomUUID();
+        String versionSql="insert into public.geography_version(tenant_id,version_id,country_code,"
+            +"authority_ref,effective_from,source_hash,imported_by) "
+            +"values (?,?,'CM','synthetic-authority',current_date,repeat('0',64),'synthetic-importer')";
+        String unitSql="insert into public.geography_unit(tenant_id,version_id,code,level,name,valid_from) "
+            +"values (?,?,'SYNTHETIC','REGION','Synthetic region',current_date)";
+        String eventSql="insert into public.geography_event(tenant_id,version_id,state,actor,approval_ref) "
+            +"values (?,?,'PUBLISHED','synthetic-reviewer','synthetic-approval')";
+        try (var connection=db.getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (var statement=connection.createStatement();
+                     var result=statement.executeQuery("select current_database(), session_user")) {
+                    assertTrue(result.next());
+                    assertEquals("product_ci",result.getString(1));
+                    assertEquals("medisentria_runtime",result.getString(2));
+                }
+                assertGeographyVisibility(connection,0,0,0);
+                bindIdentitySqlScope(connection,a,facility);
+                for (String sql : List.of(versionSql,unitSql,eventSql)) {
+                    assertEquals(1,insertGeographyScopeFixture(connection,sql,a,shared));
+                    assertEquals(1,insertGeographyScopeFixture(connection,sql,a,onlyA));
+                }
+                assertGeographyVisibility(connection,2,2,2);
+                bindIdentitySqlScope(connection,b,facility);
+                assertGeographyVisibility(connection,0,0,0);
+                for (String sql : List.of(versionSql,unitSql,eventSql)) {
+                    assertEquals(1,insertGeographyScopeFixture(connection,sql,b,shared));
+                }
+                assertGeographyVisibility(connection,1,1,1);
+                for (String sql : List.of(unitSql,eventSql)) {
+                    assertGeographyInsertDenied(connection,sql,b,onlyA,"23503");
+                }
+                assertGeographyInsertDenied(connection,versionSql,a,UUID.randomUUID(),"42501");
+                for (String sql : List.of(unitSql,eventSql)) {
+                    assertGeographyInsertDenied(connection,sql,a,onlyA,"42501");
+                }
+                assertGeographyVisibility(connection,1,1,1);
+                bindIdentitySqlScope(connection,a,UUID.randomUUID());
+                assertGeographyVisibility(connection,2,2,2);
+                connection.rollback();
+                assertGeographyVisibility(connection,0,0,0);
+                for (String sql : List.of(versionSql,unitSql,eventSql)) {
+                    assertGeographyInsertDenied(connection,sql,a,shared,"42501");
+                }
+                bindIdentitySqlScope(connection,a,facility);
+                assertGeographyVisibility(connection,0,0,0);
+                bindIdentitySqlScope(connection,b,facility);
+                assertGeographyVisibility(connection,0,0,0);
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+        }
+    }
+
+    private static int insertGeographyScopeFixture(java.sql.Connection connection,String sql,
+            UUID tenant,UUID version) throws java.sql.SQLException {
+        try (var statement=connection.prepareStatement(sql)) {
+            statement.setObject(1,tenant);
+            statement.setObject(2,version);
+            return statement.executeUpdate();
+        }
+    }
+
+    private static void assertGeographyInsertDenied(java.sql.Connection connection,String sql,
+            UUID tenant,UUID version,String expectedState) throws java.sql.SQLException {
+        var savepoint=connection.setSavepoint();
+        try {
+            assertEquals(expectedState,assertThrows(java.sql.SQLException.class,
+                ()->insertGeographyScopeFixture(connection,sql,tenant,version)).getSQLState());
+        } finally {
+            connection.rollback(savepoint);
+            connection.releaseSavepoint(savepoint);
+        }
+    }
+
+    private static void assertGeographyVisibility(java.sql.Connection connection,int versions,int units,int events)
+            throws java.sql.SQLException {
+        // No application tenant predicates: PostgreSQL must filter every table.
+        try (var statement=connection.createStatement();
+             var result=statement.executeQuery("select (select count(*) from public.geography_version),"
+                 +"(select count(*) from public.geography_unit),(select count(*) from public.geography_event)")) {
+            assertTrue(result.next());
+            assertEquals(versions,result.getInt(1));
+            assertEquals(units,result.getInt(2));
+            assertEquals(events,result.getInt(3));
+        }
+    }
+
     private static void bindIdentitySqlScope(java.sql.Connection connection,UUID tenant,UUID facility)
             throws java.sql.SQLException {
         try (var statement=connection.prepareStatement(

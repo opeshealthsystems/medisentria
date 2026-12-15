@@ -64,8 +64,14 @@ class RuntimeDatabaseGuard implements InitializingBean {
                         ('public.episode'::regclass,'episode_scoped_insert','a',false,true),
                         ('public.episode'::regclass,'episode_scoped_lock','w',true,true),
                         ('public.episode_evidence'::regclass,'evidence_scoped_select','r',true,false),
-                        ('public.episode_evidence'::regclass,'evidence_scoped_insert','a',false,true)))
-                    from pg_policy p where p.polrelid in ('public.episode'::regclass,'public.episode_evidence'::regclass))
+                        ('public.episode_evidence'::regclass,'evidence_scoped_insert','a',false,true))
+                    -- V2 requires both scope predicates; metadata alone cannot detect a changed expression.
+                    and (p.polqual is null or coalesce(pg_get_expr(p.polqual,p.polrelid,false)=expected.evidence_scope,false))
+                    and (p.polwithcheck is null or coalesce(pg_get_expr(p.polwithcheck,p.polrelid,false)=expected.evidence_scope,false)))
+                    from pg_policy p cross join (values (
+                        $$((tenant_id = (NULLIF(current_setting('medisentria.tenant_id'::text, true), ''::text))::uuid) AND (facility_id = (NULLIF(current_setting('medisentria.facility_id'::text, true), ''::text))::uuid))$$
+                    )) expected(evidence_scope)
+                    where p.polrelid in ('public.episode'::regclass,'public.episode_evidence'::regclass))
                 -- V4-V10 foundation tables are tenant-scoped and append-only.
                 and (select count(*)=13 and bool_and(c.relrowsecurity and c.relforcerowsecurity
                     and c.relowner<>r.oid

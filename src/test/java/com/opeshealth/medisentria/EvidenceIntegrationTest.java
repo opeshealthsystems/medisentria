@@ -293,6 +293,65 @@ class EvidenceIntegrationTest {
         assertEquals(3,service.history(s,episode).size());
     }
 
+    @Test void directSqlCorrectionWaitsForRollbackAndCommits() throws Exception {
+        Scope s=scope(); UUID episode=UUID.randomUUID(), sharedEvent=UUID.randomUUID();
+        var first=cmd(1,"A",false);
+        service.append(s,episode,first);
+        var rolledBack=new EvidenceService.Command(sharedEvent,2,"urn:synthetic:codes","1","A","CONFIRMED",UUID.randomUUID(),true);
+        var correction=new EvidenceService.Command(sharedEvent,2,"urn:synthetic:codes","1","B","CONFIRMED",UUID.randomUUID(),false);
+        var contenderPid=new CompletableFuture<Integer>();
+        try(var pool=Executors.newSingleThreadExecutor()){
+            Future<Boolean> pending=new TransactionTemplate(transactions).execute(status->{
+                assertEquals(rolledBack,service.append(s,episode,rolledBack).command());
+                assertTrue(service.snapshot(s).counts().isEmpty());
+                int holderPid=db.queryForObject("select pg_backend_pid()",Integer.class);
+                var contender=pool.submit(()->{
+                    new TransactionTemplate(transactions).executeWithoutResult(otherStatus->{
+                        DatabaseScope.bind(db,s);
+                        db.queryForObject("select set_config('statement_timeout','15s',true)",String.class);
+                        contenderPid.complete(db.queryForObject("select pg_backend_pid()",Integer.class));
+                        insertEvidence(s,episode,correction);
+                    });
+                    return true;
+                });
+                try {
+                    int pid=contenderPid.get(5,TimeUnit.SECONDS);
+                    assertNotEquals(holderPid,pid);
+                    long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+                    boolean blocked=false;
+                    do {
+                        blocked=Boolean.TRUE.equals(db.queryForObject(
+                            "select ? = any(pg_blocking_pids(?))",Boolean.class,holderPid,pid));
+                        if(!blocked) Thread.sleep(25);
+                    } while(!blocked && System.nanoTime()<deadline && !contender.isDone());
+                    assertTrue(blocked,"Direct correction must wait for the uncommitted retraction");
+                    assertFalse(contender.isDone());
+                } catch(InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError("Interrupted while observing rollback contention",interrupted);
+                } catch(ExecutionException | TimeoutException failure) {
+                    throw new AssertionError("Direct SQL session did not start",failure);
+                } finally {
+                    status.setRollbackOnly();
+                }
+                return contender;
+            });
+            // After rollback, revision 2 and the scoped event ID are available again.
+            assertTrue(pending.get(20,TimeUnit.SECONDS));
+        }
+        assertEquals(java.util.List.of(first,correction),
+            service.history(s,episode).stream().map(EvidenceService.Evidence::command).toList());
+        assertEquals(correction,service.append(s,episode,correction).command());
+        assertThrows(ApiErrors.Conflict.class,()->service.append(s,episode,rolledBack));
+        var counts=service.snapshot(s).counts();
+        assertEquals(1,counts.size());
+        assertEquals("B",counts.getFirst().diseaseCode());
+        assertEquals(1,counts.getFirst().recordedCases());
+        var next=cmd(3,"C",false);
+        assertEquals(next,service.append(s,episode,next).command());
+        assertEquals(3,service.history(s,episode).size());
+    }
+
     @Test void malformedHistoricalCodeRejectsReplayCorrectionHistoryAndSnapshotWithoutCrossScopeImpact(){
         for(int field=0;field<3;field++){
             for(String blank:java.util.List.of("", " ", "\t\u2003")){

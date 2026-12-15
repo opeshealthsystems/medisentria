@@ -539,6 +539,85 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void directAuditSqlEnforcesTenantIsolationAndRollback() throws Exception {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        RuntimeDatabaseGuard.verify(db);
+        UUID tenantA=UUID.randomUUID(), tenantB=UUID.randomUUID();
+        UUID facility=UUID.randomUUID(), otherFacility=UUID.randomUUID();
+        try (var connection=db.getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (var statement=connection.createStatement();
+                     var result=statement.executeQuery("select current_database(), session_user")) {
+                    assertTrue(result.next());
+                    assertEquals("product_ci",result.getString(1));
+                    assertEquals("medisentria_runtime",result.getString(2));
+                }
+                assertEquals(List.of(),visibleAuditTenants(connection));
+                // All audit fixtures stay in this transaction and are rolled back.
+                bindIdentitySqlScope(connection,tenantA,facility);
+                assertEquals(1,insertAuditScopeFixture(connection,tenantA,1));
+                assertEquals(List.of(tenantA),visibleAuditTenants(connection));
+                bindIdentitySqlScope(connection,tenantB,facility);
+                assertEquals(List.of(),visibleAuditTenants(connection));
+                assertEquals(1,insertAuditScopeFixture(connection,tenantB,1));
+                assertEquals(List.of(tenantB),visibleAuditTenants(connection));
+
+                bindIdentitySqlScope(connection,tenantA,otherFacility);
+                assertEquals(List.of(tenantA),visibleAuditTenants(connection));
+                var beforeDeniedWrite=connection.setSavepoint();
+                var denied=assertThrows(java.sql.SQLException.class,
+                    ()->insertAuditScopeFixture(connection,tenantB,2));
+                assertEquals("42501",denied.getSQLState());
+                connection.rollback(beforeDeniedWrite);
+                connection.releaseSavepoint(beforeDeniedWrite);
+                assertEquals(List.of(tenantA),visibleAuditTenants(connection));
+                bindIdentitySqlScope(connection,tenantB,facility);
+                assertEquals(List.of(tenantB),visibleAuditTenants(connection));
+                connection.rollback();
+
+                assertEquals(List.of(),visibleAuditTenants(connection));
+                var unscoped=assertThrows(java.sql.SQLException.class,
+                    ()->insertAuditScopeFixture(connection,tenantA,1));
+                assertEquals("42501",unscoped.getSQLState());
+                connection.rollback();
+                bindIdentitySqlScope(connection,tenantA,facility);
+                assertEquals(List.of(),visibleAuditTenants(connection));
+                bindIdentitySqlScope(connection,tenantB,facility);
+                assertEquals(List.of(),visibleAuditTenants(connection));
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+        }
+    }
+
+    private static int insertAuditScopeFixture(java.sql.Connection connection,UUID tenant,long seq)
+            throws java.sql.SQLException {
+        // Placeholder hashes exercise only RLS, not audit-chain validity; never commit these rows.
+        try (var statement=connection.prepareStatement(
+                "insert into public.audit_event(tenant_id,seq,actor,action,resource_type,resource_ref,"
+                +"purpose,decision,reason_code,correlation_id,occurred_at,prev_hash,hash) "
+                +"values (?,?,'synthetic-actor','READ','synthetic','synthetic-ref',"
+                +"'synthetic','ALLOW','SYNTHETIC',?,now(),?,?)")) {
+            statement.setObject(1,tenant);
+            statement.setLong(2,seq);
+            statement.setString(3,"synthetic-"+UUID.randomUUID());
+            statement.setString(4,"0".repeat(64));
+            statement.setString(5,"1".repeat(64));
+            return statement.executeUpdate();
+        }
+    }
+
+    private static List<UUID> visibleAuditTenants(java.sql.Connection connection) throws java.sql.SQLException {
+        try (var statement=connection.createStatement();
+             var result=statement.executeQuery("select tenant_id from public.audit_event")) {
+            var tenants=new java.util.ArrayList<UUID>();
+            while (result.next()) tenants.add(result.getObject(1,UUID.class));
+            return tenants;
+        }
+    }
+
     private static void bindIdentitySqlScope(java.sql.Connection connection,UUID tenant,UUID facility)
             throws java.sql.SQLException {
         try (var statement=connection.prepareStatement(

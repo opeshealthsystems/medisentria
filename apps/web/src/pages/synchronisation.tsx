@@ -2,7 +2,8 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -22,7 +23,7 @@ const reasonLabel = (t: ReturnType<typeof useSession>['t'], r: string) => t(`syn
 export function SyncWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
-  const devices = useLoad(() => api<Device[]>('GET', `${S}/devices`));
+  const devices = usePagedList<Device>(`${S}/devices`);
   const rep = useLoad(() => api<Rep>('GET', `${S}/report`));
   const enrol = useAction();
   const key = useRequestKey();
@@ -52,9 +53,9 @@ export function SyncWorkspace() {
         </Section>)}
       <Section title={t('syncDevices')}>
         <Async load={devices}>{(rows) => rows.length === 0 ? <p className="muted">{t('syncNone')}</p> : (
-          <Table caption={t('syncDevices')} head={[t('syncLabel'), t('syncOperator'), t('status'), t('syncExpires'), t('syncLastSeq'), t('actions')]}
+          <Table paged caption={t('syncDevices')} head={[t('syncLabel'), t('syncOperator'), t('status'), t('syncExpires'), t('syncLastSeq'), t('actions')]}
             rows={rows.map((d) => [d.label, d.operatorSubject, <DState key="s" s={d.state} />, when(d.expiresAt, lang), String(d.lastLocalSeq), <Link key={d.deviceRef} className="btn small" to={paths.record('synchronisation', d.deviceRef)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={devices} count={devices.data?.length ?? 0} />
       </Section>
     </Page>
   );
@@ -63,7 +64,7 @@ export function SyncWorkspace() {
 export function SyncRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
   const dev = useLoad(() => api<Device>('GET', `${S}/devices/${encodeURIComponent(id ?? '')}`), [id]);
-  const txs = useLoad(() => api<Tx[]>('GET', `${S}/devices/${encodeURIComponent(id ?? '')}/transactions`), [id]);
+  const txs = usePagedList<Tx>(`${S}/devices/${encodeURIComponent(id ?? '')}/transactions`);
   const step = useAction();
   const [cur, setCur] = useState<Device | null>(null);
   const [ref, setRef] = useState('');
@@ -92,13 +93,13 @@ export function SyncRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('syncTransactions')}>
           <Async load={txs}>{(rows) => rows.length === 0 ? <p className="muted">{t('syncNone')}</p> : (
-            <Table caption={t('syncTransactions')} head={[t('syncSeq'), t('syncSubject'), t('syncCaptured'), t('syncOutcome'), t('actions')]}
+            <Table paged caption={t('syncTransactions')} head={[t('syncSeq'), t('syncSubject'), t('syncCaptured'), t('syncOutcome'), t('actions')]}
               rows={rows.map((x) => [String(x.localSeq), `${x.subjectRef} (v${x.baseVersion}${x.appliedVersion ? ` → v${x.appliedVersion}` : ''})`, when(x.capturedAt, lang),
                 <span key="o"><StatusBadge text={t(`synco.${x.outcome}` as Key)} tone={oTone(x.outcome)} />{x.reason ? ` ${reasonLabel(t, x.reason)}` : ''}{x.resolution ? ` · ${t(`syncres.${x.resolution}` as Key)}` : ''}</span>,
                 x.outcome === 'CONFLICT' && !x.resolution && can('synchronisation.resolve')
                   ? <span key="a" className="row-actions"><button className="btn small" disabled={!ref || step.busy} onClick={() => resolve(x.localSeq, 'ACCEPT_DEVICE')}>{t('syncAccept')}</button>
                     <button className="btn small" disabled={!ref || step.busy} onClick={() => resolve(x.localSeq, 'KEEP_SERVER')}>{t('syncKeep')}</button></span> : ''])} />
-          )}</Async>
+          )}</Async><Pager list={txs} count={txs.data?.length ?? 0} />
           <p className="muted">{t('syncOrderNote')}</p>
         </Section>
       </>)}

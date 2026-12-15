@@ -41,6 +41,15 @@ public final class Keyset {
         }
     }
 
+    /** A page whose body is one object (not an array) that carries the page's rows; the cursor still travels in the header. */
+    public record Paged<T>(T item, String nextCursor) {
+        public ResponseEntity<T> response() {
+            var b = ResponseEntity.ok();
+            if (nextCursor != null) b.header(HEADER, nextCursor).header("Access-Control-Expose-Headers", HEADER);
+            return b.body(item);
+        }
+    }
+
     public static After after(String cursor) {
         if (cursor == null || cursor.isBlank()) return After.START;
         try {
@@ -69,6 +78,12 @@ public final class Keyset {
     }
 
     /** Bind values in order: the leading values (may include nulls), then the cursor triple for seek(), then the row limit size+1. */
+    public static Object[] binds(AfterRef after, int size, Object... leading) {
+        List<Object> all = new ArrayList<>(java.util.Arrays.asList(leading));
+        for (Object o : after.args()) all.add(o);
+        all.add(size + 1);
+        return all.toArray();
+    }
     public static Object[] binds(After after, int size, Object... leading) {
         List<Object> all = new ArrayList<>(java.util.Arrays.asList(leading));
         for (Object o : after.args()) all.add(o);
@@ -93,8 +108,9 @@ public final class Keyset {
         Object[] leading = new Object[1 + extraBinds.length];
         leading[0] = tenantId;
         System.arraycopy(extraBinds, 0, leading, 1, extraBinds.length);
-        var rows = db.query("select " + idColumn + ", " + atColumn + " from " + table + " where tenant_id=?" + extraWhere + " and " + seek(atColumn, idColumn) + order(atColumn, idColumn) + "limit ?",
-            keyed((rs, i) -> rs.getObject(idColumn, UUID.class), atColumn, idColumn), binds(after, size, leading));
+        // Columns may carry an alias prefix (c.child_id); they are re-labelled so the row mapper does not depend on how they are written.
+        var rows = db.query("select " + idColumn + " as k_id, " + atColumn + " as k_at from " + table + " where tenant_id=?" + extraWhere + " and " + seek(atColumn, idColumn) + order(atColumn, idColumn) + "limit ?",
+            keyed((rs, i) -> rs.getObject("k_id", UUID.class), "k_at", "k_id"), binds(after, size, leading));
         var pg = page(rows, size);
         return new Page<>(pg.items().stream().map(view).toList(), pg.nextCursor());
     }
@@ -120,5 +136,60 @@ public final class Keyset {
     public static <T> Page<T> seqPage(List<T> rows, int size, java.util.function.ToLongFunction<T> seq) {
         List<T> items = new ArrayList<>(rows.subList(0, Math.min(size, rows.size())));
         return new Page<>(items, rows.size() > size ? String.valueOf(seq.applyAsLong(items.getLast())) : null);
+    }
+
+    /** Newest-first lists whose key is a text reference (a sensor reference, characters limited by Check.OPAQUE): the cursor is "micros_reference" of the last row served. */
+    public record AfterRef(Timestamp at, String ref) {
+        public static final AfterRef START = new AfterRef(null, null);
+        /** The three bind values for seekRef(): at, at, ref. */
+        public Object[] args() { return new Object[] { at, at, ref }; }
+    }
+    public static String seekRef(String atColumn, String refColumn) { return "(?::timestamptz is null or (" + atColumn + "," + refColumn + ") < (?::timestamptz, ?::text))"; }
+    public static AfterRef afterRef(String cursor) {
+        if (cursor == null || cursor.isBlank()) return AfterRef.START;
+        try {
+            String[] parts = Check.match(cursor, Check.OPAQUE, "cursor").split("_", 2);
+            return new AfterRef(Timestamp.from(Instant.EPOCH.plus(Long.parseLong(parts[0]), ChronoUnit.MICROS)), Check.match(parts[1], Check.OPAQUE, "cursor"));
+        } catch (RuntimeException ex) { throw new IllegalArgumentException("Invalid cursor"); }
+    }
+    /** rows were read with limit size+1 in (at desc, reference desc) order. */
+    public static <T> Page<T> refPage(List<T> rows, int size, java.util.function.Function<T, Instant> at, java.util.function.Function<T, String> ref) {
+        List<T> items = new ArrayList<>(rows.subList(0, Math.min(size, rows.size())));
+        String next = rows.size() > size ? ChronoUnit.MICROS.between(Instant.EPOCH, at.apply(items.getLast())) + "_" + ref.apply(items.getLast()) : null;
+        return new Page<>(items, next);
+    }
+
+    /** Most rows read by one request for a list whose filter can only be applied after each row is built. */
+    public static final int SCAN_BUDGET = 2000;
+
+    /**
+     * Page of a list with a filter that is applied after each row is built (a derived status, a text search over the built view). Reads raw keyset pages of the requested size
+     * until enough rows pass the filter, the list ends, or the scan budget is spent; in the last case the page may be short (even empty) but still carries the cursor, so a
+     * later page can continue. The page may hold up to one raw page more than asked. Rows that pass are never skipped or repeated.
+     */
+    public static <T> Page<T> filled(String cursor, Integer limit, java.util.function.BiFunction<String, Integer, Page<T>> raw, java.util.function.Predicate<T> keep) {
+        int size = size(limit);
+        List<T> out = new ArrayList<>();
+        String next = cursor;
+        int scanned = 0;
+        do {
+            Page<T> pg = raw.apply(next, size);
+            scanned += size;
+            for (T item : pg.items()) if (keep.test(item)) out.add(item);
+            next = pg.nextCursor();
+        } while (next != null && out.size() < size && scanned < SCAN_BUDGET);
+        return new Page<>(out, next);
+    }
+
+    /**
+     * Governance registers (policies, protocols, purposes) list the versions awaiting a decision and the versions in force first. Those are always all returned on the
+     * first page (they are the ones a person must see); the rest of the history follows newest first by keyset, and later pages hold history only.
+     */
+    public static <T> Page<T> register(String cursor, java.util.function.Supplier<List<T>> pinned, java.util.function.Supplier<Page<T>> history) {
+        Page<T> h = history.get();
+        if (cursor != null && !cursor.isBlank()) return h;
+        List<T> items = new ArrayList<>(pinned.get());
+        items.addAll(h.items());
+        return new Page<>(items, h.nextCursor());
     }
 }

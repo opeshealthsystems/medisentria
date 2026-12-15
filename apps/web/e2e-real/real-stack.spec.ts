@@ -2020,3 +2020,71 @@ test.describe.serial('facility, district and regional dashboards on the real sta
     await fr.screenshot({ path: `${SHOTS}/dashboard-region-fr-mobile.png`, fullPage: true });
   });
 });
+
+// Lists that were cut off at a fixed size now page by keyset on the real stack: the seed holds 205 monitoring incidents, 205 cold-chain sensors and 205 health workers.
+test.describe.serial('remaining capped lists page on the real stack', () => {
+  /** Walks a list through the real API 80 rows at a time; the body stays a plain array and the cursor travels in X-Next-Cursor. */
+  async function walk(page: Page, path: string, idOf: string) {
+    return page.evaluate(async ({ path, idOf }) => {
+      const headers = { Authorization: `Bearer ${sessionStorage.getItem('medisentria.token')}` };
+      const ids: string[] = []; let cursor: string | null = null; let pages = 0; let firstIsArray = false;
+      do {
+        const r = await fetch(`/api/v1${path}${path.includes('?') ? '&' : '?'}limit=80${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { headers });
+        const body = await r.json(); if (pages === 0) firstIsArray = Array.isArray(body);
+        for (const o of body) ids.push(o[idOf]);
+        cursor = r.headers.get('X-Next-Cursor'); pages++;
+      } while (cursor && pages < 20);
+      const bad = await fetch(`/api/v1${path}${path.includes('?') ? '&' : '?'}cursor=not%20a%20cursor!`, { headers });
+      return { ids, pages, firstIsArray, badStatus: bad.status };
+    }, { path, idOf });
+  }
+
+  test('monitoring incidents: cursor walk, Show more, French mobile', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const sre = await asUser(browser, 'sre.synthetic', '/operations/monitoring');
+    const walked = await walk(sre, '/operations/monitoring/incidents', 'incidentId');
+    expect(walked.firstIsArray).toBe(true);
+    expect(walked.pages).toBeGreaterThanOrEqual(3);
+    expect(walked.ids.length).toBeGreaterThanOrEqual(205);
+    expect(new Set(walked.ids).size).toBe(walked.ids.length);
+    expect(walked.badStatus).toBe(400);
+    await expect(sre.getByRole('status').filter({ hasText: 'Showing 200 entries' })).toBeVisible();
+    await expect(sre.getByText(/most the page loads at once/)).toHaveCount(0);
+    await sre.getByRole('button', { name: 'Show more', exact: true }).click();
+    await expect(sre.getByRole('status').filter({ hasText: /All 2\d\d entries are shown/ })).toBeVisible();
+    await sre.screenshot({ path: `${SHOTS}/paging-monitoring-en-desktop.png`, fullPage: true });
+    const fr = await asUser(browser, 'sre.synthetic', '/operations/monitoring', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('status').filter({ hasText: '200 entrées affichées' })).toBeVisible();
+    const target = await fr.getByRole('button', { name: 'Afficher plus', exact: true }).boundingBox();
+    expect(target!.height).toBeGreaterThanOrEqual(44);
+    await fr.screenshot({ path: `${SHOTS}/paging-monitoring-fr-mobile.png`, fullPage: true });
+  });
+
+  test('cold-chain sensors page newest first and health workers page with a search that only matches old rows', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const officer = await asUser(browser, 'coldofficer.synthetic', '/logistics/cold-chain');
+    const sensors = await walk(officer, '/logistics/cold-chain/sensors', 'sensorRef');
+    expect(sensors.firstIsArray).toBe(true);
+    expect(sensors.ids.length).toBeGreaterThanOrEqual(205);
+    expect(new Set(sensors.ids).size).toBe(sensors.ids.length);
+    expect(sensors.badStatus).toBe(400);
+    await expect(officer.getByRole('status').filter({ hasText: 'Showing 200 entries' })).toBeVisible();
+    await officer.getByRole('button', { name: 'Show more', exact: true }).click();
+    await expect(officer.getByRole('status').filter({ hasText: /All 2\d\d entries are shown/ })).toBeVisible();
+    await officer.screenshot({ path: `${SHOTS}/paging-cold-chain-en-desktop.png`, fullPage: true });
+    const admin = await asUser(browser, 'facadmin.synthetic', '/administration/health-workers');
+    const workers = await walk(admin, '/administration/health-workers/workers', 'workerId');
+    expect(workers.ids.length).toBeGreaterThanOrEqual(205);
+    expect(new Set(workers.ids).size).toBe(workers.ids.length);
+    const needle = await walk(admin, '/administration/health-workers/workers?status=INVITED&search=paging-seed-20', 'workerId');
+    expect(needle.ids.length).toBe(6); // paging-seed-200 .. paging-seed-205: the oldest rows, found behind 200 newer ones
+    await expect(admin.getByRole('status').filter({ hasText: 'Showing 200 entries' })).toBeVisible();
+    await admin.getByRole('button', { name: 'Show more', exact: true }).click();
+    await expect(admin.getByRole('status').filter({ hasText: /All 2\d\d entries are shown/ })).toBeVisible();
+    const fr = await asUser(browser, 'facadmin.synthetic', '/administration/health-workers', 'fr');
+    await fr.setViewportSize({ width: 390, height: 844 });
+    await expect(fr.getByRole('status').filter({ hasText: '200 entrées affichées' })).toBeVisible();
+    await fr.screenshot({ path: `${SHOTS}/paging-health-workers-fr-mobile.png`, fullPage: true });
+  });
+});

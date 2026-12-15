@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -56,8 +57,8 @@ export function CivilWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
   const [state, setState] = useState('');
-  const list = useLoad(() => api<Summary[]>('GET', `${V}/notices${state ? `?state=${state}` : ''}`), [state]);
-  const rc = useLoad(() => api<ReceiptView[]>('GET', `${V}/receipts`));
+  const list = usePagedList<Summary>(`${V}/notices${state ? `?state=${state}` : ''}`);
+  const rc = usePagedList<ReceiptView>(`${V}/receipts`);
   return (
     <Page areaKey="integrationsCivilRegistration" kind="workspace" title={t('nav.integrationsCivilRegistration')} description={t('desc.integrationsCivilRegistration')}>
       <Notice kind="info" role="note">{t('cvNote')}</Notice>
@@ -69,14 +70,14 @@ export function CivilWorkspace() {
             {['PREPARED', 'VALIDATED', 'SEND_FAILED', 'SENT', 'REGISTERED', 'REJECTED'].map((s) => <option key={s} value={s}>{t(`cvs.${s}` as Key)}</option>)}
           </select>)}</Field>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('cvNone')}</p> : (
-          <Table caption={t('cvNotices')} head={[t('cvRef'), t('cvEventType'), t('cvEventDate'), t('cvStage'), t('actions')]}
+          <Table paged caption={t('cvNotices')} head={[t('cvRef'), t('cvEventType'), t('cvEventDate'), t('cvStage'), t('actions')]}
             rows={rows.map((x) => [x.noticeRef, t(`cvt.${x.eventType}` as Key), x.eventDate, <span key="s"><Stage s={x.state} />{x.superseded ? ` ${t('cvSuperseded')}` : ''}</span>,
-              <Link key={x.noticeId} className="btn small" to={paths.record('integrationsCivilRegistration', x.noticeId)}>{t('openRecord')}</Link>])} />)}</Async>
+              <Link key={x.noticeId} className="btn small" to={paths.record('integrationsCivilRegistration', x.noticeId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
       <Section title={t('cvQuarantine')}>
         <Async load={rc}>{(rows) => rows.length === 0 ? <p className="muted">{t('cvNoQuarantine')}</p> : (
-          <Table caption={t('cvQuarantine')} head={[t('cvRef'), t('cvMatch'), t('cvMatchReason'), t('cvReceivedAt')]}
-            rows={rows.map((x) => [x.noticeRef, t(`cvm.${x.matchStatus}` as Key), x.matchReason ? t(`cvr.${x.matchReason}` as Key) : '—', when(x.receivedAt, lang)])} />)}</Async>
+          <Table paged caption={t('cvQuarantine')} head={[t('cvRef'), t('cvMatch'), t('cvMatchReason'), t('cvReceivedAt')]}
+            rows={rows.map((x) => [x.noticeRef, t(`cvm.${x.matchStatus}` as Key), x.matchReason ? t(`cvr.${x.matchReason}` as Key) : '—', when(x.receivedAt, lang)])} />)}</Async><Pager list={rc} count={rc.data?.length ?? 0} />
       </Section>
     </Page>
   );

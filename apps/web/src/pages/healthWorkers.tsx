@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -30,7 +31,7 @@ export function HealthWorkersWorkspace() {
   const key = useRequestKey();
   const [filter, setFilter] = useState({ status: '', search: '' });
   const [applied, setApplied] = useState(filter);
-  const list = useLoad(() => api<Worker[]>('GET', `${A}/workers?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`), [applied.status, applied.search]);
+  const list = usePagedList<Worker>(`${A}/workers?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`);
   const invite = useAction();
   const [f, setF] = useState({ practitionerRef: '', facilityRef: '', cadreCode: '' });
   const doInvite = async () => { const workerId = key.forContent(f); const v = await invite.run(() => api<Worker>('POST', `${A}/workers`, { workerId, ...f })); if (v) { key.done(); nav(paths.record('healthWorkers', v.workerId)); } };
@@ -51,9 +52,9 @@ export function HealthWorkersWorkspace() {
           <Field label={t('hwSearch')}>{(id) => <input id={id} value={filter.search} maxLength={100} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />}</Field>
         </Form>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('hwNone')}</p> : (
-          <Table caption={t('hwList')} head={[t('hwPractitioner'), t('hwFacility'), t('hwCadre'), t('status'), t('hwLicence'), t('actions')]}
+          <Table paged caption={t('hwList')} head={[t('hwPractitioner'), t('hwFacility'), t('hwCadre'), t('status'), t('hwLicence'), t('actions')]}
             rows={rows.map((x) => [x.practitionerRef, x.facilityRef, x.cadreCode, <WStatus key="s" s={x.status} />, <LStatus key="l" s={x.licenceStatus} />, <Link key={x.workerId} className="btn small" to={paths.record('healthWorkers', x.workerId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

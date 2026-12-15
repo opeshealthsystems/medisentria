@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when, Notice, FilterBar } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when, Notice, FilterBar, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { isoDate, oneOf, useUrlFilters } from '../hooks/useUrlFilters';
@@ -96,8 +97,8 @@ export function CommoditiesWorkspace() {
   const [cursor, setCursor] = useState<number | null>(null);
   const qs = new URLSearchParams(Object.entries({ ...applied, cursor: cursor === null ? '' : String(cursor) }).filter(([, v]) => v !== '')).toString();
   const positions = useLoad(() => api<PageData>('GET', `${C}/positions${qs ? `?${qs}` : ''}`), [qs]);
-  const conversions = useLoad(() => api<Conversion[]>('GET', `${C}/conversions`));
-  const redistributions = useLoad(() => api<Redistribution[]>('GET', `${C}/redistributions`));
+  const conversions = usePagedList<Conversion>(`${C}/conversions`);
+  const redistributions = usePagedList<Redistribution>(`${C}/redistributions`);
   const decide = useAction();
   const [approval, setApproval] = useState('');
   const judge = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<Conversion>('POST', `${C}/conversions/${id}/decision`, { decision, approvalRef: approval }))) conversions.reload(); };
@@ -129,16 +130,16 @@ export function CommoditiesWorkspace() {
       {can('logistics.commodities.source.pull') && <Section title={t('cmdSourcePulls')}><SourcePulls onDone={positions.reload} /></Section>}
       <Section title={t('cmdRedistributions')}>
         <Async load={redistributions}>{(rows) => (rows.length === 0 ? <p className="muted">{t('cmdNoRedistributions')}</p> : (
-          <Table caption={t('cmdRedistributions')} head={[t('cmdProduct'), t('cmdLot'), t('cmdFrom'), t('cmdTo'), t('cmdBaseQuantity'), t('cmdStatus'), t('actions')]}
+          <Table paged caption={t('cmdRedistributions')} head={[t('cmdProduct'), t('cmdLot'), t('cmdFrom'), t('cmdTo'), t('cmdBaseQuantity'), t('cmdStatus'), t('actions')]}
             rows={rows.map((r) => [r.productCode, r.lotRef, r.fromLocationRef, r.toLocationRef, num(r.baseQuantity, r.baseUnit), <State key="s" s={r.state} />,
               r.state === 'ACCEPTED' && can('logistics.commodities.redistribute')
                 ? <ReceiptForm key={r.requestId} requestId={r.requestId} onDone={redistributions.reload} />
-                : <Link key={r.requestId} className="btn small" to={paths.record('logisticsCommodities', r.snapshotId)}>{t('openRecord')}</Link>])} />))}</Async>
+                : <Link key={r.requestId} className="btn small" to={paths.record('logisticsCommodities', r.snapshotId)}>{t('openRecord')}</Link>])} />))}</Async><Pager list={redistributions} count={redistributions.data?.length ?? 0} />
       </Section>
       <Section title={t('cmdConversions')}>
         <Notice kind="info" role="note">{t('cmdConversionNote')}</Notice>
         <Async load={conversions}>{(rows) => (<>
-          <Table caption={t('cmdConversions')} head={[t('cmdProduct'), t('cmdFromUnit'), t('cmdBaseUnit'), t('cmdFactor'), t('cmdStatus'), t('actions')]}
+          <Table paged caption={t('cmdConversions')} head={[t('cmdProduct'), t('cmdFromUnit'), t('cmdBaseUnit'), t('cmdFactor'), t('cmdStatus'), t('actions')]}
             rows={rows.map((c) => [c.productCode, c.fromUnit, c.baseUnit, String(c.factor), <State key="s" s={c.state} />,
               c.state === 'PROPOSED' && can('logistics.commodities.decide') ? (<span key="a" className="row-actions">
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => judge(c.conversionId, 'APPROVE')}>{t('cmdApprove')}</button>
@@ -146,7 +147,7 @@ export function CommoditiesWorkspace() {
               </span>) : c.approvalRef ?? ''])} />
           {can('logistics.commodities.decide') && rows.some((c) => c.state === 'PROPOSED') && <Text label={t('cmdApprovalRef')} value={approval} set={setApproval} pattern={NOTE} required={false} />}
           {decide.status}
-        </>)}</Async>
+        </>)}</Async><Pager list={conversions} count={conversions.data?.length ?? 0} />
         {can('logistics.commodities.ingest') && <ConversionForm onDone={conversions.reload} />}
       </Section>
     </Page>
@@ -173,7 +174,7 @@ interface Pull { runId: string; sourceRef: string; contractVersion: string; outc
 // Pull authoritative stock from a source system through its secured contract connector. An unreachable source is shown as such, never as zero stock.
 function SourcePulls({ onDone }: { onDone: () => void }) {
   const { t, lang } = useSession();
-  const list = useLoad(() => api<Pull[]>('GET', `${C}/source-pulls`));
+  const list = usePagedList<Pull>(`${C}/source-pulls`);
   const step = useAction();
   const [sourceRef, setSourceRef] = useState('');
   const [runId, setRunId] = useState(uuid);
@@ -185,8 +186,8 @@ function SourcePulls({ onDone }: { onDone: () => void }) {
     </Form>
     {step.status}
     <Async load={list}>{(rows) => (rows.length === 0 ? <p className="muted">{t('cmdNoSourcePulls')}</p> : (
-      <Table caption={t('cmdSourcePulls')} head={[t('cmdSourceRef'), t('cmdStatus'), t('cmdSourceReceived'), t('cmdSourceUnchanged'), t('cmdSourceStale'), t('cmdSourceRefused'), t('cmdSourceAt')]}
-        rows={rows.map((r) => [r.sourceRef, t(`cmdo.${r.outcome}` as Key), String(r.received), String(r.unchanged), String(r.stale), String(r.refused), when(r.at, lang)])} />))}</Async>
+      <Table paged caption={t('cmdSourcePulls')} head={[t('cmdSourceRef'), t('cmdStatus'), t('cmdSourceReceived'), t('cmdSourceUnchanged'), t('cmdSourceStale'), t('cmdSourceRefused'), t('cmdSourceAt')]}
+        rows={rows.map((r) => [r.sourceRef, t(`cmdo.${r.outcome}` as Key), String(r.received), String(r.unchanged), String(r.stale), String(r.refused), when(r.at, lang)])} />))}</Async><Pager list={list} count={list.data?.length ?? 0} />
   </>);
 }
 

@@ -168,16 +168,20 @@ public class HealthWorkerService {
     @Transactional(readOnly = true)
     public WorkerView detail(Principal p, UUID id) { gate.require(p, "HEALTH_WORKER_READ", READ); return view(p, id); }
 
+    /** Every matching worker, read page by page; the web reads workersPage. */
     @Transactional(readOnly = true)
-    public List<WorkerView> workers(Principal p, String status, String search) {
+    public List<WorkerView> workers(Principal p, String status, String search) { return Keyset.all((c, n) -> workersPage(p, status, search, c, n)); }
+
+    /** The status is derived per worker and the search runs over the built view, so a page is filled from raw pages (see Keyset.filled). */
+    @Transactional(readOnly = true)
+    public Keyset.Page<WorkerView> workersPage(Principal p, String status, String search, String cursor, Integer limit) {
         gate.require(p, "HEALTH_WORKER_LIST", READ);
         if (status != null && !status.isBlank()) Check.in(status, STATUSES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
-        return db.queryForList("select worker_id from hw_worker where tenant_id=? order by created_at desc limit 500", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i))
-            .filter(v -> status == null || status.isBlank() || v.status().equals(status))
-            .filter(v -> q.isEmpty() || v.practitionerRef().toLowerCase(Locale.ROOT).contains(q) || v.facilityRef().toLowerCase(Locale.ROOT).contains(q) || v.cadreCode().toLowerCase(Locale.ROOT).contains(q))
-            .limit(200).toList();
+        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "hw_worker", "worker_id", "created_at", "", p.scope().tenantId(), new Object[0], c, n, i -> view(p, i)),
+            v -> (status == null || status.isBlank() || v.status().equals(status))
+                && (q.isEmpty() || v.practitionerRef().toLowerCase(Locale.ROOT).contains(q) || v.facilityRef().toLowerCase(Locale.ROOT).contains(q) || v.cadreCode().toLowerCase(Locale.ROOT).contains(q)));
     }
 
     /** Credential exceptions and expiring assignments. The source watermark is the latest recorded event (null when nothing has been recorded: missing is never zero). */

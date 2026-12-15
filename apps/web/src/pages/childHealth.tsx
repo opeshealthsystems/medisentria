@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
@@ -45,7 +46,7 @@ export function ChildHealthWorkspace() {
   const [f, setF] = useState({ familyName: '', givenName: '', birthDate: '', gender: 'female', areaCode: '' });
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const qs = new URLSearchParams(Object.entries(applied).filter(([, v]) => v)).toString();
-  const records = useLoad(() => api<PageOf>('GET', `${C}/records${qs ? `?${qs}` : ''}`), [qs]);
+  const records = usePagedList<ChildRecord, Omit<PageOf, 'items'>>(`${C}/records${qs ? `?${qs}` : ''}`, undefined, undefined, (b) => { const { items, ...head } = b as PageOf; return { items: items ?? [], head }; });
   const body = (requestId: string) => ({ requestId, ...f });
   const submit = async (decision?: { type: 'SAME' | 'DIFFERENT'; targetChildId?: string }) => {
     const requestId = key.forContent({ f, decision });
@@ -88,13 +89,14 @@ export function ChildHealthWorkspace() {
       )}
       {(can('programmes.child-health.read') || can('programmes.child-health.criteria.propose') || can('programmes.child-health.criteria.decide')) && <ChildHealthCriteria />}
       <Section title={t('chList')}>
-        <Async load={records}>{(p) => (<>
-          <p className="muted">{t('chFreshness', { when: when(p.asOf, lang), unverified: String(p.unverifiedMeasurements), open: String(p.openReferrals) })}</p>
-          <Table caption={t('chList')} head={[t('chChild'), t('chBirth'), t('chArea'), t('status'), t('actions')]}
-            rows={(p.items ?? []).map((r) => [`${r.familyName} ${r.givenName}`, r.birthDate, r.areaCode,
+        <Async load={records}>{(items) => (<>
+          {records.head && <p className="muted">{t('chFreshness', { when: when(records.head.asOf, lang), unverified: String(records.head.unverifiedMeasurements), open: String(records.head.openReferrals) })}</p>}
+          <Table paged caption={t('chList')} head={[t('chChild'), t('chBirth'), t('chArea'), t('status'), t('actions')]}
+            rows={items.map((r) => [`${r.familyName} ${r.givenName}`, r.birthDate, r.areaCode,
               <StatusBadge key="s" text={st(lang, r.status)} tone={toneOf(r.status === 'REFERRAL_OPEN' ? 'PENDING' : r.status === 'AWAITING_VERIFICATION' ? 'PENDING' : 'ACTIVE')} />,
               <Link key={r.childId} className="btn small" to={paths.record('programmesChildHealth', r.childId)}>{t('openRecord')}</Link>])} />
         </>)}</Async>
+        <Pager list={records} count={records.data?.length ?? 0} />
       </Section>
     </Page>
   );
@@ -106,7 +108,7 @@ const UPPER = '[A-Z][A-Z0-9_]{1,59}';
 /** Governed age-specific classification criteria: one officer proposes a versioned rule set, a different clinician approves it (step-up), bound to the active programme definition. */
 function ChildHealthCriteria() {
   const { t, lang, can, subject } = useSession();
-  const list = useLoad(() => api<CriteriaSet[]>('GET', `${C}/criteria`));
+  const list = usePagedList<CriteriaSet>(`${C}/criteria`);
   const propose = useAction();
   const decide = useAction();
   const key = useRequestKey();
@@ -132,7 +134,7 @@ function ChildHealthCriteria() {
           <Notice kind="info" role="note">{t('chDecideStepUp')}</Notice>
           <Field label={t('chApprovalRef')}>{(id) => <input id={id} value={approvalRef} onChange={(e) => setApprovalRef(e.target.value)} pattern={REF} />}</Field></>}
         {sets.map((c) => (
-          <Table key={c.criteriaId} caption={`${c.versionLabel} · ${st(lang, c.state)}${c.packVersion ? ` · ${c.packVersion}` : ''}`}
+          <Table paged key={c.criteriaId} caption={`${c.versionLabel} · ${st(lang, c.state)}${c.packVersion ? ` · ${c.packVersion}` : ''}`}
             head={[t('chMeasureCode'), t('chMethod'), t('chAgeRange'), t('chBounds'), t('chClassification')]}
             rows={[...(c.rules ?? []).map((r) => [r.measurementCode, r.method, `${r.minAgeMonths}–${r.maxAgeMonths}`, bound(r), r.classification]),
               ...(c.state !== 'PROPOSED' ? [[t('chDecidedBy', { who: c.decidedBy ?? '—', ref: c.approvalRef ?? '—' }), '', '', '', '']] : []),
@@ -142,7 +144,7 @@ function ChildHealthCriteria() {
                 <span key="d" className="row-actions"><button className="btn small" disabled={decide.busy || !approvalRef} onClick={() => doDecide(c.criteriaId, 'APPROVE')}>{t('chApproveCriteria')}</button>
                   <button className="btn small" disabled={decide.busy || !approvalRef} onClick={() => doDecide(c.criteriaId, 'REJECT')}>{t('chRejectCriteria')}</button></span>]] : [])]} />))}
         {decide.status}
-      </>)}</Async>
+      </>)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       {can('programmes.child-health.criteria.propose') && (
         <Form busy={propose.busy} submitLabel={t('chProposeCriteria')} onSubmit={doPropose}>
           <Field label={t('chCriteriaVersion')}>{(id) => <input id={id} value={version} onChange={(e) => setVersion(e.target.value)} required pattern={CODE} />}</Field>

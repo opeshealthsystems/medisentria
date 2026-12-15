@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.reporting.ExportService.*;
 import java.util.List;
@@ -19,7 +20,7 @@ class ExportController {
     ExportController(ExportService service) { this.service = service; }
 
     @PostMapping ExportView create(@AuthenticationPrincipal Jwt jwt, @RequestBody CreateBody b) { return service.create(Principal.from(jwt), b.exportId(), b.level(), b.period(), b.recipientRef(), b.revision()); }
-    @GetMapping List<ExportView> list(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping ResponseEntity<List<ExportView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/{id}") ExportView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/{id}/decision") ExportView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @PostMapping("/{id}/dispatch") ExportView send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AttemptBody b) { return service.send(Principal.from(jwt), id, b.attemptId()); }

@@ -73,6 +73,22 @@ class MaternalServiceIntegrationTest extends FoundationTestBase {
         return mn.registerPerson(c.as(c.midwife()), new PersonCommand(UUID.randomUUID(), FAMILY[i % 10], GIVEN[(i * 3) % 10], birth, gender, null), null).personId();
     }
     private UUID mother(Ctx c, int i) { return person(c, i, LocalDate.of(1985 + i, 1 + i % 12, 1 + i), "female"); }
+    @Test void episodeListPagesByKeysetWithoutLossOrRepeat() { // paging: more rows than a page, tenant isolation
+        Ctx c = ctx(true), other = ctx(true);
+        java.util.Set<UUID> mine = new java.util.HashSet<>();
+        for (int i = 0; i < 7; i++) mine.add(approvedEpisode(c, mother(c, i), "EP-PAGE-" + i));
+        approvedEpisode(other, mother(other, 1), "EP-FOREIGN");
+        java.util.Set<UUID> seen = new java.util.HashSet<>(); String cursor = null; int pages = 0;
+        do {
+            var pg = mn.listPage(c.as(c.midwife()), cursor, 3); pages++;
+            for (var e : pg.items()) assertTrue(seen.add(e.episodeId()), "repeated");
+            cursor = pg.nextCursor();
+        } while (cursor != null && pages < 10);
+        assertEquals(3, pages); assertEquals(mine, seen, "none lost, none from another tenant");
+        assertEquals(7, mn.list(c.as(c.midwife())).size());
+        assertThrows(IllegalArgumentException.class, () -> mn.listPage(c.as(c.midwife()), "bad cursor!", 3));
+    }
+
     private UUID approvedEpisode(Ctx c, UUID mother, String ref) {
         UUID ep = UUID.randomUUID();
         mn.openEpisode(c.as(c.midwife()), new EpisodeCommand(ep, mother, ref, null, null));

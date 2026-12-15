@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.reporting.PopulationService.*;
 import java.util.List;
@@ -16,7 +17,7 @@ class PopulationController {
     PopulationController(PopulationService service) { this.service = service; }
 
     @PostMapping VersionView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody ProposeCommand b) { return service.propose(Principal.from(jwt), b); }
-    @GetMapping List<VersionView> list(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping ResponseEntity<List<VersionView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "" + PopulationService.DEFAULT_STALE_YEARS) int staleYears) { return service.report(Principal.from(jwt), staleYears); }
     @GetMapping("/denominator") LookupView lookup(@AuthenticationPrincipal Jwt jwt, @RequestParam String areaCode, @RequestParam String ageBand, @RequestParam String sex, @RequestParam int year) {
         return service.lookup(Principal.from(jwt), areaCode, ageBand, sex, year);

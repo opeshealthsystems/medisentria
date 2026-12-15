@@ -180,15 +180,19 @@ public class BackupRecoveryService {
 
     /** Backups, newest first, optionally filtered by status, scheduling period and a search over backup and service references. */
     @Transactional(readOnly = true)
-    public List<BackupView> backups(Principal p, String status, String search, Instant from, Instant to) {
+    public List<BackupView> backups(Principal p, String status, String search, Instant from, Instant to) { return Keyset.all((c, n) -> backupsPage(p, status, search, from, to, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<BackupView> backupsPage(Principal p, String status, String search, Instant from, Instant to, String cursor, Integer limit) {
         gate.require(p, "BACKUP_LIST", READ);
         if (status != null && !status.isBlank()) Check.in(status, STATES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 200) throw new IllegalArgumentException("Invalid search");
-        return db.queryForList("select backup_id from br_backup where tenant_id=? and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz) order by created_at desc limit 200",
-                UUID.class, p.scope().tenantId(), tsOrNull(from), tsOrNull(from), tsOrNull(to), tsOrNull(to)).stream().map(i -> view(p, i))
-            .filter(v -> status == null || status.isBlank() || v.status().equals(status))
-            .filter(v -> q.isEmpty() || v.backupRef().toLowerCase(Locale.ROOT).contains(q) || v.serviceRef().toLowerCase(Locale.ROOT).contains(q)).toList();
+        // The period runs in SQL; the derived status and the search run over the built view, so the page is filled (Keyset.filled).
+        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "br_backup", "backup_id", "created_at", " and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz)",
+                p.scope().tenantId(), new Object[] { tsOrNull(from), tsOrNull(from), tsOrNull(to), tsOrNull(to) }, c, n, i -> view(p, i)),
+            v -> (status == null || status.isBlank() || v.status().equals(status))
+                && (q.isEmpty() || v.backupRef().toLowerCase(Locale.ROOT).contains(q) || v.serviceRef().toLowerCase(Locale.ROOT).contains(q)));
     }
     private static Timestamp tsOrNull(Instant i) { return i == null ? null : Timestamp.from(i); }
 

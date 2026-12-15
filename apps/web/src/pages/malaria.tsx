@@ -5,7 +5,7 @@ import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useActi
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { useLoad } from '../components/useLoad';
-import { usePagedList } from '../components/usePagedList';
+import { usePagedList, type PagedList } from '../components/usePagedList';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -36,7 +36,7 @@ export function MalariaWorkspace() {
   const [pick, setPick] = useState('');
   const records = usePagedList<MalariaRecord>(`${M}/records`, undefined, 200);
   const eligible = useLoad(() => (can('programmes.malaria.link') ? api<Eligible[]>('GET', `${M}/eligible-episodes`) : Promise.resolve([] as Eligible[])));
-  const definitions = useLoad(() => api<Definition[]>('GET', `${M}/definitions`));
+  const definitions = usePagedList<Definition>(`${M}/definitions`);
   const submit = async () => {
     const chosen = eligible.data?.find((e) => e.episodeId === pick);
     if (!chosen) return;
@@ -72,7 +72,7 @@ export function MalariaWorkspace() {
   );
 }
 
-function DefinitionSection({ definitions }: { definitions: ReturnType<typeof useLoad<Definition[]>> }) {
+function DefinitionSection({ definitions }: { definitions: PagedList<Definition> }) {
   const { t, can } = useSession();
   const propose = useAction();
   const decide = useAction();
@@ -102,12 +102,12 @@ function DefinitionSection({ definitions }: { definitions: ReturnType<typeof use
       {propose.status}
       {can('programmes.malaria.definitions.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={definitions}>{(rows) => (
-        <Table caption={t('malDefs')} head={[t('polCondition'), t('polVersion'), t('status'), t('actions')]}
+        <Table paged caption={t('malDefs')} head={[t('polCondition'), t('polVersion'), t('status'), t('actions')]}
           rows={rows.map((d) => [d.conditionCode, `${d.codeSystem} ${d.codeVersion}`, <Badge key="b" state={d.state} />,
             d.state === 'PROPOSED' && can('programmes.malaria.definitions.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(d.definitionId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(d.definitionId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
-      )}</Async>
+      )}</Async><Pager list={definitions} count={definitions.data?.length ?? 0} />
       {decide.status}
     </Section>
   );

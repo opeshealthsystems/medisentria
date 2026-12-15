@@ -121,11 +121,21 @@ public class SurveillanceService {
         return policy(p, policyId);
     }
 
+    /** Every policy version, read page by page; the web reads policiesPage. */
     @Transactional(readOnly = true)
-    public List<PolicyView> policies(Principal p) {
+    public List<PolicyView> policies(Principal p) { return Keyset.all((c, n) -> policiesPage(p, c, n)); }
+
+    /** Versions awaiting a decision and versions in force come first (all of them, on the first page); the older history follows newest first. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<PolicyView> policiesPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "POLICY_LIST", READ);
-        // Versions awaiting a decision and versions in force come first, so a long history never pushes them past the cap.
-        return db.query(POLICY_SELECT + "where c0.tenant_id=? order by (c0.state='PROPOSED') desc, effective desc, c0.condition_code, c0.code_system, c0.code_version, c0.definition_version desc, c0.proposed_at desc limit 200", POLICY_MAP, p.scope().tenantId());
+        UUID t = p.scope().tenantId();
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        return Keyset.register(cursor,
+            () -> db.query(POLICY_SELECT + "where c0.tenant_id=? and (c0.state='PROPOSED' or " + EFFECTIVE + ") order by (c0.state='PROPOSED') desc, effective desc, c0.condition_code, c0.code_system, c0.code_version, c0.definition_version desc, c0.proposed_at desc", POLICY_MAP, t),
+            () -> Keyset.page(db.query(POLICY_SELECT + "where c0.tenant_id=? and not (c0.state='PROPOSED' or " + EFFECTIVE + ") and " + Keyset.seek("c0.proposed_at", "c0.policy_id") + Keyset.order("c0.proposed_at", "c0.policy_id") + "limit ?",
+                Keyset.keyed(POLICY_MAP, "proposed_at", "policy_id"), Keyset.binds(after, size, t)), size));
     }
     /** For other programme modules: the approved policy an item is anchored to (caller enforces its own authorisation). */
     public PolicyView policyFor(Principal p, UUID id) { return policy(p, id); }

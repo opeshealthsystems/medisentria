@@ -19,7 +19,7 @@ Status on 2026-12-14. All eight national release gates are OPEN (0 of 8). No dep
 
 | Gap | Risk if left | State |
 |---|---|---|
-| Lists load only the newest 100 to 1000 rows with no paging (about 25 services) | Older records invisible | Real keyset paging merged for about 20 lists (#111); still not paged: contact tracing assignments, maternal and child-health episodes, prevention campaigns, malaria definitions, cold-chain sensors, reporting/analytics/portal/identity/civil-registration/health-worker/consent/backup lists (they keep the cut-off notice) |
+| Lists load only the newest 100 to 1000 rows with no paging (about 25 services) | Older records invisible | Real keyset paging merged for about 20 lists (#111); the remaining lists (contact tracing, maternal and child health, prevention, malaria, cold chain, reporting, analytics, portal, identity, civil registration, health workers, consent, backups, support, monitoring and the rest) are paged in #114. Still capped on purpose: duplicate-matching candidate sets, the readings embedded in one excursion, import problem rows, area dashboard rows (see the audit tracker) |
 | No facility, district or regional dashboard; no district roll-up role | Field and district staff have no home screen | Facility, district and regional dashboards merged (#112). Not yet on them: cold chain, mortality, civil registration, immunisation coverage |
 | Real production identity provider not connected (only the labelled synthetic test provider) | Nobody real can sign in | Waiting for the real provider details |
 | Facility scope is enforced in some modules, tenant-wide in others | Wrong people may see too much or too little | Open: sweep after the roll-up role exists |

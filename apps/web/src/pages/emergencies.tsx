@@ -2,7 +2,8 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -49,7 +50,7 @@ function OpenForm({ onDone }: { onDone: (id: string) => void }) {
 export function EmergenciesWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
-  const list = useLoad(() => api<Emergency[]>('GET', `${E}/emergencies`));
+  const list = usePagedList<Emergency>(`${E}/emergencies`);
   return (
     <Page areaKey="emergenciesCoordination" kind="workspace" title={t('nav.emergenciesCoordination')} description={t('desc.emergenciesCoordination')}>
       <Notice kind="info" role="note">{t('ecNote')}</Notice>
@@ -57,10 +58,10 @@ export function EmergenciesWorkspace() {
         {can('emergencies.coordination.open') && <Section title={t('ecOpenTitle')}><OpenForm onDone={(id) => nav(paths.record('emergenciesCoordination', id))} /></Section>}
         <Section title={t('ecList')}>
           {rows.length === 0 ? <p className="muted">{t('ecNone')}</p> : (
-            <Table caption={t('ecList')} head={[t('ecRef'), t('ecTitle'), t('ecLevel'), t('ecStatus'), t('actions')]}
+            <Table paged caption={t('ecList')} head={[t('ecRef'), t('ecTitle'), t('ecLevel'), t('ecStatus'), t('actions')]}
               rows={rows.map((x) => [x.emergencyRef, x.title, <Level key="l" level={x.level} />, <State key="s" s={x.status} />, <Link key={x.emergencyId} className="btn small" to={paths.record('emergenciesCoordination', x.emergencyId)}>{t('openRecord')}</Link>])} />)}
         </Section>
-      </>)}</Async>
+      </>)}</Async><Pager list={list} count={list.data?.length ?? 0} />
     </Page>
   );
 }

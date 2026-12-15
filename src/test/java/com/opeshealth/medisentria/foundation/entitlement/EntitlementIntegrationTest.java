@@ -167,7 +167,9 @@ class EntitlementIntegrationTest extends FoundationTestBase {
         Ctx c = ctx();
         adminSql("insert into sub_entitlement(tenant_id,entitlement_id,org_ref,plan_ref,plan_kind,sponsor_ref,seats,features,valid_from,valid_to,selected_by,created_at) values (?,gen_random_uuid(),'org:syn-old-match','plan:district-basic','SPONSORED','sponsor:moh-syn',1,'api_access',current_date-1,current_date+30,'fixture',now()-interval '400 days')", c.tenant());
         adminSql("insert into sub_entitlement(tenant_id,entitlement_id,org_ref,plan_ref,plan_kind,sponsor_ref,seats,features,valid_from,valid_to,selected_by) select ?,gen_random_uuid(),'org:syn-bulk-'||g,'plan:district-basic','SPONSORED','sponsor:moh-syn',1,'api_access',current_date-1,current_date+30,'fixture' from generate_series(1,520) g", c.tenant());
-        assertEquals(200, svc.list(c.as(c.ta()), null, null).size(), "interactive list stays capped");
+        var firstPage = svc.listPage(c.as(c.ta()), null, null, null, null);
+        assertEquals(200, firstPage.items().size()); assertNotNull(firstPage.nextCursor(), "the first page says there is more");
+        assertEquals(521, svc.list(c.as(c.ta()), null, null).size(), "the array method walks every page");
         assertEquals(522, svc.exportCsv(c.as(c.ta()), null, null).split("\\n").length, "export has every row plus header");
         String m = svc.exportCsv(c.as(c.ta()), null, "old-match");
         assertEquals(2, m.split("\\n").length); assertTrue(m.contains("org:syn-old-match"));

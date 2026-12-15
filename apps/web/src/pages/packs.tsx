@@ -2,7 +2,8 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { parseLines } from '../labels';
@@ -38,7 +39,7 @@ export function PacksWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const packs = useLoad(() => api<Pack[]>('GET', P));
+  const packs = usePagedList<Pack>(P);
   const refs = useLoad(() => (can('reports.programme-definitions.draft') ? api<Refs>('GET', `${P}/references`) : Promise.resolve(null as Refs | null)));
   const draft = useAction(); const look = useAction();
   const [f, setF] = useState({ programmeRef: '', versionLabel: '', environment: 'SYNTHETIC', casePolicyId: '', workflowDefId: '', formId: '', valueSetReleaseId: '', reportPolicyRef: '', fixtures: '' });
@@ -74,9 +75,9 @@ export function PacksWorkspace() {
         </Section>)}
       <Section title={t('pkPacks')}>
         <Async load={packs}>{(rows) => rows.length === 0 ? <p className="muted">{t('pkNone')}</p> : (
-          <Table caption={t('pkPacks')} head={[t('pkProgramme'), t('pkVersion'), t('pkEnv'), t('status'), t('pkInForceFrom'), t('actions')]}
+          <Table paged caption={t('pkPacks')} head={[t('pkProgramme'), t('pkVersion'), t('pkEnv'), t('status'), t('pkInForceFrom'), t('actions')]}
             rows={rows.map((x) => [x.programmeRef, x.versionLabel, t(`pke.${x.environment}` as Key), <State key="s" s={x.state} />, x.effectiveFrom ?? '—', <Link key={x.packId} className="btn small" to={paths.record('reportsProgrammeDefinitions', x.packId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={packs} count={packs.data?.length ?? 0} />
       </Section>
       <Section title={t('pkAtDate')}>
         <p className="muted">{t('pkKeeps')}</p>

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -28,7 +29,7 @@ export function LanguagesWorkspace() {
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [q, setQ] = useState({ status: '', search: '' });
-  const list = useLoad(() => api<Release[]>('GET', `${A}/releases?status=${encodeURIComponent(q.status)}&search=${encodeURIComponent(q.search)}`), [q.status, q.search]);
+  const list = usePagedList<Release>(`${A}/releases?status=${encodeURIComponent(q.status)}&search=${encodeURIComponent(q.search)}`);
   const draft = useAction();
   const [f, setF] = useState({ policyRef: '', version: '', calendarRef: '' });
   const doDraft = async () => { const releaseId = key.forContent(f); const v = await draft.run(() => api<Release>('POST', `${A}/releases`, { releaseId, ...f })); if (v) { key.done(); nav(paths.record('administrationLanguages', v.releaseId)); } };
@@ -49,8 +50,8 @@ export function LanguagesWorkspace() {
           <Field label={t('lgSearch')}>{(id) => <input id={id} value={search} onChange={(e) => setSearch(e.target.value)} />}</Field>
         </Form>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('lgNone')}</p> : (
-          <Table caption={t('lgReleases')} head={[t('lgPolicy'), t('lgVersion'), t('status'), t('lgMissing'), t('actions')]}
-            rows={rows.map((x) => [x.policyRef, x.version + (x.current ? ` · ${t('lgCurrent')}` : ''), <State key="s" s={x.status} />, String((x.missingTranslations ?? []).length), <Link key={x.releaseId} className="btn small" to={paths.record('administrationLanguages', x.releaseId)}>{t('openRecord')}</Link>])} />)}</Async>
+          <Table paged caption={t('lgReleases')} head={[t('lgPolicy'), t('lgVersion'), t('status'), t('lgMissing'), t('actions')]}
+            rows={rows.map((x) => [x.policyRef, x.version + (x.current ? ` · ${t('lgCurrent')}` : ''), <State key="s" s={x.status} />, String((x.missingTranslations ?? []).length), <Link key={x.releaseId} className="btn small" to={paths.record('administrationLanguages', x.releaseId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

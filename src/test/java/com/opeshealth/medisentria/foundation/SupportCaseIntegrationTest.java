@@ -200,7 +200,9 @@ class SupportCaseIntegrationTest extends FoundationTestBase {
         Ctx c = ctx();
         adminSql("insert into sc_case(tenant_id,case_id,ticket_ref,category,severity,summary,opened_by,created_at) values (?,gen_random_uuid(),'ticket:syn-needle','GENERAL','LOW','Synthetic old case',?,now()-interval '400 days')", c.tenant(), c.admin());
         adminSql("insert into sc_case(tenant_id,case_id,ticket_ref,category,severity,summary,opened_by) select ?,gen_random_uuid(),'ticket:syn-bulk-'||g,'GENERAL','LOW','Synthetic bulk',? from generate_series(1,250) g", c.tenant(), c.admin());
-        assertEquals(200, svc.cases(c.as(c.privacy()), null, null, null, null).size(), "list stays capped");
+        var firstPage = svc.casesPage(c.as(c.privacy()), null, null, null, null, null, null);
+        assertEquals(200, firstPage.items().size()); assertNotNull(firstPage.nextCursor(), "the first page says there is more");
+        assertEquals(251, svc.cases(c.as(c.privacy()), null, null, null, null).size(), "the array method walks every page");
         assertEquals(1, svc.cases(c.as(c.privacy()), null, null, null, "needle").size(), "search reaches the old row");
         assertEquals(1, svc.cases(c.as(c.privacy()), "OPENED", null, java.time.Instant.now().minusSeconds(300L * 86400), null).size(), "period filter reaches the old row");
         assertEquals(0, svc.cases(c.as(c.privacy()), null, null, null, "50%").size(), "wildcards are literal");

@@ -328,12 +328,15 @@ public class MaternalService {
     }
     private static UUID[] facilityArray(Set<UUID> facilities) { return facilities == null ? null : facilities.toArray(UUID[]::new); }
 
+    /** Every episode the caller may see, read page by page; the web reads listPage. */
     @Transactional
-    public List<EpisodeView> list(Principal p) {
+    public List<EpisodeView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional
+    public Keyset.Page<EpisodeView> listPage(Principal p, String cursor, Integer limit) {
         UUID[] fac = facilityArray(gate.requireScoped(p, "MATERNAL_LIST", READ));
-        // The facility predicate runs in SQL before the limit.
-        return db.queryForList("select episode_id from mn_episode where tenant_id=? and (?::uuid[] is null or facility_ref = any(?::uuid[])) order by created_at desc limit 200", UUID.class, p.scope().tenantId(), fac, fac)
-            .stream().map(id -> episode(p, id)).toList();
+        // The facility predicate runs in SQL before the page cut.
+        return Keyset.ofIds(db, "mn_episode", "episode_id", "created_at", " and (?::uuid[] is null or facility_ref = any(?::uuid[]))", p.scope().tenantId(), new Object[] { fac, fac }, cursor, limit, id -> episode(p, id));
     }
 
     @Transactional

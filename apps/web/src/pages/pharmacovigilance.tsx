@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -180,10 +181,10 @@ function SignalActions({ e, onDone }: { e: Evaluation; onDone: () => void }) {
 export function PharmacovigilanceWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
-  const list = useLoad(() => api<PvReport[]>('GET', `${V}/reports`));
-  const products = useLoad(() => api<Product[]>('GET', `${V}/products`));
-  const thresholds = useLoad(() => api<Threshold[]>('GET', `${V}/thresholds`));
-  const evals = useLoad(() => api<Evaluation[]>('GET', `${V}/evaluations`));
+  const list = usePagedList<PvReport>(`${V}/reports`);
+  const products = usePagedList<Product>(`${V}/products`);
+  const thresholds = usePagedList<Threshold>(`${V}/thresholds`);
+  const evals = usePagedList<Evaluation>(`${V}/evaluations`);
   const reloadSignals = () => { thresholds.reload(); evals.reload(); };
   return (
     <Page areaKey={A} kind="workspace" title={t('nav.surveillancePharmacovigilance')} description={t('desc.surveillancePharmacovigilance')}>
@@ -192,27 +193,27 @@ export function PharmacovigilanceWorkspace() {
       <Async load={list}>{(rows) => (
         <Section title={t('pvReports')}>
           {rows.length === 0 ? <p className="muted">{t('pvNone')}</p> : (
-            <Table caption={t('pvReports')} head={[t('pvRef'), t('pvType'), t('pvMedicine'), t('pvSeriousness'), t('pvStatus'), t('pvFinding'), t('actions')]}
+            <Table paged caption={t('pvReports')} head={[t('pvRef'), t('pvType'), t('pvMedicine'), t('pvSeriousness'), t('pvStatus'), t('pvFinding'), t('actions')]}
               rows={rows.map((x) => [x.reportRef, t(`pvt.${x.reportType}` as Key), x.medicineCode, <Seriousness key="r" s={x.seriousness} />, <Stage key="s" s={x.status} />, t(`pvf.${x.finding}` as Key),
                 <Link key={x.reportId} className="btn small" to={paths.record(A, x.reportId)}>{t('openRecord')}</Link>])} />)}
-        </Section>)}</Async>
+        </Section>)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       {can('surveillance.pharmacovigilance.product') && <Section title={t('pvProductTitle')}><ProductForm onDone={products.reload} /></Section>}
       <Async load={products}>{(rows) => (
         <Section title={t('pvProducts')}>
           {rows.length === 0 ? <p className="muted">{t('pvNoProducts')}</p> : (
-            <Table caption={t('pvProducts')} head={[t('pvProductRef'), t('pvMedicine'), t('pvBatch')]} rows={rows.map((p) => [p.productRef, p.medicineCode, p.batchRef])} />)}
-        </Section>)}</Async>
+            <Table paged caption={t('pvProducts')} head={[t('pvProductRef'), t('pvMedicine'), t('pvBatch')]} rows={rows.map((p) => [p.productRef, p.medicineCode, p.batchRef])} />)}
+        </Section>)}</Async><Pager list={products} count={products.data?.length ?? 0} />
       <Notice kind="info" role="note">{t('pvSignalNote')}</Notice>
       {can('surveillance.pharmacovigilance.threshold.propose') && <Section title={t('pvThresholdTitle')}><ThresholdForm onDone={reloadSignals} /></Section>}
       <Async load={thresholds}>{(rows) => (<>
         <Section title={t('pvThresholds')}>
           {rows.length === 0 ? <p className="muted">{t('pvNoThresholds')}</p> : (
-            <Table caption={t('pvThresholds')} head={[t('pvMedicine'), t('pvReaction'), t('pvWindow'), t('pvMinPatients'), t('pvVersion'), t('pvStatus')]}
+            <Table paged caption={t('pvThresholds')} head={[t('pvMedicine'), t('pvReaction'), t('pvWindow'), t('pvMinPatients'), t('pvVersion'), t('pvStatus')]}
               rows={rows.map((x) => [x.medicineCode, x.reactionCode, String(x.windowDays), String(x.minPatients), x.versionLabel, t(`pvth.${x.state}` as Key)])} />)}
         </Section>
         {can('surveillance.pharmacovigilance.threshold.decide') && rows.filter((x) => x.state === 'PROPOSED').map((x) => (
           <Section key={x.thresholdId} title={`${t('pvDecide')}: ${x.medicineCode} · ${x.reactionCode} · ${x.versionLabel}`}><DecideForm id={x.thresholdId} onDone={reloadSignals} /></Section>))}
-      </>)}</Async>
+      </>)}</Async><Pager list={thresholds} count={thresholds.data?.length ?? 0} />
       {can('surveillance.pharmacovigilance.evaluate') && <Section title={t('pvEvaluateTitle')}><EvaluateForm thresholds={thresholds.data ?? []} onDone={reloadSignals} /></Section>}
       <Async load={evals}>{(rows) => (
         <Section title={t('pvEvaluations')}>
@@ -230,7 +231,7 @@ export function PharmacovigilanceWorkspace() {
               <p className="muted">{t(`pvn.${e.note}` as Key)}</p>
               <SignalActions e={e} onDone={reloadSignals} />
             </div>))}
-        </Section>)}</Async>
+        </Section>)}</Async><Pager list={evals} count={evals.data?.length ?? 0} />
     </Page>
   );
 }

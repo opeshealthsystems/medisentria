@@ -23,7 +23,7 @@ export function CommsWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const tpls = useLoad(() => (can('administration.notifications.read') ? api<Template[]>('GET', `${N}/templates`) : Promise.resolve([] as Template[])));
+  const tpls = usePagedList<Template>(can('administration.notifications.read') ? `${N}/templates` : null);
   const msgs = usePagedList<Message>(can('administration.notifications.read') ? `${N}/messages` : null);
   const inbox = usePagedList<Message>(can('administration.notifications.acknowledge') ? `${N}/inbox?lang=${lang}` : null);
   const propose = useAction(); const decide = useAction(); const consent = useAction(); const queue = useAction(); const ack = useAction();
@@ -66,11 +66,11 @@ export function CommsWorkspace() {
         <Section title={t('ntTemplates')}>
           {can('administration.notifications.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
           <Async load={tpls}>{(rows) => rows.length === 0 ? <p className="muted">{t('ntNone')}</p> : (
-            <Table caption={t('ntTemplates')} head={[t('ntKey'), t('ntClass'), t('ntBodyEn'), t('status'), t('actions')]}
+            <Table paged caption={t('ntTemplates')} head={[t('ntKey'), t('ntClass'), t('ntBodyEn'), t('status'), t('actions')]}
               rows={rows.map((x) => [`${x.templateKey} v${x.version}`, t(`ntClass${x.channelClass}` as Key), x.bodyEn, <State key="s" s={x.state} />,
                 x.state === 'PROPOSED' && can('administration.notifications.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.templateId, 'APPROVE')}>{t('approve')}</button>
                   <button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.templateId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
-          )}</Async>{decide.status}
+          )}</Async><Pager list={tpls} count={tpls.data?.length ?? 0} />{decide.status}
         </Section>)}
       {can('administration.notifications.operate') && (<>
         <Section title={t('ntConsent')}>

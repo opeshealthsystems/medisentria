@@ -169,11 +169,47 @@ public class IdentityService {
     public Report report(Principal p, Instant from, Instant to) {
         gate.require(p, "IDENTITY_REPORT", REVIEW);
         period(from, to);
-        var events = db.query("select * from identity_event where tenant_id=? and event_type in " + CONTAINMENT + PERIOD + " order by seq desc limit 200", MAP,
-            p.scope().tenantId(), ts(from), ts(from), ts(to), ts(to));
+        // Every containment event of the period, read page by page (the web reads eventsPage and the report's first page).
+        var events = Keyset.all((c, n) -> eventsPageOf(p, from, to, c, n));
         Long sessions = db.queryForObject("select count(*) from identity_event where tenant_id=? and event_type='SESSION_ISSUED'" + PERIOD, Long.class,
             p.scope().tenantId(), ts(from), ts(from), ts(to), ts(to));
         return new Report(events, audit.deniedByReason(p.scope(), from, to), sessions == null ? 0 : sessions);
+    }
+
+    /** The report with its first page of events (newest first) and the cursor of the next page; the counts cover the whole period. */
+    @Transactional(readOnly = true)
+    public Keyset.Paged<Report> reportPage(Principal p, Instant from, Instant to, String cursor, Integer limit) {
+        gate.require(p, "IDENTITY_REPORT", REVIEW);
+        period(from, to);
+        var pg = eventsPageOf(p, from, to, cursor, limit);
+        Long sessions = db.queryForObject("select count(*) from identity_event where tenant_id=? and event_type='SESSION_ISSUED'" + PERIOD, Long.class,
+            p.scope().tenantId(), ts(from), ts(from), ts(to), ts(to));
+        return new Keyset.Paged<>(new Report(pg.items(), audit.deniedByReason(p.scope(), from, to), sessions == null ? 0 : sessions), pg.nextCursor());
+    }
+
+    /** One keyset page of the containment events of a period, newest first. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<EventView> eventsPage(Principal p, Instant from, Instant to, String cursor, Integer limit) {
+        gate.require(p, "IDENTITY_REPORT", REVIEW);
+        period(from, to);
+        return eventsPageOf(p, from, to, cursor, limit);
+    }
+
+    /** One containment event by its number, so the event's record page does not depend on it being in the first page of the list. */
+    @Transactional(readOnly = true)
+    public EventView eventBySeq(Principal p, long seq) {
+        gate.require(p, "IDENTITY_REPORT", REVIEW);
+        var rows = db.query("select * from identity_event where tenant_id=? and event_type in " + CONTAINMENT + " and seq=?", MAP, p.scope().tenantId(), seq);
+        if (rows.isEmpty()) throw new FoundationExceptions.Missing();
+        return rows.getFirst();
+    }
+
+    private Keyset.Page<EventView> eventsPageOf(Principal p, Instant from, Instant to, String cursor, Integer limit) {
+        Long after = Keyset.afterSeq(cursor);
+        int size = Keyset.size(limit);
+        var rows = db.query("select * from identity_event where tenant_id=? and event_type in " + CONTAINMENT + PERIOD + " and (?::bigint is null or seq<?) order by seq desc limit ?", MAP,
+            p.scope().tenantId(), ts(from), ts(from), ts(to), ts(to), after, after, size + 1);
+        return Keyset.seqPage(rows, size, EventView::seq);
     }
 
     private static final String CONTAINMENT = "('SESSION_REVOKED','DEVICE_REVOKED','SUBJECT_REVOKED','SUSPENDED','REACTIVATED')";

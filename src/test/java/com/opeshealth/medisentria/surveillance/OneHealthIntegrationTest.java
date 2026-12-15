@@ -147,7 +147,9 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         var validated = svc.signals(c.as(c.commander()), "VALIDATED", null, null, null);
         assertEquals(1, validated.size(), "an older VALIDATED signal is found behind 205 newer CAPTURED ones");
         assertEquals(old.signalId(), validated.getFirst().signalId());
-        assertEquals(200, svc.signals(c.as(c.commander()), "CAPTURED", null, null, null).size());
+        var firstPage = svc.signalsPage(c.as(c.commander()), "CAPTURED", null, null, null, null, null);
+        assertEquals(200, firstPage.items().size()); assertNotNull(firstPage.nextCursor());
+        assertEquals(205, svc.signals(c.as(c.commander()), "CAPTURED", null, null, null).size(), "the array method walks every page");
         assertTrue(svc.signals(c.as(c.commander()), "REJECTED", null, null, null).isEmpty());
     }
 

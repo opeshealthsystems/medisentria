@@ -254,32 +254,42 @@ public class CivilRegistrationService {
     }
 
     /** No person link in the list. */
+    /** Every matching notice, read page by page; the web reads noticesPage. */
     @Transactional
-    public List<Summary> notices(Principal p, String state) {
+    public List<Summary> notices(Principal p, String state) { return Keyset.all((c, n) -> noticesPage(p, state, c, n)); }
+
+    @Transactional
+    public Keyset.Page<Summary> noticesPage(Principal p, String state, String cursor, Integer limit) {
         UUID[] fac = facilityArray(gate.requireScoped(p, "CIVIL_LIST", READ));
         UUID t = p.scope().tenantId();
-        List<Summary> out = new ArrayList<>();
-        // The facility predicate runs in SQL; the state is derived per notice, so the cap is applied after the state filter:
+        // The facility predicate runs in SQL; the state is derived per notice, so the page is filled after the state filter (Keyset.filled):
         // an older matching notice is never hidden behind newer non-matching ones.
         boolean filtered = state != null && !state.isBlank();
-        for (UUID id : db.queryForList("select notice_id from civil_notice where tenant_id=? and (?::uuid[] is null or facility_ref = any(?::uuid[])) order by created_at desc" + (filtered ? "" : " limit 300"), UUID.class, t, fac, fac)) {
-            if (out.size() >= 300) break;
+        var pg = Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "civil_notice", "notice_id", "created_at", " and (?::uuid[] is null or facility_ref = any(?::uuid[]))", t, new Object[] { fac, fac }, c, n, id -> {
             NoticeView v = view(p, id);
-            if (filtered && !v.state().equals(state)) continue;
-            out.add(new Summary(id, v.noticeRef(), v.eventType(), v.eventDate(), v.state(), v.supersededBy() != null, v.createdAt()));
-        }
+            return new Summary(id, v.noticeRef(), v.eventType(), v.eventDate(), v.state(), v.supersededBy() != null, v.createdAt());
+        }), s -> !filtered || s.state().equals(state));
         audit.record(p, "CIVIL_LIST", "civil_notice", "list", PURPOSE_NAME, "LISTED");
-        return out;
+        return pg;
     }
 
     /** Receipts that did not match cleanly, for people to resolve. */
     @Transactional
-    public List<ReceiptView> quarantined(Principal p) {
+    public List<ReceiptView> quarantined(Principal p) { return Keyset.all((c, n) -> quarantinedPage(p, c, n)); }
+
+    private record Seq<T>(T item, long seq) {}
+
+    @Transactional
+    public Keyset.Page<ReceiptView> quarantinedPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "CIVIL_RECEIPTS", READ);
         UUID t = p.scope().tenantId();
-        List<ReceiptView> out = db.queryForList("select receipt_id from civil_receipt where tenant_id=? and match_status<>'MATCHED' order by seq desc limit 300", UUID.class, t).stream().map(i -> receipt(t, i)).toList();
+        Long after = Keyset.afterSeq(cursor);
+        int size = Keyset.size(limit);
+        var rows = db.query("select receipt_id, seq from civil_receipt where tenant_id=? and match_status<>'MATCHED' and (?::bigint is null or seq < ?) order by seq desc limit ?",
+            (rs, n) -> new Seq<>(rs.getObject(1, UUID.class), rs.getLong(2)), t, after, after, size + 1);
+        var pg = Keyset.seqPage(rows, size, Seq::seq);
         audit.record(p, "CIVIL_RECEIPTS", "civil_receipt", "list", PURPOSE_NAME, "LISTED");
-        return out;
+        return new Keyset.Page<>(pg.items().stream().map(r -> receipt(t, r.item())).toList(), pg.nextCursor());
     }
 
     /** Pending and rejected notices, and registered-versus-reported death completeness as suppressed aggregates. */

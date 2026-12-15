@@ -73,7 +73,7 @@ export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknow
 
 /** One page of a keyset-paged list: the array body plus the opaque cursor of the next page (X-Next-Cursor), or null at the end. */
 export interface PageResult<T> { items: T[]; next: string | null }
-export async function apiPage<T>(path: string): Promise<PageResult<T>> {
+export async function apiPageBody<T>(path: string): Promise<{ body: T | null; next: string | null }> {
   const response = await authFetch(apiUrl(path), { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
   if (!response.ok) {
     let reason = '';
@@ -82,8 +82,26 @@ export async function apiPage<T>(path: string): Promise<PageResult<T>> {
   }
   let body: unknown = null;
   try { body = response.status === 204 ? [] : await response.json(); } catch { /* empty body */ }
-  return { items: Array.isArray(body) ? (body as T[]) : [], next: response.headers.get('X-Next-Cursor') };
+  return { body: body as T | null, next: response.headers.get('X-Next-Cursor') };
 }
+/** A page whose body is an array. */
+export async function apiPage<T>(path: string): Promise<PageResult<T>> {
+  const r = await apiPageBody<unknown>(path);
+  return { items: Array.isArray(r.body) ? (r.body as T[]) : [], next: r.next };
+}
+/** Reads every page of a keyset-paged list (for a chooser that must offer every row, never only the first page). */
+export async function apiAll<T>(path: string, maxPages = 200): Promise<T[]> {
+  const all: T[] = [];
+  let cursor: string | null = null;
+  for (let i = 0; i < maxPages; i++) {
+    const page: PageResult<T> = await apiPage<T>(pagedPath(path, cursor));
+    all.push(...page.items);
+    if (!page.next) break;
+    cursor = page.next;
+  }
+  return all;
+}
+
 /** Appends the cursor and page-size parameters to a list path that may already carry a query string. */
 export function pagedPath(path: string, cursor: string | null, limit?: number): string {
   const q = [cursor ? `cursor=${encodeURIComponent(cursor)}` : '', limit ? `limit=${limit}` : ''].filter(Boolean).join('&');

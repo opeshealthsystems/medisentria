@@ -25,7 +25,7 @@ class NotificationController {
     NotificationController(NotificationService service) { this.service = service; }
 
     @PostMapping("/templates") TemplateView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody TemplateBody b) { return service.proposeTemplate(Principal.from(jwt), b.templateId(), b.templateKey(), b.version(), b.channelClass(), b.bodyEn(), b.bodyFr()); }
-    @GetMapping("/templates") List<TemplateView> templates(@AuthenticationPrincipal Jwt jwt) { return service.templates(Principal.from(jwt)); }
+    @GetMapping("/templates") ResponseEntity<List<TemplateView>> templates(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.templatesPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/templates/{id}/decision") TemplateView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decideTemplate(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @PostMapping("/consents") void consent(@AuthenticationPrincipal Jwt jwt, @RequestBody ConsentBody b) { service.recordConsent(Principal.from(jwt), b.recipientRef(), b.channel(), b.state(), b.evidenceRef()); }
     @PostMapping("/messages") MessageView queue(@AuthenticationPrincipal Jwt jwt, @RequestBody QueueBody b) { return service.queue(Principal.from(jwt), b.messageId(), b.templateId(), b.recipientRef(), b.address(), b.channel(), b.expiresAt(), b.ackBy(), b.params()); }

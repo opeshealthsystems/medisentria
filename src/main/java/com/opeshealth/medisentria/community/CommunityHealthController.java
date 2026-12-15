@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.community;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.community.CommunityHealthService.*;
 import com.opeshealth.medisentria.foundation.Principal;
 import java.time.Instant;
@@ -22,7 +23,7 @@ class CommunityHealthController {
     CommunityHealthController(CommunityHealthService service) { this.service = service; }
 
     @PostMapping("/tasks") TaskView assign(@AuthenticationPrincipal Jwt jwt, @RequestBody AssignBody b) { return service.assign(Principal.from(jwt), b.taskId(), b.workerId(), b.catchmentRef(), b.householdLink(), b.dueDate()); }
-    @GetMapping("/tasks") List<TaskView> tasks(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search) { return service.tasks(Principal.from(jwt), status, search); }
+    @GetMapping("/tasks") ResponseEntity<List<TaskView>> tasks(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.tasksPage(Principal.from(jwt), status, search, cursor, limit).response(); }
     @GetMapping("/tasks/{id}") TaskView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/tasks/{id}/visit") TaskView capture(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CaptureBody b) { return service.captureVisit(Principal.from(jwt), id, b.visitTime(), b.capturedAt(), b.deviceRef(), b.outcomeCode(), b.signature()); }
     @PostMapping("/tasks/{id}/referrals") TaskView refer(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReferBody b) { return service.refer(Principal.from(jwt), id, b.referralRef(), b.channel()); }

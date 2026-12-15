@@ -301,26 +301,34 @@ public class PreventionCampaignService {
         return v;
     }
 
+    /** Every campaign the caller may see, read page by page (reports and in-process callers); the web reads campaignsPage. */
     @Transactional
-    public List<Summary> campaigns(Principal p, String status) {
+    public List<Summary> campaigns(Principal p, String status) { return Keyset.all((c, n) -> campaignsPage(p, status, c, n)); }
+
+    @Transactional
+    public Keyset.Page<Summary> campaignsPage(Principal p, String status, String cursor, Integer limit) {
         gate.require(p, "PREVENTION_LIST", READ);
         if (status != null && !status.isBlank()) Check.in(status, Set.of("PLANNED", "APPROVED", "REJECTED", "CLOSED"), "status");
         List<Summary> out = new ArrayList<>();
         String st = status == null || status.isBlank() ? null : status;
         boolean wide = tenantWide(p);
-        // The status is derived (closure > decision > planned); filter in SQL before the limit so older matches are not hidden behind newer non-matching campaigns.
-        String sql = "select c.campaign_id from pc_campaign c left join pc_approval a on a.tenant_id=c.tenant_id and a.campaign_id=c.campaign_id where c.tenant_id=? and (cast(? as text) is null or "
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        // The status is derived (closure > decision > planned); filter in SQL before the page cut so older matches are not hidden behind newer non-matching campaigns.
+        String sql = "select c.campaign_id, c.created_at from pc_campaign c left join pc_approval a on a.tenant_id=c.tenant_id and a.campaign_id=c.campaign_id where c.tenant_id=? and (cast(? as text) is null or "
             + "(case when exists (select 1 from pc_closure z where z.tenant_id=c.tenant_id and z.campaign_id=c.campaign_id) then 'CLOSED' else coalesce(a.decision,'PLANNED') end) = cast(? as text)) "
-            // Scope is applied before the limit too: a supervisor's assigned campaigns are never hidden behind newer unassigned ones.
-            + "and (cast(? as boolean) or exists (select 1 from pc_allocation x where x.tenant_id=c.tenant_id and x.campaign_id=c.campaign_id and x.supervisor=?)) "
-            + "order by c.created_at desc limit 200";
-        for (UUID i : db.queryForList(sql, UUID.class, p.scope().tenantId(), st, st, wide, p.actor())) {
+            // Scope is applied before the page cut too: a supervisor's assigned campaigns are never hidden behind newer unassigned ones.
+            + "and (cast(? as boolean) or exists (select 1 from pc_allocation x where x.tenant_id=c.tenant_id and x.campaign_id=c.campaign_id and x.supervisor=?)) and "
+            + Keyset.seek("c.created_at", "c.campaign_id") + Keyset.order("c.created_at", "c.campaign_id") + "limit ?";
+        var rows = db.query(sql, Keyset.keyed((rs, i) -> rs.getObject("campaign_id", UUID.class), "created_at", "campaign_id"), Keyset.binds(after, size, p.scope().tenantId(), st, st, wide, p.actor()));
+        var pg = Keyset.page(rows, size);
+        for (UUID i : pg.items()) {
             CampaignView v = view(p, i);
             if (!wide && !assigned(p, v)) continue;
             if (status == null || status.isBlank() || status.equals(v.status())) out.add(new Summary(v.campaignId(), v.campaignRef(), v.name(), v.interventionCode(), v.roundRef(), v.status(), v.coveragePercent()));
         }
         audit.record(p, "PREVENTION_LIST", "pc_campaign", "list", PURPOSE_NAME, "VIEWED");
-        return out;
+        return new Keyset.Page<>(out, pg.nextCursor());
     }
 
     /** Intervention coverage and delivery variance by round. Coverage is null (not zero) unless every campaign of the round has an approved denominator. */
@@ -429,11 +437,15 @@ public class PreventionCampaignService {
         return export(t, exportId).orElseThrow();
     }
 
+    /** Every export, read page by page; the web reads exportsPage. */
     @Transactional
-    public List<ExportView> exports(Principal p) {
+    public List<ExportView> exports(Principal p) { return Keyset.all((c, n) -> exportsPage(p, c, n)); }
+
+    @Transactional
+    public Keyset.Page<ExportView> exportsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "PREVENTION_EXPORT_LIST", EXPORT_REQUEST);
         UUID t = p.scope().tenantId();
-        var out = db.queryForList("select export_id from pc_export where tenant_id=? order by created_at desc limit 200", UUID.class, t).stream().map(i -> export(t, i).orElseThrow()).toList();
+        var out = Keyset.ofIds(db, "pc_export", "export_id", "created_at", "", t, new Object[0], cursor, limit, i -> export(t, i).orElseThrow());
         audit.record(p, "PREVENTION_EXPORT_LIST", "pc_export", "list", PURPOSE_NAME, "VIEWED");
         return out;
     }

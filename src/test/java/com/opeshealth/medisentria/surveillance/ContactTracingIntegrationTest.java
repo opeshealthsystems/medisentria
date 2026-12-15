@@ -95,9 +95,9 @@ class ContactTracingIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Rejected.class, () -> assign(c, unassigned, c.district()), "only a contact tracer can be assigned");
         assertEquals(1, denials(c.tenant(), "ASSIGNEE_NOT_TRACER"));
         // No operation lists contacts across incidents: only per incident, or the caller's own assignments.
-        for (Method m : ContactTracingService.class.getDeclaredMethods()) if (java.lang.reflect.Modifier.isPublic(m.getModifiers()) && listOf(m, ContactView.class)) assertEquals("assigned", m.getName(), m.getName());
+        for (Method m : ContactTracingService.class.getDeclaredMethods()) if (java.lang.reflect.Modifier.isPublic(m.getModifiers()) && listOf(m, ContactView.class)) assertTrue(m.getName().equals("assigned") || m.getName().equals("assignedPage"), m.getName());
         for (Method m : ContactTracingController.class.getDeclaredMethods()) if (listOf(m, ContactView.class)) assertEquals("/assigned", m.getAnnotation(GetMapping.class).value()[0]);
-        for (Method m : ContactTracingService.class.getDeclaredMethods()) if (m.getReturnType() == IncidentContacts.class) assertEquals(UUID.class, m.getParameterTypes()[1], "contacts are only ever read for one named incident");
+        for (Method m : ContactTracingService.class.getDeclaredMethods()) if (m.getReturnType() == IncidentContacts.class || m.getGenericReturnType().getTypeName().contains("IncidentContacts")) assertEquals(UUID.class, m.getParameterTypes()[1], "contacts are only ever read for one named incident");
         // A symptomatic outcome always forces exactly one escalation to the incident commander.
         var sym = outcome(c, mine, c.tracer(), "SYMPTOMATIC");
         assertTrue(sym.escalated()); assertNotNull(sym.escalatedAt());
@@ -129,9 +129,46 @@ class ContactTracingIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> svc.close(c.as(c.cmd()), old, "retention_elapsed"), "a commander cannot close a set");
     }
 
+    /** True when the method returns a list of the element, directly, as a keyset page of it, or as a response entity holding either (so paging cannot hide a cross-incident listing from this guard). */
     private static boolean listOf(Method m, Class<?> element) {
-        return java.util.List.class.isAssignableFrom(m.getReturnType()) && m.getGenericReturnType() instanceof ParameterizedType pt && pt.getActualTypeArguments()[0] == element;
+        java.lang.reflect.Type t = m.getGenericReturnType();
+        if (t instanceof ParameterizedType r && r.getRawType() == org.springframework.http.ResponseEntity.class) t = r.getActualTypeArguments()[0];
+        if (t instanceof ParameterizedType p && p.getRawType() == com.opeshealth.medisentria.foundation.Keyset.Page.class) return p.getActualTypeArguments()[0] == element;
+        return t instanceof ParameterizedType pt && pt.getRawType() == java.util.List.class && pt.getActualTypeArguments()[0] == element;
     }
+
+    @Test void assignedAndIncidentContactListsPageByKeysetWithoutLossOrRepeat() { // paging: more rows than a page, tenant isolation
+        Ctx c = ctx(), other = ctx();
+        UUID inc = incident(c, "INVESTIGATING"), otherInc = incident(other, "INVESTIGATING");
+        java.util.Set<UUID> mine = new java.util.HashSet<>();
+        for (int i = 0; i < 8; i++) { var v = contact(c, inc, KINDS[i % KINDS.length]); mine.add(v.contactId()); if (i < 7) assign(c, v, c.tracer()); }
+        assign(other, contact(other, otherInc, "HOUSEHOLD"), other.tracer());
+        // the incident's contacts, commander view: 3 + 3 + 2, each once, newest first
+        java.util.List<ContactView> all = new java.util.ArrayList<>(); String cursor = null; int pages = 0; java.util.Set<UUID> seen = new java.util.HashSet<>();
+        do {
+            var pg = svc.forIncidentPage(c.as(c.cmd()), inc, cursor, 3); pages++;
+            assertEquals(8, pg.item().set().contacts(), "the set summary is repeated on every page");
+            for (ContactView v : pg.item().contacts()) assertTrue(seen.add(v.contactId()), "repeated");
+            all.addAll(pg.item().contacts()); cursor = pg.nextCursor();
+        } while (cursor != null && pages < 10);
+        assertEquals(3, pages); assertEquals(mine, seen);
+        for (int i = 1; i < all.size(); i++) assertFalse(all.get(i).createdAt().isAfter(all.get(i - 1).createdAt()), "newest first");
+        assertEquals(8, svc.forIncident(c.as(c.cmd()), inc).contacts().size());
+        // a tracer's own assigned contacts: 7 over 3 pages; the unassigned one never appears; another tenant's never appears
+        java.util.Set<UUID> assigned = new java.util.HashSet<>(); cursor = null; pages = 0;
+        do {
+            var pg = svc.assignedPage(c.as(c.tracer()), cursor, 3); pages++;
+            for (ContactView v : pg.items()) { assertTrue(assigned.add(v.contactId()), "repeated"); assertTrue(mine.contains(v.contactId())); assertEquals(c.tracer(), v.assignee()); }
+            cursor = pg.nextCursor();
+        } while (cursor != null && pages < 10);
+        assertEquals(3, pages); assertEquals(7, assigned.size()); assertEquals(7, svc.assigned(c.as(c.tracer())).size());
+        // a tracer's page of an incident holds only their own assignments; a foreign cursor never reveals another tenant's rows
+        assertEquals(7, svc.forIncidentPage(c.as(c.tracer()), inc, null, null).item().contacts().size());
+        String foreign = svc.assignedPage(other.as(other.tracer()), null, 1).nextCursor();
+        assertNull(foreign, "one assignment in the other tenant: a single page");
+        assertThrows(IllegalArgumentException.class, () -> svc.assignedPage(c.as(c.tracer()), "not-a-cursor", 3));
+    }
+    private static final String[] KINDS = { "HOUSEHOLD", "HEALTHCARE", "COMMUNITY", "TRAVEL", "OCCUPATIONAL", "OTHER" };
 
     @Test void replaysConflictsRolesAndTenantIsolation() { // MS-08-T03
         Ctx a = ctx(), b = ctx();

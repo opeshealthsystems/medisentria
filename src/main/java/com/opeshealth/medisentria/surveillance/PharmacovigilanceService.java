@@ -90,11 +90,15 @@ public class PharmacovigilanceService {
         return product(t, productId);
     }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads productsPage. */
     @Transactional(readOnly = true)
-    public List<ProductView> products(Principal p) {
+    public List<ProductView> products(Principal p) { return Keyset.all((c, n) -> productsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ProductView> productsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "PV_PRODUCT_LIST", READ);
         UUID t = p.scope().tenantId();
-        return db.queryForList("select product_id from pv_product where tenant_id=? order by created_at desc limit 300", UUID.class, t).stream().map(i -> product(t, i)).toList();
+        return Keyset.ofIds(db, "pv_product", "product_id", "created_at", "", t, new Object[0], cursor, limit, i -> product(t, i));
     }
 
     // ------------------------------------------------------------------ reports
@@ -225,10 +229,14 @@ public class PharmacovigilanceService {
     @Transactional(readOnly = true)
     public ReportView detail(Principal p, UUID id) { gate.require(p, "PV_READ", READ); return view(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads reportsPage. */
     @Transactional(readOnly = true)
-    public List<ReportView> reports(Principal p) {
+    public List<ReportView> reports(Principal p) { return Keyset.all((c, n) -> reportsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ReportView> reportsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "PV_LIST", READ);
-        return db.queryForList("select report_id from pv_report where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i)).toList();
+        return Keyset.ofIds(db, "pv_report", "report_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> view(p, i));
     }
 
     // ------------------------------------------------------------------ signal thresholds and review
@@ -271,11 +279,15 @@ public class PharmacovigilanceService {
         return threshold(tenant, id);
     }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads thresholdsPage. */
     @Transactional(readOnly = true)
-    public List<ThresholdView> thresholds(Principal p) {
+    public List<ThresholdView> thresholds(Principal p) { return Keyset.all((c, n) -> thresholdsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ThresholdView> thresholdsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "PV_THRESHOLD_LIST", READ);
         UUID t = p.scope().tenantId();
-        return db.queryForList("select threshold_id from pv_threshold where tenant_id=? order by created_at desc limit 200", UUID.class, t).stream().map(i -> threshold(t, i)).toList();
+        return Keyset.ofIds(db, "pv_threshold", "threshold_id", "created_at", "", t, new Object[0], cursor, limit, i -> threshold(t, i));
     }
 
     private SubmissionView submissionOf(UUID t, UUID evaluationId) {
@@ -363,10 +375,14 @@ public class PharmacovigilanceService {
     @Transactional(readOnly = true)
     public EvaluationView evaluationDetail(Principal p, UUID id) { gate.require(p, "PV_EVALUATION_READ", READ); return evaluation(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads evaluationsPage. */
     @Transactional(readOnly = true)
-    public List<EvaluationView> evaluations(Principal p) {
+    public List<EvaluationView> evaluations(Principal p) { return Keyset.all((c, n) -> evaluationsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<EvaluationView> evaluationsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "PV_EVALUATION_LIST", READ);
-        return db.queryForList("select evaluation_id from pv_evaluation where tenant_id=? order by created_at desc limit 300", UUID.class, p.scope().tenantId()).stream().map(i -> evaluation(p, i)).toList();
+        return Keyset.ofIds(db, "pv_evaluation", "evaluation_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> evaluation(p, i));
     }
 
     /** Reports by type and status, assessment turnaround, and signal counts. Reports not yet assessed are counted apart and never averaged in as zero. */

@@ -132,10 +132,14 @@ public class ChildHealthService {
         return criteria(p, criteriaId);
     }
 
+    /** Every criteria set, read page by page; the web reads criteriaSetsPage. */
     @Transactional
-    public List<CriteriaView> criteriaSets(Principal p) {
+    public List<CriteriaView> criteriaSets(Principal p) { return Keyset.all((c, n) -> criteriaSetsPage(p, c, n)); }
+
+    @Transactional
+    public Keyset.Page<CriteriaView> criteriaSetsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "CHILD_HEALTH_CRITERIA_LIST", READ);
-        return db.queryForList("select criteria_id from ch_criteria_set where tenant_id=? order by created_at desc limit 50", UUID.class, t(p)).stream().map(id -> criteria(p, id)).toList();
+        return Keyset.ofIds(db, "ch_criteria_set", "criteria_id", "created_at", "", t(p), new Object[0], cursor, limit, id -> criteria(p, id));
     }
 
     private CriteriaView criteria(Principal p, UUID id) {
@@ -365,8 +369,23 @@ public class ChildHealthService {
         return v;
     }
 
+    /** Every matching record, read page by page (in-process callers); the web reads listPage. */
     @Transactional
     public Page list(Principal p, String status, LocalDate periodStart, LocalDate periodEnd, String search) {
+        List<RecordView> all = new ArrayList<>();
+        Page first = null; String cursor = null;
+        do {
+            var pg = listPage(p, status, periodStart, periodEnd, search, cursor, Keyset.MAX_SIZE);
+            if (first == null) first = pg.item();
+            all.addAll(pg.item().items());
+            cursor = pg.nextCursor();
+        } while (cursor != null);
+        return new Page(all, first.asOf(), first.unverifiedMeasurements(), first.openReferrals());
+    }
+
+    /** One keyset page of the register (newest first). The counters are tenant-wide aggregates and do not depend on the page. */
+    @Transactional
+    public Keyset.Paged<Page> listPage(Principal p, String status, LocalDate periodStart, LocalDate periodEnd, String search, String cursor, Integer limit) {
         gate.require(p, "CHILD_HEALTH_LIST", READ);
         if (status != null && !status.isBlank()) Check.in(status, Set.of("REGISTERED", "AWAITING_VERIFICATION", "SCREENED", "REFERRAL_OPEN", "REFERRAL_CLOSED"), "status");
         if (search != null && !search.isBlank()) Check.text(search, 120, "search");
@@ -374,14 +393,13 @@ public class ChildHealthService {
         if (from.isAfter(to)) throw new IllegalArgumentException("Invalid period");
         String like = search == null || search.isBlank() ? null : "%" + search.trim().toLowerCase(Locale.ROOT).replace("%", "").replace("_", "") + "%";
         String st = status == null || status.isBlank() ? null : status;
-        // The status predicate is applied in SQL before the LIMIT so older matching records are not cut off.
-        // STATUS_SQL must stay in step with the Java derivation at the end of record(...).
-        List<RecordView> items = db.queryForList("select c.child_id from ch_child c where c.tenant_id=? and c.created_at::date between ? and ? and (?::text is null or lower(c.family_name||' '||c.given_name) like ?)"
-            + " and (?::text is null or " + STATUS_SQL + " = ?) order by c.created_at desc limit 200",
-            UUID.class, t(p), from, to, like, like, st, st).stream().map(id -> record(p, id)).filter(r -> st == null || r.status().equals(st)).toList();
+        var pg = Keyset.ofIds(db, "ch_child c", "c.child_id", "c.created_at",
+            " and c.created_at::date between ? and ? and (?::text is null or lower(c.family_name||' '||c.given_name) like ?) and (?::text is null or " + STATUS_SQL + " = ?)",
+            t(p), new Object[] { from, to, like, like, st, st }, cursor, limit, id -> record(p, id));
+        List<RecordView> items = pg.items().stream().filter(r -> st == null || r.status().equals(st)).toList();
         long unverified = db.queryForObject("select count(*) from ch_measurement m where m.tenant_id=? and not exists(select 1 from ch_measurement_verification v where v.tenant_id=m.tenant_id and v.measurement_id=m.measurement_id)", Long.class, t(p));
         long open = db.queryForObject("select count(*) from ch_referral r where r.tenant_id=? and not exists(select 1 from ch_referral_outcome o where o.tenant_id=r.tenant_id and o.referral_id=r.referral_id)", Long.class, t(p));
-        return new Page(items, Instant.now(), unverified, open);
+        return new Keyset.Paged<>(new Page(items, Instant.now(), unverified, open), pg.nextCursor());
     }
 
     @Transactional

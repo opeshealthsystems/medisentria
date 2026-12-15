@@ -54,6 +54,9 @@ public class ColdChainService {
 
     // ---- registry ----------------------------------------------------------------------------------------------------------------------------------------------------------------
 
+    /** Rows read per step when walking back through an outside-range run (a batch size, not a cap on the run). */
+    private static final int RUN_BATCH = 1000;
+
     @Transactional
     public SensorView registerSensor(Principal p, String sensorRef, String locationRef) {
         gate.require(p, "COLDCHAIN_SENSOR_REGISTER", OFFICER);
@@ -199,9 +202,15 @@ public class ColdChainService {
         }
         Instant outsideSince = null;
         if (state == SensorState.CALIBRATED && limits != null) {
-            var earlier = db.query("select observed_at,assessment from cc_reading where tenant_id=? and sensor_ref=? and lot_ref=? and observed_at<? order by observed_at desc limit 1000",
-                (rs, n) -> new Object[] { rs.getTimestamp(1).toInstant(), rs.getString(2) }, t, sensorRef, lotRef, Timestamp.from(micros(observedAt)));
-            for (Object[] e : earlier) { if (!ColdChainRules.continuesOutsideRun((String) e[1])) break; outsideSince = (Instant) e[0]; }
+            // The outside-range run is read back page by page until it ends, so a long run is never cut short (a cap would shorten the time outside and could hide an excursion).
+            Timestamp before = Timestamp.from(micros(observedAt));
+            boolean ended = false;
+            while (!ended) {
+                var earlier = db.query("select observed_at,assessment from cc_reading where tenant_id=? and sensor_ref=? and lot_ref=? and observed_at<? order by observed_at desc limit ?",
+                    (rs, n) -> new Object[] { rs.getTimestamp(1), rs.getString(2) }, t, sensorRef, lotRef, before, RUN_BATCH);
+                for (Object[] e : earlier) { if (!ColdChainRules.continuesOutsideRun((String) e[1])) { ended = true; break; } outsideSince = ((Timestamp) e[0]).toInstant(); before = (Timestamp) e[0]; }
+                if (earlier.size() < RUN_BATCH) ended = true;
+            }
         }
         String assessment = ColdChainRules.assess(state, limits, reading, observedAt, outsideSince);
         UUID excursionId = null;
@@ -240,10 +249,20 @@ public class ColdChainService {
     @Transactional(readOnly = true)
     public List<AlertView> alerts(Principal p) { gate.require(p, "COLDCHAIN_READ", READ); return alertList(p.scope().tenantId()); }
 
+    /** Every sensor, read page by page; the web reads sensorsPage. */
     @Transactional(readOnly = true)
-    public List<SensorView> sensors(Principal p) {
+    public List<SensorView> sensors(Principal p) { return Keyset.all((c, n) -> sensorsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<SensorView> sensorsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "COLDCHAIN_READ", READ);
-        return db.queryForList("select sensor_ref from cc_sensor where tenant_id=? order by sensor_ref limit 500", String.class, p.scope().tenantId()).stream().map(s -> sensor(p, s)).toList();
+        var after = Keyset.afterRef(cursor);
+        int size = Keyset.size(limit);
+        // Newest first like every other list, so a sensor registered a moment ago is on the first page; the reference breaks ties.
+        var rows = db.query("select sensor_ref, created_at from cc_sensor where tenant_id=? and " + Keyset.seekRef("created_at", "sensor_ref") + " order by created_at desc, sensor_ref desc limit ?",
+            (rs, n) -> new Object[] { rs.getString(1), rs.getObject(2, java.time.OffsetDateTime.class).toInstant() }, Keyset.binds(after, size, p.scope().tenantId()));
+        var pg = Keyset.refPage(rows, size, r -> (Instant) r[1], r -> (String) r[0]);
+        return new Keyset.Page<>(pg.items().stream().map(r -> sensor(p, (String) r[0])).toList(), pg.nextCursor());
     }
     @Transactional(readOnly = true)
     public List<LotView> lots(Principal p) { return lotsPage(p, null, null).items(); }

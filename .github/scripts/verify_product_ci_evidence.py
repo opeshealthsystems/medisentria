@@ -13,7 +13,8 @@ GUARD = "com.opeshealth.medisentria.EvidenceRevisionRuntimeGuardIntegrationTest"
 REQUIRED = ("runtimeGuardRejectsEvidencePolicyPredicateDrift",
             "runtimeGuardRejectsFoundationPolicyPredicateDrift",
             "directIdentitySqlEnforcesTenantIsolationAndClearsScope",
-            "directAuditSqlEnforcesTenantIsolationAndRollback")
+            "directAuditSqlEnforcesTenantIsolationAndRollback",
+            "directAccessGrantSqlEnforcesTenantAndParentIsolation")
 COUNTS = ("tests", "failures", "errors", "skipped")
 
 
@@ -104,8 +105,8 @@ class EvidenceTest(unittest.TestCase):
         self.assertFalse(evidence(self.root, "success")["evidence_verified"])
         self.assertEqual(evidence(self.root, "success")["required_guard_regressions"][REQUIRED[0]], "skipped")
 
-    def test_missing_or_skipped_identity_and_audit_sql_proofs_are_rejected(self):
-        for required in REQUIRED[-2:]:
+    def test_missing_or_skipped_direct_sql_proofs_are_rejected(self):
+        for required in REQUIRED[2:]:
             with self.subTest(required=required):
                 self.good()
                 self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{name}()"/>' for name in REQUIRED if name != required])

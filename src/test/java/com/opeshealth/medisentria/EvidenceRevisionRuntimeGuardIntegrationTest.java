@@ -470,6 +470,28 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         assertThrows(ApiErrors.Conflict.class,()->evidence.append(terminal,terminalEpisode,terminalLegacy));
         assertEquals(2,storedRevisionCount(gap,gapEpisode));
         assertEquals(3,storedRevisionCount(terminal,terminalEpisode));
+        // The runtime SQL boundary must reject extending the malformed chains,
+        // even when the caller bypasses EvidenceService.append.
+        for (var bad : List.of(gap,terminal)) {
+            UUID badEpisode=bad.equals(gap)?gapEpisode:terminalEpisode;
+            var failure=assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                ()->insertLegacy(bad,badEpisode,command(4,false)));
+            assertEquals("23514",((java.sql.SQLException)failure.getMostSpecificCause()).getSQLState());
+        }
+        assertEquals(2,storedRevisionCount(gap,gapEpisode));
+        assertEquals(3,storedRevisionCount(terminal,terminalEpisode));
+        // A clean independent scope still permits a direct next revision.
+        Scope direct=new Scope(tenant,UUID.randomUUID(),"synthetic-actor");
+        UUID directEpisode=UUID.randomUUID();
+        evidence.append(direct,directEpisode,command(1,false));
+        var directRetraction=command(2,true);
+        insertLegacy(direct,directEpisode,directRetraction);
+        assertEquals(2,storedRevisionCount(direct,directEpisode));
+        assertEquals(directRetraction,evidence.history(direct,directEpisode).getLast().command());
+        var terminalFailure=assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+            ()->insertLegacy(direct,directEpisode,command(3,false)));
+        assertEquals("23514",((java.sql.SQLException)terminalFailure.getMostSpecificCause()).getSQLState());
+        assertEquals(2,storedRevisionCount(direct,directEpisode));
         // Identical replay and correction remain valid in independent scopes.
         assertEquals(cleanFirst,evidence.append(clean,cleanEpisode,cleanFirst).command());
         assertEquals(foreignFirst,evidence.append(foreign,foreignEpisode,foreignFirst).command());

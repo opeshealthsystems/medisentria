@@ -57,6 +57,21 @@ class RuntimeDatabaseGuard implements InitializingBean {
                 and (select count(*)=2 and bool_and(c.relrowsecurity and c.relforcerowsecurity and c.relowner<>r.oid)
                     from pg_class c where c.relnamespace='public'::regnamespace
                     and c.relname in ('episode','episode_evidence') and c.relkind='r')
+                -- V1 key invariants are prerequisites for revision continuity and event replay.
+                -- Reject missing, deferred, differently scoped or invalid uniqueness constraints.
+                and (select count(distinct k.contype)=2 from pg_constraint k
+                    join pg_index i on i.indexrelid=k.conindid and i.indrelid=k.conrelid
+                    where k.conrelid='public.episode_evidence'::regclass
+                        and k.convalidated and k.conenforced and not k.condeferrable
+                        and not k.conperiod and i.indisunique and i.indimmediate
+                        and i.indisvalid and i.indisready and i.indislive
+                        and i.indpred is null and i.indexprs is null
+                        and (k.contype,array(select a.attname::text
+                            from unnest(k.conkey) with ordinality as key_column(attnum,position)
+                            join pg_attribute a on a.attrelid=k.conrelid and a.attnum=key_column.attnum
+                            order by key_column.position)) in (
+                            ('p',array['tenant_id','facility_id','episode_id','revision']),
+                            ('u',array['tenant_id','facility_id','event_id'])))
                 -- V2 defines exactly five policies; additional permissive policies can bypass scope.
                 and (select count(*)=5 and bool_and(p.polpermissive and p.polroles=array[0::oid]
                     and (p.polrelid,p.polname::text,p.polcmd::text,p.polqual is not null,p.polwithcheck is not null) in (

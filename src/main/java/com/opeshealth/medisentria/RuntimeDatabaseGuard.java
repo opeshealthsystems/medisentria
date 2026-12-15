@@ -68,6 +68,17 @@ class RuntimeDatabaseGuard implements InitializingBean {
                         and exists(select 1 from pg_constraint k where k.conrelid=a.attrelid
                             and k.contype='n' and k.conkey=array[a.attnum]
                             and k.convalidated and k.conenforced))
+                -- V1 check predicates protect the positive revision and recorded classification contract.
+                -- Reject missing, weakened, disabled or unvalidated checks, not merely renamed ones.
+                and (select count(distinct a.attname)=2 from pg_constraint k
+                    join pg_attribute a on a.attrelid=k.conrelid and k.conkey=array[a.attnum]
+                    where k.conrelid='public.episode_evidence'::regclass and k.contype='c'
+                        and k.convalidated and k.conenforced and not k.connoinherit
+                        and (a.attname::text,pg_get_expr(k.conbin,k.conrelid,false)) in (
+                            ('revision',$$(revision > 0)$$),
+                            ('recorded_classification',$$((recorded_classification)::text = ANY ((ARRAY['SUSPECTED'::character varying, 'PROBABLE'::character varying, 'CONFIRMED'::character varying])::text[]))$$),
+                            -- A dump/restore can represent the same implicit array casts per element.
+                            ('recorded_classification',$$((recorded_classification)::text = ANY (ARRAY[('SUSPECTED'::character varying)::text, ('PROBABLE'::character varying)::text, ('CONFIRMED'::character varying)::text]))$$)))
                 -- V1 key invariants are prerequisites for revision continuity and event replay.
                 -- Reject missing, deferred, differently scoped or invalid uniqueness constraints.
                 and (select count(distinct k.contype)=2 from pg_constraint k

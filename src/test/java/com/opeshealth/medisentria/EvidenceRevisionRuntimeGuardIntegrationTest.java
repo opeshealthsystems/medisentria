@@ -481,6 +481,93 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         assertEquals(1,storedRevisionCount(foreign,foreignEpisode));
     }
 
+    @Test void directIdentitySqlEnforcesTenantIsolationAndClearsScope() throws Exception {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        RuntimeDatabaseGuard.verify(db);
+        UUID tenantA=UUID.randomUUID(), tenantB=UUID.randomUUID();
+        UUID facility=UUID.randomUUID(), otherFacility=UUID.randomUUID();
+        try (var connection=db.getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (var statement=connection.createStatement();
+                     var result=statement.executeQuery("select current_database(), session_user")) {
+                    assertTrue(result.next());
+                    assertEquals("product_ci",result.getString(1));
+                    assertEquals("medisentria_runtime",result.getString(2));
+                }
+                assertEquals(List.of(),visibleIdentityTenants(connection));
+                bindIdentitySqlScope(connection,tenantA,facility);
+                assertEquals(1,insertIdentityFixture(connection,tenantA));
+                assertEquals(List.of(tenantA),visibleIdentityTenants(connection));
+                connection.commit();
+                assertEquals(List.of(),visibleIdentityTenants(connection));
+
+                bindIdentitySqlScope(connection,tenantB,facility);
+                assertEquals(List.of(),visibleIdentityTenants(connection));
+                assertEquals(1,insertIdentityFixture(connection,tenantB));
+                assertEquals(List.of(tenantB),visibleIdentityTenants(connection));
+                connection.commit();
+                assertEquals(List.of(),visibleIdentityTenants(connection));
+
+                // Foundation identity records are tenant-wide, not facility-wide.
+                bindIdentitySqlScope(connection,tenantA,otherFacility);
+                assertEquals(List.of(tenantA),visibleIdentityTenants(connection));
+                var crossTenant=assertThrows(java.sql.SQLException.class,
+                    ()->insertIdentityFixture(connection,tenantB));
+                assertEquals("42501",crossTenant.getSQLState());
+                connection.rollback();
+                assertEquals(List.of(),visibleIdentityTenants(connection));
+
+                var unscoped=assertThrows(java.sql.SQLException.class,
+                    ()->insertIdentityFixture(connection,tenantA));
+                assertEquals("42501",unscoped.getSQLState());
+                connection.rollback();
+                assertEquals(List.of(),visibleIdentityTenants(connection));
+
+                // Verify neither rejected write created a row in its target tenant.
+                bindIdentitySqlScope(connection,tenantA,facility);
+                assertEquals(List.of(tenantA),visibleIdentityTenants(connection));
+                connection.rollback();
+                bindIdentitySqlScope(connection,tenantB,facility);
+                assertEquals(List.of(tenantB),visibleIdentityTenants(connection));
+                connection.rollback();
+                assertEquals(List.of(),visibleIdentityTenants(connection));
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+        }
+    }
+
+    private static void bindIdentitySqlScope(java.sql.Connection connection,UUID tenant,UUID facility)
+            throws java.sql.SQLException {
+        try (var statement=connection.prepareStatement(
+                "select set_config('medisentria.tenant_id',?,true),set_config('medisentria.facility_id',?,true)")) {
+            statement.setString(1,tenant.toString());
+            statement.setString(2,facility.toString());
+            statement.execute();
+        }
+    }
+
+    private static int insertIdentityFixture(java.sql.Connection connection,UUID tenant) throws java.sql.SQLException {
+        try (var statement=connection.prepareStatement(
+                "insert into public.identity_event(tenant_id,event_type,subject,actor) values (?,'INVITED',?,'synthetic-actor')")) {
+            statement.setObject(1,tenant);
+            statement.setString(2,"synthetic-"+UUID.randomUUID());
+            return statement.executeUpdate();
+        }
+    }
+
+    private static List<UUID> visibleIdentityTenants(java.sql.Connection connection) throws java.sql.SQLException {
+        // Intentionally omit application WHERE predicates: PostgreSQL must filter all visible rows.
+        try (var statement=connection.createStatement();
+             var result=statement.executeQuery("select tenant_id from public.identity_event")) {
+            var tenants=new java.util.ArrayList<UUID>();
+            while (result.next()) tenants.add(result.getObject(1,UUID.class));
+            return tenants;
+        }
+    }
+
     private EvidenceService.Command command(int revision,boolean retracted) {
         return new EvidenceService.Command(UUID.randomUUID(),revision,"urn:synthetic:codes","1","A","CONFIRMED",UUID.randomUUID(),retracted);
     }

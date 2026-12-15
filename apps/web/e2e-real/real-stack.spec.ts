@@ -2087,6 +2087,8 @@ test.describe.serial('remaining capped lists page on the real stack', () => {
     await expect(fr.getByRole('status').filter({ hasText: '200 entrées affichées' })).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/paging-health-workers-fr-mobile.png`, fullPage: true });
 
+});
+
 
 // Governed link between a cold-chain location and a registered facility, then the facility and district dashboards (needs the cold chain test above for the location "store-1").
 test.describe.serial('cold chain facility link and the dashboards on the real stack', () => {

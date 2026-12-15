@@ -31,21 +31,90 @@ class RuntimeDatabaseGuard implements InitializingBean {
                         and t.tgtype=7 and t.tgqual is null and t.tgnargs=0
                         and p.pronamespace='public'::regnamespace
                         and p.proname='require_next_episode_evidence_revision'
-                        and not p.prosecdef)
+                        and not p.prosecdef
+                        and p.prolang=(select oid from pg_language where lanname='plpgsql')
+                        and p.proconfig=array['search_path=pg_catalog']
+                        -- SHA-256 of the V11 function body, trimming only boundary whitespace.
+                        and encode(sha256(convert_to(btrim(p.prosrc,chr(10)||chr(13)||chr(9)||' '),
+                            'UTF8')),'hex')='13fa9bacd2b659cc84c0726769e7aed3bf4fb37c55e908f4e96181eea7b49e44')
+                -- V1/V2 append-only triggers must protect both tables, including the
+                -- episode_id UPDATE privilege required solely for row locking.
+                and (select count(*)=2 from pg_trigger t
+                    join pg_proc p on p.oid=t.tgfoid
+                    where (t.tgrelid,t.tgname::text) in (
+                        ('public.episode'::regclass,'immutable_episode'),
+                        ('public.episode_evidence'::regclass,'immutable_evidence'))
+                    and not t.tgisinternal and t.tgenabled in ('O','A')
+                    and t.tgtype=27 and t.tgqual is null and t.tgnargs=0
+                    and t.tgattr::text=''
+                    and p.pronamespace='public'::regnamespace
+                    and p.proname='deny_evidence_mutation' and not p.prosecdef
+                    and p.prolang=(select oid from pg_language where lanname='plpgsql')
+                    and btrim(p.prosrc,chr(10)||chr(13)||chr(9)||' ')
+                        = $$begin raise exception 'Evidence is append-only'; end;$$)
                 and not has_schema_privilege(current_user,'public','CREATE')
                 and not has_database_privilege(current_user,current_database(),'CREATE')
                 and (select count(*)=2 and bool_and(c.relrowsecurity and c.relforcerowsecurity and c.relowner<>r.oid)
                     from pg_class c where c.relnamespace='public'::regnamespace
                     and c.relname in ('episode','episode_evidence') and c.relkind='r')
+                -- V2 defines exactly five policies; additional permissive policies can bypass scope.
+                and (select count(*)=5 and bool_and(p.polpermissive and p.polroles=array[0::oid]
+                    and (p.polrelid,p.polname::text,p.polcmd::text,p.polqual is not null,p.polwithcheck is not null) in (
+                        ('public.episode'::regclass,'episode_scoped_select','r',true,false),
+                        ('public.episode'::regclass,'episode_scoped_insert','a',false,true),
+                        ('public.episode'::regclass,'episode_scoped_lock','w',true,true),
+                        ('public.episode_evidence'::regclass,'evidence_scoped_select','r',true,false),
+                        ('public.episode_evidence'::regclass,'evidence_scoped_insert','a',false,true)))
+                    from pg_policy p where p.polrelid in ('public.episode'::regclass,'public.episode_evidence'::regclass))
+                -- V4-V10 foundation tables are tenant-scoped and append-only.
+                and (select count(*)=13 and bool_and(c.relrowsecurity and c.relforcerowsecurity
+                    and c.relowner<>r.oid
+                    -- V4-V9 attach the same append-only function to every foundation table.
+                    and exists(select 1 from pg_trigger t
+                        join pg_proc p on p.oid=t.tgfoid
+                        where t.tgrelid=c.oid and t.tgname::text='immutable_'||c.relname::text
+                        and not t.tgisinternal and t.tgenabled in ('O','A')
+                        and t.tgtype=27 and t.tgqual is null and t.tgnargs=0
+                        and t.tgattr::text=''
+                        and p.oid='public.deny_evidence_mutation()'::regprocedure)
+                    -- V10 grants only SELECT and INSERT, without delegation.
+                    and has_table_privilege(current_user,c.oid,'SELECT')
+                    and has_table_privilege(current_user,c.oid,'INSERT')
+                    and not has_any_column_privilege(current_user,c.oid,'UPDATE,REFERENCES')
+                    and not has_table_privilege(current_user,c.oid,'DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+                    and not has_any_column_privilege(current_user,c.oid,
+                        'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION')
+                    and (select count(*)=2 and bool_and(
+                        p.polpermissive and p.polroles=array[0::oid] and (
+                            (p.polname::text=c.relname::text||'_scoped_select' and p.polcmd='r'
+                                and p.polqual is not null and p.polwithcheck is null)
+                            or (p.polname::text=c.relname::text||'_scoped_insert' and p.polcmd='a'
+                                and p.polqual is null and p.polwithcheck is not null)))
+                        from pg_policy p where p.polrelid=c.oid))
+                    from pg_class c where c.relnamespace='public'::regnamespace and c.relkind='r'
+                    and c.relname in ('audit_event','identity_event','access_grant','access_grant_event',
+                        'geography_version','geography_unit','geography_event','facility_submission','facility_event',
+                        'terminology_release','terminology_code','terminology_mapping','terminology_active'))
                 and has_table_privilege(current_user,'public.episode','SELECT')
                 and has_table_privilege(current_user,'public.episode','INSERT')
                 and has_column_privilege(current_user,'public.episode','episode_id','UPDATE')
+                and not exists(select 1 from pg_attribute a
+                    where a.attrelid='public.episode'::regclass and a.attnum>0
+                    and not a.attisdropped and a.attname<>'episode_id'
+                    and has_column_privilege(current_user,'public.episode',a.attname::text,'UPDATE'))
                 and has_table_privilege(current_user,'public.episode_evidence','SELECT')
                 and has_table_privilege(current_user,'public.episode_evidence','INSERT')
-                and not has_table_privilege(current_user,'public.episode','UPDATE,DELETE,TRUNCATE,TRIGGER')
-                and not has_any_column_privilege(current_user,'public.episode_evidence','UPDATE')
-                and not has_table_privilege(current_user,'public.episode_evidence','DELETE,TRUNCATE,TRIGGER')
-                and not has_table_privilege(current_user,'public.flyway_schema_history','INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER')
+                -- Runtime evidence privileges are usable but must never be delegable.
+                and not has_any_column_privilege(current_user,'public.episode',
+                    'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+                and not has_any_column_privilege(current_user,'public.episode_evidence',
+                    'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+                and not has_table_privilege(current_user,'public.episode','UPDATE,DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+                and not has_any_column_privilege(current_user,'public.episode','REFERENCES')
+                and not has_any_column_privilege(current_user,'public.episode_evidence','UPDATE,REFERENCES')
+                and not has_table_privilege(current_user,'public.episode_evidence','DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+                and not has_table_privilege(current_user,'public.flyway_schema_history','INSERT,UPDATE,DELETE,TRUNCATE,TRIGGER,MAINTAIN')
+                and not has_any_column_privilege(current_user,'public.flyway_schema_history','INSERT,UPDATE,REFERENCES')
             from pg_roles r where r.rolname=current_user
             """,Boolean.class);
         if (!Boolean.TRUE.equals(safe)) throw new IllegalStateException("Restricted MEDISENTRIA database role, forced RLS and active evidence revision trigger required");

@@ -13,6 +13,7 @@ n=$((n + 1))
 printf '%s\n' "$n" > "$COUNT_FILE"
 case "$MODE" in
   success) exit 0 ;;
+  recover_second) if (( n == 2 )); then exit 0; fi ;;
   recover) if (( n == 3 )); then exit 0; fi ;;
   exhausted) ;;
   unrelated) echo 'Compilation failed'; exit 23 ;;
@@ -39,8 +40,9 @@ check() {
   echo "PASS: $MODE"
 }
 check success 0 1 ''
-check recover 0 3 '15,30'
-check exhausted 17 3 '15,30'
+check recover_second 0 2 '60'
+check recover 0 3 '60,120'
+check exhausted 17 3 '60,120'
 check unrelated 23 1 ''
 check wrong_host 24 1 ''
 check wrong_stage 25 1 ''

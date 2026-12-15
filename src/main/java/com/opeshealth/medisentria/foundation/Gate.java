@@ -174,6 +174,15 @@ public class Gate {
         throw new FoundationExceptions.Denied(reason);
     }
 
+    /**
+     * A read or action on a record that exists but lies outside the caller's facility scope: audited as a denial (FACILITY_OUT_OF_SCOPE), and the caller is told the record was not found so that its
+     * existence is not revealed. Use as {@code throw gate.outOfScope(...)}.
+     */
+    public RuntimeException outOfScope(Principal p, String action, String resourceType, String resourceRef, String purpose) {
+        audit.recordDenial(p, action, resourceType, resourceRef, purpose, "FACILITY_OUT_OF_SCOPE");
+        return new FoundationExceptions.Missing();
+    }
+
     /** Audited invariant rejection (HTTP 422): the unsafe action is refused and prior state is retained. */
     public RuntimeException reject(Principal p, String action, String resourceType, String resourceRef, String purpose, String reason) {
         audit.recordDenial(p, action, resourceType, resourceRef, purpose, reason);

@@ -289,7 +289,7 @@ public class CommodityService {
         String[] locs = locations(gate.requireScoped(p, "COMMODITY_READ", READ));
         Check.required(snapshotId, "snapshotId");
         SnapshotView s = snapshot(p, snapshotId);
-        if (locs != null && !Arrays.asList(locs).contains(s.locationRef())) throw new FoundationExceptions.Missing(); // outside the caller's facilities: not found
+        if (locs != null && !Arrays.asList(locs).contains(s.locationRef())) throw gate.outOfScope(p, "COMMODITY_READ", "cm_snapshot", snapshotId.toString(), PURPOSE_NAME); // outside the caller's facilities: not found
         UUID t = p.scope().tenantId();
         Instant now = Instant.now();
         var history = db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and s.product_code=? and s.lot_ref=? and s.location_ref=? order by s.source_version desc",

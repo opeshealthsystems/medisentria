@@ -11,11 +11,15 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.junit.jupiter.api.Assertions.*;
 
+@org.junit.jupiter.api.parallel.Isolated
 @SpringBootTest
 class EvidenceIntegrationTest {
     @Autowired EvidenceService service;
     @Autowired JdbcTemplate db;
     @Autowired PlatformTransactionManager transactions;
+    @org.springframework.beans.factory.annotation.Value("${APP_DB_URL}") String migrationUrl;
+    @org.springframework.beans.factory.annotation.Value("${TEST_MIGRATION_DB_USER}") String migrationUser;
+    @org.springframework.beans.factory.annotation.Value("${TEST_MIGRATION_DB_PASSWORD}") String migrationPassword;
     private Scope scope(){return new Scope(UUID.randomUUID(),UUID.randomUUID(),"synthetic-actor");}
     private EvidenceService.Command cmd(int n,String code,boolean retracted){return new EvidenceService.Command(UUID.randomUUID(),n,"urn:synthetic:codes","1",code,"CONFIRMED",UUID.randomUUID(),retracted);}
     @Test void correctionRetractionReplayAndIsolation(){
@@ -185,13 +189,14 @@ class EvidenceIntegrationTest {
                 service.append(s,episode,first);
                 var codes=new String[]{"urn:synthetic:codes","1","B"};
                 codes[field]=blank;
-                new TransactionTemplate(transactions).executeWithoutResult(status->{
+                legacyFixture(()->new TransactionTemplate(transactions).executeWithoutResult(status->{
                     DatabaseScope.bind(db,s);
                     db.update("insert into episode_evidence(tenant_id,facility_id,episode_id,revision,event_id,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor) values(?,?,?,?,?,?,?,?,?,?,?,?)",
                         s.tenantId(),s.facilityId(),episode,2,UUID.randomUUID(),codes[0],codes[1],codes[2],"CONFIRMED",UUID.randomUUID(),false,s.actor());
                     // A valid later correction must not hide invalid historical evidence.
                     insertEvidence(s,episode,cmd(3,"C",false));
-                });
+                }));
+                assertRevisionViolation(s,episode,cmd(4,"D",false),false);
                 assertThrows(ApiErrors.Conflict.class,()->service.history(s,episode));
                 assertThrows(ApiErrors.Conflict.class,()->service.snapshot(s));
                 assertThrows(ApiErrors.Conflict.class,()->service.append(s,episode,first));
@@ -227,13 +232,14 @@ class EvidenceIntegrationTest {
             codes[field]+="A"; // One UTF-16 unit too long, but still fits PostgreSQL varchar.
             assertThrows(IllegalArgumentException.class,()->new EvidenceService.Command(
                 UUID.randomUUID(),2,codes[0],codes[1],codes[2],"CONFIRMED",UUID.randomUUID(),false));
-            new TransactionTemplate(transactions).executeWithoutResult(status->{
+            legacyFixture(()->new TransactionTemplate(transactions).executeWithoutResult(status->{
                 DatabaseScope.bind(db,s);
                 db.update("insert into episode_evidence(tenant_id,facility_id,episode_id,revision,event_id,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor) values(?,?,?,?,?,?,?,?,?,?,?,?)",
                     s.tenantId(),s.facilityId(),episode,2,UUID.randomUUID(),codes[0],codes[1],codes[2],
                     "CONFIRMED",UUID.randomUUID(),false,s.actor());
                 insertEvidence(s,episode,cmd(3,"C",false));
-            });
+            }));
+            assertRevisionViolation(s,episode,cmd(4,"D",false),false);
             assertThrows(ApiErrors.Conflict.class,()->service.history(s,episode));
             assertThrows(ApiErrors.Conflict.class,()->service.snapshot(s));
             assertThrows(ApiErrors.Conflict.class,()->service.append(s,episode,first));
@@ -290,12 +296,13 @@ class EvidenceIntegrationTest {
             assertEquals(boundary,service.append(valid,episode,first).actor());
             assertEquals(boundary,service.history(valid,episode).getFirst().actor());
             assertEquals(1,service.snapshot(valid).counts().getFirst().recordedCases());
-            new TransactionTemplate(transactions).executeWithoutResult(status->{
+            legacyFixture(()->new TransactionTemplate(transactions).executeWithoutResult(status->{
                 DatabaseScope.bind(db,valid);
                 db.update("insert into episode_evidence(tenant_id,facility_id,episode_id,revision,event_id,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor) values(?,?,?,?,?,?,?,?,?,?,?,?)",
                     valid.tenantId(),valid.facilityId(),episode,2,UUID.randomUUID(),"urn:synthetic:codes","1","B","CONFIRMED",UUID.randomUUID(),false,malformed);
                 insertEvidence(valid,episode,cmd(3,"C",false));
-            });
+            }));
+            assertRevisionViolation(valid,episode,cmd(4,"D",false),false);
             assertThrows(ApiErrors.Conflict.class,()->service.history(valid,episode));
             assertThrows(ApiErrors.Conflict.class,()->service.snapshot(valid));
             assertThrows(ApiErrors.Conflict.class,()->service.append(valid,episode,first));
@@ -313,6 +320,25 @@ class EvidenceIntegrationTest {
                 assertEquals(1,service.snapshot(other).counts().getFirst().recordedCases());
             }
         }
+    }
+
+    // Recreate pre-V13 rows only in the disposable isolated CI database.
+    // Preserve all read/replay/correction assertions and restore the trigger
+    // before executing them. Never use this fixture against deployed databases.
+    private void legacyFixture(Runnable seed) {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci",migrationUrl);
+        assertEquals("product_ci",migrationUser);
+        var admin=new JdbcTemplate(new org.springframework.jdbc.datasource.DriverManagerDataSource(
+            migrationUrl,migrationUser,migrationPassword));
+        assertEquals("product_ci",admin.queryForObject("select current_database()",String.class));
+        RuntimeDatabaseGuard.verify(db);
+        try {
+            admin.execute("alter table public.episode_evidence DISABLE TRIGGER require_next_evidence_revision");
+            seed.run();
+        } finally {
+            admin.execute("alter table public.episode_evidence ENABLE TRIGGER require_next_evidence_revision");
+        }
+        RuntimeDatabaseGuard.verify(db);
     }
 
     private void assertRevisionViolation(Scope s,UUID episode,EvidenceService.Command command,boolean createEpisode){

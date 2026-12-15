@@ -109,6 +109,44 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsEvidenceCheckConstraintDrift() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        for (String column : List.of("revision", "recorded_classification")) {
+            String name = admin.queryForObject("""
+                select k.conname::text from pg_constraint k
+                join pg_attribute a on a.attrelid=k.conrelid and k.conkey=array[a.attnum]
+                where k.conrelid='public.episode_evidence'::regclass
+                  and k.contype='c' and a.attname::text=?
+                """, String.class, column);
+            assertNotNull(name);
+            assertTrue(name.matches("[a-z_][a-z0-9_]*"));
+            String original = column.equals("revision") ? "check (revision > 0)"
+                : "check (recorded_classification in ('SUSPECTED','PROBABLE','CONFIRMED'))";
+            String weakened = column.equals("revision") ? "check (revision >= 0)"
+                : "check (recorded_classification in ('SUSPECTED','PROBABLE','CONFIRMED','UNKNOWN'))";
+            String alter = "alter table public.episode_evidence ";
+            try {
+                admin.execute(alter + "drop constraint " + name);
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                    "Runtime guard accepted missing check: " + column);
+                for (String replacement : List.of(weakened, original + " NOT VALID", original + " NOT ENFORCED")) {
+                    admin.execute(alter + "add constraint " + name + " " + replacement);
+                    assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                        "Runtime guard accepted altered evidence check: " + replacement);
+                    admin.execute(alter + "drop constraint " + name);
+                }
+            } finally {
+                admin.execute(alter + "drop constraint if exists " + name);
+                admin.execute(alter + "add constraint " + name + " " + original);
+            }
+            RuntimeDatabaseGuard.verify(db);
+        }
+    }
+
     @Test void runtimeGuardRejectsEvidenceParentForeignKeyDrift() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

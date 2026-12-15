@@ -909,6 +909,108 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    // Product-local database proof only; no shared terminology engine or code-set changes.
+    @Test void directTerminologySqlEnforcesTenantAndReleaseIsolation() throws Exception {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        RuntimeDatabaseGuard.verify(db);
+        UUID a=UUID.randomUUID(), b=UUID.randomUUID(), facility=UUID.randomUUID();
+        UUID shared=UUID.randomUUID(), onlyA=UUID.randomUUID();
+        String releaseSql="insert into public.terminology_release(tenant_id,release_id,system_uri,version,"
+            +"edition,source_licence,content_sha256,imported_by) "
+            +"select t,r,'urn:synthetic:local',r::text,'synthetic','synthetic',repeat('0',64),'synthetic-importer' "
+            +"from (values (?::uuid,?::uuid)) as fixture(t,r)";
+        String codeSql="insert into public.terminology_code(tenant_id,release_id,code,language,display) "
+            +"values (?,?,'SYNTHETIC','en','Synthetic code')";
+        String mappingSql="insert into public.terminology_mapping(tenant_id,release_id,from_code,to_system,to_code,evidence_ref) "
+            +"values (?,?,'SYNTHETIC','urn:synthetic:target','TARGET','synthetic-evidence')";
+        String activeSql="insert into public.terminology_active(tenant_id,release_id,system_uri,action,"
+            +"approval_ref,content_sha256,actor) values (?,?,'urn:synthetic:local','PUBLISH',"
+            +"'synthetic-approval',repeat('0',64),'synthetic-reviewer')";
+        var inserts=List.of(releaseSql,codeSql,mappingSql,activeSql);
+        try (var connection=db.getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (var statement=connection.createStatement();
+                     var result=statement.executeQuery("select current_database(), session_user")) {
+                    assertTrue(result.next());
+                    assertEquals("product_ci",result.getString(1));
+                    assertEquals("medisentria_runtime",result.getString(2));
+                }
+                assertTerminologyVisibility(connection,a,java.util.Set.of());
+                bindIdentitySqlScope(connection,a,facility);
+                for (String sql : inserts) {
+                    assertEquals(1,insertTerminologyScopeFixture(connection,sql,a,shared));
+                    assertEquals(1,insertTerminologyScopeFixture(connection,sql,a,onlyA));
+                }
+                assertTerminologyVisibility(connection,a,java.util.Set.of(shared,onlyA));
+                bindIdentitySqlScope(connection,b,facility);
+                assertTerminologyVisibility(connection,b,java.util.Set.of());
+                for (String sql : inserts) {
+                    assertEquals(1,insertTerminologyScopeFixture(connection,sql,b,shared));
+                }
+                assertTerminologyVisibility(connection,b,java.util.Set.of(shared));
+                // A's release must not satisfy a child reference in B.
+                for (String sql : List.of(codeSql,mappingSql,activeSql)) {
+                    assertTerminologyInsertDenied(connection,sql,b,onlyA,"23503");
+                    assertTerminologyInsertDenied(connection,sql,a,onlyA,"42501");
+                }
+                assertTerminologyInsertDenied(connection,releaseSql,a,UUID.randomUUID(),"42501");
+                assertTerminologyVisibility(connection,b,java.util.Set.of(shared));
+                bindIdentitySqlScope(connection,a,UUID.randomUUID());
+                assertTerminologyVisibility(connection,a,java.util.Set.of(shared,onlyA));
+                connection.rollback();
+                assertTerminologyVisibility(connection,a,java.util.Set.of());
+                for (String sql : inserts) {
+                    assertTerminologyInsertDenied(connection,sql,a,shared,"42501");
+                }
+                bindIdentitySqlScope(connection,a,facility);
+                assertTerminologyVisibility(connection,a,java.util.Set.of());
+                bindIdentitySqlScope(connection,b,facility);
+                assertTerminologyVisibility(connection,b,java.util.Set.of());
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+        }
+    }
+
+    private static int insertTerminologyScopeFixture(java.sql.Connection connection,String sql,
+            UUID tenant,UUID release) throws java.sql.SQLException {
+        try (var statement=connection.prepareStatement(sql)) {
+            statement.setObject(1,tenant);
+            statement.setObject(2,release);
+            return statement.executeUpdate();
+        }
+    }
+
+    private static void assertTerminologyInsertDenied(java.sql.Connection connection,String sql,
+            UUID tenant,UUID release,String expectedState) throws java.sql.SQLException {
+        var savepoint=connection.setSavepoint();
+        try {
+            assertEquals(expectedState,assertThrows(java.sql.SQLException.class,
+                ()->insertTerminologyScopeFixture(connection,sql,tenant,release)).getSQLState());
+        } finally {
+            connection.rollback(savepoint);
+            connection.releaseSavepoint(savepoint);
+        }
+    }
+
+    private static void assertTerminologyVisibility(java.sql.Connection connection,UUID tenant,
+            java.util.Set<UUID> expected) throws java.sql.SQLException {
+        // Fixed table names only. No query-level scope filter; verify actual row identities.
+        for (String table : List.of("terminology_release","terminology_code","terminology_mapping","terminology_active")) {
+            var visible=new java.util.HashSet<UUID>();
+            try (var statement=connection.createStatement();
+                 var result=statement.executeQuery("select tenant_id,release_id from public."+table)) {
+                while (result.next()) {
+                    assertEquals(tenant,result.getObject(1,UUID.class),table);
+                    assertTrue(visible.add(result.getObject(2,UUID.class)),table);
+                }
+            }
+            assertEquals(expected,visible,table);
+        }
+    }
+
     private static void bindIdentitySqlScope(java.sql.Connection connection,UUID tenant,UUID facility)
             throws java.sql.SQLException {
         try (var statement=connection.prepareStatement(

@@ -241,6 +241,34 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsFoundationPolicyPredicateDrift() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        String original = "tenant_id=nullif(current_setting('medisentria.tenant_id',true),'')::uuid";
+        String wrongScope = "tenant_id=nullif(current_setting('medisentria.facility_id',true),'')::uuid";
+        for (String name : List.of("audit_event", "identity_event", "access_grant", "access_grant_event",
+                "geography_version", "geography_unit", "geography_event", "facility_submission", "facility_event",
+                "terminology_release", "terminology_code", "terminology_mapping", "terminology_active")) {
+            for (var policy : List.of(List.of("_scoped_select", "USING"), List.of("_scoped_insert", "WITH CHECK"))) {
+                String alter = "ALTER POLICY " + name + policy.get(0) + " ON public." + name
+                    + " " + policy.get(1) + " (";
+                for (String changed : List.of("true", "false", wrongScope)) {
+                    try {
+                        admin.execute(alter + changed + ")");
+                        assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                            "Runtime guard accepted changed foundation predicate: " + name + policy.get(0) + " " + changed);
+                    } finally {
+                        admin.execute(alter + original + ")");
+                    }
+                    RuntimeDatabaseGuard.verify(db);
+                }
+            }
+        }
+    }
+
     @Test void runtimeGuardRejectsFoundationRlsConfigurationDrift() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, apiText } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -65,7 +66,7 @@ export function PreventionWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const [status, setStatus] = useState('');
-  const list = useLoad(() => api<Summary[]>('GET', `${C}/campaigns${status ? `?status=${encodeURIComponent(status)}` : ''}`), [status]);
+  const list = usePagedList<Summary>(`${C}/campaigns${status ? `?status=${encodeURIComponent(status)}` : ''}`);
   return (
     <Page areaKey={AREA} kind="workspace" title={t(`nav.${AREA}`)} description={t(`desc.${AREA}`)}>
       <Notice kind="info" role="note">{t('pcNote')}</Notice>
@@ -74,9 +75,9 @@ export function PreventionWorkspace() {
         <Field label={t('pcStatus')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">{t('pcAll')}</option>{['PLANNED', 'APPROVED', 'REJECTED', 'CLOSED'].map((s) => <option key={s} value={s}>{t(`pcs.${s}` as Key)}</option>)}</select>}</Field>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('pcNone')}</p> : (
-          <Table caption={t('pcList')} head={[t('pcRef'), t('pcName'), t('pcRound'), t('pcIntervention'), t('pcCoverage'), t('pcStatus'), t('actions')]}
+          <Table paged caption={t('pcList')} head={[t('pcRef'), t('pcName'), t('pcRound'), t('pcIntervention'), t('pcCoverage'), t('pcStatus'), t('actions')]}
             rows={rows.map((x) => [x.campaignRef, x.name, x.roundRef, x.interventionCode, pct(x.coveragePercent, t('pcNotAvailable')), <State key="s" s={x.status} />,
-              <Link key={x.campaignId} className="btn small" to={paths.record(AREA, x.campaignId)}>{t('openRecord')}</Link>])} />)}</Async>
+              <Link key={x.campaignId} className="btn small" to={paths.record(AREA, x.campaignId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );
@@ -185,14 +186,13 @@ export function PreventionRecordPage({ id }: { id?: string }) {
 function Exports() {
   const { t, can } = useSession();
   const canRequest = can('programmes.prevention-campaigns.export.request'), canDecide = can('programmes.prevention-campaigns.export.decide');
-  const list = useLoad(() => (canRequest ? api<Exp[]>('GET', `${C}/exports`) : Promise.resolve([] as Exp[])), [canRequest]);
+  const list = usePagedList<Exp>(canRequest ? `${C}/exports` : null);
   const step = useAction();
   const key = useRequestKey();
-  const [cur, setCur] = useState<Exp[] | null>(null);
   const [recipient, setRecipient] = useState('');
   const [approval, setApproval] = useState('');
-  const rows = cur ?? list.data ?? [];
-  const reload = async () => { const r = await step.run(() => api<Exp[]>('GET', `${C}/exports`)); if (r) setCur(r); };
+  const rows = list.data ?? [];
+  const reload = async () => { list.reload(); };
   const download = async (e: Exp) => {
     const text = await step.run(() => apiText(`${C}/exports/${encodeURIComponent(e.exportId)}/download`));
     if (text === undefined || text === null) return;
@@ -208,8 +208,10 @@ function Exports() {
       </Form>
       {canDecide && rows.some((e) => e.state === 'REQUESTED') && <Field label={t('pcApprovalRef')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REFRE} />}</Field>}
       {step.status}
-      {rows.length === 0 ? <p className="muted">{t('none')}</p> : (
-        <Table caption={t('pcExports')} head={[t('pcRecipient'), t('pcStatus'), t('pcRequestedBy'), t('pcApprovedBy'), t('pcHash'), t('actions')]}
+      {list.error && <div role="alert" className="notice error">{list.error} <button className="btn small" onClick={list.reload}>{t('retry')}</button></div>}
+      {list.loading && <p className="muted" role="status">{t('loading')}</p>}
+      {!list.error && !list.loading && rows.length === 0 ? <p className="muted">{t('none')}</p> : rows.length === 0 ? null : (
+        <Table paged caption={t('pcExports')} head={[t('pcRecipient'), t('pcStatus'), t('pcRequestedBy'), t('pcApprovedBy'), t('pcHash'), t('actions')]}
           rows={rows.map((e) => [e.recipientRef, t(`pcs.${e.state}` as Key), e.requestedBy, e.decidedBy ?? '—', e.contentHash.slice(0, 12),
             e.state === 'APPROVED' ? <button key="d" className="btn small" disabled={step.busy} onClick={() => download(e)}>{t('pcDownload')}</button>
               : e.state === 'REQUESTED' && canDecide ? (
@@ -217,6 +219,7 @@ function Exports() {
                   <button className="btn small" disabled={!approval || step.busy} onClick={async () => { if (await step.run(() => api<Exp>('POST', `${C}/exports/${encodeURIComponent(e.exportId)}/decision`, { decision: 'APPROVE', approvalRef: approval }))) await reload(); }}>{t('pcApprove')}</button>
                   <button className="btn small" disabled={!approval || step.busy} onClick={async () => { if (await step.run(() => api<Exp>('POST', `${C}/exports/${encodeURIComponent(e.exportId)}/decision`, { decision: 'REJECT', approvalRef: approval }))) await reload(); }}>{t('pcReject')}</button>
                 </span>) : ''])} />)}
+      <Pager list={list} count={rows.length} />
     </Section>
   );
 }

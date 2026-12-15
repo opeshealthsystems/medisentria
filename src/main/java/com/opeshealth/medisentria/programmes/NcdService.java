@@ -184,7 +184,7 @@ public class NcdService {
         Check.required(recordId, "recordId"); Check.required(assignmentId, "assignmentId"); Check.match(assignee, Check.OPAQUE, "assignee");
         Check.required(dueOn, "dueOn"); Check.match(reasonCode, Check.CODE, "reasonCode");
         RecordView v = record(p, recordId);
-        if (!Gate.covers(scopes, v.facilityRef())) throw new FoundationExceptions.Missing();
+        if (!Gate.covers(scopes, v.facilityRef())) throw gate.outOfScope(p, "NCD_FOLLOW_UP_ASSIGN", "ncd_enrolment", recordId.toString(), PURPOSE_NAME);
         var existing = db.query("select record_id,assignee,due_on,reason_code from ncd_follow_up where tenant_id=? and assignment_id=?",
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getDate(3).toLocalDate(), rs.getString(4) }, p.scope().tenantId(), assignmentId);
         if (!existing.isEmpty()) {
@@ -312,7 +312,7 @@ public class NcdService {
     /** Longitudinal detail: officer, or a clinician who enrolled the record or holds its current follow-up. Others are refused and audited. */
     private RecordView restricted(Principal p, Set<String> scopes, String action, UUID recordId) {
         RecordView v = record(p, recordId);
-        if (!Gate.covers(scopes, v.facilityRef())) throw new FoundationExceptions.Missing(); // outside the caller's facility grants
+        if (!Gate.covers(scopes, v.facilityRef())) throw gate.outOfScope(p, action, "ncd_enrolment", recordId.toString(), PURPOSE_NAME); // outside the caller's facility grants
         if (gate.canAt(p, OFFICER, v.facilityRef()) || assigned(p, v)) return v;
         throw gate.deny(p, action, "ncd_enrolment:" + recordId, "NCD_NOT_ASSIGNED", PURPOSE_NAME);
     }

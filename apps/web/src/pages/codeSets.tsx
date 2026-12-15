@@ -2,7 +2,8 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, downloadCsv } from '../api';
-import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -37,7 +38,7 @@ export function releaseQuery(system: string, status: string): string {
 export function CodeSetsWorkspace() {
   const { t, lang, can } = useSession();
   const [{ system, status }, setFilters] = useUrlFilters(CODE_SET_FILTERS);
-  const releases = useLoad(() => api<Release[]>('GET', releaseQuery(system, status)), [system, status]);
+  const releases = usePagedList<Release>(releaseQuery(system, status));
   const imp = useAction(); const look = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ system: SYSTEMS[0][0], version: '', licence: '', concepts: '' });
@@ -72,10 +73,10 @@ export function CodeSetsWorkspace() {
           <Field label={t('status')}>{(id) => <select id={id} value={status} onChange={(e) => setFilters({ status: e.target.value })}><option value="">{t('filterAll')}</option>{RELEASE_STATUSES.map((s) => <option key={s} value={s}>{label(STATE_LABELS, s, lang)}</option>)}</select>}</Field>
         </FilterBar>
         <Async load={releases}>{(list) => list.length === 0 ? <p className="muted">{t('filterNoMatch')}</p> : (
-        <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('actions')]}
+        <Table paged caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('actions')]}
           rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), <StatusBadge key="s" text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} />,
             <Link key={r.releaseId} className="btn small" to={paths.record('codeSets', r.releaseId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={releases} count={releases.data?.length ?? 0} />
       </Section>
       <Section title={t('csLookup')}>
         <Form busy={look.busy} submitLabel={t('csLookup')} onSubmit={async () => { const c = await look.run(() => api<Concept[]>('GET', `/terminology/codes?system=${encodeURIComponent(lk.system)}&code=${encodeURIComponent(lk.code)}`)); if (c) setFound(c); }}>
@@ -142,7 +143,7 @@ export function CodeSetsRecord({ id }: { id?: string }) {
 
 export function CodeSetsReports() {
   const { t, lang, can } = useSession();
-  const releases = useLoad(() => api<Release[]>('GET', '/terminology/releases'));
+  const releases = usePagedList<Release>('/terminology/releases');
   const exp = useAction();
   const canExport = can('code-sets.export');
   return (
@@ -150,11 +151,11 @@ export function CodeSetsReports() {
       <p className="muted">{t('sourceNote')}</p>
       <Section title={t('csReleases')}>
         <Async load={releases}>{(list) => (
-        <Table caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('sumCount'), t('integrityDigest'), ...(canExport ? [t('actions')] : [])]} numeric={[4]}
+        <Table paged caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('sumCount'), t('integrityDigest'), ...(canExport ? [t('actions')] : [])]} numeric={[4]}
           rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256?.slice(0, 12)}…</span>,
             ...(canExport ? [<button key="x" type="button" className="btn small" disabled={exp.busy} aria-label={`${t('downloadCsvLabel')} ${systemName(r.systemUri)} ${r.version}`}
               onClick={() => exp.run(() => downloadCsv(`/terminology/releases/${encodeURIComponent(r.releaseId)}/impact/export`, `code-set-release-impact-${r.version}.csv`))}>{t('downloadCsvLabel')}</button>] : [])])} />
-        )}</Async>
+        )}</Async><Pager list={releases} count={releases.data?.length ?? 0} />
         {canExport && <p className="muted">{t('repExportHelp')}</p>}
         {exp.status}
       </Section>

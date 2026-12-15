@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.reporting.DashboardService.*;
 import java.util.List;
@@ -18,7 +19,7 @@ class DashboardController {
 
     @GetMapping("/figures") Dashboard figures(@AuthenticationPrincipal Jwt jwt) { return service.dashboard(Principal.from(jwt)); }
     @PostMapping("/snapshots") SnapshotView generate(@AuthenticationPrincipal Jwt jwt, @RequestBody GenerateBody b) { return service.generate(Principal.from(jwt), b.snapshotId(), b.definitionVersion(), b.recipientRef()); }
-    @GetMapping("/snapshots") List<SnapshotView> list(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping("/snapshots") ResponseEntity<List<SnapshotView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/snapshots/{id}") SnapshotView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/snapshots/{id}/decision") SnapshotView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef(), b.acknowledgeLimits()); }
     @PostMapping("/snapshots/{id}/export") SnapshotView export(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.export(Principal.from(jwt), id); }

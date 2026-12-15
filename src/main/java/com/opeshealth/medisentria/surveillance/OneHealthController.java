@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.surveillance;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.surveillance.OneHealthService.*;
 import java.time.Instant;
@@ -23,8 +24,8 @@ class OneHealthController {
     @PostMapping("/signals") SignalView capture(@AuthenticationPrincipal Jwt jwt, @RequestBody CaptureBody b) {
         return service.capture(Principal.from(jwt), b.signalId(), b.signalRef(), b.sector(), b.sourceRef(), b.signalType(), b.areaCode(), b.observedAt(), b.confidence(), b.evidenceRef(), b.labResultId());
     }
-    @GetMapping("/signals") List<SignalView> signals(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String areaCode,
-        @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) { return service.signals(Principal.from(jwt), status, areaCode, from, to); }
+    @GetMapping("/signals") ResponseEntity<List<SignalView>> signals(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String areaCode,
+        @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.signalsPage(Principal.from(jwt), status, areaCode, from, to, cursor, limit).response(); }
     @GetMapping("/signals/{id}") SignalView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/signals/{id}/validation") SignalView validate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ValidateBody b) { return service.validate(Principal.from(jwt), id, b.decision(), b.confidence(), b.reasonCode()); }
     record DispatchBody(UUID attemptId) {}

@@ -290,12 +290,14 @@ class NcdServiceIntegrationTest extends FoundationTestBase {
         assertEquals(atA, ncd.detail(c.as(offA), atA).recordId());
         assertThrows(FoundationExceptions.Missing.class, () -> ncd.detail(c.as(offA), atB));
         assertThrows(FoundationExceptions.Missing.class, () -> ncd.assignFollowUp(c.as(offA), atB, UUID.randomUUID(), clinA, LocalDate.now().plusDays(3), "ROUTINE_REVIEW"));
+        assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and decision='DENY' and reason_code='FACILITY_OUT_OF_SCOPE' and action=?", c.tenant(), "NCD_READ") >= 1, "a cross-facility read is refused and audited: NCD_READ");
+        assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and decision='DENY' and reason_code='FACILITY_OUT_OF_SCOPE' and action=?", c.tenant(), "NCD_FOLLOW_UP_ASSIGN") >= 1, "a cross-facility read is refused and audited: NCD_FOLLOW_UP_ASSIGN");
         assertEquals(clinA, ncd.assignFollowUp(c.as(offA), atA, UUID.randomUUID(), clinA, LocalDate.now().plusDays(3), "ROUTINE_REVIEW").followUp().assignee());
         assertThrows(FoundationExceptions.Rejected.class, () -> ncd.assignFollowUp(c.as(c.ncdOfficer()), atB, UUID.randomUUID(), clinA, LocalDate.now().plusDays(3), "ROUTINE_REVIEW"),
             "a clinician scoped to A cannot be assigned a record held at B");
         UUID ep = episode(c, "link:fx", "CONFIRMED", CODE);
         assertThrows(FoundationExceptions.Rejected.class, () -> ncd.enrol(c.as(clinA), UUID.randomUUID(), ep, "enrolment:fx", "care-plan:fx", b));
-        assertEquals(1, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"));
+        assertEquals(3, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"), "refused commands and, since the facility-scope sweep, refused reads by id");
         assertEquals(a, ncd.enrol(c.as(clinA), UUID.randomUUID(), ep, "enrolment:fx", "care-plan:fx", a).facilityRef());
         assertTrue(ncd.report(c.as(offA)).cells().getFirst().suppressed(), "two active records at A is a small cell");
     }

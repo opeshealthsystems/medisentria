@@ -187,10 +187,14 @@ public class ConsentGovernanceService {
     @Transactional(readOnly = true)
     public PolicyView detail(Principal p, UUID id) { gate.require(p, "CONSENT_POLICY_READ", READ); return view(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads policiesPage. */
     @Transactional(readOnly = true)
-    public List<PolicyView> policies(Principal p) {
+    public List<PolicyView> policies(Principal p) { return Keyset.all((c, n) -> policiesPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<PolicyView> policiesPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "CONSENT_POLICY_LIST", READ);
-        return db.queryForList("select policy_id from ig_policy where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i)).toList();
+        return Keyset.ofIds(db, "ig_policy", "policy_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> view(p, i));
     }
 
     /** Policy inventory and rights cases. */

@@ -327,6 +327,20 @@ begin
     from generate_series(1, 205) n;
 end $$;
 
+-- Paging fixtures for lists that were cut off at a fixed size: 205 monitoring incidents, 205 cold-chain sensors and 205 health workers (more than one page of 200).
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111';
+begin
+  insert into mon_incident(tenant_id,incident_id,service_ref,tenant_scope,severity,metric_ref,slo_target,observed_value,detected_by,created_at)
+    select t, ('99999999-9999-4999-8999-' || lpad(n::text, 12, '0'))::uuid, 'service:paging-seed-' || lpad(n::text, 3, '0'), 'tenant', 'SEV4', 'metric:availability', 0.999, 0.5, 'seed', now() - ((n + 1000) || ' minutes')::interval
+    from generate_series(1, 205) n;
+  insert into cc_sensor(tenant_id,sensor_ref,location_ref,registered_by)
+    select t, 'PAGING-SENSOR-' || lpad(n::text, 3, '0'), 'store:paging-seed', 'seed' from generate_series(1, 205) n;
+  insert into hw_worker(tenant_id,worker_id,practitioner_ref,facility_ref,cadre_code,invited_by,created_at)
+    select t, ('77777777-7777-4777-8777-' || lpad(n::text, 12, '0'))::uuid, 'practitioner:paging-seed-' || lpad(n::text, 3, '0'), 'facility:paging-seed', 'NURSE', 'seed', now() - ((n + 1000) || ' minutes')::interval
+    from generate_series(1, 205) n;
+end $$;
+
 -- Dashboards demo (facility, district, region). Synthetic. Fixed identifiers (5555...). The published geography above gains a small area tree: region SYN-DASH-R1 with districts
 -- SYN-DASH-D1 (health areas H1, H2) and SYN-DASH-D2 (H3), and region SYN-DASH-R2 with district SYN-DASH-D3 (H4). One active facility per health area, each with report obligations that
 -- are overdue (one of two reports received, so the data quality checks find only "1/2" items) and one not yet due. Counts are chosen to show suppression: SYN-DASH-F1 has 3 overdue (small), F2 has 7.
@@ -372,6 +386,10 @@ begin
     ('facility1.synthetic','surveillance_officer','disease_surveillance','facility:55555555-5555-4555-8555-555555550001'),
     ('facility1.synthetic','pharmacist','commodity_monitoring','facility:55555555-5555-4555-8555-555555550001'),
     ('facility1.synthetic','facility_data_officer','data_quality','facility:55555555-5555-4555-8555-555555550001'),
+    ('facility1.synthetic','cold_chain_officer','cold_chain_monitoring','facility:55555555-5555-4555-8555-555555550001'),
+    ('facility1.synthetic','mortality_officer','mortality_surveillance','facility:55555555-5555-4555-8555-555555550001'),
+    ('facility1.synthetic','civil_liaison','civil_registration','facility:55555555-5555-4555-8555-555555550001'),
+    ('facility1.synthetic','vaccinator','immunisation_programme','facility:55555555-5555-4555-8555-555555550001'),
     ('facility2.synthetic','facility_admin','facility_performance','facility:55555555-5555-4555-8555-555555550002'),
     ('districtdash.synthetic','district_data_officer','area_dashboard','area:SYN-DASH-D1'),
     ('districtdash2.synthetic','district_data_officer','area_dashboard','area:SYN-DASH-D2'),

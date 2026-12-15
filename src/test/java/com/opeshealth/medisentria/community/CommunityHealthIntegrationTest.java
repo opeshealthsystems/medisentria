@@ -219,7 +219,10 @@ class CommunityHealthIntegrationTest extends FoundationTestBase {
         assertEquals(1, mine.size()); assertEquals(id, mine.getFirst().taskId());
         assertEquals(id, svc.tasks(a.as(a.sup()), "VISITED", null).getFirst().taskId());
         assertEquals(1, svc.tasks(a.as(a.sup()), null, "geo:CHW-H1").size());
-        assertEquals(200, svc.tasks(a.as(a.sup()), "ASSIGNED", null).size());
+        var firstPage = svc.tasksPage(a.as(a.sup()), "ASSIGNED", null, null, null);
+        assertEquals(200, firstPage.items().size()); assertNotNull(firstPage.nextCursor());
+        assertEquals(600, svc.tasks(a.as(a.sup()), "ASSIGNED", null).size(), "every page, none lost or repeated");
+        assertEquals(600, new java.util.HashSet<>(svc.tasks(a.as(a.sup()), "ASSIGNED", null).stream().map(t -> t.taskId()).toList()).size());
     }
 
     @Test void aCaptureMustBeSignedByTheEnrolledDeviceAndCatchmentsArePublishedAreas() throws Exception { // MS-21 signed offline capture, catchment model

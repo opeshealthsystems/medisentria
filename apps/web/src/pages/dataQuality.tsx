@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Section, StatusBadge, Table, useAction, when, Notice } from '../components/ui';
+import { Async, Field, Section, StatusBadge, Table, useAction, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -17,7 +18,7 @@ function State({ s }: { s: string }) { const { t } = useSession(); return <Statu
 
 export function QualityWorkspace() {
   const { t, can } = useSession();
-  const list = useLoad(() => api<Issue[]>('GET', `${Q}/issues`));
+  const list = usePagedList<Issue>(`${Q}/issues`);
   const detect = useAction();
   const [found, setFound] = useState<string | null>(null);
   const run = async () => { const r = await detect.run(() => api<{ newIssues: number; alreadyKnown: number }>('POST', `${Q}/detections`, {})); if (r) { setFound(t('dqFound', { n: String(r.newIssues), k: String(r.alreadyKnown) })); list.reload(); } };
@@ -31,9 +32,9 @@ export function QualityWorkspace() {
         </Section>)}
       <Section title={t('dqIssues')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('dqNone')}</p> : (
-          <Table caption={t('dqIssues')} head={[t('dqRule'), t('dqSeverity'), t('dqObserved'), t('status'), t('actions')]}
+          <Table paged caption={t('dqIssues')} head={[t('dqRule'), t('dqSeverity'), t('dqObserved'), t('status'), t('actions')]}
             rows={rows.map((i) => [t(`dqr.${i.ruleCode}` as Key), t(`dqv.${i.severity}` as Key), i.observed, <State key="s" s={i.state} />, <Link key={i.issueId} className="btn small" to={paths.record('reportsDataQuality', i.issueId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

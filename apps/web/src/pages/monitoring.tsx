@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -33,7 +34,7 @@ export function MonitoringWorkspace() {
   const [filter, setFilter] = useState({ status: '', search: '', periodStart: '', periodEnd: '' });
   const [applied, setApplied] = useState(filter);
   const qs = new URLSearchParams(Object.entries(applied).filter(([, v]) => v)).toString();
-  const list = useLoad(() => api<Incident[]>('GET', `${A}/incidents${qs ? `?${qs}` : ''}`), [qs]);
+  const list = usePagedList<Incident>(`${A}/incidents${qs ? `?${qs}` : ''}`);
   const detect = useAction();
   const [f, setF] = useState({ serviceRef: '', tenantScope: 'tenant', severity: 'SEV2', metricRef: '', sloTarget: '0.999', observedValue: '' });
   const doDetect = async () => {
@@ -63,9 +64,9 @@ export function MonitoringWorkspace() {
           <Field label={t('monTo')}>{(id) => <input id={id} type="date" value={filter.periodEnd} onChange={(e) => setFilter({ ...filter, periodEnd: e.target.value })} />}</Field>
         </Form>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('monNone')}</p> : (
-          <Table caption={t('monList')} head={[t('monService'), t('monSeverity'), t('monBurn'), t('status'), t('actions')]}
+          <Table paged caption={t('monList')} head={[t('monService'), t('monSeverity'), t('monBurn'), t('status'), t('actions')]}
             rows={rows.map((x) => [x.serviceRef, t(`monsev.${x.severity}` as Key), String(x.burnRate), <IStatus key="s" s={x.status} />, <Link key={x.incidentId} className="btn small" to={paths.record('operationsMonitoring', x.incidentId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

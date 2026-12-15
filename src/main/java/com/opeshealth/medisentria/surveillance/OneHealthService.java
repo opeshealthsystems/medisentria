@@ -109,7 +109,7 @@ public class OneHealthService {
         if (!prior.isEmpty()) {
             // A replay must not reveal a signal outside the caller's current areas (a scope may have been narrowed since the first capture).
             if (scope != null && !Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from oh_signal s where s.tenant_id=? and s.signal_id=? and " + IN_AREAS + ")", Boolean.class, t, signalId, scope, scope, scope, scope)))
-                throw new FoundationExceptions.Missing();
+                throw gate.outOfScope(p, "ONE_HEALTH_CAPTURE", "oh_signal", signalId.toString(), PURPOSE_NAME);
             Object[] o = prior.getFirst();
             if (o[0].equals(signalRef) && o[1].equals(sector) && o[2].equals(sourceRef) && o[3].equals(signalType) && o[4].equals(areaCode) && same((Instant) o[5], observedAt) && o[6].equals(confidence)
                 && o[7].equals(evidenceRef) && Objects.equals(o[8], labResultId)) return view(t, signalId);
@@ -244,7 +244,10 @@ public class OneHealthService {
     public SignalView detail(Principal p, UUID id) {
         String[] scope = areas(p, gate.requireScoped(p, "ONE_HEALTH_VIEW", READ));
         if (scope != null && !Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from oh_signal s where s.tenant_id=? and s.signal_id=? and " + IN_AREAS + ")", Boolean.class, p.scope().tenantId(), id, scope, scope, scope, scope)))
-            throw new FoundationExceptions.Missing(); // outside the caller's facility areas: not found
+        {   // not found when it does not exist in this tenant; a scope violation (audited) only when it exists outside the caller's facility areas
+            if (db.queryForList("select 1 from oh_signal where tenant_id=? and signal_id=?", Integer.class, p.scope().tenantId(), id).isEmpty()) throw new FoundationExceptions.Missing();
+            throw gate.outOfScope(p, "ONE_HEALTH_VIEW", "oh_signal", id.toString(), PURPOSE_NAME);
+        }
         SignalView v = view(p.scope().tenantId(), id);
         audit.record(p, "ONE_HEALTH_VIEW", "oh_signal", id.toString(), PURPOSE_NAME, "VIEWED");
         return v;
@@ -252,16 +255,19 @@ public class OneHealthService {
 
     /** Signals in the tenant, newest first, optionally filtered by status, area and observation period. */
     @Transactional
-    public List<SignalView> signals(Principal p, String status, String areaCode, Instant from, Instant to) {
+    public List<SignalView> signals(Principal p, String status, String areaCode, Instant from, Instant to) { return Keyset.all((c, n) -> signalsPage(p, status, areaCode, from, to, c, n)); }
+
+    @Transactional
+    public Keyset.Page<SignalView> signalsPage(Principal p, String status, String areaCode, Instant from, Instant to, String cursor, Integer limit) {
         String[] scope = areas(p, gate.requireScoped(p, "ONE_HEALTH_LIST", READ));
         if (status != null) Check.in(status, STATUSES, "status");
         if (areaCode != null) Check.match(areaCode, Check.CODE, "areaCode");
         UUID t = p.scope().tenantId();
-        // The status and area-scope predicates run in SQL before the limit, so a filtered page is never emptied by newer signals of another status or area.
-        var out = db.queryForList("select s.signal_id from oh_signal s where s.tenant_id=? and " + IN_AREAS + " and (?::varchar is null or (" + STATUS_SQL + ")=?) and (?::varchar is null or s.area_code=?)"
-            + " and (?::timestamptz is null or s.observed_at>=?) and (?::timestamptz is null or s.observed_at<?) order by s.created_at desc limit 200",
-            UUID.class, t, scope, scope, scope, scope, status, status, areaCode, areaCode, from == null ? null : Timestamp.from(from), from == null ? null : Timestamp.from(from), to == null ? null : Timestamp.from(to), to == null ? null : Timestamp.from(to))
-            .stream().map(i -> view(t, i)).toList();
+        // The status and area-scope predicates run in SQL before the page cut, so a filtered page is never emptied by newer signals of another status or area.
+        var out = Keyset.ofIds(db, "oh_signal s", "s.signal_id", "s.created_at", " and " + IN_AREAS + " and (?::varchar is null or (" + STATUS_SQL + ")=?) and (?::varchar is null or s.area_code=?)"
+            + " and (?::timestamptz is null or s.observed_at>=?) and (?::timestamptz is null or s.observed_at<?)", t,
+            new Object[] { scope, scope, scope, scope, status, status, areaCode, areaCode, from == null ? null : Timestamp.from(from), from == null ? null : Timestamp.from(from), to == null ? null : Timestamp.from(to), to == null ? null : Timestamp.from(to) },
+            cursor, limit, i -> view(t, i));
         audit.record(p, "ONE_HEALTH_LIST", "oh_signal", "*", PURPOSE_NAME, "LISTED");
         return out;
     }

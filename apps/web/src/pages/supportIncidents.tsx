@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
@@ -60,7 +61,7 @@ export function SupportIncidentsWorkspace() {
   const setStatus = (v: string) => setFilters({ status: v });
   const [search, setSearch] = useState('');
   const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(search ? { search } : {}) }).toString();
-  const list = useLoad(() => api<SupportCase[]>('GET', `${B}/cases${qs ? `?${qs}` : ''}`), [qs]);
+  const list = usePagedList<SupportCase>(`${B}/cases${qs ? `?${qs}` : ''}`);
   return (
     <Page areaKey="supportIncidents" kind="workspace" title={t('nav.supportIncidents')} description={t('desc.supportIncidents')}>
       <Notice kind="info" role="note">{t('supNote')}</Notice>
@@ -71,8 +72,8 @@ export function SupportIncidentsWorkspace() {
           <Field label={t('supSearch')}>{(id) => <input id={id} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={200} />}</Field>
         </FilterBar>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('supNone')}</p> : (
-          <Table caption={t('supList')} head={[t('supTicket'), t('supCategory'), t('supSeverity'), t('supStatus'), t('actions')]}
-            rows={rows.map((x) => [x.ticketRef, t(`supc.${x.category}` as Key), t(`supv.${x.severity}` as Key), <Stage key="s" s={x.status} />, <Link key={x.caseId} className="btn small" to={paths.record('supportIncidents', x.caseId)}>{t('openRecord')}</Link>])} />)}</Async>
+          <Table paged caption={t('supList')} head={[t('supTicket'), t('supCategory'), t('supSeverity'), t('supStatus'), t('actions')]}
+            rows={rows.map((x) => [x.ticketRef, t(`supc.${x.category}` as Key), t(`supv.${x.severity}` as Key), <Stage key="s" s={x.status} />, <Link key={x.caseId} className="btn small" to={paths.record('supportIncidents', x.caseId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

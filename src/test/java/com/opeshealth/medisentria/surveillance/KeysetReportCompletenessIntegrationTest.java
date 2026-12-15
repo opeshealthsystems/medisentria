@@ -17,6 +17,7 @@ class KeysetReportCompletenessIntegrationTest extends FoundationTestBase {
     @Autowired ExchangeService exchange;
     @Autowired OutbreakService outbreak;
     @Autowired WorkflowService workflow;
+    @Autowired com.opeshealth.medisentria.documents.DocumentService documents;
 
     @Test void exchangeReportCountsEveryPendingMessage() {
         UUID t = UUID.randomUUID(); String admin = subject("ex");
@@ -54,5 +55,15 @@ class KeysetReportCompletenessIntegrationTest extends FoundationTestBase {
         var r = workflow.report(principal(t, reviewer));
         assertEquals(250, r.running());
         assertEquals(250L, r.byDefinition().get("PAGE_FLOW v1"));
+    }
+
+    @Test void documentReportCountsEveryDocumentAndRetentionException() {
+        UUID t = UUID.randomUUID(); String officer = subject("doc");
+        grant(t, officer, "document_officer", "document_management");
+        adminSql("insert into doc_document(tenant_id,doc_id,owner_ref,subject_ref,classification,content_type,retention_until,created_by,created_at)"
+            + " select ?, gen_random_uuid(), 'owner:syn', 'subject:syn-' || n, 'INTERNAL', 'text/plain', current_date - 1, 'fixture', now() - (n || ' minutes')::interval from generate_series(1,250) n", t);
+        var r = documents.report(principal(t, officer));
+        assertEquals(250L, r.byState().values().stream().mapToLong(Long::longValue).sum(), "every document is counted, not one page");
+        assertEquals(250, r.retentionExpiredNotDisposed(), "the oldest documents are on the last page");
     }
 }

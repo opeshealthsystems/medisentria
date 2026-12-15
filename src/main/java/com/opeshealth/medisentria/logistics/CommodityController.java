@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.logistics;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.logistics.CommodityService.*;
 import java.math.BigDecimal;
@@ -23,7 +24,7 @@ class CommodityController {
     private final CommodityService service;
     CommodityController(CommodityService service) { this.service = service; }
 
-    @GetMapping("/conversions") List<ConversionView> conversions(@AuthenticationPrincipal Jwt jwt) { return service.conversions(Principal.from(jwt)); }
+    @GetMapping("/conversions") ResponseEntity<List<ConversionView>> conversions(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.conversionsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/conversions") ConversionView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody ConversionBody b) { return service.proposeConversion(Principal.from(jwt), b.conversionId(), b.productCode(), b.fromUnit(), b.baseUnit(), b.factor()); }
     @PostMapping("/conversions/{id}/decision") ConversionView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideConversion(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @GetMapping("/positions") CommodityService.Page positions(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search,
@@ -39,8 +40,8 @@ class CommodityController {
     }
     record PullBody(UUID runId, String sourceRef) {}
     @PostMapping("/source-pulls") PullView pull(@AuthenticationPrincipal Jwt jwt, @RequestBody PullBody b) { return service.pull(Principal.from(jwt), b.runId(), b.sourceRef()); }
-    @GetMapping("/source-pulls") List<PullView> pulls(@AuthenticationPrincipal Jwt jwt) { return service.pulls(Principal.from(jwt)); }
-    @GetMapping("/redistributions") List<RedistributionView> redistributions(@AuthenticationPrincipal Jwt jwt) { return service.redistributions(Principal.from(jwt)); }
+    @GetMapping("/source-pulls") ResponseEntity<List<PullView>> pulls(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.pullsPage(Principal.from(jwt), cursor, limit).response(); }
+    @GetMapping("/redistributions") ResponseEntity<List<RedistributionView>> redistributions(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.redistributionsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/redistributions/{id}/response") RedistributionView respond(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ResponseBody b) { return service.respond(Principal.from(jwt), id, b.decision(), b.ref()); }
     @PostMapping("/redistributions/{id}/receipt") RedistributionView receipt(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReceiptBody b) { return service.reconcileReceipt(Principal.from(jwt), id, b.receiptRef(), b.receivedBaseQuantity()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) LocalDate periodStart, @RequestParam(required = false) LocalDate periodEnd) {

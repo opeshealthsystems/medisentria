@@ -245,13 +245,14 @@ class TuberculosisServiceIntegrationTest extends FoundationTestBase {
         assertEquals(1, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"));
         assertEquals(1, tb.list(c.as(offA)).size()); assertTrue(tb.list(c.as(offB)).isEmpty());
         assertThrows(FoundationExceptions.Missing.class, () -> tb.detail(c.as(offB), rec));
+        assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and decision='DENY' and reason_code='FACILITY_OUT_OF_SCOPE' and action=?", c.tenant(), "TB_RECORD_ACCESS") >= 1, "a cross-facility read is refused and audited: TB_RECORD_ACCESS");
         // A transfer makes the record visible to the receiving side so it can acknowledge; only the receiving side may acknowledge.
         UUID tr = UUID.randomUUID();
         tb.requestTransfer(c.as(offA), rec, tr, "transfer:fa", b);
         assertEquals(rec, tb.detail(c.as(offB), rec).recordId());
         String offA2 = subject("tboA2"); grant(c.tenant(), offA2, "tb_programme_officer", "tb_programme", a);
         assertThrows(FoundationExceptions.Rejected.class, () -> tb.acknowledgeTransfer(c.as(offA2), rec, tr, "ACCEPTED", "RECEIVED"), "the sending side cannot acknowledge");
-        assertEquals(2, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"));
+        assertEquals(3, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"), "refused commands and, since the facility-scope sweep, refused reads by id");
         assertEquals(b, tb.acknowledgeTransfer(c.as(offB), rec, tr, "ACCEPTED", "RECEIVED").holdingFacility());
         assertThrows(FoundationExceptions.Missing.class, () -> tb.detail(c.as(offA), rec), "after acceptance the sending facility no longer sees it");
         assertEquals(1, tb.list(c.as(offB)).size());

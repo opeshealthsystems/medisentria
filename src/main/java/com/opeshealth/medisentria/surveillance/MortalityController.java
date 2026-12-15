@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.surveillance;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.surveillance.MortalityService.*;
 import java.time.Instant;
@@ -21,7 +22,7 @@ class MortalityController {
     MortalityController(MortalityService service) { this.service = service; }
 
     @PostMapping("/records") RecordView receive(@AuthenticationPrincipal Jwt jwt, @RequestBody ReceiveBody b) { return service.receive(Principal.from(jwt), b.recordId(), b.recordRef(), b.episodeId(), b.outcomeId(), b.outcome(), b.eventTime(), b.evidenceKind(), b.evidenceRef(), b.sourceVersion()); }
-    @GetMapping("/records") List<Summary> records(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status) { return service.records(Principal.from(jwt), status); }
+    @GetMapping("/records") ResponseEntity<List<Summary>> records(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.recordsPage(Principal.from(jwt), status, cursor, limit).response(); }
     @GetMapping("/records/{id}") RecordView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/records/{id}/outcomes") RecordView correct(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CorrectBody b) { return service.correctOutcome(Principal.from(jwt), id, b.outcomeId(), b.supersedesOutcomeId(), b.outcome(), b.eventTime(), b.evidenceKind(), b.evidenceRef(), b.sourceVersion(), b.reasonCode()); }
     @PostMapping("/records/{id}/certificates") RecordView certify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CertifyBody b) { return service.certify(Principal.from(jwt), id, b.certificateId(), b.supersedesCertificateId(), b.reasonCode(), b.certifierRef(), b.manner(), b.pregnancy(), b.autopsy(), b.lines()); }

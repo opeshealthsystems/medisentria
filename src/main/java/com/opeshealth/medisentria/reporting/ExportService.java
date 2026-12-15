@@ -135,10 +135,14 @@ public class ExportService {
     @Transactional(readOnly = true)
     public ExportView detail(Principal p, UUID id) { gate.require(p, "EXPORT_READ", READ); return view(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<ExportView> list(Principal p) {
+    public List<ExportView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ExportView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "EXPORT_LIST", READ);
-        return db.queryForList("select export_id from ex_export where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i)).toList();
+        return Keyset.ofIds(db, "ex_export", "export_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> view(p, i));
     }
 
     @Transactional(readOnly = true)

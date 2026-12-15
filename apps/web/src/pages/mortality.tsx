@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Notice, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Notice, Section, StatusBadge, Table, useAction, useRequestKey, when, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -65,7 +66,7 @@ export function MortalityWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
   const [status, setStatus] = useState('');
-  const list = useLoad(() => api<Summary[]>('GET', `${V}/records${status ? `?status=${status}` : ''}`), [status]);
+  const list = usePagedList<Summary>(`${V}/records${status ? `?status=${status}` : ''}`);
   return (
     <Page areaKey="surveillanceMortality" kind="workspace" title={t('nav.surveillanceMortality')} description={t('desc.surveillanceMortality')}>
       <Notice kind="info" role="note">{t('moNote')}</Notice>
@@ -77,9 +78,9 @@ export function MortalityWorkspace() {
             {['OUTCOME_RECORDED', 'AWAITING_CERTIFICATE', 'AWAITING_CODING', 'CODED', 'REVIEWED'].map((s) => <option key={s} value={s}>{t(`mos.${s}` as Key)}</option>)}
           </select>)}</Field>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('moNone')}</p> : (
-          <Table caption={t('moRecords')} head={[t('moRef'), t('moOutcome'), t('moEventTime'), t('moStage'), t('moExceptions'), t('actions')]}
+          <Table paged caption={t('moRecords')} head={[t('moRef'), t('moOutcome'), t('moEventTime'), t('moStage'), t('moExceptions'), t('actions')]}
             rows={rows.map((x) => [x.recordRef, t(`moo.${x.outcome}` as Key), when(x.eventTime, lang), <Stage key="s" s={x.status} />, String((x.discrepancies ?? []).length),
-              <Link key={x.recordId} className="btn small" to={paths.record('surveillanceMortality', x.recordId)}>{t('openRecord')}</Link>])} />)}</Async>
+              <Link key={x.recordId} className="btn small" to={paths.record('surveillanceMortality', x.recordId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

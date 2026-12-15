@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -99,7 +100,7 @@ export function DashboardRecordPage({ id }: { id?: string }) {
 export function DashboardReports() {
   const { t, can } = useSession();
   const nav = useNavigate();
-  const list = useLoad(() => api<Snapshot[]>('GET', `${D}/snapshots`));
+  const list = usePagedList<Snapshot>(`${D}/snapshots`);
   const gen = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ definitionVersion: 'v1', recipientRef: '' });
@@ -120,9 +121,9 @@ export function DashboardReports() {
         </Section>)}
       <Section title={t('dashSnapshots')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('dashNone')}</p> : (
-          <Table caption={t('dashSnapshots')} head={[t('dashDefinition'), t('dashRecipient'), t('status'), t('dashExports'), t('actions')]}
+          <Table paged caption={t('dashSnapshots')} head={[t('dashDefinition'), t('dashRecipient'), t('status'), t('dashExports'), t('actions')]}
             rows={rows.map((r) => [r.definitionVersion, r.recipientRef, t(`dashst.${r.state}` as Key), String(r.exports), <Link key={r.snapshotId} className="btn small" to={paths.record('dashboard', r.snapshotId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

@@ -203,7 +203,9 @@ class AntimicrobialResistanceIntegrationTest extends FoundationTestBase {
         var received = svc.observations(c.as(c.amr()), period(), "RECEIVED");
         assertEquals(1, received.size()); assertEquals(pending.observationId(), received.getFirst().observationId());
         assertEquals(300, svc.observations(c.as(c.amr()), period(), "QUARANTINED").size());
-        assertEquals(300, svc.observations(c.as(c.amr()), period(), null).size(), "unfiltered list stays bounded");
+        var firstPage = svc.observationsPage(c.as(c.amr()), period(), null, null, null);
+        assertEquals(200, firstPage.items().size()); assertNotNull(firstPage.nextCursor());
+        assertEquals(301, svc.observations(c.as(c.amr()), period(), null).size(), "the array method walks every page");
     }
 
     @Test void codesOutsideTheActiveReleaseCannotBeValidatedOrCounted() { // MS-22 code-set enforcement

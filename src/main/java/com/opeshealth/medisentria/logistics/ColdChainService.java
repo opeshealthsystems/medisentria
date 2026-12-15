@@ -45,6 +45,10 @@ public class ColdChainService {
     public record Report(long readings, long notAssessed, long excursions, long openExcursions, long awaitingQuarantineRequest, long openQuarantines, long released, long discarded, long retestPending, long reconciled,
         long unknownSensorAlerts, long uncalibratedSensorAlerts, long sensorsWithOpenAlert, long sensorsSilent, long sensorsNeverReported, long dispositioned, Long averageMinutesToDisposition) {}
 
+    public record LinkView(UUID linkId, String locationRef, UUID facilityRef, String proposedBy, String state, String decidedBy, String approvalRef) {}
+    /** Cold-chain figures for a set of facilities. A null watermark means the facilities have no governed location link with any reading: unknown, never zero. */
+    public record FacilityFigures(Instant watermark, long openExcursions, long openQuarantines) {}
+
     private final JdbcTemplate db;
     private final Gate gate;
     private final AuditService audit;
@@ -53,6 +57,9 @@ public class ColdChainService {
     private static Instant micros(Instant i) { return i.truncatedTo(ChronoUnit.MICROS); }
 
     // ---- registry ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+    /** Rows read per step when walking back through an outside-range run (a batch size, not a cap on the run). */
+    private static final int RUN_BATCH = 1000;
 
     @Transactional
     public SensorView registerSensor(Principal p, String sensorRef, String locationRef) {
@@ -113,6 +120,105 @@ public class ColdChainService {
         var r = db.query("select lot_ref,product_ref,location_ref,source_owner from cc_lot where tenant_id=? and lot_id=?", (rs, n) -> new LotView(lotId, rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)), p.scope().tenantId(), lotId);
         if (r.isEmpty()) throw new FoundationExceptions.Missing();
         return r.getFirst();
+    }
+
+    // ---- governed facility links -------------------------------------------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Links a cold-chain location (the free text on sensors and lots) to a registered, activated facility, or (facility null) withdraws its link. Nothing changes until a different person
+     * approves, because a link decides whose dashboard shows the location's excursions. A location can carry one current link: the latest approved decision.
+     */
+    @Transactional
+    public LinkView proposeLink(Principal p, UUID linkId, String locationRef, UUID facilityRef) {
+        gate.require(p, "COLDCHAIN_LINK_PROPOSE", OFFICER);
+        Check.required(linkId, "linkId"); Check.match(locationRef, Check.OPAQUE, "locationRef");
+        UUID t = p.scope().tenantId();
+        var prior = db.query("select location_ref,facility_ref from cc_location_link where tenant_id=? and link_id=?", (rs, n) -> new Object[] { rs.getString(1), rs.getObject(2, UUID.class) }, t, linkId);
+        if (!prior.isEmpty()) {
+            Object[] o = prior.getFirst();
+            if (o[0].equals(locationRef) && Objects.equals(o[1], facilityRef)) return link(p, linkId);
+            throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
+        }
+        if (db.queryForList("select 1 from (select location_ref from cc_sensor where tenant_id=? union select location_ref from cc_lot where tenant_id=?) x where location_ref=?", Integer.class, t, t, locationRef).isEmpty())
+            throw gate.reject(p, "COLDCHAIN_LINK_PROPOSE", "cc_location_link", linkId.toString(), "cold_chain_monitoring", "LOCATION_UNKNOWN");
+        if (facilityRef != null && !facilityActive(t, facilityRef)) throw gate.reject(p, "COLDCHAIN_LINK_PROPOSE", "cc_location_link", linkId.toString(), "cold_chain_monitoring", "FACILITY_NOT_ACTIVE");
+        if (facilityRef == null && currentLinkOf(t, locationRef) == null) throw gate.reject(p, "COLDCHAIN_LINK_PROPOSE", "cc_location_link", linkId.toString(), "cold_chain_monitoring", "NO_CURRENT_LINK");
+        db.update("insert into cc_location_link(tenant_id,link_id,location_ref,facility_ref,proposed_by) values (?,?,?,?,?)", t, linkId, locationRef, facilityRef, p.actor());
+        audit.record(p, "COLDCHAIN_LINK_PROPOSE", "cc_location_link", linkId.toString(), "cold_chain_monitoring", "PROPOSED");
+        return link(p, linkId);
+    }
+
+    /** Approval by a reviewer with step-up who did not propose the link. A later approved link for the same location replaces the earlier one. */
+    @Transactional
+    public LinkView decideLink(Principal p, UUID linkId, String decision, String approvalRef) {
+        gate.require(p, "COLDCHAIN_LINK_DECIDE", APPROVE);
+        Check.required(linkId, "linkId"); Check.in(decision, Set.of("APPROVE", "REJECT"), "decision"); Check.match(approvalRef, Check.REF, "approvalRef");
+        LinkView v = link(p, linkId);
+        String target = decision.equals("APPROVE") ? "APPROVED" : "REJECTED";
+        if (v.state().equals(target)) return v;
+        if (!v.state().equals("PROPOSED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + v.state());
+        if (p.actor().equals(v.proposedBy())) throw gate.reject(p, "COLDCHAIN_LINK_DECIDE", "cc_location_link", linkId.toString(), "cold_chain_monitoring", "PROPOSER_CANNOT_APPROVE");
+        if (target.equals("APPROVED") && v.facilityRef() != null && !facilityActive(p.scope().tenantId(), v.facilityRef()))
+            throw gate.reject(p, "COLDCHAIN_LINK_DECIDE", "cc_location_link", linkId.toString(), "cold_chain_monitoring", "FACILITY_NOT_ACTIVE");
+        db.update("insert into cc_location_link_decision(tenant_id,link_id,decision,approval_ref,actor) values (?,?,?,?,?)", p.scope().tenantId(), linkId, target, approvalRef, p.actor());
+        audit.record(p, "COLDCHAIN_LINK_DECIDE", "cc_location_link", linkId.toString(), "cold_chain_monitoring", target);
+        return link(p, linkId);
+    }
+
+    private boolean facilityActive(UUID t, UUID facilityRef) {
+        return !db.queryForList("select 1 from (select distinct on (facility_ref) facility_ref,state from facility_event where tenant_id=? and facility_ref=? order by facility_ref,revision desc,seq desc) x where state='ACTIVATED'",
+            Integer.class, t, facilityRef).isEmpty();
+    }
+
+    /** The facility a location is currently linked to (latest approved decision), or null when it has none or the latest approved decision withdrew the link. */
+    private UUID currentLinkOf(UUID t, String locationRef) {
+        var r = db.queryForList("select l.facility_ref from cc_location_link l join cc_location_link_decision d on d.tenant_id=l.tenant_id and d.link_id=l.link_id and d.decision='APPROVED'"
+            + " where l.tenant_id=? and l.location_ref=? order by d.seq desc limit 1", UUID.class, t, locationRef);
+        return r.isEmpty() ? null : r.getFirst();
+    }
+
+    private LinkView link(Principal p, UUID id) {
+        var r = db.query("select l.location_ref,l.facility_ref,l.proposed_by,d.decision,d.actor,d.approval_ref from cc_location_link l left join cc_location_link_decision d on d.tenant_id=l.tenant_id and d.link_id=l.link_id where l.tenant_id=? and l.link_id=?",
+            (rs, n) -> new LinkView(id, rs.getString(1), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4) == null ? "PROPOSED" : rs.getString(4), rs.getString(5), rs.getString(6)), p.scope().tenantId(), id);
+        if (r.isEmpty()) throw new FoundationExceptions.Missing();
+        return r.getFirst();
+    }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<LinkView> linksPage(Principal p, String cursor, Integer limit) {
+        gate.require(p, "COLDCHAIN_LINK_LIST", READ);
+        return Keyset.ofIds(db, "cc_location_link", "link_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> link(p, i));
+    }
+
+    /** Current approved link per location, restricted to these facilities (an empty set reads nothing). */
+    private static final String LINKED = "with cur as (select distinct on (l.location_ref) l.location_ref,l.facility_ref from cc_location_link l join cc_location_link_decision d on d.tenant_id=l.tenant_id and d.link_id=l.link_id and d.decision='APPROVED'"
+        + " where l.tenant_id=? order by l.location_ref,d.seq desc), mine as (select location_ref from cur where facility_ref = any(?::uuid[])) ";
+
+    /**
+     * Open excursions and open quarantines at the locations governed-linked to exactly these facilities, for roll-up dashboards that enforce their own authorisation. An excursion belongs to the
+     * location of its lot as linked today. A reading belongs to the location of its lot (the same attribution as its excursions), whatever location its sensor is registered at. Facilities without any approved link, or whose linked locations never reported, give a null watermark (no data, never zero).
+     */
+    @Transactional(readOnly = true)
+    public FacilityFigures figuresForFacilities(Principal p, Set<UUID> facilities) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        UUID t = p.scope().tenantId();
+        UUID[] fac = (facilities == null ? Set.<UUID>of() : facilities).toArray(UUID[]::new);
+        if (fac.length == 0) return new FacilityFigures(null, 0, 0);
+        java.sql.Timestamp mark = db.queryForObject(LINKED + "select max(r.received_at) from cc_reading r join cc_lot l on l.tenant_id=r.tenant_id and l.lot_ref=r.lot_ref where r.tenant_id=? and l.location_ref in (select location_ref from mine)",
+            java.sql.Timestamp.class, t, fac, t);
+        if (mark == null) return new FacilityFigures(null, 0, 0);
+        var rows = db.query(LINKED + "select (select coalesce(s.state,'REQUESTED') from cc_quarantine_request q left join cc_quarantine_response s on s.tenant_id=q.tenant_id and s.request_id=q.request_id where q.tenant_id=e.tenant_id and q.excursion_id=e.excursion_id order by q.seq desc limit 1),"
+            + " (select d.decision from cc_disposition d where d.tenant_id=e.tenant_id and d.excursion_id=e.excursion_id order by d.seq desc limit 1),"
+            + " exists(select 1 from cc_reconciliation x where x.tenant_id=e.tenant_id and x.excursion_id=e.excursion_id)"
+            + " from cc_excursion e join cc_lot l on l.tenant_id=e.tenant_id and l.lot_id=e.lot_id where e.tenant_id=? and l.location_ref in (select location_ref from mine)",
+            (rs, n) -> new Object[] { rs.getString(1), rs.getString(2), rs.getBoolean(3) }, t, fac, t);
+        long open = 0, quarantine = 0;
+        for (Object[] r : rows) {
+            String state = ColdChainRules.state((String) r[0], (String) r[1], (boolean) r[2]);
+            if (!ColdChainRules.RECONCILED.equals(state)) open++;
+            if (ColdChainRules.openQuarantine(state)) quarantine++;
+        }
+        return new FacilityFigures(mark.toInstant(), open, quarantine);
     }
 
     // ---- product policies --------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -199,9 +305,15 @@ public class ColdChainService {
         }
         Instant outsideSince = null;
         if (state == SensorState.CALIBRATED && limits != null) {
-            var earlier = db.query("select observed_at,assessment from cc_reading where tenant_id=? and sensor_ref=? and lot_ref=? and observed_at<? order by observed_at desc limit 1000",
-                (rs, n) -> new Object[] { rs.getTimestamp(1).toInstant(), rs.getString(2) }, t, sensorRef, lotRef, Timestamp.from(micros(observedAt)));
-            for (Object[] e : earlier) { if (!ColdChainRules.continuesOutsideRun((String) e[1])) break; outsideSince = (Instant) e[0]; }
+            // The outside-range run is read back page by page until it ends, so a long run is never cut short (a cap would shorten the time outside and could hide an excursion).
+            Timestamp before = Timestamp.from(micros(observedAt));
+            boolean ended = false;
+            while (!ended) {
+                var earlier = db.query("select observed_at,assessment from cc_reading where tenant_id=? and sensor_ref=? and lot_ref=? and observed_at<? order by observed_at desc limit ?",
+                    (rs, n) -> new Object[] { rs.getTimestamp(1), rs.getString(2) }, t, sensorRef, lotRef, before, RUN_BATCH);
+                for (Object[] e : earlier) { if (!ColdChainRules.continuesOutsideRun((String) e[1])) { ended = true; break; } outsideSince = ((Timestamp) e[0]).toInstant(); before = (Timestamp) e[0]; }
+                if (earlier.size() < RUN_BATCH) ended = true;
+            }
         }
         String assessment = ColdChainRules.assess(state, limits, reading, observedAt, outsideSince);
         UUID excursionId = null;
@@ -240,10 +352,20 @@ public class ColdChainService {
     @Transactional(readOnly = true)
     public List<AlertView> alerts(Principal p) { gate.require(p, "COLDCHAIN_READ", READ); return alertList(p.scope().tenantId()); }
 
+    /** Every sensor, read page by page; the web reads sensorsPage. */
     @Transactional(readOnly = true)
-    public List<SensorView> sensors(Principal p) {
+    public List<SensorView> sensors(Principal p) { return Keyset.all((c, n) -> sensorsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<SensorView> sensorsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "COLDCHAIN_READ", READ);
-        return db.queryForList("select sensor_ref from cc_sensor where tenant_id=? order by sensor_ref limit 500", String.class, p.scope().tenantId()).stream().map(s -> sensor(p, s)).toList();
+        var after = Keyset.afterRef(cursor);
+        int size = Keyset.size(limit);
+        // Newest first like every other list, so a sensor registered a moment ago is on the first page; the reference breaks ties.
+        var rows = db.query("select sensor_ref, created_at from cc_sensor where tenant_id=? and " + Keyset.seekRef("created_at", "sensor_ref") + " order by created_at desc, sensor_ref desc limit ?",
+            (rs, n) -> new Object[] { rs.getString(1), rs.getObject(2, java.time.OffsetDateTime.class).toInstant() }, Keyset.binds(after, size, p.scope().tenantId()));
+        var pg = Keyset.refPage(rows, size, r -> (Instant) r[1], r -> (String) r[0]);
+        return new Keyset.Page<>(pg.items().stream().map(r -> sensor(p, (String) r[0])).toList(), pg.nextCursor());
     }
     @Transactional(readOnly = true)
     public List<LotView> lots(Principal p) { return lotsPage(p, null, null).items(); }

@@ -243,7 +243,7 @@ public class TuberculosisService {
 
     private RecordView scoped(Principal p, Set<String> scopes, UUID recordId) {
         RecordView v = record(p, recordId);
-        if (!visible(scopes, v)) throw new FoundationExceptions.Missing();
+        if (!visible(scopes, v)) throw gate.outOfScope(p, "TB_RECORD_ACCESS", "tb_enrolment", recordId.toString(), PURPOSE_NAME);
         return v;
     }
 

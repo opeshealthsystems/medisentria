@@ -218,14 +218,17 @@ public class TenantLifecycleService {
 
     /** Tenancies in the register, newest first, optionally filtered by status and by a search over organisation and registration references. */
     @Transactional(readOnly = true)
-    public List<TenancyView> tenancies(Principal p, String status, String search) {
+    public List<TenancyView> tenancies(Principal p, String status, String search) { return Keyset.all((c, n) -> tenanciesPage(p, status, search, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<TenancyView> tenanciesPage(Principal p, String status, String search, String cursor, Integer limit) {
         gate.require(p, "TENANCY_LIST", READ);
         if (status != null && !status.isBlank()) Check.in(status, STATES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 200) throw new IllegalArgumentException("Invalid search");
-        return db.queryForList("select request_id from tl_request where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i))
-            .filter(v -> status == null || status.isBlank() || v.status().equals(status))
-            .filter(v -> q.isEmpty() || v.organisationRef().toLowerCase(Locale.ROOT).contains(q) || v.registrationRef().toLowerCase(Locale.ROOT).contains(q)).toList();
+        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "tl_request", "request_id", "created_at", "", p.scope().tenantId(), new Object[0], c, n, i -> view(p, i)),
+            v -> (status == null || status.isBlank() || v.status().equals(status))
+                && (q.isEmpty() || v.organisationRef().toLowerCase(Locale.ROOT).contains(q) || v.registrationRef().toLowerCase(Locale.ROOT).contains(q)));
     }
 
     /** Onboarding pipeline and tenant health. The mean time to activation is null (not zero) when no tenancy has been activated. */

@@ -1,10 +1,11 @@
 import { ConfirmButton } from '../components/ConfirmButton';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, downloadCsv } from '../api';
+import { api, ApiError, downloadCsv } from '../api';
 import type { Key } from '../i18n';
 import { ACCOUNT_STATUSES, accountRecordId, accountsPath, parseRecordId, periodQuery, periodValid } from './accountSecurityQuery';
-import { Async, Field, Form, Section, Table, useAction, when } from '../components/ui';
+import { Async, Field, Form, Pager, Section, Table, useAction, when } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { eventText, reasonText } from '../codes';
@@ -62,14 +63,17 @@ export function AccountSecurityWorkspace() {
 
 function SecurityEvents({ refresh }: { refresh: number }) {
   const { t, lang } = useSession();
-  const report = useLoad(() => api<Report>('GET', '/identity/report'), [refresh]);
+  const events = usePagedList<Report['revocationsAndSuspensions'][number]>('/identity/report/events');
+  const reload = events.reload;
+  useEffect(() => { if (refresh > 0) reload(); }, [refresh]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Section title={t('securityEvents')}>
-      <Async load={report}>{(r) => (
-        <Table caption={t('securityEvents')} head={[t('when'), t('who'), t('what'), t('actions')]}
-          rows={(r.revocationsAndSuspensions ?? []).map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang),
+      <Async load={events}>{(rows) => (
+        <Table paged caption={t('securityEvents')} head={[t('when'), t('who'), t('what'), t('actions')]}
+          rows={rows.map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang),
             <Link key={e.seq} className="btn small" to={paths.record('accountSecurity', e.seq)}>{t('openRecord')}</Link>])} />
       )}</Async>
+      <Pager list={events} count={events.data?.length ?? 0} />
     </Section>
   );
 }
@@ -107,9 +111,9 @@ export function AccountSecurityRecord({ id }: { id?: string }) {
 
 function EventRecord({ id }: { id: string }) {
   const { t, lang } = useSession();
-  const report = useLoad(() => api<Report>('GET', '/identity/report'));
+  const report = useLoad(() => api<Report['revocationsAndSuspensions'][number]>('GET', `/identity/report/events/${encodeURIComponent(id)}`).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; }), [id]);
   if (report.loading && !report.data && !report.error) return <Page areaKey="accountSecurity" kind="record" title={t('recordTitle', { area: t('nav.accountSecurity') })}><p className="muted" role="status">{t('loading')}</p></Page>;
-  const e = (report.data?.revocationsAndSuspensions ?? []).find((x) => String(x.seq) === id);
+  const e = report.data;
   if (!e) return <Page areaKey="accountSecurity" kind="record" title={t('recordTitle', { area: t('nav.accountSecurity') })}><p role="alert">{t('recordMissing')}</p></Page>;
   return (
     <Page areaKey="accountSecurity" kind="record" title={t('recordTitle', { area: t('nav.accountSecurity') })} recordLabel={`#${e.seq}`}>
@@ -154,7 +158,8 @@ export function AccountSecurityReports() {
   const { t, lang, can } = useSession();
   const [draft, setDraft] = useState({ from: '', to: '' });
   const [period, setPeriod] = useState('');
-  const report = useLoad(() => api<Report>('GET', `/identity/report${period}`), [period]);
+  const report = usePagedList<Report['revocationsAndSuspensions'][number], Omit<Report, 'revocationsAndSuspensions'>>(`/identity/report${period}`, undefined, undefined,
+    (b) => { const { revocationsAndSuspensions, ...head } = b as Report; return { items: revocationsAndSuspensions ?? [], head }; });
   const exp = useAction();
   const valid = periodValid(draft.from, draft.to);
   return (
@@ -170,12 +175,15 @@ export function AccountSecurityReports() {
         <button className="btn small" disabled={exp.busy || !valid} onClick={() => exp.run(() => downloadCsv(`/identity/report/export${periodQuery(draft.from, draft.to)}`, 'account-security-events.csv'))}>{t('downloadCsvLabel')}</button>
         {exp.status}
       </p>}
-      <Async load={report}>{(r) => <>
-        <Section title={t('sessionsRegistered')}><p><strong>{r.registeredSessions}</strong></p></Section>
-        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), t('sumCount')]} numeric={[1]} rows={Object.entries(r.deniedByReason ?? {}).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
-        <Section title={t('securityEvents')}><Table caption={t('securityEvents')} head={[t('when'), t('who'), t('what')]}
-          rows={(r.revocationsAndSuspensions ?? []).map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang)])} /></Section>
-      </>}</Async>
+      {report.error && <div role="alert" className="notice error">{report.error} <button className="btn small" onClick={report.reload}>{t('retry')}</button></div>}
+      {report.loading && <p className="muted" role="status">{t('loading')}</p>}
+      {report.head && <>
+        <Section title={t('sessionsRegistered')}><p><strong>{report.head.registeredSessions}</strong></p></Section>
+        <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), t('sumCount')]} numeric={[1]} rows={Object.entries(report.head.deniedByReason ?? {}).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
+        <Section title={t('securityEvents')}><Table paged caption={t('securityEvents')} head={[t('when'), t('who'), t('what')]}
+          rows={(report.data ?? []).map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang)])} />
+          <Pager list={report} count={report.data?.length ?? 0} /></Section>
+      </>}
     </Page>
   );
 }

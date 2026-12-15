@@ -168,7 +168,7 @@ public class MaternalService {
             (rs, i) -> Arrays.asList(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, LocalDate.class), rs.getString(4), rs.getObject(5, UUID.class)), p.scope().tenantId(), c.episodeId());
         if (!byId.isEmpty()) {
             if (byId.getFirst().equals(Arrays.asList(c.motherId(), c.episodeRef(), c.expectedDelivery(), c.expectedDeliveryBasis(), c.facilityRef()))) {
-                if (scope != null && !scope.contains(c.facilityRef())) throw new FoundationExceptions.Missing();
+                if (scope != null && !scope.contains(c.facilityRef())) throw gate.outOfScope(p, "MATERNAL_EPISODE_OPEN", "mn_episode", c.episodeId().toString(), PURPOSE_NAME);
                 return episode(p, c.episodeId());
             }
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
@@ -324,16 +324,20 @@ public class MaternalService {
         Set<UUID> facilities = gate.requireScoped(p, action, r);
         if (facilities == null) return;
         var f = db.query("select facility_ref from mn_episode where tenant_id=? and episode_id=?", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), episodeId);
-        if (f.isEmpty() || f.getFirst() == null || !facilities.contains(f.getFirst())) throw new FoundationExceptions.Missing();
+        if (f.isEmpty()) throw new FoundationExceptions.Missing();
+        if (f.getFirst() == null || !facilities.contains(f.getFirst())) throw gate.outOfScope(p, action, "mn_episode", episodeId.toString(), PURPOSE_NAME);
     }
     private static UUID[] facilityArray(Set<UUID> facilities) { return facilities == null ? null : facilities.toArray(UUID[]::new); }
 
+    /** Every episode the caller may see, read page by page; the web reads listPage. */
     @Transactional
-    public List<EpisodeView> list(Principal p) {
+    public List<EpisodeView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional
+    public Keyset.Page<EpisodeView> listPage(Principal p, String cursor, Integer limit) {
         UUID[] fac = facilityArray(gate.requireScoped(p, "MATERNAL_LIST", READ));
-        // The facility predicate runs in SQL before the limit.
-        return db.queryForList("select episode_id from mn_episode where tenant_id=? and (?::uuid[] is null or facility_ref = any(?::uuid[])) order by created_at desc limit 200", UUID.class, p.scope().tenantId(), fac, fac)
-            .stream().map(id -> episode(p, id)).toList();
+        // The facility predicate runs in SQL before the page cut.
+        return Keyset.ofIds(db, "mn_episode", "episode_id", "created_at", " and (?::uuid[] is null or facility_ref = any(?::uuid[]))", p.scope().tenantId(), new Object[] { fac, fac }, cursor, limit, id -> episode(p, id));
     }
 
     @Transactional

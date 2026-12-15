@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -21,7 +22,7 @@ export function ExportsWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const list = useLoad(() => api<Exp[]>('GET', E));
+  const list = usePagedList<Exp>(E);
   const create = useAction();
   const [f, setF] = useState({ period: '', recipientRef: 'mock:ok', revision: false });
   const submit = async () => { const exportId = key.forContent(f); const v = await create.run(() => api<Exp>('POST', E, { exportId, level: 'AGGREGATE', ...f })); if (v) { key.done(); nav(paths.record('reportsExports', v.exportId)); } };
@@ -39,9 +40,9 @@ export function ExportsWorkspace() {
         </Section>)}
       <Section title={t('expList')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('expNone')}</p> : (
-          <Table caption={t('expList')} head={[t('expPeriod'), t('expRecipient'), t('expRev'), t('status'), t('actions')]}
+          <Table paged caption={t('expList')} head={[t('expPeriod'), t('expRecipient'), t('expRev'), t('status'), t('actions')]}
             rows={rows.map((x) => [x.period, x.recipientRef, `r${x.revision}`, <State key="s" x={x} />, <Link key={x.exportId} className="btn small" to={paths.record('reportsExports', x.exportId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

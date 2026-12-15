@@ -503,6 +503,44 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         assertEquals(1,storedRevisionCount(foreign,foreignEpisode));
     }
 
+    @Test void directEvidenceTextRejectsBlankAndOversizedUtf16() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci",migrationUrl);
+        RuntimeDatabaseGuard.verify(db);
+        int[] limits={160,80,80,255};
+        String supplementary=Character.toString(0x1F600);
+        for(int field=0;field<limits.length;field++) {
+            Scope s=new Scope(UUID.randomUUID(),UUID.randomUUID(),"synthetic-actor");
+            UUID episode=UUID.randomUUID();
+            evidence.append(s,episode,command(1,false));
+            int limit=limits[field];
+            String boundary=supplementary.repeat(limit/2)+(limit%2==0?"":"A");
+            for(String invalid:List.of("", " ", "\t\u2003", boundary+"A")) {
+                String[] fields={"urn:synthetic:codes","1","A","synthetic-actor"};
+                fields[field]=invalid;
+                var failure=assertThrows(org.springframework.dao.DataIntegrityViolationException.class,
+                    ()->insertRawEvidenceText(s,episode,fields));
+                assertEquals("23514",((java.sql.SQLException)failure.getMostSpecificCause()).getSQLState());
+                assertEquals(1,storedRevisionCount(s,episode));
+            }
+            String[] fields={"urn:synthetic:codes","1","A","synthetic-actor"};
+            fields[field]=boundary;
+            insertRawEvidenceText(s,episode,fields);
+            var stored=evidence.history(s,episode).getLast();
+            assertEquals(List.of(fields),List.of(stored.command().codeSystem(),
+                stored.command().codeVersion(),stored.command().diseaseCode(),stored.actor()));
+            assertEquals(2,storedRevisionCount(s,episode));
+        }
+    }
+
+    private void insertRawEvidenceText(Scope s,UUID episode,String[] fields) {
+        new TransactionTemplate(transactions).executeWithoutResult(status->{
+            DatabaseScope.bind(db,s);
+            assertEquals(1,db.update("insert into episode_evidence(tenant_id,facility_id,episode_id,revision,event_id,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+                s.tenantId(),s.facilityId(),episode,2,UUID.randomUUID(),fields[0],fields[1],fields[2],
+                "CONFIRMED",UUID.randomUUID(),false,fields[3]));
+        });
+    }
+
     @Test void directIdentitySqlEnforcesTenantIsolationAndClearsScope() throws Exception {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         RuntimeDatabaseGuard.verify(db);

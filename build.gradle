@@ -37,3 +37,20 @@ tasks.register('migrateSchema', JavaExec) {
     mainClass = 'com.opeshealth.medisentria.migration.SchemaMigration'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }
+
+// Non-mutating CI probe: materialize the external artifacts required by the
+// declared source sets, without executing migration, compilation or test tasks.
+allprojects { p ->
+    p.tasks.register('ciResolveDependencies') {
+        group = 'verification'
+        description = 'Resolve declared CI classpaths without running application tasks'
+        doLast {
+            def names = ['compileClasspath', 'runtimeClasspath', 'testCompileClasspath',
+                         'testRuntimeClasspath', 'annotationProcessor', 'testAnnotationProcessor']
+            if (p == rootProject) {
+                names += ['migrationCompileClasspath', 'migrationRuntimeClasspath', 'migrationAnnotationProcessor']
+            }
+            names.each { name -> p.configurations.getByName(name).resolve() }
+        }
+    }
+}

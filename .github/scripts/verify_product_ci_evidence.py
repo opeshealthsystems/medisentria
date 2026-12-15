@@ -25,12 +25,18 @@ REQUIRED = ("runtimeGuardRejectsEvidencePolicyPredicateDrift",
             "runtimeGuardRejectsEvidenceParentForeignKeyDrift",
             "runtimeGuardRejectsEvidenceNullabilityDrift",
             "runtimeGuardRejectsEvidenceCheckConstraintDrift")
+CONCURRENCY_CLASS = "com.opeshealth.medisentria.EvidenceIntegrationTest"
+CONCURRENCY = ("competingRevisionsCannotBothWin",
+               "concurrentCrossEpisodeEventCollisionRollsBackLosingEpisode",
+               "concurrentIdenticalCorrectionReplayDoesNotDuplicateRevision",
+               "directSqlCorrectionWaitsForApplicationCorrectionAndRejectsStaleRevision")
+REQUIRED_CLASSES = dict.fromkeys(REQUIRED, GUARD) | dict.fromkeys(CONCURRENCY, CONCURRENCY_CLASS)
 COUNTS = ("tests", "failures", "errors", "skipped")
 
 
 def collect(directory):
     totals = dict.fromkeys(COUNTS, 0)
-    matches = {name: [] for name in REQUIRED}
+    matches = {name: [] for name in REQUIRED_CLASSES}
     valid = invalid = 0
     for report in sorted(directory.glob("TEST-*.xml")):
         try:
@@ -47,7 +53,7 @@ def collect(directory):
                 if states:
                     actual[{"failure": "failures", "error": "errors", "skipped": "skipped"}[state]] += 1
                 name = case.get("name", "").removesuffix("()")
-                if case.get("classname") == GUARD and name in matches:
+                if name in REQUIRED_CLASSES and case.get("classname") == REQUIRED_CLASSES[name]:
                     found.append((name, state))
             if suite.tag != "testsuite" or declared != actual:
                 raise ValueError("inconsistent report counters")
@@ -78,7 +84,8 @@ def evidence(root, regression):
         for report in reports.values()) and all(state == "passed" for state in checks.values())
     return {"schema_version": 1, "regression_step": regression if regression in
             {"success", "failure", "skipped", "cancelled"} else "unknown",
-            "modules": reports, "required_guard_regressions": checks,
+            "modules": reports, "required_guard_regressions": {name: checks[name] for name in REQUIRED},
+            "required_concurrency_regressions": {name: checks[name] for name in CONCURRENCY},
             "evidence_verified": verified, "scope": "component test evidence only; not a release decision"}
 
 
@@ -95,6 +102,7 @@ class EvidenceTest(unittest.TestCase):
 
     def good(self):
         self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{name}()"/>' for name in REQUIRED])
+        self.put("application", "TEST-concurrency.xml", [f'<testcase classname="{CONCURRENCY_CLASS}" name="{name}()"/>' for name in CONCURRENCY])
         self.put("healthcore_reuse", "TEST-reuse.xml", ['<testcase classname="PRIVATE_TEST_MARKER" name="PRIVATE_TEST_MARKER"/>'])
 
     def test_complete_evidence_and_no_payload_leak(self):
@@ -142,6 +150,35 @@ class EvidenceTest(unittest.TestCase):
         result = evidence(self.root, "success")
         self.assertEqual(result["required_guard_regressions"][REQUIRED[0]], "duplicate")
         self.assertFalse(result["evidence_verified"])
+
+
+    def test_concurrency_proofs_must_pass_in_application(self):
+        for required in CONCURRENCY:
+            for scenario in ("missing", "skipped", "failure", "error", "wrong_class", "wrong_module", "duplicate"):
+                with self.subTest(required=required, scenario=scenario):
+                    self.good()
+                    cases = [f'<testcase classname="{CONCURRENCY_CLASS}" name="{name}()"/>' for name in CONCURRENCY if name != required]
+                    correct = f'<testcase classname="{CONCURRENCY_CLASS}" name="{required}()"'
+                    if scenario in ("skipped", "failure", "error"):
+                        cases.append(correct + f'><{scenario}/></testcase>')
+                    elif scenario == "wrong_class":
+                        cases.append(f'<testcase classname="{GUARD}" name="{required}()"/>')
+                    elif scenario == "wrong_module":
+                        self.put("healthcore_reuse", "TEST-reuse.xml", [correct + '/>'])
+                    elif scenario == "duplicate":
+                        cases.extend([correct + '/>', correct + '/>'])
+                    self.put("application", "TEST-concurrency.xml", cases,
+                             failures=int(scenario == "failure"), errors=int(scenario == "error"), skipped=int(scenario == "skipped"))
+                    result = evidence(self.root, "success")
+                    self.assertFalse(result["evidence_verified"])
+                    expected = "missing" if scenario in ("wrong_class", "wrong_module") else scenario
+                    self.assertEqual(expected, result["required_concurrency_regressions"][required])
+
+    def test_all_concurrency_proofs_report_passed(self):
+        self.good()
+        result = evidence(self.root, "success")
+        self.assertTrue(result["evidence_verified"])
+        self.assertEqual(dict.fromkeys(CONCURRENCY, "passed"), result["required_concurrency_regressions"])
 
 
 if __name__ == "__main__":

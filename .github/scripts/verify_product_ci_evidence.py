@@ -30,7 +30,8 @@ CONCURRENCY = ("competingRevisionsCannotBothWin",
                "concurrentCrossEpisodeEventCollisionRollsBackLosingEpisode",
                "concurrentIdenticalCorrectionReplayDoesNotDuplicateRevision",
                "directSqlCorrectionWaitsForApplicationCorrectionAndRejectsStaleRevision",
-               "concurrentIdenticalIdentifiersRemainIsolatedAcrossTenantAndFacility")
+               "concurrentIdenticalIdentifiersRemainIsolatedAcrossTenantAndFacility",
+               "independentScopesCommitWhileAnotherScopeRollsBack")
 REQUIRED_CLASSES = dict.fromkeys(REQUIRED, GUARD) | dict.fromkeys(CONCURRENCY, CONCURRENCY_CLASS)
 COUNTS = ("tests", "failures", "errors", "skipped")
 

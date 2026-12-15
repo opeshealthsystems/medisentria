@@ -816,6 +816,99 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void directFacilitySqlEnforcesTenantAndRevisionIsolation() throws Exception {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        RuntimeDatabaseGuard.verify(db);
+        UUID a=UUID.randomUUID(), b=UUID.randomUUID(), facility=UUID.randomUUID();
+        UUID shared=UUID.randomUUID(), onlyA=UUID.randomUUID();
+        String submissionSql="insert into public.facility_submission(tenant_id,facility_ref,revision,"
+            +"official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,"
+            +"representative_ref,submitted_by) values (?,?,?,'SYNTHETIC','synthetic-authority',"
+            +"'SYNTHETIC','synthetic-licence',current_date+1,'SYNTHETIC','synthetic-rep','synthetic-actor')";
+        String eventSql="insert into public.facility_event(tenant_id,facility_ref,revision,state,actor) "
+            +"values (?,?,?,'SUBMITTED','synthetic-actor')";
+        try (var connection=db.getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (var statement=connection.createStatement();
+                     var result=statement.executeQuery("select current_database(), session_user")) {
+                    assertTrue(result.next());
+                    assertEquals("product_ci",result.getString(1));
+                    assertEquals("medisentria_runtime",result.getString(2));
+                }
+                assertFacilityVisibility(connection,0,0);
+                bindIdentitySqlScope(connection,a,facility);
+                for (String sql : List.of(submissionSql,eventSql)) {
+                    assertEquals(1,insertFacilityScopeFixture(connection,sql,a,shared,1));
+                    assertEquals(1,insertFacilityScopeFixture(connection,sql,a,shared,2));
+                    assertEquals(1,insertFacilityScopeFixture(connection,sql,a,onlyA,1));
+                }
+                assertFacilityVisibility(connection,3,3);
+                bindIdentitySqlScope(connection,b,facility);
+                assertFacilityVisibility(connection,0,0);
+                for (String sql : List.of(submissionSql,eventSql)) {
+                    assertEquals(1,insertFacilityScopeFixture(connection,sql,b,shared,1));
+                }
+                assertFacilityVisibility(connection,1,1);
+                // A's exclusive facility and A's second revision must not satisfy B's foreign key.
+                assertFacilityInsertDenied(connection,eventSql,b,onlyA,1,"23503");
+                assertFacilityInsertDenied(connection,eventSql,b,shared,2,"23503");
+                assertFacilityInsertDenied(connection,eventSql,b,shared,3,"23503");
+                assertFacilityInsertDenied(connection,submissionSql,a,UUID.randomUUID(),1,"42501");
+                assertFacilityInsertDenied(connection,eventSql,a,onlyA,1,"42501");
+                assertFacilityVisibility(connection,1,1);
+                bindIdentitySqlScope(connection,a,UUID.randomUUID());
+                assertFacilityVisibility(connection,3,3);
+                connection.rollback();
+                assertFacilityVisibility(connection,0,0);
+                for (String sql : List.of(submissionSql,eventSql)) {
+                    assertFacilityInsertDenied(connection,sql,a,shared,1,"42501");
+                }
+                bindIdentitySqlScope(connection,a,facility);
+                assertFacilityVisibility(connection,0,0);
+                bindIdentitySqlScope(connection,b,facility);
+                assertFacilityVisibility(connection,0,0);
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+        }
+    }
+
+    private static int insertFacilityScopeFixture(java.sql.Connection connection,String sql,
+            UUID tenant,UUID facility,int revision) throws java.sql.SQLException {
+        try (var statement=connection.prepareStatement(sql)) {
+            statement.setObject(1,tenant);
+            statement.setObject(2,facility);
+            statement.setInt(3,revision);
+            return statement.executeUpdate();
+        }
+    }
+
+    private static void assertFacilityInsertDenied(java.sql.Connection connection,String sql,
+            UUID tenant,UUID facility,int revision,String expectedState) throws java.sql.SQLException {
+        var savepoint=connection.setSavepoint();
+        try {
+            assertEquals(expectedState,assertThrows(java.sql.SQLException.class,
+                ()->insertFacilityScopeFixture(connection,sql,tenant,facility,revision)).getSQLState());
+        } finally {
+            connection.rollback(savepoint);
+            connection.releaseSavepoint(savepoint);
+        }
+    }
+
+    private static void assertFacilityVisibility(java.sql.Connection connection,int submissions,int events)
+            throws java.sql.SQLException {
+        // No application tenant predicates: PostgreSQL must filter both tables.
+        try (var statement=connection.createStatement();
+             var result=statement.executeQuery("select (select count(*) from public.facility_submission),"
+                 +"(select count(*) from public.facility_event)")) {
+            assertTrue(result.next());
+            assertEquals(submissions,result.getInt(1));
+            assertEquals(events,result.getInt(2));
+        }
+    }
+
     private static void bindIdentitySqlScope(java.sql.Connection connection,UUID tenant,UUID facility)
             throws java.sql.SQLException {
         try (var statement=connection.prepareStatement(

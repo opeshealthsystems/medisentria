@@ -72,6 +72,28 @@ class RuntimeDatabaseGuard implements InitializingBean {
                             order by key_column.position)) in (
                             ('p',array['tenant_id','facility_id','episode_id','revision']),
                             ('u',array['tenant_id','facility_id','event_id'])))
+                -- V1 requires an enforced, validated, immediate tenant/facility-qualified parent FK.
+                and exists(select 1 from pg_constraint k
+                    join pg_constraint parent on parent.conrelid=k.confrelid and parent.conindid=k.conindid
+                    join pg_index i on i.indexrelid=parent.conindid and i.indrelid=parent.conrelid
+                    where k.conrelid='public.episode_evidence'::regclass
+                        and k.confrelid='public.episode'::regclass and k.contype='f'
+                        and k.conenforced and k.convalidated and not k.condeferrable and not k.conperiod
+                        and k.confmatchtype='s' and k.confupdtype='a' and k.confdeltype='a'
+                        and parent.contype='p' and parent.conenforced and parent.convalidated
+                        and not parent.condeferrable and not parent.conperiod
+                        and i.indisprimary and i.indisunique and i.indimmediate
+                        and i.indisvalid and i.indisready and i.indislive
+                        and i.indpred is null and i.indexprs is null
+                        and array(select a.attname::text from unnest(k.conkey) with ordinality as c(attnum,pos)
+                            join pg_attribute a on a.attrelid=k.conrelid and a.attnum=c.attnum order by c.pos)
+                            = array['tenant_id','facility_id','episode_id']
+                        and array(select a.attname::text from unnest(k.confkey) with ordinality as c(attnum,pos)
+                            join pg_attribute a on a.attrelid=k.confrelid and a.attnum=c.attnum order by c.pos)
+                            = array['tenant_id','facility_id','episode_id']
+                        and parent.conkey=k.confkey
+                        and (select count(*)=4 and bool_and(t.tgisinternal and t.tgenabled in ('O','A'))
+                            from pg_trigger t where t.tgconstraint=k.oid))
                 -- V2 defines exactly five policies; additional permissive policies can bypass scope.
                 and (select count(*)=5 and bool_and(p.polpermissive and p.polroles=array[0::oid]
                     and (p.polrelid,p.polname::text,p.polcmd::text,p.polqual is not null,p.polwithcheck is not null) in (

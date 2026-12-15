@@ -80,6 +80,40 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsEvidenceParentForeignKeyDrift() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        String name = admin.queryForObject("select conname::text from pg_constraint "
+            + "where conrelid='public.episode_evidence'::regclass and contype='f'", String.class);
+        assertNotNull(name);
+        assertTrue(name.matches("[a-z_][a-z0-9_]*"));
+        String definition = admin.queryForObject("select pg_get_constraintdef(oid,false) from pg_constraint "
+            + "where conrelid='public.episode_evidence'::regclass and conname::text=?", String.class, name);
+        assertNotNull(definition);
+        String alter = "alter table public.episode_evidence ";
+        String replacement = "foreign key (tenant_id,facility_id,episode_id) "
+            + "references public.episode(tenant_id,facility_id,episode_id)";
+        try {
+            admin.execute(alter + "drop constraint " + name);
+            assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                "Runtime guard accepted a missing episode parent foreign key");
+            for (String suffix : List.of(" NOT VALID", " DEFERRABLE INITIALLY IMMEDIATE",
+                    " ON DELETE CASCADE", " ON UPDATE CASCADE")) {
+                admin.execute(alter + "add constraint " + name + " " + replacement + suffix);
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                    "Runtime guard accepted altered episode parent foreign key:" + suffix);
+                admin.execute(alter + "drop constraint " + name);
+            }
+        } finally {
+            admin.execute(alter + "drop constraint if exists " + name);
+            admin.execute(alter + "add constraint " + name + " " + definition);
+        }
+        RuntimeDatabaseGuard.verify(db);
+    }
+
     @Test void runtimeGuardRejectsUnexpectedEpisodeColumnUpdatePrivileges() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

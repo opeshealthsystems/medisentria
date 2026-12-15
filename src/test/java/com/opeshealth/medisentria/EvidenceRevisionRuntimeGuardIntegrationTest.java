@@ -618,6 +618,110 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void directAccessGrantSqlEnforcesTenantAndParentIsolation() throws Exception {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        RuntimeDatabaseGuard.verify(db);
+        UUID a=UUID.randomUUID(), b=UUID.randomUUID(), facility=UUID.randomUUID();
+        UUID shared=UUID.randomUUID(), onlyA=UUID.randomUUID();
+        try (var connection=db.getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (var statement=connection.createStatement();
+                     var result=statement.executeQuery("select current_database(), session_user")) {
+                    assertTrue(result.next());
+                    assertEquals("product_ci",result.getString(1));
+                    assertEquals("medisentria_runtime",result.getString(2));
+                }
+                assertGrantVisibility(connection,0,0);
+                bindIdentitySqlScope(connection,a,facility);
+                assertEquals(1,insertGrantScopeFixture(connection,a,shared));
+                assertEquals(1,insertGrantScopeFixture(connection,a,onlyA));
+                assertEquals(1,insertGrantEventScopeFixture(connection,a,shared));
+                assertGrantVisibility(connection,2,1);
+                bindIdentitySqlScope(connection,b,facility);
+                assertGrantVisibility(connection,0,0);
+                // Equal grant IDs are legal across tenants; the composite FK must not
+                // resolve a parent belonging solely to another tenant.
+                assertEquals(1,insertGrantScopeFixture(connection,b,shared));
+                assertEquals(1,insertGrantEventScopeFixture(connection,b,shared));
+                assertGrantVisibility(connection,1,1);
+                var foreignParent=connection.setSavepoint();
+                assertEquals("23503",assertThrows(java.sql.SQLException.class,
+                    ()->insertGrantEventScopeFixture(connection,b,onlyA)).getSQLState());
+                connection.rollback(foreignParent);
+                connection.releaseSavepoint(foreignParent);
+                var foreignGrant=connection.setSavepoint();
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                    ()->insertGrantScopeFixture(connection,a,UUID.randomUUID())).getSQLState());
+                connection.rollback(foreignGrant);
+                connection.releaseSavepoint(foreignGrant);
+                var foreignEvent=connection.setSavepoint();
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                    ()->insertGrantEventScopeFixture(connection,a,onlyA)).getSQLState());
+                connection.rollback(foreignEvent);
+                connection.releaseSavepoint(foreignEvent);
+                assertGrantVisibility(connection,1,1);
+                bindIdentitySqlScope(connection,a,UUID.randomUUID());
+                assertGrantVisibility(connection,2,1);
+                connection.rollback();
+                assertGrantVisibility(connection,0,0);
+                var unscopedGrant=connection.setSavepoint();
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                    ()->insertGrantScopeFixture(connection,a,shared)).getSQLState());
+                connection.rollback(unscopedGrant);
+                connection.releaseSavepoint(unscopedGrant);
+                var unscopedEvent=connection.setSavepoint();
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,
+                    ()->insertGrantEventScopeFixture(connection,a,shared)).getSQLState());
+                connection.rollback(unscopedEvent);
+                connection.releaseSavepoint(unscopedEvent);
+                bindIdentitySqlScope(connection,a,facility);
+                assertGrantVisibility(connection,0,0);
+                bindIdentitySqlScope(connection,b,facility);
+                assertGrantVisibility(connection,0,0);
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+        }
+    }
+
+    private static int insertGrantScopeFixture(java.sql.Connection connection,UUID tenant,UUID grant)
+            throws java.sql.SQLException {
+        try (var statement=connection.prepareStatement(
+                "insert into public.access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,"
+                +"valid_from,valid_to,requested_by) values (?,?,'synthetic-subject','synthetic-role',"
+                +"'synthetic-scope','synthetic-purpose',now(),now()+interval '1 hour','synthetic-requester')")) {
+            statement.setObject(1,tenant);
+            statement.setObject(2,grant);
+            return statement.executeUpdate();
+        }
+    }
+
+    private static int insertGrantEventScopeFixture(java.sql.Connection connection,UUID tenant,UUID grant)
+            throws java.sql.SQLException {
+        try (var statement=connection.prepareStatement(
+                "insert into public.access_grant_event(tenant_id,grant_id,state,actor) "
+                +"values (?,?,'APPROVED','synthetic-reviewer')")) {
+            statement.setObject(1,tenant);
+            statement.setObject(2,grant);
+            return statement.executeUpdate();
+        }
+    }
+
+    private static void assertGrantVisibility(java.sql.Connection connection,int grants,int events)
+            throws java.sql.SQLException {
+        // Deliberately no WHERE predicates: the runtime database policy must enforce scope.
+        try (var statement=connection.createStatement();
+             var result=statement.executeQuery(
+                 "select (select count(*) from public.access_grant),"
+                 +"(select count(*) from public.access_grant_event)")) {
+            assertTrue(result.next());
+            assertEquals(grants,result.getInt(1));
+            assertEquals(events,result.getInt(2));
+        }
+    }
+
     private static void bindIdentitySqlScope(java.sql.Connection connection,UUID tenant,UUID facility)
             throws java.sql.SQLException {
         try (var statement=connection.prepareStatement(

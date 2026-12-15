@@ -12,7 +12,8 @@ MODULES = {"application": "build/test-results/test",
 GUARD = "com.opeshealth.medisentria.EvidenceRevisionRuntimeGuardIntegrationTest"
 REQUIRED = ("runtimeGuardRejectsEvidencePolicyPredicateDrift",
             "runtimeGuardRejectsFoundationPolicyPredicateDrift",
-            "directIdentitySqlEnforcesTenantIsolationAndClearsScope")
+            "directIdentitySqlEnforcesTenantIsolationAndClearsScope",
+            "directAuditSqlEnforcesTenantIsolationAndRollback")
 COUNTS = ("tests", "failures", "errors", "skipped")
 
 
@@ -103,17 +104,18 @@ class EvidenceTest(unittest.TestCase):
         self.assertFalse(evidence(self.root, "success")["evidence_verified"])
         self.assertEqual(evidence(self.root, "success")["required_guard_regressions"][REQUIRED[0]], "skipped")
 
-    def test_missing_or_skipped_identity_sql_proof_is_rejected(self):
-        self.good()
-        identity = REQUIRED[-1]
-        self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{name}()"/>' for name in REQUIRED[:-1]])
-        result = evidence(self.root, "success")
-        self.assertEqual(result["required_guard_regressions"][identity], "missing")
-        self.assertFalse(result["evidence_verified"])
-        self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{name}()">' + ("<skipped/>" if name == identity else "") + "</testcase>" for name in REQUIRED], skipped=1)
-        result = evidence(self.root, "success")
-        self.assertEqual(result["required_guard_regressions"][identity], "skipped")
-        self.assertFalse(result["evidence_verified"])
+    def test_missing_or_skipped_identity_and_audit_sql_proofs_are_rejected(self):
+        for required in REQUIRED[-2:]:
+            with self.subTest(required=required):
+                self.good()
+                self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{name}()"/>' for name in REQUIRED if name != required])
+                result = evidence(self.root, "success")
+                self.assertEqual(result["required_guard_regressions"][required], "missing")
+                self.assertFalse(result["evidence_verified"])
+                self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{name}()">' + ("<skipped/>" if name == required else "") + "</testcase>" for name in REQUIRED], skipped=1)
+                result = evidence(self.root, "success")
+                self.assertEqual(result["required_guard_regressions"][required], "skipped")
+                self.assertFalse(result["evidence_verified"])
 
     def test_inconsistent_xml_is_partial(self):
         self.good()

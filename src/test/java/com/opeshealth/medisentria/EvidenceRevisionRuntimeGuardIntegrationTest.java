@@ -80,6 +80,35 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsEvidenceNullabilityDrift() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        // The four primary-key columns are already protected by the key guard.
+        for (String column : List.of("event_id", "code_system", "code_version", "disease_code",
+                "recorded_classification", "evidence_ref", "retracted", "actor", "recorded_at")) {
+            String alter = "alter table public.episode_evidence alter column " + column;
+            try {
+                admin.execute(alter + " drop not null");
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                    "Runtime guard accepted nullable evidence column: " + column);
+                if (column.equals("actor")) {
+                    admin.execute("alter table public.episode_evidence add constraint "
+                        + "run229_actor_not_null not null actor not valid");
+                    assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                        "Runtime guard accepted unvalidated evidence NOT NULL constraint");
+                    admin.execute("alter table public.episode_evidence drop constraint run229_actor_not_null");
+                }
+            } finally {
+                admin.execute("alter table public.episode_evidence drop constraint if exists run229_actor_not_null");
+                admin.execute(alter + " set not null");
+            }
+            RuntimeDatabaseGuard.verify(db);
+        }
+    }
+
     @Test void runtimeGuardRejectsEvidenceParentForeignKeyDrift() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

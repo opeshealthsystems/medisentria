@@ -1011,6 +1011,136 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void directEvidenceSqlEnforcesTenantAndFacilityIsolation() throws Exception {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        RuntimeDatabaseGuard.verify(db);
+        UUID tenantA=UUID.randomUUID(), tenantB=UUID.randomUUID();
+        UUID facilityA=UUID.randomUUID(), facilityB=UUID.randomUUID();
+        UUID sharedEpisode=UUID.randomUUID(), exclusiveEpisode=UUID.randomUUID(), sharedEvent=UUID.randomUUID();
+        try (var connection=db.getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                try (var statement=connection.createStatement();
+                     var result=statement.executeQuery("select current_database(), session_user")) {
+                    assertTrue(result.next());
+                    assertEquals("product_ci",result.getString(1));
+                    assertEquals("medisentria_runtime",result.getString(2));
+                }
+                assertEvidenceSqlVisibility(connection,java.util.Set.of(),java.util.Set.of());
+                // Reuse identifiers across distinct tenant/facility pairs, and verify returned identities.
+                for (var scope : List.of(List.of(tenantA,facilityA),List.of(tenantA,facilityB),List.of(tenantB,facilityA))) {
+                    UUID tenant=scope.get(0), facility=scope.get(1);
+                    bindIdentitySqlScope(connection,tenant,facility);
+                    assertEvidenceSqlVisibility(connection,java.util.Set.of(),java.util.Set.of());
+                    assertEquals(1,insertEpisodeScopeFixture(connection,tenant,facility,sharedEpisode));
+                    assertEquals(1,insertEvidenceScopeFixture(connection,tenant,facility,sharedEpisode,sharedEvent));
+                    assertEvidenceSqlVisibility(connection,
+                        java.util.Set.of(List.of(tenant,facility,sharedEpisode)),
+                        java.util.Set.of(List.of(tenant,facility,sharedEpisode,sharedEvent)));
+                }
+                bindIdentitySqlScope(connection,tenantA,facilityA);
+                assertEquals(1,insertEpisodeScopeFixture(connection,tenantA,facilityA,exclusiveEpisode));
+                assertEvidenceSqlVisibility(connection,
+                    java.util.Set.of(List.of(tenantA,facilityA,sharedEpisode),List.of(tenantA,facilityA,exclusiveEpisode)),
+                    java.util.Set.of(List.of(tenantA,facilityA,sharedEpisode,sharedEvent)));
+                // The same tenant in another facility must not access the exclusive parent.
+                bindIdentitySqlScope(connection,tenantA,facilityB);
+                var before=connection.setSavepoint();
+                assertEquals("23503",assertThrows(java.sql.SQLException.class,()->
+                    insertEvidenceScopeFixture(connection,tenantA,facilityB,exclusiveEpisode,UUID.randomUUID())).getSQLState());
+                connection.rollback(before);
+                connection.releaseSavepoint(before);
+                // A different tenant at the same facility cannot reference the exclusive parent either.
+                bindIdentitySqlScope(connection,tenantB,facilityA);
+                before=connection.setSavepoint();
+                assertEquals("23503",assertThrows(java.sql.SQLException.class,()->
+                    insertEvidenceScopeFixture(connection,tenantB,facilityA,exclusiveEpisode,UUID.randomUUID())).getSQLState());
+                connection.rollback(before);
+                connection.releaseSavepoint(before);
+                for (var foreign : List.of(List.of(tenantA,facilityA),List.of(tenantB,facilityB))) {
+                    before=connection.setSavepoint();
+                    assertEquals("42501",assertThrows(java.sql.SQLException.class,()->
+                        insertEpisodeScopeFixture(connection,foreign.get(0),foreign.get(1),UUID.randomUUID())).getSQLState());
+                    connection.rollback(before);
+                    connection.releaseSavepoint(before);
+                    before=connection.setSavepoint();
+                    // V11 checks the RLS-filtered parent before the insert policy is evaluated.
+                    assertEquals("23503",assertThrows(java.sql.SQLException.class,()->
+                        insertEvidenceScopeFixture(connection,foreign.get(0),foreign.get(1),sharedEpisode,UUID.randomUUID())).getSQLState());
+                    connection.rollback(before);
+                    connection.releaseSavepoint(before);
+                }
+                assertEvidenceSqlVisibility(connection,
+                    java.util.Set.of(List.of(tenantB,facilityA,sharedEpisode)),
+                    java.util.Set.of(List.of(tenantB,facilityA,sharedEpisode,sharedEvent)));
+                // Either missing scope dimension must deny access, even with fixtures present.
+                try (var statement=connection.createStatement()) {
+                    statement.execute("select set_config('medisentria.facility_id','',true)");
+                }
+                assertEvidenceSqlVisibility(connection,java.util.Set.of(),java.util.Set.of());
+                bindIdentitySqlScope(connection,tenantB,facilityA);
+                try (var statement=connection.createStatement()) {
+                    statement.execute("select set_config('medisentria.tenant_id','',true)");
+                }
+                assertEvidenceSqlVisibility(connection,java.util.Set.of(),java.util.Set.of());
+                before=connection.setSavepoint();
+                assertEquals("42501",assertThrows(java.sql.SQLException.class,()->
+                    insertEpisodeScopeFixture(connection,tenantB,facilityA,UUID.randomUUID())).getSQLState());
+                connection.rollback(before);
+                connection.releaseSavepoint(before);
+                connection.rollback();
+                assertEvidenceSqlVisibility(connection,java.util.Set.of(),java.util.Set.of());
+                for (var scope : List.of(List.of(tenantA,facilityA),List.of(tenantA,facilityB),List.of(tenantB,facilityA))) {
+                    bindIdentitySqlScope(connection,scope.get(0),scope.get(1));
+                    assertEvidenceSqlVisibility(connection,java.util.Set.of(),java.util.Set.of());
+                }
+            } finally {
+                connection.rollback();
+                connection.setAutoCommit(true);
+            }
+        }
+    }
+
+    private static int insertEpisodeScopeFixture(java.sql.Connection connection,UUID tenant,UUID facility,UUID episode)
+            throws java.sql.SQLException {
+        try (var statement=connection.prepareStatement(
+                "insert into public.episode(tenant_id,facility_id,episode_id) values (?,?,?)")) {
+            statement.setObject(1,tenant); statement.setObject(2,facility); statement.setObject(3,episode);
+            return statement.executeUpdate();
+        }
+    }
+
+    private static int insertEvidenceScopeFixture(java.sql.Connection connection,UUID tenant,UUID facility,UUID episode,UUID event)
+            throws java.sql.SQLException {
+        try (var statement=connection.prepareStatement(
+                "insert into public.episode_evidence(tenant_id,facility_id,episode_id,revision,event_id,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor) values (?,?,?,1,?,'urn:synthetic:codes','1','A','CONFIRMED',?,false,'synthetic-actor')")) {
+            statement.setObject(1,tenant); statement.setObject(2,facility); statement.setObject(3,episode);
+            statement.setObject(4,event); statement.setObject(5,UUID.randomUUID());
+            return statement.executeUpdate();
+        }
+    }
+
+    private static void assertEvidenceSqlVisibility(java.sql.Connection connection,
+            java.util.Set<List<UUID>> episodes,java.util.Set<List<UUID>> events) throws java.sql.SQLException {
+        // No WHERE clauses: both scope dimensions and row-lock visibility are enforced by PostgreSQL.
+        for (String sql : List.of("select tenant_id,facility_id,episode_id from public.episode",
+                "select tenant_id,facility_id,episode_id from public.episode for update")) {
+            try (var statement=connection.createStatement(); var rows=statement.executeQuery(sql)) {
+                var actual=new java.util.HashSet<List<UUID>>();
+                while (rows.next()) assertTrue(actual.add(List.of(rows.getObject(1,UUID.class),
+                    rows.getObject(2,UUID.class),rows.getObject(3,UUID.class))));
+                assertEquals(episodes,actual);
+            }
+        }
+        try (var statement=connection.createStatement();
+             var rows=statement.executeQuery("select tenant_id,facility_id,episode_id,event_id from public.episode_evidence")) {
+            var actual=new java.util.HashSet<List<UUID>>();
+            while (rows.next()) assertTrue(actual.add(List.of(rows.getObject(1,UUID.class),
+                rows.getObject(2,UUID.class),rows.getObject(3,UUID.class),rows.getObject(4,UUID.class))));
+            assertEquals(events,actual);
+        }
+    }
+
     private static void bindIdentitySqlScope(java.sql.Connection connection,UUID tenant,UUID facility)
             throws java.sql.SQLException {
         try (var statement=connection.prepareStatement(

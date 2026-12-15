@@ -57,6 +57,17 @@ class RuntimeDatabaseGuard implements InitializingBean {
                 and (select count(*)=2 and bool_and(c.relrowsecurity and c.relforcerowsecurity and c.relowner<>r.oid)
                     from pg_class c where c.relnamespace='public'::regnamespace
                     and c.relname in ('episode','episode_evidence') and c.relkind='r')
+                -- V1 NOT NULL guarantees are required for SQL predicates and event replay.
+                -- PostgreSQL 18 can retain an unvalidated NOT NULL constraint; reject it too.
+                and (select count(*)=13 from pg_attribute a
+                    where a.attrelid='public.episode_evidence'::regclass
+                        and a.attnum>0 and not a.attisdropped and a.attnotnull
+                        and a.attname::text in ('tenant_id','facility_id','episode_id','revision',
+                            'event_id','code_system','code_version','disease_code','recorded_classification',
+                            'evidence_ref','retracted','actor','recorded_at')
+                        and exists(select 1 from pg_constraint k where k.conrelid=a.attrelid
+                            and k.contype='n' and k.conkey=array[a.attnum]
+                            and k.convalidated and k.conenforced))
                 -- V1 key invariants are prerequisites for revision continuity and event replay.
                 -- Reject missing, deferred, differently scoped or invalid uniqueness constraints.
                 and (select count(distinct k.contype)=2 from pg_constraint k

@@ -15,5 +15,6 @@ for attempt in 1 2 3; do
     exit "$status"
   fi
   echo "Maven Central rate-limited Gradle classpath preflight; retry $((attempt + 1))/3 after backoff" >&2
-  sleep "$((attempt * 15))"
+  # The prior 15/30-second window exhausted all attempts during a confirmed 429 event.
+  sleep "$((attempt * 60))"
 done

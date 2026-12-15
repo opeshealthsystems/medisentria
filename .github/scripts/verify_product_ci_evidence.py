@@ -11,7 +11,8 @@ MODULES = {"application": "build/test-results/test",
            "healthcore_reuse": "third_party/healthcore/build/test-results/test"}
 GUARD = "com.opeshealth.medisentria.EvidenceRevisionRuntimeGuardIntegrationTest"
 REQUIRED = ("runtimeGuardRejectsEvidencePolicyPredicateDrift",
-            "runtimeGuardRejectsFoundationPolicyPredicateDrift")
+            "runtimeGuardRejectsFoundationPolicyPredicateDrift",
+            "directIdentitySqlEnforcesTenantIsolationAndClearsScope")
 COUNTS = ("tests", "failures", "errors", "skipped")
 
 
@@ -98,9 +99,21 @@ class EvidenceTest(unittest.TestCase):
 
     def test_skipped_guard_is_not_passed(self):
         self.good()
-        self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{REQUIRED[0]}()"><skipped/></testcase>', f'<testcase classname="{GUARD}" name="{REQUIRED[1]}()"/>'], skipped=1)
+        self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{name}()">' + ("<skipped/>" if name == REQUIRED[0] else "") + "</testcase>" for name in REQUIRED], skipped=1)
         self.assertFalse(evidence(self.root, "success")["evidence_verified"])
         self.assertEqual(evidence(self.root, "success")["required_guard_regressions"][REQUIRED[0]], "skipped")
+
+    def test_missing_or_skipped_identity_sql_proof_is_rejected(self):
+        self.good()
+        identity = REQUIRED[-1]
+        self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{name}()"/>' for name in REQUIRED[:-1]])
+        result = evidence(self.root, "success")
+        self.assertEqual(result["required_guard_regressions"][identity], "missing")
+        self.assertFalse(result["evidence_verified"])
+        self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{name}()">' + ("<skipped/>" if name == identity else "") + "</testcase>" for name in REQUIRED], skipped=1)
+        result = evidence(self.root, "success")
+        self.assertEqual(result["required_guard_regressions"][identity], "skipped")
+        self.assertFalse(result["evidence_verified"])
 
     def test_inconsistent_xml_is_partial(self):
         self.good()

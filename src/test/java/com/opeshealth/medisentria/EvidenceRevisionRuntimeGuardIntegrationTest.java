@@ -108,6 +108,37 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsEvidencePolicyPredicateDrift() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        String tenant = "tenant_id=nullif(current_setting('medisentria.tenant_id',true),'')::uuid";
+        String facility = "facility_id=nullif(current_setting('medisentria.facility_id',true),'')::uuid";
+        String original = tenant + " and " + facility;
+        for (var target : List.of(
+                List.of("episode", "episode_scoped_select", "USING"),
+                List.of("episode", "episode_scoped_insert", "WITH CHECK"),
+                List.of("episode", "episode_scoped_lock", "USING"),
+                List.of("episode", "episode_scoped_lock", "WITH CHECK"),
+                List.of("episode_evidence", "evidence_scoped_select", "USING"),
+                List.of("episode_evidence", "evidence_scoped_insert", "WITH CHECK"))) {
+            String alter = "ALTER POLICY " + target.get(1) + " ON public." + target.get(0)
+                + " " + target.get(2) + " (";
+            for (String changed : List.of("true", tenant, facility)) {
+                try {
+                    admin.execute(alter + changed + ")");
+                    assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                        "Runtime guard accepted changed predicate: " + target + " " + changed);
+                } finally {
+                    admin.execute(alter + original + ")");
+                }
+                RuntimeDatabaseGuard.verify(db);
+            }
+        }
+    }
+
     @Test void runtimeGuardRequiresBothAppendOnlyTriggersForOriginSessions() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

@@ -22,7 +22,8 @@ REQUIRED = ("runtimeGuardRejectsEvidencePolicyPredicateDrift",
             "legacyMalformedChainsCannotBeReturnedOrCountedAcrossScopes",
             "directEvidenceTextRejectsBlankAndOversizedUtf16",
             "runtimeGuardRejectsEvidenceUniqueKeyDrift",
-            "runtimeGuardRejectsEvidenceParentForeignKeyDrift")
+            "runtimeGuardRejectsEvidenceParentForeignKeyDrift",
+            "runtimeGuardRejectsEvidenceNullabilityDrift")
 COUNTS = ("tests", "failures", "errors", "skipped")
 
 

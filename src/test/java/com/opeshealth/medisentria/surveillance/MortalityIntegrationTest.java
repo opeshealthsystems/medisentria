@@ -266,6 +266,8 @@ class MortalityIntegrationTest extends FoundationTestBase {
             c.tenant(), ICD10, c.tenant(), c.tenant());
         var coded = svc.records(c.as(c.officer()), "CODED");
         assertEquals(1, coded.size()); assertEquals(old.recordId(), coded.getFirst().recordId());
-        assertEquals(300, svc.records(c.as(c.officer()), null).size(), "the unfiltered list keeps its cap");
+        var firstPage = svc.recordsPage(c.as(c.officer()), null, null, null);
+        assertEquals(200, firstPage.items().size()); assertNotNull(firstPage.nextCursor());
+        assertEquals(306, svc.records(c.as(c.officer()), null).size(), "the array method walks every page");
     }
 }

@@ -91,10 +91,14 @@ public class GovernmentReportingService {
         return mapping(p, id);
     }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads mappingsPage. */
     @Transactional(readOnly = true)
-    public List<MappingView> mappings(Principal p) {
+    public List<MappingView> mappings(Principal p) { return Keyset.all((c, n) -> mappingsPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<MappingView> mappingsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "REPORTING_MAPPING_LIST", READ);
-        return db.queryForList("select mapping_id from gr_mapping where tenant_id=? order by created_at desc limit 100", UUID.class, p.scope().tenantId()).stream().map(id -> mapping(p, id)).toList();
+        return Keyset.ofIds(db, "gr_mapping", "mapping_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> mapping(p, id));
     }
 
     // ------------------------------------------------------------------ reports
@@ -212,10 +216,14 @@ public class GovernmentReportingService {
     @Transactional(readOnly = true)
     public ReportView detail(Principal p, UUID id) { gate.require(p, "REPORTING_READ", READ); return report(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<ReportView> list(Principal p) {
+    public List<ReportView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ReportView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "REPORTING_LIST", READ);
-        return db.queryForList("select report_id from gr_report where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> report(p, id)).toList();
+        return Keyset.ofIds(db, "gr_report", "report_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> report(p, id));
     }
 
     @Transactional(readOnly = true)

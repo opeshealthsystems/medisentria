@@ -272,6 +272,7 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
         assertEquals(java.util.List.of(own.noticeId()), svc.notices(c.as(local), null).stream().map(Summary::noticeId).toList());
         assertEquals(3, svc.notices(c.as(c.steward()), null).size(), "a tenant-wide grant is unrestricted");
         assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), theirs.noticeId()));
+        assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and decision='DENY' and reason_code='FACILITY_OUT_OF_SCOPE' and action=?", c.tenant(), "CIVIL_ACCESS") >= 1, "a cross-facility read is refused and audited: CIVIL_ACCESS");
         assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), plain.noticeId()), "a notice without a facility is tenant-only");
         svc.validate(c.as(c.steward()), own.noticeId(), "issuer:facility-1"); svc.validate(c.as(c.steward()), theirs.noticeId(), "issuer:facility-1");
         assertThrows(FoundationExceptions.Missing.class, () -> svc.send(c.as(local), theirs.noticeId(), UUID.randomUUID()));
@@ -294,7 +295,11 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
                 c.tenant(), UUID.randomUUID(), "CAP-" + i + "-" + UUID.randomUUID().toString().substring(0, 6), "link:cap-" + i);
         var validated = svc.notices(c.as(c.steward()), "VALIDATED");
         assertEquals(1, validated.size()); assertEquals(old.noticeId(), validated.getFirst().noticeId());
-        assertEquals(300, svc.notices(c.as(c.steward()), null).size(), "the unfiltered list keeps its cap");
-        assertEquals(300, svc.notices(c.as(c.steward()), "PREPARED").size(), "the filtered list is capped after filtering");
+        var first = svc.noticesPage(c.as(c.steward()), null, null, null);
+        assertEquals(200, first.items().size()); assertNotNull(first.nextCursor(), "the page is 200 and says there is more");
+        assertEquals(306, svc.notices(c.as(c.steward()), null).size(), "the array method walks every page");
+        assertEquals(305, svc.notices(c.as(c.steward()), "PREPARED").size(), "the filtered list is complete after filtering");
+        var filteredFirst = svc.noticesPage(c.as(c.steward()), "PREPARED", null, 50);
+        assertTrue(filteredFirst.items().size() >= 50 && filteredFirst.nextCursor() != null);
     }
 }

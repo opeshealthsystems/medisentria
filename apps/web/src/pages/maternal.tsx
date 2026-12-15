@@ -2,7 +2,8 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -96,7 +97,7 @@ export function MaternalWorkspace() {
   const key = useRequestKey();
   const [registered, setRegistered] = useState<string | null>(null);
   const [e, setE] = useState({ motherId: '', episodeRef: '', expectedDelivery: '', expectedDeliveryBasis: '', facilityRef: '' });
-  const records = useLoad(() => api<Episode[]>('GET', `${M}/records`));
+  const records = usePagedList<Episode>(`${M}/records`);
   const submit = async () => {
     const episodeId = key.forContent(e);
     const body = { episodeId, motherId: e.motherId, episodeRef: e.episodeRef, expectedDelivery: e.expectedDelivery || null, expectedDeliveryBasis: e.expectedDelivery ? e.expectedDeliveryBasis : null, facilityRef: e.facilityRef || null };
@@ -127,11 +128,11 @@ export function MaternalWorkspace() {
       )}
       <Section title={t('mnList')}>
         <Async load={records}>{(rows) => (
-          <Table caption={t('mnList')} head={[t('mnEpisodeRef'), t('mnState'), t('mnExceptions'), t('actions')]}
+          <Table paged caption={t('mnList')} head={[t('mnEpisodeRef'), t('mnState'), t('mnExceptions'), t('actions')]}
             rows={rows.map((r) => [r.episodeRef, <StatusBadge key="s" text={code(r.state)} tone={toneOf(r.state)} />,
               (r.exceptions ?? []).length === 0 ? t('mnNoExceptions') : (r.exceptions ?? []).map(code).join(', '),
               <Link key={r.episodeId} className="btn small" to={paths.record('programmesMaternal', r.episodeId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={records} count={records.data?.length ?? 0} />
       </Section>
     </Page>
   );

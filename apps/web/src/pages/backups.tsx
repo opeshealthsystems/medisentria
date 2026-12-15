@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { oneOf, isoDate, useUrlFilters } from '../hooks/useUrlFilters';
@@ -60,7 +61,7 @@ export function BackupsWorkspace() {
   const setStatus = (v: string) => setFilters({ status: v }); const setFrom = (v: string) => setFilters({ from: v }); const setTo = (v: string) => setFilters({ to: v });
   const [search, setSearch] = useState('');
   const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(search ? { search } : {}), ...(from ? { periodStart: new Date(from).toISOString() } : {}), ...(to ? { periodEnd: new Date(to).toISOString() } : {}) }).toString();
-  const list = useLoad(() => api<Backup[]>('GET', `${B}/records${qs ? `?${qs}` : ''}`), [qs]);
+  const list = usePagedList<Backup>(`${B}/records${qs ? `?${qs}` : ''}`);
   return (
     <Page areaKey="operationsBackups" kind="workspace" title={t('nav.operationsBackups')} description={t('desc.operationsBackups')}>
       <Notice kind="info" role="note">{t('brNote')}</Notice>
@@ -73,8 +74,8 @@ export function BackupsWorkspace() {
           <Field label={t('brPeriodEnd')}>{(id) => <input id={id} type="date" value={to} onChange={(e) => setTo(e.target.value)} />}</Field>
         </FilterBar>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('brNone')}</p> : (
-          <Table caption={t('brList')} head={[t('brBackupRef'), t('brService'), t('brStatus'), t('brStorage'), t('actions')]}
-            rows={rows.map((x) => [x.backupRef, x.serviceRef, <Stage key="s" s={x.status} />, x.storageRegion, <Link key={x.backupId} className="btn small" to={paths.record('operationsBackups', x.backupId)}>{t('openRecord')}</Link>])} />)}</Async>
+          <Table paged caption={t('brList')} head={[t('brBackupRef'), t('brService'), t('brStatus'), t('brStorage'), t('actions')]}
+            rows={rows.map((x) => [x.backupRef, x.serviceRef, <Stage key="s" s={x.status} />, x.storageRegion, <Link key={x.backupId} className="btn small" to={paths.record('operationsBackups', x.backupId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

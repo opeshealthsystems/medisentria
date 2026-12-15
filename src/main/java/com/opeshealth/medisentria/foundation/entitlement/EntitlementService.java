@@ -277,16 +277,18 @@ public class EntitlementService {
     public EntitlementView detail(Principal p, UUID id) { gate.require(p, "ENTITLEMENT_READ", READ); return view(p, id); }
 
     @Transactional(readOnly = true)
-    public List<EntitlementView> list(Principal p, String status, String search) {
+    public List<EntitlementView> list(Principal p, String status, String search) { return Keyset.all((c, n) -> listPage(p, status, search, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<EntitlementView> listPage(Principal p, String status, String search, String cursor, Integer limit) {
         gate.require(p, "ENTITLEMENT_LIST", READ);
         if (status != null && !status.isBlank()) Check.in(status, STATUSES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
-        return db.queryForList("select entitlement_id from sub_entitlement where tenant_id=? order by created_at desc", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i))
-            .filter(v -> status == null || status.isBlank() || v.status().equals(status))
-            .filter(v -> q.isEmpty() || v.orgRef().toLowerCase(Locale.ROOT).contains(q) || v.planRef().toLowerCase(Locale.ROOT).contains(q)
-                || (v.sponsorRef() != null && v.sponsorRef().toLowerCase(Locale.ROOT).contains(q)) || (v.contractRef() != null && v.contractRef().toLowerCase(Locale.ROOT).contains(q)))
-            .limit(200).toList();
+        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "sub_entitlement", "entitlement_id", "created_at", "", p.scope().tenantId(), new Object[0], c, n, i -> view(p, i)),
+            v -> (status == null || status.isBlank() || v.status().equals(status))
+                && (q.isEmpty() || v.orgRef().toLowerCase(Locale.ROOT).contains(q) || v.planRef().toLowerCase(Locale.ROOT).contains(q)
+                    || (v.sponsorRef() != null && v.sponsorRef().toLowerCase(Locale.ROOT).contains(q)) || (v.contractRef() != null && v.contractRef().toLowerCase(Locale.ROOT).contains(q))));
     }
 
     /** Active tenants and sponsored seats. Counts entitlements whose validity overlaps the period (default: today). Missing is never zero: no events means no watermark. */

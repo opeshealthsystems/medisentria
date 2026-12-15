@@ -201,11 +201,16 @@ public class PopulationService {
     @Transactional(readOnly = true)
     public VersionView detail(Principal p, UUID id) { gate.require(p, "POPULATION_READ", READ); return view(p.scope().tenantId(), id, true); }
 
+    /** Every version, read page by page; the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<VersionView> list(Principal p) {
+    public List<VersionView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    /** Newest first (the reference year is shown on each row). */
+    @Transactional(readOnly = true)
+    public Keyset.Page<VersionView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "POPULATION_LIST", READ);
         UUID t = p.scope().tenantId();
-        return db.queryForList("select version_id from pop_version where tenant_id=? order by reference_year desc,created_at desc,version_id limit 200", UUID.class, t).stream().map(i -> view(t, i, false)).toList();
+        return Keyset.ofIds(db, "pop_version", "version_id", "created_at", "", t, new Object[0], cursor, limit, i -> view(t, i, false));
     }
 
     @Transactional(readOnly = true)
@@ -221,9 +226,9 @@ public class PopulationService {
         Map<Integer, Integer> byYear = new TreeMap<>();
         db.query("select v.reference_year,l.area_code from pop_line l join pop_version v on v.tenant_id=l.tenant_id and v.version_id=l.version_id where l.tenant_id=?" + current + " group by v.reference_year,l.area_code",
             rs -> { if (areas.contains(rs.getString(2))) byYear.merge(rs.getInt(1), 1, Integer::sum); }, t);
-        List<String> uncovered = areas.stream().filter(a -> !covered.contains(a)).limit(200).toList();
+        List<String> uncovered = areas.stream().filter(a -> !covered.contains(a)).toList();
         BigDecimal pct = areas.isEmpty() ? null : BigDecimal.valueOf(covered.size() * 100L).divide(BigDecimal.valueOf(areas.size()), 1, RoundingMode.HALF_UP);
-        List<UUID> pending = db.queryForList("select v.version_id from pop_version v where v.tenant_id=? and not exists(select 1 from pop_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id) order by v.created_at limit 200", UUID.class, t);
+        List<UUID> pending = db.queryForList("select v.version_id from pop_version v where v.tenant_id=? and not exists(select 1 from pop_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id) order by v.created_at", UUID.class, t);
         long pendingAll = db.queryForObject("select count(*) from pop_version v where v.tenant_id=? and not exists(select 1 from pop_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id)", Long.class, t);
         long approvedCount = db.queryForObject("select count(*) from pop_version v where v.tenant_id=?" + current, Long.class, t);
         long supersededCount = db.queryForObject("select count(*) from pop_version v where v.tenant_id=? and " + superseded("v"), Long.class, t);

@@ -73,6 +73,22 @@ class MaternalServiceIntegrationTest extends FoundationTestBase {
         return mn.registerPerson(c.as(c.midwife()), new PersonCommand(UUID.randomUUID(), FAMILY[i % 10], GIVEN[(i * 3) % 10], birth, gender, null), null).personId();
     }
     private UUID mother(Ctx c, int i) { return person(c, i, LocalDate.of(1985 + i, 1 + i % 12, 1 + i), "female"); }
+    @Test void episodeListPagesByKeysetWithoutLossOrRepeat() { // paging: more rows than a page, tenant isolation
+        Ctx c = ctx(true), other = ctx(true);
+        java.util.Set<UUID> mine = new java.util.HashSet<>();
+        for (int i = 0; i < 7; i++) mine.add(approvedEpisode(c, mother(c, i), "EP-PAGE-" + i));
+        approvedEpisode(other, mother(other, 1), "EP-FOREIGN");
+        java.util.Set<UUID> seen = new java.util.HashSet<>(); String cursor = null; int pages = 0;
+        do {
+            var pg = mn.listPage(c.as(c.midwife()), cursor, 3); pages++;
+            for (var e : pg.items()) assertTrue(seen.add(e.episodeId()), "repeated");
+            cursor = pg.nextCursor();
+        } while (cursor != null && pages < 10);
+        assertEquals(3, pages); assertEquals(mine, seen, "none lost, none from another tenant");
+        assertEquals(7, mn.list(c.as(c.midwife())).size());
+        assertThrows(IllegalArgumentException.class, () -> mn.listPage(c.as(c.midwife()), "bad cursor!", 3));
+    }
+
     private UUID approvedEpisode(Ctx c, UUID mother, String ref) {
         UUID ep = UUID.randomUUID();
         mn.openEpisode(c.as(c.midwife()), new EpisodeCommand(ep, mother, ref, null, null));
@@ -302,6 +318,7 @@ class MaternalServiceIntegrationTest extends FoundationTestBase {
         assertEquals(java.util.List.of(own), seen);
         assertEquals(3, mn.list(c.as(c.midwife())).size(), "a tenant-wide grant is unrestricted");
         assertThrows(FoundationExceptions.Missing.class, () -> mn.detail(c.as(local), theirs));
+        assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and decision='DENY' and reason_code='FACILITY_OUT_OF_SCOPE' and action=?", c.tenant(), "MATERNAL_READ") >= 1, "a cross-facility read is refused and audited: MATERNAL_READ");
         assertThrows(FoundationExceptions.Missing.class, () -> mn.detail(c.as(local), unassigned), "an episode without a facility is tenant-only");
         assertThrows(FoundationExceptions.Missing.class, () -> mn.recordEvent(c.as(local), theirs, UUID.randomUUID(), "ANC_VISIT", "visit:x", null, "ATTENDED", Instant.now()));
         assertEquals(own, mn.detail(c.as(local), own).episodeId());

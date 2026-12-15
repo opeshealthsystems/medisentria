@@ -147,7 +147,9 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         var validated = svc.signals(c.as(c.commander()), "VALIDATED", null, null, null);
         assertEquals(1, validated.size(), "an older VALIDATED signal is found behind 205 newer CAPTURED ones");
         assertEquals(old.signalId(), validated.getFirst().signalId());
-        assertEquals(200, svc.signals(c.as(c.commander()), "CAPTURED", null, null, null).size());
+        var firstPage = svc.signalsPage(c.as(c.commander()), "CAPTURED", null, null, null, null, null);
+        assertEquals(200, firstPage.items().size()); assertNotNull(firstPage.nextCursor());
+        assertEquals(205, svc.signals(c.as(c.commander()), "CAPTURED", null, null, null).size(), "the array method walks every page");
         assertTrue(svc.signals(c.as(c.commander()), "REJECTED", null, null, null).isEmpty());
     }
 
@@ -203,6 +205,10 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertTrue(seen.contains(inHealthArea.signalId()) && seen.contains(inDistrict.signalId())); assertFalse(seen.contains(elsewhere.signalId()));
         assertEquals(3, svc.signals(c.as(c.commander()), null, null, null, null).size(), "a tenant-wide grant is unrestricted");
         assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), elsewhere.signalId()));
+        assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and decision='DENY' and reason_code='FACILITY_OUT_OF_SCOPE' and action=?", c.tenant(), "ONE_HEALTH_VIEW") >= 1, "a cross-facility read is refused and audited: ONE_HEALTH_VIEW");
+        long scopeDenials = denials(c.tenant(), "FACILITY_OUT_OF_SCOPE");
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(c.as(local), UUID.randomUUID()), "a signal that does not exist");
+        assertEquals(scopeDenials, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"), "an id that does not exist is not a scope violation and is not audited as one");
         assertEquals(inDistrict.signalId(), svc.detail(c.as(local), inDistrict.signalId()).signalId());
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.capture(c.as(local), UUID.randomUUID(), ref(), "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-D2", SEEN, "MEDIUM", "evidence:x", null));
         UUID replayId = UUID.randomUUID(); String replayRef = ref();

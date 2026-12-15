@@ -133,7 +133,7 @@ export function ColdChainWorkspace() {
   const { t, lang, can } = useSession();
   const alerts = useLoad(() => api<Alert[]>('GET', `${C}/alerts`));
   const excursions = usePagedList<Excursion>(`${C}/excursions`);
-  const sensors = useLoad(() => api<Sensor[]>('GET', `${C}/sensors`));
+  const sensors = usePagedList<Sensor>(`${C}/sensors`);
   const lots = usePagedList<Lot>(`${C}/lots`);
   const policies = usePagedList<Policy>(`${C}/policies`);
   const readings = usePagedList<Reading>(`${C}/readings`);
@@ -182,8 +182,8 @@ export function ColdChainWorkspace() {
       </Section>
       <Section title={t('ccSensors')}>
         <Async load={sensors}>{(rows) => (
-          <Table caption={t('ccSensors')} head={[t('ccSensor'), t('ccLocation'), t('ccCalibration'), t('ccStatus'), t('ccFreshness')]}
-            rows={rows.map((s) => [s.sensorRef, s.locationRef, s.calibrationRef ? `${s.calibrationRef} (${s.calibratedUntil})` : '—', <State key="c" s={s.calibrationState} />, <State key="f" s={s.freshness} />])} />)}</Async>
+          <Table paged caption={t('ccSensors')} head={[t('ccSensor'), t('ccLocation'), t('ccCalibration'), t('ccStatus'), t('ccFreshness')]}
+            rows={rows.map((s) => [s.sensorRef, s.locationRef, s.calibrationRef ? `${s.calibrationRef} (${s.calibratedUntil})` : '—', <State key="c" s={s.calibrationState} />, <State key="f" s={s.freshness} />])} />)}</Async><Pager list={sensors} count={sensors.data?.length ?? 0} />
         {can('logistics.cold-chain.register') && <SensorForm onDone={all} />}
       </Section>
       <Section title={t('ccLinks')}>

@@ -147,11 +147,7 @@ public class TerminologyService {
     }
 
     @Transactional(readOnly = true)
-    public List<ReleaseView> releases(Principal p) {
-        gate.require(p, "TERMINOLOGY_LIST", READ);
-        return db.query("select release_id from terminology_release where tenant_id=? order by imported_at desc limit 200", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId())
-            .stream().map(id -> release(p.scope(), id)).toList();
-    }
+    public List<ReleaseView> releases(Principal p) { return releases(p, null, null); }
 
     /** One release by id, for the release page (no client-side search of the full list). */
     @Transactional(readOnly = true)
@@ -162,17 +158,24 @@ public class TerminologyService {
 
     /** CORE-09-P01: register filtered by code system and status. */
     @Transactional(readOnly = true)
-    public List<ReleaseView> releases(Principal p, String systemUri, String status) {
+    public List<ReleaseView> releases(Principal p, String systemUri, String status) { return Keyset.all((c, n) -> releasesPage(p, systemUri, status, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ReleaseView> releasesPage(Principal p, String systemUri, String status, String cursor, Integer limit) {
         String st = status == null || status.isBlank() ? null : Check.in(status, STATUSES, "status");
         String sys = systemUri == null || systemUri.isBlank() ? null : systemUri;
         if (sys != null && !CodeSystems.known(sys)) throw new IllegalArgumentException("Unknown code system");
         gate.require(p, "TERMINOLOGY_LIST", READ);
-        // System and computed status are filtered in SQL before the limit, so older matching releases are never cut off.
-        return db.query("select x.release_id from (select r.release_id, r.system_uri, r.imported_at,"
+        // System and computed status are filtered in SQL before the page cut, so older matching releases are never cut off.
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        var rows = db.query("select x.release_id, x.imported_at from (select r.release_id, r.system_uri, r.imported_at,"
             + " case when r.release_id=(select a.release_id from terminology_active a where a.tenant_id=r.tenant_id and a.system_uri=r.system_uri order by a.seq desc limit 1) then 'ACTIVE'"
             + " when exists(select 1 from terminology_active a where a.tenant_id=r.tenant_id and a.release_id=r.release_id) then 'SUPERSEDED' else 'IMPORTED' end as status"
-            + " from terminology_release r where r.tenant_id=?) x where (?::text is null or x.system_uri=?) and (?::text is null or x.status=?) order by x.imported_at desc limit 200",
-            (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), sys, sys, st, st).stream().map(id -> release(p.scope(), id)).toList();
+            + " from terminology_release r where r.tenant_id=?) x where (?::text is null or x.system_uri=?) and (?::text is null or x.status=?) and " + Keyset.seek("x.imported_at", "x.release_id") + Keyset.order("x.imported_at", "x.release_id") + "limit ?",
+            Keyset.keyed((rs, i) -> rs.getObject("release_id", UUID.class), "imported_at", "release_id"), Keyset.binds(after, size, p.scope().tenantId(), sys, sys, st, st));
+        var pg = Keyset.page(rows, size);
+        return new Keyset.Page<>(pg.items().stream().map(id -> release(p.scope(), id)).toList(), pg.nextCursor());
     }
 
     /** CORE-09-P02: every publish/rollback pointer for a code system, oldest first, with approval and previous release. */

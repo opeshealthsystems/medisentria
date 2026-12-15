@@ -2,7 +2,8 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -22,7 +23,7 @@ export function PortalWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const list = useLoad(() => api<Client[]>('GET', `${P}/clients`));
+  const list = usePagedList<Client>(`${P}/clients`);
   const reg = useAction();
   const [f, setF] = useState({ name: '', environment: 'SANDBOX', certFingerprint: '', rateLimitPerMinute: '60', scopes: [] as string[] });
   const doReg = async () => {
@@ -46,9 +47,9 @@ export function PortalWorkspace() {
         </Section>)}
       <Section title={t('ptClients')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('ptNone')}</p> : (
-          <Table caption={t('ptClients')} head={[t('ptName'), t('ptEnv'), t('ptScopes'), t('status'), t('actions')]}
+          <Table paged caption={t('ptClients')} head={[t('ptName'), t('ptEnv'), t('ptScopes'), t('status'), t('actions')]}
             rows={rows.map((c) => [c.name, t(`ptenv.${c.environment}` as Key), (c.scopes ?? []).join(', '), <State key="s" s={c.state} />, <Link key={c.clientId} className="btn small" to={paths.record('integrationsPortal', c.clientId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

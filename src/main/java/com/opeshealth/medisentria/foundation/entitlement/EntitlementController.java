@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.foundation.entitlement;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.foundation.entitlement.EntitlementService.*;
 import java.time.LocalDate;
@@ -24,7 +25,7 @@ class EntitlementController {
     @PostMapping("/entitlements") EntitlementView select(@AuthenticationPrincipal Jwt jwt, @RequestBody SelectBody b) {
         return service.select(Principal.from(jwt), b.entitlementId(), b.orgRef(), b.planRef(), b.planKind(), b.sponsorRef(), b.contractRef(), b.seats(), b.features(), b.validFrom(), b.validTo());
     }
-    @GetMapping("/entitlements") List<EntitlementView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search) { return service.list(Principal.from(jwt), status, search); }
+    @GetMapping("/entitlements") ResponseEntity<List<EntitlementView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), status, search, cursor, limit).response(); }
     @GetMapping(value = "/entitlements/export", produces = "text/csv") org.springframework.http.ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search) {
         return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=subscriptions.csv").contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportCsv(Principal.from(jwt), status, search));
     }

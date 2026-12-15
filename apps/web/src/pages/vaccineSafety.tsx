@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -56,7 +57,7 @@ function SubmitForm({ onDone }: { onDone: (id: string) => void }) {
 export function VaccineSafetyWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
-  const list = useLoad(() => api<AefiReport[]>('GET', `${V}/reports`));
+  const list = usePagedList<AefiReport>(`${V}/reports`);
   return (
     <Page areaKey="surveillanceVaccineSafety" kind="workspace" title={t('nav.surveillanceVaccineSafety')} description={t('desc.surveillanceVaccineSafety')}>
       <Notice kind="info" role="note">{t('vsNote')}</Notice>
@@ -64,10 +65,10 @@ export function VaccineSafetyWorkspace() {
       <Async load={list}>{(rows) => (
         <Section title={t('vsReports')}>
           {rows.length === 0 ? <p className="muted">{t('vsNone')}</p> : (
-            <Table caption={t('vsReports')} head={[t('vsRef'), t('vsEvent'), t('vsSeriousness'), t('vsStatus'), t('vsCausality'), t('actions')]}
+            <Table paged caption={t('vsReports')} head={[t('vsRef'), t('vsEvent'), t('vsSeriousness'), t('vsStatus'), t('vsCausality'), t('actions')]}
               rows={rows.map((x) => [x.reportRef, x.eventCode, <Seriousness key="r" s={x.seriousness} />, <Stage key="s" s={x.status} />, causalityText(t, x.causality),
                 <Link key={x.reportId} className="btn small" to={paths.record('surveillanceVaccineSafety', x.reportId)}>{t('openRecord')}</Link>])} />)}
-        </Section>)}</Async>
+        </Section>)}</Async><Pager list={list} count={list.data?.length ?? 0} />
     </Page>
   );
 }

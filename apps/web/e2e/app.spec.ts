@@ -74,6 +74,9 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
     [/\/audit\/verification$/, json({ valid: true, verifiedCount: 5, brokenAtSeq: null })],
     [/\/identity\/report$/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
     [/\/identity\/report\?/, json({ revocationsAndSuspensions: [secEvent], deniedByReason: {}, registeredSessions: 4 })],
+    [/\/identity\/report\/events\/\d+$/, json({ error: 'NOT_FOUND' }, 404)], // routes registered later win: the general one first
+    [/\/identity\/report\/events\/3$/, json(secEvent)],
+    [/\/identity\/report\/events(\?.*)?$/, json([secEvent])],
     [/\/identity\/accounts\?/, json({ items: [account], nextCursor: null })],
     [/\/identity\/accounts\/user-7$/, json({ account, timeline: [secEvent] })],
     [/\/identity\/accounts\/(?!user-7$)[^/?]+$/, json({ error: 'NOT_FOUND' }, 404)],
@@ -106,7 +109,7 @@ test.describe('facility register, suspension and governed exports', () => {
     await page.goto('/facilities');
     await expect(page.getByRole('table', { name: 'Facility register' }).getByText('FAC-DEMO-1')).toBeVisible();
     await page.getByLabel('Status').selectOption('SUSPENDED');
-    await expect.poll(() => seen).toContain('?state=SUSPENDED');
+    await expect.poll(() => seen).toContain('?state=SUSPENDED&page=0'); // paged by number: the first page is asked for explicitly
     await page.getByRole('button', { name: 'Download CSV' }).click();
     await expect(page.getByText('Export downloaded (recorded in the audit trail).')).toBeVisible();
     expect(seen).toContain('export');
@@ -3134,22 +3137,32 @@ test.describe('filter bars on registry workspaces (stubbed API)', () => {
 });
 
 test.describe('lists that may be cut off (stubbed API)', () => {
-  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ ...release, releaseId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, version: `v${i}` }));
+  // The notice stays only for a table that is not paged (here the geography report's versions); paged lists show Show more instead.
+  const many = (n: number) => Array.from({ length: n }, (_, i) => ({ ...version, versionId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, authorityRef: `board-${i}` }));
+  const handlers = (n: number) => ({ '/api/v1/foundation/geography/report$': (r: Route) => r.fulfill({ json: { versions: many(n), unmappedFacilities: 0, unmappedFacilityRefs: [] } }) });
   for (const [n, shown] of [[200, true], [3, false]] as const) {
     test(`a list of ${n} entries ${shown ? 'says older entries may be missing' : 'shows no cut-off note'}`, async ({ page }) => {
-      await stub(page, ['code-sets.read'], { '/api/v1/foundation/terminology/releases$': (r: Route) => r.fulfill({ json: many(n) }) });
+      await stub(page, ['administrative-areas.read'], handlers(n));
       await signIn(page, '/sign-in');
-      await page.goto('/code-sets');
-      await expect(page.getByRole('table', { name: 'Releases' })).toBeVisible();
+      await page.goto('/administrative-areas');
+      await expect(page.getByRole('table', { name: 'Versions' })).toBeVisible();
       await expect(page.getByRole('note').filter({ hasText: 'This list shows 200 entries' })).toHaveCount(shown ? 1 : 0);
     });
   }
   test('French wording exists', async ({ page }) => {
-    await stub(page, ['code-sets.read'], { '/api/v1/foundation/terminology/releases$': (r: Route) => r.fulfill({ json: many(200) }) });
+    await stub(page, ['administrative-areas.read'], handlers(200));
     await signIn(page, '/sign-in');
     await page.evaluate(() => localStorage.setItem('medisentria.lang', 'fr'));
-    await page.goto('/code-sets');
+    await page.goto('/administrative-areas');
     await expect(page.getByRole('note').filter({ hasText: 'Cette liste affiche 200 entrées' })).toHaveCount(1);
+  });
+  test('a paged list shows Show more and no cut-off note at exactly one full page', async ({ page }) => {
+    await stub(page, ['code-sets.read'], { '/api/v1/foundation/terminology/releases$': (r: Route) => r.fulfill({ json: Array.from({ length: 200 }, (_, i) => ({ ...release, releaseId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, version: `v${i}` })), headers: { 'X-Next-Cursor': '1_00000000-0000-4000-8000-000000000001' } }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/code-sets');
+    await expect(page.getByRole('table', { name: 'Releases' })).toBeVisible();
+    await expect(page.getByRole('note').filter({ hasText: 'This list shows 200 entries' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Show more' })).toBeVisible();
   });
 });
 

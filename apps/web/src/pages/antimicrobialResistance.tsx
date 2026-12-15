@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -36,7 +37,7 @@ export function AntimicrobialResistanceWorkspace() {
   const nav = useNavigate();
   const key = useRequestKey();
   const [filter, setFilter] = useState({ period: thisMonth(), status: '', search: '' });
-  const list = useLoad(() => api<Observation[]>('GET', `${A}/observations?period=${encodeURIComponent(filter.period)}${filter.status ? `&state=${filter.status}` : ''}`), [filter.period, filter.status]);
+  const list = usePagedList<Observation>(`${A}/observations?period=${encodeURIComponent(filter.period)}${filter.status ? `&state=${filter.status}` : ''}`);
   const recv = useAction();
   const [f, setF] = useState({ labResultId: '', isolateRef: '', organismCode: '', antimicrobialCode: '', method: '', breakpointVersion: '', interpretation: 'R', collectedOn: new Date().toISOString().slice(0, 10), facilityRef: '' });
   const doReceive = async () => {
@@ -76,11 +77,11 @@ export function AntimicrobialResistanceWorkspace() {
           return (<>
             <p className="muted">{t('amrOpenExceptions', { n: open })}</p>
             {shown.length === 0 ? <p className="muted">{t('amrNone')}</p> : (
-              <Table caption={t('amrList')} head={[t('amrIsolate'), t('amrOrganism'), t('amrDrug'), t('amrInterp'), t('amrStatus'), t('amrReceivedAt'), t('amrOpen')]}
+              <Table paged caption={t('amrList')} head={[t('amrIsolate'), t('amrOrganism'), t('amrDrug'), t('amrInterp'), t('amrStatus'), t('amrReceivedAt'), t('amrOpen')]}
                 rows={shown.map((x) => [x.isolateRef, x.organismCode, x.antimicrobialCode, t(`amri.${x.interpretation}` as Key), <State key="s" s={x.state} />, when(x.receivedAt, lang),
                   <Link key={x.observationId} className="btn small" to={paths.record(AREA, x.observationId)}>{t('openRecord')}</Link>])} />)}
           </>);
-        }}</Async>
+        }}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );
@@ -149,7 +150,7 @@ export function AntimicrobialResistanceReports() {
   const key = useRequestKey();
   const [period, setPeriod] = useState(thisMonth());
   const r = useLoad(() => api<Rep>('GET', `${A}/report?period=${encodeURIComponent(period)}`), [period]);
-  const aggs = useLoad(() => api<Aggregate[]>('GET', `${A}/aggregates`));
+  const aggs = usePagedList<Aggregate>(`${A}/aggregates`);
   const submit = useAction(); const decide = useAction();
   const [sf, setSf] = useState({ scopeRef: '', definitionVersion: 'FIRST_ISOLATE_MONTHLY_V1' });
   const [approval, setApproval] = useState('');
@@ -179,10 +180,10 @@ export function AntimicrobialResistanceReports() {
       <Section title={t('amrAggregates')}>
         {can('surveillance.antimicrobial-resistance.aggregate.decide') && <Field label={t('amrApprovalRef')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REF} />}</Field>}
         <Async load={aggs}>{(rows) => rows.length === 0 ? <p className="muted">{t('amrNone')}</p> : (
-          <Table caption={t('amrAggregates')} head={[t('amrPeriod'), t('amrScope'), t('amrCount'), t('amrStatus'), t('amrSubmittedAt'), t('amrActions')]}
+          <Table paged caption={t('amrAggregates')} head={[t('amrPeriod'), t('amrScope'), t('amrCount'), t('amrStatus'), t('amrSubmittedAt'), t('amrActions')]}
             rows={rows.map((a) => [a.period, a.scopeRef, String(a.observations), <State key="s" s={a.state} />, when(a.createdAt, lang),
               a.state === 'SUBMITTED' && can('surveillance.antimicrobial-resistance.aggregate.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(a.aggregateId, 'APPROVE')}>{t('amrApprove')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(a.aggregateId, 'RETURN')}>{t('amrReturn')}</button></span> : ''])} />
-        )}</Async>{decide.status}
+        )}</Async><Pager list={aggs} count={aggs.data?.length ?? 0} />{decide.status}
       </Section>
     </Page>
   );

@@ -258,10 +258,10 @@ public class FacilityService {
     public Report report(Principal p) {
         gate.require(p, "FACILITY_REPORT", READ);
         DatabaseScope.bind(db, p.scope());
-        // Predicates run in SQL before the cap, so an eligible or expiring facility is never hidden behind unrelated rows.
+        // Predicates run in SQL and nothing is cut off, so an eligible or expiring facility is never missing from the report.
         String active = "select * from (" + VIEW + ") v where v.state='ACTIVATED' and v.licence_expiry>=current_date";
-        var verified = db.query(active + " order by v.official_code, v.facility_ref limit 1000", MAP, p.scope().tenantId());
-        var expiring = db.query("select * from (" + VIEW + ") v where v.state='ACTIVATED' and v.licence_expiry<=current_date+60 order by v.licence_expiry, v.official_code limit 1000", MAP, p.scope().tenantId());
+        var verified = db.query(active + " order by v.official_code, v.facility_ref", MAP, p.scope().tenantId());
+        var expiring = db.query("select * from (" + VIEW + ") v where v.state='ACTIVATED' and v.licence_expiry<=current_date+60 order by v.licence_expiry, v.official_code", MAP, p.scope().tenantId());
         return new Report(verified, expiring);
     }
 

@@ -212,7 +212,11 @@ class PreventionCampaignIntegrationTest extends FoundationTestBase {
         for (int i = 0; i < 250; i++) plan(c, "PC-BULK-" + i, "R9");
         var approvedList = svc.campaigns(c.as(c.mgr()), "APPROVED");
         assertEquals(1, approvedList.size()); assertEquals(id, approvedList.getFirst().campaignId());
-        assertEquals(200, svc.campaigns(c.as(c.mgr()), "PLANNED").size());
+        var firstPage = svc.campaignsPage(c.as(c.mgr()), "PLANNED", null, null);
+        assertEquals(200, firstPage.items().size()); assertNotNull(firstPage.nextCursor());
+        var secondPage = svc.campaignsPage(c.as(c.mgr()), "PLANNED", firstPage.nextCursor(), null);
+        assertEquals(50, secondPage.items().size()); assertNull(secondPage.nextCursor());
+        assertEquals(250, svc.campaigns(c.as(c.mgr()), "PLANNED").size(), "the array method walks every page, none repeated");
     }
 
     @Test void sitesAreActiveFacilitiesAndWrongDeliveriesAreVoided() { // MS-28-T02: registry-linked sites, void without losing evidence

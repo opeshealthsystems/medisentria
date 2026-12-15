@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList, type PagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
@@ -32,8 +33,8 @@ export function ReportsWorkspace() {
   const prepare = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ mappingId: '', period: '', orgUnitRef: 'orgunit:national-synthetic', dueAt: '' });
-  const reports = useLoad(() => api<GReport[]>('GET', `${G}/submissions`));
-  const mappings = useLoad(() => api<Mapping[]>('GET', `${G}/mappings`));
+  const reports = usePagedList<GReport>(`${G}/submissions`);
+  const mappings = usePagedList<Mapping>(`${G}/mappings`);
   const submit = async () => {
     const reportId = key.forContent(f);
     const v = await prepare.run(() => api<GReport>('POST', `${G}/submissions`, { ...f, reportId, dueAt: new Date(f.dueAt).toISOString() }));
@@ -50,21 +51,21 @@ export function ReportsWorkspace() {
               <Field label={t('grPeriod')}>{(id) => <input id={id} type="month" value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })} required />}</Field>
               <Field label={t('grOrgUnit')}>{(id) => <input id={id} value={f.orgUnitRef} onChange={(e) => setF({ ...f, orgUnitRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
               <Field label={t('grDue')}>{(id) => <input id={id} type="datetime-local" value={f.dueAt} onChange={(e) => setF({ ...f, dueAt: e.target.value })} required />}</Field>
-            </Form>)}</Async>
+            </Form>)}</Async><Pager list={mappings} count={mappings.data?.length ?? 0} />
           {prepare.status}
         </Section>)}
       <Section title={t('grList')}>
         <Async load={reports}>{(rows) => rows.length === 0 ? <p className="muted">{t('grNone')}</p> : (
-          <Table caption={t('grList')} head={[t('grPeriod'), t('grRecipient'), t('grVersionN'), t('grState'), t('actions')]}
+          <Table paged caption={t('grList')} head={[t('grPeriod'), t('grRecipient'), t('grVersionN'), t('grState'), t('actions')]}
             rows={rows.map((r) => [r.period, r.recipientRef, String(r.version), <State key="s" state={r.state} />, <Link key={r.reportId} className="btn small" to={paths.record('reportsFacility', r.reportId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={reports} count={reports.data?.length ?? 0} />
       </Section>
       <MappingSection mappings={mappings} />
     </Page>
   );
 }
 
-function MappingSection({ mappings }: { mappings: ReturnType<typeof useLoad<Mapping[]>> }) {
+function MappingSection({ mappings }: { mappings: PagedList<Mapping> }) {
   const { t, can } = useSession();
   const propose = useAction();
   const decide = useAction();
@@ -91,12 +92,12 @@ function MappingSection({ mappings }: { mappings: ReturnType<typeof useLoad<Mapp
       {propose.status}
       {can('reports.facility.mappings.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={mappings}>{(rows) => (
-        <Table caption={t('grMappings')} head={[t('grVersion'), t('grRecipient'), t('grLines'), t('status'), t('actions')]}
+        <Table paged caption={t('grMappings')} head={[t('grVersion'), t('grRecipient'), t('grLines'), t('status'), t('actions')]}
           rows={rows.map((m) => [m.versionLabel, m.recipientRef, String((m.elements ?? []).length), <State key="s" state={m.state} />,
             m.state === 'PROPOSED' && can('reports.facility.mappings.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(m.mappingId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(m.mappingId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
-      )}</Async>
+      )}</Async><Pager list={mappings} count={mappings.data?.length ?? 0} />
       {decide.status}
     </Section>
   );

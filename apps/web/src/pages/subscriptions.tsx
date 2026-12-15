@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, authFetch, getToken } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -41,7 +42,7 @@ export function SubscriptionsWorkspace() {
   const key = useRequestKey();
   const [filter, setFilter] = useState({ status: '', search: '' });
   const [applied, setApplied] = useState(filter);
-  const list = useLoad(() => api<Ent[]>('GET', `${A}/entitlements?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`), [applied.status, applied.search]);
+  const list = usePagedList<Ent>(`${A}/entitlements?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`);
   const sel = useAction();
   const today = new Date().toISOString().slice(0, 10);
   const [f, setF] = useState({ orgRef: '', planRef: '', planKind: 'SPONSORED', sponsorRef: '', contractRef: '', seats: '1', features: [] as string[], validFrom: today, validTo: '' });
@@ -81,10 +82,10 @@ export function SubscriptionsWorkspace() {
         </Form>
         <button className="btn small" onClick={exportCsv}>{t('subExport')}</button>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('subNone')}</p> : (
-          <Table caption={t('subList')} head={[t('subOrg'), t('subPlan'), t('subKind'), t('subSeats'), t('status'), t('subValidity'), t('actions')]}
+          <Table paged caption={t('subList')} head={[t('subOrg'), t('subPlan'), t('subKind'), t('subSeats'), t('status'), t('subValidity'), t('actions')]}
             rows={rows.map((x) => [x.orgRef, x.planRef, t(`subk.${x.planKind}` as Key), String(x.seats), <EStatus key="s" s={x.status} />, `${x.validFrom} – ${x.validTo}`,
               <Link key={x.entitlementId} className="btn small" to={paths.record('subscriptions', x.entitlementId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

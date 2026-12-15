@@ -9,7 +9,7 @@ const jwt = `x.${Buffer.from(JSON.stringify({ sub: 'tester' })).toString('base64
 const TOTAL = 7, SIZE = 3;
 const uid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
 
-interface Case { name: string; path: string; api: string; row: (i: number) => unknown; cell: (i: number) => string }
+interface Case { name: string; path: string; api: string; q?: string; row: (i: number) => unknown; cell: (i: number) => string }
 const CASES: Case[] = [
   { name: 'case signals', path: '/surveillance/cases', api: '/api/v1/surveillance/signals', cell: (i) => `COND${i}`,
     row: (i) => ({ signalId: uid(i), evidenceRef: `e:${i}`, sourceVersion: 'v1', patientLink: 'l', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: `COND${i}`, eventTime: '2026-01-02T10:00:00Z', state: 'CANDIDATE', classification: null, reasonCode: null, ingestedBy: 'o', ingestedAt: '2026-01-02T11:00:00Z', notificationId: null, notificationState: null }) },
@@ -27,6 +27,20 @@ const CASES: Case[] = [
     row: (i) => ({ lotId: uid(i), lotRef: `LOTREF${i}`, productRef: 'VAC', locationRef: 'store-1', sourceOwner: 'o' }) },
   { name: 'exchange outbox', path: '/integrations/exchanges', api: '/api/v1/integrations/exchanges/outbound', cell: (i) => `mock:dest${i}`,
     row: (i) => ({ eventId: uid(i), destination: `mock:dest${i}`, purpose: 'p', contractVersion: 'v1', state: 'PENDING', attempts: 0, createdAt: '2026-01-02T11:00:00Z' }) },
+  { name: 'developer portal clients', path: '/integrations/developer-portal', api: '/api/v1/integrations/developer-portal/clients', cell: (i) => `CLIENT${i}`,
+    row: (i) => ({ clientId: uid(i), name: `CLIENT${i}`, environment: 'SANDBOX', contractVersion: 'v1', certFingerprint: null, rateLimitPerMinute: 60, scopes: ['reports.read'], state: 'ACTIVE', requestedBy: 'p', activeCredentials: 1, conformancePassed: true }) },
+  { name: 'cold chain sensors', path: '/logistics/cold-chain', api: '/api/v1/logistics/cold-chain/sensors', cell: (i) => `SENSOR${i}`,
+    row: (i) => ({ sensorRef: `SENSOR${i}`, locationRef: 'store-1', calibrationRef: null, calibratedUntil: null, calibrationState: 'CALIBRATED', lastReadingAt: null, freshness: 'FRESH' }) },
+  { name: 'mortality records', path: '/surveillance/mortality', api: '/api/v1/surveillance/mortality/records', cell: (i) => `MORT${i}`,
+    row: (i) => ({ recordId: uid(i), recordRef: `MORT${i}`, outcome: 'DIED', eventTime: '2026-01-02T10:00:00Z', status: 'CODED', discrepancies: [], createdAt: '2026-01-02T10:00:00Z' }) },
+  { name: 'civil registration notices', path: '/integrations/civil-registration', api: '/api/v1/integrations/civil-registration/notices', cell: (i) => `NOTICE${i}`,
+    row: (i) => ({ noticeId: uid(i), noticeRef: `NOTICE${i}`, eventType: 'BIRTH', eventDate: '2026-01-02', state: 'PREPARED', superseded: false, createdAt: '2026-01-02T10:00:00Z' }) },
+  { name: 'prevention campaigns', path: '/programmes/prevention-campaigns', api: '/api/v1/programmes/prevention-campaigns/campaigns', cell: (i) => `PCREF${i}`,
+    row: (i) => ({ campaignId: uid(i), campaignRef: `PCREF${i}`, name: 'Net distribution', interventionCode: 'ITN', roundRef: 'R1', status: 'PLANNED', coveragePercent: null }) },
+  { name: 'health workers', path: '/administration/health-workers', api: '/api/v1/administration/health-workers/workers', q: 'status=&search=', cell: (i) => `PRACT${i}`,
+    row: (i) => ({ workerId: uid(i), practitionerRef: `PRACT${i}`, facilityRef: 'facility:syn', cadreCode: 'NURSE', status: 'INVITED', licenceRef: null, licenceExpiry: null, licenceStatus: 'NONE', assignmentEnd: null }) },
+  { name: 'monitoring incidents', path: '/operations/monitoring', api: '/api/v1/operations/monitoring/incidents', cell: (i) => `SVC${i}`,
+    row: (i) => ({ incidentId: uid(i), serviceRef: `SVC${i}`, tenantScope: 'tenant', severity: 'SEV3', metricRef: 'm', sloTarget: 0.99, observedValue: 0.5, burnRate: 2, status: 'DETECTED' }) },
 ];
 
 /** Serves rows newest first, SIZE per page; the cursor is the index of the next row. failSecond makes the first request for page two fail. */
@@ -76,7 +90,8 @@ for (const c of CASES) {
       await expect(page.getByRole('status').filter({ hasText: 'All 7 entries are shown' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
       for (let i = 1; i <= TOTAL; i++) await expect(page.getByText(c.cell(i), { exact: true })).toHaveCount(1);
-      expect(urls).toEqual([c.api, `${c.api}?cursor=3`, `${c.api}?cursor=6`]);
+      const base = c.q ? `${c.api}?${c.q}` : c.api, join = c.q ? '&' : '?';
+      expect(urls).toEqual([base, `${base}${join}cursor=3`, `${base}${join}cursor=6`]);
       expect(await rows.count()).toBeGreaterThanOrEqual(TOTAL);
     });
 
@@ -164,4 +179,36 @@ test('a reload while later pages are open turns Show more off until the first pa
   await expect(page.getByRole('status').filter({ hasText: 'Showing 6 entries' })).toBeVisible();
   await expect(page.getByText(exch.cell(4), { exact: true })).toHaveCount(1);
   expect(asked).toEqual(['0', '3', '0', '3']);
+});
+
+test('the child-health register (an object body with the cursor in a header) pages and keeps its freshness line', async ({ page }) => {
+  const asked: string[] = [];
+  const row = (i: number) => ({ childId: uid(i), familyName: `CHFAM${i}`, givenName: 'Given', birthDate: '2024-01-01', gender: 'female', areaCode: 'SYN-D1', status: 'REGISTERED' });
+  await page.route(() => true, (r) => {
+    const t = r.request().resourceType();
+    if (t !== 'fetch' && t !== 'xhr') return r.fallback();
+    if (new URL(r.request().url()).pathname.endsWith('/access/me')) return r.fulfill({ json: { subject: 'tester', roles: ['auditor'], capabilities: caps } });
+    return r.fulfill({ json: [] });
+  });
+  await page.route((u) => u.pathname === '/api/v1/programmes/child-health/records', (r) => {
+    const from = Number(new URL(r.request().url()).searchParams.get('cursor') ?? 0);
+    asked.push(String(from));
+    const to = Math.min(from + SIZE, TOTAL);
+    return r.fulfill({ json: { items: Array.from({ length: to - from }, (_, k) => row(from + k + 1)), asOf: '2026-01-02T10:00:00Z', unverifiedMeasurements: 4, openReferrals: 2 }, headers: to < TOTAL ? { 'X-Next-Cursor': String(to) } : {} });
+  });
+  await page.goto('/sign-in');
+  await page.getByLabel(/access token/i).fill(jwt);
+  await page.getByRole('button', { name: /continue/i }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.goto('/programmes/child-health');
+  await expect(page.getByText('CHFAM1 Given', { exact: true })).toBeVisible();
+  await expect(page.getByText('CHFAM4 Given', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Showing 3 entries' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Showing 6 entries' })).toBeVisible();
+  await page.getByRole('button', { name: 'Show more' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'All 7 entries are shown' })).toBeVisible();
+  for (let i = 1; i <= TOTAL; i++) await expect(page.getByText(`CHFAM${i} Given`, { exact: true })).toHaveCount(1);
+  await expect(page.getByText(/most the page loads at once/)).toHaveCount(0);
+  expect(asked).toEqual(['0', '3', '6']);
 });

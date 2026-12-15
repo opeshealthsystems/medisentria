@@ -170,14 +170,17 @@ public class LocalisationService {
     }
 
     @Transactional(readOnly = true)
-    public List<ReleaseView> list(Principal p, String status, String search) {
+    public List<ReleaseView> list(Principal p, String status, String search) { return Keyset.all((c, n) -> listPage(p, status, search, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ReleaseView> listPage(Principal p, String status, String search, String cursor, Integer limit) {
         gate.require(p, "LOC_RELEASE_LIST", READ);
         if (status != null && !status.isBlank()) Check.in(status, Set.of("DRAFT", "SUBMITTED", "APPROVED", "RETURNED", "ACTIVE"), "status");
         UUID t = p.scope().tenantId();
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
-        return db.queryForList("select release_id from loc_release where tenant_id=? order by created_at desc limit 300", UUID.class, t).stream().map(i -> view(t, i))
-            .filter(v -> status == null || status.isBlank() || v.status().equals(status))
-            .filter(v -> q.isEmpty() || v.policyRef().toLowerCase(Locale.ROOT).contains(q) || v.version().toLowerCase(Locale.ROOT).contains(q)).toList();
+        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "loc_release", "release_id", "created_at", "", t, new Object[0], c, n, i -> view(t, i)),
+            v -> (status == null || status.isBlank() || v.status().equals(status))
+                && (q.isEmpty() || v.policyRef().toLowerCase(Locale.ROOT).contains(q) || v.version().toLowerCase(Locale.ROOT).contains(q)));
     }
 
     @Transactional(readOnly = true)

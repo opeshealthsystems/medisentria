@@ -20,8 +20,14 @@ class IdentityController {
     }
     @PostMapping("/revocations") IdentityService.EventView revoke(@AuthenticationPrincipal Jwt jwt, @RequestBody IdentityService.Revocation b) { return service.revoke(Principal.from(jwt), b); }
     @PostMapping("/suspensions") IdentityService.EventView suspend(@AuthenticationPrincipal Jwt jwt, @RequestBody SuspendBody b) { return service.setSuspended(Principal.from(jwt), b.subject(), b.suspended()); }
-    @GetMapping("/report") IdentityService.Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) java.time.Instant from, @RequestParam(required = false) java.time.Instant to) {
-        return service.report(Principal.from(jwt), from, to);
+    @GetMapping("/report") org.springframework.http.ResponseEntity<IdentityService.Report> report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) java.time.Instant from, @RequestParam(required = false) java.time.Instant to,
+            @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
+        return service.reportPage(Principal.from(jwt), from, to, cursor, limit).response();
+    }
+    @GetMapping("/report/events/{seq}") IdentityService.EventView reportEvent(@AuthenticationPrincipal Jwt jwt, @PathVariable long seq) { return service.eventBySeq(Principal.from(jwt), seq); }
+    @GetMapping("/report/events") org.springframework.http.ResponseEntity<java.util.List<IdentityService.EventView>> reportEvents(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) java.time.Instant from,
+            @RequestParam(required = false) java.time.Instant to, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
+        return service.eventsPage(Principal.from(jwt), from, to, cursor, limit).response();
     }
     @GetMapping(value = "/report/export", produces = "text/csv") org.springframework.http.ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt,
             @RequestParam(required = false) java.time.Instant from, @RequestParam(required = false) java.time.Instant to) {

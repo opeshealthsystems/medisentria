@@ -143,10 +143,14 @@ public class PerformanceService {
     @Transactional(readOnly = true)
     public ObligationView detail(Principal p, UUID id) { gate.require(p, "PERFORMANCE_READ", READ); return view(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<ObligationView> list(Principal p) {
+    public List<ObligationView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ObligationView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "PERFORMANCE_LIST", READ);
-        return db.queryForList("select obligation_id from perf_obligation where tenant_id=? order by created_at desc limit 300", UUID.class, p.scope().tenantId()).stream().map(id -> view(p, id)).toList();
+        return Keyset.ofIds(db, "perf_obligation", "obligation_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> view(p, id));
     }
 
     private ObligationView view(Principal p, UUID id) {

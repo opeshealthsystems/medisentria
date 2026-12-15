@@ -2,7 +2,8 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, downloadCsv } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar, CheckboxField } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar, CheckboxField, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -27,7 +28,7 @@ export function ConsentWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const list = useLoad(() => api<Policy[]>('GET', `${R}/policies`));
+  const list = usePagedList<Policy>(`${R}/policies`);
   const create = useAction();
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
@@ -49,9 +50,9 @@ export function ConsentWorkspace() {
         <Async load={list}>{(rows) => {
           const shown = rows.filter((x) => (!status || x.status === status) && (!search || `${x.policyRef} ${x.purposeCode} ${x.controllerRef}`.toLowerCase().includes(search.toLowerCase())));
           return shown.length === 0 ? <p className="muted">{t('igNone')}</p> : (
-            <Table caption={t('igList')} head={[t('igPolicyRef'), t('igVersion'), t('igPurpose'), t('igBasis'), t('status'), t('actions')]}
+            <Table paged caption={t('igList')} head={[t('igPolicyRef'), t('igVersion'), t('igPurpose'), t('igBasis'), t('status'), t('actions')]}
               rows={shown.map((x) => [x.policyRef, String(x.version), x.purposeCode, t(`igbasis.${x.legalBasis}` as Key), <State key="s" s={x.status} />, <Link key={x.policyId} className="btn small" to={paths.record('governanceConsent', x.policyId)}>{t('openRecord')}</Link>])} />);
-        }}</Async>
+        }}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
       {can('governance.consent.register') && (
         <Section title={t('igRegister')}>

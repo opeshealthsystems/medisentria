@@ -2,7 +2,8 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -34,8 +35,8 @@ export function ResearchWorkspace() {
   const nav = useNavigate();
   const key = useRequestKey();
   const evKey = useRequestKey();
-  const list = useLoad(() => api<Req[]>('GET', R));
-  const evals = useLoad(() => api<Evalu[]>('GET', `${R}/evaluations`));
+  const list = usePagedList<Req>(R);
+  const evals = usePagedList<Evalu>(`${R}/evaluations`);
   const create = useAction();
   const createEval = useAction();
   const decideEval = useAction();
@@ -84,16 +85,16 @@ export function ResearchWorkspace() {
         </Section>)}
       <Section title={t('resList')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('resNone')}</p> : (
-          <Table caption={t('resList')} head={[t('resTitle'), t('resRecipient'), t('resExpires'), t('status'), t('actions')]}
+          <Table paged caption={t('resList')} head={[t('resTitle'), t('resRecipient'), t('resExpires'), t('status'), t('actions')]}
             rows={rows.map((x) => [x.title, x.recipientRef, x.expiresOn, <ReqState key="s" s={x.state} />, <Link key={x.requestId} className="btn small" to={paths.record('analyticsResearch', x.requestId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
       <Section title={t('resEvaluations')}>
         <p className="muted">{t('resEvaluationsHelp')}</p>
         <Async load={evals}>{(rows) => rows.length === 0 ? <p className="muted">{t('resEvalNone')}</p> : (
-          <Table caption={t('resEvaluations')} head={[t('resEvalKey'), t('resEvalVersion'), t('resEvalPeriod'), t('status'), t('actions')]}
+          <Table paged caption={t('resEvaluations')} head={[t('resEvalKey'), t('resEvalVersion'), t('resEvalPeriod'), t('status'), t('actions')]}
             rows={rows.map((x) => [x.evaluationKey, String(x.version), `${x.comparisonStart} – ${x.comparisonEnd}`, <EvalState key="s" x={x} />, <button key={x.evaluationId} className="btn small" onClick={() => setPicked(x)}>{t('resShow')}</button>])} />
-        )}</Async>
+        )}</Async><Pager list={evals} count={evals.data?.length ?? 0} />
         {picked && (
           <div role="region" aria-label={t('resEvalDetail')}>
             <dl className="facts">

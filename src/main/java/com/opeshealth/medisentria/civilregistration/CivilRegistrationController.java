@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.civilregistration;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.civilregistration.CivilRegistrationService.*;
 import com.opeshealth.medisentria.foundation.Principal;
 import java.time.LocalDate;
@@ -20,12 +21,12 @@ class CivilRegistrationController {
     CivilRegistrationController(CivilRegistrationService service) { this.service = service; }
 
     @PostMapping("/notices") NoticeView prepare(@AuthenticationPrincipal Jwt jwt, @RequestBody PrepareBody b) { return service.prepare(Principal.from(jwt), b.noticeId(), b.noticeRef(), b.eventType(), b.eventDate(), b.personLink(), b.mortalityRecordId(), b.evidenceRef(), b.recipientRef(), b.correctsNoticeId(), b.facilityRef()); }
-    @GetMapping("/notices") List<Summary> notices(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String state) { return service.notices(Principal.from(jwt), state); }
+    @GetMapping("/notices") ResponseEntity<List<Summary>> notices(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String state, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.noticesPage(Principal.from(jwt), state, cursor, limit).response(); }
     @GetMapping("/notices/{id}") NoticeView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/notices/{id}/validation") NoticeView validate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ValidateBody b) { return service.validate(Principal.from(jwt), id, b.issuerRef()); }
     @PostMapping("/notices/{id}/dispatch") NoticeView send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SendBody b) { return service.send(Principal.from(jwt), id, b.attemptId()); }
     @PostMapping("/receipts") ReceiptView receive(@AuthenticationPrincipal Jwt jwt, @RequestBody ReceiptBody b) { return service.receive(Principal.from(jwt), b.receiptId(), b.noticeRef(), b.outcome(), b.registrationReference(), b.reasonCode(), b.eventType(), b.eventDate(), b.registryPersonLink()); }
-    @GetMapping("/receipts") List<ReceiptView> quarantined(@AuthenticationPrincipal Jwt jwt) { return service.quarantined(Principal.from(jwt)); }
+    @GetMapping("/receipts") ResponseEntity<List<ReceiptView>> quarantined(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.quarantinedPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
     @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt) { return exporter.csv(Principal.from(jwt), "civil-registration-report", "civil_registration", () -> service.report(Principal.from(jwt))); }
     @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;

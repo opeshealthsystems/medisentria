@@ -167,17 +167,24 @@ public class AntimicrobialResistanceService {
     public ObservationView detail(Principal p, UUID id) { gate.require(p, "AMR_OBSERVATION_READ", READ); return view(p, row(p, id), true); }
 
     @Transactional
-    public List<ObservationView> observations(Principal p, String period, String state) {
+    public List<ObservationView> observations(Principal p, String period, String state) { return Keyset.all((c, n) -> observationsPage(p, period, state, c, n)); }
+
+    @Transactional
+    public Keyset.Page<ObservationView> observationsPage(Principal p, String period, String state, String cursor, Integer limit) {
         gate.require(p, "AMR_OBSERVATION_LIST", READ);
         String per = period == null || period.isBlank() ? null : Check.match(period, PERIOD, "period");
         String st = state == null || state.isBlank() ? null : Check.in(state, Set.of("RECEIVED", "QUARANTINED", "VALIDATED", "REJECTED"), "state");
-        // The state filter runs in SQL before the limit, so an older matching observation is never hidden behind newer non-matching ones.
+        // The state filter runs in SQL before the page cut, so an older matching observation is never hidden behind newer non-matching ones.
         String sql = SELECT + "where o.tenant_id=?" + (per == null ? "" : " and o.period=?")
-            + (st == null ? "" : " and coalesce(e.state, case when o.quarantine_reason is not null then 'QUARANTINED' else 'RECEIVED' end)=?") + " order by o.received_at desc limit 300";
-        List<Object> args = new ArrayList<>(List.of(p.scope().tenantId()));
-        if (per != null) args.add(per);
-        if (st != null) args.add(st);
-        return db.query(sql, MAP, args.toArray()).stream().map(r -> view(p, r, false)).toList();
+            + (st == null ? "" : " and coalesce(e.state, case when o.quarantine_reason is not null then 'QUARANTINED' else 'RECEIVED' end)=?") + " and " + Keyset.seek("o.received_at", "o.observation_id") + Keyset.order("o.received_at", "o.observation_id") + "limit ?";
+        List<Object> lead = new ArrayList<>(List.of(p.scope().tenantId()));
+        if (per != null) lead.add(per);
+        if (st != null) lead.add(st);
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        var rows = db.query(sql, Keyset.keyed(MAP, "received_at", "observation_id"), Keyset.binds(after, size, lead.toArray()));
+        var pg = Keyset.page(rows, size);
+        return new Keyset.Page<>(pg.items().stream().map(r -> view(p, r, false)).toList(), pg.nextCursor());
     }
 
     private AggregateView aggregate(Principal p, UUID id, boolean rates) {
@@ -256,10 +263,14 @@ public class AntimicrobialResistanceService {
     @Transactional
     public AggregateView aggregateDetail(Principal p, UUID id) { gate.require(p, "AMR_AGGREGATE_READ", READ); return aggregate(p, id, true); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads aggregatesPage. */
     @Transactional
-    public List<AggregateView> aggregates(Principal p) {
+    public List<AggregateView> aggregates(Principal p) { return Keyset.all((c, n) -> aggregatesPage(p, c, n)); }
+
+    @Transactional
+    public Keyset.Page<AggregateView> aggregatesPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "AMR_AGGREGATE_LIST", READ);
-        return db.queryForList("select aggregate_id from amr_aggregate where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> aggregate(p, i, true)).toList();
+        return Keyset.ofIds(db, "amr_aggregate", "aggregate_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> aggregate(p, i, true));
     }
 
     /** Approved resistance rates and testing completeness for a month (default: the current month). Completeness is null, never zero, when nothing was received. */

@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.foundation.support;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.foundation.support.SupportCaseService.*;
 import java.time.Instant;
@@ -23,7 +24,7 @@ class SupportCaseController {
     SupportCaseController(SupportCaseService service) { this.service = service; }
 
     @PostMapping("/cases") CaseView open(@AuthenticationPrincipal Jwt jwt, @RequestBody OpenBody b) { return service.open(Principal.from(jwt), b.caseId(), b.ticketRef(), b.category(), b.severity(), b.summary(), b.attachmentRef(), b.redactionRef()); }
-    @GetMapping("/cases") List<CaseView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to, @RequestParam(required = false) String search) { return service.cases(Principal.from(jwt), status, from, to, search); }
+    @GetMapping("/cases") ResponseEntity<List<CaseView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to, @RequestParam(required = false) String search, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.casesPage(Principal.from(jwt), status, from, to, search, cursor, limit).response(); }
     record AccessActive(UUID caseId, String scopeRef, boolean active) {}
     @GetMapping("/cases/{id}/access/active") AccessActive accessActive(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestParam String scopeRef) { return new AccessActive(id, scopeRef, service.accessActive(Principal.from(jwt), id, scopeRef)); }
     @GetMapping("/cases/{id}") CaseView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }

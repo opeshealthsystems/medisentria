@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.administration;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.administration.LocalisationService.*;
 import com.opeshealth.medisentria.foundation.Principal;
 import java.time.LocalDate;
@@ -20,7 +21,7 @@ class LocalisationController {
     LocalisationController(LocalisationService service) { this.service = service; }
 
     @PostMapping("/releases") ReleaseView draft(@AuthenticationPrincipal Jwt jwt, @RequestBody DraftBody b) { return service.draft(Principal.from(jwt), b.releaseId(), b.policyRef(), b.version(), b.calendarRef(), b.jurisdiction(), b.timezone(), b.currency()); }
-    @GetMapping("/releases") List<ReleaseView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search) { return service.list(Principal.from(jwt), status, search); }
+    @GetMapping("/releases") ResponseEntity<List<ReleaseView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), status, search, cursor, limit).response(); }
     @GetMapping("/releases/{id}") ReleaseView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/releases/{id}/labels") ReleaseView label(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody LabelBody b) { return service.addLabel(Principal.from(jwt), id, b.key(), b.locale(), b.text()); }
     @PostMapping("/releases/{id}/calendar") ReleaseView day(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DayBody b) { return service.addCalendarDay(Principal.from(jwt), id, b.day(), b.nameEn(), b.nameFr()); }

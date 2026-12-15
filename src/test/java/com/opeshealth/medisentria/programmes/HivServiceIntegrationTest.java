@@ -219,6 +219,7 @@ class HivServiceIntegrationTest extends FoundationTestBase {
         assertTrue(hiv.facilityOptions(c.as(c.hivOfficer()), 0).stream().map(ProgrammeFacility.Option::facilityRef).toList().containsAll(List.of(a, b)));
         assertEquals(3, hiv.list(c.as(c.hivOfficer())).size(), "tenant-wide staff still see every record");
         assertThrows(FoundationExceptions.Missing.class, () -> hiv.detail(c.as(offA), atB));
+        assertTrue(adminCount("select count(*) from audit_event where tenant_id=? and decision='DENY' and reason_code='FACILITY_OUT_OF_SCOPE' and action=?", c.tenant(), "HIV_RECORD_ACCESS") >= 1, "a cross-facility read is refused and audited: HIV_RECORD_ACCESS");
         assertThrows(FoundationExceptions.Missing.class, () -> hiv.detail(c.as(offA), none));
         UUID m = UUID.randomUUID();
         hiv.addMilestone(c.as(offA), atA, m, "TREATMENT_START", "evidence:fa", "STARTED", Instant.now().minus(Duration.ofHours(1)));
@@ -229,7 +230,7 @@ class HivServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Rejected.class, () -> hiv.enrol(c.as(offA), UUID.randomUUID(), ep, "enrolment:fx", b));
         assertThrows(FoundationExceptions.Rejected.class, () -> hiv.enrol(c.as(offA), UUID.randomUUID(), ep, "enrolment:fx", null));
         assertThrows(FoundationExceptions.Rejected.class, () -> hiv.enrol(c.as(c.hivOfficer()), UUID.randomUUID(), ep, "enrolment:fx", "facility:" + UUID.randomUUID()));
-        assertEquals(1, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE")); assertEquals(1, denials(c.tenant(), "FACILITY_REQUIRED")); assertEquals(1, denials(c.tenant(), "FACILITY_UNKNOWN"));
+        assertEquals(4, denials(c.tenant(), "FACILITY_OUT_OF_SCOPE"), "refused commands and, since the facility-scope sweep, refused reads by id"); assertEquals(1, denials(c.tenant(), "FACILITY_REQUIRED")); assertEquals(1, denials(c.tenant(), "FACILITY_UNKNOWN"));
         assertEquals(a, hiv.enrol(c.as(offA), UUID.randomUUID(), ep, "enrolment:fx", a).facilityRef());
         // Follow-up assignee must cover the record's facility; a clinician scoped to A qualifies for A.
         assertEquals(clinA, hiv.assignFollowUp(c.as(c.hivOfficer()), atA, UUID.randomUUID(), clinA, LocalDate.now().plusDays(2), "MISSED_REFILL").followUp().assignee());

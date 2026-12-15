@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -26,7 +27,7 @@ export function PerformanceWorkspace() {
   const reg = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ facilityRef: '', period: '', expectedCount: '1', dueAt: '' });
-  const list = useLoad(() => api<Obligation[]>('GET', `${P}/obligations`));
+  const list = usePagedList<Obligation>(`${P}/obligations`);
   const facilities = useLoad(() => api<Facility[]>('GET', `${P}/eligible-facilities`));
   const submit = async () => {
     const obligationId = key.forContent(f);
@@ -49,9 +50,9 @@ export function PerformanceWorkspace() {
         </Section>)}
       <Section title={t('perfList')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('perfNone')}</p> : (
-          <Table caption={t('perfList')} head={[t('perfFacility'), t('perfPeriod'), t('perfReceived'), t('status'), t('actions')]}
+          <Table paged caption={t('perfList')} head={[t('perfFacility'), t('perfPeriod'), t('perfReceived'), t('status'), t('actions')]}
             rows={rows.map((o) => [o.officialCode ?? '—', o.period, `${(o.receipts ?? []).length} / ${o.expected}`, <Status key="s" s={o.status} />, <Link key={o.obligationId} className="btn small" to={paths.record('reportsFacilityPerformance', o.obligationId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

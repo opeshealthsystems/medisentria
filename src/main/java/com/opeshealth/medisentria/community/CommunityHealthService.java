@@ -237,21 +237,28 @@ public class CommunityHealthService {
 
     /** Supervisors see every task in the tenant; a worker sees only their own tasks. */
     @Transactional
-    public List<TaskView> tasks(Principal p, String status, String search) {
+    public List<TaskView> tasks(Principal p, String status, String search) { return Keyset.all((c, n) -> tasksPage(p, status, search, c, n)); }
+
+    @Transactional
+    public Keyset.Page<TaskView> tasksPage(Principal p, String status, String search, String cursor, Integer limit) {
         gate.require(p, "CHW_TASK_LIST", READ);
         if (status != null && !status.isBlank()) Check.in(status, STATUSES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
         boolean sup = gate.can(p, SUPERVISE);
-        // Ownership, status and search are applied in SQL before the limit, so older matching tasks are never hidden behind newer non-matching ones.
-        String sql = "select k.task_id from chw_task k join hw_worker w on w.tenant_id=k.tenant_id and w.worker_id=k.worker_id"
+        // Ownership, status and search are applied in SQL before the page cut, so older matching tasks are never hidden behind newer non-matching ones.
+        String sql = "select k.task_id, k.created_at from chw_task k join hw_worker w on w.tenant_id=k.tenant_id and w.worker_id=k.worker_id"
             + " left join lateral (select e.kind,e.decision from chw_event e where e.tenant_id=k.tenant_id and e.task_id=k.task_id and e.kind in ('VISIT_CAPTURED','REVIEWED') order by e.seq desc limit 1) s on true"
             + " where k.tenant_id=? and (? or w.practitioner_ref=?)"
             + " and (?='' or (case when s.kind is null then 'ASSIGNED' when s.kind='VISIT_CAPTURED' then 'VISITED' when s.decision='ACCEPTED' then 'REVIEWED' else 'RETURNED' end)=?)"
             + " and (?='' or strpos(lower(k.catchment_ref),?)>0 or strpos(lower(k.household_link),?)>0 or strpos(lower(w.practitioner_ref),?)>0)"
-            + " order by k.created_at desc, k.task_id limit 200";
+            + " and " + Keyset.seek("k.created_at", "k.task_id") + Keyset.order("k.created_at", "k.task_id") + "limit ?";
         String st = status == null ? "" : status.trim();
-        return db.queryForList(sql, UUID.class, p.scope().tenantId(), sup, p.actor(), st, st, q, q, q, q).stream().map(i -> view(p, i)).toList();
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        var rows = db.query(sql, Keyset.keyed((rs, i) -> rs.getObject("task_id", UUID.class), "created_at", "task_id"), Keyset.binds(after, size, p.scope().tenantId(), sup, p.actor(), st, st, q, q, q, q));
+        var pg = Keyset.page(rows, size);
+        return new Keyset.Page<>(pg.items().stream().map(i -> view(p, i)).toList(), pg.nextCursor());
     }
 
     /** Visits completed, referral acknowledgement and sync lag. Lag figures are null when no visit has synced (missing is never zero). */

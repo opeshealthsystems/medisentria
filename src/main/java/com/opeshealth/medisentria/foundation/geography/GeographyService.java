@@ -138,7 +138,7 @@ public class GeographyService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "GEOGRAPHY_REPORT", READ);
-        var versions = db.query("select version_id from geography_version where tenant_id=? order by effective_from desc,imported_at desc limit 200",
+        var versions = db.query("select version_id from geography_version where tenant_id=? order by effective_from desc,imported_at desc",
             (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId()).stream().map(id -> version(p.scope(), id)).toList();
         Set<String> inForce = new HashSet<>();
         unitsAsOf(p.scope(), LocalDate.now(java.time.ZoneOffset.UTC)).forEach(u -> inForce.add(u.code()));

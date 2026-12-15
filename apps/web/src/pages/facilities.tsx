@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api, downloadCsv } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
+import { Async, Field, Form, Pager, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
@@ -81,7 +82,8 @@ export function FacilitiesWorkspace() {
   const [submitted, setSubmitted] = useState<Facility | null>(null);
   const report = useLoad(() => api<Report>('GET', '/facilities/report'));
   const [stateFilter, setStateFilter] = useState('');
-  const list = useLoad(() => api<Facility[]>('GET', `/facilities${stateFilter ? `?state=${encodeURIComponent(stateFilter)}` : ''}`), [stateFilter]);
+  // The register is paged by number on the server (100 a page, by official code); a short page ends the list.
+  const list = usePagedList<Facility>(`/facilities${stateFilter ? `?state=${encodeURIComponent(stateFilter)}` : ''}`, undefined, 100);
   const exp = useAction();
   const [exported, setExported] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -118,10 +120,11 @@ export function FacilitiesWorkspace() {
             {['SUBMITTED', 'DUPLICATE_FLAGGED', 'REJECTED', 'APPROVED', 'ACTIVATED', 'SUSPENDED'].map((x) => <option key={x} value={x}>{label(STATE_LABELS, x, lang)}</option>)}
           </select>}</Field>
           <Async load={list}>{(rows) => (
-            <Table caption={t('facRegisterList')} head={[t('facCode'), t('status'), t('facArea'), t('facExpiry'), t('actions')]}
+            <Table paged caption={t('facRegisterList')} head={[t('facCode'), t('status'), t('facArea'), t('facExpiry'), t('actions')]}
               rows={(Array.isArray(rows) ? rows : []).map((v) => [v.officialCode, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={toneOf(v.state)} />, v.geographyCode, v.licenceExpiry,
                 <Link key={v.facilityRef} className="btn small" to={paths.record('facilities', v.facilityRef)}>{t('openRecord')}</Link>])} />
           )}</Async>
+          <Pager list={list} count={list.data?.length ?? 0} />
           <button className="btn small" disabled={exp.busy} onClick={async () => { if (await exp.run(() => downloadCsv('/facilities/export', 'facility-register.csv'))) setExported(true); }}>{t('downloadCsvLabel')}</button>
           {exp.status}{exported && <p role="status" className="muted">{t('exportDone')}</p>}
         </Section>

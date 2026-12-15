@@ -30,7 +30,7 @@ class ColdChainController {
     ColdChainController(ColdChainService service) { this.service = service; }
 
     @PostMapping("/sensors") SensorView sensor(@AuthenticationPrincipal Jwt jwt, @RequestBody SensorBody b) { return service.registerSensor(Principal.from(jwt), b.sensorRef(), b.locationRef()); }
-    @GetMapping("/sensors") List<SensorView> sensors(@AuthenticationPrincipal Jwt jwt) { return service.sensors(Principal.from(jwt)); }
+    @GetMapping("/sensors") ResponseEntity<List<SensorView>> sensors(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.sensorsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/sensors/{sensorRef}/calibrations") SensorView calibration(@AuthenticationPrincipal Jwt jwt, @PathVariable String sensorRef, @RequestBody CalibrationBody b) { return service.recordCalibration(Principal.from(jwt), b.calibrationId(), sensorRef, b.calibrationRef(), b.validFrom(), b.validUntil()); }
     @PostMapping("/lots") LotView lot(@AuthenticationPrincipal Jwt jwt, @RequestBody LotBody b) { return service.registerLot(Principal.from(jwt), b.lotId(), b.lotRef(), b.productRef(), b.locationRef()); }
     @GetMapping("/lots") ResponseEntity<List<LotView>> lots(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.lotsPage(Principal.from(jwt), cursor, limit).response(); }

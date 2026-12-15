@@ -86,6 +86,58 @@ class EvidenceIntegrationTest {
         assertEquals(1,counts.size());assertEquals("B",counts.getFirst().diseaseCode());
         assertEquals(1,counts.getFirst().recordedCases());
     }
+    @Test void concurrentIdenticalIdentifiersRemainIsolatedAcrossTenantAndFacility() throws Exception {
+        Scope a=scope();
+        Scope b=new Scope(a.tenantId(),UUID.randomUUID(),a.actor());
+        Scope c=new Scope(UUID.randomUUID(),a.facilityId(),a.actor());
+        UUID episode=UUID.randomUUID();
+        UUID initialEvent=UUID.randomUUID(), nextEvent=UUID.randomUUID(), evidence=UUID.randomUUID();
+        var scopes=java.util.List.of(a,b,c);
+        var initial=java.util.List.of(
+            new EvidenceService.Command(initialEvent,1,"urn:synthetic:codes","1","A","CONFIRMED",evidence,false),
+            new EvidenceService.Command(initialEvent,1,"urn:synthetic:codes","1","B","CONFIRMED",evidence,false),
+            new EvidenceService.Command(initialEvent,1,"urn:synthetic:codes","1","C","CONFIRMED",evidence,false));
+        var next=java.util.List.of(
+            new EvidenceService.Command(nextEvent,2,"urn:synthetic:codes","1","A","CONFIRMED",evidence,true),
+            new EvidenceService.Command(nextEvent,2,"urn:synthetic:codes","1","D","CONFIRMED",evidence,false),
+            new EvidenceService.Command(nextEvent,2,"urn:synthetic:codes","1","E","CONFIRMED",evidence,false));
+        try(var pool=Executors.newFixedThreadPool(3)){
+            for(var commands:java.util.List.of(initial,next)){
+                var ready=new CountDownLatch(3);
+                var gate=new CountDownLatch(1);
+                var futures=new java.util.ArrayList<Future<EvidenceService.Evidence>>();
+                for(int i=0;i<scopes.size();i++){
+                    var s=scopes.get(i); var command=commands.get(i);
+                    futures.add(pool.submit(()->{
+                        ready.countDown();
+                        if(!gate.await(10,TimeUnit.SECONDS)) throw new IllegalStateException("Synthetic write gate timeout");
+                        return service.append(s,episode,command);
+                    }));
+                }
+                boolean allReady=ready.await(10,TimeUnit.SECONDS);
+                gate.countDown();
+                assertTrue(allReady);
+                for(int i=0;i<scopes.size();i++)
+                    assertEquals(commands.get(i),futures.get(i).get(15,TimeUnit.SECONDS).command());
+            }
+        }
+        for(int i=0;i<scopes.size();i++){
+            var s=scopes.get(i);
+            assertEquals(java.util.List.of(initial.get(i),next.get(i)),
+                service.history(s,episode).stream().map(EvidenceService.Evidence::command).toList());
+            assertEquals(next.get(i),service.append(s,episode,next.get(i)).command());
+            var counts=service.snapshot(s).counts();
+            if(i==0) assertTrue(counts.isEmpty());
+            else {
+                assertEquals(1,counts.size());
+                assertEquals(next.get(i).diseaseCode(),counts.getFirst().diseaseCode());
+                assertEquals(1,counts.getFirst().recordedCases());
+            }
+        }
+        assertThrows(ApiErrors.Conflict.class,()->service.append(a,episode,cmd(3,"A",false)));
+        assertEquals(2,service.history(a,episode).size());
+    }
+
     private boolean appendAfterGate(Scope s,UUID episode,EvidenceService.Command command,CountDownLatch gate) throws InterruptedException {
         gate.await();
         try { service.append(s,episode,command);return true; }

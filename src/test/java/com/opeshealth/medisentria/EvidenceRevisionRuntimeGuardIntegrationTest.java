@@ -42,6 +42,44 @@ class EvidenceRevisionRuntimeGuardIntegrationTest {
         }
     }
 
+    @Test void runtimeGuardRejectsEvidenceUniqueKeyDrift() {
+        assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
+        assertEquals("product_ci", migrationUser);
+        var admin = new JdbcTemplate(new DriverManagerDataSource(migrationUrl, migrationUser, migrationPassword));
+        assertEquals("product_ci", admin.queryForObject("select current_database()", String.class));
+        RuntimeDatabaseGuard.verify(db);
+        for (String kind : List.of("p", "u")) {
+            String name = admin.queryForObject("select conname::text from pg_constraint "
+                + "where conrelid='public.episode_evidence'::regclass and contype::text=?", String.class, kind);
+            assertNotNull(name);
+            assertTrue(name.matches("[a-z_][a-z0-9_]*"));
+            String definition = admin.queryForObject("select pg_get_constraintdef(oid,false) from pg_constraint "
+                + "where conrelid='public.episode_evidence'::regclass and conname::text=?", String.class, name);
+            assertNotNull(definition);
+            String alter = "alter table public.episode_evidence ";
+            admin.execute(alter + "drop constraint " + name);
+            try {
+                assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                    "Runtime guard accepted missing evidence key: " + kind);
+                if (kind.equals("u")) {
+                    admin.execute(alter + "add constraint " + name
+                        + " unique (tenant_id,facility_id,event_id,episode_id)");
+                    assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                        "Runtime guard accepted incorrectly scoped event uniqueness");
+                    admin.execute(alter + "drop constraint " + name);
+                    admin.execute(alter + "add constraint " + name + " " + definition
+                        + " deferrable initially immediate");
+                    assertThrows(IllegalStateException.class, () -> RuntimeDatabaseGuard.verify(db),
+                        "Runtime guard accepted deferrable event uniqueness");
+                }
+            } finally {
+                admin.execute(alter + "drop constraint if exists " + name);
+                admin.execute(alter + "add constraint " + name + " " + definition);
+            }
+            RuntimeDatabaseGuard.verify(db);
+        }
+    }
+
     @Test void runtimeGuardRejectsUnexpectedEpisodeColumnUpdatePrivileges() {
         assertEquals("jdbc:postgresql://localhost:5432/product_ci", migrationUrl);
         assertEquals("product_ci", migrationUser);

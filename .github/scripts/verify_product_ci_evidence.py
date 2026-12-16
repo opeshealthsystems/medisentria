@@ -82,8 +82,8 @@ def evidence(root, regression):
             checks = {name: states[0] if len(states) == 1 else "duplicate" if states else "missing"
                       for name, states in matches.items()}
     verified = regression == "success" and all(
-        report["status"] == "present" and report["counts"]["tests"] > report["counts"]["skipped"]
-        and report["counts"]["failures"] == report["counts"]["errors"] == 0
+        report["status"] == "present" and report["counts"]["tests"] > 0
+        and report["counts"]["failures"] == report["counts"]["errors"] == report["counts"]["skipped"] == 0
         for report in reports.values()) and all(state == "passed" for state in checks.values())
     return {"schema_version": 1, "regression_step": regression if regression in
             {"success", "failure", "skipped", "cancelled"} else "unknown",
@@ -125,6 +125,24 @@ class EvidenceTest(unittest.TestCase):
         self.put("application", "TEST-guard.xml", [f'<testcase classname="{GUARD}" name="{name}()">' + ("<skipped/>" if name == REQUIRED[0] else "") + "</testcase>" for name in REQUIRED], skipped=1)
         self.assertFalse(evidence(self.root, "success")["evidence_verified"])
         self.assertEqual(evidence(self.root, "success")["required_guard_regressions"][REQUIRED[0]], "skipped")
+
+    def test_nonmandatory_skips_prevent_complete_component_evidence(self):
+        for module in MODULES:
+            with self.subTest(module=module):
+                self.good()
+                self.put(module, "TEST-extra.xml", [
+                    '<testcase classname="SyntheticAdditional" name="completed"/>',
+                    '<testcase classname="SyntheticAdditional" name="notExecuted"><skipped/></testcase>'], skipped=1)
+                result = evidence(self.root, "success")
+                self.assertFalse(result["evidence_verified"])
+                self.assertEqual(result["regression_step"], "success")
+                self.assertEqual(result["modules"][module]["status"], "present")
+                self.assertEqual(result["modules"][module]["counts"]["skipped"], 1)
+                self.assertEqual(dict.fromkeys(REQUIRED, "passed"), result["required_guard_regressions"])
+                self.assertEqual(dict.fromkeys(CONCURRENCY, "passed"), result["required_concurrency_regressions"])
+                # Remove only the synthetic extra report before exercising the other module.
+                (self.root / MODULES[module] / "TEST-extra.xml").unlink()
+                self.assertTrue(evidence(self.root, "success")["evidence_verified"])
 
     def test_missing_or_skipped_direct_sql_proofs_are_rejected(self):
         for required in REQUIRED[2:]:

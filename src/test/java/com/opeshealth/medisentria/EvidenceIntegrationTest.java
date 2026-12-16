@@ -35,6 +35,51 @@ class EvidenceIntegrationTest {
         assertThrows(ApiErrors.Conflict.class,()->service.append(s,id,cmd(4,"B",false)));
         assertThrows(DataAccessException.class,()->db.update("delete from episode_evidence where tenant_id=? and facility_id=? and episode_id=?",s.tenantId(),s.facilityId(),id));
     }
+    @Test void correctionReplayBindsFullPayloadAndActorWithoutChangingHistory(){
+        Scope original=scope();
+        Scope colleague=new Scope(original.tenantId(),original.facilityId(),"synthetic-colleague");
+        UUID episode=UUID.randomUUID(), otherEpisode=UUID.randomUUID();
+        var first=cmd(1,"INITIAL",false);
+        service.append(original,episode,first);
+        var correction=cmd(2,"CORRECTED",false);
+        var saved=service.append(original,episode,correction);
+        var mismatches=java.util.List.of(
+            new EvidenceService.Command(correction.eventId(),3,correction.codeSystem(),correction.codeVersion(),correction.diseaseCode(),correction.recordedClassification(),correction.evidenceRef(),false),
+            new EvidenceService.Command(correction.eventId(),2,"urn:synthetic:other",correction.codeVersion(),correction.diseaseCode(),correction.recordedClassification(),correction.evidenceRef(),false),
+            new EvidenceService.Command(correction.eventId(),2,correction.codeSystem(),"2",correction.diseaseCode(),correction.recordedClassification(),correction.evidenceRef(),false),
+            new EvidenceService.Command(correction.eventId(),2,correction.codeSystem(),correction.codeVersion(),"DIFFERENT",correction.recordedClassification(),correction.evidenceRef(),false),
+            new EvidenceService.Command(correction.eventId(),2,correction.codeSystem(),correction.codeVersion(),correction.diseaseCode(),"PROBABLE",correction.evidenceRef(),false),
+            new EvidenceService.Command(correction.eventId(),2,correction.codeSystem(),correction.codeVersion(),correction.diseaseCode(),correction.recordedClassification(),UUID.randomUUID(),false),
+            new EvidenceService.Command(correction.eventId(),2,correction.codeSystem(),correction.codeVersion(),correction.diseaseCode(),correction.recordedClassification(),correction.evidenceRef(),true));
+        for(var mismatch:mismatches){
+            assertThrows(ApiErrors.Conflict.class,()->service.append(original,episode,mismatch));
+            assertEquals(saved,service.history(original,episode).getLast());
+        }
+        assertThrows(ApiErrors.Conflict.class,()->service.append(colleague,episode,correction));
+        assertThrows(ApiErrors.Conflict.class,()->service.append(original,otherEpisode,correction));
+        assertThrows(ApiErrors.Missing.class,()->service.history(original,otherEpisode));
+        assertEquals(saved,service.append(original,episode,correction));
+        assertEquals(2,service.history(original,episode).size());
+        assertEquals("CORRECTED",service.snapshot(original).counts().getFirst().diseaseCode());
+        assertEquals(1,service.snapshot(original).counts().getFirst().recordedCases());
+        new TransactionTemplate(transactions).executeWithoutResult(status->{
+            DatabaseScope.bind(db,original);
+            assertEquals(1L,db.queryForObject("select count(*) from episode where tenant_id=? and facility_id=?",Long.class,original.tenantId(),original.facilityId()).longValue());
+            assertEquals(2L,db.queryForObject("select count(*) from episode_evidence where tenant_id=? and facility_id=?",Long.class,original.tenantId(),original.facilityId()).longValue());
+        });
+        // A different authenticated actor may submit a new revision, but cannot
+        // replay the earlier actor's event or change its recorded provenance.
+        var next=cmd(3,"NEXT",false);
+        assertEquals(colleague.actor(),service.append(colleague,episode,next).actor());
+        assertEquals(saved,service.append(original,episode,correction));
+        assertThrows(ApiErrors.Conflict.class,()->service.append(colleague,episode,correction));
+        var history=service.history(original,episode);
+        assertEquals(java.util.List.of(first,correction,next),history.stream().map(EvidenceService.Evidence::command).toList());
+        assertEquals(java.util.List.of(original.actor(),original.actor(),colleague.actor()),history.stream().map(EvidenceService.Evidence::actor).toList());
+        assertEquals("NEXT",service.snapshot(original).counts().getFirst().diseaseCode());
+        assertEquals(1,service.snapshot(original).counts().getFirst().recordedCases());
+    }
+
     @Test void competingRevisionsCannotBothWin() throws Exception {
         Scope s=scope(); UUID id=UUID.randomUUID(); service.append(s,id,cmd(1,"A",false));
         var gate=new CountDownLatch(1);

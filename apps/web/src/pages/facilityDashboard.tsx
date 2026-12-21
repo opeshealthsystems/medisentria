@@ -1,10 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Clock, Info, Lock, XCircle } from 'lucide-react';
+import { AlertOctagon, ArrowRight, Bell, CheckCircle2, Inbox, Lock, RefreshCw, Siren, Timer, HeartPulse } from 'lucide-react';
 import { api } from '../api';
 import { when } from '../components/ui';
+import { Icon } from '../components/icons';
 import { useLoad } from '../components/useLoad';
+import { Banner, ErrorLine, NotAvailable, Skeleton, StatusPill, type Tone } from '../components/pattern/kit';
 import type { Key } from '../i18n';
+import { label, ROLE_LABELS } from '../labels';
 import { allowed, area, paths, type AreaKey } from '../routes';
 import { useSession } from '../session';
 import './facilityDashboard.css';
@@ -18,61 +21,39 @@ interface PositionPage { items: Position[]; sourceWatermark: string | null }
 
 /** Quick actions: existing areas the registry says the person may open. The target page and the server check again. */
 const ACTIONS: AreaKey[] = ['surveillanceCases', 'surveillanceNotifications', 'logisticsCommodities', 'programmesMaternal', 'programmesHiv', 'programmesTuberculosis', 'programmesNcd', 'programmesNtd'];
+const BIG = 3;
 const SOON_DAYS = 90;
 const DAY = 86_400_000;
+const si = { size: 20, 'aria-hidden': true, focusable: false } as const;
 
-/** A fine double helix drawn as linework: decorative only, hidden from assistive technology and from phones. */
-function Helix() {
-  const W = 360, H = 120, mid = H / 2, amp = 40, turns = 2.5;
-  const pts = (sign: number) => Array.from({ length: 121 }, (_, i) => { const x = (i / 120) * W; return `${x.toFixed(1)},${(mid + sign * amp * Math.sin((i / 120) * turns * 2 * Math.PI)).toFixed(1)}`; }).join(' ');
-  const rungs = Array.from({ length: 28 }, (_, i) => { const x = ((i + 0.5) / 28) * W; const y = amp * Math.sin(((i + 0.5) / 28) * turns * 2 * Math.PI); return <line key={i} x1={x} y1={mid - y} x2={x} y2={mid + y} />; });
-  return (
-    <svg className="fd-helix" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-      <g className="fd-helix-rungs">{rungs}</g>
-      <polyline className="fd-helix-a" points={pts(1)} /><polyline className="fd-helix-b" points={pts(-1)} />
-    </svg>
-  );
-}
-
-function Unavailable() {
-  const { t } = useSession();
-  return <span className="fd-na" title={t('fdNAWhy')}>{t('fdNA')}</span>;
-}
-
-function Section({ id, title, fig, help, children, viewAll }: { id: string; title: string; fig?: number; help?: string; children: ReactNode; viewAll?: AreaKey }) {
+function Card({ id, title, help, viewAll, children }: { id: string; title: string; help?: string; viewAll?: AreaKey; children: ReactNode }) {
   const { t, capabilities } = useSession();
   return (
-    <section className="fd-section" aria-labelledby={id}>
-      <header className="fd-section-head">
-        {fig !== undefined && <p className="fd-fig">{t('fdFig', { n: String(fig).padStart(2, '0') })}</p>}
-        <h2 id={id}>{title}</h2>
-        {help && <p className="fd-help">{help}</p>}
-      </header>
+    <section className="mc-card" aria-labelledby={id}>
+      <div className="mc-card-head">
+        <h2 id={id} className="mc-h2">{title}</h2>
+        {viewAll && allowed(area(viewAll), 'workspace', capabilities) && <Link className="mc-btn" to={paths.area(viewAll)}>{t('fdViewAll')}: {t(`nav.${viewAll}` as Key)}<ArrowRight size={16} aria-hidden="true" focusable="false" /></Link>}
+      </div>
+      {help && <p className="mc-small mc-muted fd-help">{help}</p>}
       {children}
-      {viewAll && allowed(area(viewAll), 'workspace', capabilities) && <p className="fd-more"><Link to={paths.area(viewAll)}>{t('fdViewAll')}: {t(`nav.${viewAll}` as Key)} <ArrowRight size={16} aria-hidden="true" focusable="false" /></Link></p>}
     </section>
   );
 }
 
-function Figure({ label, value, alert }: { label: string; value: ReactNode; alert?: string }) {
+/** One figure card in the pack's KPI style: coloured dot, small label, large tabular number. Missing is never shown as zero. */
+function Kpi({ tone, icon, label: text, children, flag }: { tone: Tone; icon: ReactNode; label: string; children: ReactNode; flag?: string }) {
   return (
-    <div className={`fd-cell${alert ? ' is-alert' : ''}`}>
-      <dt className="fd-label">{label}</dt>
-      <dd className="fd-num">{value}</dd>
-      {alert && <dd className="fd-flag"><AlertTriangle size={16} aria-hidden="true" focusable="false" /> {alert}</dd>}
-    </div>
+    <li>
+      <div className="mc-card mw-kpi fd-kpi">
+        <span className={`mw-dot mw-dot--${tone}`} aria-hidden="true">{icon}</span>
+        <span className="mw-kpi-body"><span className="mc-small mc-muted">{text}</span><span className="mw-num">{children}</span>{flag && <span className="fd-flag">{flag}</span>}</span>
+      </div>
+    </li>
   );
 }
 
-/** When a load last delivered data: shown as "data as of". */
-function useLoadedAt(data: unknown): Date | null {
-  const [at, setAt] = useState<Date | null>(null);
-  useEffect(() => { if (data) setAt(new Date()); }, [data]);
-  return at;
-}
-
 export function FacilityDashboard() {
-  const { t, lang, can, capabilities } = useSession();
+  const { t, lang, subject, roles, can, capabilities } = useSession();
   const canSurv = can('surveillance.overview.read');
   const canMaternal = can('programmes.maternal-health.report.read');
   const canStock = can('logistics.commodities.read');
@@ -80,9 +61,18 @@ export function FacilityDashboard() {
   const surv = useLoad<SurvReport | null>(() => (canSurv ? api<SurvReport>('GET', '/surveillance/report') : Promise.resolve(null)), [canSurv]);
   const maternal = useLoad<MaternalReport | null>(() => (canMaternal ? api<MaternalReport>('GET', '/programmes/maternal-health/report') : Promise.resolve(null)), [canMaternal]);
   const stock = useLoad<PositionPage | null>(() => (canStock ? api<PositionPage>('GET', '/logistics/commodities/positions') : Promise.resolve(null)), [canStock]);
-  const survAt = useLoadedAt(surv.data);
+  const [loadedAt, setLoadedAt] = useState<Date>(() => new Date());
+  const [busy, setBusy] = useState(false);
+  const refresh = useCallback(() => { setBusy(true); surv.reload(); maternal.reload(); stock.reload(); }, [surv, maternal, stock]);
+  const settled = [canSurv ? surv : null, canMaternal ? maternal : null, canStock ? stock : null].every((l) => !l || !l.loading);
+  useEffect(() => {
+    if (busy && settled) { setBusy(false); setLoadedAt(new Date()); }
+  }, [busy, settled]);
+
   const failed = [canSurv && surv.error, canMaternal && maternal.error, canStock && stock.error].some(Boolean);
   const actions = ACTIONS.filter((k) => allowed(area(k), 'workspace', capabilities));
+  const big = actions.slice(0, BIG);
+  const rest = actions.slice(BIG);
   useEffect(() => { document.title = `${t('nav.facilityDashboard')} · ${t('appName')}`; }, [t]);
 
   const now = Date.now();
@@ -94,91 +84,114 @@ export function FacilityDashboard() {
     .slice(0, 6);
   const watermark = stock.data?.sourceWatermark ?? null;
 
-  const retry = (load: { error: string | null; reload: () => void }) => (
-    <div role="alert" className="notice error">{load.error} <button className="btn small" onClick={load.reload}>{t('fdRetry')}</button></div>
-  );
   const s = surv.data;
   const nothing = s && s.signalsPendingClassification === 0 && s.quarantined === 0 && s.notificationsAwaitingReceipt === 0 && s.notificationsOverdue === 0 && s.notificationsEscalated === 0;
-  let fig = 0;
+  const roleText = roles.length ? roles.map((x) => label(ROLE_LABELS, x, lang)).join(', ') : t('noRoles');
+  const dateText = new Date().toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const toNotif = allowed(area('surveillanceNotifications'), 'workspace', capabilities) ? paths.area('surveillanceNotifications') : undefined;
+  const num = (v: number | undefined) => (v === undefined ? <Skeleton w={64} h={32} /> : <>{v}</>);
 
   return (
-    <>
+    <div className="mw fd">
       <nav aria-label={t('breadcrumb')} className="breadcrumbs">
         <ol><li><Link to={paths.home()}>{t('nav.overview')}</Link></li><li><span aria-current="page">{t('nav.facilityDashboard')}</span></li></ol>
       </nav>
-      <div className="fd">
-        <header className="fd-mast">
-          <Helix />
-          <div className="fd-mast-text">
-            <p className="fd-mono">{t('fdAsOf')}: {survAt ? when(survAt.toISOString(), lang) : t('fdNA')}</p>
-            <h1 id="page-title" tabIndex={-1}>{t('nav.facilityDashboard')}</h1>
-            <p className="fd-scope"><strong>{t('fdScope')}:</strong> {t('fdScopeValue')}</p>
-            <p className="fd-lead">{t('desc.facilityDashboard')}</p>
-            <p className="fd-tags"><span className="fd-tag">{t('fdSynthetic')}</span></p>
-          </div>
-        </header>
+      <header className="mw-head">
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.facilityDashboard')}</h1><p className="mc-muted mw-lead">{t('desc.facilityDashboard')}</p></div>
+        <div className="mw-tools">
+          <span className="mc-small mc-muted" role="status">{busy ? t('mwRefreshing') : `${t('fdAsOf')}: ${when(loadedAt.toISOString(), lang)}`} · {t('fdSynthetic')}</span>
+          <button type="button" className="mc-btn" onClick={refresh} disabled={busy}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button>
+        </div>
+      </header>
 
-        <div className="fd-body">
-          {failed && <div className="notice warning" role="status">{t('fdPartial')}</div>}
+      {failed && <Banner tone="warning">{t('fdPartial')}</Banner>}
 
-          <Section id="fd-today" title={t('fdToday')} help={t('fdTodayHelp')}>
-            {actions.length === 0 ? <p className="fd-muted">{t('fdNoActions')}</p> : (
-              <ol className="fd-actions">{actions.map((k, i) => (
-                <li key={k}><Link to={paths.area(k)}><span className="fd-index">{String(i + 1).padStart(2, '0')}</span><span className="fd-action-name">{t(`nav.${k}` as Key)}</span><ArrowRight size={20} aria-hidden="true" focusable="false" /></Link></li>
-              ))}</ol>)}
-          </Section>
+      <section className="mw-hero" aria-labelledby="fd-today">
+        <h2 id="fd-today" className="sr-only">{t('fdToday')}</h2>
+        <div className="mw-welcome">
+          <p className="mc-small">{t('mwWelcome')}</p>
+          <p className="mw-name">{subject}</p>
+          <p className="mc-small mc-muted">{roleText} · {dateText}</p>
+          <p className="mc-small mc-muted"><strong>{t('fdScope')}:</strong> {t('fdScopeValue')}</p>
+        </div>
+        {big.length === 0 ? <p className="mc-muted fd-noactions">{t('fdNoActions')}</p> : big.map((k, i) => (
+          <Link key={k} className={`mc-btn${i === 0 ? ' mc-btn--navy' : ''} mw-big`} to={paths.area(k)}><Icon name={area(k).icon} />{t(`nav.${k}` as Key)}</Link>
+        ))}
+      </section>
 
+      {s && s.notificationsOverdue > 0 && toNotif && (
+        <div className="mc-alert mw-gap" role="alert">
+          <AlertOctagon size={24} aria-hidden="true" focusable="false" />
+          <div className="mc-alert-text"><strong>{s.notificationsOverdue === 1 ? t('mwAlertOne') : t('mwAlertMany', { n: s.notificationsOverdue })}</strong> <span>{t('mwAlertBody')}</span></div>
+          <Link className="mc-btn mc-btn--danger" to={toNotif}>{t('mwAlertOpen')}<ArrowRight size={16} aria-hidden="true" focusable="false" /></Link>
+        </div>
+      )}
+
+      <div className="mw-cols mw-gap">
+        <div className="mw-side-col">
           {canSurv && (
-            <Section id="fd-attention" fig={++fig} title={t('fdAttention')} help={t('fdAttentionHelp')} viewAll="surveillanceNotifications">
-              {surv.error ? retry(surv) : surv.loading || !s ? <p className="fd-muted" role="status">{t('loading')}</p> : (
+            <Card id="fd-attention" title={t('fdAttention')} help={t('fdAttentionHelp')} viewAll="surveillanceNotifications">
+              {surv.error ? <ErrorLine text={surv.error} retryLabel={t('fdRetry')} onRetry={surv.reload} /> : surv.loading || !s ? <p className="mc-muted" role="status">{t('loading')}</p> : (
                 <>
-                  {nothing && <p className="fd-muted">{t('fdNothingWaiting')}</p>}
-                  <dl className="fd-grid">
-                    <Figure label={t('fdSigPending')} value={s.signalsPendingClassification} />
-                    <Figure label={t('fdQuarantined')} value={s.quarantined} />
-                    <Figure label={t('fdNotifAwaiting')} value={s.notificationsAwaitingReceipt} />
-                    <Figure label={t('fdNotifOverdue')} value={s.notificationsOverdue} alert={s.notificationsOverdue > 0 ? t('fdOverdueText') : undefined} />
-                    <Figure label={t('fdNotifEscalated')} value={s.notificationsEscalated} />
-                    <Figure label={t('fdNotifOnTime')} value={s.notificationsAcknowledgedOnTime} />
-                  </dl>
+                  {nothing && <p className="mw-ok"><CheckCircle2 size={20} aria-hidden="true" focusable="false" />{t('fdNothingWaiting')}</p>}
+                  <ul className="mw-kpis fd-kpis">
+                    <Kpi tone="warning" icon={<Inbox {...si} />} label={t('fdSigPending')}>{num(s.signalsPendingClassification)}</Kpi>
+                    <Kpi tone="warning" icon={<Timer {...si} />} label={t('fdQuarantined')}>{num(s.quarantined)}</Kpi>
+                    <Kpi tone="info" icon={<Bell {...si} />} label={t('fdNotifAwaiting')}>{num(s.notificationsAwaitingReceipt)}</Kpi>
+                    <Kpi tone="danger" icon={<AlertOctagon {...si} />} label={t('fdNotifOverdue')} flag={s.notificationsOverdue > 0 ? t('fdOverdueText') : undefined}>{num(s.notificationsOverdue)}</Kpi>
+                    <Kpi tone="danger" icon={<Siren {...si} />} label={t('fdNotifEscalated')}>{num(s.notificationsEscalated)}</Kpi>
+                    <Kpi tone="success" icon={<CheckCircle2 {...si} />} label={t('fdNotifOnTime')}>{num(s.notificationsAcknowledgedOnTime)}</Kpi>
+                  </ul>
                 </>)}
-            </Section>
-          )}
-
-          {canMaternal && (
-            <Section id="fd-programmes" fig={++fig} title={`${t('fdProgrammes')}: ${t('fdMaternal')}`} viewAll="programmesMaternal">
-              {maternal.error ? retry(maternal) : maternal.loading || !maternal.data ? <p className="fd-muted" role="status">{t('loading')}</p> : (maternal.data.indicators ?? []).length === 0 ? <p className="fd-muted">{t('fdNoIndicators')}</p> : (
-                <>
-                  <dl className="fd-grid">{maternal.data.indicators.map((c) => (
-                    <Figure key={c.indicator} label={t(`mni.${c.indicator}` as Key)}
-                      value={c.suppressed ? <span className="fd-withheld"><Lock size={16} aria-hidden="true" focusable="false" /> {t('mnRepWithheld')}</span> : c.value === null ? <Unavailable /> : c.value} />
-                  ))}</dl>
-                  <p className="fd-mono fd-caption">{t('fdDefVersion')}: {maternal.data.definitionVersion ?? t('fdNA')} · {t('fdUnverified')}: {maternal.data.unverifiedEvents}</p>
-                </>)}
-            </Section>
+            </Card>
           )}
 
           {canStock && (
-            <Section id="fd-stock" fig={++fig} title={t('fdStock')} help={t('fdStockHelp')} viewAll="logisticsCommodities">
-              {stock.error ? retry(stock) : stock.loading || !stock.data ? <p className="fd-muted" role="status">{t('loading')}</p> : (stock.data.items ?? []).length === 0 ? <p className="fd-muted">{t('fdNoStock')}</p> : (
+            <Card id="fd-stock" title={t('fdStock')} help={t('fdStockHelp')} viewAll="logisticsCommodities">
+              {stock.error ? <ErrorLine text={stock.error} retryLabel={t('fdRetry')} onRetry={stock.reload} /> : stock.loading || !stock.data ? <p className="mc-muted" role="status">{t('loading')}</p> : (stock.data.items ?? []).length === 0 ? <p className="mc-muted">{t('fdNoStock')}</p> : (
                 <>
-                  <p className="fd-mono fd-caption">{t('cmdWatermark')}: {watermark ? when(watermark, lang) : t('cmdNoData')}</p>
+                  <p className="mc-small mc-muted">{t('cmdWatermark')}: {watermark ? when(watermark, lang) : t('cmdNoData')}</p>
                   <ul className="fd-ledger">{expiring.map((p) => (
-                    <li key={p.snapshotId}>
+                    <li key={p.snapshotId} className={p.days < 0 ? 'is-urgent' : undefined}>
                       <span className="fd-product">{p.productCode}</span>
                       <span className="fd-detail">{t('fdLot', { lot: p.lotRef })} · {p.quantity} {p.unit} · {t('fdExpires', { date: new Date(p.expiryDate as string).toLocaleDateString(lang) })}</span>
-                      <span className="fd-status">{p.days < 0 ? <XCircle size={16} aria-hidden="true" focusable="false" /> : <Clock size={16} aria-hidden="true" focusable="false" />} {p.days < 0 ? t('fdExpired') : t('fdExpiresSoon')}</span>
+                      <span className="fd-status"><StatusPill tone={p.days < 0 ? 'danger' : 'warning'}>{p.days < 0 ? t('fdExpired') : t('fdExpiresSoon')}</StatusPill></span>
                     </li>))}
                   </ul>
                 </>)}
-            </Section>
+            </Card>
+          )}
+        </div>
+
+        <div className="mw-side-col">
+          {canMaternal && (
+            <Card id="fd-programmes" title={`${t('fdProgrammes')}: ${t('fdMaternal')}`} viewAll="programmesMaternal">
+              {maternal.error ? <ErrorLine text={maternal.error} retryLabel={t('fdRetry')} onRetry={maternal.reload} /> : maternal.loading || !maternal.data ? <p className="mc-muted" role="status">{t('loading')}</p> : (maternal.data.indicators ?? []).length === 0 ? <p className="mc-muted">{t('fdNoIndicators')}</p> : (
+                <>
+                  <ul className="mw-kpis fd-kpis">{maternal.data.indicators.map((c) => (
+                    <Kpi key={c.indicator} tone="info" icon={<HeartPulse {...si} />} label={t(`mni.${c.indicator}` as Key)}>
+                      {c.suppressed ? <span className="fd-withheld"><Lock size={16} aria-hidden="true" focusable="false" />{t('mnRepWithheld')}</span> : c.value === null ? <NotAvailable>{t('fdNA')}</NotAvailable> : c.value}
+                    </Kpi>))}
+                  </ul>
+                  <p className="mc-small mc-muted fd-caption">{t('fdDefVersion')}: {maternal.data.definitionVersion ?? t('fdNA')} · {t('fdUnverified')}: {maternal.data.unverifiedEvents}</p>
+                </>)}
+            </Card>
           )}
 
-          <Section id="fd-reporting" title={t('fdReporting')}>
-            <div className="fd-note"><Info size={20} aria-hidden="true" focusable="false" /><div><p><strong>{t('fdReportingNA')}</strong></p><p className="fd-muted">{t('fdReportingWhy')}</p></div></div>
-          </Section>
+          {rest.length > 0 && (
+            <section className="mc-card" aria-labelledby="fd-more-h">
+              <div className="mc-card-head"><h2 id="fd-more-h" className="mc-h2">{t('fdMorePlaces')}</h2></div>
+              <ul className="mw-att">{rest.map((k) => (
+                <li key={k}><Link className="fd-link" to={paths.area(k)}><Icon name={area(k).icon} />{t(`nav.${k}` as Key)}<ArrowRight size={16} aria-hidden="true" focusable="false" /></Link></li>
+              ))}</ul>
+            </section>
+          )}
+
+          <Card id="fd-reporting" title={t('fdReporting')}>
+            <Banner tone="info"><strong>{t('fdReportingNA')}</strong><br />{t('fdReportingWhy')}</Banner>
+          </Card>
         </div>
       </div>
-    </>
+    </div>
   );
 }

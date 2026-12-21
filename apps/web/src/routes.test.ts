@@ -257,3 +257,43 @@ describe('facility dashboard area', () => {
     expect(dictionaries.fr['desc.facilityDashboard' as Key]).not.toBe(dictionaries.en['desc.facilityDashboard' as Key]);
   });
 });
+
+// App-wide restyle: the signed-in app's colour tokens come from the Medicuria pack's palette (12-director.theme.css, COLOURS.md,
+// drawn computed styles). The same list is used by e2e/restyle.spec.ts to audit the colours actually painted on every area.
+describe('signed-in app palette (Medicuria pack)', () => {
+  const PACK = new Set([
+    '#F7F5F0', '#FFFFFF', '#F3F5F7', '#F5F7FA', '#E2E8F0', '#172B4D', '#526174', '#073656', '#0B4AA2', '#1664D4',
+    '#D9E0E7', '#CBD2D5', '#64748B', '#E8F0FE', '#104766', '#14667F', '#C3D2E0',
+    '#B42318', '#FDECEC', '#C47B7B', '#912018', '#854D0E', '#FFF4D6', '#B28A48', '#174EA6', '#EAF2FF', '#759BC6',
+    '#166534', '#E8F5EC', '#72A483', '#475569', '#EDF1F5', '#8897A8',
+  ]);
+  const hexes = (file: string) => [...readFileSync(resolve(__dirname, file), 'utf8').matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toUpperCase());
+  it('src/styles.css uses only pack colours', () => {
+    expect([...new Set(hexes('styles.css'))].filter((h) => !PACK.has(h))).toEqual([]);
+  });
+  it('docs/ui-ux/tokens.css (the single source) uses only pack colours', () => {
+    const tokens = readFileSync(resolve(root, 'docs/ui-ux/tokens.css'), 'utf8');
+    const off = [...new Set([...tokens.matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toUpperCase()))].filter((h) => !PACK.has(h));
+    expect(off).toEqual([]);
+  });
+  it('the pattern shell stylesheet uses only pack colours', () => {
+    const f = resolve(__dirname, 'components/pattern/pattern.css');
+    if (!existsSync(f)) return;
+    expect([...new Set([...readFileSync(f, 'utf8').matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toUpperCase()))].filter((h) => !PACK.has(h))).toEqual([]);
+  });
+});
+
+// MEDISENTRIA stays its own product: no hospital-product (Medicuria) names or hospital-department vocabulary in anything a person reads.
+// Code comments are exempt. "Douala" is legitimate (time-zone settings) and is deliberately NOT forbidden.
+export const FORBIDDEN_BRAND_TERMS: readonly RegExp[] = [/Medicuria/i, /Padre\s+Pio/i, /\bCashier\b/i, /\bPayroll\b/i, /\bTheatre\b/i, /Pharmacy desk/i, /Patient queue/i, /\bIHIS\b/i];
+describe('no Medicuria or hospital-product wording in user-visible text', () => {
+  for (const lang of ['en', 'fr'] as const) {
+    it(`the ${lang} dictionary contains none of the forbidden terms`, () => {
+      const hits = Object.entries(dictionaries[lang]).flatMap(([k, v]) => FORBIDDEN_BRAND_TERMS.filter((re) => re.test(v)).map((re) => `${k} (${re}): ${v.slice(0, 70)}`));
+      expect(hits).toEqual([]);
+    });
+  }
+  it('Douala stays allowed (time-zone wording)', () => {
+    expect(FORBIDDEN_BRAND_TERMS.some((re) => re.test('Africa/Douala'))).toBe(false);
+  });
+});

@@ -1,3 +1,4 @@
+import './pageWidgets.css';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -38,9 +39,14 @@ function AreaTiles({ cells }: { cells: Cell[] }) {
   return (
     <>
       <p className="muted">{t('mapTilesHelp')}</p>
-      <ul className="area-tiles" aria-label={t('mapTiles')}>
+      <ul className="map-legend" aria-hidden="true">
+        <li><i className="band-low" />{t('mapLegendLow')}</li>
+        <li><i className="band-high" />{t('mapLegendHigh')}</li>
+        <li><i className="band-none" />{t('mapLegendNone')}</li>
+      </ul>
+      <ul className="map-tiles" aria-label={t('mapTiles')}>
         {cells.map((c) => (
-          <li key={c.areaCode} className={`area-tile ${band(c, max)}`}><strong>{c.areaName}</strong><span>{c.areaCode}</span><br /><CellText c={c} /></li>
+          <li key={c.areaCode} className={`map-tile ${band(c, max)}`}><strong>{c.areaName}</strong><span>{c.areaCode}</span><br /><CellText c={c} /></li>
         ))}
       </ul>
     </>

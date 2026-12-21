@@ -1,24 +1,21 @@
 /* Medicuria drawing pattern, applied to MEDISENTRIA. Scoped under .mc so the existing shell and pages are untouched.
    Tokens are the pack's (docs/ui-ux/medicuria-pattern.md). Flat only: the one shadow is the floating-menu shadow. */
-@font-face { font-family: 'McInter'; font-weight: 100 900; font-display: swap; src: url('../../assets/fonts/inter-latin-wght-normal.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
-@font-face { font-family: 'McInter'; font-weight: 100 900; font-display: swap; src: url('../../assets/fonts/inter-latin-ext-wght-normal.woff2') format('woff2');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
 .mc {
-  --mc-canvas: #F7F5F0; --mc-surface: #FFFFFF; --mc-subtle: #F3F5F7; --mc-hover: #F5F7FA; --mc-pressed: #E2E8F0; --mc-overlay: rgba(15, 23, 42, .48);
-  --mc-text: #172B4D; --mc-muted: #526174; --mc-navy: #073656; --mc-link: #0B4AA2; --mc-border: #D9E0E7; --mc-ctl: #64748B; --mc-border-strong: #CBD2D5; --mc-focus: #1664D4;
-  --mc-selected-bg: #E8F0FE; --mc-selected-fg: #0B4AA2;
-  --mc-side-bg: #073656; --mc-side-fg: #FFFFFF; --mc-side-muted: #C3D2E0; --mc-nav-hover: #104766; --mc-nav-selected: #14667F;
-  --mc-danger: #B42318; --mc-danger-bg: #FDECEC; --mc-danger-border: #C47B7B; --mc-danger-hover: #912018;
-  --mc-warning: #854D0E; --mc-warning-bg: #FFF4D6; --mc-warning-border: #B28A48;
-  --mc-info: #174EA6; --mc-info-bg: #EAF2FF; --mc-info-border: #759BC6;
-  --mc-success: #166534; --mc-success-bg: #E8F5EC; --mc-success-border: #72A483;
-  --mc-neutral: #475569; --mc-neutral-bg: #EDF1F5; --mc-neutral-border: #8897A8;
-  --mc-s1: 4px; --mc-s2: 8px; --mc-s3: 12px; --mc-s4: 16px; --mc-s5: 24px; --mc-s6: 32px; --mc-s8: 48px;
-  --mc-r-card: 8px; --mc-r-control: 6px; --mc-r-tag: 4px; --mc-control: 44px; --mc-bar: 64px; --mc-side-w: 272px;
-  --mc-floating: 0 4px 12px rgba(0, 0, 0, .12);
-  --mc-font: 'McInter', Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
+  /* Aliases of the app tokens in src/styles.css (single source). */
+  --mc-canvas: var(--color-page); --mc-surface: var(--color-surface); --mc-subtle: var(--color-subtle); --mc-hover: var(--color-hover); --mc-pressed: var(--color-pressed); --mc-overlay: var(--color-scrim);
+  --mc-text: var(--color-text); --mc-muted: var(--color-muted); --mc-navy: var(--color-primary); --mc-link: var(--color-link); --mc-border: var(--color-border); --mc-ctl: var(--color-control-border); --mc-border-strong: var(--color-border-strong); --mc-focus: var(--color-focus);
+  --mc-selected-bg: var(--color-selected-bg); --mc-selected-fg: var(--color-selected-text);
+  --mc-side-bg: var(--color-nav-bg); --mc-side-fg: var(--color-nav-fg); --mc-side-muted: var(--color-nav-muted); --mc-nav-hover: var(--color-nav-hover); --mc-nav-selected: var(--color-nav-selected);
+  --mc-danger: var(--color-danger-text); --mc-danger-bg: var(--color-danger-bg); --mc-danger-border: var(--color-danger-border); --mc-danger-hover: var(--color-danger-hover);
+  --mc-warning: var(--color-warning-text); --mc-warning-bg: var(--color-warning-bg); --mc-warning-border: var(--color-warning-border);
+  --mc-info: var(--color-info-text); --mc-info-bg: var(--color-info-bg); --mc-info-border: var(--color-info-border);
+  --mc-success: var(--color-success-text); --mc-success-bg: var(--color-success-bg); --mc-success-border: var(--color-success-border);
+  --mc-neutral: var(--color-neutral-text); --mc-neutral-bg: var(--color-neutral-bg); --mc-neutral-border: var(--color-neutral-border);
+  --mc-s1: var(--space-1); --mc-s2: var(--space-2); --mc-s3: var(--space-3); --mc-s4: var(--space-4); --mc-s5: var(--space-6); --mc-s6: var(--space-8); --mc-s8: var(--space-12);
+  --mc-r-card: var(--radius-card); --mc-r-control: var(--radius-control); --mc-r-tag: var(--radius-tag); --mc-control: var(--target-min); --mc-bar: var(--header-min-height); --mc-side-w: var(--sidebar-width);
+  --mc-floating: var(--shadow-floating);
+  --mc-font: var(--font-body);
   font-family: var(--mc-font); font-size: 1rem; line-height: 1.5; color: var(--mc-text); background: var(--mc-canvas); min-height: 100vh;
   font-feature-settings: 'cv11', 'ss01'; -webkit-font-smoothing: antialiased;
 }
@@ -79,8 +76,8 @@
 }
 @media (min-width: 1024px) {
   .mc-app { grid-template-columns: var(--mc-side-w) minmax(0, 1fr); }
-  .mc-side { display: block; overflow: visible; }
-  .mc-side-in { position: sticky; top: var(--mc-bar); max-height: calc(100vh - var(--mc-bar)); overflow-y: auto; }
+  .mc-side { display: block; position: sticky; top: var(--mc-bar); align-self: start; height: calc(100vh - var(--mc-bar)); overflow: hidden; }
+  .mc-side-in { height: 100%; }
   .mc-menu-btn, .mc-side-close, .mc-backdrop { display: none !important; }
 }
 
@@ -203,3 +200,18 @@
 
 /* The mark and seal are drawn in the pack's colours here (navy disc, white linework, pale warning tint as the single accent). */
 .mc .seal { --seal-bg: var(--mc-navy); --seal-fg: #FFFFFF; --seal-dim: var(--mc-side-muted); --seal-acc: var(--mc-warning-bg); --seal-acc-strong: var(--mc-warning-bg); --seal-hex: var(--mc-navy); }
+
+
+/* ===== App-wide additions: sidebar account block and notice banners (what the old shell provided) ===== */
+.mc-side-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--mc-s4); overscroll-behavior: contain; }
+.mc-side.open .mc-side-in { height: 100%; }
+.mc-who { flex: none; padding-top: var(--mc-s4); border-top: 1px solid var(--mc-nav-hover); display: flex; flex-direction: column; gap: var(--mc-s2); font-size: .875rem; }
+.mc-who .mc-who-label { color: var(--mc-side-muted); }
+.mc-who .mc-who-subject { font-weight: 600; overflow-wrap: anywhere; color: var(--mc-side-fg); }
+.mc-who .mc-who-roles { color: var(--mc-side-fg); }
+.mc-side .mc-who a, .mc-side .mc-who button { min-height: var(--mc-control); border: 1px solid var(--mc-side-fg); background: transparent; color: var(--mc-side-fg) !important; border-radius: var(--mc-r-control); padding: 0 var(--mc-s3); font: inherit; font-weight: 600; display: flex; align-items: center; gap: var(--mc-s2); cursor: pointer; text-decoration: none; }
+.mc-side .mc-who a:hover, .mc-side .mc-who button:hover { background: var(--mc-nav-hover); }
+.mc-side .mc-who a[aria-current='page'] { background: var(--mc-nav-selected); border-color: var(--mc-nav-selected); }
+
+.mc-banner--danger { background: var(--mc-danger-bg); border-color: var(--mc-danger-border); color: var(--mc-danger); }
+.mc-brand-scope[aria-label] { cursor: default; }

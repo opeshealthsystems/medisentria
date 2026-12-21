@@ -1,42 +1,69 @@
-/* Reference tokens for Claude to adopt in apps/web/src/styles.css. No runtime import in this documentation commit. */
+/* Reference tokens for the signed-in app. MIRRORS the :root block of apps/web/src/styles.css (the single source) and the Medicuria drawing pack
+   (docs/ui-ux/medicuria-pattern.md; 12-director.theme.css and COLOURS.md, copied exactly). Public pages (landing, about, sign-in...) use their own
+   'atlas' tokens under .public/.auth and are not covered here. */
 :root {
-  --color-page: #f5f7f9;
-  --color-surface: #ffffff;
-  --color-text: #1b2733;
-  --color-muted: #52606d;
-  --color-border: #d9e0e6;
-  --color-control-border: #52606d;
-  --color-primary: #14507f;
-  --color-primary-hover: #0b2a4a;
-  --color-on-primary: #ffffff;
-  --color-selected-bg: #e6f0f8;
-  --color-selected-text: #14507f;
-  --color-focus: #1a67a3;
-  --color-focus-on-dark: #ffffff;
-  --color-success-text: #1b6b3a;
-  --color-success-bg: #e7f4ec;
-  --color-warning-text: #854d0e;
-  --color-warning-bg: #fef3c7;
-  --color-danger-text: #a4262c;
-  --color-danger-bg: #fbeaea;
-  --color-info-text: #14507f;
-  --color-info-bg: #e6f0f8;
-  --color-disabled-text: #52606d;
-  --color-disabled-bg: #edf0f3;
+  /* Surfaces: page canvas, card, quiet band, row hover, row pressed. */
+  --color-page: #F7F5F0;
+  --color-surface: #FFFFFF;
+  --color-subtle: #F3F5F7;
+  --color-hover: #F5F7FA;
+  --color-pressed: #E2E8F0;
+  /* Text: body, supporting, headings and outlined-button labels (navy), links. */
+  --color-text: #172B4D;
+  --color-muted: #526174;
+  --color-heading: #073656;
+  --color-link: #0B4AA2;
+  /* Lines: card divider, stronger divider, input and outlined-button edge (3:1 on the surface). */
+  --color-border: #D9E0E7;
+  --color-border-strong: #CBD2D5;
+  --color-control-border: #64748B;
+  /* Actions (sidebar navy) and selection. */
+  --color-primary: #073656;
+  --color-primary-hover: #104766;
+  --color-on-primary: #FFFFFF;
+  --color-selected-bg: #E8F0FE;
+  --color-selected-text: #0B4AA2;
+  --color-focus: #1664D4;
+  --color-focus-on-dark: #FFFFFF;
+  /* Sidebar and other navy panels. */
+  --color-nav-bg: #073656;
+  --color-nav-fg: #FFFFFF;
+  --color-nav-muted: #C3D2E0;
+  --color-nav-hover: #104766;
+  --color-nav-selected: #14667F;
+  /* Status (COLOURS.md): one meaning per colour, always with a word or icon. Red = critical/urgent, amber = waiting/late,
+     green = finished/in order, blue = information/routine, grey = not live. The app takes the colour from the stored status, never from the word. */
+  --color-danger-text: #B42318; --color-danger-bg: #FDECEC; --color-danger-border: #C47B7B; --color-danger-hover: #912018;
+  --color-warning-text: #854D0E; --color-warning-bg: #FFF4D6; --color-warning-border: #B28A48;
+  --color-success-text: #166534; --color-success-bg: #E8F5EC; --color-success-border: #72A483;
+  --color-info-text: #174EA6; --color-info-bg: #EAF2FF; --color-info-border: #759BC6;
+  --color-neutral-text: #475569; --color-neutral-bg: #EDF1F5; --color-neutral-border: #8897A8;
+  --color-disabled-text: #475569;
+  --color-disabled-bg: #EDF1F5;
+  /* Spacing, radius (cards 8, controls 6, badges 4), sizes, icons. */
   --space-1: 4px; --space-2: 8px; --space-3: 12px;
   --space-4: 16px; --space-6: 24px; --space-8: 32px; --space-12: 48px;
-  --radius-control: 8px; --radius-card: 12px;
+  --radius-control: 6px; --radius-card: 8px; --radius-tag: 4px;
   --sidebar-width: 272px; --sidebar-compact-width: 72px;
   --header-min-height: 64px; --target-min: 44px;
   --icon-inline: 16px; --icon-navigation: 20px; --icon-feature: 24px;
-  --content-max: 1440px; --form-max: 960px;
-  --font-body: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --content-max: 1600px; --form-max: 960px;
+  /* Type: Inter, self-hosted. Page title, section title, card title, body, helper (nothing smaller than helper). */
+  --font-body: 'McInter', Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
   --font-size-body: 16px; --line-height-body: 1.5;
-  /* Proposed (2026-12-12): type scale, hairline spacing, overlay scrim and divider on the primary bar. */
   --font-size-sm: .875rem; --font-size-table: .9375rem; --font-size-md: 1rem;
-  --font-size-h3: 1.125rem; --font-size-h2: 1.25rem; --font-size-h1: 1.75rem; --font-size-h1-mobile: 1.5rem;
+  --font-size-h3: 1rem; --font-size-h2: 1.25rem; --font-size-h1: 1.75rem; --font-size-h1-mobile: 1.5rem;
+  --font-weight-title: 600;
   --space-0-5: 2px; --focus-offset: 2px;
-  --color-scrim: rgba(11,42,74,.45);
-  --color-on-primary-divider: rgba(255,255,255,.5);
-  --z-sticky: 10; --z-dropdown: 20; --z-overlay: 40; --z-dialog: 50; --z-toast: 60;
+  --color-scrim: rgba(15, 23, 42, .48);
+  --color-on-primary-divider: rgba(255, 255, 255, .5);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23526174' stroke-width='2'/%3E%3C/svg%3E");
+  /* Layers, lowest to highest: sticky < menu < bar < drawer < modal < toast < tooltip < skip link. */
+  --layer-base: 0; --layer-sticky: 10; --layer-menu: 30; --layer-bar: 40; --layer-drawer-backdrop: 45; --layer-drawer: 50;
+  --layer-modal-backdrop: 60; --layer-modal: 70; --layer-toast: 80; --layer-tooltip: 85; --layer-skip: 90;
+  --z-sticky: var(--layer-sticky); --z-dropdown: var(--layer-menu); --z-overlay: var(--layer-drawer-backdrop); --z-dialog: var(--layer-modal); --z-toast: var(--layer-toast);
+  /* The one permitted shadow: menus and popovers that float over the page. Never on cards, buttons, badges or dialogs. */
+  --shadow-floating: 0 4px 12px rgba(0, 0, 0, .12);
+  /* Breakpoints (media queries repeat them literally): 360 small phone, 600 narrow, 768 tablet, 1024 laptop, 1200 desktop, 1440 wide.
+     Acceptance widths: 360, 390, 768, 1024, 1280, 1440. */
 }

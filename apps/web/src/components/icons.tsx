@@ -7,5 +7,5 @@ const MAP = { home: House, user: CircleUser, map: MapPinned, hospital: Hospital,
 /** flexShrink 0 keeps every icon the same size when a long label would otherwise squeeze it. */
 export function Icon({ name, size = 20 }: { name: IconKey; size?: number }) {
   const C = MAP[name];
-  return <C size={size} strokeWidth={1.75} aria-hidden="true" focusable="false" style={{ flexShrink: 0 }} />;
+  return <C size={size} strokeWidth={2} aria-hidden="true" focusable="false" style={{ flexShrink: 0 }} />;
 }

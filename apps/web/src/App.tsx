@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
-import { Layout } from './components/Layout';
 import { PageHeader, Notice } from './components/ui';
 import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, RECORD_ID, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
 import { useSession } from './session';
@@ -196,8 +195,8 @@ function Shell() {
   const location = useLocation();
   if (!token && signedOut) return <Navigate to={SIGN_IN_PATH} replace />;
   if (!token) return <Navigate to={`${SIGN_IN_PATH}?returnTo=${encodeURIComponent(location.pathname)}`} replace />;
-  // The My work dashboard is drawn in the Medicuria pattern (its own frame); every other page keeps the existing shell.
-  return matchPath(location.pathname)?.area.key === 'myWork' ? <PatternShell /> : <Layout />;
+  // Every signed-in page sits in the Medicuria pattern frame (navy sidebar, white top bar).
+  return <PatternShell />;
 }
 
 export function App() {

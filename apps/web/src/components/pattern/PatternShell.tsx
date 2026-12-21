@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, ChevronDown, HelpCircle, LogOut, Menu, Search, User, X } from 'lucide-react';
+import { PageBoundary } from '../PageBoundary';
+import { UnsavedChangesGuard } from '../../hooks/useUnsavedChanges';
 import { api } from '../../api';
 import { useLoad } from '../useLoad';
 import { activeArea, LAST_ROUTE_KEY, matchPath, paths, sidebar, type AreaDef } from '../../routes';
@@ -124,7 +126,7 @@ export function PatternShell() {
           <SealMark size={40} decorative />
           <span className="mc-brand-word">{t('appName')}</span>
         </Link>
-        <div className="mc-brand-scope"><strong>{t('mwScopeShort')}</strong><span>{roleText}</span></div>
+        <div className="mc-brand-scope" aria-label={t('scopeLabel')}><strong>{t('scopeValue')}</strong><span>{roleText}</span></div>
         <div className="mc-spacer" />
         <div className="mc-search mc-rel" data-pop>
           <Search className="mc-search-icon" size={20} aria-hidden="true" focusable="false" />
@@ -204,6 +206,7 @@ export function PatternShell() {
       <nav id="mc-side" ref={side} className={`mc-side${drawer ? ' open' : ''}`} aria-label={t('navLabel')} role={drawer ? 'dialog' : undefined} aria-modal={drawer ? true : undefined}>
         <div className="mc-side-in">
         <button type="button" className="mc-iconbtn mc-side-close" onClick={closeDrawer}><X size={20} aria-hidden="true" focusable="false" /><span className="sr-only">{t('closeMenu')}</span></button>
+        <div className="mc-side-scroll">
         {groups.map((g) => (
           <div key={g.group}>
             <h2>{t(`group.${g.group}` as Key)}</h2>
@@ -213,12 +216,20 @@ export function PatternShell() {
           </div>
         ))}
         </div>
+        <div className="mc-who">
+          <div className="mc-who-label">{t('signedInAs')}</div><div className="mc-who-subject">{subject}</div>
+          <div className="mc-who-label">{t('roles')}</div><div className="mc-who-roles">{roleText}</div>
+          <Link to={paths.area('account')} aria-current={active === 'account' ? 'page' : undefined}><User size={20} aria-hidden="true" focusable="false" />{t('nav.account')}</Link>
+          <button type="button" onClick={signOut}><LogOut size={20} aria-hidden="true" focusable="false" />{t('signOut')}</button>
+        </div>
+        </div>
       </nav>
 
       <main id="main" className="mc-main" tabIndex={-1}>
-        {unreachable && <div className="mc-banner mc-banner--warning" role="alert" style={{ marginBottom: 16 }}>{t('serverUnreachable')}</div>}
+        {unreachable && <div className="mc-banner mc-banner--danger" role="alert" style={{ marginBottom: 16 }}>{t('serverUnreachable')}</div>}
         {!online && <div className="mc-banner mc-banner--warning" role="status" style={{ marginBottom: 16 }}>{t('mwOffline')}</div>}
-        <Ctx.Provider value={ctx}><Outlet context={ctx} /></Ctx.Provider>
+        <UnsavedChangesGuard />
+        <Ctx.Provider value={ctx}><PageBoundary key={location.pathname} title={t('pageCrashedTitle')} message={t('pageCrashed')} retry={t('retry')}><Outlet context={ctx} /></PageBoundary></Ctx.Provider>
       </main>
     </div>
   );

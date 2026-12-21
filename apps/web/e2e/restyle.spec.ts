@@ -92,7 +92,18 @@ async function scan(page: Page): Promise<Findings> {
     }
     const inter = [...document.body.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, [role="tab"], [role="menuitem"]')].filter(visible)
       .filter((e) => { const b = e.getBoundingClientRect(); return b.bottom > 0 && b.top < window.innerHeight * 3; });
-    const rects = inter.map((e) => [e, e.getBoundingClientRect()] as const);
+    // Only the part of a control that a person can actually see counts: clip to every scrolling or clipping ancestor, so a menu item
+    // scrolled out of view inside the sidebar is not 'overlapping' the pinned account block.
+    const seen = (e: Element): DOMRect | null => {
+      const r = e.getBoundingClientRect();
+      let l = r.left, t = r.top, rt = r.right, b = r.bottom;
+      for (let p = e.parentElement; p; p = p.parentElement) {
+        const cs = getComputedStyle(p);
+        if (/(auto|scroll|hidden|clip)/.test(cs.overflowX + cs.overflowY)) { const pr = p.getBoundingClientRect(); l = Math.max(l, pr.left); t = Math.max(t, pr.top); rt = Math.min(rt, pr.right); b = Math.min(b, pr.bottom); }
+      }
+      return rt > l && b > t ? new DOMRect(l, t, rt - l, b - t) : null;
+    };
+    const rects = inter.map((e) => [e, seen(e)] as const).filter((x): x is readonly [Element, DOMRect] => x[1] !== null);
     for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) {
       const [a, ra] = rects[i], [b, rb] = rects[j];
       if (a.contains(b) || b.contains(a)) continue;

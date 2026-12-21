@@ -122,7 +122,7 @@ export function PatternShell() {
         <button ref={toggle} type="button" className="mc-iconbtn mc-menu-btn" aria-expanded={drawer} aria-controls="mc-side" onClick={() => setDrawer(!drawer)}>
           <Menu size={20} aria-hidden="true" focusable="false" /><span className="sr-only">{t('menu')}</span>
         </button>
-        <Link className="mc-brand" to={paths.home()}>
+        <Link className="mc-brand" to={paths.home()} aria-label={t('appName')}>
           <SealMark size={40} decorative />
           <span className="mc-brand-word">{t('appName')}</span>
         </Link>

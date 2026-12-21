@@ -48,7 +48,7 @@
 .mc-user { display: inline-flex; align-items: center; gap: 10px; min-height: var(--mc-control); padding: 0 8px; border: 1px solid transparent; border-radius: var(--mc-r-control); background: transparent; cursor: pointer; font: inherit; color: var(--mc-text); text-align: left; }
 .mc-user:hover { background: var(--mc-hover); }
 .mc-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--mc-selected-bg); color: var(--mc-navy); display: grid; place-items: center; font-weight: 700; flex: none; }
-.mc-user-text { display: none; flex-direction: column; line-height: 1.25; max-width: 220px; }
+.mc-user-text { display: flex; position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; flex-direction: column; line-height: 1.25; max-width: 220px; }
 .mc-user-text strong { font-size: .9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mc-user-text span { font-size: .875rem; color: var(--mc-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mc-side { display: none; background: var(--mc-side-bg); color: var(--mc-side-fg); overflow-y: auto; }
@@ -70,7 +70,7 @@
   .mc-top { padding-inline: var(--mc-s5); }
   .mc-search { order: 0; flex: 1 1 280px; max-width: 520px; }
   .mc-kbd { display: block; }
-  .mc-user-text { display: flex; }
+  .mc-user-text { position: static; width: auto; height: auto; overflow: visible; clip: auto; white-space: normal; }
   .mc-main { padding: var(--mc-s5); }
   .mc-brand-scope { display: flex; }
 }

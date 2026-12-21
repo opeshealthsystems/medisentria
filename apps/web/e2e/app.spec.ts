@@ -671,6 +671,7 @@ test.describe('review findings', () => {
     await page.goto('/account-security');
     for (const label of ['Person (account ID)']) {
       const inputs = page.getByLabel(label);
+      await expect(inputs.first()).toBeVisible(); // wait for the forms to load before counting them
       for (let i = 0; i < await inputs.count(); i++) await expect(inputs.nth(i)).toBeVisible();
       expect(await inputs.count()).toBeGreaterThan(1);
     }

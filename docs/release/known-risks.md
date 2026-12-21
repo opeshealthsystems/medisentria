@@ -19,3 +19,4 @@
 | 15 | Rollback never rehearsed; database is forward-only | High | SRE | `rollback-plan.md` |
 | 16 | Local verification used JDK 21 in some runs (CI uses 25) | Low | Developers | Gap register section B |
 | 17 | No VITE_DEMO_DATA flag exists, so "demo data off" cannot be checked by flag; a request-access form's delivery target is not stated in the repo | Low-Medium | Product owner | Checklist section 6 |
+- **Tenant suspension is not verified to block requests** (high, backend owner): suspending a tenancy writes a register event; no request-time enforcement was found outside the tenancy service (found by Codex review of this pack, confirmed by a code search, not by running it). Until enforced and tested, a privacy leak cannot be contained by suspension; use platform-level isolation (rollback-plan.md, Data safeguards).

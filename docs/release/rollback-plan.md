@@ -21,7 +21,7 @@ Applies only once a go-live is authorised (see `go-live-checklist.md`). Nothing 
 
 ## Data safeguards
 - Access to production data during an incident only through audited break-glass, with two people.
-- If the problem is a privacy leak, suspend the tenant (`/api/v1/administration/organisations/tenancies/{id}/suspend`, exists in `TenantLifecycleController`) and follow the incident process (owner: DECISION NEEDED); inform the privacy lead.
+- If the problem is a privacy leak: **do not rely on tenant suspension as containment.** `TenantLifecycleService.suspend` only appends a `SUSPENDED` event to the tenancy register (and audits it); no request-time check was found that refuses calls for a suspended tenant (the access gate checks the person's own suspension, not the tenant's). Contain at the platform instead: take the service out of rotation, or revoke the web client at the identity provider so no new sessions are issued, or block at the network edge (the mechanism and who may pull it: DECISION NEEDED, hosting not chosen). Then follow the incident process (owner: DECISION NEEDED) and inform the privacy lead. Treat register suspension as a record of the decision, not as the switch. Verify the enforcement question with the backend owners before go-live (see known-risks.md).
 - Keep failed-release logs and the audit trail; do not rotate or wipe.
 
 ## Who decides, and time limits (proposed; owner to confirm)

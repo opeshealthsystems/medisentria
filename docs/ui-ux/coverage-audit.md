@@ -36,8 +36,8 @@ Scope: what the signed-in web app covers today (read from `apps/web/src/routes.t
 | Clinician (Doctor, 2) | Overview index | **Missing home** |
 | Administration / IT (15) | Administration areas (16) via Overview | **Missing home** |
 | Records (21) | Overview index | **Missing home** |
-| National programme officer | Overview index | **Missing home** |
-| Approver (maker-checker) | Overview index | **Missing home** |
+| National programme officer | `/national-overview` | Built |
+| Approver (maker-checker) | `/my-approvals` | Built |
 | Auditor | Audit trail area | **Missing home** |
 
 Pack drawings for hospital cash, payroll, pharmacy-retail and similar hospital-only workflows are out of scope for a national surveillance platform and are deliberately not built.

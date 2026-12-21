@@ -1,111 +1,115 @@
 #!/usr/bin/env bash
-# Deletes the branches listed in docs/engineering/branch-cleanup-2026-12-21.md (all already on main). Run by a repo admin. Restore any with: git push origin <sha>:refs/heads/<name>
-set -euo pipefail
-git push origin --delete "build/claude-app-restyle"
-git push origin --delete "build/claude-audit-record"
-git push origin --delete "build/claude-ci-cache"
-git push origin --delete "build/claude-core-06"
-git push origin --delete "build/claude-core-07"
-git push origin --delete "build/claude-core-09"
-git push origin --delete "build/claude-core-17"
-git push origin --delete "build/claude-core-17-tracker"
-git push origin --delete "build/claude-core-audit-rows"
-git push origin --delete "build/claude-core02-tenant-lifecycle"
-git push origin --delete "build/claude-core04-health-workers"
-git push origin --delete "build/claude-core05-patient-identity"
-git push origin --delete "build/claude-core08-consent-governance"
-git push origin --delete "build/claude-core13-entitlements"
-git push origin --delete "build/claude-core21-monitoring"
-git push origin --delete "build/claude-core22-support"
-git push origin --delete "build/claude-core23-backup-recovery"
-git push origin --delete "build/claude-core24-bilingual-config"
-git push origin --delete "build/claude-dashboards-1"
-git push origin --delete "build/claude-facility-dashboard"
-git push origin --delete "build/claude-fix-b-navigation"
-git push origin --delete "build/claude-fix-b-tracker"
-git push origin --delete "build/claude-fix-c-audit-row"
-git push origin --delete "build/claude-fix-c-styling"
-git push origin --delete "build/claude-fix-main-ci"
-git push origin --delete "build/claude-fix-seed"
-git push origin --delete "build/claude-fix-web-dupes"
-git push origin --delete "build/claude-gap-audit"
-git push origin --delete "build/claude-gap-docs"
-git push origin --delete "build/claude-gap-facilities"
-git push origin --delete "build/claude-gap-regions"
-git push origin --delete "build/claude-gap-surveillance"
-git push origin --delete "build/claude-gaps-core-a"
-git push origin --delete "build/claude-gaps-core-b"
-git push origin --delete "build/claude-gaps-ms-a"
-git push origin --delete "build/claude-gaps-ms-a-2"
-git push origin --delete "build/claude-gaps-ms-b"
-git push origin --delete "build/claude-gaps-ms-b-2"
-git push origin --delete "build/claude-gaps-ms-b-3"
-git push origin --delete "build/claude-gaps-ms-b-4"
-git push origin --delete "build/claude-gaps-ms-c"
-git push origin --delete "build/claude-gaps-ms-c-2"
-git push origin --delete "build/claude-gaps-ms-c-3"
-git push origin --delete "build/claude-gaps-ms-c-5"
-git push origin --delete "build/claude-gaps-ms-c-6"
-git push origin --delete "build/claude-gaps-ms-c-7"
-git push origin --delete "build/claude-gaps-ms-c-8"
-git push origin --delete "build/claude-gaps-ms-d"
-git push origin --delete "build/claude-gaps-ms-d-2"
-git push origin --delete "build/claude-imports"
-git push origin --delete "build/claude-imports-2"
-git push origin --delete "build/claude-increment-1"
-git push origin --delete "build/claude-landing-auth"
-git push origin --delete "build/claude-ms02-population"
-git push origin --delete "build/claude-ms07-outbreaks"
-git push origin --delete "build/claude-ms08-contacts"
-git push origin --delete "build/claude-ms09-laboratory"
-git push origin --delete "build/claude-ms0x-casedef"
-git push origin --delete "build/claude-ms0x-onset"
-git push origin --delete "build/claude-ms0x-protocol"
-git push origin --delete "build/claude-ms0x-purpose"
-git push origin --delete "build/claude-ms0x-scope"
-git push origin --delete "build/claude-ms0x-tracker"
-git push origin --delete "build/claude-ms12-campaigns"
-git push origin --delete "build/claude-ms13-vaccine-safety"
-git push origin --delete "build/claude-ms14-coldchain"
-git push origin --delete "build/claude-ms15-hiv"
-git push origin --delete "build/claude-ms15-ms16-programmes"
-git push origin --delete "build/claude-ms16-tb"
-git push origin --delete "build/claude-ms17-ntd"
-git push origin --delete "build/claude-ms18-ncd"
-git push origin --delete "build/claude-ms19-maternal"
-git push origin --delete "build/claude-ms20-child-health"
-git push origin --delete "build/claude-ms21-chw"
-git push origin --delete "build/claude-ms22-amr"
-git push origin --delete "build/claude-ms23-pharmacovigilance"
-git push origin --delete "build/claude-ms24-mortality"
-git push origin --delete "build/claude-ms24-ms25-mortality"
-git push origin --delete "build/claude-ms25-civil-registration"
-git push origin --delete "build/claude-ms26-one-health"
-git push origin --delete "build/claude-ms27-commodities"
-git push origin --delete "build/claude-ms28-prevention-campaigns"
-git push origin --delete "build/claude-ms29-maps"
-git push origin --delete "build/claude-ms30-forecasting"
-git push origin --delete "build/claude-ms30-forecasting-main"
-git push origin --delete "build/claude-ms31-emergency"
-git push origin --delete "build/claude-ms32-research"
-git push origin --delete "build/claude-ms33-indicators"
-git push origin --delete "build/claude-ms35-programme-definitions"
-git push origin --delete "build/claude-my-work-dashboard"
-git push origin --delete "build/claude-paging-1"
-git push origin --delete "build/claude-paging-2"
-git push origin --delete "build/claude-port-pr17"
-git push origin --delete "build/claude-public-pages"
-git push origin --delete "build/claude-replay-fix"
-git push origin --delete "build/claude-replay-fix-audit"
-git push origin --delete "build/claude-scope-1"
-git push origin --delete "build/claude-scope-2"
-git push origin --delete "build/claude-tracker-62-65"
-git push origin --delete "build/claude-ui-pages"
-git push origin --delete "build/claude-ui-shell"
-git push origin --delete "build/evidence-event-collision-v3.82"
-git push origin --delete "claude/gallant-dijkstra-50ob2z"
-git push origin --delete "docs/friendly-routes-ui-contract"
-git push origin --delete "build/claude-fix-a-correctness"
-git push origin --delete "build/claude-gap-child-health"
-git push origin --delete "build/claude-gap-export"
-git push origin --delete "build/claude-gap-filters"
+# Deletes the branches listed in docs/engineering/branch-cleanup-2026-12-21.md (all already on main).
+# Each delete is pinned to the commit recorded at clean-up time: if a branch has moved since, git refuses and that branch is skipped.
+# Run by a repo admin. Restore any with: git push origin <sha>:refs/heads/<name>
+set -u
+fail=0
+git push origin --force-with-lease="refs/heads/build/claude-app-restyle:acfd3926fdd647282370dfd0a65f2b926f4735b4" --delete "build/claude-app-restyle" || { echo "SKIPPED (moved or missing): build/claude-app-restyle"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-audit-record:5a1665aefdfdd8e3f2630d9dd1c11a1c3cbab965" --delete "build/claude-audit-record" || { echo "SKIPPED (moved or missing): build/claude-audit-record"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ci-cache:b59cb437d63f9cfeec8097b8f50dd89e8c90d897" --delete "build/claude-ci-cache" || { echo "SKIPPED (moved or missing): build/claude-ci-cache"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core-06:3af86c29625da43e1525de0199a8f4c2940315fe" --delete "build/claude-core-06" || { echo "SKIPPED (moved or missing): build/claude-core-06"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core-07:db518ec18beddd9533211abb72b843ebed8d9fba" --delete "build/claude-core-07" || { echo "SKIPPED (moved or missing): build/claude-core-07"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core-09:043a40627bd25c2bd2519830b937c62e2cdcfbda" --delete "build/claude-core-09" || { echo "SKIPPED (moved or missing): build/claude-core-09"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core-17:1fedf5f2a7eb5c6bddab139a7dd6fc0146880cd6" --delete "build/claude-core-17" || { echo "SKIPPED (moved or missing): build/claude-core-17"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core-17-tracker:0a1dce460030a9fcc7004fe38c5078c174ae225a" --delete "build/claude-core-17-tracker" || { echo "SKIPPED (moved or missing): build/claude-core-17-tracker"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core-audit-rows:936dfa0ec2ab617b17d0ad31ca31254454b368d2" --delete "build/claude-core-audit-rows" || { echo "SKIPPED (moved or missing): build/claude-core-audit-rows"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core02-tenant-lifecycle:8fac918e4820859d7d59ee7bd16595eb7a28e75e" --delete "build/claude-core02-tenant-lifecycle" || { echo "SKIPPED (moved or missing): build/claude-core02-tenant-lifecycle"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core04-health-workers:569de9e2c77f05eeda3517148d3453578ab3c1a2" --delete "build/claude-core04-health-workers" || { echo "SKIPPED (moved or missing): build/claude-core04-health-workers"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core05-patient-identity:0be28fb3b7973a6a47260892a78aeb72dfd2357c" --delete "build/claude-core05-patient-identity" || { echo "SKIPPED (moved or missing): build/claude-core05-patient-identity"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core08-consent-governance:fb5b9bfb04ea5fca6ce5a7b8ff9379fb05be95e4" --delete "build/claude-core08-consent-governance" || { echo "SKIPPED (moved or missing): build/claude-core08-consent-governance"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core13-entitlements:5dcb8c5c4defe0f624222adbb83df184a58f0c4c" --delete "build/claude-core13-entitlements" || { echo "SKIPPED (moved or missing): build/claude-core13-entitlements"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core21-monitoring:52010d80926c7dec06feb1456d806755a1b741b8" --delete "build/claude-core21-monitoring" || { echo "SKIPPED (moved or missing): build/claude-core21-monitoring"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core22-support:c2e29d5c76b3e3a2b40ed5fc37b360833fca201e" --delete "build/claude-core22-support" || { echo "SKIPPED (moved or missing): build/claude-core22-support"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core23-backup-recovery:29cdb91471664474acdfae35c3bf1de1ede18010" --delete "build/claude-core23-backup-recovery" || { echo "SKIPPED (moved or missing): build/claude-core23-backup-recovery"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-core24-bilingual-config:54a7348bf04c618e8852cc32d2587b72f86740d1" --delete "build/claude-core24-bilingual-config" || { echo "SKIPPED (moved or missing): build/claude-core24-bilingual-config"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-dashboards-1:5f6286ac0f82d0e62a2c0f057583bc57f255403f" --delete "build/claude-dashboards-1" || { echo "SKIPPED (moved or missing): build/claude-dashboards-1"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-facility-dashboard:3885cd1716657d10c39243656c6cd83e9e2be8a1" --delete "build/claude-facility-dashboard" || { echo "SKIPPED (moved or missing): build/claude-facility-dashboard"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-fix-b-navigation:4d34ce469d5294699911884cf65671034d6a19a7" --delete "build/claude-fix-b-navigation" || { echo "SKIPPED (moved or missing): build/claude-fix-b-navigation"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-fix-b-tracker:8c08ed0c7b6092f195ffe6d632f875c59fc36f90" --delete "build/claude-fix-b-tracker" || { echo "SKIPPED (moved or missing): build/claude-fix-b-tracker"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-fix-c-audit-row:8cd098b8c9065cd3484a929cc3fa058a91b03945" --delete "build/claude-fix-c-audit-row" || { echo "SKIPPED (moved or missing): build/claude-fix-c-audit-row"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-fix-c-styling:4456d3900dee6a1a35a5199a6e5361da4a47d332" --delete "build/claude-fix-c-styling" || { echo "SKIPPED (moved or missing): build/claude-fix-c-styling"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-fix-main-ci:e8e8326db00287afb4fbd1210ca3c5c8bc8d2e67" --delete "build/claude-fix-main-ci" || { echo "SKIPPED (moved or missing): build/claude-fix-main-ci"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-fix-seed:a441da74478294303f41e9ba283e020e9551de15" --delete "build/claude-fix-seed" || { echo "SKIPPED (moved or missing): build/claude-fix-seed"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-fix-web-dupes:f236dc1ba861f2c09fdf6f860f65b0ea53340fbe" --delete "build/claude-fix-web-dupes" || { echo "SKIPPED (moved or missing): build/claude-fix-web-dupes"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gap-audit:8bbcd692f4bc2b9cd79a32ff2ecfb591f9ff327a" --delete "build/claude-gap-audit" || { echo "SKIPPED (moved or missing): build/claude-gap-audit"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gap-docs:f61eca52afb9f507a284921e8c130fb71b450048" --delete "build/claude-gap-docs" || { echo "SKIPPED (moved or missing): build/claude-gap-docs"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gap-facilities:07d4173979b5bdd0c32c95788680b33981706e05" --delete "build/claude-gap-facilities" || { echo "SKIPPED (moved or missing): build/claude-gap-facilities"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gap-regions:51addd63a7bccd24947714ef4c3ea5cdcd94a9ed" --delete "build/claude-gap-regions" || { echo "SKIPPED (moved or missing): build/claude-gap-regions"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gap-surveillance:c94182d013a310f61656eaea8a8acf562020b144" --delete "build/claude-gap-surveillance" || { echo "SKIPPED (moved or missing): build/claude-gap-surveillance"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-core-a:05ebf28fd9ee8c40ed9450dcb734d0d6fabee99a" --delete "build/claude-gaps-core-a" || { echo "SKIPPED (moved or missing): build/claude-gaps-core-a"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-core-b:83d43fcb3f358b321f3ee781079295d17f32ea0b" --delete "build/claude-gaps-core-b" || { echo "SKIPPED (moved or missing): build/claude-gaps-core-b"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-a:1cb73974c47f699a052d68c5427d0d663fa6661a" --delete "build/claude-gaps-ms-a" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-a"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-a-2:e1e93f8551e791e95a410ed19e2c3f6dc1253ef2" --delete "build/claude-gaps-ms-a-2" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-a-2"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-b:7083cca5c2bd44f1baba14f97367193ca65e2c4f" --delete "build/claude-gaps-ms-b" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-b"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-b-2:3040c518bc5f2370c67728a6d962c61df4e3cee7" --delete "build/claude-gaps-ms-b-2" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-b-2"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-b-3:4f7e94934dbe3d0283e81e7a642468f07bc9ddff" --delete "build/claude-gaps-ms-b-3" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-b-3"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-b-4:79a2f7e857cb4e8d8232b81b23c9173f7f563453" --delete "build/claude-gaps-ms-b-4" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-b-4"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-c:e058e6587961a3fb4fc5a08ed643ab523a7adf9d" --delete "build/claude-gaps-ms-c" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-c"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-c-2:4050cbca64452e420e33c24ca2bb28f3de465249" --delete "build/claude-gaps-ms-c-2" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-c-2"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-c-3:10853213c190764ff91f5c53e7b4a19f18247831" --delete "build/claude-gaps-ms-c-3" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-c-3"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-c-5:fcf5006e2365b8bcf36d4dd17e979348d654f44c" --delete "build/claude-gaps-ms-c-5" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-c-5"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-c-6:51e8c50f77fe17b4ab90368613b103ca5590db23" --delete "build/claude-gaps-ms-c-6" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-c-6"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-c-7:3d7d091a621ab3abebd06770d4b3253c1d58ee5b" --delete "build/claude-gaps-ms-c-7" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-c-7"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-c-8:55a30b990d2e6e34fe3bd01960a3454304779502" --delete "build/claude-gaps-ms-c-8" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-c-8"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-d:87b20458314688b0786fd746fb5de8cb2f308665" --delete "build/claude-gaps-ms-d" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-d"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gaps-ms-d-2:86e43fd4035c6f4ddea87b3ceaa6f2d227011f0a" --delete "build/claude-gaps-ms-d-2" || { echo "SKIPPED (moved or missing): build/claude-gaps-ms-d-2"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-imports:574a45dc0e7c141cc77011f1d4e3b0709611c8ad" --delete "build/claude-imports" || { echo "SKIPPED (moved or missing): build/claude-imports"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-imports-2:7ded2f1539182c022d614f9a44b7f59ea430eff8" --delete "build/claude-imports-2" || { echo "SKIPPED (moved or missing): build/claude-imports-2"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-increment-1:e5288aee58a87af8096871576bbb5e03a84ba535" --delete "build/claude-increment-1" || { echo "SKIPPED (moved or missing): build/claude-increment-1"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-landing-auth:13fa0683d78d26e4998918fd73e3d6af54e742de" --delete "build/claude-landing-auth" || { echo "SKIPPED (moved or missing): build/claude-landing-auth"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms02-population:23af26ece30872a2d90aa7460a61a4107828cb5a" --delete "build/claude-ms02-population" || { echo "SKIPPED (moved or missing): build/claude-ms02-population"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms07-outbreaks:fc7decc27be23e78f29cd847476cd9ad75fd09e4" --delete "build/claude-ms07-outbreaks" || { echo "SKIPPED (moved or missing): build/claude-ms07-outbreaks"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms08-contacts:856cfc215d5f1be2a28abd522b14d6e3bfbe6fb6" --delete "build/claude-ms08-contacts" || { echo "SKIPPED (moved or missing): build/claude-ms08-contacts"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms09-laboratory:93aa267bff306f6a42acfce4ac398443efd55fdb" --delete "build/claude-ms09-laboratory" || { echo "SKIPPED (moved or missing): build/claude-ms09-laboratory"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms0x-casedef:47a06505565fdc381d63ab509df86c888d1ea819" --delete "build/claude-ms0x-casedef" || { echo "SKIPPED (moved or missing): build/claude-ms0x-casedef"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms0x-onset:1f3264b468d0d1803019b0da790fd95a39211e79" --delete "build/claude-ms0x-onset" || { echo "SKIPPED (moved or missing): build/claude-ms0x-onset"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms0x-protocol:23d7d5329f0903cde8b205aea0403fb3939a53f1" --delete "build/claude-ms0x-protocol" || { echo "SKIPPED (moved or missing): build/claude-ms0x-protocol"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms0x-purpose:7bfb8d8e5743b11356dd8f6e54652bf3256b9ff9" --delete "build/claude-ms0x-purpose" || { echo "SKIPPED (moved or missing): build/claude-ms0x-purpose"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms0x-scope:1f76e623ab2e0499a85cf3d0830bd61157146939" --delete "build/claude-ms0x-scope" || { echo "SKIPPED (moved or missing): build/claude-ms0x-scope"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms0x-tracker:d5b6534e9159ebd34897d996eccf82d71e2d286f" --delete "build/claude-ms0x-tracker" || { echo "SKIPPED (moved or missing): build/claude-ms0x-tracker"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms12-campaigns:930483c6274b9ef0ea70e9cfcc81b920f905ca5e" --delete "build/claude-ms12-campaigns" || { echo "SKIPPED (moved or missing): build/claude-ms12-campaigns"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms13-vaccine-safety:44fab77ed19b233060fb120540302360b755dd6b" --delete "build/claude-ms13-vaccine-safety" || { echo "SKIPPED (moved or missing): build/claude-ms13-vaccine-safety"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms14-coldchain:862f8d140b454fc2f9810eb741d092a052e05397" --delete "build/claude-ms14-coldchain" || { echo "SKIPPED (moved or missing): build/claude-ms14-coldchain"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms15-hiv:78aff580bda9dcb9fca1e46f9d84c48ca01a7a98" --delete "build/claude-ms15-hiv" || { echo "SKIPPED (moved or missing): build/claude-ms15-hiv"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms15-ms16-programmes:8f9b7e9bedb39deef2dbc42294792736f446b988" --delete "build/claude-ms15-ms16-programmes" || { echo "SKIPPED (moved or missing): build/claude-ms15-ms16-programmes"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms16-tb:54bd26a9b3512cc80afe9ca7a3e66fa2478f736e" --delete "build/claude-ms16-tb" || { echo "SKIPPED (moved or missing): build/claude-ms16-tb"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms17-ntd:834a7a54af05715a0e387e5ec9148f625f685da0" --delete "build/claude-ms17-ntd" || { echo "SKIPPED (moved or missing): build/claude-ms17-ntd"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms18-ncd:4c2341a100a29359603438c445aff9d2183b5d89" --delete "build/claude-ms18-ncd" || { echo "SKIPPED (moved or missing): build/claude-ms18-ncd"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms19-maternal:eb633289cbcba407cf34313962adf263afcef735" --delete "build/claude-ms19-maternal" || { echo "SKIPPED (moved or missing): build/claude-ms19-maternal"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms20-child-health:1695327e646b569c8a6fcfccf6e0b80f59a35da6" --delete "build/claude-ms20-child-health" || { echo "SKIPPED (moved or missing): build/claude-ms20-child-health"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms21-chw:909c951deb685a6f8f540bb87dbb4c8602a1130b" --delete "build/claude-ms21-chw" || { echo "SKIPPED (moved or missing): build/claude-ms21-chw"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms22-amr:a0ab5f92412c9bf44c9a227470c84db7e76dfef9" --delete "build/claude-ms22-amr" || { echo "SKIPPED (moved or missing): build/claude-ms22-amr"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms23-pharmacovigilance:9781bbe42b849b43ede7a87117edf76e3fe9eaf0" --delete "build/claude-ms23-pharmacovigilance" || { echo "SKIPPED (moved or missing): build/claude-ms23-pharmacovigilance"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms24-mortality:bb2300d51634bf33cc108744a03766ea902a4d8b" --delete "build/claude-ms24-mortality" || { echo "SKIPPED (moved or missing): build/claude-ms24-mortality"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms24-ms25-mortality:aafb7065acca9428382fbc225a17ed955b974396" --delete "build/claude-ms24-ms25-mortality" || { echo "SKIPPED (moved or missing): build/claude-ms24-ms25-mortality"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms25-civil-registration:bb3edaa86a9ede29926d1a2757fe22847c7f368e" --delete "build/claude-ms25-civil-registration" || { echo "SKIPPED (moved or missing): build/claude-ms25-civil-registration"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms26-one-health:bc037fc1f5cb6f4ac54aa21a78912969f3cc9e69" --delete "build/claude-ms26-one-health" || { echo "SKIPPED (moved or missing): build/claude-ms26-one-health"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms27-commodities:1e20749f018f8577d228859399b733194591c3c3" --delete "build/claude-ms27-commodities" || { echo "SKIPPED (moved or missing): build/claude-ms27-commodities"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms28-prevention-campaigns:2d757151a2c761e0f82e795958a59d4f2a97a206" --delete "build/claude-ms28-prevention-campaigns" || { echo "SKIPPED (moved or missing): build/claude-ms28-prevention-campaigns"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms29-maps:e376024cabad4c0d09278e2707b674ad265f4cb1" --delete "build/claude-ms29-maps" || { echo "SKIPPED (moved or missing): build/claude-ms29-maps"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms30-forecasting:44528c37f268dece29e7eb0fae226bdd6556a013" --delete "build/claude-ms30-forecasting" || { echo "SKIPPED (moved or missing): build/claude-ms30-forecasting"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms30-forecasting-main:2d7ab8bd3531fb9b69bdbf60362ee12d19bbb417" --delete "build/claude-ms30-forecasting-main" || { echo "SKIPPED (moved or missing): build/claude-ms30-forecasting-main"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms31-emergency:30c7e0dee45036e0fedc140996e71337be49a087" --delete "build/claude-ms31-emergency" || { echo "SKIPPED (moved or missing): build/claude-ms31-emergency"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms32-research:886fae765beabbd74387ccf945992c5fd1ab99d7" --delete "build/claude-ms32-research" || { echo "SKIPPED (moved or missing): build/claude-ms32-research"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms33-indicators:7af572e54ab480351f7dd0a2a17ecc81089f499a" --delete "build/claude-ms33-indicators" || { echo "SKIPPED (moved or missing): build/claude-ms33-indicators"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ms35-programme-definitions:3fe68a40caad6af4601355b07ea05462e16c7fd7" --delete "build/claude-ms35-programme-definitions" || { echo "SKIPPED (moved or missing): build/claude-ms35-programme-definitions"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-my-work-dashboard:190e23e1152f5c603a87967dddba82f66b4c5044" --delete "build/claude-my-work-dashboard" || { echo "SKIPPED (moved or missing): build/claude-my-work-dashboard"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-paging-1:59b5ccec972cd28edf50f75c8c76197955143bba" --delete "build/claude-paging-1" || { echo "SKIPPED (moved or missing): build/claude-paging-1"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-paging-2:e6e2517dddb2c5f336c0f160bcc000af3b353954" --delete "build/claude-paging-2" || { echo "SKIPPED (moved or missing): build/claude-paging-2"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-port-pr17:feb3614c9f0bab76ce4cfdc94ed10064baa1aebf" --delete "build/claude-port-pr17" || { echo "SKIPPED (moved or missing): build/claude-port-pr17"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-public-pages:7b5c02a1b7ce47c6f9223882d087e36e778dc819" --delete "build/claude-public-pages" || { echo "SKIPPED (moved or missing): build/claude-public-pages"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-replay-fix:af460bffb7e7bc5a6cca883cbc98ae3c1ad08fef" --delete "build/claude-replay-fix" || { echo "SKIPPED (moved or missing): build/claude-replay-fix"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-replay-fix-audit:9a00cdc9775b41eb2a5b419762d4d1c43cfdb8e7" --delete "build/claude-replay-fix-audit" || { echo "SKIPPED (moved or missing): build/claude-replay-fix-audit"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-scope-1:ddf396266d25f925cc6cc349689c9adc144ebec8" --delete "build/claude-scope-1" || { echo "SKIPPED (moved or missing): build/claude-scope-1"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-scope-2:9161acfbd5c9cc10e40076e121750e7d52d1a2c6" --delete "build/claude-scope-2" || { echo "SKIPPED (moved or missing): build/claude-scope-2"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-tracker-62-65:e5099eff2b3dbb82c0fca0ef9626b933ae575a68" --delete "build/claude-tracker-62-65" || { echo "SKIPPED (moved or missing): build/claude-tracker-62-65"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ui-pages:21c42abee99edccc7c32a28b62575e051e2765c9" --delete "build/claude-ui-pages" || { echo "SKIPPED (moved or missing): build/claude-ui-pages"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-ui-shell:fd6bec74ab99fbede0259cf8f49750edfbbcc038" --delete "build/claude-ui-shell" || { echo "SKIPPED (moved or missing): build/claude-ui-shell"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/evidence-event-collision-v3.82:28d769085471a0b09f2a4da3243ff9d77849b844" --delete "build/evidence-event-collision-v3.82" || { echo "SKIPPED (moved or missing): build/evidence-event-collision-v3.82"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/claude/gallant-dijkstra-50ob2z:a2050e12847ebeeb53732255eb09d16252e8cd34" --delete "claude/gallant-dijkstra-50ob2z" || { echo "SKIPPED (moved or missing): claude/gallant-dijkstra-50ob2z"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/docs/friendly-routes-ui-contract:5666c7d141ff2e0cfafda8eba6af3797f38b6d66" --delete "docs/friendly-routes-ui-contract" || { echo "SKIPPED (moved or missing): docs/friendly-routes-ui-contract"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-fix-a-correctness:f06133c2603866226800ac579be9892a68d89105" --delete "build/claude-fix-a-correctness" || { echo "SKIPPED (moved or missing): build/claude-fix-a-correctness"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gap-child-health:10d82ce90c19c96fc982b978d92519a268de0792" --delete "build/claude-gap-child-health" || { echo "SKIPPED (moved or missing): build/claude-gap-child-health"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gap-export:61c536118106f957217b9ff6fe5345dab18896e6" --delete "build/claude-gap-export" || { echo "SKIPPED (moved or missing): build/claude-gap-export"; fail=$((fail+1)); }
+git push origin --force-with-lease="refs/heads/build/claude-gap-filters:a876f3db6d34250c8c22e4b492838e1aca48df9a" --delete "build/claude-gap-filters" || { echo "SKIPPED (moved or missing): build/claude-gap-filters"; fail=$((fail+1)); }
+echo "done, skipped: $fail"

@@ -9,6 +9,8 @@ import { RETURN_KEY } from './oidc';
 import { canonicalRedirect } from './redirects';
 import { Overview } from './pages/Overview';
 import { FacilityDashboard } from './pages/facilityDashboard';
+import { MyWork } from './pages/myWork';
+import { PatternShell } from './components/pattern/PatternShell';
 import { Account } from './pages/Account';
 import { RegionsWorkspace, RegionsRecord, RegionsReports } from './pages/regions';
 import { FacilitiesWorkspace, FacilitiesRecord, FacilitiesReports } from './pages/facilities';
@@ -74,6 +76,7 @@ type PageFn = (props: { id?: string }) => ReactElement;
 const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   overview: { workspace: Overview },
   facilityDashboard: { workspace: FacilityDashboard },
+  myWork: { workspace: MyWork },
   administrationImports: { workspace: ImportsWorkspace, record: ImportsRecordPage },
   administrationLanguages: { workspace: LanguagesWorkspace, record: LanguagesRecordPage, reports: LanguagesReports },
   surveillanceLaboratory: { workspace: LaboratoryWorkspace, record: LaboratoryRecordPage, reports: LaboratoryReports },
@@ -193,7 +196,8 @@ function Shell() {
   const location = useLocation();
   if (!token && signedOut) return <Navigate to={SIGN_IN_PATH} replace />;
   if (!token) return <Navigate to={`${SIGN_IN_PATH}?returnTo=${encodeURIComponent(location.pathname)}`} replace />;
-  return <Layout />;
+  // The My work dashboard is drawn in the Medicuria pattern (its own frame); every other page keeps the existing shell.
+  return matchPath(location.pathname)?.area.key === 'myWork' ? <PatternShell /> : <Layout />;
 }
 
 export function App() {

@@ -182,3 +182,6 @@ html { scroll-padding-top: calc(var(--header-min-height) + var(--space-4)); }
 .btn.icon { width:var(--target-min); height:var(--target-min); min-width:var(--target-min); padding:0; }
 /* Sign-in card never wider than a narrow screen. */
 .signin { grid-template-columns:minmax(0,1fr); justify-items:center; }
+
+/* Icons never shrink: a long label (French) must not squeeze an icon narrower than it is tall. */
+svg.lucide, .icon-svg { flex: none; }

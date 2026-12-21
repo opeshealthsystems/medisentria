@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { NATIONAL_CAPS, stubHomes, type HomeStub } from './homesStub';
+import { NATIONAL_CAPS, REGION, stubHomes, type HomeStub } from './homesStub';
 
 // The National overview home (/national-overview). Stubbed synthetic API: proves rendering and behaviour, NOT authorisation.
 const open = async (page: Page, o: Partial<HomeStub> = {}, width = 1440) => {
@@ -31,6 +31,27 @@ test('area picker re-reads the figures for the chosen area', async ({ page }) =>
   const req = page.waitForRequest((r) => r.url().includes('/dashboard/region?area=R2'));
   await page.getByLabel('Area', { exact: true }).selectOption('R2');
   await req;
+});
+
+test('while another area loads: the picker keeps the new choice and the old area\'s name and figures are not shown under it', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('strong', { hasText: 'Synthetic Region One' })).toBeVisible();
+  let release!: () => void;
+  const held = new Promise<void>((r) => { release = r; });
+  await page.route((u) => u.pathname.endsWith('/dashboard/region') && u.searchParams.get('area') === 'R2', async (r) => {
+    await held;
+    const body = JSON.parse(JSON.stringify(REGION));
+    body.areaCode = 'R2'; body.areaName = 'Synthetic Region Two'; body.total.name = 'Synthetic Region Two'; body.total.code = 'R2';
+    await r.fulfill({ json: body });
+  });
+  const picker = page.getByLabel('Area', { exact: true });
+  await picker.selectOption('R2');
+  await expect(picker).toHaveValue('R2');                                                      // does not snap back to the old area
+  await expect(page.locator('strong', { hasText: 'Synthetic Region One' })).toHaveCount(0);   // the old area's name is gone while loading
+  await expect(page.getByText('87.4', { exact: false })).toHaveCount(0);                      // and so are its figures
+  release();
+  await expect(page.locator('strong', { hasText: 'Synthetic Region Two' })).toBeVisible();
+  await expect(picker).toHaveValue('R2');
 });
 
 test('empty state: no figures say so in words, never 0', async ({ page }) => {

@@ -52,13 +52,17 @@ export function NationalOverview() {
   const canEmergencies = can('emergencies.coordination.report.read');
   const [areaPick, setAreaPick] = useState('');
 
-  const dash = useLoad<unknown>(() => (canDash ? api<unknown>('GET', areaPick ? `/dashboard/region?area=${encodeURIComponent(areaPick)}` : '/dashboard/region') : Promise.resolve(null)), [canDash, areaPick]);
+  // Each answer is tagged with the area that was asked for, so a late or stale answer is never shown under another area's name.
+  const dash = useLoad<{ pick: string; body: unknown } | null>(() => (canDash ? api<unknown>('GET', areaPick ? `/dashboard/region?area=${encodeURIComponent(areaPick)}` : '/dashboard/region').then((body) => ({ pick: areaPick, body })) : Promise.resolve(null)), [canDash, areaPick]);
+  /** True while the person has picked another area and its figures have not arrived: the old figures must not stay on screen. */
+  const switching = dash.data !== null && dash.data.pick !== areaPick;
   const outbreaks = useLoad<unknown>(() => (canOutbreaks ? api<unknown>('GET', '/surveillance/outbreaks/report') : Promise.resolve(null)), [canOutbreaks]);
   const emergencies = useLoad<unknown>(() => (canEmergencies ? api<unknown>('GET', '/emergencies/coordination/report') : Promise.resolve(null)), [canEmergencies]);
 
   useEffect(() => { document.title = `${t('nav.nationalOverview')} · ${t('appName')}`; }, [t]);
 
-  const view = asObject<View>(dash.data);
+  const view = switching ? null : asObject<View>(dash.data?.body);
+  const lastAreas = asObject<View>(dash.data?.body)?.areas ?? [];
   const total = view?.total ?? null;
   const ob = asObject<OutbreakRep>(outbreaks.data);
   const em = asObject<EmergencyRep>(emergencies.data);
@@ -101,6 +105,17 @@ export function NationalOverview() {
           <div className="mc-card-head"><h2 id="nv-scope-h" className="mc-h2">{t('nvScope')}</h2></div>
           {dash.error ? <ErrorLine text={t('mwError')} retryLabel={t('retry')} onRetry={dash.reload} />
             : dash.loading ? <Skeleton h={56} />
+            : switching ? (
+              <>
+                {lastAreas.length > 1 && (
+                  <div className="hm-picker">
+                    <label htmlFor="nv-area">{t('areaPick')}</label>
+                    <select id="nv-area" value={areaPick} onChange={(e) => setAreaPick(e.target.value)}>{lastAreas.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}</select>
+                  </div>
+                )}
+                <Skeleton h={56} />
+              </>
+            )
             : !view ? <p className="mc-muted">{t('nvNoData')}</p> : (
               <>
                 <p><strong>{view.areaName ?? t('areaUnassigned')}</strong> · {t('areaFacilityCount', { n: String(view.facilityCount) })}</p>
@@ -108,7 +123,7 @@ export function NationalOverview() {
                 {(view.areas ?? []).length > 1 && (
                   <div className="hm-picker">
                     <label htmlFor="nv-area">{t('areaPick')}</label>
-                    <select id="nv-area" value={view.areaCode ?? ''} onChange={(e) => setAreaPick(e.target.value)}>{view.areas.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}</select>
+                    <select id="nv-area" value={areaPick || (view.areaCode ?? '')} onChange={(e) => setAreaPick(e.target.value)}>{view.areas.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}</select>
                   </div>
                 )}
                 <p className="mc-small mc-muted">{t('nvAsOf', { when: new Date(view.generatedAt).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>
@@ -121,12 +136,12 @@ export function NationalOverview() {
         <div className="hm-grid hm-grid--2">
           <section className="mc-card" aria-labelledby="nv-ind-h">
             <div className="mc-card-head"><h2 id="nv-ind-h" className="mc-h2">{t('nvIndicators')}</h2></div>
-            {dash.error ? <p><NotAvailable>{NA}</NotAvailable></p> : dash.loading ? <Skeleton h={80} />
+            {dash.error ? <p><NotAvailable>{NA}</NotAvailable></p> : dash.loading || switching ? <Skeleton h={80} />
               : indicatorSources.length === 0 ? <p className="mc-muted">{t('nvNoData')}</p> : figureList(indicatorSources)}
           </section>
           <section className="mc-card" aria-labelledby="nv-rep-h">
             <div className="mc-card-head"><h2 id="nv-rep-h" className="mc-h2">{t('nvReporting')}</h2></div>
-            {dash.error ? <p><NotAvailable>{NA}</NotAvailable></p> : dash.loading ? <Skeleton h={80} />
+            {dash.error ? <p><NotAvailable>{NA}</NotAvailable></p> : dash.loading || switching ? <Skeleton h={80} />
               : reportingSources.length === 0 ? <p className="mc-muted">{t('nvNoData')}</p> : figureList(reportingSources)}
             <p className="mc-small mc-muted"><NotAvailable>{t('nvCompletenessNA')}</NotAvailable></p>
           </section>

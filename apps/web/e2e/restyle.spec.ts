@@ -91,7 +91,9 @@ async function scan(page: Page): Promise<Findings> {
       if (h < 32 || (h < 43.5 && !compact)) targets.push(`${label(e)} ${Math.round(h)}px "${(e.textContent ?? (e as HTMLInputElement).value ?? '').trim().slice(0, 20)}"`);
     }
     const inter = [...document.body.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea, [role="tab"], [role="menuitem"]')].filter(visible)
-      .filter((e) => { const b = e.getBoundingClientRect(); return b.bottom > 0 && b.top < window.innerHeight * 3; });
+      .filter((e) => { const b = e.getBoundingClientRect(); return b.bottom > 0 && b.top < window.innerHeight * 3; })
+      // Inline links inside a sentence wrap across lines, so their bounding boxes can overlap without any visual collision.
+      .filter((e) => !(e.tagName === 'A' && getComputedStyle(e).display === 'inline'));
     // Only the part of a control that a person can actually see counts: clip to every scrolling or clipping ancestor, so a menu item
     // scrolled out of view inside the sidebar is not 'overlapping' the pinned account block.
     const seen = (e: Element): DOMRect | null => {

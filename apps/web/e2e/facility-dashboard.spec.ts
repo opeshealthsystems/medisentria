@@ -103,11 +103,15 @@ test.describe('registration, gating and URL', () => {
     });
   }
 
-  test('a person who may open the page always sees at least one data section, not only the static reporting note', async ({ page }) => {
-    // Defect probe: the menu gate lists capabilities (for example notifications.read) that no section uses.
-    await open(page, { caps: ['surveillance.notifications.read'] });
-    const regions = await main(page).getByRole('region').count();
-    expect(regions, 'only static sections are shown').toBeGreaterThan(2);
+  test('every capability that opens the page unlocks at least one data section, never only the static reporting note', async ({ page }) => {
+    // Defect probe: the menu gate (the area's `requires`) must list only capabilities that some section really uses.
+    // Open the page once per gate capability, holding only that capability, and require more than the static sections.
+    for (const cap of area?.requires ?? []) {
+      await page.goto('/sign-in'); await page.evaluate(() => sessionStorage.clear()); // a fresh sign-in for each capability
+      await open(page, { caps: [cap] });
+      const regions = await main(page).getByRole('region').count();
+      expect(regions, `only static sections are shown for ${cap}`).toBeGreaterThan(2);
+    }
   });
 });
 
@@ -115,7 +119,7 @@ test.describe('data and honesty rules', () => {
   test('ready: every section shows its figures, scope, freshness and the synthetic-data marking', async ({ page }) => {
     await open(page);
     await expect(main(page)).toContainText('Scope: Your assigned facility');
-    await expect(main(page)).toContainText('Data as of');
+    await expect(main(page)).toContainText('Page loaded');
     await expect(main(page)).toContainText('Synthetic test data');
     expect(await around(page, 'Signals waiting for classification')).toContain('3');
     expect(await around(page, 'Notifications awaiting receipt')).toContain('2');
@@ -235,7 +239,7 @@ test.describe('language, navigation and focus', () => {
     const text = await main(page).innerText();
     expect(text).not.toMatch(/\bfd[A-Z][A-Za-z]+\b/);
     expect(text).not.toMatch(/\b(nav|desc|mni|cmd|mn)\.[A-Za-z_]+/);
-    for (const english of ['Needs attention', 'Stock and expiry', 'Reporting status', 'Data as of', 'Synthetic test data', 'Overdue: needs action']) expect(text).not.toContain(english);
+    for (const english of ['Needs attention', 'Stock and expiry', 'Reporting status', 'Page loaded', 'Synthetic test data', 'Overdue: needs action']) expect(text).not.toContain(english);
   });
 
   test('keyboard: skip link first, quick actions reachable, and the page title takes focus after navigation', async ({ page }) => {

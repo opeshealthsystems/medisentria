@@ -544,7 +544,7 @@ test.describe('language, codes and layout', () => {
     await expect(page.getByRole('dialog', { name: 'Main navigation' })).toBeVisible();
     for (let i = 0; i < 30; i++) {
       await page.keyboard.press('Tab');
-      expect(await page.evaluate(() => !!document.activeElement?.closest('#sidebar')), 'focus stays in the drawer').toBe(true);
+      expect(await page.evaluate(() => !!document.activeElement?.closest('#mc-side')), 'focus stays in the drawer').toBe(true);
     }
     await page.keyboard.press('Escape');
     await expect(sidebar(page).getByRole('link', { name: 'Overview' })).toBeHidden();
@@ -3046,7 +3046,8 @@ test.describe('shared styling components (stubbed API)', () => {
     const badge = page.getByRole('status').locator('.badge.success');
     await expect(badge).toContainText('The record is intact.');
     await expect(badge).toContainText('5 entries checked');
-    await expect(badge.locator('[aria-hidden="true"]')).toHaveText('✓');
+    // The mark is a decorative icon (aria-hidden) next to the words, so meaning never rests on colour alone.
+    await expect(badge.locator('svg[aria-hidden="true"]')).toHaveCount(1);
   });
 
   test('the overview groups areas under section headings with one line per tile', async ({ page }) => {

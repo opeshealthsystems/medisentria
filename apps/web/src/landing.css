@@ -1,0 +1,2 @@
+/* Shared public frame rules now live in public.css (tokens, primitives) and public-header.css (header, nav, footer).
+   This file is kept for page-specific additions that do not belong to a single page stylesheet. */

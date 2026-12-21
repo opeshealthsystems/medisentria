@@ -1,0 +1,48 @@
+/* "What we monitor" (atlas direction): a sticky index beside calm hairline lists. No cards, boxes or tiles. Mobile-first; tokens from public.css. */
+.mon-stats { display:flex; gap:var(--p-s-12); margin:var(--p-s-4) 0 0; padding-top:var(--p-s-4); border-top:1px solid var(--p-rule-ink); width:100%; }
+.mon-stats dt { font-family:var(--p-font-mono); font-size:var(--p-fs-small); color:var(--p-dim); letter-spacing:.02em; }
+.mon-stats dd { margin:var(--p-s-1) 0 0; font-family:var(--p-font-serif); font-size:clamp(2.5rem, 2rem + 2vw, 3.5rem); line-height:1; color:var(--p-bone); }
+
+.mon-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--p-s-8); padding-block:var(--p-s-12); }
+.mon-side { display:grid; gap:var(--p-s-6); align-content:start; min-width:0; }
+.mon-filter { display:grid; gap:var(--p-s-2); }
+.mon-label { font-weight:600; font-size:var(--p-fs-small); }
+.mon-box { position:relative; display:flex; align-items:center; }
+.mon-box > svg { position:absolute; left:var(--p-s-3); color:var(--p-muted); pointer-events:none; }
+.mon-box input { width:100%; min-height:var(--p-target); padding:var(--p-s-2) calc(var(--p-s-3) * 3) var(--p-s-2) calc(var(--p-s-3) * 3); font:inherit; color:var(--p-text); background:#fff; border:1px solid var(--p-muted); border-radius:var(--p-radius); }
+.mon-clear { position:absolute; right:2px; width:var(--p-target); height:var(--p-target); display:inline-flex; align-items:center; justify-content:center; background:none; border:0; color:var(--p-text); cursor:pointer; }
+.mon-count { margin:0; }
+
+.mon-index ul { margin-top:var(--p-s-3); display:flex; flex-wrap:wrap; gap:0 var(--p-s-6); }
+.mon-index a { display:flex; justify-content:space-between; align-items:center; gap:var(--p-s-3); min-height:var(--p-target); text-decoration:none; border-bottom:1px solid var(--p-rule); }
+.mon-index li { flex:1 1 9.5rem; min-width:0; }
+.mon-index a:hover span:first-child { text-decoration:underline; text-underline-offset:.25em; text-decoration-thickness:1px; }
+.mon-n { font-family:var(--p-font-mono); font-size:var(--p-fs-small); color:var(--p-muted); }
+
+.mon-main { min-width:0; }
+.mon-group { scroll-margin-top:calc(var(--p-s-16) + var(--p-s-4)); padding-block:var(--p-s-8); border-top:2px solid var(--p-text); }
+.mon-group:first-child { border-top:0; padding-top:0; }
+.mon-blurb { margin-top:var(--p-s-2); max-width:60ch; }
+.mon-list { margin-top:var(--p-s-6); display:grid; grid-template-columns:minmax(0,1fr); }
+.mon-item { display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--p-s-3); padding-block:var(--p-s-4); border-top:1px solid var(--p-rule); }
+.mon-icon { color:var(--p-amber-ink); display:inline-flex; margin-top:2px; }
+.mon-name { font:600 1rem/1.35 var(--p-font-sans); overflow-wrap:anywhere; }
+.mon-desc { margin-top:var(--p-s-1); overflow-wrap:anywhere; max-width:60ch; }
+.mon-empty { padding-block:var(--p-s-8); font-size:var(--p-fs-lead); max-width:50ch; }
+
+.mon-notes { display:grid; gap:var(--p-s-6); }
+.mon-note-list { display:grid; gap:0; max-width:68ch; border-top:2px solid var(--p-text); }
+.mon-note-list li { padding-block:var(--p-s-4); border-bottom:1px solid var(--p-rule); }
+.mon-cta { display:flex; flex-direction:column; gap:var(--p-s-6); align-items:flex-start; }
+.mon-cta-body { margin-top:var(--p-s-2); max-width:52ch; }
+
+@media (min-width:768px) {
+  .mon-list { grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:var(--p-s-8); }
+  .mon-cta { flex-direction:row; align-items:center; justify-content:space-between; }
+}
+@media (min-width:1024px) {
+  .mon-layout { grid-template-columns:minmax(0,3fr) minmax(0,9fr); gap:var(--p-s-12); padding-block:var(--p-s-16); }
+  .mon-side { position:sticky; top:calc(var(--p-s-16) + var(--p-s-8)); align-self:start; max-height:calc(100vh - var(--p-s-24)); overflow-y:auto; }
+  .mon-index ul { display:block; }
+  .mon-index li { flex:none; }
+}

@@ -1,0 +1,51 @@
+/* Page-level widgets shared by a few pages (dashboard, alerts, maps, overview). Tokens only: no literal colours, no shadows, no gradients. */
+
+/* Inline bar inside a table cell: width comes from --w (0-100), colour from the navy action token. Always sits next to its number. */
+.inline-bar { display:inline-block; height:.8em; width:var(--w, 0%); min-width:var(--min, 0); max-width:100%; background:var(--color-primary); border-radius:var(--radius-tag, 4px); vertical-align:middle; }
+
+/* Reading strip above aggregates: scope, period, freshness, completeness. */
+.meta-strip { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-3); margin:0 0 var(--space-4); padding:var(--space-3) var(--space-4); background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius-card); }
+.meta-strip > div { min-width:0; }
+.meta-strip dt { font-size:var(--font-size-sm); color:var(--color-muted); margin:0; }
+.meta-strip dd { margin:var(--space-1) 0 0; font-weight:600; color:var(--color-text); overflow-wrap:anywhere; }
+@media (min-width: 768px) { .meta-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (min-width: 1200px) { .meta-strip { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+
+/* Map tiles: a sequential navy ramp (rate, not status), value always written in the tile. */
+.map-tiles { list-style:none; margin:0 0 var(--space-3); padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,11rem),1fr)); gap:var(--space-3); }
+.map-tile { min-width:0; min-height:var(--target-min); padding:var(--space-3); border:1px solid var(--color-border); border-radius:var(--radius-control); background:var(--color-surface); color:var(--color-text); font-size:var(--font-size-sm); overflow-wrap:anywhere; }
+.map-tile strong { display:block; font-size:var(--font-size-md); }
+.map-tile.band-low { background:var(--color-info-bg); border-color:var(--color-info-text); }
+.map-tile.band-mid { background:var(--color-selected-bg); border-color:var(--color-primary); border-width:2px; }
+.map-tile.band-high { background:var(--color-primary); border-color:var(--color-primary-hover); color:var(--color-on-primary); }
+.map-tile.band-none { background:var(--color-disabled-bg); border-style:dashed; border-color:var(--color-control-border); }
+.map-legend { display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-4); list-style:none; margin:0 0 var(--space-4); padding:0; font-size:var(--font-size-sm); color:var(--color-muted); }
+.map-legend li { display:inline-flex; align-items:center; gap:var(--space-2); }
+.map-legend i { display:inline-block; width:1rem; height:1rem; border:1px solid var(--color-border); border-radius:var(--radius-tag, 4px); }
+.map-legend .band-low { background:var(--color-info-bg); border-color:var(--color-info-text); }
+.map-legend .band-high { background:var(--color-primary); border-color:var(--color-primary-hover); }
+.map-legend .band-none { background:var(--color-disabled-bg); border-style:dashed; border-color:var(--color-control-border); }
+
+/* Overview: welcome strip and grouped index cards. */
+.ov-welcome { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-3) var(--space-6); margin:0 0 var(--space-6); padding:var(--space-4); background:var(--color-selected-bg); border:1px solid var(--color-border); border-radius:var(--radius-card); }
+.ov-welcome-who { min-width:0; }
+.ov-welcome-who p { margin:0; }
+.ov-welcome-name { font-size:var(--font-size-h2); font-weight:600; color:var(--color-primary-hover); overflow-wrap:anywhere; }
+.ov-welcome-meta { margin:0; font-size:var(--font-size-sm); color:var(--color-muted); }
+.ov-count { margin:0; font-size:var(--font-size-sm); font-weight:600; color:var(--color-selected-text); }
+.ov-group-head { display:flex; align-items:center; gap:var(--space-2); }
+.ov-group-head svg { color:var(--color-primary); flex-shrink:0; }
+.tile-group .grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr)); gap:var(--space-3); }
+.card.tile { margin:0; padding:var(--space-4); min-width:0; border-radius:var(--radius-card); }
+.card.tile h3 { color:var(--color-primary-hover); }
+.card.tile:hover { background:var(--color-surface-hover, var(--color-selected-bg)); border-color:var(--color-primary); }
+
+/* A short list of places to go next: hairline rows, whole row is the link, arrow at the end. */
+.queue-list { list-style:none; margin:0; padding:0; border-top:1px solid var(--color-border); }
+.queue-list li { border-bottom:1px solid var(--color-border); }
+.queue-list a { display:flex; align-items:center; justify-content:space-between; gap:var(--space-3); min-height:var(--target-min); padding:var(--space-2) var(--space-1); color:var(--color-primary-hover); font-weight:600; text-decoration:none; }
+.queue-list a:hover { background:var(--color-selected-bg); }
+.queue-list svg { flex-shrink:0; color:var(--color-primary); }
+
+/* A verdict pill carries a full sentence (audit verification): let it wrap inside the card instead of running off a narrow screen. */
+.mc .audit-verdict .badge { max-width:100%; white-space:normal; overflow-wrap:anywhere; align-items:flex-start; }

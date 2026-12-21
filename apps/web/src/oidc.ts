@@ -6,6 +6,11 @@ const KEY = 'medisentria.oidc';
 export const RETURN_KEY = 'medisentria.returnTo';
 
 export const oidcConfigured = (): boolean => Boolean(ISSUER);
+/** True when the identity provider is on this machine (the labelled synthetic test provider): the sign-in page then says it is a test environment. */
+export const isLocalTestIssuer = (issuer: string | undefined = ISSUER): boolean => {
+  if (!issuer) return false;
+  try { const h = new URL(issuer).hostname; return h === 'localhost' || h === '127.0.0.1' || h === '[::1]'; } catch { return false; }
+};
 /**
  * Pasting a raw access token is a developer and automated-test convenience only: allowed in development builds, or in a
  * build made with VITE_ALLOW_TOKEN_SIGNIN=true (the browser test suites set it). Production builds without an identity provider show no sign-in form.
@@ -22,12 +27,17 @@ async function discover(): Promise<{ authorization_endpoint: string; token_endpo
   return response.json();
 }
 
-export async function beginSignIn(): Promise<void> {
+/**
+ * Starts the redirect to the identity provider. With reauth, the provider is asked to verify the person again now
+ * (standard max_age=0 and prompt=login), which is how a recent two-step sign-in is obtained for a sensitive action.
+ */
+export async function beginSignIn(opts: { reauth?: boolean } = {}): Promise<void> {
   const config = await discover();
   const verifier = random(); const state = random();
   sessionStorage.setItem(KEY, JSON.stringify({ verifier, state }));
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
   const q = new URLSearchParams({ response_type: 'code', client_id: CLIENT, redirect_uri: redirectUri(), scope: 'openid foundation:read foundation:write surveillance:read surveillance:write', state, code_challenge: challenge, code_challenge_method: 'S256' });
+  if (opts.reauth) { q.set('max_age', '0'); q.set('prompt', 'login'); }
   window.location.assign(`${config.authorization_endpoint}?${q}`);
 }
 

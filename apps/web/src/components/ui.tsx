@@ -1,10 +1,13 @@
 import { ConfirmInline, useConfirmStep } from './ConfirmButton';
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { explain } from '../api';
+import { explain, isStepUpRequired } from '../api';
+import { StepUpPrompt } from './StepUpPrompt';
 import { isEmpty } from './useLoad';
 import { useSession } from '../session';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { markSubmitting, settleSubmit } from '../hooks/unsavedRegistry';
+import { Circle, CircleAlert, CircleCheck, Clock, Info, Inbox, TriangleAlert } from 'lucide-react';
+import './components.css';
 
 export function PageHeader({ title, description }: { title: string; description?: string }) {
   return <header className="page-header"><h1 tabIndex={-1} id="page-title">{title}</h1>{description && <p className="muted">{description}</p>}</header>;
@@ -22,7 +25,14 @@ export function Field({ label, children, hint }: { label: string; children: (id:
 export type NoticeKind = 'error' | 'success' | 'info' | 'warning' | 'danger';
 /** Shared message box. Errors and dangers announce as alerts by default; pass role to override (e.g. "note" for static guidance). */
 export function Notice({ kind, role, label, children }: { kind: NoticeKind; role?: 'alert' | 'status' | 'note' | 'dialog'; label?: string; children: ReactNode }) {
-  return <div className={`notice ${kind}`} role={role ?? (kind === 'error' || kind === 'danger' ? 'alert' : 'status')} aria-label={label}>{children}</div>;
+  return <div className={`notice ${kind}`} role={role ?? (kind === 'error' || kind === 'danger' ? 'alert' : 'status')} aria-label={label}><NoticeIcon kind={kind} /><div className="notice-body">{children}</div></div>;
+}
+
+const NOTICE_ICON = { error: CircleAlert, danger: TriangleAlert, warning: TriangleAlert, success: CircleCheck, info: Info } as const;
+/** Leading icon of a notice or banner: the word says the same thing, the icon and colour only support it. */
+export function NoticeIcon({ kind }: { kind: NoticeKind }) {
+  const I = NOTICE_ICON[kind];
+  return <span className="notice-icon"><I size={20} strokeWidth={2} aria-hidden="true" focusable="false" /></span>;
 }
 
 /** Runs an async action and exposes busy/error/done state in the user's language. */
@@ -31,13 +41,14 @@ export function useAction() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [stepUp, setStepUp] = useState(false);
   const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
-    setBusy(true); setError(null); setDone(false);
+    setBusy(true); setError(null); setDone(false); setStepUp(false);
     try { const r = await fn(); settleSubmit(true); setDone(true); return r; }
-    catch (e) { settleSubmit(false); setError(explain(e, lang)); return undefined; }
+    catch (e) { settleSubmit(false); setError(explain(e, lang)); setStepUp(isStepUpRequired(e)); return undefined; }
     finally { setBusy(false); }
   }, [lang]);
-  const status = <>{error && <Notice kind="error">{error}</Notice>}{done && !error && <Notice kind="success">{t('done')}</Notice>}</>;
+  const status = <>{error && <Notice kind="error">{error}</Notice>}{error && stepUp && <StepUpPrompt />}{done && !error && <Notice kind="success">{t('done')}</Notice>}</>;
   return { run, busy, status };
 }
 
@@ -107,22 +118,24 @@ export function Pager({ list, count }: { list: { hasMore: boolean; loadMore: () 
 export const uuid = (): string => crypto.randomUUID();
 export const when = (iso: string | undefined, lang: string) => (iso ? new Date(iso).toLocaleString(lang) : '');
 
+const BADGE_ICON = { neutral: Circle, info: Info, warning: Clock, success: CircleCheck, danger: CircleAlert } as const;
 export function StatusBadge({ text, tone }: { text: string; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger' }) {
-  const mark = { neutral: '○', info: '◔', warning: '!', success: '✓', danger: '✕' }[tone];
-  return <span className={`badge ${tone}`}><span aria-hidden="true">{mark}</span> {text}</span>;
+  const I = BADGE_ICON[tone];
+  return <span className={`badge ${tone}`}><I size={16} strokeWidth={2} aria-hidden="true" focusable="false" /> {text}</span>;
 }
 
 export const toneOf = (state: string): 'neutral' | 'info' | 'warning' | 'success' | 'danger' =>
   ['APPROVED', 'ACTIVE', 'VERIFIED', 'PUBLISHED'].includes(state) ? 'success' : ['REJECTED', 'REVOKED', 'EXPIRED'].includes(state) ? 'danger'
-    : ['REQUESTED', 'SUBMITTED', 'IMPORTED'].includes(state) ? 'info' : 'neutral';
+    : ['REQUESTED', 'SUBMITTED', 'IMPORTED'].includes(state) ? 'info'
+      : ['SUSPENDED', 'DUPLICATE_FLAGGED', 'PENDING', 'PENDING_REVIEW', 'OVERDUE'].includes(state) ? 'warning' : 'neutral';
 
 /** Shows loading, a failure with a retry button, or the data. A failed or pending request is never displayed as "no records". */
 export function Async<T>({ load, children }: { load: { data: T | null | undefined; error: string | null; loading: boolean; reload: () => void }; children: (data: T) => ReactNode }) {
   const { t } = useSession();
-  if (load.error) return <div role="alert" className="notice error">{load.error} <button className="btn small" onClick={load.reload}>{t('retry')}</button></div>;
-  if (load.loading) return <p className="muted" role="status">{t('loading')}</p>;
+  if (load.error) return <div role="alert" className="notice error"><NoticeIcon kind="error" /><div className="notice-body">{load.error} <button className="btn small" onClick={load.reload}>{t('retry')}</button></div></div>;
+  if (load.loading) return <div className="state state-loading muted" role="status"><span className="skeleton-rows" aria-hidden="true"><i /><i /><i /></span><span>{t('loading')}</span></div>;
   // undefined (a 204 or empty body) is treated exactly like null: nothing to show, never passed to the page.
-  if (isEmpty(load.data)) return <p className="muted" role="status">{t('none')}</p>;
+  if (isEmpty(load.data)) return <div className="state state-empty muted" role="status"><Inbox size={20} strokeWidth={2} aria-hidden="true" focusable="false" /><span>{t('none')}</span></div>;
   return <>{children(load.data as T)}</>;
 }
 
@@ -156,4 +169,59 @@ export function CheckboxField({ label, checked, onChange, hint }: { label: strin
 /** A titled group inside a card. Use instead of nesting a Section (card) inside another card. */
 export function SubSection({ title, children }: { title: string; children: ReactNode }) {
   return <section className="subsection" aria-label={title}><h3>{title}</h3>{children}</section>;
+}
+
+/** Filter chips with counts: a toggle group (aria-pressed). Unselected white with dark text, selected solid navy. */
+export function Chips<T extends string>({ label, value, onChange, options }: { label: string; value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number }[] }) {
+  return (
+    <div className="chips" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" className="chip" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
+          {o.label}{o.count !== undefined && <span className="chip-count">{o.count}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** One figure: small label, large tabular number, optional status dot and link. A missing figure is "Not available", never 0. */
+export function KpiCard({ label, value, tone = 'neutral', unavailable, icon, hint }: { label: string; value: ReactNode; tone?: 'neutral' | 'info' | 'warning' | 'success' | 'danger'; unavailable?: string; icon?: ReactNode; hint?: string }) {
+  return (
+    <div className={`kpi ${tone}`}>
+      <span className="kpi-dot" aria-hidden="true">{icon}</span>
+      <div className="kpi-body">
+        <span className="kpi-label">{label}</span>
+        {unavailable ? <span className="kpi-value kpi-na">{unavailable}</span> : <span className="kpi-value">{value}</span>}
+        {hint && <small className="muted">{hint}</small>}
+      </div>
+    </div>
+  );
+}
+
+/** A full-width banner with one action, for something that needs attention now (red for critical, amber for late). */
+export function AlertBanner({ kind, title, children, action }: { kind: 'danger' | 'warning' | 'info'; title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className={`banner ${kind}`} role={kind === 'danger' ? 'alert' : 'status'}>
+      <NoticeIcon kind={kind} />
+      <div className="banner-text"><strong>{title}</strong>{children && <span> {children}</span>}</div>
+      {action && <div className="banner-action">{action}</div>}
+    </div>
+  );
+}
+
+/** Nothing to show yet: says why and offers the next permitted action. */
+export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="empty-state">
+      <Inbox size={24} strokeWidth={2} aria-hidden="true" focusable="false" />
+      <strong>{title}</strong>
+      {children && <p className="muted">{children}</p>}
+      {action}
+    </div>
+  );
+}
+
+/** Placeholder bars while data loads (decorative; pair with a status text for screen readers). */
+export function SkeletonRows({ rows = 3 }: { rows?: number }) {
+  return <span className="skeleton-rows" aria-hidden="true">{Array.from({ length: rows }, (_, i) => <i key={i} />)}</span>;
 }

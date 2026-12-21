@@ -147,7 +147,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
   test('reports and audit trail show the whole chain; French mobile renders; a user without grants is refused', async ({ browser }) => {
     const district = await asUser(browser, 'district.synthetic', '/surveillance/cases/reports');
     await expect(district.getByText('Held without an approved rule')).toBeVisible();
-    await expect(district.getByText('Episodes by current classification')).toBeVisible();
+    await expect(district.getByText('Episodes by current classification', { exact: true })).toBeVisible();
     const auditor = await asUser(browser, 'auditor.synthetic', '/audit-trail');
     for (const text of ['Reported a case signal', 'Classified a case signal', 'Prepared a notification', 'Sent a notification', 'Recorded a notification receipt']) {
       await expect(auditor.getByText(text).first()).toBeVisible();

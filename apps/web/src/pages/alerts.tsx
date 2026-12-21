@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+import './pageWidgets.css';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -140,7 +142,7 @@ function EpiCurveSection() {
       {curve && <>
         <p>{t('alCurveNoOnset')}: <strong>{curve.casesWithoutOnset}</strong></p>
         <Table caption={t('alCurve')} head={[t('alCurveDay'), t('alCurveCases'), '']}
-          rows={(curve.days ?? []).map((d) => [d.onsetDate, String(d.cases), <span key="b" aria-hidden="true" style={{ display: 'inline-block', height: '0.8em', width: `${(100 * d.cases) / max}%`, minWidth: d.cases ? 4 : 0, background: 'var(--color-primary, currentColor)' }} />])} />
+          rows={(curve.days ?? []).map((d) => [d.onsetDate, String(d.cases), <span key="b" aria-hidden="true" className="inline-bar" style={{ '--w': `${(100 * d.cases) / max}%`, '--min': d.cases ? '4px' : '0' } as CSSProperties} />])} />
       </>}
     </Section>
   );

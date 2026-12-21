@@ -1,0 +1,64 @@
+/* "Who it is for": a calm directory. Flat, mobile-first (360px base), shared tokens and primitives from public.css.
+   Role names are plain inline text separated by thin middots, not boxes. */
+
+.public .wi-label{ font-family:var(--p-font-mono); font-size:var(--p-fs-small); line-height:1.4; letter-spacing:.04em; color:var(--p-muted); font-weight:500; margin:0 0 var(--p-s-2); }
+.public .wi-index{ flex:none; white-space:nowrap; font-family:var(--p-font-mono); font-size:var(--p-fs-small); color:var(--p-amber-ink); letter-spacing:.04em; }
+.public .wi-index--big{ display:block; margin-bottom:var(--p-s-2); }
+
+/* Search */
+
+.public .wi-search > * + *{ margin-top:var(--p-s-2); }
+.public .wi-search-row{ position:relative; display:flex; align-items:center; }
+.public .wi-search-icon{ position:absolute; left:var(--p-s-3); color:var(--p-muted); pointer-events:none; }
+.public .wi-search input{ width:100%; min-height:48px; padding:var(--p-s-2) 48px var(--p-s-2) 44px; font:400 1rem var(--p-font-sans); color:var(--p-text); background:var(--p-paper); border:1px solid var(--p-muted); border-radius:var(--p-radius); }
+.public .wi-search input::-webkit-search-cancel-button{ display:none; }
+.public .wi-clear{ position:absolute; right:0; width:48px; height:48px; display:inline-flex; align-items:center; justify-content:center; background:none; border:0; color:var(--p-text); cursor:pointer; }
+.public .wi-status{ color:var(--p-text); }
+
+/* Jump list: two columns from tablet width, thin rules, 44px targets */
+
+.public .wi-jump ol{ display:grid; grid-template-columns:minmax(0,1fr); border-top:1px solid var(--p-rule); }
+.public .wi-jump li{ border-bottom:1px solid var(--p-rule); min-width:0; }
+.public .wi-jump a{ display:flex; align-items:baseline; gap:var(--p-s-3); min-height:var(--p-target); padding:var(--p-s-2) 0; text-decoration:none; line-height:1.35; overflow-wrap:anywhere; }
+.public .wi-jump a:hover{ text-decoration:underline; text-underline-offset:.2em; }
+@media (min-width:640px){
+  .public .wi-jump ol{ grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:var(--p-s-8); } }
+
+/* Directory */
+
+.public .wi-list{ border-top:1px solid var(--p-text); }
+.public .wi-group{ display:grid; grid-template-columns:minmax(0,1fr); gap:var(--p-s-3) var(--p-s-8); padding:var(--p-s-8) 0; border-bottom:1px solid var(--p-rule); scroll-margin-top:calc(var(--p-s-24)); }
+.public .wi-head{ min-width:0; }
+.public .wi-body{ min-width:0; max-width:68ch; }
+.public .wi-body > * + *{ margin-top:var(--p-s-4); }
+.public .wi-sees{ padding-left:var(--p-s-4); border-left:2px solid var(--p-amber); }
+.public .wi-sees .wi-label{ display:block; margin-bottom:var(--p-s-1); }
+.public .wi-roles{ display:flex; flex-wrap:wrap; column-gap:0; row-gap:var(--p-s-1); line-height:1.5; }
+.public .wi-roles li{ color:var(--p-text); }
+.public .wi-roles li:not(:last-child)::after{ content:'·'; content:'·' / ''; margin:0 .6em; color:var(--p-muted); }
+@media (min-width:1024px){
+  .public .wi-group{ grid-template-columns:minmax(0,4fr) minmax(0,8fr); }
+.public .wi-group:target{ background:transparent; } }
+.public .wi-empty{ display:grid; gap:var(--p-s-4); justify-items:start; }
+.public .wi-note{ margin-top:var(--p-s-8); max-width:68ch; }
+
+/* Safeguards: four numbered statements */
+
+.public .wi-safe{ display:grid; grid-template-columns:minmax(0,1fr); gap:var(--p-s-6) var(--p-s-8); }
+.public .wi-safe li{ display:grid; grid-template-columns:auto minmax(0,1fr); gap:var(--p-s-4); border-top:1px solid var(--p-text); padding-top:var(--p-s-3); }
+.public .wi-num{ font:300 2rem/1 var(--p-font-serif); color:var(--p-amber-ink); }
+.public .wi-safe p{ max-width:52ch; }
+@media (min-width:768px){
+  .public .wi-safe{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+/* Closing band */
+
+.public .wi-cta{ display:grid; gap:var(--p-s-6); align-items:center; }
+.public .wi-cta-actions{ display:flex; flex-wrap:wrap; gap:var(--p-s-3); }
+.public .wi-cta-actions .p-btn{ flex:1 1 14rem; }
+@media (min-width:1024px){
+  .public .wi-cta{ grid-template-columns:minmax(0,1fr) auto; gap:var(--p-s-12); }
+.public .wi-cta-actions .p-btn{ flex:0 0 auto; } }
+
+/* Heading-to-body spacing in the closing band. */
+.public .wi-stack > * + *{ margin-top:var(--p-s-4); }

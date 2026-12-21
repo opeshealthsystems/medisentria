@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react';
 import { ApiError, getToken } from '../api';
 import { useAction } from './ui';
 import { useSession } from '../session';
@@ -27,7 +28,7 @@ export function ReportExport({ path, filename }: { path: string; filename: strin
   return (
     <div className="actions">
       <p className="muted">{t('reportExportHelp')}</p>
-      <button type="button" className="btn" onClick={() => { void download(); }} disabled={step.busy}>{t('reportExportCsv')}</button>
+      <button type="button" className="btn" onClick={() => { void download(); }} disabled={step.busy}><Download size={16} strokeWidth={2} aria-hidden="true" focusable="false" />{t('reportExportCsv')}</button>
       {step.status}
     </div>
   );

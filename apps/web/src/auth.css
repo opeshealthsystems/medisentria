@@ -1,0 +1,114 @@
+/* Sign-in family in the "scientific atlas" direction: ink and bone with one amber accent, serif headings, mono labels.
+   Flat only (no shadow, glow, gradient, blur). Mobile-first: base = 360px; ink side panel appears from 1024px.
+   Tokens fall back to the shared --p-* values when the public foundation defines them. */
+.auth, .stepup, .no-access {
+  --a-ink: var(--p-ink, #08202B); --a-bone: var(--p-bone, #EFE9DC); --a-dim: var(--p-dim, #9DB3BA); --a-amber: var(--p-amber, #F0A640);
+  --a-paper: var(--p-paper, #F2EEE4); --a-text: var(--p-text, #0B222D); --a-muted: var(--p-muted, #47606B); --a-amber-ink: var(--p-amber-ink, #8F4A00);
+  --a-rule: #CFC8B8; --a-field: #FBF9F3;
+  --a-serif: 'Newsreader Variable', Georgia, 'Times New Roman', serif; --a-sans: 'Inter Variable', system-ui, 'Segoe UI', Roboto, sans-serif; --a-mono: 'JetBrains Mono Variable', ui-monospace, Menlo, Consolas, monospace;
+}
+
+.auth { min-height:100vh; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; background:var(--a-paper); color:var(--a-text); font-family:var(--a-sans); }
+.auth :focus-visible, .stepup :focus-visible, .no-access :focus-visible { outline:3px solid var(--a-amber-ink); outline-offset:2px; }
+.auth .auth-aside :focus-visible { outline-color:var(--a-bone); }
+
+/* Ink side: a slim logo band on phones, a full panel from 1024px. */
+.auth .auth-aside { background:var(--a-ink); color:var(--a-bone); display:flex; flex-direction:column; justify-content:space-between; padding:var(--space-3) var(--space-4); min-height:var(--header-min-height); }
+.auth .auth-aside-body, .auth-aside-foot { display:none; }
+.auth .auth-aside a { color:var(--a-bone); text-decoration:none; }
+
+/* Paper side. */
+.auth .auth-main { display:flex; flex-direction:column; min-width:0; padding:var(--space-4) var(--space-4) var(--space-12); }
+.auth .auth-main:focus { outline:none; }
+.auth .auth-top { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-3); margin-bottom:var(--space-8); }
+.auth .auth-content { width:100%; max-width:28rem; margin-inline:auto; animation:auth-in 420ms ease-out backwards; }
+@keyframes auth-in { from { opacity:0; transform:translateY(8px); } }
+
+.auth .auth-eyebrow { font:500 .875rem/1.4 var(--a-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--a-amber-ink); margin:0 0 var(--space-3); }
+.auth h1 { font-family:var(--a-serif); font-weight:400; font-size:clamp(2.25rem, 1.7rem + 2.4vw, 3rem); line-height:1.1; letter-spacing:-.01em; color:var(--a-ink); margin:0 0 var(--space-4); }
+.auth .auth-lead { font-size:1.0625rem; line-height:1.6; color:var(--a-muted); margin:0 0 var(--space-6); }
+.auth .auth-lead strong { color:var(--a-text); }
+.auth .auth-hint { display:flex; gap:var(--space-3); align-items:flex-start; font-size:var(--font-size-sm); line-height:1.5; color:var(--a-muted); margin:var(--space-4) 0 0; }
+.auth .auth-hint svg { flex-shrink:0; margin-top:1px; color:var(--a-ink); }
+
+/* Primary and secondary actions (sign-in button, token form button, re-verify button). */
+.auth .btn, .stepup .btn, .no-access .btn { border-radius:2px; min-height:var(--target-min); font-family:var(--a-sans); font-weight:600; border:1px solid var(--a-ink); background:transparent; color:var(--a-ink); }
+.auth .btn:hover, .stepup .btn:hover, .no-access .btn:hover { background:#E4DFD1; }
+.auth .btn.primary, .stepup .btn.primary { background:var(--a-ink); color:var(--a-bone); }
+.auth .btn.primary:hover, .stepup .btn.primary:hover { background:#123748; }
+.auth .btn:disabled, .stepup .btn:disabled { background:#DAD5C7; color:var(--a-muted); border-color:var(--a-muted); cursor:not-allowed; }
+.auth .auth-button { width:100%; min-height:52px !important; font-size:1rem; }
+.auth .lang .btn { background:transparent; color:var(--a-ink); border-color:var(--a-ink); }
+.auth .lang .btn.active { background:var(--a-ink); color:var(--a-bone); }
+.auth .lang .btn.active:hover { background:var(--a-ink); }
+
+/* Notices: a flat panel with a 4px rule on the left and an icon, so meaning never rests on colour alone. */
+.auth .notice { border:0; border-left:4px solid; border-radius:2px; padding:var(--space-4); margin:0 0 var(--space-6); font-size:1rem; line-height:1.5; }
+.auth .notice.warning { background:#F6E7C8; color:#5E3200; border-left-color:var(--a-amber-ink); }
+.auth .notice.success { background:#E2ECDD; color:#1E5B36; border-left-color:#1E5B36; }
+.auth .notice.error, .auth .notice.danger { background:#F3DCD7; color:#8C1D18; border-left-color:#8C1D18; }
+.auth .notice.info { background:#E9E4D6; color:var(--a-text); border-left-color:var(--a-ink); }
+.auth .auth-notice { display:flex; gap:var(--space-3); align-items:flex-start; }
+.auth .auth-notice-icon { flex-shrink:0; display:inline-flex; margin-top:2px; }
+.auth .auth-notice-body { min-width:0; }
+.auth .auth-notice-body p { margin:var(--space-1) 0 0; }
+.auth .auth-tag { display:inline-block; font:600 .875rem/1.3 var(--a-mono); letter-spacing:.06em; text-transform:uppercase; border:1px solid currentColor; border-radius:2px; padding:var(--space-0-5) var(--space-2); margin-bottom:var(--space-2); }
+
+/* Developer token box: unmistakably test infrastructure. */
+.test-box { border:1px dashed var(--a-amber-ink); border-radius:2px; padding:var(--space-4); margin:0 0 var(--space-4); background:var(--a-field); }
+.test-box .auth-lead { font-size:1rem; margin-bottom:var(--space-4); }
+.auth textarea { width:100%; font:400 .875rem/1.5 var(--a-mono); background:var(--a-field); color:var(--a-text); border:1px solid var(--a-muted); border-radius:2px; padding:var(--space-3); }
+.auth .field label { font-weight:600; color:var(--a-text); }
+.auth .form { max-width:none; }
+
+/* Links under the action. */
+.auth .auth-links { display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-6); margin-top:var(--space-8); padding-top:var(--space-4); border-top:1px solid var(--a-rule); }
+.auth .auth-link { display:inline-flex; align-items:center; gap:var(--space-2); min-height:var(--target-min); color:var(--a-ink); font-weight:500; text-decoration:underline; text-decoration-color:var(--a-dim); text-underline-offset:4px; }
+.auth .auth-link:hover { text-decoration-color:var(--a-ink); }
+.auth .auth-help { margin-top:var(--space-2); }
+
+/* Re-verify (step-up) prompt, shown inside the signed-in app next to the refused action. */
+.stepup { display:flex; gap:var(--space-4); max-width:var(--form-max); margin:var(--space-4) 0; padding:var(--space-6) var(--space-4); background:var(--a-paper); color:var(--a-text); border:1px solid var(--a-rule); border-left:4px solid var(--a-amber-ink); border-radius:2px; font-family:var(--a-sans); }
+.stepup-icon { flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; width:48px; height:48px; border:1px solid var(--a-ink); border-radius:2px; color:var(--a-ink); }
+.stepup-body { min-width:0; }
+.stepup h2 { display:block; font-family:var(--a-serif); font-weight:400; font-size:1.5rem; line-height:1.2; color:var(--a-ink); margin:0 0 var(--space-2); }
+.stepup p { margin:0 0 var(--space-3); line-height:1.6; }
+.stepup p.muted { color:var(--a-muted); font-size:var(--font-size-sm); }
+.stepup .notice { margin:var(--space-3) 0 0; }
+
+/* No access: calm panel inside the app shell. */
+.no-access { display:flex; gap:var(--space-4); max-width:var(--form-max); padding:var(--space-6) var(--space-4); background:var(--a-paper); color:var(--a-text); border:1px solid var(--a-rule); border-left:4px solid var(--a-amber-ink); border-radius:2px; font-family:var(--a-sans); flex-direction:column; }
+.no-access-icon { display:inline-flex; align-items:center; justify-content:center; width:48px; height:48px; border:1px solid var(--a-ink); border-radius:2px; color:var(--a-ink); flex-shrink:0; }
+.no-access-body { min-width:0; }
+.no-access-body p { margin:0 0 var(--space-4); line-height:1.6; }
+.no-access-eyebrow { font:500 .875rem/1.4 var(--a-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--a-amber-ink); margin:0 0 var(--space-2) !important; }
+.no-access-steps { list-style:none; margin:0 0 var(--space-4); padding:0; display:grid; gap:var(--space-3); }
+.no-access-steps li { display:flex; gap:var(--space-3); align-items:flex-start; line-height:1.5; }
+.no-access-num { flex-shrink:0; display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border:1px solid var(--a-ink); border-radius:50%; font:600 .875rem/1 var(--a-mono); color:var(--a-ink); }
+.no-access-note { color:var(--a-muted); font-size:var(--font-size-sm); }
+
+@media (min-width: 480px) {
+  .stepup, .no-access { flex-direction:row; padding:var(--space-6); }
+}
+@media (min-width: 768px) {
+  .auth .auth-main { padding:var(--space-6) var(--space-6) var(--space-12); }
+  .auth .auth-aside { padding-inline:var(--space-6); }
+}
+@media (min-width: 1024px) {
+  .auth { grid-template-columns:minmax(0,5fr) minmax(0,7fr); grid-template-rows:none; }
+  .auth .auth-aside { padding:var(--space-8); min-height:100vh; justify-content:space-between; gap:var(--space-8); }
+  .auth .auth-aside-body { display:block; }
+  .auth .auth-aside-foot { display:flex; gap:var(--space-3); align-items:flex-start; font:400 .875rem/1.5 var(--a-mono); color:var(--a-dim); margin:0; }
+  .auth .auth-aside-foot svg { flex-shrink:0; margin-top:1px; }
+  .auth .auth-seal { display:block; width:min(100%, 15rem); height:auto; margin:0 0 var(--space-8); }
+  .auth .auth-statement { font-family:var(--a-serif); font-weight:400; font-size:clamp(2rem, 1rem + 1.8vw, 2.75rem); line-height:1.12; color:var(--a-bone); margin:0 0 var(--space-4); max-width:16ch; }
+  .auth .auth-statement-sub { color:var(--a-dim); font-size:1.0625rem; line-height:1.6; max-width:34ch; margin:0; }
+  .auth .auth-main { justify-content:center; padding:var(--space-8); }
+  .auth .auth-top { max-width:28rem; width:100%; margin-inline:auto; }
+}
+/* Pilot notice under the links: phones and tablets only (from 1024px the ink panel carries it). */
+.auth .auth-pilot { margin-top:var(--space-8); padding-top:var(--space-4); border-top:1px solid var(--a-rule); }
+@media (min-width: 1024px) { .auth .auth-pilot { display:none; } }
+/* Notice heading, then a single body paragraph. */
+.auth .auth-notice-title { display:block; margin-bottom:var(--space-1); }
+.auth .auth-notice-body p { margin:0; }

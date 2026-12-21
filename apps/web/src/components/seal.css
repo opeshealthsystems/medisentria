@@ -1,0 +1,16 @@
+/* Seal, mark and logo lockup. Flat colour only. Colours come from the public palette variables (--p-*) with literal fallbacks,
+   so the component renders correctly even where the palette is not loaded. */
+.seal { --seal-bg: var(--p-ink, #08202B); --seal-fg: var(--p-bone, #EFE9DC); --seal-dim: var(--p-dim, #9DB3BA); --seal-acc: var(--p-amber, #F0A640); --seal-hex: none; --seal-acc-strong: var(--p-amber, #F0A640); display: block; flex: none; }
+.seal--paper { --seal-bg: var(--p-paper, #F2EEE4); --seal-fg: var(--p-ink, #08202B); --seal-dim: var(--p-muted, #47606B); --seal-hex: var(--p-ink, #08202B); --seal-acc-strong: var(--p-amber-ink, #8F4A00); }
+.seal .f-bg { fill: var(--seal-bg); } .seal .f-fg { fill: var(--seal-fg); } .seal .f-acc { fill: var(--seal-acc); }
+.seal .s-fg { stroke: var(--seal-fg); fill: none; } .seal .s-dim { stroke: var(--seal-dim); fill: none; } .seal .s-bg { stroke: var(--seal-bg); fill: none; } .seal .s-acc { stroke: var(--seal-acc-strong); fill: none; }
+.seal .hex-acc { fill: var(--seal-acc); stroke: var(--seal-hex); }
+
+.logo { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; min-width: 0; }
+.logo-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.logo-word { font-family: var(--p-serif, 'Newsreader Variable', 'Newsreader', Georgia, 'Times New Roman', serif); font-weight: 600; font-size: 1.25rem; line-height: 1; letter-spacing: .14em; white-space: nowrap; }
+.logo-tag { font-family: var(--p-sans, 'Inter Variable', Inter, system-ui, 'Segoe UI', sans-serif); font-size: .875rem; line-height: 1.2; }
+.logo--light .logo-word { color: var(--p-ink, #08202B); } .logo--light .logo-tag { color: var(--p-muted, #47606B); }
+.logo--dark .logo-word { color: var(--p-bone, #EFE9DC); } .logo--dark .logo-tag { color: var(--p-dim, #9DB3BA); }
+/* The strapline needs room: it is hidden on phones, where the mark and name are enough. */
+@media (max-width: 479px) { .logo-tag { display: none; } .logo-word { font-size: 1.125rem; letter-spacing: .12em; } .logo { gap: 10px; } }

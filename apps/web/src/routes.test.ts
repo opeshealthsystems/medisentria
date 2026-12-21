@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { activeArea, ALL_AREAS, allowed, AREAS, enabledAreas, matchPath, paths, requiredFor, safeReturnTo, sidebar, type PageKind } from './routes';
+import { PUBLIC_PATHS, SIGN_IN_PATH, activeArea, ALL_AREAS, allowed, AREAS, enabledAreas, matchPath, paths, requiredFor, safeReturnTo, sidebar, type PageKind } from './routes';
 import { dictionaries, type Key } from './i18n';
+import { canonicalRedirect } from './redirects';
 import { KNOWN_ROLES, parseLines } from './labels';
 import { actionText, eventText, KNOWN, reasonText } from './codes';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -15,9 +16,9 @@ const serverCapabilities = [...capabilitiesJava.matchAll(/ALL\.put\("([a-z-]+\.[
 /** Later-stage contract modules that are implemented and enabled; every other later-stage module must stay unreachable. */
 const DELIVERED = ['/surveillance/overview', '/surveillance/cases', '/surveillance/notifications', '/programmes/malaria', '/programmes/immunisation', '/reports/facility', '/reports/facility-performance', '/dashboard', '/synchronisation', '/reports/data-quality', '/administration/notifications', '/administration/workflows', '/administration/forms', '/integrations/exchanges', '/documents', '/integrations/developer-portal', '/reports/exports', '/surveillance/alerts', '/surveillance/laboratory', '/surveillance/outbreaks', '/reports/programme-definitions', '/surveillance/contacts', '/analytics/indicators', '/analytics/population', '/emergencies/coordination', '/programmes/vaccination-campaigns', '/logistics/cold-chain', '/surveillance/vaccine-safety', '/surveillance/pharmacovigilance', '/analytics/research', '/analytics/maps', '/identity/patients', '/administration/health-workers', '/administration/organisations', '/governance/consent', '/programmes/neglected-tropical-diseases', '/operations/backups', '/administration/languages', '/surveillance/mortality', '/programmes/tuberculosis', '/programmes/hiv', '/operations/monitoring', '/support/incidents', '/administration/subscriptions', '/analytics/forecasting', '/community/health-workers', '/programmes/maternal-health', '/programmes/noncommunicable-diseases', '/surveillance/one-health', '/programmes/child-health', '/surveillance/antimicrobial-resistance', '/integrations/civil-registration', '/logistics/commodities', '/programmes/prevention-campaigns'];
 /** Cross-cutting tools that are not one of the 60 specified modules (routes.json cannot list them): each must be documented in docs/ui-ux and must not shadow a contract path. */
-const CROSS_CUTTING = ['/imports', '/dashboard/facility', '/dashboard/district', '/dashboard/region'];
+const CROSS_CUTTING = ['/imports', '/my-work', '/dashboard/facility', '/dashboard/district', '/dashboard/region'];
 /** The page of docs/ui-ux that documents each cross-cutting path. */
-const CROSS_CUTTING_DOC: Record<string, string> = { '/imports': 'imports.md', '/dashboard/facility': 'dashboards.md', '/dashboard/district': 'dashboards.md', '/dashboard/region': 'dashboards.md' };
+const CROSS_CUTTING_DOC: Record<string, string> = { '/imports': 'imports.md', '/my-work': 'my-work.md', '/dashboard/facility': 'dashboards.md', '/dashboard/district': 'dashboards.md', '/dashboard/region': 'dashboards.md' };
 const CODE = /\b(CORE|MS|MF|SCR|P0\d)[-_ ]?\d*/i;
 
 
@@ -222,5 +223,67 @@ describe('hidden and deferred areas (interim owner decision, pending confirmatio
     const app = readFileSync(resolve(__dirname, 'App.tsx'), 'utf8');
     expect(app).toMatch(/<Routes>[\s\S]*AREAS\.flatMap[\s\S]*path="\*" element={<NotFound \/>}/);
     expect(app).not.toMatch(/ALL_AREAS/);
+  });
+});
+
+// App-wide restyle: the signed-in app's colour tokens come from the Medicuria pack's palette (12-director.theme.css, COLOURS.md,
+// drawn computed styles). The same list is used by e2e/restyle.spec.ts to audit the colours actually painted on every area.
+describe('signed-in app palette (Medicuria pack)', () => {
+  const PACK = new Set([
+    '#F7F5F0', '#FFFFFF', '#F3F5F7', '#F5F7FA', '#E2E8F0', '#172B4D', '#526174', '#073656', '#0B4AA2', '#1664D4',
+    '#D9E0E7', '#CBD2D5', '#64748B', '#E8F0FE', '#104766', '#14667F', '#C3D2E0',
+    '#B42318', '#FDECEC', '#C47B7B', '#912018', '#854D0E', '#FFF4D6', '#B28A48', '#174EA6', '#EAF2FF', '#759BC6',
+    '#166534', '#E8F5EC', '#72A483', '#475569', '#EDF1F5', '#8897A8',
+  ]);
+  const hexes = (file: string) => [...readFileSync(resolve(__dirname, file), 'utf8').matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toUpperCase());
+  it('src/styles.css uses only pack colours', () => {
+    expect([...new Set(hexes('styles.css'))].filter((h) => !PACK.has(h))).toEqual([]);
+  });
+  it('docs/ui-ux/tokens.css (the single source) uses only pack colours', () => {
+    const tokens = readFileSync(resolve(root, 'docs/ui-ux/tokens.css'), 'utf8');
+    const off = [...new Set([...tokens.matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toUpperCase()))].filter((h) => !PACK.has(h));
+    expect(off).toEqual([]);
+  });
+  it('the pattern shell stylesheet uses only pack colours', () => {
+    const f = resolve(__dirname, 'components/pattern/pattern.css');
+    if (!existsSync(f)) return;
+    expect([...new Set([...readFileSync(f, 'utf8').matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toUpperCase()))].filter((h) => !PACK.has(h))).toEqual([]);
+  });
+});
+
+// MEDISENTRIA stays its own product: no hospital-product (Medicuria) names or hospital-department vocabulary in anything a person reads.
+// Code comments are exempt. "Douala" is legitimate (time-zone settings) and is deliberately NOT forbidden.
+export const FORBIDDEN_BRAND_TERMS: readonly RegExp[] = [/Medicuria/i, /Padre\s+Pio/i, /\bCashier\b/i, /\bPayroll\b/i, /\bTheatre\b/i, /Pharmacy desk/i, /Patient queue/i, /\bIHIS\b/i];
+describe('no Medicuria or hospital-product wording in user-visible text', () => {
+  for (const lang of ['en', 'fr'] as const) {
+    it(`the ${lang} dictionary contains none of the forbidden terms`, () => {
+      const hits = Object.entries(dictionaries[lang]).flatMap(([k, v]) => FORBIDDEN_BRAND_TERMS.filter((re) => re.test(v)).map((re) => `${k} (${re}): ${v.slice(0, 70)}`));
+      expect(hits).toEqual([]);
+    });
+  }
+  it('Douala stays allowed (time-zone wording)', () => {
+    expect(FORBIDDEN_BRAND_TERMS.some((re) => re.test('Africa/Douala'))).toBe(false);
+  });
+});
+
+describe('public pages', () => {
+  const list = Object.values(PUBLIC_PATHS) as string[];
+  it('are lowercase kebab-case, single segment and free of specification codes', () => {
+    for (const p of list) { expect(p).toMatch(/^\/[a-z]+(-[a-z]+)*$/); expect(p).not.toMatch(CODE); }
+  });
+  it('do not equal or sit under any signed-in area, and do not collide with sign-in', () => {
+    for (const p of list) {
+      expect(p).not.toBe(SIGN_IN_PATH);
+      expect(p).not.toBe('/');
+      for (const a of ALL_AREAS) { expect(p === a.base || p.startsWith(`${a.base}/`) || a.base.startsWith(`${p}/`)).toBe(false); }
+      expect(matchPath(p)).toBeNull();
+    }
+    expect(new Set(list).size).toBe(list.length);
+  });
+  it('include every public page the site navigation links to', () => {
+    for (const p of ['/about', '/what-we-monitor', '/who-it-is-for', '/request-access']) expect(list).toContain(p);
+  });
+  it('are not reachable as signed-in areas, never become a returnTo destination, and are not canonicalised away', () => {
+    for (const p of list) { expect(safeReturnTo(p)).toBeNull(); expect(canonicalRedirect(p)).toBeNull(); }
   });
 });

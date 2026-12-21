@@ -1,0 +1,85 @@
+/* Animated sign-in scene (components/SentinelScene.tsx). Flat: solid fills and strokes only; no gradient, glow, blur or shadow.
+   Palette: the public/atlas tokens (ink, bone, dim, amber). Calm, looping, and fully at rest under prefers-reduced-motion
+   (the global reduced-motion rule removes every animation; the resting states below keep the scene legible). */
+.sn { --s-ink: #08202B; --s-ink2: #0E2F3D; --s-bone: #EFE9DC; --s-dim: #9DB3BA; --s-line: #2D4B59; --s-amber: #F0A640; margin: 0; }
+.sn-svg { display: block; width: 100%; height: auto; }
+.sn-panel .sn-svg { max-height: 38vh; }
+
+.sn-star { fill: var(--s-dim); }
+.sn-orbit { fill: none; stroke: var(--s-line); stroke-width: 1.5; stroke-dasharray: 3 8; }
+.sn-ground { fill: var(--s-ink2); }
+.sn-horizon { stroke: var(--s-bone); stroke-width: 1.5; }
+.sn-tick { stroke: var(--s-dim); stroke-width: 1.5; }
+.sn-body { fill: var(--s-ink2); stroke: var(--s-bone); stroke-width: 2; }
+.sn-solar { fill: var(--s-ink2); stroke: var(--s-dim); stroke-width: 1.5; }
+.sn-line { fill: none; stroke: var(--s-bone); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sn-thin { stroke-width: 1.5; }
+.sn-thick { stroke-width: 3; }
+.sn-dim { stroke: var(--s-dim); }
+.sn-dot-fill { fill: var(--s-bone); }
+.sn-accent-fill { fill: var(--s-amber); }
+.sn-ring-accent { fill: none; stroke: var(--s-amber); stroke-width: 3; }
+.sn-bowl { fill: #0A2733; stroke: var(--s-bone); stroke-width: 3; stroke-linejoin: round; }
+.sn-face { fill: #143A4B; }
+.sn-rim { fill: none; stroke: var(--s-bone); stroke-width: 3; }
+.sn-rib { stroke: var(--s-dim); stroke-width: 1.2; }
+.sn-range { fill: none; stroke: var(--s-line); stroke-width: 1.2; stroke-dasharray: 2 7; }
+.sn-tick-ring { stroke: var(--s-dim); stroke-width: 1.5; }
+.sn-strand { fill: none; stroke: var(--s-bone); stroke-width: 3; stroke-linecap: round; }
+.sn-strand-b { stroke: var(--s-dim); }
+.sn-rung { stroke: var(--s-dim); stroke-width: 1.5; }
+
+/* The sweep: 78 to 10 degrees in 7 s, back in 1 s. The trails reuse the same motion with a lag, which draws the stepped afterglow. */
+.sn-sweep { transform: rotate(-46deg); transform-origin: 0 0; animation: sn-sweep 8s linear infinite; }
+/* the trailing sweep: wedges fixed behind the beam (counter-clockwise of the motion), each darker and further back */
+.sn-trail { transform-origin: 0 0; }
+.sn-trail-1 { transform: rotate(-3.5deg); } .sn-trail-2 { transform: rotate(-7deg); } .sn-trail-3 { transform: rotate(-10.5deg); }
+@keyframes sn-sweep { 0% { transform: rotate(-78deg); } 87.5% { transform: rotate(-10deg); } 100% { transform: rotate(-78deg); animation-timing-function: ease-in-out; } }
+/* Pulse waves leaving the feed along the beam. */
+.sn-pulse { fill: none; stroke: var(--s-amber); stroke-width: 2; stroke-linecap: round; opacity: 0; transform-origin: 0 0; animation: sn-pulse 1.8s linear infinite; }
+@keyframes sn-pulse { 0% { opacity: 0; transform: translateX(164px) scale(.5); } 12% { opacity: 1; } 100% { opacity: 0; transform: translateX(400px) scale(1.4); } }
+
+/* Lock-on: the whole reticle shows for about 1.8 s as the beam crosses a target; brackets snap in, the ring spins, a ping expands. */
+.sn-marker { fill: none; stroke: var(--s-amber); stroke-width: 2; stroke-dasharray: 6 5; }
+.sn-spin { transform-box: fill-box; transform-origin: center; animation: sn-spin 5s linear infinite; }
+@keyframes sn-spin { to { transform: rotate(360deg); } }
+.sn-bracket { fill: none; stroke: var(--s-amber); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.sn-cross { stroke: var(--s-amber); stroke-width: 2; stroke-linecap: round; }
+.sn-flag { opacity: 0; animation: sn-flag 8s linear infinite backwards; }
+@keyframes sn-flag { 0% { opacity: 0; } 2% { opacity: 1; } 22% { opacity: 1; } 28% { opacity: 0; } 100% { opacity: 0; } }
+.sn-lock { transform-box: fill-box; transform-origin: center; animation: sn-lock 8s linear infinite backwards; }
+@keyframes sn-lock { 0% { transform: scale(1.9); } 4% { transform: scale(1); } 100% { transform: scale(1); } }
+.sn-ping { fill: none; stroke: var(--s-amber); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; animation: sn-ping 8s linear infinite backwards; }
+@keyframes sn-ping { 0% { opacity: 0; transform: scale(.7); } 3% { opacity: 1; transform: scale(.9); } 20% { opacity: 0; transform: scale(2); } 100% { opacity: 0; transform: scale(2); } }
+.sn-rest .sn-flag { opacity: 1; } /* at rest (reduced motion) one target stays flagged */
+@media (prefers-reduced-motion: no-preference) { .sn-rest .sn-flag { opacity: 0; } }
+
+.sn-bob { animation: sn-bob 11s ease-in-out infinite alternate; }
+@keyframes sn-bob { from { transform: translate(-5px, 4px); } to { transform: translate(6px, -6px); } }
+.sn-orbit-swing { transform-origin: 320px 430px; animation: sn-swing 36s ease-in-out infinite alternate; }
+@keyframes sn-swing { from { transform: rotate(-34deg); } to { transform: rotate(34deg); } }
+.sn-helix { animation: sn-helix 8s linear infinite; }
+.sn-helix-pillar { animation: sn-helix-pillar 3s linear infinite; }
+@keyframes sn-helix-pillar { from { transform: translateY(0); } to { transform: translateY(48px); } }
+@keyframes sn-helix { from { transform: translateY(0); } to { transform: translateY(120px); } }
+
+/* Scan log (desktop panel): real text, 14px minimum. Each row lights up in step with the beam. */
+.sn-log { margin: var(--space-3, 12px) 0 var(--space-6, 24px); font-family: var(--a-mono, ui-monospace, Menlo, monospace); font-size: .875rem; line-height: 1.5; color: var(--s-dim); }
+.sn-log-title { margin: 0 0 var(--space-2, 8px); color: var(--s-bone); letter-spacing: .04em; }
+.sn-log ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.sn-log li { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: var(--space-3, 12px); }
+.sn-log-dot { width: 10px; height: 10px; border: 2px solid var(--s-dim); border-radius: 50%; background: transparent; animation: sn-dot 8s linear infinite backwards; }
+@keyframes sn-dot { 0% { background: transparent; border-color: var(--s-dim); } 2% { background: var(--s-amber); border-color: var(--s-amber); } 22% { background: var(--s-amber); border-color: var(--s-amber); } 28% { background: transparent; border-color: var(--s-dim); } 100% { background: transparent; border-color: var(--s-dim); } }
+.sn-log-hit { color: var(--s-amber); visibility: hidden; animation: sn-hit 8s linear infinite backwards; }
+@keyframes sn-hit { 0% { visibility: hidden; } 2% { visibility: visible; } 22% { visibility: visible; } 28% { visibility: hidden; } 100% { visibility: hidden; } }
+.sn-log li:first-child .sn-log-dot { background: var(--s-amber); border-color: var(--s-amber); }
+.sn-log li:first-child .sn-log-hit { visibility: visible; }
+@media (prefers-reduced-motion: no-preference) { .sn-log li:first-child .sn-log-dot { background: transparent; border-color: var(--s-dim); } .sn-log li:first-child .sn-log-hit { visibility: hidden; } }
+/* Short windows: drop the long sub-statement so the panel never scrolls. */
+@media (min-width: 1024px) and (max-height: 1000px) { .auth .auth-statement-sub { display: none; } }
+
+/* Layout: a slim band on phones/tablets (inside the logo band), the full scene with its log from 1024px. */
+.sn-band { display: block; max-width: 30rem; margin: var(--space-2, 8px) auto 0; }
+.sn-band .sn-svg { max-height: 240px; }
+.sn-panel { display: none; }
+@media (min-width: 1024px) { .sn-band { display: none; } .sn-panel { display: block; } }

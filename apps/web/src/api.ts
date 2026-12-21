@@ -9,6 +9,9 @@ export class ApiError extends Error {
   constructor(public status: number, public reason: string) { super(`${status} ${reason}`); }
 }
 
+/** The server refused a sensitive action because the person has no recent two-step sign-in. */
+export const isStepUpRequired = (e: unknown): boolean => e instanceof ApiError && e.status === 403 && e.reason === 'STEP_UP_REQUIRED';
+
 const BASE = '/api/v1/foundation';
 
 /** Top-level API families served at /api/v1/<family>/...; everything else (including account security at /identity/report etc.) is a foundation endpoint. */

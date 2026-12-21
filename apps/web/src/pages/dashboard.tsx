@@ -1,4 +1,6 @@
+import './pageWidgets.css';
 import { useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
@@ -32,8 +34,22 @@ function Feeds({ feeds }: { feeds: Feed[] }) {
 function Figures({ figures }: { figures: Figure[] }) {
   const { t } = useSession();
   return (
-    <Table caption={t('dashFigures')} head={[t('what'), t('dashValue'), t('dashSource'), t('dashFreshness')]}
+    <Table caption={t('dashFigures')} head={[t('dashFigure'), t('dashValue'), t('dashSource'), t('dashFreshness')]}
       rows={figures.map((f) => [t(`gri.${f.key}` as Key), <FigureCell key="v" f={f} />, t(`dashsrc.${f.source}` as Key), <Fresh key="f" f={f.freshness} />])} />
+  );
+}
+
+/** What every aggregate on this page covers: scope, period, freshness and completeness (missing is never shown as zero). */
+function MetaStrip({ d }: { d: Dash }) {
+  const { t, lang } = useSession();
+  const allFresh = (d.feeds ?? []).every((f) => f.freshness === 'FRESH');
+  return (
+    <dl className="meta-strip" aria-label={t('dashMetaScope')}>
+      <div><dt>{t('dashMetaScope')}</dt><dd>{t('dashMetaScopeValue', { n: String(d.smallCellThreshold) })}</dd></div>
+      <div><dt>{t('dashMetaPeriod')}</dt><dd>{t('dashMetaPeriodValue')} · {when(d.generatedAt, lang)}</dd></div>
+      <div><dt>{t('dashMetaFresh')}</dt><dd>{allFresh ? t('dashMetaFreshAll') : t('dashMetaFreshSome')}</dd></div>
+      <div><dt>{t('dashMetaComplete')}</dt><dd>{t('dashMetaCompleteValue')}</dd></div>
+    </dl>
   );
 }
 
@@ -43,15 +59,16 @@ export function DashboardWorkspace() {
   return (
     <Page areaKey="dashboard" kind="workspace" title={t('nav.dashboard')} description={t('desc.dashboard')}>
       <Async load={d}>{(x) => (<>
+        <MetaStrip d={x} />
         <Notice kind="info" role="note">{t('dashAggregateNote', { n: String(x.smallCellThreshold) })}</Notice>
         {(x.feeds ?? []).some((f) => f.freshness !== 'FRESH') && <Notice kind="warning" role="status">{t('dashStaleWarning')}</Notice>}
         <Section title={t('dashFigures')}><Figures figures={x.figures ?? []} /><p className="muted">{t('dashAsOf', { when: when(x.generatedAt, lang) })}</p></Section>
         <Section title={t('dashFeeds')}><Feeds feeds={x.feeds ?? []} /></Section>
         <Section title={t('dashQueues')}>
-          {can('dashboard.snapshot.generate') || can('reports.facility-performance.read') || can('surveillance.notifications.read') ? <ul>
-            {can('dashboard.snapshot.generate') && <li><Link to={paths.area('dashboard') + '/reports'}>{t('dashQueueSnapshots')}</Link></li>}
-            {can('reports.facility-performance.read') && <li><Link to={paths.area('reportsFacilityPerformance')}>{t('dashQueuePerformance')}</Link></li>}
-            {can('surveillance.notifications.read') && <li><Link to={paths.area('surveillanceNotifications')}>{t('dashQueueNotifications')}</Link></li>}
+          {can('dashboard.snapshot.generate') || can('reports.facility-performance.read') || can('surveillance.notifications.read') ? <ul className="queue-list">
+            {can('dashboard.snapshot.generate') && <li><Link to={paths.area('dashboard') + '/reports'}>{t('dashQueueSnapshots')}<ArrowRight size={16} aria-hidden="true" focusable="false" /></Link></li>}
+            {can('reports.facility-performance.read') && <li><Link to={paths.area('reportsFacilityPerformance')}>{t('dashQueuePerformance')}<ArrowRight size={16} aria-hidden="true" focusable="false" /></Link></li>}
+            {can('surveillance.notifications.read') && <li><Link to={paths.area('surveillanceNotifications')}>{t('dashQueueNotifications')}<ArrowRight size={16} aria-hidden="true" focusable="false" /></Link></li>}
           </ul> : <p className="muted">{t('nothingWaiting')}</p>}
         </Section>
       </>)}</Async>

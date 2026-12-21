@@ -219,9 +219,10 @@ function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Sign
   );
 }
 
-function Counts({ keys }: { keys: { label: string; value: number | string }[] }) {
+/** Each counts table is named after its section, so no two tables on a page share one region name. */
+function Counts({ keys, title }: { keys: { label: string; value: number | string }[]; title: string }) {
   const { t } = useSession();
-  return <Table caption={t('reportCounts')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={keys.map((k) => [k.label, String(k.value)])} />;
+  return <Table caption={`${title}: ${t('reportCounts')}`} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={keys.map((k) => [k.label, String(k.value)])} />;
 }
 
 export function CasesReports() {
@@ -233,13 +234,13 @@ export function CasesReports() {
       <p className="muted">{t('sourceNote')}</p>
       <Async load={report}>{(r) => (
         <Section title={t('repSignals')}>
-          <Counts keys={[
+          <Counts title={t('repSignals')} keys={[
             { label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined }, { label: t('repClassified'), value: r.classified },
             { label: t('repLatency'), value: r.averageIngestionLatencyMinutes ?? t('repNoData') }]} />
         </Section>)}</Async>
       <Async load={episodes}>{(r) => (
         <Section title={t('epReport')}>
-          <Counts keys={[...Object.entries(r.episodesByEffectiveClassification ?? {}).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
+          <Counts title={t('epReport')} keys={[...Object.entries(r.episodesByEffectiveClassification ?? {}).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
             { label: t('epNoActive'), value: r.episodesWithoutActiveSignals }, { label: t('epCorrected'), value: r.corrected }]} />
         </Section>)}</Async>
     </Page>
@@ -313,7 +314,7 @@ export function NotificationsReports() {
       <p className="muted">{t('sourceNote')}</p>
       <Async load={report}>{(r) => (
         <Section title={t('repNotifications')}>
-          <Counts keys={[
+          <Counts title={t('repNotifications')} keys={[
             { label: t('repOnTime'), value: r.notificationsAcknowledgedOnTime }, { label: t('repAwaiting'), value: r.notificationsAwaitingReceipt },
             { label: t('repOverdue'), value: r.notificationsOverdue }, { label: t('repEscalated'), value: r.notificationsEscalated }]} />
         </Section>)}</Async>
@@ -429,18 +430,18 @@ export function OverviewWorkspace() {
       <p className="muted">{t('sourceNote')}</p>
       <Async load={report}>{(r) => (<>
         <Section title={t('ovSignals')}>
-          <Counts keys={[{ label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined },
+          <Counts title={t('ovSignals')} keys={[{ label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined },
             { label: t('repClassified'), value: r.classified }, { label: t('repLatency'), value: r.averageIngestionLatencyMinutes ?? t('repNoData') }]} />
           {can('surveillance.cases.read') && <p><Link className="btn small" to={paths.area('surveillanceCases')}>{t('ovGoCases')}</Link></p>}
         </Section>
         <Section title={t('ovNotifications')}>
-          <Counts keys={[{ label: t('repAwaiting'), value: r.notificationsAwaitingReceipt }, { label: t('repOverdue'), value: r.notificationsOverdue }, { label: t('repEscalated'), value: r.notificationsEscalated }]} />
+          <Counts title={t('ovNotifications')} keys={[{ label: t('repAwaiting'), value: r.notificationsAwaitingReceipt }, { label: t('repOverdue'), value: r.notificationsOverdue }, { label: t('repEscalated'), value: r.notificationsEscalated }]} />
           {can('surveillance.notifications.read') && <p><Link className="btn small" to={paths.area('surveillanceNotifications')}>{t('ovGoNotifications')}</Link></p>}
         </Section>
       </>)}</Async>
       <Async load={episodes}>{(r) => r !== DENIED && (
         <Section title={t('ovEpisodes')}>
-          <Counts keys={[...Object.entries(r.episodesByEffectiveClassification ?? {}).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
+          <Counts title={t('ovEpisodes')} keys={[...Object.entries(r.episodesByEffectiveClassification ?? {}).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
             { label: t('epNoActive'), value: r.episodesWithoutActiveSignals }, { label: t('epCorrected'), value: r.corrected }]} />
         </Section>)}</Async>
       <EpisodeRegister />
@@ -472,7 +473,7 @@ export function OverviewReports() {
       <p className="muted">{t('sourceNote')}</p>
       <Async load={report}>{(r) => (
         <Section title={t('repSignals')}>
-          <Counts keys={[{ label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined },
+          <Counts title={t('repSignals')} keys={[{ label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined },
             { label: t('repClassified'), value: r.classified }, { label: t('repLatency'), value: r.averageIngestionLatencyMinutes ?? t('repNoData') }]} />
         </Section>)}</Async>
       <EvidenceSnapshotSection />

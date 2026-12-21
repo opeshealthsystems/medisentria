@@ -29,7 +29,7 @@ assert catalog['legacy_page_traceability'] == [p for p in master['legacy_page_ma
 assert sum(r['stage'] == 'increment-1' for r in catalog['modules']) == 6
 assert sum(r['stage'] == 'increment-2' for r in catalog['modules']) == 8
 css = (here / 'tokens.css').read_text()
-colours = dict(re.findall(r'--color-([\w-]+):\s*(#[0-9a-f]{6})', css))
+colours = {k: v.lower() for k, v in re.findall(r'--color-([\w-]+):\s*(#[0-9a-fA-F]{6})', css)}
 def luminance(hex_colour):
     values = [int(hex_colour[i:i+2], 16)/255 for i in (1, 3, 5)]
     values = [v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4 for v in values]
@@ -37,10 +37,13 @@ def luminance(hex_colour):
 def contrast(a,b):
     x,y = sorted([luminance(colours[a]),luminance(colours[b])])
     return (y+.05)/(x+.05)
-pairs=[('text','surface'),('text','page'),('muted','surface'),('muted','page'),('on-primary','primary'),('on-primary','primary-hover'),('selected-text','selected-bg'),('disabled-text','disabled-bg')]
-pairs += [(s+'-text',s+'-bg') for s in ['success','warning','danger','info']]
+pairs=[('text','surface'),('text','page'),('muted','surface'),('muted','page'),('muted','subtle'),('heading','surface'),('heading','page'),('heading','subtle'),('link','surface'),('link','page'),
+ ('on-primary','primary'),('on-primary','primary-hover'),('selected-text','selected-bg'),('disabled-text','disabled-bg'),
+ ('nav-fg','nav-bg'),('nav-fg','nav-hover'),('nav-fg','nav-selected'),('nav-muted','nav-bg')]
+pairs += [(s+'-text',s+'-bg') for s in ['success','warning','danger','info','neutral']]
+pairs += [(s+'-text','surface') for s in ['success','warning','danger','info','neutral']]
 for fg,bg in pairs:
     assert contrast(fg,bg) >= 4.5, (fg,bg,contrast(fg,bg))
-for fg,bg in [('focus','surface'),('focus','page'),('focus-on-dark','primary-hover'),('control-border','surface')]:
+for fg,bg in [('focus','surface'),('focus','page'),('focus-on-dark','primary'),('focus-on-dark','nav-bg'),('control-border','surface'),('control-border','page')]:
     assert contrast(fg,bg) >= 3, (fg,bg)
 print(f'PASS: {len(modules)} modules, {page_count} specified pages, {len(catalog["legacy_page_traceability"])} legacy mappings, unique friendly paths, preserved fields/workflows, increment boundaries and {len(pairs)} text contrast pairs. Application checks remain pending.')

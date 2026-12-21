@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical, KeyRound, LifeBuoy, LogIn, LogOut, ShieldCheck, UserPlus, XCircle } from 'lucide-react';
 import { Field, Form, Notice, type NoticeKind } from '../components/ui';
@@ -9,6 +9,9 @@ import { useAuthText } from '../authText';
 import { useSession } from '../session';
 import { RETURN_KEY, beginSignIn, completeSignIn, isLocalTestIssuer, oidcConfigured, tokenPasteAllowed } from '../oidc';
 import '../auth.css';
+
+// Demo builds only: the persona picker replaces the sign-in form. The flag is a build-time constant, so other builds never load it.
+const DemoSignIn = import.meta.env.VITE_DEMO_DATA === 'true' ? lazy(() => import('../demo/DemoSignIn')) : null;
 
 /** One-shot message left for the sign-in page by an earlier action (session expiry or sign-out). Read once, then cleared. */
 type Notice1 = 'sessionEnded' | 'signedOut' | null;
@@ -82,7 +85,7 @@ export function SignIn({ onCallbackDone }: { onCallbackDone?: () => void } = {})
           {notice === 'sessionEnded' && <AuthNotice kind="warning" label={p('pub.siEnded')}><strong className="auth-notice-title">{a('auth.endedTitle')}</strong><p>{t('sessionEnded')} {a('auth.endedLead')}</p></AuthNotice>}
           {notice === 'signedOut' && <AuthNotice kind="success" label={p('pub.siSignedOut')} icon={<LogOut {...icon} />}><strong className="auth-notice-title">{p('pub.siSignedOut')}.</strong><p>{a('auth.signedOutLead')}</p></AuthNotice>}
           {testProvider && <AuthNotice kind="warning" role="note" icon={<FlaskConical {...icon} />}><span className="auth-tag">{a('auth.testInfra')}</span><p>{a('auth.testLead')}</p></AuthNotice>}
-          {oidc ? (
+          {DemoSignIn ? <Suspense fallback={null}><DemoSignIn /></Suspense> : oidc ? (
             <>
               <p className="auth-lead">{p('pub.siBody')}</p>
               <button className="btn primary auth-button" disabled={busy} onClick={start}><LogIn {...icon} />{busy ? t('signingIn') : p('pub.siButton')}</button>

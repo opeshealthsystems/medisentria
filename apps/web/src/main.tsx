@@ -19,3 +19,8 @@ const router = createBrowserRouter([{ path: '*', element: <SessionProvider><App 
 createRoot(document.getElementById('root')!).render(
   <StrictMode><RouterProvider router={router} /></StrictMode>,
 );
+
+// Demo builds only: a persistent notice on every page. The build flag is a constant, so other builds contain none of this.
+if (import.meta.env.VITE_DEMO_DATA === 'true') {
+  void import('./demo/mount').then((m) => m.mountDemoBanner());
+}

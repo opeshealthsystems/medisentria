@@ -49,7 +49,8 @@ export async function authFetch(url: string, init: RequestInit = {}): Promise<Re
   const signal = inflight.signal;
   let response: Response;
   try {
-    response = await fetch(url, { ...init, signal });
+    // Demo builds only (VITE_DEMO_DATA=true): answered in the browser from synthetic data. The flag is a build-time constant, so other builds drop this branch and the demo code entirely.
+    response = import.meta.env.VITE_DEMO_DATA === 'true' ? await (await import('./demo/engine')).demoRespond(url, { ...init, signal }) : await fetch(url, { ...init, signal });
   } catch {
     // Only our own abort (the session ended) is a 401. A browser abort, for example leaving the page mid-request, is a
     // network failure: it must never end the session.

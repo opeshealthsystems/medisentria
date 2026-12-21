@@ -1,6 +1,6 @@
 # Branch clean-up, 2026-12-21
 
-Branches deleted because their work is already on main (merged PR head with an identical tip) or is contained in merged PR #140. Restore any with: `git push origin <sha>:refs/heads/<name>`.
+Branches to delete because their work is already on main (merged PR head with an identical tip, contained in merged PR #140, or a later version of the same feature already on main: filter bars, governed export, child-health decide step, confirm-before-destructive forms). Restore any with: `git push origin <sha>:refs/heads/<name>`.
 
 | Branch | Last commit |
 |---|---|
@@ -108,3 +108,7 @@ Branches deleted because their work is already on main (merged PR head with an i
 | `build/evidence-event-collision-v3.82` | `28d769085471a0b09f2a4da3243ff9d77849b844` |
 | `claude/gallant-dijkstra-50ob2z` | `a2050e12847ebeeb53732255eb09d16252e8cd34` |
 | `docs/friendly-routes-ui-contract` | `5666c7d141ff2e0cfafda8eba6af3797f38b6d66` |
+| `build/claude-fix-a-correctness` | `f06133c2603866226800ac579be9892a68d89105` |
+| `build/claude-gap-child-health` | `10d82ce90c19c96fc982b978d92519a268de0792` |
+| `build/claude-gap-export` | `61c536118106f957217b9ff6fe5345dab18896e6` |
+| `build/claude-gap-filters` | `a876f3db6d34250c8c22e4b492838e1aca48df9a` |

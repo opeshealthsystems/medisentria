@@ -63,3 +63,60 @@ test('French is complete and the page fits a phone', async ({ page }) => {
   expect(await page.locator('body').innerText()).not.toMatch(/\bmcl[A-Z]\w+|nav\.myClinic|desc\.myClinic/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+// --- review findings: paging and calendar dates -------------------------------------------------------------------------
+const child = (id: string, given: string, referralRef: string, dueOn: string, overdue: boolean) => ({
+  childId: id, familyName: 'Pagefamily', givenName: given, birthDate: '2025-01-10', gender: 'female', areaCode: 'A1', status: 'ACTIVE', measurements: [],
+  referrals: [{ referralId: `ref-${id}`, evaluationId: `ev-${id}`, referralRef, assignee: 'clinic.synthetic', dueOn, outcome: null, overdue }],
+});
+
+test('the follow-up queue follows every page of child records: an overdue referral on a later page is in it', async ({ page }) => {
+  await open(page);
+  const cursors: (string | null)[] = [];
+  await page.route((u) => u.pathname.endsWith('/programmes/child-health/records'), (r) => {
+    const cursor = new URL(r.request().url()).searchParams.get('cursor');
+    cursors.push(cursor);
+    if (!cursor) return r.fulfill({ headers: { 'x-next-cursor': 'P2' }, json: { items: [child('c-a', 'Alpha', 'REF-PAGE-ONE', '2030-01-01', false)], openReferrals: 2, unverifiedMeasurements: 0 } });
+    return r.fulfill({ json: { items: [child('c-b', 'Beta', 'REF-PAGE-TWO-LATE', '2020-01-01', true)], openReferrals: 2, unverifiedMeasurements: 0 } });
+  });
+  await page.reload();
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await expect(page.getByText('REF-PAGE-TWO-LATE')).toBeVisible();
+  expect(cursors).toContain('P2');
+  await expect(page.getByText(/covers the first/)).toHaveCount(0);   // everything was read: no partial warning
+});
+
+test('if the pages never end, the queue says it is partial instead of passing itself off as complete', async ({ page }) => {
+  await open(page);
+  await page.route((u) => u.pathname.endsWith('/programmes/child-health/records'), (r) => r.fulfill({ headers: { 'x-next-cursor': 'MORE' }, json: { items: [child(`c-${Math.random()}`, 'Loop', `REF-${Math.random()}`, '2030-01-01', false)], openReferrals: 99, unverifiedMeasurements: 0 } }));
+  await page.reload();
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await expect(page.getByText(/covers the first \d+ child records/)).toBeVisible();
+});
+
+test('the signals figure counts every page of signals', async ({ page }) => {
+  await open(page);
+  const seen: (string | null)[] = [];
+  await page.route((u) => u.pathname.endsWith('/surveillance/signals'), (r) => {
+    const cursor = new URL(r.request().url()).searchParams.get('cursor');
+    seen.push(cursor);
+    if (!cursor) return r.fulfill({ headers: { 'x-next-cursor': 'S2' }, json: [{ signalId: 's1', state: 'CANDIDATE' }] });
+    return r.fulfill({ json: [{ signalId: 's2', state: 'CANDIDATE' }, { signalId: 's3', state: 'CANDIDATE' }] });
+  });
+  await page.reload();
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await expect(page.getByText('Signals waiting to be classified').first().locator('xpath=ancestor::*[contains(@class,"kpi") or self::li][1]')).toContainText('3');
+  expect(seen).toContain('S2');
+});
+
+test.describe('calendar dates do not shift in a browser behind UTC', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' });
+  test('a due date of 2026-01-05 reads 5 Jan, not 4 Jan', async ({ page }) => {
+    await open(page);
+    await page.route((u) => u.pathname.endsWith('/programmes/child-health/records'), (r) => r.fulfill({ json: { items: [child('c-d', 'Dateline', 'REF-DATE', '2026-01-05', false)], openReferrals: 1, unverifiedMeasurements: 0 } }));
+    await page.reload();
+    await page.getByRole('heading', { level: 1 }).waitFor();
+    await expect(page.getByText('REF-DATE')).toBeVisible();
+    await expect(page.getByRole('cell', { name: /Jan 5, 2026/ })).toBeVisible();
+  });
+});

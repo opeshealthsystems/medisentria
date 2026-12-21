@@ -1,17 +1,33 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertOctagon, Baby, CheckCircle2, ClipboardList, HeartPulse, Inbox, Link2, RefreshCw, Ruler, Stethoscope } from 'lucide-react';
-import { api } from '../api';
+import { api, apiAll, apiPageBody, pagedPath } from '../api';
 import { useLoad } from '../components/useLoad';
 import { ErrorLine, NotAvailable, Skeleton, StatusPill } from '../components/pattern/kit';
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
-import { HomeFigure, KpiStrip, num, type HomeKpi } from './homeParts';
+import { HomeFigure, KpiStrip, num, type HomeKpi, calendarDate } from './homeParts';
 
 /** Shapes of the existing server replies (see pages/childHealth.tsx, pages/maternal.tsx, pages/surveillance.tsx). The server limits every list to the facilities this person is granted. */
 interface Referral { referralId: string; referralRef: string; assignee: string; dueOn: string; outcome: string | null; overdue: boolean }
 interface Child { childId: string; familyName: string; givenName: string; referrals?: Referral[] }
-interface ChildPage { items?: Child[]; unverifiedMeasurements?: number; openReferrals?: number }
+interface ChildPage { items?: Child[]; unverifiedMeasurements?: number; openReferrals?: number; partial?: boolean }
+
+/** Child records are keyset-paged by the server. The follow-up queue must see every record, so follow the cursor; if a safety cap is reached, say so instead of presenting a partial queue as complete. */
+const CHILD_PAGE_CAP = 25;
+async function loadAllChildren(): Promise<ChildPage> {
+  const path = '/programmes/child-health/records';
+  const first = await apiPageBody<ChildPage>(path);
+  const head = first.body ?? {};
+  const items: Child[] = [...(Array.isArray(head.items) ? head.items : [])];
+  let next = first.next;
+  for (let i = 1; next && i < CHILD_PAGE_CAP; i++) {
+    const page = await apiPageBody<ChildPage>(pagedPath(path, next));
+    if (Array.isArray(page.body?.items)) items.push(...page.body!.items!);
+    next = page.next;
+  }
+  return { ...head, items, partial: Boolean(next) };
+}
 interface MaternalReport { unverifiedEvents?: number; unverifiedNewbornLinks?: number }
 interface Signal { signalId: string; state: string }
 
@@ -23,9 +39,9 @@ export function MyClinic() {
   const canMaternal = can('programmes.maternal-health.read');
   const canCases = can('surveillance.cases.read');
 
-  const child = useLoad<ChildPage | null>(() => (canChild ? api<ChildPage>('GET', '/programmes/child-health/records') : Promise.resolve(null)), [canChild]);
+  const child = useLoad<ChildPage | null>(() => (canChild ? loadAllChildren() : Promise.resolve(null)), [canChild]);
   const maternal = useLoad<MaternalReport | null>(() => (canMaternal ? api<MaternalReport>('GET', '/programmes/maternal-health/report') : Promise.resolve(null)), [canMaternal]);
-  const signals = useLoad<Signal[] | null>(() => (canCases ? api<Signal[]>('GET', '/surveillance/signals') : Promise.resolve(null)), [canCases]);
+  const signals = useLoad<Signal[] | null>(() => (canCases ? apiAll<Signal>('/surveillance/signals') : Promise.resolve(null)), [canCases]);
   const [filter, setFilter] = useState<Filter>('all');
   useEffect(() => { document.title = `${t('nav.myClinic')} · ${t('appName')}`; }, [t]);
 
@@ -99,6 +115,7 @@ export function MyClinic() {
                   </button>
                 ))}
               </div>
+              {child.data?.partial && <p className="mc-small mc-muted" role="note">{t('mclPartial', { n: String(child.data.items?.length ?? 0) })}</p>}
               {child.error ? <ErrorLine text={t('mwError')} retryLabel={t('retry')} onRetry={child.reload} />
                 : child.loading ? <div aria-busy="true"><span className="sr-only" role="status">{t('mwLoading')}</span>{[0, 1, 2].map((i) => <Skeleton key={i} h={56} />)}</div>
                 : rows.length === 0 ? (
@@ -111,7 +128,7 @@ export function MyClinic() {
                       <tr key={r.referralId} className={r.overdue ? 'is-urgent' : undefined}>
                         <td data-label={t('mclColChild')}><strong>{c.givenName} {c.familyName}</strong></td>
                         <td data-label={t('mclColReferral')} className="mw-mono">{r.referralRef}</td>
-                        <td data-label={t('mclColDue')}>{new Date(r.dueOn).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                        <td data-label={t('mclColDue')}>{calendarDate(r.dueOn, lang)}</td>
                         <td data-label={t('mwColStatus')}><StatusPill tone={r.overdue ? 'danger' : 'info'}>{r.overdue ? t('mclOverdue') : t('mclOpen')}</StatusPill></td>
                         <td data-label={t('mwColAction')}><Link className="mc-btn mc-btn--navy" to={paths.record('programmesChildHealth', c.childId)}>{t('mclOpenRecord')}</Link></td>
                       </tr>

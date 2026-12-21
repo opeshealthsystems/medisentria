@@ -6,7 +6,7 @@ import { useLoad } from '../components/useLoad';
 import { ErrorLine, Skeleton, StatusPill } from '../components/pattern/kit';
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
-import { HomeFigure, KpiStrip, num, type HomeKpi } from './homeParts';
+import { HomeFigure, KpiStrip, num, type HomeKpi, calendarDate } from './homeParts';
 
 /** Shapes of the existing server replies (see pages/patientIdentity.tsx, pages/childHealth.tsx, pages/maternal.tsx). The server limits every list to what this person is granted. */
 interface Person { recordId: string; familyName: string; givenName: string; birthDate: string; status: string; sourceNamespace: string }
@@ -98,7 +98,7 @@ export function MyRecords() {
                 <tbody>{items.slice(0, 10).map((p) => (
                   <tr key={p.recordId}>
                     <td data-label={t('mrcColPerson')}><strong>{p.givenName} {p.familyName}</strong></td>
-                    <td data-label={t('mrcColBirth')}>{new Date(p.birthDate).toLocaleDateString(lang, { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+                    <td data-label={t('mrcColBirth')}>{calendarDate(p.birthDate, lang)}</td>
                     <td data-label={t('mrcColSource')} className="mw-mono">{p.sourceNamespace}</td>
                     <td data-label={t('mwColStatus')}><StatusPill tone="neutral">{p.status}</StatusPill></td>
                     <td data-label={t('mwColAction')}><Link className="mc-btn mc-btn--navy" to={paths.record('identityPatients', p.recordId)}>{t('mrcOpenRecord')}</Link></td>

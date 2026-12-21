@@ -62,3 +62,11 @@ test('French is complete and the page fits a phone', async ({ page }) => {
   expect(await page.locator('body').innerText()).not.toMatch(/\bmrc[A-Z]\w+|nav\.myRecords|desc\.myRecords/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+test.describe('calendar dates do not shift in a browser behind UTC', () => {
+  test.use({ timezoneId: 'America/Los_Angeles' });
+  test('a birth date of 1990-03-04 reads 4 Mar, not 3 Mar', async ({ page }) => {
+    await open(page);
+    await expect(page.getByRole('cell', { name: /Mar 4, 1990/ })).toBeVisible();
+  });
+});

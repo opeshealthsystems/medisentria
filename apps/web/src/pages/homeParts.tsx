@@ -32,3 +32,9 @@ export function KpiStrip({ kpis, label }: { kpis: HomeKpi[]; label: string }) {
     </section>
   );
 }
+
+/** A calendar date from the server ("2026-03-04", no time or zone) shown as that same day in every time zone. Parsed as UTC midnight and formatted in UTC, so a browser behind UTC never shows the day before. */
+export const calendarDate = (iso: string, lang: string): string => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(lang, { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+};

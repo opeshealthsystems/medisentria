@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { activeArea, ALL_AREAS, allowed, AREAS, enabledAreas, matchPath, paths, requiredFor, safeReturnTo, sidebar, type PageKind } from './routes';
+import { PUBLIC_PATHS, SIGN_IN_PATH, activeArea, ALL_AREAS, allowed, AREAS, enabledAreas, matchPath, paths, requiredFor, safeReturnTo, sidebar, type PageKind } from './routes';
 import { dictionaries, type Key } from './i18n';
+import { canonicalRedirect } from './redirects';
 import { KNOWN_ROLES, parseLines } from './labels';
 import { actionText, eventText, KNOWN, reasonText } from './codes';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -295,5 +296,27 @@ describe('no Medicuria or hospital-product wording in user-visible text', () => 
   }
   it('Douala stays allowed (time-zone wording)', () => {
     expect(FORBIDDEN_BRAND_TERMS.some((re) => re.test('Africa/Douala'))).toBe(false);
+  });
+});
+
+describe('public pages', () => {
+  const list = Object.values(PUBLIC_PATHS) as string[];
+  it('are lowercase kebab-case, single segment and free of specification codes', () => {
+    for (const p of list) { expect(p).toMatch(/^\/[a-z]+(-[a-z]+)*$/); expect(p).not.toMatch(CODE); }
+  });
+  it('do not equal or sit under any signed-in area, and do not collide with sign-in', () => {
+    for (const p of list) {
+      expect(p).not.toBe(SIGN_IN_PATH);
+      expect(p).not.toBe('/');
+      for (const a of ALL_AREAS) { expect(p === a.base || p.startsWith(`${a.base}/`) || a.base.startsWith(`${p}/`)).toBe(false); }
+      expect(matchPath(p)).toBeNull();
+    }
+    expect(new Set(list).size).toBe(list.length);
+  });
+  it('include every public page the site navigation links to', () => {
+    for (const p of ['/about', '/what-we-monitor', '/who-it-is-for', '/request-access']) expect(list).toContain(p);
+  });
+  it('are not reachable as signed-in areas, never become a returnTo destination, and are not canonicalised away', () => {
+    for (const p of list) { expect(safeReturnTo(p)).toBeNull(); expect(canonicalRedirect(p)).toBeNull(); }
   });
 });

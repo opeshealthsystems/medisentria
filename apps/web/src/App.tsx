@@ -1,9 +1,14 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader, Notice } from './components/ui';
-import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, RECORD_ID, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
+import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, PUBLIC_PATHS, RECORD_ID, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
 import { useSession } from './session';
 import { SignIn } from './pages/SignIn';
+import { Landing as PublicLanding } from './pages/Landing';
+import { About } from './pages/About';
+import { WhatWeMonitor } from './pages/WhatWeMonitor';
+import { WhoItIsFor } from './pages/WhoItIsFor';
+import { RequestAccess } from './pages/RequestAccess';
 import { RETURN_KEY } from './oidc';
 import { canonicalRedirect } from './redirects';
 import { Overview } from './pages/Overview';
@@ -169,7 +174,8 @@ function Guard({ areaKey, kind }: { areaKey: AreaKey; kind: PageKind }) {
 /** "/" resolves to the last authorised workspace in this session, otherwise the overview. */
 function Landing() {
   const { capabilities, ready, token } = useSession();
-  if (!token) return <Navigate to={SIGN_IN_PATH} replace />;
+  // A session that just ended goes to sign-in, where the explanation is shown; everyone else signed out sees the public page.
+  if (!token) return sessionStorage.getItem('medisentria.notice') === 'sessionEnded' ? <Navigate to={SIGN_IN_PATH} replace /> : <PublicLanding />;
   if (!ready) return null;
   const last = localStorage.getItem(LAST_ROUTE_KEY);
   const m = last ? matchPath(last) : null;
@@ -185,6 +191,10 @@ function AfterSignIn({ requested }: { requested: string | null }) {
 function SignInRoute() {
   const { token } = useSession();
   const [params] = useSearchParams();
+  // Returning from the identity provider with a one-time code: the code must be exchanged even when an older token exists
+  // (re-verification for a sensitive action), so the fresh token replaces the stale one before the person moves on.
+  const [exchanging, setExchanging] = useState(() => new URLSearchParams(window.location.search).has('code'));
+  if (exchanging) return <SignIn onCallbackDone={() => setExchanging(false)} />;
   if (token) return <AfterSignIn requested={params.get('returnTo')} />;
   return <SignIn />;
 }
@@ -207,6 +217,10 @@ export function App() {
     <Routes>
       <Route path={SIGN_IN_PATH} element={<SignInRoute />} />
       <Route path="/" element={<Landing />} />
+      <Route path={PUBLIC_PATHS.about} element={<About />} />
+      <Route path={PUBLIC_PATHS.monitor} element={<WhatWeMonitor />} />
+      <Route path={PUBLIC_PATHS.audience} element={<WhoItIsFor />} />
+      <Route path={PUBLIC_PATHS.access} element={<RequestAccess />} />
       <Route element={<Shell />}>
         {AREAS.flatMap((a) => [
           <Route key={a.key} path={a.base} element={<Guard areaKey={a.key} kind="workspace" />} />,

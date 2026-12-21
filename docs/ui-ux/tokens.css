@@ -52,7 +52,7 @@
   --font-body: 'McInter', Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
   --font-size-body: 16px; --line-height-body: 1.5;
   --font-size-sm: .875rem; --font-size-table: .9375rem; --font-size-md: 1rem;
-  --font-size-h3: 1rem; --font-size-h2: 1.25rem; --font-size-h1: 1.75rem; --font-size-h1-mobile: 1.5rem;
+  --font-size-h3: 1rem; --font-size-h2: 1.25rem; --font-size-h1: 1.75rem; --font-size-h1-mobile: 1.5rem; --font-size-display: clamp(2rem, 1.4rem + 2.4vw, 3rem);
   --font-weight-title: 600;
   --space-0-5: 2px; --focus-offset: 2px;
   --color-scrim: rgba(15, 23, 42, .48);

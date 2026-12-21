@@ -1,0 +1,50 @@
+/* Decorative scientific art (components/BioArt.tsx). Flat tokens only: solid fills, 2px strokes, no gradient, shadow or glow.
+   Motion is transform-only; prefers-reduced-motion switches it off (styles.css) and the resting state is fully visible. */
+.bio { display:block; max-width:100%; overflow:hidden; flex-shrink:0; }
+.dna-strand-a, .dna-strand-b { fill:none; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+.dna-strand-a { stroke:var(--color-primary); } .dna-strand-b { stroke:var(--color-control-border); }
+.dna-rung { stroke:var(--color-border); stroke-width:2; }
+.dna-node-a { fill:var(--color-primary); } .dna-node-b { fill:var(--color-control-border); }
+.v-body { fill:var(--color-selected-bg); stroke:var(--color-primary); stroke-width:2; }
+.v-core { fill:var(--color-surface); stroke:var(--color-primary); stroke-width:2; }
+.v-stalk { stroke:var(--color-primary); stroke-width:2; stroke-linecap:round; }
+.v-head { fill:var(--color-primary); } .v-head.flagged { fill:var(--color-warning-text); }
+.v-protein { fill:var(--color-primary); } .v-protein.small { fill:var(--color-control-border); }
+.b-capsule { fill:var(--color-surface); stroke:var(--color-border); stroke-width:2; }
+.b-body { fill:var(--color-info-bg); stroke:var(--color-primary); stroke-width:2; }
+.b-granule { fill:var(--color-primary); }
+.b-nucleoid, .b-flagellum { fill:none; stroke:var(--color-primary); stroke-width:2; stroke-linecap:round; }
+.b-flagellum { stroke:var(--color-control-border); }
+.c-membrane { fill:var(--color-surface); stroke:var(--color-primary); stroke-width:2; }
+.c-nucleus { fill:var(--color-selected-bg); stroke:var(--color-primary); stroke-width:2; }
+.c-nucleolus { fill:var(--color-primary); }
+.c-organelle { fill:var(--color-info-bg); stroke:var(--color-control-border); stroke-width:2; }
+.r-disc { fill:var(--color-surface); } .r-ring { fill:none; stroke:var(--color-border); stroke-width:2; }
+.r-axis { stroke:var(--color-border); stroke-width:1.5; }
+.r-wedge { fill:var(--color-info-bg); } .r-arm { stroke:var(--color-primary); stroke-width:2.5; stroke-linecap:round; }
+.r-dot { fill:var(--color-primary); } .r-center { fill:var(--color-primary-hover); }
+.r-flag { fill:var(--color-warning-text); } .r-flag-ring { fill:var(--color-warning-bg); stroke:var(--color-warning-text); stroke-width:2; }
+.f-dot { fill:var(--color-border); }
+
+@keyframes dna-flow-v { to { transform:translateY(-96px); } }
+@keyframes dna-flow-h { to { transform:translateX(-96px); } }
+@keyframes bio-sweep { to { transform:rotate(360deg); } }
+@keyframes bio-drift { 50% { transform:translate(5px,-4px); } }
+.dna-vertical .dna-flow { animation:dna-flow-v 14s linear infinite; }
+.dna-horizontal .dna-flow { animation:dna-flow-h 14s linear infinite; }
+.r-sweep { transform-origin:100px 100px; animation:bio-sweep 8s linear infinite; }
+.drift { animation:bio-drift 18s ease-in-out infinite; } .drift.d2 { animation-duration:22s; animation-delay:-6s; } .drift.d3 { animation-duration:26s; animation-delay:-11s; }
+@media (prefers-reduced-motion: reduce) { .dna-flow, .r-sweep, .drift { animation:none !important; } }
+
+/* Tone-on-tone variant for the dark hero: light line work and mid-blue fills, still flat. */
+.bio-dark .dna-strand-a { stroke:var(--color-on-primary); } .bio-dark .dna-strand-b { stroke:var(--color-selected-bg); }
+.bio-dark .dna-rung { stroke:var(--color-on-primary-divider); }
+.bio-dark .dna-node-a { fill:var(--color-on-primary); } .bio-dark .dna-node-b { fill:var(--color-selected-bg); }
+.bio-dark .v-body, .bio-dark .c-nucleus, .bio-dark .b-body { fill:var(--color-primary); stroke:var(--color-selected-bg); }
+.bio-dark .v-core, .bio-dark .c-membrane, .bio-dark .b-capsule { fill:var(--color-primary-hover); stroke:var(--color-selected-bg); }
+.bio-dark .v-stalk, .bio-dark .b-nucleoid { stroke:var(--color-selected-bg); } .bio-dark .b-flagellum { stroke:var(--color-selected-bg); }
+.bio-dark .v-head, .bio-dark .v-protein, .bio-dark .b-granule, .bio-dark .c-nucleolus { fill:var(--color-selected-bg); }
+.bio-dark .v-protein.small { fill:var(--color-on-primary-divider); }
+.bio-dark .v-head.flagged { fill:var(--color-warning-bg); }
+.bio-dark .c-organelle { fill:var(--color-primary-hover); stroke:var(--color-selected-bg); }
+.bio-dark .f-dot { fill:var(--color-primary); }

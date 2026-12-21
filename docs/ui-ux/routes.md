@@ -64,3 +64,17 @@ Internal IDs below are traceability metadata only. They must never be rendered i
 | MS-34 | DHIS2 and government reporting | `/reports/facility` | increment-2 |
 | MS-35 | Programme configuration and case definitions | `/reports/programme-definitions` | deferred |
 | MS-36 | Facility surveillance performance | `/reports/facility-performance` | increment-2 |
+
+## Public pages (no sign-in, no health data)
+
+These pages are open to anyone, signed in or not, and sit outside the signed-in shell and the 60 modules above. They carry no module codes and no data from the platform. They are registered in `PUBLIC_PATHS` (apps/web/src/routes.ts); none may equal or sit under a signed-in area's base URL or the sign-in path.
+
+| Page | Friendly URL | Purpose |
+|---|---|---|
+| Landing | `/` (signed out; signed-in visitors continue to their last workspace) | What the platform does, four-slide introduction, Sign in |
+| About | `/about` | What the platform is, how it works, its pilot status |
+| What we monitor | `/what-we-monitor` | The areas monitored, grouped in plain language |
+| Who it is for | `/who-it-is-for` | The kinds of users and what each can do |
+| Request access | `/request-access` | How a person gets an account: accounts are issued by their organisation and access is granted by approval. Informational only: no form, no data collected, no mailto or phone links. There is deliberately no public self-signup |
+
+Sign-in (`/sign-in`) is a public page outside the signed-in shell. It carries three one-shot states on the same address: the session-ended notice (after an expired or revoked session), the signed-out confirmation (after sign-out) and the failure notice. The identity provider's test environment and the developer token box are labelled test-only and never appear in production builds. The no-access page is shown inside the signed-in shell to a person with no active role. Public acceptance checks are in `apps/web/e2e/public.spec.ts` and `public-pages.spec.ts`: one h1 and a unique title per page, no overflow, no text under 14px, 44px targets, no control overlap, axe clean with and without reduced motion, English/French structure parity, mobile menu keyboard behaviour, logo not clipped, favicon served, no module codes.

@@ -75,6 +75,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // No self-service revoke endpoint exists on the server (identity revocations are an administrator containment action),
       // so sign-out ends the browser session and, when an identity provider is configured, its session too.
       clearUnsaved();
+      sessionStorage.setItem('medisentria.notice', 'signedOut');
       setSignedOut(true);
       setToken(null); setTokenState(null); setRoles([]); setCapabilities([]); localStorage.removeItem('medisentria.lastRoute');
       navigate(SIGN_IN_PATH, { replace: true });

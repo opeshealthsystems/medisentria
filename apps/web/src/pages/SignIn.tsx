@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical, KeyRound, LifeBuoy, LogIn, LogOut, ShieldCheck, UserPlus, XCircle } from 'lucide-react';
 import { Field, Form, Notice, type NoticeKind } from '../components/ui';
 import { LanguageSwitch, usePub, usePublicTitle } from '../components/PublicShell';
-import { Logo, Seal } from '../components/Seal';
+import { Logo } from '../components/Seal';
+import { SentinelScene } from '../components/SentinelScene';
 import { useAuthText } from '../authText';
 import { useSession } from '../session';
 import { RETURN_KEY, beginSignIn, completeSignIn, isLocalTestIssuer, oidcConfigured, tokenPasteAllowed } from '../oidc';
@@ -62,8 +63,9 @@ export function SignIn({ onCallbackDone }: { onCallbackDone?: () => void } = {})
     <div className="auth">
       <aside className="auth-aside">
         <Link to="/" aria-label={p('pub.home')} className="auth-logo"><Logo variant="dark" markSize={36} tagline={false} /></Link>
+        <SentinelScene variant="band" />
         <div className="auth-aside-body">
-          <Seal tone="paper" size={240} decorative className="auth-seal" />
+          <SentinelScene variant="panel" />
           <p className="auth-statement">{a('auth.statement')}</p>
           <p className="auth-statement-sub">{a('auth.statementSub')}</p>
         </div>

@@ -19,6 +19,14 @@ const en = {
   'auth.endedLead': 'Sessions end after a period without activity or when access changes.',
   'auth.naEyebrow': 'Access pending',
   'auth.naHow': 'Access is issued by your organisation and approved by a second person. Nothing here can be unlocked from this screen.',
+  'auth.scanTitle': 'Live scan · illustration only',
+  'auth.scanVirus': 'Virus',
+  'auth.scanBacterium': 'Bacterium',
+  'auth.scanParasite': 'Parasite',
+  'auth.scanCocci': 'Coccal bacteria',
+  'auth.scanBlood': 'Blood-stage parasite',
+  'auth.scanDetected': 'Detected',
+  'auth.scanSub': 'Illustration only. No real data.',
 } as const;
 
 export type AuthKey = keyof typeof en;
@@ -38,6 +46,14 @@ const fr: Record<AuthKey, string> = {
   'auth.endedLead': 'Les sessions se terminent après une période d’inactivité ou lorsque les accès changent.',
   'auth.naEyebrow': 'Accès en attente',
   'auth.naHow': 'L’accès est délivré par votre organisation et approuvé par une seconde personne. Rien ne peut être débloqué depuis cet écran.',
+  'auth.scanTitle': 'Balayage en direct · illustration uniquement',
+  'auth.scanVirus': 'Virus',
+  'auth.scanBacterium': 'Bactérie',
+  'auth.scanParasite': 'Parasite',
+  'auth.scanCocci': 'Bactéries en coques',
+  'auth.scanBlood': 'Parasite au stade sanguin',
+  'auth.scanDetected': 'Détecté',
+  'auth.scanSub': 'Illustration uniquement. Aucune donnée réelle.',
 };
 
 export const authDictionaries: Record<Lang, Record<AuthKey, string>> = { en, fr };

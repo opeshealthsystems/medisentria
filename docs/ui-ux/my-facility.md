@@ -4,7 +4,7 @@ Cross-cutting home screen for people who work at one facility. It is not one of 
 
 ## Visibility
 
-Shown in the sidebar and routable only when the person holds at least one facility-scoped read capability: `surveillance.overview.read`, `surveillance.cases.read`, `surveillance.notifications.read`, `logistics.commodities.read`, `programmes.maternal-health.read`, `programmes.hiv.read`, `programmes.tuberculosis.read`, `programmes.noncommunicable-diseases.read`, `programmes.neglected-tropical-diseases.read`, `surveillance.one-health.read`, `integrations.civil-registration.read`. National-only roles do not see it. The browser only hides the menu item; the server checks every request.
+Shown in the sidebar and routable only when the person holds at least one capability that unlocks a data section: `surveillance.overview.read` (Needs attention), `programmes.maternal-health.report.read` (maternal indicators) or `logistics.commodities.read` (Stock and expiry). A capability that unlocks only a quick-action link (for example `surveillance.notifications.read` on its own) does not open this page; that person uses the target page directly. National-only roles do not see it. The browser only hides the menu item; the server checks every request.
 
 ## Sections and their (existing) sources
 
@@ -21,3 +21,7 @@ Every call is limited by the server to the caller's facilities. The page never f
 ## Not built yet (see the blueprint, section 8)
 
 Facility name and licence header (the server does not yet say which facility a person is assigned to), reporting completeness and tasks, data quality, cold chain, team and devices, and the HIV, TB, NCD and NTD cards (paths to be verified against each controller).
+
+## Freshness
+
+The masthead shows **Page loaded** (the browser's own load time), not a data time. Real source times appear beside the figures they belong to: the stock list shows the source watermark returned by the server. The surveillance and maternal reports return no data time, so none is shown for them.

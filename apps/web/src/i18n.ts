@@ -1,11 +1,12 @@
 export type Lang = 'en' | 'fr';
 
 const en = {
+  'fdFig': 'Fig. {n}',
   'nav.facilityDashboard': 'My facility',
   'desc.facilityDashboard': 'What needs your attention at your facility, what you can do now, and the state of your stock and programmes. Figures cover only the facilities you are assigned to.',
   'fdScope': 'Scope',
   'fdScopeValue': 'Your assigned facility',
-  'fdAsOf': 'Data as of',
+  'fdAsOf': 'Page loaded',
   'fdSynthetic': 'Synthetic test data',
   'fdToday': 'Today',
   'fdTodayHelp': 'Start with what you can do now.',
@@ -3927,11 +3928,12 @@ const en = {
 export type Key = keyof typeof en;
 
 const fr: Record<Key, string> = {
+  'fdFig': 'Fig. {n}',
   'nav.facilityDashboard': 'Mon établissement',
   'desc.facilityDashboard': 'Ce qui demande votre attention dans votre établissement, ce que vous pouvez faire maintenant, et l’état de vos stocks et programmes. Les chiffres ne couvrent que les établissements auxquels vous êtes affecté.',
   'fdScope': 'Périmètre',
   'fdScopeValue': 'Votre établissement affecté',
-  'fdAsOf': 'Données au',
+  'fdAsOf': 'Page chargée',
   'fdSynthetic': 'Données de test synthétiques',
   'fdToday': 'Aujourd’hui',
   'fdTodayHelp': 'Commencez par ce que vous pouvez faire maintenant.',

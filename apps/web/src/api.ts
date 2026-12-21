@@ -1,3 +1,4 @@
+import { getConfig } from './runtimeConfig';
 import { translate, type Lang } from './i18n';
 import { reasonText } from './codes';
 
@@ -12,7 +13,9 @@ export class ApiError extends Error {
 /** The server refused a sensitive action because the person has no recent two-step sign-in. */
 export const isStepUpRequired = (e: unknown): boolean => e instanceof ApiError && e.status === 403 && e.reason === 'STEP_UP_REQUIRED';
 
-const BASE = '/api/v1/foundation';
+/** Where the API lives: the same address as the app unless config.json sets apiBase. */
+const v1 = (): string => getConfig().apiBase + '/api/v1';
+const foundation = (): string => v1() + '/foundation';
 
 /** Top-level API families served at /api/v1/<family>/...; everything else (including account security at /identity/report etc.) is a foundation endpoint. */
 const TOP_LEVEL = ['/surveillance/', '/episodes/', '/snapshot', '/support/', '/emergencies/', '/logistics/', '/programmes/', '/reports/', '/dashboard/', '/synchronisation/',
@@ -23,7 +26,7 @@ const TOP_LEVEL = ['/surveillance/', '/episodes/', '/snapshot', '/support/', '/e
 /** Resolves a page-relative API path to the server URL. */
 export function apiUrl(path: string): string {
   const top = TOP_LEVEL.some((p) => path.startsWith(p) && (p.endsWith('/') || p === '/documents' || path.length === p.length || '/?'.includes(path[p.length])));
-  return (top ? '/api/v1' : BASE) + path;
+  return (top ? v1() : foundation()) + path;
 }
 
 /**
@@ -113,7 +116,7 @@ export function pagedPath(path: string, cursor: string | null, limit?: number): 
 
 /** Fetch a governed CSV export (server audits it) and hand it to the browser as a file. */
 export async function downloadCsv(path: string, filename: string): Promise<string> {
-  const response = await authFetch(((path.startsWith('/governance/')) ? '/api/v1' : BASE) + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+  const response = await authFetch(((path.startsWith('/governance/')) ? v1() : foundation()) + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
   if (!response.ok) throw new ApiError(response.status, '');
   const text = await response.text();
   if (typeof URL.createObjectURL === 'function') {
@@ -126,7 +129,7 @@ export async function downloadCsv(path: string, filename: string): Promise<strin
 
 /** Fetches a governed file (for example an approved CSV export) as text, with the same authorisation and error handling as api(). */
 export async function apiText(path: string): Promise<string> {
-  const response = await authFetch('/api/v1' + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+  const response = await authFetch(v1() + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
   if (!response.ok) {
     let reason = '';
     try { const j = await response.json(); reason = String(j.reason ?? j.message ?? j.detail ?? ''); } catch { /* no body */ }
@@ -159,7 +162,7 @@ export function decodeSubject(token: string): string | null {
 
 /** Downloads a server-generated, already-gated and suppressed report export. The server re-checks access on every call. */
 export async function downloadExport(path: string, filename: string): Promise<void> {
-  const response = await authFetch('/api/v1' + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+  const response = await authFetch(v1() + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
   if (!response.ok) throw new ApiError(response.status, '');
   const url = URL.createObjectURL(await response.blob());
   const a = document.createElement('a');

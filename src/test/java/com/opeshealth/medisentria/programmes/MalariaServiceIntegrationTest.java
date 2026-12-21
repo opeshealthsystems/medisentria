@@ -160,6 +160,24 @@ class MalariaServiceIntegrationTest extends FoundationTestBase {
         assertTrue(denials(a.tenant(), "NO_ACTIVE_GRANT") >= 3);
     }
 
+    @Test void definitionRegisterPagesByKeysetWithoutLossOrRepeat() { // paging: more rows than a page, tenant isolation
+        Ctx c = ctx(), other = ctx();
+        java.util.Set<UUID> mine = new java.util.HashSet<>(); mine.add(c.definition());
+        for (int i = 0; i < 6; i++) { UUID d = UUID.randomUUID(), pol = UUID.randomUUID(); mine.add(d);
+            adminSql("insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,proposed_by) values (?,?,?,?,?,24,'basis','fixture')", c.tenant(), pol, SYSTEM, VERSION, "B5" + i);
+            adminSql("insert into malaria_definition(tenant_id,definition_id,policy_id,proposed_by,created_at) values (?,?,?,'fixture', now() + (? || ' minutes')::interval)", c.tenant(), d, pol, String.valueOf(i)); }
+        java.util.Set<UUID> seen = new java.util.HashSet<>(); String cursor = null; int pages = 0;
+        do {
+            var pg = malaria.definitionsPage(c.as(c.proposer()), cursor, 3); pages++;
+            for (var d : pg.items()) assertTrue(seen.add(d.definitionId()), "repeated");
+            cursor = pg.nextCursor();
+        } while (cursor != null && pages < 10);
+        assertEquals(3, pages); assertEquals(mine, seen, "none lost, none from another tenant");
+        assertEquals(7, malaria.definitions(c.as(c.proposer())).size());
+        assertEquals(1, malaria.definitions(other.as(other.proposer())).size());
+        assertThrows(IllegalArgumentException.class, () -> malaria.definitionsPage(c.as(c.proposer()), "bad cursor!", 3));
+    }
+
     @Test void eligibleAndListReachRowsBeyondTheFirstPage() { // addendum: no filter after LIMIT
         Ctx c = ctx();
         UUID confirmedLeft = episode(c, "link:old-confirmed", "CONFIRMED", CODE);

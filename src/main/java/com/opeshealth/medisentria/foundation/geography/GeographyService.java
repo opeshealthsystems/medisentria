@@ -138,7 +138,7 @@ public class GeographyService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "GEOGRAPHY_REPORT", READ);
-        var versions = db.query("select version_id from geography_version where tenant_id=? order by effective_from desc,imported_at desc limit 200",
+        var versions = db.query("select version_id from geography_version where tenant_id=? order by effective_from desc,imported_at desc",
             (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId()).stream().map(id -> version(p.scope(), id)).toList();
         Set<String> inForce = new HashSet<>();
         unitsAsOf(p.scope(), LocalDate.now(java.time.ZoneOffset.UTC)).forEach(u -> inForce.add(u.code()));
@@ -166,6 +166,18 @@ public class GeographyService {
     public Set<String> effectiveCodes(Scope scope, LocalDate date) {
         Set<String> out = new TreeSet<>();
         unitsAsOf(scope, date).forEach(u -> out.add(u.code()));
+        return out;
+    }
+
+    /** Internal (not exposed over HTTP): every published unit in force on this date (code, level, name, parent), for roll-up hierarchies. */
+    @Transactional(readOnly = true)
+    public List<UnitView> unitsEffective(Scope scope, LocalDate date) { return unitsAsOf(scope, date); }
+
+    /** Internal (not exposed over HTTP): the levels at which this code exists in the geography in force on this date (empty when it is not in force). */
+    @Transactional(readOnly = true)
+    public Set<String> unitLevelsAsOf(Scope scope, LocalDate date, String code) {
+        Set<String> out = new TreeSet<>();
+        unitsAsOf(scope, date).stream().filter(u -> u.code().equals(code)).forEach(u -> out.add(u.level()));
         return out;
     }
 

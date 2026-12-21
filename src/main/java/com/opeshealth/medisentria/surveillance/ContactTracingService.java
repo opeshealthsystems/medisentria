@@ -245,9 +245,18 @@ public class ContactTracingService {
 
     /** The register; versions awaiting a decision and versions in force are listed before the cap applies. */
     @Transactional(readOnly = true)
-    public List<PurposeView> purposes(Principal p) {
+    public List<PurposeView> purposes(Principal p) { return Keyset.all((c, n) -> purposesPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<PurposeView> purposesPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "CONTACT_PURPOSE_LIST", READ);
-        return db.query("select * from (" + PURPOSE_SELECT + ") x where x.tenant_id=? order by (x.state='PROPOSED') desc, x.in_force desc, x.purpose_ref, x.version desc limit 200", P_MAP, p.scope().tenantId());
+        UUID t = p.scope().tenantId();
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        return Keyset.register(cursor,
+            () -> db.query("select * from (" + PURPOSE_SELECT + ") x where x.tenant_id=? and (x.state='PROPOSED' or x.in_force) order by (x.state='PROPOSED') desc, x.in_force desc, x.purpose_ref, x.version desc", P_MAP, t),
+            () -> Keyset.page(db.query("select * from (" + PURPOSE_SELECT + ") x where x.tenant_id=? and not (x.state='PROPOSED' or x.in_force) and " + Keyset.seek("x.created_at", "x.purpose_id") + Keyset.order("x.created_at", "x.purpose_id") + "limit ?",
+                Keyset.keyed(P_MAP, "created_at", "purpose_id"), Keyset.binds(after, size, t)), size));
     }
 
     /**
@@ -292,9 +301,21 @@ public class ContactTracingService {
         return c;
     }
 
-    /** One incident's contacts, filtered to what the caller may see. There is deliberately no operation that spans incidents. */
+    /** One incident's contacts, filtered to what the caller may see, read page by page (in-process callers); the web reads forIncidentPage. There is deliberately no operation that spans incidents. */
     @Transactional(readOnly = true)
     public IncidentContacts forIncident(Principal p, UUID incidentId) {
+        List<ContactView> all = new java.util.ArrayList<>();
+        SetView set = null; String cursor = null;
+        do {
+            var pg = forIncidentPage(p, incidentId, cursor, Keyset.MAX_SIZE);
+            set = pg.item().set(); all.addAll(pg.item().contacts()); cursor = pg.nextCursor();
+        } while (cursor != null);
+        return new IncidentContacts(set, all);
+    }
+
+    /** The contacts of one incident, newest first, one keyset page at a time (the set summary is repeated on every page). */
+    @Transactional(readOnly = true)
+    public Keyset.Paged<IncidentContacts> forIncidentPage(Principal p, UUID incidentId, String cursor, Integer limit) {
         gate.require(p, "CONTACT_LIST", READ);
         UUID t = p.scope().tenantId();
         SetView s = setView(t, incidentId);
@@ -303,27 +324,45 @@ public class ContactTracingService {
         else if (gate.can(p, INCIDENT_READ)) all = true;
         else if (gate.can(p, OUTCOME)) all = false;
         else throw gate.deny(p, "CONTACT_LIST", "ct_set", "NO_ACTIVE_GRANT", "contact_tracing");
-        var rows = db.query(COLUMNS + "where c.tenant_id=? and c.incident_id=?" + (all ? "" : " and " + ASSIGNEE + "=?") + " order by c.created_at,c.contact_id", ContactTracingService::map,
-            all ? new Object[] { t, incidentId } : new Object[] { t, incidentId, p.actor() });
-        return new IncidentContacts(s, rows);
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        var rows = db.query(COLUMNS + "where c.tenant_id=? and c.incident_id=?" + (all ? "" : " and " + ASSIGNEE + "=?") + " and " + Keyset.seek("c.created_at", "c.contact_id") + Keyset.order("c.created_at", "c.contact_id") + "limit ?",
+            Keyset.keyed(ContactTracingService::map, "created_at", "contact_id"), all ? Keyset.binds(after, size, t, incidentId) : Keyset.binds(after, size, t, incidentId, p.actor()));
+        var pg = Keyset.page(rows, size);
+        return new Keyset.Paged<>(new IncidentContacts(s, pg.items()), pg.nextCursor());
     }
 
-    /** The caller's own assigned contacts (tracers). Contacts of restricted sets are never included. */
+    /** The caller's own assigned contacts (tracers). Contacts of restricted sets are never included. First page only; see assignedPage. */
     @Transactional(readOnly = true)
-    public List<ContactView> assigned(Principal p) {
+    public List<ContactView> assigned(Principal p) { return assignedPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ContactView> assignedPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "CONTACT_ASSIGNED_LIST", OUTCOME);
-        return db.query(COLUMNS + "join ct_set s on s.tenant_id=c.tenant_id and s.incident_id=c.incident_id where c.tenant_id=? and " + ASSIGNEE + "=? and not " + EXPIRED + " order by c.created_at,c.contact_id", ContactTracingService::map, p.scope().tenantId(), p.actor());
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        var rows = db.query(COLUMNS + "join ct_set s on s.tenant_id=c.tenant_id and s.incident_id=c.incident_id where c.tenant_id=? and " + ASSIGNEE + "=? and not " + EXPIRED + " and " + Keyset.seek("c.created_at", "c.contact_id")
+            + Keyset.order("c.created_at", "c.contact_id") + "limit ?", Keyset.keyed(ContactTracingService::map, "created_at", "contact_id"), Keyset.binds(after, size, p.scope().tenantId(), p.actor()));
+        return Keyset.page(rows, size);
     }
 
     /** Contact sets (counts only, no contacts or person references). Tracers see only sets that hold a contact assigned to them. */
     @Transactional(readOnly = true)
-    public List<SetView> sets(Principal p) {
+    public List<SetView> sets(Principal p) { return setsPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<SetView> setsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "CONTACT_SET_LIST", READ);
         UUID t = p.scope().tenantId();
         boolean all = gate.can(p, INCIDENT_READ) || gate.can(p, PRIVACY);
-        List<UUID> ids = all ? db.queryForList("select incident_id from ct_set where tenant_id=? order by created_at desc limit 200", UUID.class, t)
-            : db.queryForList("select s.incident_id from ct_set s where s.tenant_id=? and not " + EXPIRED + " and exists(select 1 from ct_contact c where c.tenant_id=s.tenant_id and c.incident_id=s.incident_id and " + ASSIGNEE + "=?) order by s.created_at desc limit 200", UUID.class, t, p.actor());
-        return ids.stream().map(i -> setView(t, i)).toList();
+        var after = Keyset.after(cursor);
+        int size = Keyset.size(limit);
+        var map = Keyset.keyed((rs, i) -> rs.getObject("incident_id", UUID.class), "created_at", "incident_id");
+        var ids = all ? db.query("select incident_id, created_at from ct_set where tenant_id=? and " + Keyset.seek("created_at", "incident_id") + Keyset.order("created_at", "incident_id") + "limit ?", map, Keyset.binds(after, size, t))
+            : db.query("select s.incident_id, s.created_at from ct_set s where s.tenant_id=? and not " + EXPIRED + " and exists(select 1 from ct_contact c where c.tenant_id=s.tenant_id and c.incident_id=s.incident_id and " + ASSIGNEE + "=?) and "
+                + Keyset.seek("s.created_at", "s.incident_id") + Keyset.order("s.created_at", "s.incident_id") + "limit ?", map, Keyset.binds(after, size, t, p.actor()));
+        var pg = Keyset.page(ids, size);
+        return new Keyset.Page<>(pg.items().stream().map(i -> setView(t, i)).toList(), pg.nextCursor());
     }
 
     /** Follow-up completion rate and escalation latency. Aggregate only. */

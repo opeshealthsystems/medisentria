@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
@@ -54,7 +55,7 @@ export function OrganisationsWorkspace() {
   const setStatus = (v: string) => setFilters({ status: v });
   const [search, setSearch] = useState('');
   const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(search ? { search } : {}) }).toString();
-  const list = useLoad(() => api<Tenancy[]>('GET', `${O}/tenancies${qs ? `?${qs}` : ''}`), [qs]);
+  const list = usePagedList<Tenancy>(`${O}/tenancies${qs ? `?${qs}` : ''}`);
   return (
     <Page areaKey="organisations" kind="workspace" title={t('nav.organisations')} description={t('desc.organisations')}>
       <Notice kind="info" role="note">{t('tlNote')}</Notice>
@@ -65,8 +66,8 @@ export function OrganisationsWorkspace() {
           <Field label={t('tlSearch')}>{(id) => <input id={id} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={200} />}</Field>
         </FilterBar>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('tlNone')}</p> : (
-          <Table caption={t('tlList')} head={[t('tlOrganisation'), t('tlRegistration'), t('tlStatus'), t('tlGranted'), t('actions')]}
-            rows={rows.map((x) => [x.organisationRef, x.registrationRef, <Stage key="s" s={x.status} />, (x.productEntitlements ?? []).join(', ') || '—', <Link key={x.requestId} className="btn small" to={paths.record('organisations', x.requestId)}>{t('openRecord')}</Link>])} />)}</Async>
+          <Table paged caption={t('tlList')} head={[t('tlOrganisation'), t('tlRegistration'), t('tlStatus'), t('tlGranted'), t('actions')]}
+            rows={rows.map((x) => [x.organisationRef, x.registrationRef, <Stage key="s" s={x.status} />, (x.productEntitlements ?? []).join(', ') || '—', <Link key={x.requestId} className="btn small" to={paths.record('organisations', x.requestId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

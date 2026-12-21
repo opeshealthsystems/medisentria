@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
@@ -36,7 +37,7 @@ export function TbWorkspace() {
   const enrol = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ pick: '', ref: '', facility: '' });
-  const records = useLoad(() => api<TbRecord[]>('GET', `${B}/records`));
+  const records = usePagedList<TbRecord>(`${B}/records`, undefined, 200);
   const eligible = useLoad(() => (can('programmes.tuberculosis.enrol') ? api<Eligible[]>('GET', `${B}/eligible-episodes`) : Promise.resolve([] as Eligible[])));
   const submit = async () => {
     const recordId = key.forContent(f);
@@ -62,12 +63,13 @@ export function TbWorkspace() {
       )}
       <Section title={t('tbList')}>
         <Async load={records}>{(rows) => (
-          <Table caption={t('tbList')} head={[t('tbEnrolRef'), t('tbFacility'), t('tbStill'), t('tbOutcome'), t('tbFollowUp'), t('actions')]}
+          <Table paged caption={t('tbList')} head={[t('tbEnrolRef'), t('tbFacility'), t('tbStill'), t('tbOutcome'), t('tbFollowUp'), t('actions')]}
             rows={rows.map((r) => [r.enrolmentRef, r.pendingTransfer ? `${r.holdingFacility} (${t('tbTransferWaiting')})` : r.holdingFacility,
               r.stillConfirmed ? t('tbYes') : t('tbNo'), r.outcome ? t(k(r.outcome)) : t('tbNoOutcome'),
               r.followUp ? t(r.followUp?.done ? 'tbFollowDone' : r.followUp?.overdue ? 'tbFollowOverdue' : 'tbFollowOpen') : '—',
               <Link key={r.recordId} className="btn small" to={paths.record('programmesTuberculosis', r.recordId)}>{t('openRecord')}</Link>])} />
         )}</Async>
+        <Pager list={records} count={records.data?.length ?? 0} />
       </Section>
     </Page>
   );

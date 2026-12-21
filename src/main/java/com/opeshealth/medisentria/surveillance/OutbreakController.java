@@ -4,6 +4,7 @@ import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.surveillance.OutbreakService.*;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.http.ResponseEntity;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -20,10 +21,10 @@ class OutbreakController {
     OutbreakController(OutbreakService service) { this.service = service; }
 
     @PostMapping("/thresholds") ThresholdView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody ThresholdBody b) { return service.propose(Principal.from(jwt), b.thresholdId(), b.conditionCode(), b.windowDays(), b.minCases(), b.minCompletenessPercent(), b.versionLabel()); }
-    @GetMapping("/thresholds") List<ThresholdView> thresholds(@AuthenticationPrincipal Jwt jwt) { return service.thresholds(Principal.from(jwt)); }
+    @GetMapping("/thresholds") ResponseEntity<List<ThresholdView>> thresholds(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.thresholdsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/thresholds/{id}/decision") ThresholdView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @PostMapping("/evaluations") EvaluationView evaluate(@AuthenticationPrincipal Jwt jwt, @RequestBody EvaluateBody b) { return service.evaluate(Principal.from(jwt), b.evaluationId(), b.thresholdId(), b.asOf()); }
-    @GetMapping("/evaluations") List<EvaluationView> evaluations(@AuthenticationPrincipal Jwt jwt) { return service.evaluations(Principal.from(jwt)); }
+    @GetMapping("/evaluations") ResponseEntity<List<EvaluationView>> evaluations(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.evaluationsPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/evaluations/{id}") EvaluationView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/evaluations/{id}/review") EvaluationView review(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReviewBody b) { return service.review(Principal.from(jwt), id, b.decision(), b.reasonCode()); }
     @GetMapping("/epi-curve") EpiCurve epiCurve(@AuthenticationPrincipal Jwt jwt, @RequestParam String conditionCode, @RequestParam LocalDate from, @RequestParam LocalDate to) {

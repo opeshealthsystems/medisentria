@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -33,7 +34,7 @@ export function CommunityHealthWorkspace() {
   const key = useRequestKey();
   const [filter, setFilter] = useState({ status: '', search: '' });
   const [applied, setApplied] = useState(filter);
-  const list = useLoad(() => api<Task[]>('GET', `${A}/tasks?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`), [applied.status, applied.search]);
+  const list = usePagedList<Task>(`${A}/tasks?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`);
   const assign = useAction();
   const [f, setF] = useState({ workerId: '', catchmentRef: '', householdLink: '', dueDate: '' });
   const doAssign = async () => { const taskId = key.forContent(f); const v = await assign.run(() => api<Task>('POST', `${A}/tasks`, { taskId, ...f })); if (v) { key.done(); nav(paths.record('communityHealthWorkers', v.taskId)); } };
@@ -55,10 +56,10 @@ export function CommunityHealthWorkspace() {
           <Field label={t('chwSearch')}>{(id) => <input id={id} value={filter.search} maxLength={100} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />}</Field>
         </Form>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('chwNone')}</p> : (
-          <Table caption={t('chwList')} head={[t('chwCatchment'), t('chwHousehold'), t('chwDue'), t('status'), t('chwReferrals'), t('actions')]}
+          <Table paged caption={t('chwList')} head={[t('chwCatchment'), t('chwHousehold'), t('chwDue'), t('status'), t('chwReferrals'), t('actions')]}
             rows={rows.map((x) => [x.catchmentRef, x.householdLink, x.dueDate, <TStatus key="s" s={x.status} />, String((x.referrals ?? []).filter((r) => !r.acknowledged).length),
               <Link key={x.taskId} className="btn small" to={paths.record('communityHealthWorkers', x.taskId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

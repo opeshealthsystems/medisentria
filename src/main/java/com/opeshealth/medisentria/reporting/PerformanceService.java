@@ -143,10 +143,14 @@ public class PerformanceService {
     @Transactional(readOnly = true)
     public ObligationView detail(Principal p, UUID id) { gate.require(p, "PERFORMANCE_READ", READ); return view(p, id); }
 
+    /** Every row, read page by page (reports and in-process callers); the web reads listPage. */
     @Transactional(readOnly = true)
-    public List<ObligationView> list(Principal p) {
+    public List<ObligationView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ObligationView> listPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "PERFORMANCE_LIST", READ);
-        return db.queryForList("select obligation_id from perf_obligation where tenant_id=? order by created_at desc limit 300", UUID.class, p.scope().tenantId()).stream().map(id -> view(p, id)).toList();
+        return Keyset.ofIds(db, "perf_obligation", "obligation_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> view(p, id));
     }
 
     private ObligationView view(Principal p, UUID id) {
@@ -187,5 +191,24 @@ public class PerformanceService {
         }
         return new Report(period, rows, noReport, excluded, expectedAll == 0 ? null : pct(receivedAll, expectedAll));
     }
+    /** Reporting obligations and follow-up tasks over exactly these facilities, for dashboards that enforce their own authorisation. Nothing registered is NO_DATA to the caller (watermark null), never zero. */
+    public record AreaFigures(long obligations, long reportsDue, long reportsOverdue, long followUpsOpen, long followUpsAssignedToCaller, Instant watermark) {}
+
+    @Transactional(readOnly = true)
+    public AreaFigures figuresForFacilities(Principal p, Set<UUID> facilities) {
+        UUID t = p.scope().tenantId();
+        UUID[] fac = (facilities == null ? Set.<UUID>of() : facilities).toArray(UUID[]::new);
+        long[] c = db.queryForObject("select count(*), count(*) filter (where got<expected_count and due_at>=clock_timestamp()), count(*) filter (where got<expected_count and due_at<clock_timestamp()) from ("
+            + "select o.expected_count,o.due_at,(select count(*) from perf_receipt r where r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id) as got from perf_obligation o where o.tenant_id=? and o.facility_ref = any(?::uuid[])) x",
+            (rs, i) -> new long[] { rs.getLong(1), rs.getLong(2), rs.getLong(3) }, t, fac);
+        String open = "select count(*) from perf_task k join perf_obligation o on o.tenant_id=k.tenant_id and o.obligation_id=k.obligation_id where k.tenant_id=? and o.facility_ref = any(?::uuid[])"
+            + " and coalesce((select e.state from perf_task_event e where e.tenant_id=k.tenant_id and e.task_id=k.task_id order by e.seq desc limit 1),'OPEN') <> 'VERIFIED'";
+        long tasks = db.queryForObject(open, Long.class, t, fac);
+        long mine = db.queryForObject(open + " and k.assigned_to=?", Long.class, t, fac, p.actor());
+        java.sql.Timestamp w = db.queryForObject("select greatest((select max(o.created_at) from perf_obligation o where o.tenant_id=? and o.facility_ref = any(?::uuid[])),"
+            + "(select max(r.received_at) from perf_receipt r join perf_obligation o on o.tenant_id=r.tenant_id and o.obligation_id=r.obligation_id where r.tenant_id=? and o.facility_ref = any(?::uuid[])))", java.sql.Timestamp.class, t, fac, t, fac);
+        return new AreaFigures(c[0], c[1], c[2], tasks, mine, w == null ? null : w.toInstant());
+    }
+
     private static String pct(long a, long b) { return String.format(Locale.ROOT, "%.1f", 100.0 * a / b); }
 }

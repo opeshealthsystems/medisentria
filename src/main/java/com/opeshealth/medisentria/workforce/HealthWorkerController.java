@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.workforce;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.workforce.HealthWorkerService.*;
 import java.time.LocalDate;
@@ -20,7 +21,7 @@ class HealthWorkerController {
     HealthWorkerController(HealthWorkerService service) { this.service = service; }
 
     @PostMapping("/workers") WorkerView invite(@AuthenticationPrincipal Jwt jwt, @RequestBody InviteBody b) { return service.invite(Principal.from(jwt), b.workerId(), b.practitionerRef(), b.facilityRef(), b.cadreCode()); }
-    @GetMapping("/workers") List<WorkerView> workers(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search) { return service.workers(Principal.from(jwt), status, search); }
+    @GetMapping("/workers") ResponseEntity<List<WorkerView>> workers(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.workersPage(Principal.from(jwt), status, search, cursor, limit).response(); }
     @GetMapping("/workers/{id}") WorkerView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/workers/{id}/verify") WorkerView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody VerifyBody b) { return service.verify(Principal.from(jwt), id, b.licenceRef(), b.licenceExpiry(), b.appointmentRef()); }
     @PostMapping("/workers/{id}/grant") WorkerView grant(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody GrantBody b) { return service.grantScope(Principal.from(jwt), id, b.scopeRef(), b.assignmentStart(), b.assignmentEnd()); }

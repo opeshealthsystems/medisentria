@@ -3,9 +3,10 @@ import './pageWidgets.css';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
@@ -23,8 +24,8 @@ export function AlertsWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const ths = useLoad(() => api<Threshold[]>('GET', `${A}/thresholds`));
-  const evs = useLoad(() => api<Evaluation[]>('GET', `${A}/evaluations`));
+  const ths = usePagedList<Threshold>(`${A}/thresholds`);
+  const evs = usePagedList<Evaluation>(`${A}/evaluations`);
   const propose = useAction(); const decide = useAction(); const evalA = useAction();
   const [tf, setTf] = useState({ conditionCode: '', windowDays: '14', minCases: '3', minCompletenessPercent: '80', versionLabel: '' });
   const [approval, setApproval] = useState('');
@@ -49,20 +50,22 @@ export function AlertsWorkspace() {
         {can('surveillance.alerts.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
         <Async load={ths}>{(rows) => (<>
           {rows.length === 0 ? <p className="muted">{t('alNone')}</p> : (
-            <Table caption={t('alThresholds')} head={[t('alCondition'), t('alWindow'), t('alMinCases'), t('alMinComp'), t('status'), t('actions')]}
+            <Table paged caption={t('alThresholds')} head={[t('alCondition'), t('alWindow'), t('alMinCases'), t('alMinComp'), t('status'), t('actions')]}
               rows={rows.map((x) => [`${x.conditionCode} ${x.versionLabel}`, String(x.windowDays), String(x.minCases), `${x.minCompletenessPercent} %`, <StatusBadge key="s" text={t(`alts.${x.state}` as Key)} tone={x.state === 'APPROVED' ? 'success' : x.state === 'REJECTED' ? 'danger' : 'info'} />,
                 x.state === 'PROPOSED' && can('surveillance.alerts.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.thresholdId, 'APPROVE')}>{t('approve')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.thresholdId, 'REJECT')}>{t('reject')}</button></span> : ''])} />)}
           {can('surveillance.alerts.evaluate') && (
             <Form busy={evalA.busy} submitLabel={t('alEvaluateDo')} onSubmit={doEval}>
               <Field label={t('alApproved')}>{(id) => <select id={id} value={ef.thresholdId} onChange={(e) => setEf({ ...ef, thresholdId: e.target.value })} required><option value="">—</option>{rows.filter((x) => x.state === 'APPROVED').map((x) => <option key={x.thresholdId} value={x.thresholdId}>{x.conditionCode} {x.versionLabel}</option>)}</select>}</Field>
               <Field label={t('alAsOf')}>{(id) => <input id={id} type="date" value={ef.asOf} onChange={(e) => setEf({ ...ef, asOf: e.target.value })} required />}</Field>
-            </Form>)}</>)}</Async>{decide.status}{evalA.status}
+            </Form>)}</>)}</Async>
+        <Pager list={ths} count={ths.data?.length ?? 0} />{decide.status}{evalA.status}
       </Section>
       <Section title={t('alEvaluations')}>
         <Async load={evs}>{(rows) => rows.length === 0 ? <p className="muted">{t('alNone')}</p> : (
-          <Table caption={t('alEvaluations')} head={[t('alCondition'), t('alAsOf'), t('alCases'), t('alCompleteness'), t('status'), t('actions')]}
+          <Table paged caption={t('alEvaluations')} head={[t('alCondition'), t('alAsOf'), t('alCases'), t('alCompleteness'), t('status'), t('actions')]}
             rows={rows.map((x) => [x.conditionCode, x.asOf, String(x.caseCount), pct(x.completenessPercent), <Outcome key="o" s={x.outcome} />, <Link key={x.evaluationId} className="btn small" to={paths.record('surveillanceAlerts', x.evaluationId)}>{t('openRecord')}</Link>])} />
         )}</Async>
+        <Pager list={evs} count={evs.data?.length ?? 0} />
       </Section>
     </Page>
   );

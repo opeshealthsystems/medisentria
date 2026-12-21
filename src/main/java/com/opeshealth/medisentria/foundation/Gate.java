@@ -68,6 +68,43 @@ public class Gate {
         return held.contains(TENANT) ? Set.of(TENANT) : Set.copyOf(held);
     }
 
+    /**
+     * Area-scope authorisation for roll-up dashboards. Only grants whose resource scope is exactly "area:CODE" count: a tenant or facility grant never implies an area, and an area grant
+     * never implies anything else. Returns the area codes held; denied (audited) when there are none.
+     */
+    public Set<String> requireAreas(Principal p, String action, Requirement r) {
+        DatabaseScope.bind(db, p.scope());
+        String reason = sessionProblem(p);
+        Set<String> held = new TreeSet<>();
+        if (reason == null) {
+            held.addAll(areasHeld(p, r));
+            if (held.isEmpty()) reason = "NO_ACTIVE_GRANT";
+        }
+        if (reason == null && r.stepUp() && !p.hasStepUp(Instant.now())) reason = "STEP_UP_REQUIRED";
+        if (reason != null) deny(p, action, String.join("|", new TreeSet<>(r.roles())), reason, r.purposes().iterator().next());
+        return held;
+    }
+
+    /** Area codes the caller currently holds for the requirement. Display only, not an authorisation decision and not audited. */
+    public Set<String> heldAreas(Principal p, Requirement r) {
+        DatabaseScope.bind(db, p.scope());
+        return sessionProblem(p) != null ? Set.of() : areasHeld(p, r);
+    }
+
+    private Set<String> areasHeld(Principal p, Requirement r) {
+        List<Object> args = new ArrayList<>();
+        args.add(p.scope().tenantId()); args.add(p.actor()); args.addAll(r.roles()); args.addAll(r.purposes());
+        List<String> scopes = db.queryForList("select distinct g.resource_scope from access_grant g where g.tenant_id=? and g.subject=? and g.resource_scope like 'area:%'"
+                + " and g.role in (" + Check.placeholders(r.roles().size()) + ") and g.purpose in (" + Check.placeholders(r.purposes().size()) + ")"
+                + " and g.valid_from<=clock_timestamp() and g.valid_to>clock_timestamp()"
+                + " and exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED')"
+                + " and not exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state in ('REVOKED','REJECTED'))",
+                String.class, args.toArray());
+        Set<String> out = new TreeSet<>();
+        for (String s : scopes) out.add(s.substring("area:".length()));
+        return out;
+    }
+
     /** The resource scopes (tenant and facility) the caller holds for the requirement, for narrowing queries. Not an authorisation decision and not audited. */
     public Set<String> heldScopes(Principal p, Requirement r) {
         DatabaseScope.bind(db, p.scope());
@@ -135,6 +172,15 @@ public class Gate {
     public RuntimeException deny(Principal p, String action, String resource, String reason, String purpose) {
         audit.recordDenial(p, action, "authorization", resource, purpose, reason);
         throw new FoundationExceptions.Denied(reason);
+    }
+
+    /**
+     * A read or action on a record that exists but lies outside the caller's facility scope: audited as a denial (FACILITY_OUT_OF_SCOPE), and the caller is told the record was not found so that its
+     * existence is not revealed. Use as {@code throw gate.outOfScope(...)}.
+     */
+    public RuntimeException outOfScope(Principal p, String action, String resourceType, String resourceRef, String purpose) {
+        audit.recordDenial(p, action, resourceType, resourceRef, purpose, "FACILITY_OUT_OF_SCOPE");
+        return new FoundationExceptions.Missing();
     }
 
     /** Audited invariant rejection (HTTP 422): the unsafe action is refused and prior state is retained. */

@@ -233,18 +233,20 @@ public class SupportCaseService {
 
     /** Cases newest first, filtered by status, period of opening and a search over ticket reference and summary. */
     @Transactional
-    public List<CaseView> cases(Principal p, String status, Instant from, Instant to, String search) {
+    public List<CaseView> cases(Principal p, String status, Instant from, Instant to, String search) { return Keyset.all((c, n) -> casesPage(p, status, from, to, search, c, n)); }
+
+    @Transactional
+    public Keyset.Page<CaseView> casesPage(Principal p, String status, Instant from, Instant to, String search, String cursor, Integer limit) {
         gate.require(p, "SUPPORT_CASE_LIST", READ);
         if (status != null && !status.isBlank()) Check.in(status, STATES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 200) throw new IllegalArgumentException("Invalid search");
-        // Stored-column predicates run in SQL before any cap; derived status is filtered afterwards and only then capped at 200.
+        // Stored-column predicates run in SQL before the page cut; the derived status is filtered after each row is built, so the page is filled (Keyset.filled).
         String like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-        return db.queryForList("select case_id from sc_case where tenant_id=? and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz)"
-                + " and (?='' or lower(ticket_ref) like ? or lower(summary) like ?) order by created_at desc", UUID.class, p.scope().tenantId(),
-                ts(from), ts(from), ts(to), ts(to), q, like, like).stream().map(i -> view(p, i))
-            .filter(v -> status == null || status.isBlank() || v.status().equals(status))
-            .limit(200).toList();
+        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "sc_case", "case_id", "created_at",
+                " and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz) and (?='' or lower(ticket_ref) like ? or lower(summary) like ?)",
+                p.scope().tenantId(), new Object[] { ts(from), ts(from), ts(to), ts(to), q, like, like }, c, n, i -> view(p, i)),
+            v -> status == null || status.isBlank() || v.status().equals(status));
     }
 
     private static java.sql.Timestamp ts(Instant i) { return i == null ? null : java.sql.Timestamp.from(i); }

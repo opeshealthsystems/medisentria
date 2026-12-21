@@ -3,6 +3,7 @@ package com.opeshealth.medisentria.surveillance;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.surveillance.LaboratoryService.*;
 import java.util.List;
+import org.springframework.http.ResponseEntity;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -19,12 +20,12 @@ class LaboratoryController {
     LaboratoryController(LaboratoryService service) { this.service = service; }
 
     @PostMapping("/results") ResultView receive(@AuthenticationPrincipal Jwt jwt, @RequestBody ReceiveCommand b) { return service.receive(Principal.from(jwt), b); }
-    @GetMapping("/results") List<ResultView> results(@AuthenticationPrincipal Jwt jwt) { return service.results(Principal.from(jwt)); }
+    @GetMapping("/results") ResponseEntity<List<ResultView>> results(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.resultsPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/results/{id}") ResultView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/results/{id}/verification") ResultView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody VerifyBody b) { return service.verify(Principal.from(jwt), id, b.decision(), b.reasonCode()); }
     @PostMapping("/results/{id}/episode") ResultView link(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody LinkBody b) { return service.link(Principal.from(jwt), id, b.episodeId()); }
     @PostMapping("/denominators") DenominatorView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody DenominatorBody b) { return service.proposeDenominator(Principal.from(jwt), b.denominatorId(), b.testCode(), b.period(), b.testsPerformed(), b.basisRef()); }
-    @GetMapping("/denominators") List<DenominatorView> denominators(@AuthenticationPrincipal Jwt jwt) { return service.denominators(Principal.from(jwt)); }
+    @GetMapping("/denominators") ResponseEntity<List<DenominatorView>> denominators(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.denominatorsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/denominators/{id}/decision") DenominatorView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decideDenominator(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period) { return service.report(Principal.from(jwt), period); }
 }

@@ -24,6 +24,8 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
   clinical_reviewer: { en: 'Clinical reviewer', fr: 'Réviseur clinique' },
   surveillance_officer: { en: 'Surveillance officer', fr: 'Agent de surveillance' },
   district_officer: { en: 'District officer', fr: 'Agent de district' },
+  district_data_officer: { en: 'District data officer', fr: 'Agent des données de district' },
+  regional_data_officer: { en: 'Regional data officer', fr: 'Agent des données régionales' },
   facility_admin: { en: 'Facility administrator', fr: 'Administrateur de la formation sanitaire' },
   analyst: { en: 'Analyst', fr: 'Analyste' },
   national_programme_officer: { en: 'National programme officer', fr: 'Responsable national de programme' },
@@ -99,6 +101,7 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
   disease_surveillance: { en: 'Disease surveillance', fr: 'Surveillance des maladies' },
   government_reporting: { en: 'Government reporting', fr: 'Rapports officiels' },
   national_dashboard: { en: 'National dashboard', fr: 'Tableau de bord national' },
+  area_dashboard: { en: 'District and regional dashboards', fr: 'Tableaux de bord de district et de région' },
   offline_operations: { en: 'Offline operations', fr: 'Opérations hors ligne' },
   data_quality: { en: 'Data quality', fr: 'Qualité des données' },
   communication: { en: 'Communication', fr: 'Communication' },
@@ -210,5 +213,6 @@ export const KNOWN_ROLES = [
   'auditor', 'terminology_steward', 'clinical_reviewer', 'surveillance_officer', 'district_officer', 'malaria_officer', 'facility_surveillance_officer', 'vaccinator', 'epi_officer', 'emergency_authority', 'emergency_coordinator', 'pharmacovigilance_officer', 'indicator_steward', 'population_steward', 'incident_commander', 'contact_tracer', 'reporting_officer', 'epidemiologist', 'lab_verifier', 'partner_developer', 'api_gateway', 'document_officer', 'exchange_client', 'form_admin', 'data_collector', 'workflow_admin', 'notification_admin', 'communications_reviewer', 'assigned_officer', 'data_steward', 'facility_data_officer', 'device_admin', 'device_operator', 'facility_integration_officer', 'national_programme_officer', 'facility_admin', 'analyst', 'report_reviewer', 'integration_admin', 'programme_steward', 'tenant_registrar', 'ntd_officer', 'campaign_manager',
   'forecasting_analyst',
   'one_health_officer',
+  'district_data_officer', 'regional_data_officer',
 ] as const;
 

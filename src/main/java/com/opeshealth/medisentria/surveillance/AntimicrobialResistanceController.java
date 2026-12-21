@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.surveillance;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.surveillance.AntimicrobialResistanceService.*;
 import java.time.LocalDate;
@@ -22,13 +23,14 @@ class AntimicrobialResistanceController {
     @PostMapping("/observations") ObservationView receive(@AuthenticationPrincipal Jwt jwt, @RequestBody ReceiveBody b) {
         return service.receive(Principal.from(jwt), new ReceiveCommand(b.observationId(), b.labResultId(), b.isolateRef(), b.organismCode(), b.antimicrobialCode(), b.method(), b.breakpointVersion(), b.interpretation(), b.collectedOn(), b.facilityRef()));
     }
-    @GetMapping("/observations") List<ObservationView> observations(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period, @RequestParam(required = false) String state) {
-        return service.observations(Principal.from(jwt), period, state);
+    @GetMapping("/observations") ResponseEntity<List<ObservationView>> observations(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period, @RequestParam(required = false) String state,
+        @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
+        return service.observationsPage(Principal.from(jwt), period, state, cursor, limit).response();
     }
     @GetMapping("/observations/{id}") ObservationView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/observations/{id}/validation") ObservationView validate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ValidateBody b) { return service.validate(Principal.from(jwt), id, b.decision(), b.reasonCode()); }
     @PostMapping("/aggregates") AggregateView submit(@AuthenticationPrincipal Jwt jwt, @RequestBody AggregateBody b) { return service.submitAggregate(Principal.from(jwt), b.aggregateId(), b.period(), b.scopeRef(), b.definitionVersion()); }
-    @GetMapping("/aggregates") List<AggregateView> aggregates(@AuthenticationPrincipal Jwt jwt) { return service.aggregates(Principal.from(jwt)); }
+    @GetMapping("/aggregates") ResponseEntity<List<AggregateView>> aggregates(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.aggregatesPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/aggregates/{id}") AggregateView aggregate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.aggregateDetail(Principal.from(jwt), id); }
     @PostMapping("/aggregates/{id}/decision") AggregateView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideAggregate(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period) { return service.report(Principal.from(jwt), period); }

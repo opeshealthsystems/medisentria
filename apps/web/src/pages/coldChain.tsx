@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
@@ -11,6 +12,7 @@ interface Sensor { sensorRef: string; locationRef: string; calibrationRef: strin
 interface Lot { lotId: string; lotRef: string; productRef: string; locationRef: string; sourceOwner: string }
 interface Policy { policyId: string; productRef: string; versionLabel: string; minC: number | null; maxC: number | null; maxMinutesOutside: number; proposedBy: string; state: string; approvedBy: string | null; approvalRef: string | null }
 interface Reading { readingId: string; sensorRef: string; lotRef: string; reading: number; unit: string; observedAt: string; receivedAt: string; sensorState: string; calibrationRef: string | null; policyVersion: string | null; assessment: string; excursionId: string | null }
+interface Link { linkId: string; locationRef: string; facilityRef: string | null; proposedBy: string; state: string; decidedBy: string | null; approvalRef: string | null }
 interface Alert { sensorRef: string; assessment: string; lastObservedAt: string; readings: number }
 interface Quarantine { requestId: string; reasonCode: string; requestedBy: string; addressedTo: string; requestedAt: string; state: string; ref: string | null; reasonOfDecline: string | null; respondedBy: string | null }
 interface Disposition { decision: string; basisRef: string; actor: string; at: string }
@@ -111,17 +113,36 @@ function PolicyForm({ onDone }: { onDone: () => void }) {
   );
 }
 
+const UUID_RE = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+function LinkForm({ onDone }: { onDone: () => void }) {
+  const { t } = useSession(); const act = useAction(); const key = useRequestKey();
+  const [f, setF] = useState({ locationRef: '', facilityRef: '' });
+  return (
+    <Form busy={act.busy} submitLabel={t('ccLinkDo')} onSubmit={async () => {
+      const r = await act.run(() => api<Link>('POST', `${C}/links`, { linkId: key.forContent(f), locationRef: f.locationRef, facilityRef: f.facilityRef.trim() === '' ? null : f.facilityRef.trim() }));
+      if (r) { key.done(); setF({ locationRef: '', facilityRef: '' }); onDone(); }
+    }}>
+      <Text label={t('ccLinkLocation')} value={f.locationRef} set={(v) => setF({ ...f, locationRef: v })} pattern={REF} />
+      <Field label={t('ccLinkFacility')} hint={t('ccLinkFacilityHint')}>{(id) => <input id={id} value={f.facilityRef} onChange={(e) => setF({ ...f, facilityRef: e.target.value })} pattern={UUID_RE} maxLength={36} />}</Field>
+      {act.status}
+    </Form>
+  );
+}
+
 export function ColdChainWorkspace() {
   const { t, lang, can } = useSession();
   const alerts = useLoad(() => api<Alert[]>('GET', `${C}/alerts`));
-  const excursions = useLoad(() => api<Excursion[]>('GET', `${C}/excursions`));
-  const sensors = useLoad(() => api<Sensor[]>('GET', `${C}/sensors`));
-  const lots = useLoad(() => api<Lot[]>('GET', `${C}/lots`));
-  const policies = useLoad(() => api<Policy[]>('GET', `${C}/policies`));
-  const readings = useLoad(() => api<Reading[]>('GET', `${C}/readings`));
+  const excursions = usePagedList<Excursion>(`${C}/excursions`);
+  const sensors = usePagedList<Sensor>(`${C}/sensors`);
+  const lots = usePagedList<Lot>(`${C}/lots`);
+  const policies = usePagedList<Policy>(`${C}/policies`);
+  const readings = usePagedList<Reading>(`${C}/readings`);
+  const links = usePagedList<Link>(`${C}/links`);
   const decide = useAction();
   const [approval, setApproval] = useState('');
-  const all = () => { alerts.reload(); excursions.reload(); sensors.reload(); lots.reload(); policies.reload(); readings.reload(); };
+  const [linkApproval, setLinkApproval] = useState('');
+  const all = () => { alerts.reload(); excursions.reload(); sensors.reload(); lots.reload(); policies.reload(); readings.reload(); links.reload(); };
+  const judgeLink = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<Link>('POST', `${C}/links/${id}/decision`, { decision, approvalRef: linkApproval }))) links.reload(); };
   const judge = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<Policy>('POST', `${C}/policies/${id}/decision`, { decision, approvalRef: approval }))) policies.reload(); };
   return (
     <Page areaKey="logisticsColdChain" kind="workspace" title={t('nav.logisticsColdChain')} description={t('desc.logisticsColdChain')}>
@@ -133,19 +154,21 @@ export function ColdChainWorkspace() {
       </Section>
       <Section title={t('ccExcursions')}>
         <Async load={excursions}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ccNoExcursions')}</p> : (
-          <Table caption={t('ccExcursions')} head={[t('ccLot'), t('ccProduct'), t('ccSensor'), t('ccDetected'), t('ccStatus'), t('actions')]}
+          <Table paged caption={t('ccExcursions')} head={[t('ccLot'), t('ccProduct'), t('ccSensor'), t('ccDetected'), t('ccStatus'), t('actions')]}
             rows={rows.map((e) => [e.lotRef, e.productRef, e.sensorRef, when(e.detectedAt, lang), <State key="s" s={e.state} />, <Link key={e.excursionId} className="btn small" to={paths.record('logisticsColdChain', e.excursionId)}>{t('openRecord')}</Link>])} />))}</Async>
+        <Pager list={excursions} count={excursions.data?.length ?? 0} />
       </Section>
       {can('logistics.cold-chain.ingest') && <Section title={t('ccIngest')}><IngestForm onDone={all} /></Section>}
       <Section title={t('ccReadings')}>
         <Async load={readings}>{(rows) => (
-          <Table caption={t('ccReadings')} head={[t('ccSensor'), t('ccLot'), t('ccReading'), t('ccObservedAt'), t('ccAssessment')]}
+          <Table paged caption={t('ccReadings')} head={[t('ccSensor'), t('ccLot'), t('ccReading'), t('ccObservedAt'), t('ccAssessment')]}
             rows={rows.map((r) => [r.sensorRef, r.lotRef, `${r.reading} °C`, when(r.observedAt, lang), <State key="s" s={r.assessment} />])} />)}</Async>
+        <Pager list={readings} count={readings.data?.length ?? 0} />
       </Section>
       <Section title={t('ccPolicies')}>
         <Notice kind="info" role="note">{t('ccPolicyNote')}</Notice>
         <Async load={policies}>{(rows) => (<>
-          <Table caption={t('ccPolicies')} head={[t('ccProduct'), t('ccVersion'), t('ccLimits'), t('ccTolerance'), t('ccStatus'), t('actions')]}
+          <Table paged caption={t('ccPolicies')} head={[t('ccProduct'), t('ccVersion'), t('ccLimits'), t('ccTolerance'), t('ccStatus'), t('actions')]}
             rows={rows.map((p) => [p.productRef, p.versionLabel, limits(p.minC, p.maxC), String(p.maxMinutesOutside), <State key="s" s={p.state} />,
               p.state === 'PROPOSED' && can('logistics.cold-chain.decide') ? (<span key="a" className="row-actions">
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => judge(p.policyId, 'APPROVE')}>{t('ccApprove')}</button>
@@ -154,17 +177,33 @@ export function ColdChainWorkspace() {
           {can('logistics.cold-chain.decide') && rows.some((p) => p.state === 'PROPOSED') && <Text label={t('ccApprovalRef')} value={approval} set={setApproval} pattern={NOTE} required={false} />}
           {decide.status}
         </>)}</Async>
+        <Pager list={policies} count={policies.data?.length ?? 0} />
         {can('logistics.cold-chain.register') && <PolicyForm onDone={policies.reload} />}
       </Section>
       <Section title={t('ccSensors')}>
         <Async load={sensors}>{(rows) => (
-          <Table caption={t('ccSensors')} head={[t('ccSensor'), t('ccLocation'), t('ccCalibration'), t('ccStatus'), t('ccFreshness')]}
-            rows={rows.map((s) => [s.sensorRef, s.locationRef, s.calibrationRef ? `${s.calibrationRef} (${s.calibratedUntil})` : '—', <State key="c" s={s.calibrationState} />, <State key="f" s={s.freshness} />])} />)}</Async>
+          <Table paged caption={t('ccSensors')} head={[t('ccSensor'), t('ccLocation'), t('ccCalibration'), t('ccStatus'), t('ccFreshness')]}
+            rows={rows.map((s) => [s.sensorRef, s.locationRef, s.calibrationRef ? `${s.calibrationRef} (${s.calibratedUntil})` : '—', <State key="c" s={s.calibrationState} />, <State key="f" s={s.freshness} />])} />)}</Async><Pager list={sensors} count={sensors.data?.length ?? 0} />
         {can('logistics.cold-chain.register') && <SensorForm onDone={all} />}
+      </Section>
+      <Section title={t('ccLinks')}>
+        <Notice kind="info" role="note">{t('ccLinksNote')}</Notice>
+        <Async load={links}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ccLinkNone')}</p> : (<>
+          <Table paged caption={t('ccLinks')} head={[t('ccLocation'), t('ccLinkFacility'), t('ccStatus'), t('actions')]}
+            rows={rows.map((l) => [l.locationRef, l.facilityRef ?? t('ccLinkWithdrawn'), <State key="s" s={l.state} />,
+              l.state === 'PROPOSED' && can('logistics.cold-chain.decide') ? (<span key="a" className="row-actions">
+                <button className="btn small" disabled={!linkApproval || decide.busy} onClick={() => judgeLink(l.linkId, 'APPROVE')}>{t('ccLinkApprove')}</button>
+                <button className="btn small" disabled={!linkApproval || decide.busy} onClick={() => judgeLink(l.linkId, 'REJECT')}>{t('ccLinkReject')}</button>
+              </span>) : l.approvalRef ?? ''])} />
+          {can('logistics.cold-chain.decide') && rows.some((l) => l.state === 'PROPOSED') && <Text label={t('ccApprovalRef')} value={linkApproval} set={setLinkApproval} pattern={NOTE} required={false} />}
+        </>))}</Async>
+        <Pager list={links} count={links.data?.length ?? 0} />
+        {can('logistics.cold-chain.register') && <LinkForm onDone={links.reload} />}
       </Section>
       <Section title={t('ccLots')}>
         <Async load={lots}>{(rows) => (
-          <Table caption={t('ccLots')} head={[t('ccLot'), t('ccProduct'), t('ccLocation'), t('ccOwner')]} rows={rows.map((l) => [l.lotRef, l.productRef, l.locationRef, l.sourceOwner])} />)}</Async>
+          <Table paged caption={t('ccLots')} head={[t('ccLot'), t('ccProduct'), t('ccLocation'), t('ccOwner')]} rows={rows.map((l) => [l.lotRef, l.productRef, l.locationRef, l.sourceOwner])} />)}</Async>
+        <Pager list={lots} count={lots.data?.length ?? 0} />
         {can('logistics.cold-chain.stock') && <LotForm onDone={lots.reload} />}
       </Section>
     </Page>

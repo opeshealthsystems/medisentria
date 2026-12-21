@@ -31,7 +31,7 @@ class AuditEvidenceController {
     @PostMapping("/exports") AuditEvidenceService.ExportView request(@AuthenticationPrincipal Jwt jwt, @RequestBody ExportBody b) {
         return service.requestExport(Principal.from(jwt), b.exportId(), b.periodStart(), b.periodEnd(), b.recipientRef());
     }
-    @GetMapping("/exports") List<AuditEvidenceService.ExportView> exports(@AuthenticationPrincipal Jwt jwt) { return service.exports(Principal.from(jwt)); }
+    @GetMapping("/exports") ResponseEntity<List<AuditEvidenceService.ExportView>> exports(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.exportsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/exports/{id}/decision") AuditEvidenceService.ExportView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) {
         return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef());
     }

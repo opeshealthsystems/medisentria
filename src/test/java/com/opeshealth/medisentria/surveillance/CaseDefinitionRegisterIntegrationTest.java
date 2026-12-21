@@ -98,8 +98,16 @@ class CaseDefinitionRegisterIntegrationTest extends FoundationTestBase {
         }
         var pending = svc.proposePolicy(c.as(c.proposer()), def("B50", "Suspected: fever in an endemic area."));
         var list = svc.policies(c.as(c.approver()));
-        assertEquals(200, list.size());
-        assertEquals(pending.policyId(), list.getFirst().policyId(), "a pending version is never pushed past the cap");
+        assertEquals(202, list.size(), "the array method returns every version: pending and in force first, then the history");
+        assertEquals(pending.policyId(), list.getFirst().policyId(), "a pending version is always on the first page");
+        var firstPage = svc.policiesPage(c.as(c.approver()), null, 50);
+        assertEquals(pending.policyId(), firstPage.items().getFirst().policyId());
+        assertTrue(firstPage.items().stream().anyMatch(p -> p.diseaseCode().equals("A00") && p.definitionVersion() == 201 && p.effective()), "the version in force is on the first page");
+        assertEquals(52, firstPage.items().size(), "pending + in force + 50 history rows"); assertNotNull(firstPage.nextCursor());
+        var seen = new java.util.HashSet<java.util.UUID>(); firstPage.items().forEach(p -> seen.add(p.policyId()));
+        String cur = firstPage.nextCursor();
+        while (cur != null) { var pg = svc.policiesPage(c.as(c.approver()), cur, 50); for (var p : pg.items()) assertTrue(seen.add(p.policyId()), "repeated"); cur = pg.nextCursor(); }
+        assertEquals(202, seen.size(), "every version once across the pages");
         assertTrue(list.stream().anyMatch(p -> p.diseaseCode().equals("A00") && p.definitionVersion() == 201 && p.effective()), "the version in force stays listed");
         assertEquals("APPROVED", svc.decidePolicy(c.as(c.approver()), pending.policyId(), "APPROVE", "approval:b50").state());
     }

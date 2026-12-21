@@ -14,12 +14,15 @@ import './pageWidgets.css';
 /** One short line per tile: the first sentence of the area description; CSS clamps it to a single line. */
 const firstSentence = (text: string): string => text.split(/(?<=[.!?])\s/)[0];
 
+const DASHBOARDS = ['dashboardFacility', 'dashboardDistrict', 'dashboardRegion'] as const;
+
 /** The index of everything the signed-in person may open, grouped by section, under a welcome strip. No data beyond what the session already holds. */
 export function Overview() {
   const { t, lang, capabilities, subject, roles } = useSession();
   const p = usePub();
   const a = useAuthText();
   const groups = sidebar(capabilities).map((g) => ({ ...g, items: (g.items ?? []).filter((a) => a.key !== 'overview') })).filter((g) => (g.items ?? []).length > 0);
+  const mine = sidebar(capabilities).flatMap((g) => g.items).filter((a) => (DASHBOARDS as readonly string[]).includes(a.key));
   const count = groups.reduce((n, g) => n + (g.items ?? []).length, 0);
   const today = new Date().toLocaleDateString(lang, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
   return (
@@ -43,6 +46,13 @@ export function Overview() {
             <p className="no-access-note">{a('auth.naHow')}</p>
             <Link className="btn" to={paths.area('account')}><User size={20} aria-hidden="true" focusable="false" />{p('pub.naAccount')}</Link>
           </div>
+        </section>
+      )}
+      {mine.length > 0 && (
+        <section className="card" aria-labelledby="ov-your-dashboard">
+          <h2 id="ov-your-dashboard"><Icon name="gauge" /> {t('ovDashTitle')}</h2>
+          <p className="muted">{t('ovDashBody')}</p>
+          <div className="action-bar">{mine.map((a) => <Link key={a.key} className="btn primary" to={paths.area(a.key)}>{t(`ovDashOpen.${a.key}` as Key)}</Link>)}</div>
         </section>
       )}
       {groups.map((g) => (

@@ -104,9 +104,12 @@ public class ImmunisationService {
     }
 
     @Transactional(readOnly = true)
-    public List<ScheduleView> schedules(Principal p) {
+    public List<ScheduleView> schedules(Principal p) { return schedulesPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ScheduleView> schedulesPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "IMMUNISATION_SCHEDULE_LIST", READ);
-        return db.queryForList("select schedule_id from imm_schedule where tenant_id=? order by created_at desc limit 100", UUID.class, p.scope().tenantId()).stream().map(id -> schedule(p, id)).toList();
+        return Keyset.ofIds(db, "imm_schedule", "schedule_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> schedule(p, id));
     }
 
     /** The most recently approved schedule: the one in force. */
@@ -122,6 +125,41 @@ public class ImmunisationService {
     @Transactional(readOnly = true)
     public Optional<GovernedVaccines> governedVaccines(Principal p) {
         return inForce(p).map(s -> new GovernedVaccines(s.versionLabel(), s.doses().stream().map(DoseRule::vaccineCode).collect(java.util.stream.Collectors.toSet())));
+    }
+
+    /** Doses of the tracer vaccine (the vaccine with the most doses in the approved schedule; ties by code) recorded at exactly these facilities in one calendar year. */
+    public record TracerDoses(String vaccineCode, int lastDoseNumber, Instant watermark, long firstDoses, long lastDoses) {}
+
+    /** Age band of the approved denominator used for coverage: under five years. The schedule does not carry its own target group, so this is a stated proxy, not a clinical definition. */
+    public static final String COVERAGE_BAND = "0-4";
+
+    /**
+     * For roll-up dashboards that enforce their own authorisation. A dose belongs to a facility when its facility reference is that registered facility's id (bare or as "facility:id"); doses with
+     * any other reference belong to no facility. Null when no schedule is approved or no dose was ever recorded at these facilities (unknown, never zero). Voided doses are not counted.
+     */
+    @Transactional(readOnly = true)
+    public TracerDoses tracerDosesForFacilities(Principal p, Set<UUID> facilities, int year) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        if (facilities == null || facilities.isEmpty()) return null;
+        Optional<ScheduleView> sch = inForce(p);
+        if (sch.isEmpty()) return null;
+        Map<String, Integer> last = new TreeMap<>(), entries = new TreeMap<>();
+        for (DoseRule d : sch.get().doses()) { last.merge(d.vaccineCode(), d.doseNumber(), Math::max); entries.merge(d.vaccineCode(), 1, Integer::sum); }
+        // The tracer is the vaccine with the most scheduled doses (not the highest dose number: numbers need not be consecutive); ties by code. The last dose is its highest number.
+        String vaccine = entries.entrySet().stream().max(Comparator.<Map.Entry<String, Integer>>comparingInt(Map.Entry::getValue).thenComparing(Map.Entry::getKey, Comparator.reverseOrder())).orElseThrow().getKey();
+        int lastNo = last.get(vaccine);
+        String[] refs = facilities.stream().flatMap(f -> java.util.stream.Stream.of(f.toString(), "facility:" + f)).toArray(String[]::new);
+        UUID t = p.scope().tenantId();
+        java.sql.Timestamp mark = db.queryForObject("select max(created_at) from imm_dose where tenant_id=? and facility_ref = any(?::text[])", java.sql.Timestamp.class, t, refs);
+        if (mark == null) return null;
+        Instant from = java.time.LocalDate.of(year, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant(), to = java.time.LocalDate.of(year + 1, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        long[] n = new long[2];
+        int[] nos = { 1, lastNo };
+        for (int i = 0; i < 2; i++) {
+            n[i] = db.queryForObject("select count(*) from imm_dose d where d.tenant_id=? and d.facility_ref = any(?::text[]) and d.vaccine_code=? and d.dose_number=? and d.administered_at>=? and d.administered_at<?"
+                + " and not exists(select 1 from imm_dose_void v where v.tenant_id=d.tenant_id and v.dose_id=d.dose_id)", Long.class, t, refs, vaccine, nos[i], java.sql.Timestamp.from(from), java.sql.Timestamp.from(to));
+        }
+        return new TracerDoses(vaccine, lastNo, mark.toInstant(), n[0], n[1]);
     }
 
     // ------------------------------------------------------------------ people (HealthCore matcher is called here)
@@ -296,9 +334,12 @@ public class ImmunisationService {
     public PersonView detail(Principal p, UUID personId) { gate.require(p, "IMMUNISATION_PERSON_READ", READ); return person(p, personId); }
 
     @Transactional(readOnly = true)
-    public List<PersonView> people(Principal p) {
+    public List<PersonView> people(Principal p) { return peoplePage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<PersonView> peoplePage(Principal p, String cursor, Integer limit) {
         gate.require(p, "IMMUNISATION_PERSON_LIST", READ);
-        return db.queryForList("select person_id from imm_person where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(id -> person(p, id)).toList();
+        return Keyset.ofIds(db, "imm_person", "person_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> person(p, id));
     }
 
     /** Dose follow-up status of a registered person, for in-process composition (child health). The caller enforces its own authorisation. Empty when the person is unknown in this tenant. */

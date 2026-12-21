@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.foundation.tenancy;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.foundation.tenancy.TenantLifecycleService.*;
 import java.util.List;
@@ -23,7 +24,7 @@ class TenantLifecycleController {
     TenantLifecycleController(TenantLifecycleService service) { this.service = service; }
 
     @PostMapping("/tenancies") TenancyView request(@AuthenticationPrincipal Jwt jwt, @RequestBody RequestBody_ b) { return service.request(Principal.from(jwt), b.requestId(), b.organisationRef(), b.registrationRef(), b.tenantId(), b.controllerRef(), b.productEntitlements()); }
-    @GetMapping("/tenancies") List<TenancyView> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search) { return service.tenancies(Principal.from(jwt), status, search); }
+    @GetMapping("/tenancies") ResponseEntity<List<TenancyView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.tenanciesPage(Principal.from(jwt), status, search, cursor, limit).response(); }
     @GetMapping("/tenancies/{id}") TenancyView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/tenancies/{id}/verify") TenancyView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody VerifyBody b) { return service.verify(Principal.from(jwt), id, b.authorityRef(), b.legalEntityRef()); }
     @PostMapping("/tenancies/{id}/approve") TenancyView approve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ApproveBody b) { return service.approve(Principal.from(jwt), id, b.approvalRef(), b.productEntitlements()); }

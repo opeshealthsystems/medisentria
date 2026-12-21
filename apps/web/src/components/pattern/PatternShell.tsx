@@ -211,7 +211,7 @@ export function PatternShell() {
           <div key={g.group}>
             <h2>{t(`group.${g.group}` as Key)}</h2>
             <ul>{g.items.map((a) => (
-              <li key={a.key}><NavLink to={a.base} end={false} className={() => ''} aria-current={active === a.key ? 'page' : undefined}><Icon name={a.icon} /><span>{t(`nav.${a.key}` as Key)}</span></NavLink></li>
+              <li key={a.key}><NavLink to={a.base} end={false} className={() => ''} aria-current={active === a.key ? 'page' : 'false'}><Icon name={a.icon} /><span>{t(`nav.${a.key}` as Key)}</span></NavLink></li>
             ))}</ul>
           </div>
         ))}

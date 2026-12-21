@@ -98,7 +98,7 @@ Menu structure per role, for every drawing, was extracted from the `*.INTEGRATIO
 4. **Fonts and icons.** The pack links Google Fonts and Tabler icons from CDNs. We self-host Inter and use the existing lucide icons (map Tabler names to the lucide icon of the same meaning).
 5. **The pack's own project rules** (live sample data, "100% parity", agent counts, `D:\Medicuria\AGENTS.md`) belong to the Medicuria project and do not apply here. In MEDISENTRIA: synthetic data only, existing screens never removed, server decides permissions.
 6. **Public pages** use the separate "scientific atlas" direction chosen by the owner. This pattern applies to the signed-in platform only.
-7. **The facility dashboard already redrawn** (`/my-facility`) uses the atlas style, not this pattern. Recommendation: rebuild it on this pattern.
+7. The earlier frontend-only facility page was dropped; the real facility, district and regional dashboards on main (`/dashboard/*`) are the ones to restyle into this pattern.
 
 ## 10. Known gaps in the pack itself
 

@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.reporting.ResearchService.*;
 import java.util.List;
@@ -20,9 +21,9 @@ class ResearchController {
     ResearchController(ResearchService service) { this.service = service; }
 
     @PostMapping RequestView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody ProposeCommand b) { return service.propose(Principal.from(jwt), b); }
-    @GetMapping List<RequestView> list(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping ResponseEntity<List<RequestView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
-    @GetMapping("/evaluations") List<EvaluationView> evaluations(@AuthenticationPrincipal Jwt jwt) { return service.evaluations(Principal.from(jwt)); }
+    @GetMapping("/evaluations") ResponseEntity<List<EvaluationView>> evaluations(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.evaluationsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/evaluations") EvaluationView proposeEvaluation(@AuthenticationPrincipal Jwt jwt, @RequestBody EvaluationCommand b) { return service.proposeEvaluation(Principal.from(jwt), b); }
     @GetMapping("/evaluations/{id}") EvaluationView evaluation(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.evaluationDetail(Principal.from(jwt), id); }
     @PostMapping("/evaluations/{id}/decision") EvaluationView decideEvaluation(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decideEvaluation(Principal.from(jwt), id, b.decision(), b.approvalRef()); }

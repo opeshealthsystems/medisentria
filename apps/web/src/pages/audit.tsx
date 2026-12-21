@@ -2,7 +2,8 @@ import './pageWidgets.css';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, apiText } from '../api';
-import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import type { Key } from '../i18n';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -156,14 +157,13 @@ export function AuditReports() {
 function EvidenceExports() {
   const { t, can, lang, subject } = useSession();
   const canRequest = can('audit-trail.export.request'), canDecide = can('audit-trail.export.decide');
-  const list = useLoad(() => (canRequest ? api<Exp[]>('GET', '/audit/exports') : Promise.resolve([] as Exp[])), [canRequest]);
+  const list = usePagedList<Exp>(canRequest ? '/audit/exports' : null);
   const step = useAction();
   const key = useRequestKey();
-  const [cur, setCur] = useState<Exp[] | null>(null);
   const [from, setFrom] = useState(''); const [to, setTo] = useState('');
   const [recipient, setRecipient] = useState(''); const [approval, setApproval] = useState('');
-  const rows = cur ?? list.data ?? [];
-  const reload = async () => { const r = await step.run(() => api<Exp[]>('GET', '/audit/exports')); if (r) setCur(r); };
+  const rows = list.data ?? [];
+  const reload = async () => { list.reload(); };
   const decide = async (e: Exp, decision: 'APPROVE' | 'REJECT') => { if (await step.run(() => api<Exp>('POST', `/audit/exports/${encodeURIComponent(e.exportId)}/decision`, { decision, approvalRef: approval }))) await reload(); };
   const download = async (e: Exp) => {
     const text = await step.run(() => apiText(exportDownloadPath(e.exportId)));
@@ -187,8 +187,10 @@ function EvidenceExports() {
       </Form>
       {canDecide && rows.some((e) => e.state === 'REQUESTED') && <Field label={t('auApprovalRef')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REFRE} />}</Field>}
       {step.status}
-      {rows.length === 0 ? <p className="muted">{t('none')}</p> : (
-        <Table caption={t('auExports')} head={[t('auRecipient'), t('auPeriod'), t('auEntries'), t('auState'), t('auRequestedBy'), t('auDecidedBy'), t('integrityDigest'), t('actions')]}
+      {list.error && <div role="alert" className="notice error">{list.error} <button className="btn small" onClick={list.reload}>{t('retry')}</button></div>}
+      {list.loading && <p className="muted" role="status">{t('loading')}</p>}
+      {!list.error && !list.loading && rows.length === 0 ? <p className="muted">{t('none')}</p> : rows.length === 0 ? null : (
+        <Table paged caption={t('auExports')} head={[t('auRecipient'), t('auPeriod'), t('auEntries'), t('auState'), t('auRequestedBy'), t('auDecidedBy'), t('integrityDigest'), t('actions')]}
           rows={rows.map((e) => {
             const acts = exportActions(e, subject ?? undefined, canDecide);
             return [e.recipientRef, `${when(e.periodStart, lang)} – ${when(e.periodEnd, lang)}`, `${e.firstSeq}–${e.lastSeq}`, t(`aus.${e.state}` as Key), e.requestedBy, e.decidedBy ?? '—', e.contentHash.slice(0, 12),
@@ -199,6 +201,7 @@ function EvidenceExports() {
                     <button className="btn small" disabled={!approval || step.busy} onClick={() => decide(e, 'REJECT')}>{t('auReject')}</button>
                   </span>) : ''];
           })} />)}
+      <Pager list={list} count={rows.length} />
     </Section>
   );
 }

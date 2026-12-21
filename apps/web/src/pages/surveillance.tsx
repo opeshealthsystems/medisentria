@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api';
-import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList, type PagedList } from '../components/usePagedList';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -34,8 +35,8 @@ export function CasesWorkspace() {
   const key = useRequestKey();
   const [f, setF] = useState({ evidenceRef: '', sourceVersion: 'v1', patientLink: '', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: '', eventTime: '', onsetDate: '' });
   const [filter, setFilter] = useState('');
-  const signals = useLoad(() => api<Signal[]>('GET', `${S}/signals${filter ? `?state=${filter}` : ''}`), [filter]);
-  const policies = useLoad(() => api<Policy[]>('GET', `${S}/policies`));
+  const signals = usePagedList<Signal>(`${S}/signals${filter ? `?state=${filter}` : ''}`);
+  const policies = usePagedList<Policy>(`${S}/policies`);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
     const signalId = key.forContent(f);
@@ -68,15 +69,16 @@ export function CasesWorkspace() {
         <Async load={signals}>{(rows) => (
           <Table caption={t('sigList')} head={[t('sigCondition'), t('status'), t('sigEventTime'), t('sigIngested'), t('actions')]}
             rows={rows.map((s) => [s.conditionCode, <Badge key="b" state={s.state} />, when(s.eventTime, lang), when(s.ingestedAt, lang),
-              <Link key={s.signalId} className="btn small" to={paths.record('surveillanceCases', s.signalId)}>{t('openRecord')}</Link>])} />
+              <Link key={s.signalId} className="btn small" to={paths.record('surveillanceCases', s.signalId)}>{t('openRecord')}</Link>])} paged />
         )}</Async>
+        <Pager list={signals} count={signals.data?.length ?? 0} />
       </Section>
       <PolicySection policies={policies} />
     </Page>
   );
 }
 
-function PolicySection({ policies }: { policies: ReturnType<typeof useLoad<Policy[]>> }) {
+function PolicySection({ policies }: { policies: PagedList<Policy> }) {
   const { t, can } = useSession();
   const propose = useAction();
   const decide = useAction();
@@ -107,14 +109,14 @@ function PolicySection({ policies }: { policies: ReturnType<typeof useLoad<Polic
       {propose.status}
       {can('surveillance.cases.policies.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={policies}>{(rows) => (
-        <Table caption={t('polTitle')} head={[t('polCondition'), t('polVersion'), t('polRuleVersion'), t('polCriteria'), t('polHours'), t('polLegal'), t('status'), t('actions')]}
+        <Table paged caption={t('polTitle')} head={[t('polCondition'), t('polVersion'), t('polRuleVersion'), t('polCriteria'), t('polHours'), t('polLegal'), t('status'), t('actions')]}
           rows={rows.map((p) => [p.diseaseCode, `${p.codeSystem} ${p.codeVersion}`,
             <span key="v">{`v${p.definitionVersion}`}{p.effective ? <> <strong>{t('polInForce')}</strong></> : p.state === 'APPROVED' ? <span className="muted"> {t('polSuperseded')}</span> : null}</span>,
             p.criteria ?? '', String(p.notifyWithinHours), p.legalBasis, <Badge key="b" state={p.state} />,
             p.state === 'PROPOSED' && can('surveillance.cases.policies.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.policyId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.policyId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
-      )}</Async>
+      )}</Async><Pager list={policies} count={policies.data?.length ?? 0} />
       {decide.status}
     </Section>
   );
@@ -248,15 +250,16 @@ export function CasesReports() {
 // ---------------------------------------------------------------- notifications
 export function NotificationsWorkspace() {
   const { t, lang } = useSession();
-  const list = useLoad(() => api<Notification[]>('GET', `${S}/notifications`));
+  const list = usePagedList<Notification>(`${S}/notifications`);
   return (
     <Page areaKey="surveillanceNotifications" kind="workspace" title={t('nav.surveillanceNotifications')} description={t('desc.surveillanceNotifications')}>
       <Section title={t('notList')}>
         <Async load={list}>{(rows) => (
           <Table caption={t('notList')} head={[t('notRecipient'), t('status'), t('notDeadline'), t('actions')]}
             rows={rows.map((n) => [n.recipientRef, <span key="s"><Badge state={n.state} /> {n.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />}</span>, when(n.deadline, lang),
-              <Link key={n.notificationId} className="btn small" to={paths.record('surveillanceNotifications', n.notificationId)}>{t('openRecord')}</Link>])} />
+              <Link key={n.notificationId} className="btn small" to={paths.record('surveillanceNotifications', n.notificationId)}>{t('openRecord')}</Link>])} paged />
         )}</Async>
+        <Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );
@@ -332,10 +335,10 @@ export function filterEpisodes(rows: Episode[], cls: string, search: string): Ep
 
 function EpisodeRegister() {
   const { t, lang } = useSession();
-  const list = useLoad(() => tenantWideOnly(api<Episode[]>('GET', `${S}/episodes`)));
+  const list = usePagedList<Episode>(`${S}/episodes`);
   const [cls, setCls] = useState('');
   const [search, setSearch] = useState('');
-  if (list.data === DENIED) return null;
+  if (list.denied) return null; // facility-scoped readers do not see the tenant-wide register
   return (
     <Section title={t('epRegister')}>
       <FilterBar>
@@ -348,14 +351,14 @@ function EpisodeRegister() {
         <Field label={t('epFilterSearch')}>{(id) => <input id={id} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={200} />}</Field>
       </FilterBar>
       <Async load={list}>{(rows) => {
-        if (rows === DENIED) return null;
         const shown = filterEpisodes(rows, cls, search);
         return shown.length === 0 ? <p className="muted">{t('epNoMatch')}</p> : (
-          <Table caption={t('epRegister')} head={[t('epCondition'), t('epPatient'), t('epSignals'), t('epEffective'), t('actions')]} numeric={[2]}
+          <Table paged caption={t('epRegister')} head={[t('epCondition'), t('epPatient'), t('epSignals'), t('epEffective'), t('actions')]} numeric={[2]}
             rows={shown.map((e) => [e.conditionCode, e.patientLink, String((e.signalIds ?? []).length),
               <span key="c">{e.effectiveClassification ? label(STATE_LABELS, e.effectiveClassification, lang) : t('repNoData')}{e.correctedClassification ? ` (${t('epCorrected')})` : ''}</span>,
               <Link key={e.episodeId} className="btn small" to={episodePath(e.episodeId)}>{t('epOpen')}</Link>])} />);
       }}</Async>
+      <Pager list={list} count={list.data?.length ?? 0} />
     </Section>
   );
 }

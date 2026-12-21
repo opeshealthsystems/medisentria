@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.surveillance;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.surveillance.VaccineSafetyService.*;
 import java.time.Instant;
@@ -21,7 +22,7 @@ class VaccineSafetyController {
     VaccineSafetyController(VaccineSafetyService service) { this.service = service; }
 
     @PostMapping("/reports") ReportView submit(@AuthenticationPrincipal Jwt jwt, @RequestBody SubmitBody b) { return service.submit(Principal.from(jwt), b.reportId(), b.reportRef(), b.patientLink(), b.exposure(), b.doseId(), b.onsetTime(), b.eventCode(), b.seriousness()); }
-    @GetMapping("/reports") List<ReportView> reports(@AuthenticationPrincipal Jwt jwt) { return service.reports(Principal.from(jwt)); }
+    @GetMapping("/reports") ResponseEntity<List<ReportView>> reports(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.reportsPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/reports/{id}") ReportView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/reports/{id}/triage") ReportView triage(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody TriageBody b) { return service.triage(Principal.from(jwt), id, b.urgency(), b.reasonCode()); }
     @PostMapping("/reports/{id}/assignment") ReportView assign(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AssignBody b) { return service.assign(Principal.from(jwt), id, b.assessor()); }

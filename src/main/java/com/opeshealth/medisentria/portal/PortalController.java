@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.portal;
 
+import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.portal.PortalService.*;
 import java.util.List;
@@ -21,7 +22,7 @@ class PortalController {
     PortalController(PortalService service) { this.service = service; }
 
     @PostMapping("/clients") ClientView register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.register(Principal.from(jwt), b.clientId(), b.name(), b.environment(), b.contractVersion(), b.certFingerprint(), b.rateLimitPerMinute(), b.scopes()); }
-    @GetMapping("/clients") List<ClientView> list(@AuthenticationPrincipal Jwt jwt) { return service.list(Principal.from(jwt)); }
+    @GetMapping("/clients") ResponseEntity<List<ClientView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/clients/{id}") ClientView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/clients/{id}/conformance") ClientView conformance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ConformanceBody b) { return service.recordConformance(Principal.from(jwt), id, b.passed(), b.suiteRef()); }
     @PostMapping("/clients/{id}/decision") ClientView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef()); }

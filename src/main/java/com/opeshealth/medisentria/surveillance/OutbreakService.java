@@ -166,21 +166,27 @@ public class OutbreakService {
     public EvaluationView detail(Principal p, UUID id) { gate.require(p, "OUTBREAK_READ", READ); return evaluation(p, id); }
 
     @Transactional(readOnly = true)
-    public List<EvaluationView> evaluations(Principal p) {
+    public List<EvaluationView> evaluations(Principal p) { return evaluationsPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<EvaluationView> evaluationsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "OUTBREAK_LIST", READ);
-        return db.queryForList("select evaluation_id from od_evaluation where tenant_id=? order by created_at desc limit 300", UUID.class, p.scope().tenantId()).stream().map(i -> evaluation(p, i)).toList();
+        return Keyset.ofIds(db, "od_evaluation", "evaluation_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> evaluation(p, i));
     }
 
     @Transactional(readOnly = true)
-    public List<ThresholdView> thresholds(Principal p) {
+    public List<ThresholdView> thresholds(Principal p) { return thresholdsPage(p, null, null).items(); }
+
+    @Transactional(readOnly = true)
+    public Keyset.Page<ThresholdView> thresholdsPage(Principal p, String cursor, Integer limit) {
         gate.require(p, "OUTBREAK_THRESHOLD_LIST", READ);
-        return db.queryForList("select threshold_id from od_threshold where tenant_id=? order by created_at desc limit 200", UUID.class, p.scope().tenantId()).stream().map(i -> threshold(p, i)).toList();
+        return Keyset.ofIds(db, "od_threshold", "threshold_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> threshold(p, i));
     }
 
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "OUTBREAK_REPORT", READ);
-        long signals = 0, inc = 0, reviewed = 0, inv = 0, dis = 0; var all = evaluations(p);
+        long signals = 0, inc = 0, reviewed = 0, inv = 0, dis = 0; var all = Keyset.all((c, n) -> Keyset.ofIds(db, "od_evaluation", "evaluation_id", "", p.scope().tenantId(), new Object[0], c, n, i -> evaluation(p, i)));
         for (EvaluationView e : all) {
             if (e.outcome().equals("THRESHOLD_EXCEEDED")) signals++; if (e.outcome().equals("INCONCLUSIVE_LOW_COMPLETENESS")) inc++;
             if (e.review() != null) { reviewed++; if (e.review().equals("INVESTIGATE")) inv++; else dis++; }

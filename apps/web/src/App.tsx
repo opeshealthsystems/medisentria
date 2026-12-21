@@ -12,7 +12,6 @@ import { RequestAccess } from './pages/RequestAccess';
 import { RETURN_KEY } from './oidc';
 import { canonicalRedirect } from './redirects';
 import { Overview } from './pages/Overview';
-import { FacilityDashboard } from './pages/facilityDashboard';
 import { MyWork } from './pages/myWork';
 import { PatternShell } from './components/pattern/PatternShell';
 import { Account } from './pages/Account';
@@ -61,6 +60,7 @@ import { CommsWorkspace, CommsRecordPage, CommsReports } from './pages/notificat
 import { QualityWorkspace, QualityRecordPage, QualityReports } from './pages/dataQuality';
 import { SyncWorkspace, SyncRecordPage, SyncReports } from './pages/synchronisation';
 import { DashboardWorkspace, DashboardRecordPage, DashboardReports } from './pages/dashboard';
+import { DashboardFacilityWorkspace, DashboardDistrictWorkspace, DashboardRegionWorkspace } from './pages/dashboards';
 import { PerformanceWorkspace, PerformanceRecordPage, PerformanceReports } from './pages/performance';
 import { ReportsWorkspace, ReportsRecordPage, ReportsReports } from './pages/reporting';
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
@@ -79,7 +79,6 @@ import { AuditWorkspace, AuditRecord, AuditReports } from './pages/audit';
 type PageFn = (props: { id?: string }) => ReactElement;
 const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   overview: { workspace: Overview },
-  facilityDashboard: { workspace: FacilityDashboard },
   myWork: { workspace: MyWork },
   administrationImports: { workspace: ImportsWorkspace, record: ImportsRecordPage },
   administrationLanguages: { workspace: LanguagesWorkspace, record: LanguagesRecordPage, reports: LanguagesReports },
@@ -120,6 +119,9 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   reportsDataQuality: { workspace: QualityWorkspace, record: QualityRecordPage, reports: QualityReports },
   synchronisation: { workspace: SyncWorkspace, record: SyncRecordPage, reports: SyncReports },
   dashboard: { workspace: DashboardWorkspace, record: DashboardRecordPage, reports: DashboardReports },
+  dashboardFacility: { workspace: DashboardFacilityWorkspace },
+  dashboardDistrict: { workspace: DashboardDistrictWorkspace },
+  dashboardRegion: { workspace: DashboardRegionWorkspace },
   account: { workspace: Account },
   regions: { workspace: RegionsWorkspace, record: RegionsRecord, reports: RegionsReports },
   facilities: { workspace: FacilitiesWorkspace, record: FacilitiesRecord, reports: FacilitiesReports },

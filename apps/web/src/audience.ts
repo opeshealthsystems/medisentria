@@ -11,7 +11,7 @@ export type AudienceGroupId = (typeof AUDIENCE_GROUP_IDS)[number];
 
 export const AUDIENCE_ROLES: Record<AudienceGroupId, readonly string[]> = {
   national: ['national_programme_officer', 'government_reviewer', 'programme_steward', 'indicator_steward', 'population_steward'],
-  districts: ['district_officer', 'surveillance_officer', 'assigned_officer'],
+  districts: ['district_officer', 'district_data_officer', 'regional_data_officer', 'surveillance_officer', 'assigned_officer'],
   facilities: ['facility_admin', 'facility_registrar', 'facility_data_officer', 'facility_surveillance_officer', 'registration_officer', 'facility_integration_officer'],
   clinical: ['assigned_clinician', 'clinical_reviewer', 'midwife', 'vaccinator', 'epi_officer', 'malaria_officer', 'ncd_officer', 'maternal_officer', 'ntd_officer', 'child_health_officer', 'hiv_programme_officer', 'tb_programme_officer'],
   response: ['incident_commander', 'emergency_coordinator', 'emergency_authority', 'contact_tracer', 'one_health_officer', 'campaign_manager', 'campaign_planner', 'campaign_site_lead'],

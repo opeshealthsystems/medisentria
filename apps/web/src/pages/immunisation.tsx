@@ -2,9 +2,10 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api';
-import { Async, Field, Form, Notice, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Pager, Field, Form, Notice, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { usePagedList, type PagedList } from '../components/usePagedList';
 import { label, parseLines, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -34,8 +35,8 @@ export function ImmunisationWorkspace() {
   const [reason, setReason] = useState('REVIEWED');
   const [matches, setMatches] = useState<Candidate[] | null>(null);
   const [result, setResult] = useState<Registration | null>(null);
-  const people = useLoad(() => api<PersonView[]>('GET', `${I}/people`));
-  const schedules = useLoad(() => api<Schedule[]>('GET', `${I}/schedules`));
+  const people = usePagedList<PersonView>(`${I}/people`);
+  const schedules = usePagedList<Schedule>(`${I}/schedules`);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const body = (decision?: unknown) => ({ ...f, phone: f.phone || null, requestId: key.forContent({ f, decision }), decision: decision ?? null });
   const lookup = async () => { const r = await check.run(() => api<Candidate[]>('POST', `${I}/person-matches`, body())); if (r) setMatches(r); };
@@ -76,16 +77,17 @@ export function ImmunisationWorkspace() {
       )}
       <Section title={t('imList')}>
         <Async load={people}>{(rows) => (
-          <Table caption={t('imList')} head={[t('imFamily'), t('imGiven'), t('imBirth'), t('actions')]}
+          <Table paged caption={t('imList')} head={[t('imFamily'), t('imGiven'), t('imBirth'), t('actions')]}
             rows={rows.map((p) => [p.familyName, p.givenName, p.birthDate, <Link key={p.personId} className="btn small" to={paths.record('programmesImmunisation', p.personId)}>{t('openRecord')}</Link>])} />
         )}</Async>
+        <Pager list={people} count={people.data?.length ?? 0} />
       </Section>
       <ScheduleSection schedules={schedules} />
     </Page>
   );
 }
 
-function ScheduleSection({ schedules }: { schedules: ReturnType<typeof useLoad<Schedule[]>> }) {
+function ScheduleSection({ schedules }: { schedules: PagedList<Schedule> }) {
   const { t, can } = useSession();
   const propose = useAction();
   const decide = useAction();
@@ -112,12 +114,13 @@ function ScheduleSection({ schedules }: { schedules: ReturnType<typeof useLoad<S
       {propose.status}
       {can('programmes.immunisation.schedules.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={schedules}>{(rows) => (
-        <Table caption={t('imSchedule')} head={[t('imScheduleName'), t('imScheduleVersion'), t('imScheduleLines'), t('status'), t('actions')]}
+        <Table paged caption={t('imSchedule')} head={[t('imScheduleName'), t('imScheduleVersion'), t('imScheduleLines'), t('status'), t('actions')]}
           rows={rows.map((s) => [s.name, s.versionLabel, String((s.doses ?? []).length), <Badge key="b" state={s.state} />,
             s.state === 'PROPOSED' && can('programmes.immunisation.schedules.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(s.scheduleId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(s.scheduleId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
       )}</Async>
+        <Pager list={schedules} count={schedules.data?.length ?? 0} />
       {decide.status}
     </Section>
   );

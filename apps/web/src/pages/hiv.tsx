@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { FacilityPicker } from '../components/FacilityPicker';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -36,7 +37,7 @@ export function HivWorkspace() {
   const [pick, setPick] = useState('');
   const [ref, setRef] = useState('');
   const [facility, setFacility] = useState('');
-  const records = useLoad(() => api<HivRecord[]>('GET', `${H}/records`));
+  const records = usePagedList<HivRecord>(`${H}/records`, undefined, 200);
   const eligible = useLoad(() => (can('programmes.hiv.enrol') ? api<Eligible[]>('GET', `${H}/eligible-episodes`) : Promise.resolve([] as Eligible[])));
   const submit = async () => {
     const recordId = key.forContent({ pick, ref, facility });
@@ -62,11 +63,12 @@ export function HivWorkspace() {
       )}
       <Section title={t('hivList')}>
         <Async load={records}>{(rows) => (
-          <Table caption={t('hivList')} head={[t('hivEnrolRef'), t('hivStill'), t('hivOutcome'), t('hivFollowUp'), t('actions')]}
+          <Table paged caption={t('hivList')} head={[t('hivEnrolRef'), t('hivStill'), t('hivOutcome'), t('hivFollowUp'), t('actions')]}
             rows={rows.map((r) => [r.enrolmentRef, r.stillConfirmed ? t('hivYes') : t('hivNo'), r.latestOutcome ? label(STATE_LABELS, r.latestOutcome, lang) : t('hivNoOutcome'),
               r.followUp ? t(r.followUp?.done ? 'hivFollowDone' : r.followUp?.overdue ? 'hivFollowOverdue' : 'hivFollowOpen') : '—',
               <Link key={r.recordId} className="btn small" to={paths.record('programmesHiv', r.recordId)}>{t('openRecord')}</Link>])} />
         )}</Async>
+        <Pager list={records} count={records.data?.length ?? 0} />
       </Section>
     </Page>
   );

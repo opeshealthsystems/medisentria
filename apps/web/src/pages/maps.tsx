@@ -2,7 +2,8 @@ import './pageWidgets.css';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -59,7 +60,7 @@ export function MapsWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const list = useLoad(() => api<Snap[]>('GET', P));
+  const list = usePagedList<Snap>(P);
   const rep = useLoad(() => api<Rep>('GET', `${P}/report`));
   const create = useAction();
   const today = new Date().toISOString().slice(0, 10);
@@ -91,10 +92,10 @@ export function MapsWorkspace() {
         </Section>)}
       <Section title={t('mapList')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('mapNone')}</p> : (
-          <Table caption={t('mapList')} head={[t('mapLevel'), t('mapPeriod'), t('mapGeographyUsed'), t('status'), t('actions')]}
+          <Table paged caption={t('mapList')} head={[t('mapLevel'), t('mapPeriod'), t('mapGeographyUsed'), t('status'), t('actions')]}
             rows={rows.map((x) => [t(`maplevel.${x.level}` as Key), `${x.periodStart} – ${x.periodEnd}`, `${x.geographyAuthorityRef} · ${x.geographyEffectiveFrom}`, <State key="s" s={x.state} />,
               <Link key={x.snapshotId} className="btn small" to={paths.record('analyticsMaps', x.snapshotId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
   );

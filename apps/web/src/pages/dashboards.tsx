@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { Async, Field, Notice, Section, StatusBadge, when } from '../components/ui';
+import { AlertOctagon, BellRing, Package, Syringe } from 'lucide-react';
+import { Async, Field, KpiCard, Notice, Section, StatusBadge, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import type { AreaKey } from '../routes';
@@ -59,6 +60,31 @@ function Card({ row, whole }: { row: Row; whole?: string }) {
   );
 }
 
+/** The few figures that matter first, from the whole area (or the one facility). Numbers only when OK; anything else is a word, never a zero. */
+const HEADLINE = [
+  { key: 'REPORTS_OVERDUE', icon: AlertOctagon, bad: true },
+  { key: 'NOTIFICATIONS_OVERDUE', icon: BellRing, bad: true },
+  { key: 'STOCKOUTS', icon: Package, bad: true },
+  { key: 'IMM_FIRST_DOSE_COVERAGE', icon: Syringe, bad: false },
+] as const;
+
+function Headline({ row }: { row: Row }) {
+  const { t, lang } = useSession();
+  const items = HEADLINE.map((h) => ({ h, f: row.figures.find((x) => x.key === h.key) })).filter((x): x is { h: (typeof HEADLINE)[number]; f: Figure } => !!x.f);
+  if (items.length === 0) return null;
+  return (
+    <ul className="dash-headline" aria-label={t('dashHeadline')}>
+      {items.map(({ h, f }) => {
+        const ok = f.status === 'OK' && f.value !== null;
+        const shown = ok ? (PERCENT.has(f.key) ? `${(f.value! / 10).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %` : f.value!.toLocaleString(lang)) : '';
+        const tone = !ok ? 'neutral' : h.bad ? (f.value! > 0 ? 'danger' : 'success') : 'info';
+        const Ic = h.icon;
+        return <li key={f.key}><KpiCard label={t(`areafig.${f.key}` as Key)} value={shown} tone={tone} unavailable={ok ? undefined : t(`areas.${f.status}` as Key)} icon={<Ic size={20} aria-hidden="true" focusable="false" />} /></li>;
+      })}
+    </ul>
+  );
+}
+
 function Feeds({ feeds }: { feeds: Feed[] }) {
   const { t, lang } = useSession();
   return (
@@ -89,6 +115,7 @@ function AreaDashboard({ areaKey, level, url }: { areaKey: AreaKey; level: View[
           {level !== 'FACILITY' && <li>{t('areaFacilityCount', { n: String(v.facilityCount) })}</li>}
         </ul>
         {v.tracerVaccine && <p className="muted dash-tracer" role="note">{t('areaTracer', { vaccine: v.tracerVaccine, year: String(v.coverageYear ?? new Date(v.generatedAt).getUTCFullYear()) })}</p>}
+        {(v.total ?? (level === 'FACILITY' ? v.rows?.[0] : null)) && <Headline row={(v.total ?? v.rows[0])!} />}
         {v.total && <Section title={t(`areaWhole.${level}` as Key)}><div className="dash-grid"><Card row={v.total} whole={v.total.name ?? t(`areaWhole.${level}` as Key)} /></div></Section>}
         <Section title={t(`areaBreakdown.${level}` as Key)}>
           {(v.rows ?? []).length === 0 ? <p className="muted">{t('areaNoRows')}</p> : <div className="dash-grid">{v.rows.map((r) => <Card key={r.facilityRef ?? r.code ?? 'none'} row={r} />)}</div>}

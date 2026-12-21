@@ -8,7 +8,7 @@ const SIZES = [360, 390, 768, 1024, 1280, 1440];
 
 async function audit(page: Page) {
   return page.evaluate(() => {
-    const out: Record<string, string[]> = { distorted: [], lowContrast: [], clipped: [], glow: [], filledStroke: [], sideways: [] };
+    const out: Record<string, string[]> = { distorted: [], lowContrast: [], clipped: [], glow: [], filledStroke: [], sideways: [], overlap: [] };
     const visible = (e: Element) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0; };
     const who = (e: Element) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/)[0] : ''}`;
     const rgb = (c: string) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const [r, g, b, a = '1'] = m[1].split(',').map((x) => parseFloat(x)); return { r, g, b, a: Number(a) }; };
@@ -46,6 +46,15 @@ async function audit(page: Page) {
       if (s.filter && s.filter !== 'none') out.glow.push(`${who(el)} filter`);
       if (s.backgroundImage.includes('gradient')) out.glow.push(`${who(el)} gradient`);
     }
+    // Collisions: two visible controls (links, buttons, fields) whose boxes overlap by more than 2px each way. Nested controls and inline links inside text are not collisions.
+    const inter = [...document.body.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea')].filter((e) => visible(e) && !inScene(e) && !(e.tagName === 'A' && getComputedStyle(e).display === 'inline'));
+    const boxes = inter.map((e) => [e, e.getBoundingClientRect()] as const).filter(([, r]) => r.bottom > 0 && r.top < innerHeight * 3);
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const [a, ra] = boxes[i], [b, rb] = boxes[j];
+      if (a.contains(b) || b.contains(a)) continue;
+      const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+      if (w > 2 && h > 2) out.overlap.push(`${who(a)} x ${who(b)} (${w.toFixed(0)}x${h.toFixed(0)})`);
+    }
     const de = document.documentElement; if (de.scrollWidth > de.clientWidth + 1) out.sideways.push(`${de.scrollWidth} > ${de.clientWidth}`);
     return out;
   });
@@ -74,3 +83,11 @@ for (const lang of ['en', 'fr'] as const) for (const w of SIZES) {
     }
   });
 }
+
+test('the gate itself catches an overlap and a stretched icon (it must be able to fail)', async ({ page }) => {
+  await page.setContent('<style>*{margin:0}</style><button style="position:absolute;left:0;top:0;width:100px;height:44px">A</button><button style="position:absolute;left:50px;top:10px;width:100px;height:44px">B</button>');
+  const a = await audit(page);
+  expect(a.overlap.length).toBeGreaterThan(0);
+  await page.setContent('<button style="width:48px;height:48px"><svg viewBox="0 0 24 24" preserveAspectRatio="none" width="48" height="12"><path d="M0 0h24v24H0z"/></svg></button>');
+  expect((await audit(page)).distorted.length).toBeGreaterThan(0);
+});

@@ -5,7 +5,7 @@ Scope: what the signed-in web app covers today (read from `apps/web/src/routes.t
 ## Bottom line
 
 - **67 areas are enabled**, 61 with a record page and 60 with a report page, every one with the new app look (axe zero violations, EN and FR, reduced motion).
-- **Role homes:** 3 exist (a surveillance officer's "My work"; facility, district and regional dashboards) plus the Overview index. Five personas have no tailored home yet: clinician, national programme officer, approver (maker-checker), administrator, auditor.
+- **Role homes:** 3 exist (a surveillance officer's "My work"; facility, district and regional dashboards) plus the Overview index. Six personas have no tailored home yet: clinician, administration/IT, records, national programme officer, approver (maker-checker), auditor.
 - **Not yet built:** no form or report is known to be missing from the 67 areas, but that claim is only as good as the original scope list (`docs/specifications/v3.14.0/scope.json`); a line-by-line comparison of each area against its original page spec is the next audit step.
 - **Not verifiable here:** the real backend (Java 25 needed, sandbox has 21). CI runs it.
 
@@ -44,7 +44,7 @@ Pack drawings for hospital cash, payroll, pharmacy-retail and similar hospital-o
 
 ## Next steps
 
-1. Build the five missing role homes on the shared pattern (one PR each, stubbed-API tests, axe).
+1. Build the six missing role homes on the shared pattern (one PR each, stubbed-API tests, axe).
 2. Line-by-line compare every area against its original page spec and record gaps here.
 3. Demo data mode so every workflow can be viewed populated.
 4. Release pack: checklist, rollback plan, gate evidence. Nothing is deployed; all eight national release gates remain OPEN.

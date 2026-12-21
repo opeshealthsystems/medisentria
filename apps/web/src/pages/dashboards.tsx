@@ -115,7 +115,8 @@ function AreaDashboard({ areaKey, level, url }: { areaKey: AreaKey; level: View[
           {level !== 'FACILITY' && <li>{t('areaFacilityCount', { n: String(v.facilityCount) })}</li>}
         </ul>
         {v.tracerVaccine && <p className="muted dash-tracer" role="note">{t('areaTracer', { vaccine: v.tracerVaccine, year: String(v.coverageYear ?? new Date(v.generatedAt).getUTCFullYear()) })}</p>}
-        {(v.total ?? (level === 'FACILITY' ? v.rows?.[0] : null)) && <Headline row={(v.total ?? v.rows[0])!} />}
+        {/* A headline is an aggregate. The area views send one; a facility view has none, so it is shown only when the person holds exactly one facility, where that facility is the whole picture. */}
+        {(v.total ?? (level === 'FACILITY' && (v.rows ?? []).length === 1 ? v.rows[0] : null)) && <Headline row={(v.total ?? v.rows[0])!} />}
         {v.total && <Section title={t(`areaWhole.${level}` as Key)}><div className="dash-grid"><Card row={v.total} whole={v.total.name ?? t(`areaWhole.${level}` as Key)} /></div></Section>}
         <Section title={t(`areaBreakdown.${level}` as Key)}>
           {(v.rows ?? []).length === 0 ? <p className="muted">{t('areaNoRows')}</p> : <div className="dash-grid">{v.rows.map((r) => <Card key={r.facilityRef ?? r.code ?? 'none'} row={r} />)}</div>}

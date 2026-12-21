@@ -52,4 +52,11 @@ describe('loadRuntimeConfig', () => {
     await loadRuntimeConfig((async () => resp('<html>', 'text/html')) as typeof fetch, {});
     expect(getConfig()).toEqual(DEFAULT_CONFIG);
   });
+  it('a request that never answers does not block start-up: it is abandoned after the timeout and the defaults apply', async () => {
+    const stalled = ((_url: string, init?: RequestInit) => new Promise((_res, rej) => { init?.signal?.addEventListener('abort', () => rej(new Error('aborted'))); })) as unknown as typeof fetch;
+    const started = Date.now();
+    await loadRuntimeConfig(stalled, { VITE_OIDC_ISSUER: 'https://env.example.test' }, 30);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(getConfig().oidcIssuer).toBe('https://env.example.test');
+  });
 });

@@ -1,5 +1,5 @@
 {
   "oidcIssuer": "",
-  "oidcClientId": "medisentria-web",
+  "oidcClientId": "",
   "apiBase": ""
 }

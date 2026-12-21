@@ -63,12 +63,15 @@ export const getConfig = (): RuntimeConfig => current;
 export const configProblems = (): readonly string[] => currentProblems;
 
 /** Reads /config.json once. Never throws: a missing, slow or broken file leaves the build-time values and defaults in force. */
-export async function loadRuntimeConfig(fetchImpl: typeof fetch = fetch, env: Record<string, unknown> = import.meta.env as Record<string, unknown>): Promise<RuntimeConfig> {
+export async function loadRuntimeConfig(fetchImpl: typeof fetch = fetch, env: Record<string, unknown> = import.meta.env as Record<string, unknown>, timeoutMs = 4000): Promise<RuntimeConfig> {
   let file: unknown = null;
+  // A stalled request must not leave the app on a blank page: give up after timeoutMs and start with the build-time values and defaults.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
   try {
-    const response = await fetchImpl('/config.json', { cache: 'no-store', headers: { Accept: 'application/json' } });
+    const response = await fetchImpl('/config.json', { cache: 'no-store', headers: { Accept: 'application/json' }, signal: abort.signal });
     if (response.ok && (response.headers.get('content-type') ?? '').includes('json')) file = await response.json();
-  } catch { /* no file: use the build-time values */ }
+  } catch { /* no file, a slow one, or a broken one: use the build-time values */ } finally { clearTimeout(timer); }
   const { config, problems } = resolveConfig(file, env);
   current = config; currentProblems = problems;
   for (const p of problems) console.warn(`config.json: ${p}`);

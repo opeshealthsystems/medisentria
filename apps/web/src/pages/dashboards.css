@@ -22,3 +22,6 @@
 .dash-feeds li > span:first-child { font-weight: 600; min-width: 11rem; }
 @media (max-width: 480px) { .dash-figs dd { max-width: 9rem; } .dash-card.total, .dash-card { padding: var(--space-3); } }
 .dash-pair { display: contents; }
+.dash-headline { list-style: none; margin: 0 0 var(--space-4); padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--space-3); }
+.dash-headline > li { min-width: 0; }
+@media (max-width: 480px) { .dash-headline { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

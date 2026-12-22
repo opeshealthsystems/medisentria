@@ -31,7 +31,7 @@ class GovernmentReportingController {
     @PostMapping("/submissions/{id}/approval") ReportView approve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.approve(Principal.from(jwt), id); }
     @PostMapping("/submissions/{id}/dispatch") ReportView send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SendBody b) { return service.send(Principal.from(jwt), id, b.attemptId()); }
     @PostMapping("/submissions/{id}/reconciliation") ReportView reconcile(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.reconcile(Principal.from(jwt), id); }
-    @GetMapping("/submissions") ResponseEntity<List<ReportView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
+    @GetMapping("/submissions") ResponseEntity<List<ReportView>> list(@AuthenticationPrincipal Jwt jwt, com.opeshealth.medisentria.foundation.ListFilter filter, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), filter, cursor, limit).response(); }
     @GetMapping("/submissions/{id}") ReportView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @GetMapping("/summary") Summary summary(@AuthenticationPrincipal Jwt jwt) { return service.summary(Principal.from(jwt)); }
     /** Governed aggregate CSV of the same report: gate and scope apply, then a REPORT_EXPORT audit event is appended (fail closed). */

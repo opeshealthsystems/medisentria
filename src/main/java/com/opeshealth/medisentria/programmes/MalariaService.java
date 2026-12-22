@@ -196,9 +196,19 @@ public class MalariaService {
     public List<RecordView> list(Principal p) { return list(p, 0); }
 
     @Transactional(readOnly = true)
-    public List<RecordView> list(Principal p, int page) {
+    public List<RecordView> list(Principal p, int page) { return list(p, ListFilter.NONE, page); }
+
+    /** Records narrowed by the period they were opened in, latest outcome (NONE: no outcome yet) and person link text; all in SQL, before the page is cut. */
+    @Transactional(readOnly = true)
+    public List<RecordView> list(Principal p, ListFilter filter, int page) {
         gate.require(p, "MALARIA_LIST", READ);
-        return db.queryForList("select record_id from malaria_record where tenant_id=? order by created_at desc, record_id limit ? offset ?", UUID.class, p.scope().tenantId(), ProgrammePaging.PAGE, ProgrammePaging.offset(page)).stream().map(id -> record(p, id)).toList();
+        List<Object> binds = new ArrayList<>(List.of(p.scope().tenantId()));
+        binds.addAll(Arrays.asList(filter.periodBinds()));
+        String where = ListFilter.period("r.created_at");
+        if (filter.status() != null) { where += "and coalesce((select e.result_code from malaria_evidence e where e.tenant_id=r.tenant_id and e.record_id=r.record_id and e.kind='OUTCOME' order by e.seq desc limit 1),'NONE')=? "; binds.add(filter.status()); }
+        if (filter.search() != null) { where += "and exists(select 1 from disease_episode x where x.tenant_id=r.tenant_id and x.episode_id=r.episode_id and position(? in lower(x.patient_link))>0) "; binds.add(filter.search()); }
+        binds.add(ProgrammePaging.PAGE); binds.add(ProgrammePaging.offset(page));
+        return db.queryForList("select r.record_id from malaria_record r where r.tenant_id=?" + where + "order by r.created_at desc, r.record_id limit ? offset ?", UUID.class, binds.toArray()).stream().map(id -> record(p, id)).toList();
     }
 
     /** The national malaria dashboard. Raw figures never leave: small counts are withheld (primary), a part whose remainder is small is withheld (complementary), and a total split only into small parts is withheld (protection of totals). */
@@ -297,5 +307,37 @@ public class MalariaService {
         List<UUID> others = db.query("select r.record_id from malaria_record r join disease_episode x on x.tenant_id=r.tenant_id and x.episode_id=r.episode_id"
             + " where r.tenant_id=? and r.record_id<>? and x.patient_link=? and x.condition_code=? order by r.created_at", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), id, ep.patientLink(), ep.conditionCode());
         return new RecordView(id, episodeId, defId, def.codeVersion(), ep.effectiveClassification(), "CONFIRMED".equals(ep.effectiveClassification()), ep.patientLink(), outcome, ev, rec, others, (String) head.getFirst()[2]);
+    }
+
+    /** Dated malaria counts and the facilities that ever had a malaria record. */
+    public record Monthly(List<PeriodCount> counts, Set<UUID> reporting) {}
+
+    /**
+     * Confirmed cases by the month their episode started and the facility of their first report; tested, positive and died are counted on those same cases, in that same month.
+     * Confirmation comes only from the shared episode engine. A case with no linked report has no start date and cannot be placed in a period.
+     */
+    @Transactional(readOnly = true)
+    public Monthly monthly(Principal p, java.time.YearMonth from, java.time.YearMonth to) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        List<PeriodCount> out = new ArrayList<>();
+        Set<UUID> reporting = new HashSet<>();
+        for (Object[] r : db.query("select record_id,episode_id from malaria_record where tenant_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getObject(2, UUID.class) }, p.scope().tenantId())) {
+            var ep = episodes.episodeFor(p, (UUID) r[1]);
+            UUID facility = surveillance.firstFacility(p, ep.signalIds());
+            if (facility != null) reporting.add(facility);
+            if (!"CONFIRMED".equals(ep.effectiveClassification()) || ep.episodeStart() == null) continue;
+            var m = java.time.YearMonth.from(ep.episodeStart());
+            if (m.isBefore(from) || m.isAfter(to)) continue;
+            out.add(new PeriodCount("MALARIA_CONFIRMED_CASES", m, facility, 1));
+            boolean tested = false, positive = false; String outcome = null;
+            for (String[] e : db.query("select kind,result_code from malaria_evidence where tenant_id=? and record_id=? order by seq", (rs, i) -> new String[] { rs.getString(1), rs.getString(2) }, p.scope().tenantId(), r[0])) {
+                if (e[0].equals("TEST")) { tested = true; positive |= e[1].equals("POSITIVE"); }
+                if (e[0].equals("OUTCOME")) outcome = e[1]; // latest by sequence wins
+            }
+            if (tested) out.add(new PeriodCount("MALARIA_TESTED", m, facility, 1));
+            if (positive) out.add(new PeriodCount("MALARIA_TESTED_POSITIVE", m, facility, 1));
+            if ("DIED".equals(outcome)) out.add(new PeriodCount("MALARIA_DEATHS", m, facility, 1));
+        }
+        return new Monthly(out, reporting);
     }
 }

@@ -1,0 +1,11 @@
+if ($demo_closed) { return 403; }
+location = /enter/@KEY@ {
+    access_log off;
+    add_header Set-Cookie "demo_access=@KEY@; Path=/; Max-Age=2592000; Secure; HttpOnly; SameSite=Lax" always;
+    add_header Cache-Control "no-store" always;
+    return 302 @URL@/;
+}
+location /synthetic/ { proxy_pass http://idp:9999; proxy_set_header Host $host; }
+location = /robots.txt { default_type text/plain; return 200 "User-agent: *\nDisallow: /\n"; }
+sub_filter '</body>' '<div role="note" style="position:sticky;bottom:0;z-index:1000;padding:8px 16px;background:#FFF4D6;color:#5C3606;border-top:1px solid #B28A48;font:600 14px/1.4 system-ui,sans-serif;text-align:center">Demonstration only: invented data. Never enter details of a real person. · Démonstration uniquement : données fictives. Ne saisissez jamais les données d’une personne réelle.</div></body>';
+sub_filter_once on;

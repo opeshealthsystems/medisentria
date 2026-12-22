@@ -7,6 +7,8 @@ const PORT = Number(process.env.IDP_PORT ?? 9999);
 const BASE = process.env.IDP_BASE ?? `http://127.0.0.1:${PORT}`;
 const ISSUER = `${BASE}/synthetic`;
 const CLIENT = 'medisentria-web';
+// When set, sign-in only returns to addresses under this one (a demonstration that others can reach).
+const RETURN_TO = process.env.IDP_RETURN_TO ?? '';
 const TENANT = process.env.SYN_TENANT ?? '11111111-1111-4111-8111-111111111111';
 const FACILITY = process.env.SYN_FACILITY ?? '22222222-2222-4222-8222-222222222222';
 const USERS = {
@@ -135,12 +137,13 @@ const USERS = {
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
-const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'synthetic-1', use: 'sig', alg: 'RS256' };
+const KID = `synthetic-${crypto.randomBytes(4).toString('hex')}`; // new key at every start, so a cached older key is never tried
+const jwk = { ...publicKey.export({ format: 'jwk' }), kid: KID, use: 'sig', alg: 'RS256' };
 const b64 = (b) => Buffer.from(b).toString('base64url');
 const codes = new Map(); // code -> {user, challenge, redirect, exp}
 
 function sign(claims) {
-  const head = b64(JSON.stringify({ alg: 'RS256', kid: 'synthetic-1', typ: 'JWT' }));
+  const head = b64(JSON.stringify({ alg: 'RS256', kid: KID, typ: 'JWT' }));
   const body = b64(JSON.stringify(claims));
   const sig = crypto.sign('RSA-SHA256', Buffer.from(`${head}.${body}`), privateKey);
   return `${head}.${body}.${b64(sig)}`;
@@ -169,7 +172,7 @@ http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/synthetic/authorize') {
     const f = new URLSearchParams(await new Promise((r) => { let d = ''; req.on('data', (c) => (d += c)); req.on('end', () => r(d)); }));
     const user = f.get('user');
-    if (!Object.hasOwn(USERS, user) || !f.get('redirect_uri') || !f.get('code_challenge')) return send(res, 400, { error: 'invalid_request' });
+    if (!Object.hasOwn(USERS, user) || !f.get('redirect_uri')?.startsWith(RETURN_TO) || !f.get('code_challenge')) return send(res, 400, { error: 'invalid_request' });
     const code = crypto.randomBytes(24).toString('base64url');
     codes.set(code, { user, challenge: f.get('code_challenge'), redirect: f.get('redirect_uri'), exp: Date.now() + 60000 });
     const back = new URL(f.get('redirect_uri'));
@@ -192,5 +195,5 @@ http.createServer(async (req, res) => {
     return send(res, 200, { access_token: sign(claims), token_type: 'Bearer', expires_in: 1800 });
   }
   return send(res, 404, { error: 'not_found' });
-}).listen(PORT, '127.0.0.1', () => console.log(`synthetic idp on ${ISSUER}`));
+}).listen(PORT, process.env.IDP_BIND ?? '127.0.0.1', () => console.log(`synthetic idp on ${ISSUER}`));
 

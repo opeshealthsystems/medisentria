@@ -15,11 +15,15 @@ class DashboardController {
     record GenerateBody(UUID snapshotId, String definitionVersion, String recipientRef) {}
     record DecideBody(String decision, String approvalRef, boolean acknowledgeLimits) {}
     private final DashboardService service;
-    DashboardController(DashboardService service) { this.service = service; }
+    private final DashboardExploreService explore;
+    DashboardController(DashboardService service, DashboardExploreService explore) { this.service = service; this.explore = explore; }
+
+    @GetMapping("/explore") DashboardExploreService.Explore explore(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to,
+        @RequestParam(required = false) String programme, @RequestParam(required = false) String area) { return explore.explore(Principal.from(jwt), from, to, programme, area); }
 
     @GetMapping("/figures") Dashboard figures(@AuthenticationPrincipal Jwt jwt) { return service.dashboard(Principal.from(jwt)); }
     @PostMapping("/snapshots") SnapshotView generate(@AuthenticationPrincipal Jwt jwt, @RequestBody GenerateBody b) { return service.generate(Principal.from(jwt), b.snapshotId(), b.definitionVersion(), b.recipientRef()); }
-    @GetMapping("/snapshots") ResponseEntity<List<SnapshotView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
+    @GetMapping("/snapshots") ResponseEntity<List<SnapshotView>> list(@AuthenticationPrincipal Jwt jwt, com.opeshealth.medisentria.foundation.ListFilter filter, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), filter, cursor, limit).response(); }
     @GetMapping("/snapshots/{id}") SnapshotView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/snapshots/{id}/decision") SnapshotView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef(), b.acknowledgeLimits()); }
     @PostMapping("/snapshots/{id}/export") SnapshotView export(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.export(Principal.from(jwt), id); }

@@ -1,15 +1,16 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { allowed, area, paths, type AreaKey, type PageKind } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
-import { PageHeader } from './ui';
+import { PageHeader, when } from './ui';
 
 /** Breadcrumbs, title, and links between an area's workspace and its reports. Titles never contain record content. */
 export function Page({ areaKey, kind, title, description, recordLabel, children }: {
   areaKey: AreaKey; kind: PageKind; title: string; description?: string; recordLabel?: string; children: ReactNode;
 }) {
-  const { t, capabilities } = useSession();
+  const { t, lang, capabilities } = useSession();
+  const [opened] = useState(() => new Date().toISOString());
   const a = area(areaKey);
   const areaName = t(`nav.${areaKey}` as Key);
   useEffect(() => { document.title = `${title} · ${t('appName')}`; }, [title, t]);
@@ -35,6 +36,7 @@ export function Page({ areaKey, kind, title, description, recordLabel, children 
           {allowed(a, 'reports', capabilities) && <Link className={`btn small${kind === 'reports' ? ' active' : ''}`} to={paths.reports(areaKey)} aria-current={kind === 'reports' ? 'page' : undefined}>{t('viewReports')}</Link>}
         </div>
       )}
+      {kind === 'reports' && <p className="muted report-basis">{t('reportBasis', { when: when(opened, lang) })}</p>}
       {children}
     </>
   );

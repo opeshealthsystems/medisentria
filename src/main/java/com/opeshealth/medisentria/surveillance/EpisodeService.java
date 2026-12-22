@@ -114,9 +114,13 @@ public class EpisodeService {
     public List<EpisodeView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
 
     @Transactional(readOnly = true)
-    public Keyset.Page<EpisodeView> listPage(Principal p, String cursor, Integer limit) {
+    public Keyset.Page<EpisodeView> listPage(Principal p, String cursor, Integer limit) { return listPage(p, ListFilter.NONE, cursor, limit); }
+
+    /** The list narrowed by period, status and search; the filter only narrows what the caller may already read. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<EpisodeView> listPage(Principal p, ListFilter filter, String cursor, Integer limit) {
         gate.require(p, "EPISODE_LIST", SurveillanceService.READ);
-        return Keyset.ofIds(db, "disease_episode", "episode_id", "opened_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> episode(p, id));
+        return Keyset.filteredIds(db, "disease_episode", "episode_id", "opened_at", "opened_at", p.scope().tenantId(), filter, cursor, limit, id -> episode(p, id), v -> filter.keep(v.effectiveClassification(), v.conditionCode(), v.patientLink()));
     }
 
     @Transactional(readOnly = true)

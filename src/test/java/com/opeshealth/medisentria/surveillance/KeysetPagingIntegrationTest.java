@@ -6,6 +6,7 @@ import com.opeshealth.medisentria.forms.FormService;
 import com.opeshealth.medisentria.forms.FormService.FieldDef;
 import com.opeshealth.medisentria.foundation.FoundationTestBase;
 import com.opeshealth.medisentria.foundation.Keyset;
+import com.opeshealth.medisentria.foundation.ListFilter;
 import com.opeshealth.medisentria.foundation.Principal;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -143,5 +144,58 @@ class KeysetPagingIntegrationTest extends FoundationTestBase {
         assertTrue(all.stream().map(com.opeshealth.medisentria.foundation.access.AccessService.GrantView::grantId).collect(java.util.stream.Collectors.toSet()).containsAll(mine));
         assertEquals(3, walk(cur -> access.listPage(principal(t, reviewer), target, cur, 2), com.opeshealth.medisentria.foundation.access.AccessService.GrantView::grantId, 2).size());
         assertEquals(9, access.list(principal(t, reviewer), null).size());
+    }
+
+    @Autowired EpisodeService episodes;
+    @Autowired com.opeshealth.medisentria.programmes.MalariaService malaria;
+    @Autowired com.opeshealth.medisentria.reporting.PerformanceService performance;
+    private static ListFilter filter(String from, String to, String status, String search) { return new ListFilter(from, to, status, search); }
+
+    @Test void periodStatusAndSearchNarrowTheWholeListNotJustOnePage() {
+        Ctx c = ctx(), other = ctx();
+        signals(c.tenant(), 9, "QUARANTINED", true); UUID wanted = signals(c.tenant(), 3, "CLASSIFIED", false).getFirst();
+        signals(other.tenant(), 4, "CLASSIFIED", false);
+        adminSql("insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,ingested_by) values (?,?,?,'evidence:old','v1','link:old',?,?,'A00','2025-03-31 23:30:00+00','fixture')", c.tenant(), UUID.randomUUID(), FACILITY, SYSTEM, VERSION);
+        Principal p = c.as(c.officer());
+        assertEquals(3, walk(cur -> svc.signalsPage(p, null, filter(null, null, "CLASSIFIED", null), cur, 2), SurveillanceService.SignalView::signalId, 2).size(), "own tenant only, across pages");
+        assertEquals(List.of("A00"), svc.signalsPage(p, null, filter("2025-03-01", "2025-03-31", null, null), null, null).items().stream().map(SurveillanceService.SignalView::conditionCode).toList(), "the last day is included");
+        assertEquals(0, svc.signalsPage(p, null, filter("2025-04-01", "2025-04-30", null, null), null, null).items().size());
+        assertEquals(List.of(wanted), svc.signalsPage(p, null, filter(null, null, null, wanted.toString().toUpperCase()), null, null).items().stream().map(SurveillanceService.SignalView::signalId).toList());
+        assertEquals(0, svc.signalsPage(p, null, filter(null, null, null, "%"), null, null).items().size(), "wildcards are plain text");
+        assertThrows(IllegalArgumentException.class, () -> svc.signalsPage(p, null, filter(null, null, "NOPE", null), null, null));
+
+        UUID late = svc.notifications(p).getFirst().notificationId();
+        adminSql("insert into notification_event(tenant_id,notification_id,state,route,actor) values (?,?,'SENT','FACILITY','fixture')", c.tenant(), late);
+        assertEquals(List.of(late), svc.notificationsPage(p, filter(null, null, "SENT", "REF:SYN"), null, 2).items().stream().map(SurveillanceService.NotificationView::notificationId).toList(), "found although it is not on a first page of two");
+        assertEquals(0, svc.notificationsPage(p, filter(null, null, "OVERDUE", null), null, null).items().size());
+        assertEquals(3, svc.notificationsPage(p, filter("2026-01-02", "2026-01-02", null, null), null, null).items().size());
+    }
+
+    @Test void episodesMalariaRecordsAndObligationsFilterToo() {
+        Ctx c = ctx(); UUID t = c.tenant();
+        grant(t, c.officer(), "malaria_officer", "malaria_programme"); grant(t, c.officer(), "analyst", "facility_performance");
+        UUID def = UUID.randomUUID(), pol = UUID.randomUUID(), done = UUID.randomUUID();
+        adminSql("insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,proposed_by) values (?,?,?,?,'B50',24,'basis','fixture')", t, pol, SYSTEM, VERSION);
+        adminSql("insert into malaria_definition(tenant_id,definition_id,policy_id,proposed_by) values (?,?,?,'fixture')", t, def, pol);
+        for (int i = 0; i < 4; i++) {
+            UUID ep = UUID.randomUUID(), rec = i == 0 ? done : UUID.randomUUID();
+            adminSql("insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by,opened_at) values (?,?,?,?,?,'B50','fixture',?::timestamptz)", t, ep, "link:P" + i, SYSTEM, VERSION, "2026-0" + (i + 1) + "-10 12:00:00+00");
+            adminSql("insert into episode_correction(tenant_id,episode_id,classification,reason_code,actor) values (?,?,?,'REVIEW','fixture')", t, ep, i < 2 ? "CONFIRMED" : "PROBABLE");
+            adminSql("insert into malaria_record(tenant_id,record_id,episode_id,definition_id,created_by) values (?,?,?,?,'fixture')", t, rec, ep, def);
+            adminSql("insert into perf_obligation(tenant_id,obligation_id,facility_ref,period,expected_count,due_at,registered_by) values (?,?,?,?,1,?::timestamptz,'fixture')", t, UUID.randomUUID(), FACILITY, "2026-0" + (i + 1), "2026-0" + (i + 2) + "-05 00:00:00+00");
+        }
+        adminSql("insert into malaria_evidence(tenant_id,evidence_id,record_id,kind,evidence_ref,result_code,occurred_on,actor) values (?,?,?,'OUTCOME','ev:o','DIED',now(),'fixture')", t, UUID.randomUUID(), done);
+        Principal p = c.as(c.officer());
+        assertEquals(2, walk(cur -> episodes.listPage(p, filter(null, null, "CONFIRMED", null), cur, 1), EpisodeService.EpisodeView::episodeId, 2).size());
+        assertEquals(List.of("link:P2"), episodes.listPage(p, filter("2026-03-01", "2026-03-31", "PROBABLE", "p2"), null, null).items().stream().map(EpisodeService.EpisodeView::patientLink).toList());
+        assertEquals(List.of(done), malaria.list(p, filter(null, null, "DIED", null), 0).stream().map(com.opeshealth.medisentria.programmes.MalariaService.RecordView::recordId).toList());
+        assertEquals(3, malaria.list(p, filter(null, null, "NONE", null), 0).size()); assertEquals(1, malaria.list(p, filter(null, null, null, "link:p3"), 0).size());
+        assertEquals(List.of("2026-02"), performance.listPage(p, filter("2026-03-01", "2026-03-31", null, null), null, null).items().stream().map(com.opeshealth.medisentria.reporting.PerformanceService.ObligationView::period).toList());
+        assertEquals(1, performance.listPage(p, filter(null, null, "NO_REPORT_RECEIVED", "2026-04"), null, null).items().size());
+    }
+
+    @Test void badFiltersAreRefusedNotIgnored() {
+        for (String[] f : new String[][] { { "2026-02-30", null, null, null }, { null, "yesterday", null, null }, { "2026-02-02", "2026-02-01", null, null }, { null, null, "a b", null }, { null, null, null, "x".repeat(101) } })
+            assertThrows(IllegalArgumentException.class, () -> filter(f[0], f[1], f[2], f[3]));
     }
 }

@@ -30,4 +30,14 @@ public final class AreaDisclosure {
         for (int i = 0; i < n; i++) cells.add(new Cell(OK.equals(st[i]) ? rows.get(i) : null, st[i]));
         return new Result(new Cell(OK.equals(totalStatus) ? total : null, totalStatus), cells);
     }
+
+    /**
+     * For views where the reader chooses the period and the area. Two overlapping choices can be subtracted, so withholding small counts is not enough: every shown count
+     * is also rounded to the nearest multiple of the threshold, in rows, months and totals alike (so they need not add up exactly). Zero stays zero; a threshold of 0 or 1 changes nothing.
+     */
+    public static Cell rounded(Long v, int threshold) {
+        if (v == null) return new Cell(null, NO_DATA);
+        if (small(v, threshold)) return new Cell(null, SUPPRESSED);
+        return new Cell(threshold <= 1 ? v : Math.floorDiv(v + threshold / 2, threshold) * (long) threshold, OK);
+    }
 }

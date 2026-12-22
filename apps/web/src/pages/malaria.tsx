@@ -6,6 +6,7 @@ import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { useLoad } from '../components/useLoad';
 import { usePagedList, type PagedList } from '../components/usePagedList';
+import { ListFilters, useListFilters } from '../components/ListFilters';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -23,6 +24,7 @@ const CELL_LABELS = { CONFIRMED_CASES: 'malRepConfirmed', LINKED_NO_LONGER_CONFI
   DEATHS: 'malRepDeaths', WITHOUT_OUTCOME: 'malRepNoOutcome', PREVENTION_RECORDED: 'malRepPrevention', RECURRENCE_NOT_RECONCILED: 'malRepRecurrence' } as const;
 
 const M = '/programmes/malaria';
+const OUTCOMES = ['RECOVERED', 'DIED', 'REFERRED', 'LOST_TO_FOLLOW_UP', 'UNKNOWN', 'NONE'] as const;
 const KINDS = ['TEST', 'TREATMENT', 'PREVENTION', 'OUTCOME', 'FOLLOW_UP'];
 const RESULTS: Record<string, string[] | null> = { TEST: ['POSITIVE', 'NEGATIVE', 'INCONCLUSIVE'], OUTCOME: ['RECOVERED', 'DIED', 'REFERRED', 'LOST_TO_FOLLOW_UP', 'UNKNOWN'], TREATMENT: null, PREVENTION: null, FOLLOW_UP: null };
 const tone = (s: string) => (['APPROVED'].includes(s) ? 'success' : ['REJECTED'].includes(s) ? 'danger' : ['PROPOSED'].includes(s) ? 'info' : toneOf(s));
@@ -34,7 +36,8 @@ export function MalariaWorkspace() {
   const link = useAction();
   const key = useRequestKey();
   const [pick, setPick] = useState('');
-  const records = usePagedList<MalariaRecord>(`${M}/records`, undefined, 200);
+  const filters = useListFilters(OUTCOMES);
+  const records = usePagedList<MalariaRecord>(`${M}/records${filters.query}`, undefined, 200);
   const eligible = useLoad(() => (can('programmes.malaria.link') ? api<Eligible[]>('GET', `${M}/eligible-episodes`) : Promise.resolve([] as Eligible[])));
   const definitions = usePagedList<Definition>(`${M}/definitions`);
   const submit = async () => {
@@ -60,7 +63,8 @@ export function MalariaWorkspace() {
         </Section>
       )}
       <Section title={t('malList')}>
-        <Async load={records}>{(rows) => (
+        <ListFilters filters={filters} statusLabel={t('malOutcome')} statusText={(s) => (s === 'NONE' ? t('malNoOutcome') : label(STATE_LABELS, s, lang))} searchLabel={t('lfSearchPerson')} dateHint={t('lfDateOpened')} />
+        <Async load={records}>{(rows) => rows.length === 0 && filters.active ? <p className="muted">{t('filterNoMatch')}</p> : (
           <Table paged caption={t('malList')} head={[t('sigCondition'), t('malStill'), t('malOutcome'), t('actions')]}
             rows={rows.map((r) => [r.patientLink, r.stillConfirmed ? t('malStillYes') : t('malStillNo'), r.latestOutcome ? label(STATE_LABELS, r.latestOutcome, lang) : t('malNoOutcome'),
               <Link key={r.recordId} className="btn small" to={paths.record('programmesMalaria', r.recordId)}>{t('openRecord')}</Link>])} />
@@ -144,6 +148,7 @@ export function MalariaRecordPage({ id }: { id?: string }) {
           <dl className="facts">
             <dt>{t('malStill')}</dt><dd>{v.stillConfirmed ? t('malStillYes') : t('malStillNo')}{v.caseClassification ? ` · ${label(STATE_LABELS, v.caseClassification, lang)}` : ''}</dd>
             <dt>{t('polVersion')}</dt><dd>{v.policyVersion}</dd>
+            <dt>{t('malEpisode')}</dt><dd>{can('surveillance.overview.read') ? <Link to={paths.record('surveillanceOverview', v.episodeId)}>{v.episodeId}</Link> : v.episodeId}</dd>
             <dt>{t('malOutcome')}</dt><dd>{v.latestOutcome ? label(STATE_LABELS, v.latestOutcome, lang) : t('malNoOutcome')}</dd>
             <dt>{t('malPossible')}</dt><dd>{(v.possibleRecurrences ?? []).length === 0 ? '—' : (v.possibleRecurrences ?? []).map((x) => <Link key={x} to={paths.record('programmesMalaria', x)}>{x.slice(0, 8)} </Link>)}</dd>
           </dl>

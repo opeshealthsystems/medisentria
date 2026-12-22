@@ -148,9 +148,13 @@ public class PerformanceService {
     public List<ObligationView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
 
     @Transactional(readOnly = true)
-    public Keyset.Page<ObligationView> listPage(Principal p, String cursor, Integer limit) {
+    public Keyset.Page<ObligationView> listPage(Principal p, String cursor, Integer limit) { return listPage(p, ListFilter.NONE, cursor, limit); }
+
+    /** The list narrowed by period, status and search; the filter only narrows what the caller may already read. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<ObligationView> listPage(Principal p, ListFilter filter, String cursor, Integer limit) {
         gate.require(p, "PERFORMANCE_LIST", READ);
-        return Keyset.ofIds(db, "perf_obligation", "obligation_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> view(p, id));
+        return Keyset.filteredIds(db, "perf_obligation", "obligation_id", "created_at", "due_at", p.scope().tenantId(), filter, cursor, limit, id -> view(p, id), v -> filter.keep(v.status(), v.officialCode(), v.period()));
     }
 
     private ObligationView view(Principal p, UUID id) {

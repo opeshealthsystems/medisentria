@@ -1,0 +1,26 @@
+# Demonstration overlay: invented data and a test sign-in page. Used only by deploy/demo.sh; never add it to a real installation.
+services:
+  seed:
+    image: postgres:18
+    environment: { PGPASSWORD: "${DB_ADMIN_PASSWORD:?}" }
+    entrypoint: ["bash", "-ceu"]
+    # A restart keeps what visitors entered: the invented data is loaded only into an empty system.
+    command: ['p="psql -h db -U postgres -d medisentria"; if [ "$$($$p -Atc "select count(*) from access_grant")" = 0 ]; then $$p -q -v ON_ERROR_STOP=1 --single-transaction -f /seed.sql -f /demo-data.sql > /dev/null; fi']
+    volumes: ["../dev/seed/synthetic-tenant.sql:/seed.sql:ro", "./demo/demo-data.sql:/demo-data.sql:ro"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+  idp:
+    image: node:22-alpine
+    user: node
+    read_only: true
+    command: ["node", "/idp.mjs"]
+    environment: { IDP_BIND: 0.0.0.0, IDP_BASE: "${DEMO_URL:?}", IDP_RETURN_TO: "${DEMO_URL:?}/" }
+    volumes: ["../dev/synthetic-idp.mjs:/idp.mjs:ro"]
+    restart: unless-stopped
+  app:
+    depends_on:
+      seed: { condition: service_completed_successfully }
+      idp: { condition: service_started }
+  web:
+    volumes: ["${DEMO_NGINX:?}:/etc/nginx/extra:ro"]
+    depends_on: [idp]

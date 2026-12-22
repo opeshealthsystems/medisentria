@@ -95,7 +95,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
   test('an officer reports a case; an unmatched code is held, never matched broadly', async ({ browser }) => {
     const officer = await asUser(browser, 'officer.synthetic', '/surveillance/cases');
     const report = async (code: string, evidence: string) => {
-      await officer.getByLabel('Evidence reference').fill(evidence);
+      await officer.getByLabel('Evidence reference', { exact: true }).fill(evidence);
       await officer.getByLabel('Person link (reference only)').fill('link:synthetic-1');
       await officer.getByLabel('Condition code', { exact: true }).fill(code);
       await officer.getByLabel('Event date and time').fill(localStamp(-0.1));
@@ -195,7 +195,7 @@ test.describe.serial('malaria programme on the real stack', () => {
   test('a confirmed episode is linked, evidence is attached, and the programme figures come from the episode record', async ({ browser }) => {
     test.setTimeout(120_000);
     const officer = await asUser(browser, 'officer.synthetic', '/surveillance/cases');
-    await officer.getByLabel('Evidence reference').fill('evidence:real-malaria-1');
+    await officer.getByLabel('Evidence reference', { exact: true }).fill('evidence:real-malaria-1');
     await officer.getByLabel('Person link (reference only)').fill('link:synthetic-malaria-1');
     await officer.getByLabel('Condition code', { exact: true }).fill('B50');
     await officer.getByLabel('Event date and time').fill(localStamp(-0.1));
@@ -441,6 +441,16 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await national.getByRole('button', { name: 'Export reviewed snapshot' }).click();
     await expect(national.locator('dd', { hasText: /^1$/ })).toBeVisible();
     await national.screenshot({ path: `${SHOTS}/dashboard-snapshot-en-desktop.png`, fullPage: true });
+    const explore = await asUser(browser, 'national.synthetic', '/dashboard');
+    const places = explore.getByRole('table', { name: 'By place' });
+    await expect(places.getByRole('row').filter({ hasText: 'Whole country' })).toBeVisible();
+    await explore.getByLabel('Programme', { exact: true }).selectOption('MALARIA');
+    await expect(places.getByRole('columnheader')).toHaveCount(5);
+    await expect(explore.locator('figure.trend')).toHaveCount(4);
+    await places.getByRole('link', { name: /^Open / }).first().click(); // a seeded synthetic region
+    await expect(explore.getByRole('navigation', { name: 'Selected place' })).toBeVisible();
+    await expect(places.getByRole('row').nth(1)).toBeVisible();
+    await explore.screenshot({ path: `${SHOTS}/dashboard-explore-en-desktop.png`, fullPage: true });
     const fr = await asUser(browser, 'national.synthetic', '/dashboard', 'fr');
     await fr.setViewportSize({ width: 390, height: 844 });
     await expect(fr.getByRole('heading', { level: 1 })).toContainText('Tableau de bord national');

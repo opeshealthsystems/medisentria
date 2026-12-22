@@ -156,6 +156,18 @@ public class GeographyService {
         return version(p.scope(), versionId);
     }
 
+    public static final int UNITS_PAGE = 100;
+    /** The areas held in one version (published or not), so a reviewer sees what they publish. Ordered by code; search matches code or name; pages are 0-based. */
+    @Transactional(readOnly = true)
+    public List<UnitView> versionUnits(Principal p, UUID versionId, String search, int page) {
+        gate.require(p, "GEOGRAPHY_READ", READ);
+        version(p.scope(), versionId); // a version of another organisation does not exist here
+        String q = search == null || search.isBlank() ? "" : Check.text(search, 100, "search").toLowerCase(Locale.ROOT);
+        return db.query("select level,code,name,parent_code,valid_from,valid_to from geography_unit where tenant_id=? and version_id=? and (position(? in lower(code))>0 or position(? in lower(name))>0) order by code limit ? offset ?",
+            (rs, i) -> new UnitView(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getObject(5, LocalDate.class), rs.getObject(6, LocalDate.class)),
+            p.scope().tenantId(), versionId, q, q, UNITS_PAGE, Check.page(page) * (long) UNITS_PAGE);
+    }
+
     /** Internal (not exposed over HTTP): is the code effective on this date in the published geography? */
     @Transactional(readOnly = true)
     public boolean isCodeEffective(Scope scope, String code, LocalDate date) {

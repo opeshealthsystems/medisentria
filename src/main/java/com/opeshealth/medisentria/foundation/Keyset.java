@@ -115,6 +115,15 @@ public final class Keyset {
         return new Page<>(pg.items().stream().map(view).toList(), pg.nextCursor());
     }
 
+    /**
+     * ofIds with the shared list filter: the period (on periodColumn) runs in SQL, status and search on each built row (see filled). keep receives the row; the service applies its gate before calling.
+     */
+    public static <T> Page<T> filteredIds(org.springframework.jdbc.core.JdbcTemplate db, String table, String idColumn, String atColumn, String periodColumn, UUID tenantId, ListFilter filter,
+                                          String cursor, Integer limit, java.util.function.Function<UUID, T> view, java.util.function.Predicate<T> keep) {
+        java.util.function.BiFunction<String, Integer, Page<T>> raw = (c, n) -> ofIds(db, table, idColumn, atColumn, ListFilter.period(periodColumn), tenantId, filter.periodBinds(), c, n, view);
+        return filter.scans() ? filled(cursor, limit, raw, keep) : raw.apply(cursor, limit);
+    }
+
     /** Reads every page of a list (for reports and other totals that must not depend on the page size). The fetch is called with (cursor, page size) and must not re-run the caller's gate. */
     public static <T> List<T> all(java.util.function.BiFunction<String, Integer, Page<T>> fetch) {
         List<T> out = new ArrayList<>();

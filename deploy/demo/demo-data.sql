@@ -1,0 +1,53 @@
+-- Twelve months of invented activity for the demonstration only, on top of dev/seed/synthetic-tenant.sql. No real place, person or event.
+\set ON_ERROR_STOP on
+do $$
+declare t uuid := '11111111-1111-4111-8111-111111111111'; pol uuid := gen_random_uuid(); chol uuid := gen_random_uuid(); def uuid := gen_random_uuid(); sch uuid := gen_random_uuid(); child uuid := gen_random_uuid();
+  f uuid; s uuid; e uuid; r uuid; n uuid; d uuid; at timestamptz; cases int; m int; i int; k int; season int[] := array[3,3,4,6,8,9,8,6,5,4,3,3];
+begin
+  insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,proposed_by,definition_version,criteria) values
+    (t,pol,'ICD-10-WHO','2019','B50',48,'demo:basis','demo',1,'Invented rule for the demonstration'), (t,chol,'ICD-10-WHO','2019','A00',24,'demo:basis','demo',1,'Invented rule for the demonstration');
+  insert into case_policy_event(tenant_id,policy_id,state,actor,approval_ref) values (t,pol,'APPROVED','demo','demo:approval'), (t,chol,'APPROVED','demo','demo:approval');
+  insert into malaria_definition(tenant_id,definition_id,policy_id,proposed_by) values (t,def,pol,'demo');
+  insert into malaria_definition_event(tenant_id,definition_id,state,actor,approval_ref) values (t,def,'APPROVED','demo','demo:approval');
+  insert into imm_schedule(tenant_id,schedule_id,name,version_label,proposed_by) values (t,sch,'Invented demonstration schedule','demo-1','demo');
+  insert into imm_schedule_dose(tenant_id,schedule_id,vaccine_code,dose_number,min_age_days,min_interval_days,due_days,overdue_grace_days) values (t,sch,'PENTA',1,42,null,42,28),(t,sch,'PENTA',2,70,28,70,28);
+  insert into imm_schedule_event(tenant_id,schedule_id,state,actor,approval_ref) values (t,sch,'APPROVED','demo','demo:approval');
+  for m in 0..11 loop
+    for i in 1..4 loop
+      f := ('55555555-5555-4555-8555-55555555000' || i)::uuid;
+      cases := season[1 + (extract(month from now() - make_interval(months => m))::int - 1)] + (i * 3 + m) % 3 - case when i = 4 then 3 else 0 end;
+      for k in 1..greatest(cases, 0) loop
+        at := least(date_trunc('month', now() - make_interval(months => m)) + make_interval(days => (k * 5 + i) % 27, hours => 9), now() - interval '2 hours');
+        s := gen_random_uuid(); e := gen_random_uuid(); r := gen_random_uuid();
+        insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,ingested_by,ingested_at) values (t,s,f,'demo:evidence-'||s,'1','link:demo-'||s,'ICD-10-WHO','2019','B50',at,'demo',at + interval '1 hour');
+        insert into case_signal_event(tenant_id,signal_id,state,classification,policy_id,actor,occurred_at) values (t,s,'CLASSIFIED','CONFIRMED',pol,'demo',at + interval '1 hour');
+        insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by,opened_at) values (t,e,'link:demo-'||s,'ICD-10-WHO','2019','B50','demo',at);
+        insert into episode_signal_link(tenant_id,episode_id,signal_id,action,actor) values (t,e,s,'LINKED','demo');
+        insert into malaria_record(tenant_id,record_id,episode_id,definition_id,created_by,created_at) values (t,r,e,def,'demo',at);
+        insert into malaria_evidence(tenant_id,evidence_id,record_id,kind,evidence_ref,result_code,occurred_on,actor,recorded_at) values (t,gen_random_uuid(),r,'TEST','demo:test',case when k % 5 = 0 then 'NEGATIVE' else 'POSITIVE' end,at,'demo',at);
+        if m > 0 then insert into malaria_evidence(tenant_id,evidence_id,record_id,kind,evidence_ref,result_code,occurred_on,actor,recorded_at) values (t,gen_random_uuid(),r,'OUTCOME','demo:outcome',case when k = 7 then 'DIED' else 'RECOVERED' end,at + interval '6 days','demo',at + interval '6 days'); end if;
+      end loop;
+      for k in 1..(1 + (m + i) % 4) loop -- suspected cholera, each with its notification to the authority
+        at := least(date_trunc('month', now() - make_interval(months => m)) + make_interval(days => (k * 7 + i) % 27, hours => 11), now() - interval '3 hours');
+        s := gen_random_uuid(); n := gen_random_uuid();
+        insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,ingested_by,ingested_at) values (t,s,f,'demo:evidence-'||s,'1','link:demo-'||s,'ICD-10-WHO','2019','A00',at,'demo',at + interval '2 hours');
+        insert into case_signal_event(tenant_id,signal_id,state,classification,policy_id,actor,occurred_at) values (t,s,'CLASSIFIED','SUSPECTED',chol,'demo',at + interval '2 hours');
+        insert into notification(tenant_id,notification_id,signal_id,recipient_ref,legal_basis,deadline,created_by,created_at) values (t,n,s,'demo:health-authority','demo:basis',at + interval '24 hours','demo',at + interval '2 hours');
+        insert into notification_event(tenant_id,notification_id,state,actor,occurred_at) values (t,n,'DRAFT','demo',at + interval '2 hours');
+        if k <> 3 and m > 0 then
+          insert into notification_event(tenant_id,notification_id,state,route,actor,occurred_at) values (t,n,'SENT','FACILITY','demo',at + interval '5 hours');
+          insert into notification_event(tenant_id,notification_id,state,receipt_ref,actor,occurred_at) values (t,n,'ACKNOWLEDGED','demo:receipt-'||k,'demo',at + interval '9 hours');
+        end if;
+      end loop;
+    end loop;
+  end loop;
+  for i in 1..60 loop -- invented children, two doses each
+    child := gen_random_uuid(); f := ('55555555-5555-4555-8555-55555555000' || (1 + i % 4))::uuid; at := now() - make_interval(days => 20 + (i * 53) % 330);
+    insert into imm_person(tenant_id,person_id,family_name,given_name,birth_date,gender,family_key,created_by,created_at) values (t,child,'Demo'||chr(65 + i % 26)||chr(65 + i / 26),'Child'||i,(at - interval '50 days')::date,'unknown','DEMO','demo',at);
+    for k in 1..2 loop
+      if at + make_interval(days => 30 * (k - 1)) < now() then
+        insert into imm_dose(tenant_id,dose_id,person_id,schedule_id,vaccine_code,dose_number,administered_at,facility_ref,source,evidence_ref,recorded_by,created_at) values (t,gen_random_uuid(),child,sch,'PENTA',k,at + make_interval(days => 30 * (k - 1)),'facility:'||f,'ADMINISTERED','demo:dose','demo',at + make_interval(days => 30 * (k - 1)));
+      end if;
+    end loop;
+  end loop;
+end $$;

@@ -49,3 +49,26 @@
 
 /* A verdict pill carries a full sentence (audit verification): let it wrap inside the card instead of running off a narrow screen. */
 .mc .audit-verdict .badge { max-width:100%; white-space:normal; overflow-wrap:anywhere; align-items:flex-start; }
+
+/* Monthly trends: one small column chart per measure, single navy series, value always read out as text above. */
+.trend-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:var(--space-4); margin:0 0 var(--space-3); }
+.trend { margin:0; min-width:0; padding:var(--space-4); border:1px solid var(--color-border); border-radius:var(--radius-card); background:var(--color-surface); }
+.trend figcaption { font-size:var(--font-size-sm); font-weight:600; color:var(--color-text); overflow-wrap:anywhere; }
+.trend .trend-read { margin:var(--space-1) 0 var(--space-3); min-height:1.875rem; }
+.trend-read strong { font-size:var(--font-size-h2); color:var(--color-heading); }
+.trend-plot { position:relative; height:96px; border-top:1px solid var(--color-border); border-bottom:1px solid var(--color-control-border); touch-action:pan-y; }
+.trend-plot:focus-visible { outline:2px solid var(--color-focus); outline-offset:var(--focus-offset); }
+.trend-max { position:absolute; top:0; inset-inline-start:0; font-size:.75rem; line-height:1rem; color:var(--color-muted); }
+.trend-bars { display:flex; height:100%; padding-top:1rem; box-sizing:border-box; }
+.trend-slot { flex:1 1 0; min-width:0; height:100%; display:flex; align-items:flex-end; justify-content:center; padding:0 1px; }
+.trend-slot.on { background:var(--color-selected-bg); }
+.trend-bar { display:block; width:100%; max-width:24px; background:var(--color-primary); border-radius:4px 4px 0 0; }
+.trend-gap { display:block; width:100%; max-width:24px; height:6px; border:1px dashed var(--color-control-border); border-bottom:0; box-sizing:border-box; }
+.trend-axis { display:flex; justify-content:space-between; gap:var(--space-2); margin-top:var(--space-1); font-size:.75rem; line-height:1rem; }
+.trend-key { display:flex; align-items:center; gap:var(--space-2); font-size:var(--font-size-sm); }
+.trend-key .trend-gap { flex:none; width:16px; }
+.trend-numbers { margin:0 0 var(--space-4); }
+.trend-numbers summary { display:inline-flex; align-items:center; min-height:var(--target-min); cursor:pointer; color:var(--color-link); font-weight:600; }
+.place-path ol { display:flex; flex-wrap:wrap; gap:var(--space-1) var(--space-2); list-style:none; margin:0 0 var(--space-3); padding:0; }
+.place-path li + li::before { content:'/'; margin-inline-end:var(--space-2); color:var(--color-muted); }
+@media (min-width:768px) { .place-table th:first-child, .place-table td:first-child { min-width:12rem; } }

@@ -102,4 +102,17 @@ class GeographyServiceIntegrationTest extends FoundationTestBase {
         assertEquals(1, geography.exportCsv(principal(other.tenant(), other.steward()), LocalDate.of(2025, 6, 1)).split("\n").length, "other tenant sees nothing");
         assertThrows(FoundationExceptions.Denied.class, () -> geography.exportCsv(principal(a.tenant(), subject("nobody")), LocalDate.of(2025, 6, 1)));
     }
+
+    @Test void aReviewerSeesTheAreasOfAnUnpublishedVersion() {
+        Actors a = actors(), other = actors(); UUID v = UUID.randomUUID();
+        geography.importVersion(principal(a.tenant(), a.steward()), new ImportCommand(v, "CM", "authority:synthetic-1", D2024, units("District One")));
+        var reviewer = principal(a.tenant(), a.reviewer());
+        assertEquals(List.of("SYN-D1", "SYN-H1", "SYN-R1"), geography.versionUnits(reviewer, v, null, 0).stream().map(GeographyService.UnitView::code).toList());
+        var one = geography.versionUnits(reviewer, v, "district ONE", 0).getFirst();
+        assertEquals("SYN-R1", one.parentCode()); assertEquals(D2020(), one.validFrom()); assertNull(one.validTo());
+        assertTrue(geography.versionUnits(reviewer, v, null, 1).isEmpty()); assertTrue(geography.versionUnits(reviewer, v, "%", 0).isEmpty(), "wildcards are plain text");
+        assertThrows(FoundationExceptions.Missing.class, () -> geography.versionUnits(principal(other.tenant(), other.reviewer()), v, null, 0), "another organisation's version does not exist here");
+        assertThrows(FoundationExceptions.Denied.class, () -> geography.versionUnits(principal(a.tenant(), subject("none")), v, null, 0));
+        assertThrows(IllegalArgumentException.class, () -> geography.versionUnits(reviewer, v, null, -1));
+    }
 }

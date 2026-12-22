@@ -69,6 +69,7 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
     [/\/settings\/visible$/, json({ smallCountThreshold: 5 })],
     [/\/access\/grants$/, json([grant])], [/\/access\/grants\/[0-9a-f-]{36}$/, json({ grant, requestedAt: '2026-01-01T09:00:00Z', decisions: [{ state: 'APPROVED', actor: 'approver-1', approvalRef: 'approval:history-1', occurredAt: '2026-01-01T10:00:00Z' }] })], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
     [/\/facilities\/review-queue/, json({ items: [{ ...facility, licenceRef: 'LIC-1', representativeRef: 'REP-1' }], nextCursor: null })], [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)], [/\/api\/v1\/foundation\/facilities(\?.*)?$/, json([facility])],
+    [/\/geography\/versions\/[0-9a-f-]{36}\/units(\?.*)?$/, json([{ level: 'REGION', code: 'CE', name: 'Centre', parentCode: null, validFrom: '2026-01-01', validTo: null }])], [/\/terminology\/releases\/[0-9a-f-]{36}\/concepts(\?.*)?$/, json([{ systemUri: 'http://loinc.org', version: '1', code: '1-1', display: 'Synthetic wording', language: 'en', releaseId: ID }])],
     [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/[0-9a-f-]{36}$/, json(version)], [/\/terminology\/releases\/[0-9a-f-]{36}$/, json(release)], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
     [/\/terminology\/releases$/, json([release])], [/\/terminology\/history\?/, json([{ seq: 1, action: 'PUBLISH', releaseId: ID, previousReleaseId: null, approvalRef: 'approval:pub-1', actor: 'reviewer-1', occurredAt: '2026-01-01T10:00:00Z' }])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
     [/\/audit\/register\/\d+$/, json(auditRow)], [/\/audit\/register\?/, json({ items: [auditRow], nextBeforeSeq: null })], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
@@ -744,7 +745,10 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     '/api/v1/surveillance/notifications$': (r: Route) => r.fulfill({ json: [notification] }),
     '/api/v1/surveillance/notifications/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: notification }),
     '/api/v1/surveillance/report$': (r: Route) => r.fulfill({ json: { signalsPendingClassification: 1, quarantined: 0, classified: 0, averageIngestionLatencyMinutes: null, notificationsAcknowledgedOnTime: 0, notificationsAwaitingReceipt: 0, notificationsOverdue: 1, notificationsEscalated: 0 } }),
-    '/api/v1/surveillance/episodes$': (r: Route) => r.fulfill({ json: [episode, { ...episode, episodeId: EP2, conditionCode: 'B54', patientLink: 'link:2', effectiveClassification: 'PROBABLE', derivedClassification: 'PROBABLE', correctedClassification: null, correctionReason: null }] }),
+    '/api/v1/surveillance/episodes$': (r: Route) => { // filters like the server
+      const q = new URL(r.request().url()).searchParams, status = q.get('status'), text = q.get('search')?.toLowerCase();
+      return r.fulfill({ json: [episode, { ...episode, episodeId: EP2, conditionCode: 'B54', patientLink: 'link:2', effectiveClassification: 'PROBABLE', derivedClassification: 'PROBABLE', correctedClassification: null, correctionReason: null }].filter((e) => (!status || e.effectiveClassification === status) && (!text || e.conditionCode.toLowerCase().includes(text) || e.patientLink.toLowerCase().includes(text))) });
+    },
     '/api/v1/surveillance/episodes/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: episode }),
     '/api/v1/surveillance/episode-report$': (r: Route) => r.fulfill({ json: { episodesByEffectiveClassification: { CONFIRMED: 2 }, episodesWithoutActiveSignals: 0, corrected: 1 } }),
     '/api/v1/episodes/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: [{ episodeId: ID, actor: 'clerk-1', command: { eventId: ID, revision: 1, codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', recordedClassification: 'SUSPECTED', evidenceRef: ID, retracted: false } }] }),
@@ -762,13 +766,33 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(reg.getByRole('row')).toHaveCount(2);
     await expect(reg).toContainText('B54');
     await page.getByLabel('Current classification').selectOption('');
+    expect(new URL(page.url()).search).toBe('');
     await page.getByLabel('Condition or person link').fill('a00');
+    await page.getByLabel('Condition or person link').press('Enter');
     await expect(reg.getByRole('row')).toHaveCount(2);
     await reg.getByRole('link', { name: 'Open episode' }).click();
     await expect(page).toHaveURL(new RegExp(`/surveillance/overview/records/${ID}$`));
     await expect(page.getByText('LAB_REVIEW')).toBeVisible();
     await expect(page.getByRole('table', { name: 'Recorded evidence history' })).toContainText('clerk-1');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('signal and notification lists send date, status and search filters to the server; the search text stays out of the address', async ({ page }) => {
+    const asked: string[] = [];
+    await stub(page, [...caps, 'surveillance.overview.read'], { ...handlers, '/api/v1/surveillance/signals$': (r: Route) => { const q = new URL(r.request().url()).search; asked.push(q); return r.fulfill({ json: q.includes('RETRACTED') ? [] : [signal] }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/cases');
+    await page.getByLabel('From date').fill('2026-03-10');
+    await page.getByLabel('To date').fill('2026-03-01'); // before the start: the start follows
+    await expect(page.getByLabel('From date')).toHaveValue('2026-03-01');
+    await page.getByLabel('Condition or evidence reference').fill('evidence:x');
+    await page.getByLabel('Condition or evidence reference').press('Enter');
+    await expect.poll(() => asked.at(-1)).toBe('?from=2026-03-01&to=2026-03-01&search=evidence%3Ax');
+    expect(page.url()).toContain('from=2026-03-01'); expect(page.url()).not.toContain('evidence');
+    await page.getByLabel('Show', { exact: true }).selectOption('RETRACTED');
+    await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect.poll(() => asked.at(-1)).toBe('');
+    await expect(page.getByLabel('Condition or evidence reference')).toHaveValue('');
   });
   test('surveillance overview shows the counts, looks up recorded evidence and reports the evidence snapshot', async ({ page }) => {
     await stub(page, [...caps, 'surveillance.overview.read', 'surveillance.overview.report.read'], handlers);
@@ -970,7 +994,7 @@ test.describe('facility performance pages (stubbed API; real-API evidence is in 
     await signIn(page, '/sign-in');
     await page.goto('/reports/facility-performance');
     await expect(page.getByRole('heading', { level: 1, name: 'Facility performance' })).toBeVisible();
-    await expect(page.getByText('No report received').first()).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'No report received' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Register obligation' })).toBeVisible();
     await page.goto(`/reports/facility-performance/records/${ID}`);
     await expect(page.getByText('This is not the same as zero cases.')).toBeVisible();
@@ -990,6 +1014,15 @@ test.describe('facility performance pages (stubbed API; real-API evidence is in 
   });
 });
 
+test('area versions and code-set releases list what they hold before anyone approves them', async ({ page }) => {
+  await stub(page, ['administrative-areas.read', 'code-sets.read']);
+  await signIn(page, '/sign-in');
+  await page.goto(`/administrative-areas/records/${ID}`);
+  await expect(page.getByRole('table', { name: 'Areas in this version' })).toContainText('Centre');
+  await page.goto(`/code-sets/records/${ID}`);
+  await expect(page.getByRole('table', { name: 'Codes in this release' })).toContainText('Synthetic wording');
+});
+
 test.describe('national dashboard pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const feeds = [{ source: 'SURVEILLANCE', lastReceived: null, freshness: 'NO_DATA' }, { source: 'MALARIA', lastReceived: '2026-11-01T10:00:00Z', freshness: 'STALE' }, { source: 'IMMUNISATION', lastReceived: '2026-12-08T10:00:00Z', freshness: 'FRESH' }];
   const figures = [
@@ -997,8 +1030,21 @@ test.describe('national dashboard pages (stubbed API; real-API evidence is in th
     { key: 'MALARIA_CONFIRMED_CASES', value: null, status: 'SUPPRESSED', source: 'MALARIA', freshness: 'STALE' },
     { key: 'IMMUNISATION_PEOPLE', value: 0, status: 'OK', source: 'IMMUNISATION', freshness: 'FRESH' }];
   const snap = { snapshotId: ID, definitionVersion: 'v1', recipientRef: 'recipient:ministry', smallCellThreshold: 5, generatedBy: 'national', state: 'DRAFT', limitsAcknowledged: false, hasStaleOrSilentFeed: true, figures, feeds, exports: 0 };
+  /** Answers like the server: three months, a withheld month, a region that never reported, and the districts of a chosen region. */
+  const explore = (q: URLSearchParams) => {
+    const area = q.get('area'), to = q.get('to') ?? '2026-12';
+    const back = (n: number) => { const [y, m] = to.split('-').map(Number); return new Date(Date.UTC(y, m - 1 - n, 1)).toISOString().slice(0, 7); };
+    const ok = (value: number) => ({ value, status: 'OK' }), held = { value: null, status: 'SUPPRESSED' }, none = { value: null, status: 'NO_DATA' };
+    const all = [['SURVEILLANCE_SIGNALS_CLASSIFIED', 'SURVEILLANCE', 40], ['MALARIA_CONFIRMED_CASES', 'MALARIA', 25]] as const;
+    const measures = all.filter(([, s]) => !q.get('programme') || q.get('programme') === s).map(([key, source, n]) => ({ key, source, freshness: 'FRESH', total: ok(area ? n - 15 : n), trend: [{ month: back(2), ...ok(n - 5) }, { month: back(1), ...held }, { month: back(0), ...ok(5) }] }));
+    const cells = (c: object) => measures.map(() => c);
+    const r1 = { code: 'CM-CE', name: 'Centre', level: 'REGION' }, r2 = { code: 'CM-LT', name: 'Littoral', level: 'REGION' };
+    return { from: q.get('from'), to, programme: q.get('programme'), area: area ? r1 : null, path: area ? [r1] : [], regions: [r1, r2], rowLevel: area ? 'DISTRICT' : 'REGION', measures, smallCellThreshold: 5, generatedAt: '2026-12-09T10:00:00Z',
+      rows: area ? [{ kind: 'AREA', code: 'CM-CE-1', name: 'Mfou', cells: cells(ok(10)) }] : [{ kind: 'AREA', ...r1, cells: cells(ok(25)) }, { kind: 'AREA', ...r2, cells: cells(none) }, { kind: 'UNPLACED', code: null, name: null, cells: cells(held) }] };
+  };
   const handlers = {
     '/api/v1/dashboard/figures$': (r: Route) => r.fulfill({ json: { figures, feeds, smallCellThreshold: 5, generatedAt: '2026-12-09T10:00:00Z' } }),
+    '/api/v1/dashboard/explore$': (r: Route) => r.fulfill({ json: explore(new URL(r.request().url()).searchParams) }),
     '/api/v1/dashboard/snapshots$': (r: Route) => r.fulfill({ json: [snap] }),
     '/api/v1/dashboard/snapshots/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: snap }),
   };
@@ -1007,10 +1053,11 @@ test.describe('national dashboard pages (stubbed API; real-API evidence is in th
     await signIn(page, '/sign-in');
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', { level: 1, name: 'National dashboard' })).toBeVisible();
-    await expect(page.getByText('Not configured at the source')).toBeVisible();
-    await expect(page.getByText('Withheld (small count)')).toBeVisible();
-    await expect(page.getByRole('cell', { name: '0', exact: true })).toHaveCount(1); // only the genuinely configured zero
-    await expect(page.getByText('No data received').first()).toBeVisible();
+    const figuresTable = page.getByRole('table', { name: 'Figures' });
+    await expect(figuresTable.getByText('Not configured at the source')).toBeVisible();
+    await expect(figuresTable.getByText('Withheld (small count)')).toBeVisible();
+    await expect(figuresTable.getByRole('cell', { name: '0', exact: true })).toHaveCount(1); // only the genuinely configured zero
+    await expect(figuresTable.getByText('No data received').first()).toBeVisible();
     await expect(page.getByText('At least one data feed is silent or stale.').first()).toBeVisible();
     await page.goto(`/dashboard/records/${ID}`);
     await expect(page.getByText('Awaiting review').first()).toBeVisible();
@@ -1019,6 +1066,36 @@ test.describe('national dashboard pages (stubbed API; real-API evidence is in th
     await page.goto('/dashboard/reports');
     await expect(page.getByRole('table', { name: 'Snapshots' })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('period, programme and region can be chosen, places drill down, and the trend reads out by keyboard', async ({ page }) => {
+    await stub(page, ['dashboard.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/dashboard');
+    const places = page.getByRole('table', { name: 'By place' });
+    await expect(places.getByRole('row').filter({ hasText: 'Littoral' })).toContainText('No data received'); // never a zero
+    await expect(places.getByRole('row').filter({ hasText: 'Facility not registered in a region' })).toContainText('Withheld (small count)');
+    const trend = page.getByRole('group', { name: /^Malaria confirmed cases, by month/ });
+    await trend.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('figure', { hasText: 'Malaria confirmed cases' }).locator('.trend-read')).toContainText('Withheld (small count)');
+    await page.getByText('Show the monthly numbers').click();
+    await expect(page.getByRole('table', { name: 'Monthly trend' })).toContainText('35');
+    await page.getByLabel('Programme', { exact: true }).selectOption('MALARIA');
+    await expect(places.getByRole('columnheader')).toHaveCount(2);
+    await page.getByRole('link', { name: 'Open Centre' }).click();
+    await expect(places.getByRole('row').filter({ hasText: 'Mfou' })).toContainText('10');
+    await expect(page).toHaveURL(/programme=MALARIA.*area=CM-CE/);
+    await expect(page.getByLabel('Region', { exact: true })).toHaveValue('CM-CE');
+    await page.reload(); // the choice survives a refresh
+    await expect(page.getByRole('navigation', { name: 'Selected place' })).toContainText('Centre');
+    await page.goBack();
+    await expect(places.getByRole('row').filter({ hasText: 'Littoral' })).toBeVisible();
+    const from = page.getByLabel('From month'), to = page.getByLabel('To month');
+    const older = await to.locator('option').nth(20).getAttribute('value');
+    await to.selectOption(older!); // before the start month: the start follows
+    await expect(from).toHaveValue(older!);
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    expect(new URL(page.url()).search).toBe('');
   });
   test('French labels', async ({ page }) => {
     await stub(page, ['dashboard.read'], handlers);
@@ -3071,7 +3148,7 @@ test.describe('shared styling components (stubbed API)', () => {
   });
 
   test('the dashboard says nothing is waiting when no queue applies to the user', async ({ page }) => {
-    await stub(page, ['dashboard.read'], { '/api/v1/dashboard/figures$': (r: Route) => r.fulfill({ json: { figures: [], feeds: [], smallCellThreshold: 5, generatedAt: '2026-12-09T10:00:00Z' } }) });
+    await stub(page, ['dashboard.read'], { '/api/v1/dashboard/figures$': (r: Route) => r.fulfill({ json: { figures: [], feeds: [], smallCellThreshold: 5, generatedAt: '2026-12-09T10:00:00Z' } }), '/api/v1/dashboard/explore$': (r: Route) => r.fulfill({ json: { path: [], regions: [], rows: [], measures: [], rowLevel: 'REGION', smallCellThreshold: 5 } }) });
     await signIn(page);
     await page.goto('/dashboard');
     await expect(page.getByRole('region', { name: 'Work waiting' }).getByText('Nothing waiting.')).toBeVisible();

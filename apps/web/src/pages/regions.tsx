@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, downloadCsv } from '../api';
 import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
+import { HeldRows } from '../components/HeldRows';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
@@ -12,7 +13,7 @@ import { dictionaries, type Key, type Lang } from '../i18n';
 
 interface Version { versionId: string; countryCode: string; authorityRef: string; effectiveFrom: string; status: string; unitCount: number }
 interface Report { versions: Version[]; unmappedFacilities: number; unmappedFacilityRefs: string[] }
-interface Unit { level: string; code: string; name: string; parentCode: string | null }
+interface Unit { level: string; code: string; name: string; parentCode: string | null; validFrom?: string | null; validTo?: string | null }
 interface Comparison { added: string[]; removed: string[]; changed: string[] }
 
 const levelName = (level: string, lang: Lang): string => dictionaries[lang][`maplevel.${level}` as Key] ?? level;
@@ -102,6 +103,8 @@ export function RegionsRecord({ id }: { id?: string }) {
           </dl>
         </Section>
       )}
+      {v && <HeldRows<Unit> title={t('regHeld')} path={`/geography/versions/${encodeURIComponent(v.versionId)}/units`} head={[t('regUnitCode'), t('regUnitName'), t('regUnitLevel'), t('regUnitParent'), t('regUnitFrom'), t('regUnitTo')]}
+        row={(u) => [u.code, u.name, levelName(u.level, lang), u.parentCode ?? '—', u.validFrom ?? '—', u.validTo ?? '—']} />}
       <Section title={t('regCompare')}>
         <Async load={diff}>{(d) => <><p>{t('added')}: {(d.added ?? []).join(', ') || '–'}</p><p>{t('removed')}: {(d.removed ?? []).join(', ') || '–'}</p><p>{t('changed')}: {(d.changed ?? []).join(', ') || '–'}</p></>}</Async>
       </Section>

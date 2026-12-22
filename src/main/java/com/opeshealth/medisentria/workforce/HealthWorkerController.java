@@ -29,4 +29,8 @@ class HealthWorkerController {
     @PostMapping("/workers/{id}/revoke") WorkerView revoke(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReasonBody b) { return service.revokeAssignment(Principal.from(jwt), id, b.reasonCode()); }
     @GetMapping("/workers/{id}/authority") Authority authority(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestParam String actionClass) { return service.authority(Principal.from(jwt), id, actionClass); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "health-workers-report", "workforce_registry", () -> service.report(Principal.from(jwt)));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

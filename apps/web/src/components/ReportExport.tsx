@@ -2,12 +2,13 @@ import { Download } from 'lucide-react';
 import { ApiError, getToken } from '../api';
 import { useAction } from './ui';
 import { useSession } from '../session';
+import { getConfig } from '../runtimeConfig';
 
 /** Fetches the CSV once; any failure (network or HTTP) is raised as an ApiError from that single response. */
 export async function fetchReportCsv(path: string, fetcher: typeof fetch = fetch): Promise<Blob> {
   const token = typeof sessionStorage === 'undefined' ? '' : (getToken() ?? '');
   let r: Response;
-  try { r = await fetcher(`/api/v1${path}`, { headers: { Authorization: `Bearer ${token}` } }); }
+  try { r = await fetcher(`${getConfig().apiBase}/api/v1${path}`, { headers: { Authorization: `Bearer ${token}` } }); }
   catch { throw new ApiError(0, 'NETWORK'); }
   if (!r.ok) {
     let reason = '';

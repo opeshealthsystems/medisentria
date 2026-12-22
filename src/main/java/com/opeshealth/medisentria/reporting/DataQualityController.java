@@ -25,4 +25,8 @@ class DataQualityController {
     @PostMapping("/issues/{id}/correction") IssueView correct(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CorrectBody b) { return service.reportCorrection(Principal.from(jwt), id, b.correctionRef()); }
     @PostMapping("/issues/{id}/verification") IssueView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody VerifyBody b) { return service.verify(Principal.from(jwt), id, b.accept()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "data-quality-report", "data_quality", () -> service.report(Principal.from(jwt)));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

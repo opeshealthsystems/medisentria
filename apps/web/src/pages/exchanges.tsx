@@ -7,6 +7,7 @@ import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface In { seq: number; sourceNamespace: string; eventId: string; sourceRef: string; sourceVersion: number; outcome: string; reason: string | null; receivedAt: string }
 interface Out { eventId: string; destination: string; purpose: string; contractVersion: string; state: string; attempts: number; createdAt: string }
@@ -94,6 +95,7 @@ export function ExchangesReports() {
         <Section title={t('exRejected')}>{Object.keys(x.rejectedByReason ?? {}).length === 0 ? <p className="muted">{t('exNone')}</p> : <Table caption={t('exRejected')} head={[t('perfReason'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.rejectedByReason ?? {}).map(([k, n]) => [t(`exr.${k}` as Key), String(n)])} />}</Section>
         <Section title={t('exCompleteness')}><Table caption={t('exCompleteness')} head={[t('exSource'), t('exAppliedCount'), t('exHighest')]} rows={Object.entries(x.appliedBySource ?? {}).map(([k, n]) => [k, String(n), `v${x.highestVersionBySource?.[k]}`])} /></Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${X}/report/export`} filename="exchanges-report.csv" />}
     </Page>
   );
 }

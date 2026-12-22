@@ -34,4 +34,8 @@ class SupportCaseController {
     @PostMapping("/cases/{id}/access/revoke") CaseView revoke(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody RevokeBody b) { return service.revokeAccess(Principal.from(jwt), id, b.reasonCode()); }
     @PostMapping("/cases/{id}/resolve") CaseView resolve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ResolveBody b) { return service.resolve(Principal.from(jwt), id, b.closureRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) { return service.report(Principal.from(jwt), from, to); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) Instant from, @RequestParam(required = false) Instant to) {
+        return exporter.csv(Principal.from(jwt), "support-incidents-report", "support_operations", () -> service.report(Principal.from(jwt), from, to));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

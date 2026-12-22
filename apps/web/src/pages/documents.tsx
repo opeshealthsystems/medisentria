@@ -8,6 +8,7 @@ import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Doc { docId: string; ownerRef: string; subjectRef: string; classification: string; contentType: string; retentionUntil: string; state: string; legalHold: boolean; latestVersion: number; sha256: string; sizeBytes: number; createdAt: string }
 interface Rep { byState: Record<string, number>; quarantined: number; infected: number; heldPastRetention: number; retentionExpiredNotDisposed: number }
@@ -108,6 +109,7 @@ export function DocumentsReports() {
           <Table caption={t('docExceptions')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('docQuarantined'), String(x.quarantined)], [t('docInfected'), String(x.infected)], [t('docHeldPast'), String(x.heldPastRetention)], [t('docExpired'), String(x.retentionExpiredNotDisposed)],
             ...Object.entries(x.byState ?? {}).map(([k, n]) => [t(`docs.${k}` as Key), String(n)])]} />
         </Section>)}</Async>
+      {r.data && <ReportExport path={`${D}/report/export`} filename="documents-report.csv" />}
     </Page>
   );
 }

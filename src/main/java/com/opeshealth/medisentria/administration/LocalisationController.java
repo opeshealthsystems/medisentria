@@ -29,4 +29,8 @@ class LocalisationController {
     @PostMapping("/releases/{id}/decision") ReleaseView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef(), b.reasonCode()); }
     @PostMapping("/releases/{id}/activation") ReleaseView activate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.activate(Principal.from(jwt), id); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "languages-report", "localisation", () -> service.report(Principal.from(jwt)));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

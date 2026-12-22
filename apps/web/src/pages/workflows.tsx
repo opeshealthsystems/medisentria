@@ -8,6 +8,7 @@ import { usePagedList } from '../components/usePagedList';
 import { label, parseLines, ROLE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface StateDef { key: string; kind: string; timeoutHours: number | null }
 interface TransitionDef { from: string; to: string; role: string }
@@ -130,6 +131,7 @@ export function FlowsReports() {
               rows={(x.stuck ?? []).map((s) => [s.subjectRef, s.workflowKey, s.state, `${s.hoursInState} / ${s.timeoutHours}`, <Link key={s.instanceId} className="btn small" to={paths.record('workflows', s.instanceId)}>{t('openRecord')}</Link>])} />)}
         </Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${W}/report/export`} filename="workflows-report.csv" />}
     </Page>
   );
 }

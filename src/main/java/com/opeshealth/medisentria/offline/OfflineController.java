@@ -31,4 +31,13 @@ class OfflineController {
     @GetMapping("/devices/{id}/transactions") ResponseEntity<List<TxView>> transactions(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.transactionsPage(Principal.from(jwt), id, cursor, limit).response(); }
     @PostMapping("/devices/{id}/transactions/{seq}/resolution") TxView resolve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable long seq, @RequestBody ResolveBody b) { return service.resolve(Principal.from(jwt), id, seq, b.decision(), b.rationaleRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "synchronisation-report", "offline_operations", () -> forExport(service.report(Principal.from(jwt))));
+    }
+    /** The CSV carries counts only, not the device identifiers. */
+    record ReportFile(java.util.Map<String, Long> devicesByState, long wipeOutstanding, long transactions, long applied, long conflictsOpen, java.util.Map<String, Long> rejectedByReason, long maxBacklogSeconds) {}
+    static ReportFile forExport(Report r) {
+        return new ReportFile(r.devicesByState(), r.wipeOutstanding(), r.transactions(), r.applied(), r.conflictsOpen(), r.rejectedByReason(), r.maxBacklogSeconds());
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

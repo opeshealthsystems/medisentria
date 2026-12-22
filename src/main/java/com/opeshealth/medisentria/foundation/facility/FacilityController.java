@@ -24,4 +24,15 @@ class FacilityController {
     }
     record SuspendBody(String reasonCode) {}
     @GetMapping("/report") FacilityService.Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "facilities-report", "registry_management", () -> forExport(service.report(Principal.from(jwt))));
+    }
+    /** The CSV holds the columns the report page shows: no submitter, representative or licence references. */
+    record ReportLine(String officialCode, String state, java.time.LocalDate licenceExpiry) {}
+    record ReportFile(java.util.List<ReportLine> verified, java.util.List<ReportLine> licenceExpiringWithin60Days) {}
+    static ReportFile forExport(FacilityService.Report r) {
+        java.util.function.Function<FacilityService.FacilityView, ReportLine> line = v -> new ReportLine(v.officialCode(), v.state(), v.licenceExpiry());
+        return new ReportFile(r.verified().stream().map(line).toList(), r.licenceExpiringWithin60Days().stream().map(line).toList());
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

@@ -11,6 +11,6 @@ Pinned commit: 3261fcca05fa1f0053f595788e1d7caf7a70b1e4 (identical blob at inspe
 
 Licence: the pinned tree contains no LICENSE or NOTICE file. Upstream headers name "Opes Health Systems" as author/architect. **Permission: OPES Health Systems, the owner of both HealthCore and MEDISENTRIA, has given permission to reuse HealthCore in MEDISENTRIA (stated by the owner in the build session, 2026-12-08).** A signed licence/notice file is still recommended for the release record (gate REL-01); until then do not redistribute outside the OPES private repositories.
 
-Compatibility: pure Java (regex) plus a Logback `MessageConverter`; no JPA, Liquibase, Spring or persistence dependency. Built with Java 25 and the Spring Boot 4.0.0 dependency BOM (Logback is `compileOnly`; the application provides it).
+Compatibility: pure Java (regex) plus a Logback `MessageConverter`; no JPA, Liquibase, Spring or persistence dependency. Built with Java 25 and the Spring Boot 4.0.0 dependency BOM (now 4.0.11, a patch upgrade for security fixes) (Logback is `compileOnly`; the application provides it).
 
 No upstream unit test exists for this class. Tests added here are MEDISENTRIA-authored (`PhiRedactionConverterTest`). Other adapted logic (audit hash chain, code-system patterns) lives in the product source and is listed in docs/engineering/healthcore-reuse-inventory.md.

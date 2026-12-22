@@ -6,7 +6,7 @@ import { AREAS } from '../src/routes';
 const caps = Array.from(new Set(AREAS.flatMap((a) => [...a.requires, ...(a.namespace ? [`${a.namespace}.read`, `${a.namespace}.report.read`] : [])])));
 const jwt = `x.${Buffer.from(JSON.stringify({ sub: 'tester' })).toString('base64url')}.y`;
 
-interface Reply { json: unknown; next?: string; hold?: Promise<void> }
+interface Reply { json: unknown; next?: string; hold?: Promise<void>; status?: number }
 type Stubs = Record<string, (u: URL) => Reply>;
 
 /** Stubbed API: paths are matched after /api/v1[/foundation]; everything else answers []. */
@@ -18,7 +18,7 @@ async function open(page: Page, path: string, stubs: Stubs) {
     if (p === '/access/me') return r.fulfill({ json: { subject: 'tester', roles: ['auditor'], capabilities: caps } });
     const reply = stubs[p]?.(u) ?? { json: [] };
     if (reply.hold) await reply.hold;
-    return r.fulfill({ json: reply.json, headers: reply.next ? { 'X-Next-Cursor': reply.next } : {} });
+    return r.fulfill({ status: reply.status ?? 200, json: reply.json, headers: reply.next ? { 'X-Next-Cursor': reply.next } : {} });
   });
   await page.goto(path);
 }
@@ -38,6 +38,15 @@ test('My work counts every page, and the bell says when there are more notificat
   await expect(figure('Lab results not yet linked')).toHaveText('3');
   await expect(figure('Outbreak responses open')).toHaveText('2');
   await expect(page.locator('.mc-count')).toHaveText('2+');
+});
+
+test('an overdue notification on a later page still raises the alert when there is no report figure', async ({ page }) => {
+  const note = (n: number, overdue: boolean) => ({ notificationId: `00000000-0000-4000-8000-00000000000${n}`, signalId: `s${n}`, deadline: '2026-01-03T10:00:00Z', state: 'SENT', overdue });
+  await open(page, '/my-work', {
+    '/surveillance/report': () => ({ json: {}, status: 500 }),
+    '/surveillance/notifications': two([note(1, false)], [note(2, true)]),
+  });
+  await expect(page.locator('.mc-alert')).toContainText('overdue');
 });
 
 test('malaria case definition chooser offers an approved policy from the second page', async ({ page }) => {

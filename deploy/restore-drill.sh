@@ -10,7 +10,8 @@ trap 'sql -d postgres -c "drop database if exists restore_drill" >/dev/null' EXI
 start=$(date +%s)
 plain | docker compose exec -T db pg_restore -U postgres -d restore_drill --exit-on-error
 counts="select format('select %L, count(*) from %I', tablename, tablename) from pg_tables where schemaname='public' order by tablename"
-count_all() { sql -d "$1" -c "$counts" | while read -r q; do sql -d "$1" -c "$q" </dev/null; done; }
+count_all() { sql -d "$1" -c "$counts" | sed 's/$/;/' | sql -d "$1"; } # one connection for every table
 live="$(count_all medisentria)"; restored="$(count_all restore_drill)"
+[ "$(echo "$live" | wc -l)" -gt 100 ] || { echo "RESTORE DRILL FAILED: too few tables were compared" >&2; exit 1; }
 if [ "$live" != "$restored" ]; then echo "RESTORE DRILL FAILED: row counts differ" >&2; diff <(echo "$live") <(echo "$restored") >&2 || true; exit 1; fi
 echo "Restore drill passed: $(echo "$live" | wc -l) tables match, $(( $(date +%s) - start )) seconds"

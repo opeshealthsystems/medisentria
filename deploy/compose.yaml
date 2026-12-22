@@ -30,6 +30,10 @@ services:
       db: { condition: service_healthy }
   app:
     image: medisentria-app:${RELEASE:-local}
+    # Country, data controller and related decisions (docs/release/country-profile.md). Without the file the Cameroon defaults apply.
+    env_file:
+      - path: ${COUNTRY_PROFILE:-./country-profile.env}
+        required: false
     environment:
       APP_BIND_ADDRESS: 0.0.0.0
       APP_DB_URL: jdbc:postgresql://db:5432/medisentria

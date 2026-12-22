@@ -314,6 +314,28 @@ class TenantSuspensionIntegrationTest extends FoundationTestBase {
         assertEquals(0, adminCount("select count(*) from episode_evidence where tenant_id=?", tenant));
     }
 
+    @Test void statusChangesToOneTenancyRunOneAtATime() throws Exception {
+        World w = new World();
+        w.suspend(REF);
+        var held = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var holder = pool.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(s -> {
+                db.query("select pg_advisory_xact_lock(hashtextextended(?,0))", rs -> null, "tenancy:" + w.register + ":" + w.tenancy);
+                held.countDown();
+                try { release.await(30, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ex) { throw new IllegalStateException(ex); }
+            }));
+            assertTrue(held.await(10, java.util.concurrent.TimeUnit.SECONDS));
+            var offboard = pool.submit(() -> lifecycle.offboard(principal(w.register, w.adm), w.tenancy, "export:syn", "revocation:syn"));
+            try {
+                assertThrows(java.util.concurrent.TimeoutException.class, () -> offboard.get(1, java.util.concurrent.TimeUnit.SECONDS));
+            } finally { release.countDown(); }
+            holder.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals("OFFBOARDED", offboard.get(10, java.util.concurrent.TimeUnit.SECONDS).status());
+        }
+        assertThrows(FoundationExceptions.Conflict.class, w::reactivate);
+    }
+
     @Test void anUnreadableTenantStatusRefusesTheRequest() {
         World w = new World();
         adminSql("revoke select on public.tenant_access_state from medisentria_runtime");

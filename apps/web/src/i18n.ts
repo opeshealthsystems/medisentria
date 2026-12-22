@@ -8544,6 +8544,8 @@ export const dictionaries: Record<Lang, Record<Key, string>> = { en, fr };
 
 export function translate(lang: Lang, key: Key, vars?: Record<string, string | number>): string {
   let text = dictionaries[lang][key] ?? dictionaries.en[key];
+  // A key built from an unexpected server value may have no text: leave it empty rather than crash the page.
+  if (typeof text !== 'string') return text;
   for (const [k, v] of Object.entries(vars ?? {})) text = text.replace(`{${k}}`, String(v));
   return text;
 }

@@ -13,7 +13,7 @@ export class ApiError extends Error {
 /** The server refused a sensitive action because the person has no recent two-step sign-in. */
 export const isStepUpRequired = (e: unknown): boolean => e instanceof ApiError && e.status === 403 && e.reason === 'STEP_UP_REQUIRED';
 
-/** Where the API lives: the same address as the app unless config.json sets apiBase. */
+/** Where the API lives: the same address as the app unless config.js sets apiBase. */
 const v1 = (): string => getConfig().apiBase + '/api/v1';
 const foundation = (): string => v1() + '/foundation';
 

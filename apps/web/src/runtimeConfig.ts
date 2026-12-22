@@ -62,19 +62,16 @@ let currentProblems: string[] = [];
 export const getConfig = (): RuntimeConfig => current;
 export const configProblems = (): readonly string[] => currentProblems;
 
-/** Reads /config.json once. Never throws: a missing, slow or broken file leaves the build-time values and defaults in force. */
-export async function loadRuntimeConfig(fetchImpl: typeof fetch = fetch, env: Record<string, unknown> = import.meta.env as Record<string, unknown>, timeoutMs = 4000): Promise<RuntimeConfig> {
+/** The name config.js sets on the window. */
+export const CONFIG_GLOBAL = '__MEDISENTRIA_CONFIG__';
+
+/** Reads what config.js put on the window, once, at start-up. Never throws: a missing, broken or hostile file leaves the build-time values and defaults in force. */
+export function initRuntimeConfig(scope: object = globalThis, env: Record<string, unknown> = import.meta.env as Record<string, unknown>): RuntimeConfig {
   let file: unknown = null;
-  // A stalled request must not leave the app on a blank page: give up after timeoutMs and start with the build-time values and defaults.
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), timeoutMs);
-  try {
-    const response = await fetchImpl('/config.json', { cache: 'no-store', headers: { Accept: 'application/json' }, signal: abort.signal });
-    if (response.ok && (response.headers.get('content-type') ?? '').includes('json')) file = await response.json();
-  } catch { /* no file, a slow one, or a broken one: use the build-time values */ } finally { clearTimeout(timer); }
+  try { file = (scope as Record<string, unknown>)[CONFIG_GLOBAL]; } catch { /* no file */ }
   const { config, problems } = resolveConfig(file, env);
   current = config; currentProblems = problems;
-  for (const p of problems) console.warn(`config.json: ${p}`);
+  for (const p of problems) console.warn(`config.js: ${p}`);
   return config;
 }
 

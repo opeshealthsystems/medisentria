@@ -1,6 +1,6 @@
 // Authorization-code sign-in with PKCE against the organisation's OpenID Connect provider (no client secret, nothing stored beyond this tab).
 import { getConfig } from './runtimeConfig';
-// Issuer and client id come from runtimeConfig (/config.json, then the build-time VITE_* values), so one build serves every environment.
+// Issuer and client id come from runtimeConfig (/config.js, then the build-time VITE_* values), so one build serves every environment.
 const issuerOf = (): string | undefined => getConfig().oidcIssuer || undefined;
 const clientOf = (): string => getConfig().oidcClientId;
 const KEY = 'medisentria.oidc';

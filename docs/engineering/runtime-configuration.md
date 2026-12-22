@@ -1,6 +1,6 @@
 # Runtime configuration (one build, every environment)
 
-The web app reads `/config.json` once at start-up. It sits next to the built app files (the `public/config.json` in the source is the shipped default). Edit that one file on the web server to point the same build at test, staging or live. No rebuild.
+The web app reads `/config.js` at start-up. It is a small script that sits next to the built app files (the `public/config.js` in the source is the shipped default) and sets one value on the page. `index.html` loads it before the app, so the settings are in place the instant the app starts: no extra request to wait for. Edit that one file on the web server to point the same build at test, staging or live. No rebuild.
 
 | Key | Meaning | Allowed values | If missing or empty |
 |---|---|---|---|
@@ -10,9 +10,10 @@ The web app reads `/config.json` once at start-up. It sits next to the built app
 
 Rules the app enforces
 - The file is public to every visitor. Never put a secret in it. Only the three keys above are read; anything else is ignored.
-- The request for the file is abandoned after 4 seconds; the app then starts with the build-time values and defaults. A value that fails its check is ignored, reported in the browser console as `config.json: ...`, and the default is used. The app always starts.
-- Precedence: `config.json`, then build-time `VITE_*` values (development), then the defaults.
-- Serve `config.json` with `Content-Type: application/json` and `Cache-Control: no-store` so a change takes effect on the next page load. A catch-all page that returns HTML for unknown files is treated as "no file".
+- A missing, broken or hostile file never stops the app: a value that fails its check is ignored, reported in the browser console as `config.js: ...`, and the default is used. The app always starts.
+- Precedence: `config.js`, then build-time `VITE_*` values (development), then the defaults.
+- Serve `config.js` with `Content-Type: application/javascript` and `Cache-Control: no-store` so a change takes effect on the next page load. If the server answers a missing file with the app's HTML page, the browser logs one script error and the defaults apply.
+- Format: keep it exactly one assignment, `window.__MEDISENTRIA_CONFIG__ = { oidcIssuer: "...", oidcClientId: "...", apiBase: "..." };`
 - If `apiBase` is a different origin from the app, the API server must allow that origin (CORS) and the sign-in redirect addresses registered with the provider must include `<app origin>/sign-in`. Most deployments avoid this by serving the API on the same address through a reverse proxy (leave `apiBase` empty).
 
 Not configurable here (deliberately)

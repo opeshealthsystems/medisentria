@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG, loadRuntimeConfig, resolveConfig, getConfig } from './runtimeConfig';
+import { CONFIG_GLOBAL, DEFAULT_CONFIG, getConfig, initRuntimeConfig, resolveConfig } from './runtimeConfig';
 
 describe('resolveConfig', () => {
   it('uses the defaults when there is no file and no build-time value', () => {
@@ -38,25 +38,18 @@ describe('resolveConfig', () => {
   });
 });
 
-describe('loadRuntimeConfig', () => {
-  const resp = (body: string, type = 'application/json', ok = true) => ({ ok, headers: { get: () => type }, json: async () => JSON.parse(body) }) as unknown as Response;
-  it('reads the file and exposes it through getConfig', async () => {
-    await loadRuntimeConfig((async () => resp('{"apiBase":"https://api.example.test"}')) as typeof fetch, {});
+describe('initRuntimeConfig (reads what /config.js put on the window)', () => {
+  it('reads the settings object and exposes it through getConfig', () => {
+    initRuntimeConfig({ [CONFIG_GLOBAL]: { apiBase: 'https://api.example.test' } }, {});
     expect(getConfig().apiBase).toBe('https://api.example.test');
   });
-  it('never throws: a missing file, a network error or a non-JSON page (a catch-all HTML page) leaves the defaults', async () => {
-    await loadRuntimeConfig((async () => resp('', 'application/json', false)) as typeof fetch, {});
-    expect(getConfig()).toEqual(DEFAULT_CONFIG);
-    await loadRuntimeConfig((async () => { throw new Error('offline'); }) as typeof fetch, {});
-    expect(getConfig()).toEqual(DEFAULT_CONFIG);
-    await loadRuntimeConfig((async () => resp('<html>', 'text/html')) as typeof fetch, {});
-    expect(getConfig()).toEqual(DEFAULT_CONFIG);
-  });
-  it('a request that never answers does not block start-up: it is abandoned after the timeout and the defaults apply', async () => {
-    const stalled = ((_url: string, init?: RequestInit) => new Promise((_res, rej) => { init?.signal?.addEventListener('abort', () => rej(new Error('aborted'))); })) as unknown as typeof fetch;
-    const started = Date.now();
-    await loadRuntimeConfig(stalled, { VITE_OIDC_ISSUER: 'https://env.example.test' }, 30);
-    expect(Date.now() - started).toBeLessThan(2000);
+  it('never throws: no file, a non-object or a hostile value leaves the build-time values and defaults', () => {
+    initRuntimeConfig({}, { VITE_OIDC_ISSUER: 'https://env.example.test' });
     expect(getConfig().oidcIssuer).toBe('https://env.example.test');
+    for (const bad of ['text', 7, null, [], () => 1]) { initRuntimeConfig({ [CONFIG_GLOBAL]: bad }, {}); expect(getConfig()).toEqual(DEFAULT_CONFIG); }
+    initRuntimeConfig({ get [CONFIG_GLOBAL](): unknown { throw new Error('boom'); } }, {});
+    expect(getConfig()).toEqual(DEFAULT_CONFIG);
+    initRuntimeConfig({ [CONFIG_GLOBAL]: { oidcIssuer: 'javascript:alert(1)', apiBase: 'http://evil.example.test' } }, {});
+    expect(getConfig()).toEqual(DEFAULT_CONFIG);
   });
 });

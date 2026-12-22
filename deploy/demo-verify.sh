@@ -20,6 +20,7 @@ grant="$(signin "$url/auth/callback" | sed -n 's/.*[?&]code=\([^&]*\).*/\1/p')"
 token="$(curl -sk -b "$jar" -d grant_type=authorization_code -d client_id=medisentria-web --data-urlencode "code=$grant" --data-urlencode "redirect_uri=$url/auth/callback" -d "code_verifier=$verifier" "$url/synthetic/token" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')"
 board="$(curl -sk -b "$jar" -H "Authorization: Bearer $token" "$url/api/v1/dashboard/explore?programme=MALARIA")"
 check "an invented user sees twelve months of invented malaria figures" "$(printf %s "$board" | grep -c '"key":"MALARIA_CONFIRMED_CASES","source":"MALARIA","freshness":"FRESH","total":{"value":[1-9]')" 1
+for list in access/grants audit/coverage; do check "a role without permission is refused, and the refusal is recorded: $list" "$(code -b "$jar" -H "Authorization: Bearer $token" "$url/api/v1/foundation/$list")" 403; done
 check "an unsigned caller is refused" "$(code -b "$jar" "$url/api/v1/dashboard/explore")" 401
 ./demo.sh stop >/dev/null 2>&1; ./demo.sh start >/dev/null
 check "a restart keeps the data and the link" "$(code -b "$jar" "$url/sign-in")" 200

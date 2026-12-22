@@ -7,6 +7,7 @@ import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Result { resultId: string; specimenRef: string; testCode: string; systemUri: string; methodCode: string; resultValue: string; interpretation: string; resultKind: string; sourceVersion: number; state: string; reasonCode: string | null; effective: boolean; confirmsCase: boolean; supersededByVersion: number | null; episodeId: string | null; linkStillConfirms: boolean; receivedBy: string; verifiedBy: string | null; receivedAt: string; verifiedAt: string | null }
 interface Denominator { denominatorId: string; testCode: string; period: string; testsPerformed: number; basisRef: string; state: string; proposedBy: string }
@@ -138,6 +139,7 @@ export function LaboratoryReports() {
   return (
     <Page areaKey="surveillanceLaboratory" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceLaboratory') })}>
       <Field label={t('lbPeriod')}>{(id) => <input id={id} type="month" value={period} onChange={(e) => setPeriod(e.target.value)} />}</Field>
+      <ReportExport path={`${A}/report/export?period=${encodeURIComponent(period)}`} filename="laboratory-report.csv" />
       <Async load={r}>{(x) => (
         <Section title={t('lbPositivity')}>
           <p className="muted">{t('lbReportHelp')}</p>

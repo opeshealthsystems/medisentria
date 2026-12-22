@@ -9,6 +9,7 @@ import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Threshold { thresholdId: string; conditionCode: string; windowDays: number; minCases: number; minCompletenessPercent: number; versionLabel: string; state: string; proposedBy: string }
 interface Evaluation { evaluationId: string; thresholdId: string; conditionCode: string; asOf: string; windowStart: string; caseCount: number; completenessPercent: number | null; outcome: string; review: string | null; reviewReason: string | null; note: string; createdAt: string }
@@ -107,6 +108,7 @@ export function AlertsReports() {
   const r = useLoad(() => api<Rep>('GET', `${A}/report`));
   return (
     <Page areaKey="surveillanceAlerts" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceAlerts') })}>
+      <ReportExport path={`${A}/report/export`} filename="alerts-report.csv" />
       <Async load={r}>{(x) => (
         <Section title={t('alSummary')}>
           <Table caption={t('alSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('alEvalCount'), String(x.evaluations)], [t('alSignals'), String(x.signals)], [t('alInconclusive'), String(x.inconclusive)], [t('alReviewed'), String(x.reviewed)], [t('alInvestigated'), String(x.investigated)], [t('alDismissed'), String(x.dismissed)], [t('alLatency'), `${x.meanHoursToReview} h`], [t('alFalse'), `${x.falseSignalPercent} %`]]} />

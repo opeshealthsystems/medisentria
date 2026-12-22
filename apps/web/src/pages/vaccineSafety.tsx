@@ -7,6 +7,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface OutcomeEvent { outcomeId: string; outcome: string; reviewRef: string; actor: string; at: string }
 interface AefiReport {
@@ -157,6 +158,7 @@ export function VaccineSafetyReports() {
   const r = useLoad(() => api<Rep>('GET', `${V}/report`));
   return (
     <Page areaKey="surveillanceVaccineSafety" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceVaccineSafety') })}>
+      <ReportExport path={`${V}/report/export`} filename="vaccine-safety-report.csv" />
       <Async load={r}>{(x) => (<>
         <Section title={t('vsSummary')}>
           <Table caption={t('vsSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('vsRepTotal'), String(x.reports)], [t('vsRepSerious'), String(x.serious)], [t('vsRepNonSerious'), String(x.nonSerious)], [t('vsRepUnknown'), String(x.unknownExposure)],

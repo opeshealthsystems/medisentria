@@ -8,6 +8,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface LevelRequest { requestId: string; level: string; reasonCode: string; requestedBy: string; requestedAt: string; state: string; authorityRef: string | null; decidedBy: string | null }
 interface Action { actionId: string; title: string; actionOwner: string; dueAt: string; state: string; overdue: boolean; outcomeRef: string | null; reasonCode: string | null }
@@ -181,6 +182,7 @@ export function EmergenciesReports() {
   const r = useLoad(() => api<Rep>('GET', `${E}/report`));
   return (
     <Page areaKey="emergenciesCoordination" kind="reports" title={t('reportsTitle', { area: t('nav.emergenciesCoordination') })}>
+      <ReportExport path={`${E}/report/export`} filename="emergencies-report.csv" />
       <Async load={r}>{(x) => (
         <Section title={t('ecSummary')}>
           <Table caption={t('ecSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('ecRepOpen'), String(x.open)], [t('ecRepL1'), String(x.level1)], [t('ecRepL2'), String(x.level2)], [t('ecRepL3'), String(x.level3)], [t('ecRepUndeclared'), String(x.undeclared)],

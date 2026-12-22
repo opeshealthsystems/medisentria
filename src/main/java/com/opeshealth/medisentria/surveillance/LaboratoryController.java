@@ -28,4 +28,7 @@ class LaboratoryController {
     @GetMapping("/denominators") ResponseEntity<List<DenominatorView>> denominators(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.denominatorsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/denominators/{id}/decision") DenominatorView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decideDenominator(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period) { return service.report(Principal.from(jwt), period); }
+    /** Governed aggregate CSV of the same report: gate and scope apply, then a REPORT_EXPORT audit event is appended (fail closed). */
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String period) { return exporter.csv(Principal.from(jwt), "laboratory-report", "laboratory_surveillance", () -> service.report(Principal.from(jwt), period)); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

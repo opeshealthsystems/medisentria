@@ -8,6 +8,7 @@ import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Contact {
   contactId: string; incidentId: string; personLink: string; exposureDate: string; exposureKind: string; purposeRef: string; assignee: string | null; outcome: string | null; outcomeAt: string | null;
@@ -222,6 +223,7 @@ export function ContactsReports() {
   return (
     <Page areaKey="surveillanceContacts" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceContacts') })}>
       <Notice kind="info" role="note">{t('ctRepNote')}</Notice>
+      <ReportExport path={`${C}/report/export`} filename="contacts-report.csv" help="ctExportHelp" />
       <Async load={r}>{(x) => (
         <Section title={t('ctSummary')}>
           <Table caption={t('ctSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('ctRepSets'), String(x.sets)], [t('ctRepRestricted'), String(x.restrictedSets)], [t('ctRepContacts'), String(x.contacts)], [t('ctRepAssigned'), String(x.assigned)],

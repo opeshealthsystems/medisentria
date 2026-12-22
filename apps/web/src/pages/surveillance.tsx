@@ -8,6 +8,7 @@ import { usePagedList, type PagedList } from '../components/usePagedList';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Signal { signalId: string; evidenceRef: string; sourceVersion: string; patientLink: string; codeSystem: string; codeVersion: string; conditionCode: string; eventTime: string;
   state: string; classification: string | null; reasonCode: string | null; ingestedBy: string; ingestedAt: string; notificationId: string | null; notificationState: string | null; episodeId: string | null }
@@ -234,6 +235,7 @@ export function CasesReports() {
   return (
     <Page areaKey="surveillanceCases" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceCases') })}>
       <p className="muted">{t('sourceNote')}</p>
+      <ReportExport path={`${S}/report/export`} filename="surveillance-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('repSignals')}>
           <Counts title={t('repSignals')} keys={[
@@ -242,6 +244,7 @@ export function CasesReports() {
         </Section>)}</Async>
       <Async load={episodes}>{(r) => (
         <Section title={t('epReport')}>
+          <ReportExport path={`${S}/episode-report/export`} filename="surveillance-episode-report.csv" label="epExportCsv" />
           <Counts title={t('epReport')} keys={[...Object.entries(r.episodesByEffectiveClassification ?? {}).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
             { label: t('epNoActive'), value: r.episodesWithoutActiveSignals }, { label: t('epCorrected'), value: r.corrected }]} />
         </Section>)}</Async>
@@ -314,6 +317,7 @@ export function NotificationsReports() {
   return (
     <Page areaKey="surveillanceNotifications" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceNotifications') })}>
       <p className="muted">{t('sourceNote')}</p>
+      <ReportExport path={`${S}/report/export`} filename="surveillance-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('repNotifications')}>
           <Counts title={t('repNotifications')} keys={[
@@ -475,6 +479,7 @@ export function OverviewReports() {
   return (
     <Page areaKey="surveillanceOverview" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceOverview') })}>
       <p className="muted">{t('sourceNote')}</p>
+      <ReportExport path={`${S}/report/export`} filename="surveillance-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('repSignals')}>
           <Counts title={t('repSignals')} keys={[{ label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined },

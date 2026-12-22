@@ -15,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
  * a government reviewer other than the requester verifies authority and legal entity; a tenant administrator other than the requester and the verifier approves provisioning and
  * product scopes (step-up); the administrator may suspend, reactivate or offboard (offboarding needs an export reference and a revocation reference). Invariants: no self-verification
  * or self-approval; one tenancy per organisation and one organisation per provisioned tenant within a register (no cross-tenant membership); approved scopes are a subset of those
- * requested; writes to a suspended tenancy are refused except on the continuity path named when it was suspended; nothing is updated or deleted (retention preserved).
+ * requested; a suspended or offboarded organisation is blocked at request time (see TenantSuspension; only the configured platform register's entries take effect);
+ * changes to its tenancy record are refused except on the continuity path named when it was suspended; nothing is updated or deleted (retention preserved).
  * Re-implements HealthCore tenant-governance lifecycle concepts natively on JDBC with forced RLS (binding reuse decision: ADAPT concepts only).
  * Gaps: provisioning itself (creating the tenant's first grants, configuration and keys) is not executed here; the export and revocation references are not yet checked against the
  * export and identity modules; legal-entity verification is a reviewer-supplied reference, not a registry lookup.
@@ -40,7 +41,14 @@ public class TenantLifecycleService {
     private final JdbcTemplate db;
     private final Gate gate;
     private final AuditService audit;
-    public TenantLifecycleService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+    private final TenantSuspension suspension;
+    public TenantLifecycleService(JdbcTemplate db, Gate gate, AuditService audit, TenantSuspension suspension) { this.db = db; this.gate = gate; this.audit = audit; this.suspension = suspension; }
+
+    /** Suspension changes reach another organisation, so only the configured platform register may make them. */
+    private void platformRegisterOnly(Principal p, String action, UUID id) {
+        String problem = suspension.registerProblem(p.scope().tenantId());
+        if (problem != null) throw gate.reject(p, action, "tl_request", id.toString(), "tenant_lifecycle", problem);
+    }
 
     private static List<String> list(Array a) throws SQLException { return a == null ? null : List.of((String[]) a.getArray()); }
     private static String pg(List<String> values) { return "{" + String.join(",", values) + "}"; }
@@ -82,6 +90,14 @@ public class TenantLifecycleService {
         return new TenancyView(id, (String) o[0], (String) o[1], (UUID) o[2], (String) o[3], requested, granted, status, (String) o[5], verifiedBy, approvedBy, continuity, timeline, (Instant) o[6]);
     }
 
+    /**
+     * The view, after taking a per-tenancy lock held until commit: status changes to one tenancy run one at a time, so each sees the previous one and the event order is the commit order.
+     */
+    private TenancyView locked(Principal p, UUID id) {
+        db.query("select pg_advisory_xact_lock(hashtextextended(?,0))", rs -> null, "tenancy:" + p.scope().tenantId() + ":" + id);
+        return view(p, id);
+    }
+
     private void event(Principal p, UUID id, String state, String evidence, String secondary, String reason, List<String> approved) {
         db.update("insert into tl_event(tenant_id,request_id,state,evidence_ref,secondary_ref,reason_code,approved_entitlements,actor) values (?,?,?,?,?,?,?::text[],?)",
             p.scope().tenantId(), id, state, evidence, secondary, reason, approved == null ? null : pg(approved), p.actor());
@@ -119,7 +135,7 @@ public class TenantLifecycleService {
     public TenancyView verify(Principal p, UUID id, String authorityRef, String legalEntityRef) {
         gate.require(p, "TENANCY_VERIFY", VERIFY);
         Check.match(authorityRef, Check.REF, "authorityRef"); Check.match(legalEntityRef, Check.REF, "legalEntityRef");
-        TenancyView v = view(p, id);
+        TenancyView v = locked(p, id);
         if (v.status().equals("VERIFIED")) return v;
         if (!v.status().equals("REQUESTED")) throw invalid(v);
         if (p.actor().equals(v.requestedBy())) throw gate.reject(p, "TENANCY_VERIFY", "tl_request", id.toString(), "tenant_lifecycle", "SELF_TENANCY_VERIFICATION");
@@ -134,7 +150,7 @@ public class TenantLifecycleService {
         gate.require(p, "TENANCY_APPROVE", ADMINISTER);
         Check.match(approvalRef, Check.REF, "approvalRef");
         List<String> ents = entitlements(productEntitlements);
-        TenancyView v = view(p, id);
+        TenancyView v = locked(p, id);
         if (v.status().equals("ACTIVE") && v.productEntitlements().equals(ents) && p.actor().equals(v.approvedBy())) return v;
         if (!v.status().equals("VERIFIED")) throw invalid(v);
         if (p.actor().equals(v.requestedBy()) || p.actor().equals(v.verifiedBy())) throw gate.reject(p, "TENANCY_APPROVE", "tl_request", id.toString(), "tenant_lifecycle", "SELF_APPROVAL");
@@ -149,7 +165,7 @@ public class TenantLifecycleService {
     public TenancyView reject(Principal p, UUID id, String reasonCode) {
         gate.require(p, "TENANCY_REJECT", REJECT);
         Check.match(reasonCode, Check.CODE, "reasonCode");
-        TenancyView v = view(p, id);
+        TenancyView v = locked(p, id);
         if (v.status().equals("REJECTED")) return v;
         if (!v.status().equals("REQUESTED") && !v.status().equals("VERIFIED")) throw invalid(v);
         if (p.actor().equals(v.requestedBy())) throw gate.reject(p, "TENANCY_REJECT", "tl_request", id.toString(), "tenant_lifecycle", "SELF_APPROVAL");
@@ -158,13 +174,17 @@ public class TenantLifecycleService {
         return view(p, id);
     }
 
-    /** Suspends an active tenancy. An optional continuity reference names the approved path by which essential writes may continue. Requires step-up. */
+    /**
+     * Suspends an active tenancy, blocking every request of that organisation's tenant (see {@link TenantSuspension}). An optional continuity reference names the approved path by
+     * which legal disease reporting may continue. Platform register only; requires step-up.
+     */
     @Transactional
     public TenancyView suspend(Principal p, UUID id, String reasonCode, String continuityRef) {
         gate.require(p, "TENANCY_SUSPEND", ADMINISTER);
         Check.match(reasonCode, Check.CODE, "reasonCode");
         if (continuityRef != null) Check.match(continuityRef, Check.REF, "continuityRef");
-        TenancyView v = view(p, id);
+        TenancyView v = locked(p, id);
+        platformRegisterOnly(p, "TENANCY_SUSPEND", id);
         if (v.status().equals("SUSPENDED")) return v;
         if (!v.status().equals("ACTIVE")) throw invalid(v);
         event(p, id, "SUSPENDED", null, continuityRef, reasonCode, null);
@@ -176,7 +196,8 @@ public class TenantLifecycleService {
     public TenancyView reactivate(Principal p, UUID id, String approvalRef) {
         gate.require(p, "TENANCY_REACTIVATE", ADMINISTER);
         Check.match(approvalRef, Check.REF, "approvalRef");
-        TenancyView v = view(p, id);
+        TenancyView v = locked(p, id);
+        platformRegisterOnly(p, "TENANCY_REACTIVATE", id);
         if (v.status().equals("ACTIVE")) return v;
         if (!v.status().equals("SUSPENDED")) throw invalid(v);
         event(p, id, "ACTIVE", approvalRef, null, null, v.productEntitlements());
@@ -189,7 +210,7 @@ public class TenantLifecycleService {
     public TenancyView amend(Principal p, UUID id, List<String> productEntitlements, String continuityRef) {
         gate.require(p, "TENANCY_AMEND", ADMINISTER);
         List<String> ents = entitlements(productEntitlements);
-        TenancyView v = view(p, id);
+        TenancyView v = locked(p, id);
         if (v.status().equals("SUSPENDED")) {
             if (v.continuityRef() == null || !v.continuityRef().equals(continuityRef)) throw gate.reject(p, "TENANCY_AMEND", "tl_request", id.toString(), "tenant_lifecycle", "TENANT_SUSPENDED");
         } else if (!v.status().equals("ACTIVE")) throw invalid(v);
@@ -205,7 +226,8 @@ public class TenantLifecycleService {
     public TenancyView offboard(Principal p, UUID id, String exportRef, String revocationRef) {
         gate.require(p, "TENANCY_OFFBOARD", ADMINISTER);
         Check.match(exportRef, Check.REF, "exportRef"); Check.match(revocationRef, Check.REF, "revocationRef");
-        TenancyView v = view(p, id);
+        TenancyView v = locked(p, id);
+        platformRegisterOnly(p, "TENANCY_OFFBOARD", id);
         if (v.status().equals("OFFBOARDED")) return v;
         if (!v.status().equals("ACTIVE") && !v.status().equals("SUSPENDED")) throw invalid(v);
         event(p, id, "OFFBOARDED", exportRef, revocationRef, null, null);

@@ -35,8 +35,9 @@ public class IdentityService {
 
     private final JdbcTemplate db;
     private final Gate gate;
+    private final TenantSuspension suspension;
     private final AuditService audit;
-    public IdentityService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+    public IdentityService(JdbcTemplate db, Gate gate, AuditService audit, TenantSuspension suspension) { this.db = db; this.gate = gate; this.audit = audit; this.suspension = suspension; }
 
     private static final org.springframework.jdbc.core.RowMapper<EventView> MAP = (rs, i) -> new EventView(rs.getLong("seq"), rs.getString("event_type"),
         rs.getString("subject"), rs.getString("session_ref"), rs.getString("device_ref"), rs.getString("purpose"), rs.getString("actor"),
@@ -118,6 +119,7 @@ public class IdentityService {
     public boolean supportSessionActive(Principal p, String sessionRef, Instant now) {
         com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
         UUID tenantId = p.scope().tenantId();
+        if (suspension.blocked(p)) return false;
         var rows = db.queryForList("select event_type, subject, expires_at, seq from identity_event where tenant_id=? and session_ref=? order by seq", tenantId, sessionRef);
         if (rows.isEmpty() || !"SESSION_ISSUED".equals(rows.getFirst().get("event_type"))) return false;
         if (rows.stream().anyMatch(r -> "SESSION_REVOKED".equals(r.get("event_type")))) return false;

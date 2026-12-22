@@ -56,6 +56,12 @@ public class AuditService {
         return append(p, action, resourceType, resourceRef, purpose, "DENY", reasonCode);
     }
 
+    /** An action admitted only as a named exception (suspended tenant): committed on its own before the operation runs, so it exists whatever the outcome. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public Receipt recordException(Principal p, String action, String resourceType, String resourceRef, String purpose, String reasonCode) {
+        return append(p, action, resourceType, resourceRef, purpose, "ALLOW", reasonCode);
+    }
+
     private Receipt append(Principal p, String action, String resourceType, String resourceRef, String purpose, String decision, String reason) {
         Scope scope = p.scope();
         DatabaseScope.bind(db, scope);

@@ -8,6 +8,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Fixture { fixtureId: string; label: string; numerator: number | null; denominator: number | null; exclusions: number; expectedStatus: string; expectedValue: number | null; actualStatus: string; actualValue: number | null; passed: boolean }
 interface Ind { indicatorId: string; key: string; version: number; name: string; numeratorKey: string; denominatorKey: string; exclusionKeys: string[]; scale: string; unit: string; provenance: string; formulaHash: string; state: string; createdBy: string; fixtures: Fixture[]; snapshots: number }
@@ -161,6 +162,7 @@ export function IndicatorsReports() {
           <Table caption={t('indiSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('indistate.DRAFT'), String(x.drafts)], [t('indistate.PUBLISHED'), String(x.published)], [t('indistate.RETIRED'), String(x.retired)], [t('indistate.REJECTED'), String(x.rejected)],
             [t('indiSnapshots'), String(x.snapshots)], [t('indires.UNDEFINED'), String(x.undefined)], [t('indires.SUPPRESSED'), String(x.suppressed)]]} />
         </Section>)}</Async>
+      {r.data && <ReportExport path={`${I}/report/export`} filename="indicators-report.csv" />}
     </Page>
   );
 }

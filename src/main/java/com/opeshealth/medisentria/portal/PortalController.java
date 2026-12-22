@@ -30,4 +30,8 @@ class PortalController {
     @PostMapping("/credentials/{id}/revocation") ClientView revoke(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody RevokeBody b) { return service.revokeCredential(Principal.from(jwt), id, b.reference()); }
     @PostMapping("/verification") Verification verify(@AuthenticationPrincipal Jwt jwt, @RequestBody VerifyBody b) { return service.verify(Principal.from(jwt), b.clientId(), b.secret()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "developer-portal-report", "api_access", () -> service.report(Principal.from(jwt)));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

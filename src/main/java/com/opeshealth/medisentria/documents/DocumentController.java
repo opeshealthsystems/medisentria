@@ -39,4 +39,8 @@ class DocumentController {
     @PostMapping("/{id}/hold") DocumentView hold(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody HoldBody b) { return service.hold(Principal.from(jwt), id, b.place(), b.reference()); }
     @PostMapping("/{id}/disposal") DocumentView dispose(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DisposeBody b) { return service.dispose(Principal.from(jwt), id, b.approvalRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "documents-report", "document_management", () -> service.report(Principal.from(jwt)));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

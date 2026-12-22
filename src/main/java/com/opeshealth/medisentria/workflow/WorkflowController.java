@@ -30,4 +30,14 @@ class WorkflowController {
     @GetMapping("/instances/{id}") InstanceView instance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.instanceDetail(Principal.from(jwt), id); }
     @PostMapping("/instances/{id}/transitions") InstanceView advance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AdvanceBody b) { return service.advance(Principal.from(jwt), id, b.toState(), b.noteRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "workflows-report", "workflow_operations", () -> forExport(service.report(Principal.from(jwt))));
+    }
+    /** The CSV shows where work is stuck, never which person or case it concerns. */
+    record StuckLine(String workflowKey, String state, long hoursInState, int timeoutHours) {}
+    record ReportFile(long running, long finished, List<StuckLine> stuck, java.util.Map<String, Long> byDefinition) {}
+    static ReportFile forExport(Report r) {
+        return new ReportFile(r.running(), r.finished(), r.stuck().stream().map(s -> new StuckLine(s.workflowKey(), s.state(), s.hoursInState(), s.timeoutHours())).toList(), r.byDefinition());
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

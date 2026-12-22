@@ -8,6 +8,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Client { clientId: string; name: string; environment: string; contractVersion: string; certFingerprint: string | null; rateLimitPerMinute: number; scopes: string[]; state: string; requestedBy: string; activeCredentials: number; conformancePassed: boolean }
 interface Rep { clientsByState: Record<string, number>; liveReadiness: Record<string, number>; usageByOutcome: Record<string, number> }
@@ -102,6 +103,7 @@ export function PortalReports() {
         <Section title={t('ptClients')}><Table caption={t('ptClients')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.clientsByState ?? {}).map(([k, n]) => [k, String(n)])} /></Section>
         <Section title={t('ptUsage')}><Table caption={t('ptUsage')} head={[t('ptOutcome'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.usageByOutcome ?? {}).map(([k, n]) => [t(`ptu.${k}` as Key), String(n)])} /></Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${P}/report/export`} filename="developer-portal-report.csv" />}
     </Page>
   );
 }

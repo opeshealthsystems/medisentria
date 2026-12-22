@@ -9,6 +9,7 @@ import { usePagedList } from '../components/usePagedList';
 import { parseLines } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface FieldDef { id: string; type: string; required: boolean; labelEn: string; labelFr: string; choices: string[] | null; min: number | null; max: number | null; showIfField: string | null; showIfValue: string | null; justificationRef: string | null }
 interface FormDef { formId: string; formKey: string; version: number; state: string; proposedBy: string; fields: FieldDef[]; responses: number }
@@ -129,6 +130,7 @@ export function FormsReports() {
         <Section title={t('fmUse')}><Table caption={t('fmUse')} head={[t('fmKey'), t('fmResponses')]} rows={Object.entries(x.responsesByVersion ?? {}).map(([k, n]) => [k, String(n)])} /></Section>
         <Section title={t('fmPending')}>{(x.proposedNotPublished ?? []).length === 0 ? <p className="muted">{t('fmNone')}</p> : <ul>{(x.proposedNotPublished ?? []).map((k) => <li key={k}>{k}</li>)}</ul>}</Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${F}/report/export`} filename="forms-report.csv" />}
     </Page>
   );
 }

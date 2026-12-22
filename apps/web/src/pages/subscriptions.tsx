@@ -8,6 +8,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface EventView { kind: string; ref: string | null; actor: string; at: string }
 interface Ent { entitlementId: string; orgRef: string; planRef: string; planKind: string; sponsorRef: string | null; contractRef: string | null; seats: number; features: string[];
@@ -192,6 +193,7 @@ export function SubscriptionsReports() {
             [t('subrEntitlements'), String(x.entitlements)], [t('subs.SELECTED'), String(x.selected)], [t('subs.APPROVED'), String(x.approved)], [t('subs.ACTIVE'), String(x.active)], [t('subs.EXPIRED'), String(x.expired)],
             [t('subrLapsed'), String(x.paymentLapsed)], [t('subrExpiring', { n: x.expiringDays }), String(x.expiringSoon)]]} />
         </Section>)}</Async>
+      {r.data && <ReportExport path={`${A}/report/export?periodStart=${encodeURIComponent(applied.start)}&periodEnd=${encodeURIComponent(applied.end)}`} filename="subscriptions-report.csv" />}
     </Page>
   );
 }

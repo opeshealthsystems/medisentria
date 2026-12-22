@@ -8,6 +8,7 @@ import { useLoad } from '../components/useLoad';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Ev { type: string; category: string | null; severity: string | null; evidenceRef: string | null; scopeRef: string | null; minutes: number | null; actor: string; at: string }
 interface SupportCase {
@@ -188,6 +189,7 @@ export function SupportIncidentsReports() {
             <Table caption={t('supRecurring')} head={[t('supCategory'), t('sumCount')]} numeric={[1]} rows={(x.recurring ?? []).map((c) => [t(`supc.${c.category}` as Key), String(c.cases)])} />)}
         </Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${B}/report/export`} filename="support-incidents-report.csv" />}
     </Page>
   );
 }

@@ -8,6 +8,7 @@ import { useLoad } from '../components/useLoad';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Ev { state: string; evidenceRef: string | null; secondaryRef: string | null; reasonCode: string | null; approvedEntitlements: string[] | null; actor: string; at: string }
 interface Tenancy {
@@ -175,6 +176,7 @@ export function OrganisationsReports() {
             [t('tls.ACTIVE'), String(x.active)], [t('tls.SUSPENDED'), String(x.suspended)], [t('tlRepContinuity'), String(x.suspendedWithContinuity)], [t('tls.OFFBOARDED'), String(x.offboarded)], [t('tls.REJECTED'), String(x.rejected)],
             [t('tlRepLatency'), x.meanHoursRequestToActive === null ? t('tlNotYet') : `${x.meanHoursRequestToActive} h`]]} />
         </Section>)}</Async>
+      {r.data && <ReportExport path={`${O}/report/export`} filename="organisations-report.csv" />}
     </Page>
   );
 }

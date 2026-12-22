@@ -6,6 +6,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Rec { recordId: string; sourceNamespace: string; sourcePatientRef: string; identifierIssuer: string; identifierValue: string; familyName: string; givenName: string; birthDate: string; gender: string; linkId: string; linkVersion: number; status: string; nationalLinked: boolean; registeredBy: string; createdAt: string }
 interface Cand { candidateId: string; recordA: string; recordB: string; score: number; classification: string; matchEvidence: string; matcherRef: string; state: string; createdAt: string }
@@ -193,6 +194,7 @@ export function PatientIdentityReports() {
             <Field label={t('piPermitRef')}>{(id) => <input id={id} value={pf.permitRef} onChange={(e) => setPf({ ...pf, permitRef: e.target.value })} required />}</Field>
           </Form>)}{act.status}
       </Section>
+      {r.data && <ReportExport path={`${A}/report/export`} filename="identity-patients-report.csv" />}
     </Page>
   );
 }

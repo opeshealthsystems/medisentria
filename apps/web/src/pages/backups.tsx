@@ -9,6 +9,7 @@ import { oneOf, isoDate, useUrlFilters } from '../hooks/useUrlFilters';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { reasonText } from '../codes';
+import { ReportExport } from '../components/ReportExport';
 
 interface Ev { state: string; evidenceRef: string; detailRef: string | null; reasonCode: string | null; n1: number | null; n2: number | null; startedAt: string | null; completedAt: string | null; actor: string; at: string }
 interface Backup {
@@ -164,6 +165,7 @@ export function BackupsReports() {
             [t('brs.PASSED'), String(x.passed)], [t('brs.FAILED'), String(x.failed)],
             [t('brRepRate'), x.restoreSuccessRate === null ? none : `${x.restoreSuccessRate} %`], [t('brRepRpo'), mins(x.meanRpoMinutes, none)], [t('brRepRto'), mins(x.meanRtoMinutes, none)], [t('brRepRtoMax'), mins(x.maxRtoMinutes, none)]]} />
         </Section>)}</Async>
+      {r.data && <ReportExport path={`${B}/report/export`} filename="backups-report.csv" />}
     </Page>
   );
 }

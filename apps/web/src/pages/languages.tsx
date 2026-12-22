@@ -8,6 +8,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Label { key: string; locale: string; text: string; actor: string }
 interface Day { day: string; nameEn: string; nameFr: string }
@@ -142,6 +143,7 @@ export function LanguagesReports() {
           {(x.rows ?? []).length === 0 ? <p className="muted">{t('lgNone')}</p> : (
             <Table caption={t('lgReleases')} head={[t('lgPolicy'), t('lgVersion'), t('status'), t('lgLabels'), t('lgMissing')]} rows={(x.rows ?? []).map((w) => [w.policyRef, w.version + (w.current ? ` · ${t('lgCurrent')}` : ''), <State key="s" s={w.status} />, String(w.labels), String(w.missingTranslations)])} />)}
         </Section></>)}</Async>
+      {r.data && <ReportExport path={`${A}/report/export`} filename="languages-report.csv" />}
     </Page>
   );
 }

@@ -27,4 +27,8 @@ class FormController {
     @GetMapping("/definitions/{id}/responses") ResponseEntity<List<ResponseView>> responses(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.responsesPage(Principal.from(jwt), id, cursor, limit).response(); }
     @GetMapping("/responses/{id}") ResponseView response(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.responseDetail(Principal.from(jwt), id); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "forms-report", "form_collection", () -> service.report(Principal.from(jwt)));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

@@ -2,6 +2,7 @@ package com.opeshealth.medisentria;
 
 import com.opeshealth.medisentria.foundation.Gate;
 import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.surveillance.SurveillanceService;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -27,7 +28,17 @@ class EvidenceService {
     @Transactional
     public Evidence append(Principal p,UUID episode,Command command){ gate.requireAuthenticated(p,"EVIDENCE_APPEND"); return append(p.scope(),episode,command); }
     @Transactional
-    public List<Evidence> history(Principal p,UUID episode){ gate.requireAuthenticated(p,"EVIDENCE_HISTORY"); return history(p.scope(),episode); }
+    public List<Evidence> history(Principal p,UUID episode){
+        gate.requireAuthenticated(p,"EVIDENCE_HISTORY");
+        try { return history(p.scope(),episode); }
+        catch (ApiErrors.Missing none) {
+            // A surveillance episode with no recorded evidence is a normal empty history, but only for someone who may read that episode in this tenant.
+            // Everyone else, including another tenant, still gets not-found.
+            if (gate.can(p, SurveillanceService.READ) && Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from disease_episode where tenant_id=? and episode_id=?)",
+                    Boolean.class, p.scope().tenantId(), episode))) return List.of();
+            throw none;
+        }
+    }
     @Transactional
     public Snapshot snapshot(Principal p){ gate.requireAuthenticated(p,"EVIDENCE_SNAPSHOT"); return snapshot(p.scope()); }
     private static final String COLUMNS="episode_id,event_id,revision,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor";

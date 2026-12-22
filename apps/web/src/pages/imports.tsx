@@ -137,7 +137,9 @@ export function ImportsRecordPage({ id }: { id?: string }) {
   const [reason, setReason] = useState('incomplete_data');
   const v = cur ?? rec.data?.batch ?? null;
   const cols = sets.data?.find((d) => d.code === v?.dataset)?.columns ?? [];
-  const send = async (path: string, body?: unknown) => { const r = await step.run(() => api<ImportBatch>('POST', `${B}/batches/${rid}/${path}`, body ?? {})); if (r) setCur(r); };
+  // A failed approval is itself recorded on the file ("could not be saved"), so read it again rather than show the old status.
+  const send = async (path: string, body?: unknown) => { const r = await step.run(() => api<ImportBatch>('POST', `${B}/batches/${rid}/${path}`, body ?? {}));
+    if (r) setCur(r); else { setCur(null); rec.reload(); } };
   return (
     <Page areaKey="administrationImports" kind="record" title={t('recordTitle', { area: t('nav.administrationImports') })} recordLabel={v ? v.fileName : undefined}>
       <Async load={rec}>{() => null}</Async>

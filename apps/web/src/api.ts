@@ -141,6 +141,8 @@ export async function apiText(path: string): Promise<string> {
 export function explain(error: unknown, lang: Lang): string {
   if (!(error instanceof ApiError)) return translate(lang, 'errNetwork');
   const reason = reasonText(error.reason, lang);
+  // Some refusals (a plain invalid value) carry no reason code: never print an empty one.
+  if ((error.status === 400 || error.status === 422) && !error.reason) return translate(lang, 'errRejectedNoReason');
   switch (error.status) {
     case 0: return translate(lang, 'errNetwork');
     case 401: return translate(lang, 'sessionEnded');

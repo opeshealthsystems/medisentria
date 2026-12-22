@@ -287,3 +287,11 @@ describe('public pages', () => {
     for (const p of list) { expect(safeReturnTo(p)).toBeNull(); expect(canonicalRedirect(p)).toBeNull(); }
   });
 });
+
+describe('account record addresses', () => {
+  it('open for a sign-in subject that holds dots or an @, and stay closed elsewhere', () => {
+    expect(matchPath(paths.record('accountSecurity', 'account-jane.doe@example.test'))?.kind).toBe('record');
+    expect(matchPath(paths.record('accountSecurity', 'account-a/b'))).toBeNull();
+    expect(matchPath(paths.record('facilities', 'jane.doe'))).toBeNull();
+  });
+});

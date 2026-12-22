@@ -626,6 +626,7 @@ const en = {
   errDenied: 'You are not allowed to do this.',
   errStepUp: 'You need a recent two-step sign-in to do this.',
   errRejected: 'This was refused because it breaks a safety rule: {reason}.',
+  errRejectedNoReason: 'This was refused because a value is missing or not allowed. Check the form and try again.',
   errConflict: 'This conflicts with the current state: {reason}.', errMissing: 'Nothing was found.', errUnavailable: 'The service is not available right now.',
   errNetwork: 'Could not reach the server.', done: 'Done.',
   // team access
@@ -4889,6 +4890,7 @@ const fr: Record<Key, string> = {
   errDenied: "Vous n'êtes pas autorisé à faire cela.",
   errStepUp: "Vous devez vous être connecté récemment en deux étapes pour faire cela.",
   errRejected: "Refusé car une règle de sécurité n'est pas respectée : {reason}.",
+  errRejectedNoReason: "Refusé car une valeur manque ou n'est pas autorisée. Vérifiez le formulaire et réessayez.",
   errConflict: "Cela entre en conflit avec l'état actuel : {reason}.", errMissing: 'Rien trouvé.', errUnavailable: "Le service n'est pas disponible pour le moment.",
   errNetwork: 'Serveur injoignable.', done: 'Terminé.',
   grantSubject: 'Personne (identifiant de compte)', grantRole: 'Rôle', grantPurpose: 'Finalité', grantFrom: 'Début', grantTo: 'Fin', grantRequest: "Demander l'accès",

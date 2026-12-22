@@ -150,7 +150,7 @@
 .mw-chips { display: flex; flex-wrap: wrap; gap: var(--mc-s2); margin: var(--mc-s3) 0; }
 .mw-chip { min-height: var(--mc-control); padding: 0 var(--mc-s4); border: 1px solid var(--mc-ctl); border-radius: 999px; background: var(--mc-surface); color: var(--mc-navy); font: inherit; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: var(--mc-s2); }
 .mw-chip:hover { background: var(--mc-selected-bg); }
-.mw-chip[aria-selected='true'] { background: var(--mc-navy); border-color: var(--mc-navy); color: #fff; }
+.mw-chip[aria-selected='true'], .mw-chip[aria-pressed='true'] { background: var(--mc-navy); border-color: var(--mc-navy); color: #fff; }
 .mw-chip-n { font-variant-numeric: tabular-nums; }
 .mw-skel-rows { display: grid; gap: var(--mc-s2); }
 .mw-table { width: 100%; border-collapse: separate; border-spacing: 0 8px; }

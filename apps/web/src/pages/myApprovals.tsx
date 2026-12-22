@@ -22,7 +22,7 @@ const DEFS: Def[] = [
   { key: 'template', area: 'notificationsAdmin', cap: 'administration.notifications.decide', path: '/administration/notifications/templates', pending: 'PROPOSED', who: 'proposedBy', idKey: 'templateId', label: (r) => s(r.templateKey) },
   { key: 'workflow', area: 'workflows', cap: 'administration.workflows.decide', path: '/administration/workflows/definitions', pending: 'PROPOSED', who: 'proposedBy', idKey: 'defId', label: (r) => s(r.workflowKey) },
   { key: 'form', area: 'forms', cap: 'administration.forms.decide', path: '/administration/forms/definitions', pending: 'PROPOSED', who: 'proposedBy', idKey: 'formId', label: (r) => s(r.formKey) },
-  { key: 'grant', area: 'teamAccess', cap: 'team-access.decide', path: '/access/grants', pending: 'REQUESTED', who: 'requestedBy', idKey: 'grantId', label: (r) => `${s(r.subject)} · ${s(r.role)}` },
+  { key: 'grant', area: 'teamAccess', cap: 'team-access.decide', path: '/access/grants', pending: 'REQUESTED', who: 'requestedBy', idKey: 'grantId', label: (r) => `${s(r.subject)} · ${s(r.role)} · ${s(r.resourceScope)}` },
   { key: 'export', area: 'auditTrail', cap: 'audit-trail.export.decide', path: '/audit/exports', pending: 'REQUESTED', who: 'requestedBy', idKey: 'exportId', label: (r) => s(r.recipientRef) },
 ];
 export const APPROVAL_CAPS = DEFS.map((d) => d.cap);

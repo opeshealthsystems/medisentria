@@ -15,7 +15,7 @@ interface Signal { signalId: string; evidenceRef: string; sourceVersion: string;
 interface Episode { episodeId: string; patientLink: string; codeSystem?: string; codeVersion?: string; conditionCode: string; signalIds: string[]; derivedClassification: string | null; correctedClassification: string | null; correctionReason: string | null; effectiveClassification: string | null; episodeStart?: string | null; ruleVersions?: number[] }
 interface EpisodeReport { episodesByEffectiveClassification: Record<string, number>; episodesWithoutActiveSignals: number; corrected: number }
 interface Policy { policyId: string; episodeWindowDays: number; codeSystem: string; codeVersion: string; diseaseCode: string; notifyWithinHours: number; legalBasis: string; proposedBy: string; state: string; definitionVersion: number; criteria: string | null; effective: boolean }
-interface Notification { notificationId: string; signalId: string; recipientRef: string; legalBasis: string; deadline: string; version: number; state: string; route: string | null; receiptRef: string | null; overdue: boolean }
+interface Notification { notificationId: string; signalId: string; recipientRef: string; legalBasis: string; deadline: string; version: number; state: string; route: string | null; receiptRef: string | null; overdue: boolean; facilityEligible?: boolean }
 interface Report { signalsPendingClassification: number; quarantined: number; classified: number; averageIngestionLatencyMinutes: number | null;
   notificationsAcknowledgedOnTime: number; notificationsAwaitingReceipt: number; notificationsOverdue: number; notificationsEscalated: number }
 
@@ -283,6 +283,7 @@ export function NotificationsRecord({ id }: { id?: string }) {
   return (
     <Page areaKey="surveillanceNotifications" kind="record" title={t('recordTitle', { area: t('nav.surveillanceNotifications') })} recordLabel={v?.recipientRef}>
       <Async load={n}>{() => null}</Async>
+      {v?.facilityEligible === false && <Notice kind="warning">{t('notFacilityUnverified')}</Notice>}
       {v && (
         <Section title={v.recipientRef}>
           <dl className="facts">

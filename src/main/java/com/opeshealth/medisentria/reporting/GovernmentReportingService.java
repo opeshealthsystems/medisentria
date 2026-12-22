@@ -109,7 +109,7 @@ public class GovernmentReportingService {
     @Transactional
     public ReportView prepare(Principal p, UUID reportId, UUID mappingId, String period, String orgUnitRef, Instant dueAt) {
         gate.require(p, "REPORTING_PREPARE", PREPARE);
-        Check.required(reportId, "reportId"); Check.required(mappingId, "mappingId"); Check.match(period, java.util.regex.Pattern.compile("[0-9]{4}-(0[1-9]|1[0-2])"), "period"); Check.match(orgUnitRef, Check.REF, "orgUnitRef"); Check.required(dueAt, "dueAt");
+        Check.required(reportId, "reportId"); Check.required(mappingId, "mappingId"); Check.match(period, java.util.regex.Pattern.compile("[0-9]{4}-(0[1-9]|1[0-2])"), "period"); Check.match(orgUnitRef, Check.REF, "orgUnitRef"); Check.match(orgUnitRef, ORG_UNIT, "orgUnitRef"); Check.required(dueAt, "dueAt");
         // PostgreSQL keeps microseconds and rounds anything finer; store and compare exactly that, so an identical replay is never seen as different.
         dueAt = dueAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         var prior = db.query("select mapping_id,period,org_unit_ref,due_at from gr_report where tenant_id=? and report_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant() }, p.scope().tenantId(), reportId);
@@ -138,7 +138,16 @@ public class GovernmentReportingService {
         return create(p, newReportId, mapping(p, old.mappingId()), old.period(), old.orgUnitRef(), old.dueAt(), old.version() + 1, earlierId);
     }
 
+    /** A national or district label, or a facility named by its registry reference. A facility must be activated and licensed (CORE-03: an unverified facility cannot send official reports). */
+    private static final java.util.regex.Pattern ORG_UNIT = java.util.regex.Pattern.compile("(orgunit|area):[A-Za-z0-9_./#\\-]{1,180}|facility:[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}");
+    private void requireEligibleFacility(Principal p, String action, UUID report, String orgUnitRef) {
+        if (!orgUnitRef.startsWith("facility:")) return;
+        if (!com.opeshealth.medisentria.foundation.facility.FacilityEligibility.eligible(db, p.scope().tenantId(), UUID.fromString(orgUnitRef.substring("facility:".length()))))
+            throw gate.reject(p, action, "gr_report", report.toString(), "government_reporting", "FACILITY_NOT_ELIGIBLE");
+    }
+
     private ReportView create(Principal p, UUID id, MappingView m, String period, String org, Instant due, int version, UUID supersedes) {
+        requireEligibleFacility(p, "REPORTING_PREPARE", id, org);
         db.update("insert into gr_report(tenant_id,report_id,mapping_id,recipient_ref,period,org_unit_ref,due_at,version,supersedes,prepared_by) values (?,?,?,?,?,?,?,?,?,?)",
             p.scope().tenantId(), id, m.mappingId(), m.recipientRef(), period, org, java.sql.Timestamp.from(due), version, supersedes, p.actor());
         Map<String, Long> now = indicators.current(p);
@@ -179,6 +188,7 @@ public class GovernmentReportingService {
         if (!prior.isEmpty()) { if (prior.getFirst().equals(id)) return report(p, id); throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
         ReportView v = report(p, id);
         if (!Set.of("APPROVED", "SEND_FAILED").contains(v.state())) throw gate.reject(p, "REPORTING_SEND", "gr_report", id.toString(), "government_reporting", "NOT_APPROVED_FOR_SENDING");
+        requireEligibleFacility(p, "REPORTING_SEND", id, v.orgUnitRef()); // the licence may have lapsed since the draft
         GovernmentReportingAdapter adapter = adapters.stream().filter(a -> a.supports(v.recipientRef())).findFirst().orElseThrow(() -> new FoundationExceptions.Conflict("UNKNOWN_RECIPIENT"));
         Map<String, Long> payload = new TreeMap<>();
         for (ValueView x : v.values()) payload.put(x.elementRef(), x.value());

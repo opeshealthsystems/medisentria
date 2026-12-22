@@ -5,7 +5,7 @@
 | 1 | All eight national release gates are OPEN; no legal, clinical, security, hosting or completeness sign-off | Critical | Repository owner, gate owners | `gate-evidence.md` |
 | 2 | Real-backend behaviour is proven only in GitHub CI (JDK 25, PostgreSQL 18) and on synthetic data; never run on production-like hosting | High | Release engineer / SRE | `real-stack-smoke.yml`; run on staging first |
 | 3 | Real national IdP and step-up (second factor) flow untested live; claim mapping for `tenant_id`/`facility_id` undecided | High | IdP owner, security lead | `oidc.ts`, `Principal.java`; checklist section 4 |
-| 4 | No tested first-tenant/first-admin bootstrap for production | High | Release engineer, security lead | Only a synthetic seed exists (`dev/seed/synthetic-tenant.sql`) |
+| 4 | First-administrator tool (`first-administrator.md`) is tested on disposable databases only; not rehearsed on real hosting | Medium | Release engineer, security lead | `FirstAdminBootstrapIntegrationTest` |
 | 5 | Clinical rules, schedules and protocols are synthetic and unreviewed | Critical for real use | Health authority, clinical governance | REL-02 |
 | 6 | No approved Cameroon hosting, backup, DR, load test; no write-once audit retention | High | Infra/SRE, privacy/legal | `hosting-and-versions.md`, gap register |
 | 7 | Real DHIS2 and national ID integrations are mocks | High | Integration lead, OHN owner | REL-06 |

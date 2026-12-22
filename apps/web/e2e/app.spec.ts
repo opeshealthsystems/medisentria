@@ -993,7 +993,7 @@ test.describe('facility performance pages (stubbed API; real-API evidence is in 
     await signIn(page, '/sign-in');
     await page.goto('/reports/facility-performance');
     await expect(page.getByRole('heading', { level: 1, name: 'Facility performance' })).toBeVisible();
-    await expect(page.getByText('No report received').first()).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'No report received' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Register obligation' })).toBeVisible();
     await page.goto(`/reports/facility-performance/records/${ID}`);
     await expect(page.getByText('This is not the same as zero cases.')).toBeVisible();

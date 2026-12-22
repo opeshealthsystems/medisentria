@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 /** CORE-19-T01..T03 against PostgreSQL with real Ed25519 device signatures and the HealthCore hybrid logical clock. Synthetic data only. */
 class OfflineServiceIntegrationTest extends FoundationTestBase {
     @Autowired OfflineService svc;
+    @Autowired com.opeshealth.medisentria.foundation.settings.SettingsService settings;
 
     private record Ctx(UUID tenant, String admin, String officer, String operator) { Principal as(String who) { return principal(tenant, who); } }
     private Ctx ctx() {
@@ -65,6 +66,20 @@ class OfflineServiceIntegrationTest extends FoundationTestBase {
         var rep = svc.report(c.as(c.officer()));
         assertEquals(3, rep.applied()); assertEquals(0, rep.conflictsOpen()); assertTrue(rep.maxBacklogSeconds() >= Duration.ofDays(2).toSeconds() - 5, "backlog age is measured from the source timestamp");
         assertEquals(1L, rep.devicesByState().get("ENROLLED"));
+    }
+
+    @Test void repeatingAnEnrolmentStillSucceedsAfterTheLimitIsLowered() throws Exception {
+        Ctx c = ctx();
+        String pub = Base64.getEncoder().encodeToString(KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic().getEncoded());
+        UUID ref = UUID.randomUUID(), change = UUID.randomUUID();
+        Instant expires = Instant.now().plus(Duration.ofDays(30));
+        var first = svc.enroll(c.as(c.admin()), ref, "Synthetic tablet", c.operator(), pub, expires);
+        String proposer = subject("sec"), approver = subject("sec2");
+        grant(c.tenant(), proposer, "security_admin", "foundation_administration"); grant(c.tenant(), approver, "security_admin", "foundation_administration");
+        settings.propose(c.as(proposer), change, "offline.max-enrolment-days", 7L, "Synthetic reason");
+        settings.decide(c.as(approver), change, "APPROVE", "Synthetic approval");
+        assertEquals(first.expiresAt(), svc.enroll(c.as(c.admin()), ref, "Synthetic tablet", c.operator(), pub, expires).expiresAt());
+        assertThrows(IllegalArgumentException.class, () -> svc.enroll(c.as(c.admin()), UUID.randomUUID(), "Synthetic tablet", c.operator(), pub, expires), "a new enrolment obeys the lowered limit");
     }
 
     @Test void unsafeOrAmbiguousOfflineActionsAreRejectedOrQuarantinedWithPriorStateKept() throws Exception { // CORE-19-T02

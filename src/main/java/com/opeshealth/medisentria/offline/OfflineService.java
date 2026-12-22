@@ -86,7 +86,6 @@ public class OfflineService {
         Check.required(deviceRef, "deviceRef"); Check.text(label, 120, "label"); Check.match(operatorSubject, Check.OPAQUE, "operatorSubject"); Check.required(publicKeyB64, "publicKey"); Check.required(expiresAt, "expiresAt");
         try { KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(publicKeyB64))); }
         catch (Exception e) { throw new IllegalArgumentException("Invalid publicKey"); }
-        if (!expiresAt.isAfter(now()) || expiresAt.isAfter(now().plus(Duration.ofDays(Settings.value(db, p.scope().tenantId(), Setting.OFFLINE_ENROLMENT_DAYS))))) throw new IllegalArgumentException("Invalid expiresAt");
         String kid = keyId(publicKeyB64);
         var prior = db.query("select label,operator_subject,key_id,expires_at from offline_device where tenant_id=? and device_ref=?", (rs, i) -> new Object[] { rs.getString(1), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant() }, p.scope().tenantId(), deviceRef);
         if (!prior.isEmpty()) {
@@ -94,6 +93,8 @@ public class OfflineService {
             if (o[0].equals(label) && o[1].equals(operatorSubject) && o[2].equals(kid) && ((Instant) o[3]).equals(expiresAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS))) return device(p, deviceRef);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
+        // Only a new enrolment is checked against the window and today's limit: repeating one that already succeeded must still succeed.
+        if (!expiresAt.isAfter(now()) || expiresAt.isAfter(now().plus(Duration.ofDays(Settings.value(db, p.scope().tenantId(), Setting.OFFLINE_ENROLMENT_DAYS))))) throw new IllegalArgumentException("Invalid expiresAt");
         if (!db.queryForList("select 1 from offline_device where tenant_id=? and key_id=?", Integer.class, p.scope().tenantId(), kid).isEmpty()) throw new FoundationExceptions.Conflict("KEY_ALREADY_ENROLLED");
         db.update("insert into offline_device(tenant_id,device_ref,label,operator_subject,public_key,key_id,expires_at,enrolled_by) values (?,?,?,?,?,?,?,?)", p.scope().tenantId(), deviceRef, label, operatorSubject, publicKeyB64, kid, Timestamp.from(expiresAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS)), p.actor()); // PostgreSQL keeps microseconds; store exactly that, never a rounded value
         audit.record(p, "OFFLINE_ENROLL", "offline_device", deviceRef.toString(), "offline_operations", "ENROLLED");

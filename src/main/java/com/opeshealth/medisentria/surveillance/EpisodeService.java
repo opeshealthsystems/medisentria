@@ -21,7 +21,8 @@ public class EpisodeService {
 
     public record AttachCommand(UUID episodeId, UUID signalId, UUID targetEpisodeId) {}
     public record EpisodeView(UUID episodeId, String patientLink, String codeSystem, String codeVersion, String conditionCode, List<UUID> signalIds,
-                              String derivedClassification, String correctedClassification, String correctionReason, String effectiveClassification, String openedBy) {}
+                              String derivedClassification, String correctedClassification, String correctionReason, String effectiveClassification, String openedBy,
+                              java.time.LocalDate episodeStart, List<Integer> ruleVersions) {}
     public record EpisodeReport(Map<String, Long> episodesByEffectiveClassification, long episodesWithoutActiveSignals, long corrected) {}
 
     private final JdbcTemplate db;
@@ -152,13 +153,19 @@ public class EpisodeService {
         if (head.isEmpty()) throw new FoundationExceptions.Missing();
         List<UUID> linked = db.query("select signal_id from (" + CURRENT_LINKS + ") cl where cl.episode_id=? order by signal_id", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), id);
         String derived = null;
+        // Episode start: the earliest date among the linked reports, symptom onset where one was recorded, otherwise the report date (UTC, as onset dates are).
+        java.time.LocalDate start = null;
+        SortedSet<Integer> rules = new TreeSet<>();
         for (UUID sid : linked) {
             SignalView s = signals.signal(p, sid);
+            java.time.LocalDate day = s.onsetDate() != null ? s.onsetDate() : java.time.LocalDate.ofInstant(s.eventTime(), java.time.ZoneOffset.UTC);
+            if (start == null || day.isBefore(start)) start = day;
+            if (s.casePolicyVersion() != null) rules.add(s.casePolicyVersion());
             if (s.state().equals("CLASSIFIED") && s.classification() != null && (derived == null || RANK.get(s.classification()) > RANK.get(derived))) derived = s.classification();
         }
         var corr = db.query("select classification,reason_code from episode_correction where tenant_id=? and episode_id=? order by seq desc limit 1", (rs, i) -> new String[] { rs.getString(1), rs.getString(2) }, p.scope().tenantId(), id);
         String corrected = corr.isEmpty() ? null : corr.getFirst()[0];
         String[] h = head.getFirst();
-        return new EpisodeView(id, h[0], h[1], h[2], h[3], linked, derived, corrected, corr.isEmpty() ? null : corr.getFirst()[1], corrected != null ? corrected : derived, h[4]);
+        return new EpisodeView(id, h[0], h[1], h[2], h[3], linked, derived, corrected, corr.isEmpty() ? null : corr.getFirst()[1], corrected != null ? corrected : derived, h[4], start, List.copyOf(rules));
     }
 }

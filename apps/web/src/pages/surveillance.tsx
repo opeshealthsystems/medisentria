@@ -11,7 +11,7 @@ import { useSession } from '../session';
 
 interface Signal { signalId: string; evidenceRef: string; sourceVersion: string; patientLink: string; codeSystem: string; codeVersion: string; conditionCode: string; eventTime: string;
   state: string; classification: string | null; reasonCode: string | null; ingestedBy: string; ingestedAt: string; notificationId: string | null; notificationState: string | null; episodeId: string | null }
-interface Episode { episodeId: string; patientLink: string; codeSystem?: string; codeVersion?: string; conditionCode: string; signalIds: string[]; derivedClassification: string | null; correctedClassification: string | null; correctionReason: string | null; effectiveClassification: string | null }
+interface Episode { episodeId: string; patientLink: string; codeSystem?: string; codeVersion?: string; conditionCode: string; signalIds: string[]; derivedClassification: string | null; correctedClassification: string | null; correctionReason: string | null; effectiveClassification: string | null; episodeStart?: string | null; ruleVersions?: number[] }
 interface EpisodeReport { episodesByEffectiveClassification: Record<string, number>; episodesWithoutActiveSignals: number; corrected: number }
 interface Policy { policyId: string; episodeWindowDays: number; codeSystem: string; codeVersion: string; diseaseCode: string; notifyWithinHours: number; legalBasis: string; proposedBy: string; state: string; definitionVersion: number; criteria: string | null; effective: boolean }
 interface Notification { notificationId: string; signalId: string; recipientRef: string; legalBasis: string; deadline: string; version: number; state: string; route: string | null; receiptRef: string | null; overdue: boolean }
@@ -201,6 +201,8 @@ function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Sign
       {!signal.episodeId ? <p className="muted">{t('epNone')}</p> : <Async load={ep}>{(e) => !e.signalIds ? <p className="muted">…</p> : (
         <dl className="facts">
           <dt>{t('epSignals')}</dt><dd>{(e.signalIds ?? []).length}</dd>
+          <dt>{t('epStart')}</dt><dd>{e.episodeStart ?? t('repNoData')}</dd>
+          <dt>{t('epRuleVersions')}</dt><dd>{e.ruleVersions?.length ? e.ruleVersions.join(', ') : t('repNoData')}</dd>
           <dt>{t('epDerived')}</dt><dd>{e.derivedClassification ? label(STATE_LABELS, e.derivedClassification, lang) : '—'}</dd>
           <dt>{t('epEffective')}</dt><dd>{e.effectiveClassification ? label(STATE_LABELS, e.effectiveClassification, lang) : t('repNoData')}{e.correctedClassification ? ` (${t('epCorrected')})` : ''}</dd>
         </dl>)}</Async>}
@@ -375,6 +377,8 @@ function EpisodeDetail({ id }: { id: string }) {
           <dt>{t('epPatient')}</dt><dd>{e.patientLink}</dd>
           <dt>{t('epDerived')}</dt><dd>{e.derivedClassification ? label(STATE_LABELS, e.derivedClassification, lang) : '—'}</dd>
           <dt>{t('epEffective')}</dt><dd>{e.effectiveClassification ? label(STATE_LABELS, e.effectiveClassification, lang) : t('repNoData')}{e.correctedClassification ? ` (${t('epCorrected')})` : ''}</dd>
+          <dt>{t('epStart')}</dt><dd>{e.episodeStart ?? t('repNoData')}</dd>
+          <dt>{t('epRuleVersions')}</dt><dd>{e.ruleVersions?.length ? e.ruleVersions.join(', ') : t('repNoData')}</dd>
           {e.correctionReason && <><dt>{t('epCorrectionReason')}</dt><dd>{e.correctionReason}</dd></>}
         </dl>
         <Table caption={t('epSignalList')} head={[t('epSignalList'), t('actions')]}

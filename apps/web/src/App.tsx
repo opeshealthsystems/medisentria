@@ -13,6 +13,8 @@ import { RETURN_KEY } from './oidc';
 import { canonicalRedirect } from './redirects';
 import { Overview } from './pages/Overview';
 import { MyWork } from './pages/myWork';
+import { MyAdmin } from './pages/myAdmin';
+import { MyAudit } from './pages/myAudit';
 import { MyClinic } from './pages/myClinic';
 import { MyRecords } from './pages/myRecords';
 import { NationalOverview } from './pages/nationalOverview';
@@ -85,6 +87,8 @@ type PageFn = (props: { id?: string }) => ReactElement;
 const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   overview: { workspace: Overview },
   myWork: { workspace: MyWork },
+  myAdmin: { workspace: MyAdmin },
+  myAudit: { workspace: MyAudit },
   myClinic: { workspace: MyClinic },
   myRecords: { workspace: MyRecords },
   nationalOverview: { workspace: NationalOverview },

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader, Notice } from './components/ui';
-import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, PUBLIC_PATHS, RECORD_ID, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
+import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, PUBLIC_PATHS, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
 import { useSession } from './session';
 import { SignIn } from './pages/SignIn';
 import { Landing as PublicLanding } from './pages/Landing';
@@ -179,7 +179,7 @@ function Guard({ areaKey, kind }: { areaKey: AreaKey; kind: PageKind }) {
   const location = useLocation();
   if (!token) return <Navigate to={`${SIGN_IN_PATH}?returnTo=${encodeURIComponent(location.pathname)}`} replace />;
   if (!ready) return <p className="muted" role="status">{t('loading')}</p>;
-  if (kind === 'record' && !(recordId && RECORD_ID.test(recordId))) return <NotFound />;
+  if (kind === 'record' && !(recordId && matchPath(paths.record(areaKey, recordId)))) return <NotFound />;
   const a = area(areaKey);
   if (!allowed(a, kind, capabilities)) return <Forbidden />;
   const Page = PAGES[areaKey][kind];

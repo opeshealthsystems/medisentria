@@ -231,6 +231,8 @@ export function area(key: AreaKey): AreaDef {
 
 /** Record identifiers are opaque; they are never an access control. */
 export const RECORD_ID = /^[A-Za-z0-9_-]{1,64}$/;
+/** Account records are named by the sign-in subject, which the identity provider chooses: it may hold dots, colons or an @ (an email address). */
+export const ACCOUNT_RECORD_ID = /^account-[A-Za-z0-9_.:@|+-]{1,255}$/;
 
 /** Typed path builders. Every parameter is encoded. */
 export const paths = {
@@ -269,7 +271,7 @@ export function matchPath(pathname: string): Match | null {
     if (a.hasRecords && rest.length === 2 && rest[0] === 'records') {
       let id: string;
       try { id = decodeURIComponent(rest[1]); } catch { return null; }
-      return RECORD_ID.test(id) ? { area: a, kind: 'record', id } : null;
+      return RECORD_ID.test(id) || (a.key === 'accountSecurity' && ACCOUNT_RECORD_ID.test(id)) ? { area: a, kind: 'record', id } : null;
     }
     // Not one of this area's pages: a longer registered base (for example /dashboard/facility under /dashboard) may still match.
     if (AREAS.some((b) => b !== a && b.base.startsWith(`${a.base}/`))) continue;

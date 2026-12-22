@@ -195,7 +195,12 @@ begin
     ('auditor.synthetic','auditor','backup_recovery'),
     ('fcanalyst.synthetic','forecasting_analyst','forecasting'),
     ('fcepi.synthetic','epidemiologist','forecasting'),
-    ('reportreviewer.synthetic','report_reviewer','forecasting')) as v(subject,role,purpose)
+    ('reportreviewer.synthetic','report_reviewer','forecasting'),
+    ('registrar.synthetic','import_officer','data_import'),
+    ('dqsteward.synthetic','import_reviewer','data_import'),
+    ('clinician.synthetic','clinical_reviewer','terminology_management'),
+    ('privacy.synthetic','privacy_officer','foundation_administration'),
+    ('dqsteward.synthetic','facility_registrar','registry_management')) as v(subject,role,purpose)
   loop
     g := gen_random_uuid();
     insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by)

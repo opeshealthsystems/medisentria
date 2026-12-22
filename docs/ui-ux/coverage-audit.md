@@ -33,9 +33,9 @@ Scope: what the signed-in web app covers today (read from `apps/web/src/routes.t
 | Surveillance officer | `/my-work` | Built |
 | Facility, district, regional staff (Director, 12) | `/dashboard/facility`, `/dashboard/district`, `/dashboard/region` | Built (server data, headline strip) |
 | Health programmes (19) | Programme areas (10) via Overview | Index only, no tailored home |
-| Clinician (Doctor, 2) | Overview index | **Missing home** |
+| Clinician (Doctor, 2) | `/my-clinic` | Built |
 | Administration / IT (15) | Administration areas (16) via Overview | **Missing home** |
-| Records (21) | Overview index | **Missing home** |
+| Records (21) | `/my-records` | Built |
 | National programme officer | `/national-overview` | Built |
 | Approver (maker-checker) | `/my-approvals` | Built |
 | Auditor | Audit trail area | **Missing home** |

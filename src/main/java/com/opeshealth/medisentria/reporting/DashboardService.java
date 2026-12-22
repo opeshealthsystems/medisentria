@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.reporting.Disclosure.Figure;
@@ -38,7 +39,7 @@ public class DashboardService {
     private static String source(String key) { return key.substring(0, key.indexOf('_')); }
 
     private List<FeedView> feeds(Principal p, Instant now) {
-        return indicators.watermarks(p).entrySet().stream().map(e -> new FeedView(e.getKey(), e.getValue(), Disclosure.freshness(e.getValue(), now))).toList();
+        return indicators.watermarks(p).entrySet().stream().map(e -> new FeedView(e.getKey(), e.getValue(), Disclosure.freshness(e.getValue(), now, Settings.feedStaleAfter(db, p.scope().tenantId())))).toList();
     }
     private List<FigureView> figures(Principal p, List<FeedView> feeds, int threshold) {
         Map<String, String> fresh = new HashMap<>(); feeds.forEach(f -> fresh.put(f.source(), f.freshness()));
@@ -50,7 +51,8 @@ public class DashboardService {
         gate.require(p, "DASHBOARD_READ", READ);
         Instant now = Instant.now();
         List<FeedView> feeds = feeds(p, now);
-        return new Dashboard(figures(p, feeds, Disclosure.DEFAULT_THRESHOLD), feeds, Disclosure.DEFAULT_THRESHOLD, now);
+        int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
+        return new Dashboard(figures(p, feeds, threshold), feeds, threshold, now);
     }
 
     @Transactional
@@ -64,8 +66,9 @@ public class DashboardService {
         }
         Instant now = Instant.now();
         List<FeedView> feeds = feeds(p, now);
-        List<FigureView> figs = figures(p, feeds, Disclosure.DEFAULT_THRESHOLD);
-        db.update("insert into dash_snapshot(tenant_id,snapshot_id,definition_version,recipient_ref,small_cell_threshold,generated_by) values (?,?,?,?,?,?)", p.scope().tenantId(), snapshotId, definitionVersion, recipientRef, Disclosure.DEFAULT_THRESHOLD, p.actor());
+        int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
+        List<FigureView> figs = figures(p, feeds, threshold);
+        db.update("insert into dash_snapshot(tenant_id,snapshot_id,definition_version,recipient_ref,small_cell_threshold,generated_by) values (?,?,?,?,?,?)", p.scope().tenantId(), snapshotId, definitionVersion, recipientRef, threshold, p.actor());
         for (FigureView f : figs) db.update("insert into dash_snapshot_figure(tenant_id,snapshot_id,indicator_key,figure_value,status) values (?,?,?,?,?)", p.scope().tenantId(), snapshotId, f.key(), f.value(), f.status());
         for (FeedView f : feeds) db.update("insert into dash_snapshot_feed(tenant_id,snapshot_id,source,last_received,freshness) values (?,?,?,?,?)", p.scope().tenantId(), snapshotId, f.source(), f.lastReceived() == null ? null : java.sql.Timestamp.from(f.lastReceived()), f.freshness());
         audit.record(p, "DASHBOARD_GENERATE", "dash_snapshot", snapshotId.toString(), "national_dashboard", "GENERATED");
@@ -112,9 +115,14 @@ public class DashboardService {
         if (!s.state().equals("DRAFT")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + s.state());
         if (p.actor().equals(s.generatedBy())) throw gate.reject(p, "DASHBOARD_REVIEW", "dash_snapshot", id.toString(), "national_dashboard", "SELF_REVIEW_SNAPSHOT");
         if (target.equals("APPROVED") && s.hasStaleOrSilentFeed() && !acknowledgeLimits) throw gate.reject(p, "DASHBOARD_REVIEW", "dash_snapshot", id.toString(), "national_dashboard", "STALE_NOT_ACKNOWLEDGED");
+        if (target.equals("APPROVED")) requireCurrentThreshold(p, "DASHBOARD_REVIEW", s);
         db.update("insert into dash_snapshot_event(tenant_id,snapshot_id,state,limits_acknowledged,approval_ref,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), id, target, acknowledgeLimits, approvalRef, p.actor());
         audit.record(p, "DASHBOARD_REVIEW", "dash_snapshot", id.toString(), "national_dashboard", target);
         return snapshot(p, id);
+    }
+
+    private void requireCurrentThreshold(Principal p, String action, SnapshotView s) {
+        if (s.smallCellThreshold() < Settings.smallCountThreshold(db, p.scope().tenantId())) throw gate.reject(p, action, "dash_snapshot", s.snapshotId().toString(), "national_dashboard", "SMALL_COUNT_THRESHOLD_RAISED");
     }
 
     /** Releases exactly the approved, disclosure-controlled snapshot and records who took it. */
@@ -123,6 +131,7 @@ public class DashboardService {
         gate.require(p, "DASHBOARD_EXPORT", EXPORT);
         SnapshotView s = snapshot(p, id);
         if (!s.state().equals("APPROVED")) throw gate.reject(p, "DASHBOARD_EXPORT", "dash_snapshot", id.toString(), "national_dashboard", "NOT_APPROVED_FOR_EXPORT");
+        requireCurrentThreshold(p, "DASHBOARD_EXPORT", s);
         db.update("insert into dash_export(tenant_id,snapshot_id,exported_by) values (?,?,?)", p.scope().tenantId(), id, p.actor());
         audit.record(p, "DASHBOARD_EXPORT", "dash_snapshot", id.toString(), "national_dashboard", "EXPORTED");
         return snapshot(p, id);

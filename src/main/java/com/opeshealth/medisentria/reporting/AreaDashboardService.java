@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.Scope;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.facility.FacilityService;
@@ -80,6 +81,7 @@ public class AreaDashboardService {
     public record View(String level, String areaCode, String areaName, List<AreaOption> areas, List<RowView> rows, RowView total, List<FeedView> feeds, int smallCellThreshold,
                        boolean rowsCapped, int facilityCount, Instant generatedAt, String tracerVaccine, Integer coverageYear) {}
 
+    private final org.springframework.jdbc.core.JdbcTemplate db;
     private final Gate gate;
     private final SurveillanceService surveillance;
     private final PerformanceService performance;
@@ -92,9 +94,9 @@ public class AreaDashboardService {
     private final CivilRegistrationService civil;
     private final ImmunisationService immunisation;
     private final PopulationService population;
-    public AreaDashboardService(Gate gate, SurveillanceService surveillance, PerformanceService performance, CommodityService commodity, DataQualityService quality, FacilityService facilities, GeographyService geography,
+    public AreaDashboardService(org.springframework.jdbc.core.JdbcTemplate db, Gate gate, SurveillanceService surveillance, PerformanceService performance, CommodityService commodity, DataQualityService quality, FacilityService facilities, GeographyService geography,
                                 ColdChainService coldChain, MortalityService mortality, CivilRegistrationService civil, ImmunisationService immunisation, PopulationService population) {
-        this.gate = gate; this.surveillance = surveillance; this.performance = performance; this.commodity = commodity; this.quality = quality; this.facilities = facilities; this.geography = geography;
+        this.db = db; this.gate = gate; this.surveillance = surveillance; this.performance = performance; this.commodity = commodity; this.quality = quality; this.facilities = facilities; this.geography = geography;
         this.coldChain = coldChain; this.mortality = mortality; this.civil = civil; this.immunisation = immunisation; this.population = population;
     }
 
@@ -188,12 +190,12 @@ public class AreaDashboardService {
         return new Raw(v, m, tracer);
     }
 
-    private static String fresh(Instant mark, Instant now) { return Disclosure.freshness(mark, now); }
+    private static String fresh(Instant mark, Instant now, java.time.Duration staleAfter) { return Disclosure.freshness(mark, now, staleAfter); }
 
     // ---------- immunisation figures derived from counts and an approved denominator ----------
-    private static FigureView facilityImm(Metric m, Raw raw, boolean readable, Instant now) {
+    private static FigureView facilityImm(Metric m, Raw raw, boolean readable, Instant now, java.time.Duration staleAfter) {
         if (!readable) return new FigureView(m.key(), null, "NOT_PERMITTED", m.source(), "NOT_PERMITTED");
-        String fr = fresh(raw.marks().get("IMMUNISATION"), now);
+        String fr = fresh(raw.marks().get("IMMUNISATION"), now, staleAfter);
         Long first = raw.values().get("IMM_FIRST"), last = raw.values().get("IMM_LAST");
         if (first == null || last == null) return new FigureView(m.key(), null, AreaDisclosure.NO_DATA, m.source(), fr);
         // A facility has no catchment population, so there is never an approved denominator for coverage at a facility.
@@ -221,7 +223,7 @@ public class AreaDashboardService {
     private Long denominator(Principal p, String code, int year) {
         if (code == null) return null;
         var d = population.approvedDenominator(p.scope(), code, ImmunisationService.COVERAGE_BAND, "all", year);
-        return d == null || d.population() < Disclosure.DEFAULT_THRESHOLD ? null : d.population();
+        return d == null || d.population() < Settings.smallCountThreshold(db, p.scope().tenantId()) ? null : d.population();
     }
 
     // ---------- facility dashboard ----------
@@ -233,6 +235,8 @@ public class AreaDashboardService {
         SOURCES.forEach((source, req) -> { Set<UUID> f = facilityScopes(gate.heldScopes(p, req)); allowed.put(source, f); union.addAll(f); });
         if (union.isEmpty()) throw gate.deny(p, "FACILITY_DASHBOARD_READ", "dashboard_facility", "NO_ACTIVE_GRANT", "area_dashboard");
         Instant now = Instant.now();
+        java.time.Duration staleAfter = Settings.feedStaleAfter(db, p.scope().tenantId());
+        int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
         int year = LocalDate.now(ZoneOffset.UTC).getYear();
         String tracer = null;
         Tree tree = tree(p.scope());
@@ -251,17 +255,17 @@ public class AreaDashboardService {
             for (Metric m : FACILITY_ALL) {
                 if (!readable.contains(m.source())) { figs.add(new FigureView(m.key(), null, "NOT_PERMITTED", m.source(), "NOT_PERMITTED")); continue; }
                 Long v = raw.values().get(m.key());
-                figs.add(new FigureView(m.key(), v, v == null ? AreaDisclosure.NO_DATA : AreaDisclosure.OK, m.source(), fresh(raw.marks().get(m.source()), now)));
+                figs.add(new FigureView(m.key(), v, v == null ? AreaDisclosure.NO_DATA : AreaDisclosure.OK, m.source(), fresh(raw.marks().get(m.source()), now, staleAfter)));
             }
-            for (Metric m : IMM_METRICS) figs.add(facilityImm(m, raw, readable.contains("IMMUNISATION"), now));
+            for (Metric m : IMM_METRICS) figs.add(facilityImm(m, raw, readable.contains("IMMUNISATION"), now, staleAfter));
             AreaFacility af = byRef.get(f);
             String g = af == null ? null : af.geographyCode();
             rows.add(new RowView(af == null ? null : af.officialCode(), af == null ? null : af.officialCode(), "FACILITY", f.toString(),
                 g == null ? null : tree.name(tree.ancestorAt(g, "DISTRICT")), g == null ? null : tree.name(tree.ancestorAt(g, "REGION")), 1, figs));
         }
         List<FeedView> feeds = new ArrayList<>();
-        allowed.forEach((s, set) -> { if (!set.isEmpty()) feeds.add(new FeedView(s, latest.get(s), fresh(latest.get(s), now))); });
-        return new View("FACILITY", null, null, List.of(), rows, null, feeds, Disclosure.DEFAULT_THRESHOLD, union.size() > MAX_FACILITY_ROWS, union.size(), now, tracer, null);
+        allowed.forEach((s, set) -> { if (!set.isEmpty()) feeds.add(new FeedView(s, latest.get(s), fresh(latest.get(s), now, staleAfter))); });
+        return new View("FACILITY", null, null, List.of(), rows, null, feeds, threshold, union.size() > MAX_FACILITY_ROWS, union.size(), now, tracer, null);
     }
 
     // ---------- district and region dashboards ----------
@@ -281,6 +285,8 @@ public class AreaDashboardService {
         AreaOption chosen = requested == null || requested.isBlank() ? options.getFirst() : options.stream().filter(o -> o.code().equals(requested)).findFirst()
             .orElseThrow(() -> gate.reject(p, action, "geography_unit", requested, "area_dashboard", "AREA_NOT_IN_FORCE"));
         Instant now = Instant.now();
+        java.time.Duration staleAfter = Settings.feedStaleAfter(db, p.scope().tenantId());
+        int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
         List<AreaFacility> inside = facilities.activeFacilityAreas(p.scope()).stream().filter(f -> tree.within(f.geographyCode(), chosen.code())).toList();
         Set<UUID> all = new TreeSet<>(); inside.forEach(f -> all.add(f.facilityRef()));
         // Rows: each facility of a district; each district of a region (facilities registered above district level form one unassigned row).
@@ -308,20 +314,20 @@ public class AreaDashboardService {
         List<List<FigureView>> figs = new ArrayList<>();
         for (int i = 0; i <= groups.size(); i++) figs.add(new ArrayList<>());
         for (Metric m : AREA_ALL) {
-            var r = AreaDisclosure.apply(total.values().get(m.key()), raws.stream().map(x -> x.values().get(m.key())).toList(), Disclosure.DEFAULT_THRESHOLD);
-            for (int i = 0; i < groups.size(); i++) figs.get(i).add(new FigureView(m.key(), r.rows().get(i).value(), r.rows().get(i).status(), m.source(), fresh(raws.get(i).marks().get(m.source()), now)));
-            figs.getLast().add(new FigureView(m.key(), r.total().value(), r.total().status(), m.source(), fresh(total.marks().get(m.source()), now)));
+            var r = AreaDisclosure.apply(total.values().get(m.key()), raws.stream().map(x -> x.values().get(m.key())).toList(), threshold);
+            for (int i = 0; i < groups.size(); i++) figs.get(i).add(new FigureView(m.key(), r.rows().get(i).value(), r.rows().get(i).status(), m.source(), fresh(raws.get(i).marks().get(m.source()), now, staleAfter)));
+            figs.getLast().add(new FigureView(m.key(), r.total().value(), r.total().status(), m.source(), fresh(total.marks().get(m.source()), now, staleAfter)));
         }
         // Immunisation: counts go through the same small-count rules; a percentage appears only from a count that is shown and an approved denominator, otherwise the reason is named.
-        var firsts = AreaDisclosure.apply(total.values().get("IMM_FIRST"), raws.stream().map(x -> x.values().get("IMM_FIRST")).toList(), Disclosure.DEFAULT_THRESHOLD);
-        var lasts = AreaDisclosure.apply(total.values().get("IMM_LAST"), raws.stream().map(x -> x.values().get("IMM_LAST")).toList(), Disclosure.DEFAULT_THRESHOLD);
+        var firsts = AreaDisclosure.apply(total.values().get("IMM_FIRST"), raws.stream().map(x -> x.values().get("IMM_FIRST")).toList(), threshold);
+        var lasts = AreaDisclosure.apply(total.values().get("IMM_LAST"), raws.stream().map(x -> x.values().get("IMM_LAST")).toList(), threshold);
         boolean multi = total.values().getOrDefault("IMM_MULTI", 0L) == 1;
         for (int i = 0; i <= groups.size(); i++) {
             boolean isTotal = i == groups.size();
             var f = isTotal ? firsts.total() : firsts.rows().get(i);
             var l = isTotal ? lasts.total() : lasts.rows().get(i);
             Long den = isTotal ? denominator(p, chosen.code(), countYear) : level.equals("REGION") ? denominator(p, groups.get(i).code(), countYear) : null;
-            String fr = fresh((isTotal ? total : raws.get(i)).marks().get("IMMUNISATION"), now);
+            String fr = fresh((isTotal ? total : raws.get(i)).marks().get("IMMUNISATION"), now, staleAfter);
             figs.get(i).add(coverage("IMM_FIRST_DOSE_COVERAGE", f, den, fr));
             figs.get(i).add(coverage("IMM_LAST_DOSE_COVERAGE", l, den, fr));
             figs.get(i).add(dropout(f, l, multi, fr));
@@ -329,7 +335,7 @@ public class AreaDashboardService {
         List<RowView> rows = new ArrayList<>();
         for (int i = 0; i < shown.size(); i++) { Group g = shown.get(i); rows.add(new RowView(g.code(), g.name(), g.level(), g.facilityRef(), g.district(), g.region(), g.fac().size(), figs.get(i))); }
         RowView totalRow = new RowView(chosen.code(), chosen.name(), level, null, level.equals("DISTRICT") ? chosen.name() : null, level.equals("DISTRICT") ? regionName : chosen.name(), all.size(), figs.getLast());
-        List<FeedView> feeds = sources.stream().map(s -> new FeedView(s, total.marks().get(s), fresh(total.marks().get(s), now))).toList();
-        return new View(level, chosen.code(), chosen.name(), options, rows, totalRow, feeds, Disclosure.DEFAULT_THRESHOLD, capped, all.size(), now, total.tracer(), denominatorYear);
+        List<FeedView> feeds = sources.stream().map(s -> new FeedView(s, total.marks().get(s), fresh(total.marks().get(s), now, staleAfter))).toList();
+        return new View(level, chosen.code(), chosen.name(), options, rows, totalRow, feeds, threshold, capped, all.size(), now, total.tracer(), denominatorYear);
     }
 }

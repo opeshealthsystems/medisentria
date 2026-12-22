@@ -1,5 +1,8 @@
 package com.opeshealth.medisentria.foundation.support;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
+import com.opeshealth.medisentria.foundation.settings.Setting;
+import com.opeshealth.medisentria.foundation.settings.DeploymentLimits;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import java.time.Duration;
@@ -32,8 +35,7 @@ public class SupportCaseService {
     static final Set<String> SEVERITIES = Set.of("LOW", "MEDIUM", "HIGH", "CRITICAL");
     static final Set<String> STATES = Set.of("OPENED", "CLASSIFIED", "RESOLVED");
     /** Response targets, in hours from opening to classification, by severity. */
-    static final Map<String, Integer> SLA_HOURS = Map.of("CRITICAL", 1, "HIGH", 4, "MEDIUM", 24, "LOW", 72);
-    static final int MAX_ACCESS_MINUTES = 480;
+    static final Map<String, Setting> SLA_SETTINGS = Map.of("CRITICAL", Setting.SUPPORT_HOURS_CRITICAL, "HIGH", Setting.SUPPORT_HOURS_HIGH, "MEDIUM", Setting.SUPPORT_HOURS_MEDIUM, "LOW", Setting.SUPPORT_HOURS_LOW);
     private static final Pattern IDENTIFIER_LIKE = Pattern.compile("(\\d{7,})|([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})|(\\+?\\d[\\d ]{8,}\\d)");
 
     public record Event(String type, String category, String severity, String evidenceRef, String scopeRef, Integer minutes, String actor, Instant at) {}
@@ -45,10 +47,11 @@ public class SupportCaseService {
         long securityIncidents, long accessGrants, List<CategoryCount> recurring, Instant sourceWatermark) {}
 
     private final JdbcTemplate db;
+    private final DeploymentLimits deployment;
     private final Gate gate;
     private final AuditService audit;
     private final com.opeshealth.medisentria.foundation.identity.IdentityService identity;
-    public SupportCaseService(JdbcTemplate db, Gate gate, AuditService audit, com.opeshealth.medisentria.foundation.identity.IdentityService identity) { this.db = db; this.gate = gate; this.audit = audit; this.identity = identity; }
+    public SupportCaseService(JdbcTemplate db, Gate gate, AuditService audit, com.opeshealth.medisentria.foundation.identity.IdentityService identity, DeploymentLimits deployment) { this.db = db; this.gate = gate; this.audit = audit; this.identity = identity; this.deployment = deployment; }
 
     /** Identity session reference minted for one support access grant: distinct per grant (the n-th grant of the case), stable for replays of that grant. */
     public static String sessionRef(UUID caseId, int grantNumber) { return "support-case:" + caseId + ":" + grantNumber; }
@@ -173,7 +176,7 @@ public class SupportCaseService {
         if (!v.status().equals("CLASSIFIED")) throw invalid(v);
         if (unrestricted(scopeRef)) throw refuse(p, "SUPPORT_ACCESS_REQUEST", id, "UNRESTRICTED_IMPERSONATION");
         Check.match(scopeRef, Check.REF, "scopeRef");
-        if (minutes > MAX_ACCESS_MINUTES) throw refuse(p, "SUPPORT_ACCESS_REQUEST", id, "ACCESS_TOO_LONG");
+        if (minutes > deployment.supportAccessMinutes()) throw refuse(p, "SUPPORT_ACCESS_REQUEST", id, "ACCESS_TOO_LONG");
         if (v.accessStatus().equals("REQUESTED") || v.accessStatus().equals("GRANTED")) throw refuse(p, "SUPPORT_ACCESS_REQUEST", id, "ACCESS_ALREADY_OPEN");
         event(p, id, "ACCESS_REQUESTED", null, null, justificationRef, scopeRef, minutes);
         audit.record(p, "SUPPORT_ACCESS_REQUEST", "sc_case", id.toString(), "support_operations", "ACCESS_REQUESTED");
@@ -260,7 +263,8 @@ public class SupportCaseService {
             .filter(v -> from == null || !v.createdAt().isBefore(from)).filter(v -> to == null || v.createdAt().isBefore(to)).toList();
         long responded = 0, within = 0, breached = 0; List<Double> hours = new ArrayList<>();
         for (CaseView v : all) {
-            Duration target = Duration.ofHours(SLA_HOURS.get(v.openedSeverity()));
+            // The target in force when the case was opened, so a later change never rewrites whether it was met.
+            Duration target = Duration.ofHours(Settings.valueAt(db, p.scope().tenantId(), SLA_SETTINGS.get(v.openedSeverity()), v.createdAt()));
             var first = v.timeline().stream().filter(e -> e.type().equals("CLASSIFIED")).findFirst();
             if (first.isPresent()) {
                 responded++;

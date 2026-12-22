@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.reporting.IndicatorRules.Formula;
@@ -175,13 +176,13 @@ public class IndicatorService {
         Row r = row(t, indicatorId);
         if (!r.state().equals("PUBLISHED")) throw gate.reject(p, "INDICATOR_GENERATE", "ni_indicator", indicatorId.toString(), "national_indicators", "INDICATOR_NOT_PUBLISHED");
         if (db.queryForObject("select count(*) from ni_snapshot where tenant_id=? and indicator_id=? and period=?", Integer.class, t, indicatorId, period) > 0) throw new FoundationExceptions.Conflict("SNAPSHOT_EXISTS_FOR_PERIOD");
-        int threshold = Disclosure.DEFAULT_THRESHOLD;
+        int threshold = Settings.smallCountThreshold(db, t);
         Instant now = Instant.now();
         var wm = indicators.watermarks(p);
         var out = IndicatorRules.snapshot(r.formula(), indicators.current(p), threshold);
         db.update("insert into ni_snapshot(tenant_id,snapshot_id,indicator_id,period,status,numerator,denominator,excluded,result_value,definition_hash,small_cell_threshold,generated_by) values (?,?,?,?,?,?,?,?,?,?,?,?)",
             t, snapshotId, indicatorId, period, out.status(), out.numerator(), out.denominator(), out.excluded(), out.value(), IndicatorRules.snapshotHash(r.hash(), threshold), threshold, p.actor());
-        for (var e : wm.entrySet()) db.update("insert into ni_snapshot_source(tenant_id,snapshot_id,source,last_received,freshness) values (?,?,?,?,?)", t, snapshotId, e.getKey(), e.getValue() == null ? null : Timestamp.from(e.getValue()), Disclosure.freshness(e.getValue(), now));
+        for (var e : wm.entrySet()) db.update("insert into ni_snapshot_source(tenant_id,snapshot_id,source,last_received,freshness) values (?,?,?,?,?)", t, snapshotId, e.getKey(), e.getValue() == null ? null : Timestamp.from(e.getValue()), Disclosure.freshness(e.getValue(), now, Settings.feedStaleAfter(db, t)));
         audit.record(p, "INDICATOR_GENERATE", "ni_snapshot", snapshotId.toString(), "national_indicators", out.status());
         return snapshot(t, snapshotId);
     }

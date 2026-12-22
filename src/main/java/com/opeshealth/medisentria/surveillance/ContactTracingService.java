@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.surveillance;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import java.time.Instant;
@@ -388,7 +389,7 @@ public class ContactTracingService {
         var raw = new java.util.LinkedHashMap<String, Long>();
         raw.put("CONTACTS", r.contacts()); raw.put("CONTACTS_ASSIGNED", r.assigned()); raw.put("CONTACTS_FOLLOWED_UP", r.followedUp()); raw.put("CONTACTS_UNREACHABLE", r.unreachable());
         raw.put("CONTACT_ESCALATIONS", r.escalations()); raw.put("CONTACT_ESCALATIONS_ACKNOWLEDGED", r.escalationsAcknowledged());
-        int th = com.opeshealth.medisentria.reporting.Disclosure.DEFAULT_THRESHOLD;
+        int th = Settings.smallCountThreshold(db, p.scope().tenantId());
         var figs = com.opeshealth.medisentria.reporting.Disclosure.apply(raw, th);
         java.util.function.Predicate<String> ok = k -> figs.stream().anyMatch(f -> f.key().equals(k) && "OK".equals(f.status()));
         return new PublishedReport(figs, ok.test("CONTACTS_FOLLOWED_UP") && ok.test("CONTACTS_ASSIGNED") ? r.completionPercent() : null,

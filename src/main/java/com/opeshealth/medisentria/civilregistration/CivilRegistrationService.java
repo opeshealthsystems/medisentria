@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.civilregistration;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.reporting.Disclosure;
@@ -358,14 +359,15 @@ public class CivilRegistrationService {
         // Mortality records carry no facility, so death completeness is a tenant-wide figure: withheld (null, never zero) from a facility-scoped report.
         boolean noDenominator = reported == 0 || fac != null;
         raw.put("CIVIL_DEATHS_REPORTED", noDenominator ? null : reported); raw.put("CIVIL_DEATHS_NOTIFIED", noDenominator ? null : notified); raw.put("CIVIL_DEATHS_REGISTERED", noDenominator ? null : regd);
-        List<Disclosure.Figure> figures = Disclosure.apply(raw, Disclosure.DEFAULT_THRESHOLD);
+        int threshold = Settings.smallCountThreshold(db, t);
+        List<Disclosure.Figure> figures = Disclosure.apply(raw, threshold);
         Disclosure.Figure rep = figures.get(0), reg = figures.get(2);
         Double pct = rep.value() == null || reg.value() == null || rep.value() == 0 ? null : Math.round(reg.value() * 1000.0 / rep.value()) / 10.0;
         List<ReasonRow> rows = new ArrayList<>();
-        MortalityRules.suppress(reasons, MortalityRules.SMALL_CELL).forEach((k, v) -> rows.add(new ReasonRow(k, v, v == null)));
+        MortalityRules.suppress(reasons, threshold).forEach((k, v) -> rows.add(new ReasonRow(k, v, v == null)));
         long unmatched = db.queryForObject("select count(*) from civil_receipt where tenant_id=? and match_status='UNMATCHED'", Long.class, t);
         long conflicts = db.queryForObject("select count(*) from civil_receipt where tenant_id=? and match_status='CONFLICT'", Long.class, t);
-        return new Report("civil-registration-report-1", watermark, Disclosure.freshness(watermark, Instant.now()), prepared, validated, failed, pending, registered, rejected,
+        return new Report("civil-registration-report-1", watermark, Disclosure.freshness(watermark, Instant.now(), Settings.feedStaleAfter(db, t)), prepared, validated, failed, pending, registered, rejected,
             oldest == null ? null : Math.max(0, Duration.between(oldest, Instant.now()).toSeconds()), rows, unmatched, conflicts, figures, pct);
     }
 }

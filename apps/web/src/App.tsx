@@ -76,6 +76,7 @@ import { HivWorkspace, HivRecordPage, HivReports } from './pages/hiv';
 import { OverviewWorkspace, OverviewRecord, OverviewReports, CasesWorkspace, CasesRecord, CasesReports, NotificationsWorkspace, NotificationsRecord, NotificationsReports } from './pages/surveillance';
 import { LanguagesWorkspace, LanguagesRecordPage, LanguagesReports } from './pages/languages';
 import { ImportsWorkspace, ImportsRecordPage } from './pages/imports';
+import { SettingsWorkspace } from './pages/settings';
 import { AuditWorkspace, AuditRecord, AuditReports } from './pages/audit';
 
 type PageFn = (props: { id?: string }) => ReactElement;
@@ -84,6 +85,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   myWork: { workspace: MyWork },
   nationalOverview: { workspace: NationalOverview },
   myApprovals: { workspace: MyApprovals },
+  administrationSettings: { workspace: SettingsWorkspace },
   administrationImports: { workspace: ImportsWorkspace, record: ImportsRecordPage },
   administrationLanguages: { workspace: LanguagesWorkspace, record: LanguagesRecordPage, reports: LanguagesReports },
   surveillanceLaboratory: { workspace: LaboratoryWorkspace, record: LaboratoryRecordPage, reports: LaboratoryReports },

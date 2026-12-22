@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.programmes;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.reporting.PackService;
@@ -25,7 +26,7 @@ public class HivService {
     static final String PURPOSE_NAME = "hiv_programme";
     static final String PROGRAMME_REF = "hiv";
     static final Set<String> PURPOSE = Set.of(PURPOSE_NAME);
-    static final int SUPPRESSION_THRESHOLD = 5;
+    static final int SUPPRESSION_THRESHOLD = com.opeshealth.medisentria.reporting.Disclosure.DEFAULT_THRESHOLD;
     static final Map<String, Set<String>> RESULTS = Map.of(
         "TREATMENT_START", Set.of("STARTED"),
         "VIRAL_LOAD", Set.of("SUPPRESSED", "NOT_SUPPRESSED", "INVALID_SAMPLE"),
@@ -226,15 +227,18 @@ public class HivService {
         watermark = db.queryForObject("select greatest((select max(created_at) from hiv_enrolment where tenant_id=?),(select max(recorded_at) from hiv_milestone where tenant_id=?))",
             (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), p.scope().tenantId(), p.scope().tenantId());
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
-        List<Cell> cascade = List.of(cell("ENROLLED_CONFIRMED", enrolled), cell("ON_TREATMENT", onTreatment), cell("VIRAL_LOAD_TESTED", vlTested), cell("VIRAL_LOAD_SUPPRESSED", vlSuppressed));
+        int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
+        List<Cell> cascade = List.of(cell("ENROLLED_CONFIRMED", enrolled, threshold), cell("ON_TREATMENT", onTreatment, threshold), cell("VIRAL_LOAD_TESTED", vlTested, threshold), cell("VIRAL_LOAD_SUPPRESSED", vlSuppressed, threshold));
         String pct = cascade.get(2).suppressed() || cascade.get(3).suppressed() || vlTested == 0 ? null : String.format(Locale.ROOT, "%.1f", 100.0 * vlSuppressed / vlTested);
         audit.record(p, "HIV_REPORT", "hiv_report", PROGRAMME_REF, PURPOSE_NAME, "GENERATED");
-        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), SUPPRESSION_THRESHOLD, cascade, pct, unverified, overdue, watermark);
+        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), threshold, cascade, pct, unverified, overdue, watermark);
     }
 
     /** Small cells (1 to threshold-1) are withheld; zero is a true zero and is shown. */
-    static Cell cell(String name, long value) {
-        boolean small = value > 0 && value < SUPPRESSION_THRESHOLD;
+    static Cell cell(String name, long value) { return cell(name, value, SUPPRESSION_THRESHOLD); }
+
+    static Cell cell(String name, long value, int threshold) {
+        boolean small = value > 0 && value < threshold;
         return new Cell(name, small ? null : value, small);
     }
 

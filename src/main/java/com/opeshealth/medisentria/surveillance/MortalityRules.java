@@ -21,7 +21,7 @@ public final class MortalityRules {
     /** Code systems that can classify causes of death. Others (LOINC, SNOMED, drugs, vaccines, units) cannot. */
     public static final Set<String> CAUSE_SYSTEMS = Set.of("http://hl7.org/fhir/sid/icd-10", "http://hl7.org/fhir/sid/icd-10-cm", "http://id.who.int/icd/release/11/mms");
     public static final int MAX_CONTRIBUTING = 8;
-    public static final int SMALL_CELL = 5;
+    public static final int SMALL_CELL = com.opeshealth.medisentria.reporting.Disclosure.DEFAULT_THRESHOLD;
 
     /** @return null when the outcome and its evidence agree, otherwise the reason code. */
     public static String outcomeProblem(String outcome, String evidenceKind) {

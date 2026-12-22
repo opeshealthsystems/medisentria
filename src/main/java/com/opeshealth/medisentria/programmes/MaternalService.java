@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.programmes;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.healthcore.mpi.match.FellegiSunterMatcher;
 import com.opeshealth.healthcore.mpi.match.FellegiSunterMatcher.Person;
 import com.opeshealth.medisentria.foundation.*;
@@ -29,7 +30,7 @@ public class MaternalService {
     static final String PURPOSE_NAME = "maternal_health";
     static final String PROGRAMME_REF = "maternal";
     static final Set<String> PURPOSE = Set.of(PURPOSE_NAME);
-    static final int SUPPRESSION_THRESHOLD = 5;
+    static final int SUPPRESSION_THRESHOLD = com.opeshealth.medisentria.reporting.Disclosure.DEFAULT_THRESHOLD;
     static final Map<String, Set<String>> OUTCOMES = Map.of(
         "ANC_VISIT", Set.of("ATTENDED"),
         "DELIVERY", Set.of("LIVE_BIRTH", "STILLBIRTH"),
@@ -377,16 +378,19 @@ public class MaternalService {
             + "(select max(e.recorded_at) from mn_service_event e join mn_episode m on m.tenant_id=e.tenant_id and m.episode_id=e.episode_id where e.tenant_id=? and (?::uuid[] is null or m.facility_ref = any(?::uuid[]))))",
             (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), p.scope().tenantId(), fac, fac, p.scope().tenantId(), fac, fac);
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
-        List<Cell> cells = List.of(cell("EPISODES_APPROVED", approved), cell("ANC_AT_LEAST_ONE", anc1), cell("ANC_AT_LEAST_FOUR", anc4), cell("DELIVERIES_VERIFIED", deliveries),
-            cell("LIVE_BIRTHS", live), cell("STILLBIRTHS", still), cell("POSTNATAL_MOTHERS_SEEN", pncMother), cell("POSTNATAL_NEWBORNS_SEEN", pncNewborn),
-            cell("MATERNAL_DEATHS", maternalDeaths.size()), cell("NEONATAL_DEATHS", neonatalDeaths.size()));
+        int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
+        List<Cell> cells = List.of(cell("EPISODES_APPROVED", approved, threshold), cell("ANC_AT_LEAST_ONE", anc1, threshold), cell("ANC_AT_LEAST_FOUR", anc4, threshold), cell("DELIVERIES_VERIFIED", deliveries, threshold),
+            cell("LIVE_BIRTHS", live, threshold), cell("STILLBIRTHS", still, threshold), cell("POSTNATAL_MOTHERS_SEEN", pncMother, threshold), cell("POSTNATAL_NEWBORNS_SEEN", pncNewborn, threshold),
+            cell("MATERNAL_DEATHS", maternalDeaths.size(), threshold), cell("NEONATAL_DEATHS", neonatalDeaths.size(), threshold));
         audit.record(p, "MATERNAL_REPORT", "mn_report", PROGRAMME_REF, PURPOSE_NAME, "GENERATED");
-        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), SUPPRESSION_THRESHOLD, cells, unverifiedEvents, unverifiedLinks, referrals, eddUnknown, watermark);
+        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), threshold, cells, unverifiedEvents, unverifiedLinks, referrals, eddUnknown, watermark);
     }
 
     /** Small cells (1 to threshold-1) are withheld; zero is a true zero and is shown. */
-    static Cell cell(String name, long value) {
-        boolean small = value > 0 && value < SUPPRESSION_THRESHOLD;
+    static Cell cell(String name, long value) { return cell(name, value, SUPPRESSION_THRESHOLD); }
+
+    static Cell cell(String name, long value, int threshold) {
+        boolean small = value > 0 && value < threshold;
         return new Cell(name, small ? null : value, small);
     }
 

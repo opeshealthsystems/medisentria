@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.programmes;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.surveillance.EpisodeService;
@@ -204,7 +205,7 @@ public class MalariaService {
     @Transactional(readOnly = true)
     public Dashboard report(Principal p) {
         gate.require(p, "MALARIA_REPORT", READ);
-        return publish(reportFor(p));
+        return publish(reportFor(p), Settings.smallCountThreshold(db, p.scope().tenantId()));
     }
 
     /** Aggregate CSV of the same suppressed dashboard; audited as an export. No record-level or patient data leaves. */
@@ -223,34 +224,36 @@ public class MalariaService {
     private static final List<String> PARTS_OF_CONFIRMED = List.of("TESTED", "TESTED_POSITIVE", "TREATMENT_RECORDED", "PREVENTION_RECORDED", "RECURRENCE_NOT_RECONCILED");
 
     /** Applies the shared programme disclosure rules (NcdService.cell, conditionCells and totalRevealsWithheld) to the raw malaria figures. */
-    static Dashboard publish(Report r) {
+    static Dashboard publish(Report r) { return publish(r, NcdService.SUPPRESSION_THRESHOLD); }
+
+    static Dashboard publish(Report r, int threshold) {
         Map<String, Long> raw = new LinkedHashMap<>();
         raw.put("CONFIRMED_CASES", r.confirmedCases()); raw.put("LINKED_NO_LONGER_CONFIRMED", r.linkedNoLongerConfirmed());
         raw.put("TESTED", r.tested()); raw.put("TESTED_POSITIVE", r.testedPositive()); raw.put("TREATMENT_RECORDED", r.treatmentRecorded());
         raw.put("DEATHS", r.deaths()); raw.put("WITHOUT_OUTCOME", r.withoutOutcome()); raw.put("PREVENTION_RECORDED", r.preventionRecorded());
         raw.put("RECURRENCE_NOT_RECONCILED", r.recurrenceNotReconciled());
         Set<String> withheld = new HashSet<>();
-        raw.forEach((k, v) -> { if (NcdService.cell(k, v).suppressed()) withheld.add(k); }); // primary
-        for (String part : PARTS_OF_CONFIRMED) protect("CONFIRMED_CASES", List.of(part), raw, withheld);
+        raw.forEach((k, v) -> { if (NcdService.cell(k, v, threshold).suppressed()) withheld.add(k); }); // primary
+        for (String part : PARTS_OF_CONFIRMED) protect("CONFIRMED_CASES", List.of(part), raw, withheld, threshold);
         // Deaths and no-outcome are disjoint parts of confirmed cases: the joint remainder (other recorded outcomes) must be protected too.
-        protect("CONFIRMED_CASES", List.of("DEATHS", "WITHOUT_OUTCOME"), raw, withheld);
-        protect("TESTED", List.of("TESTED_POSITIVE"), raw, withheld); // tested minus positive is the negative/inconclusive remainder
+        protect("CONFIRMED_CASES", List.of("DEATHS", "WITHOUT_OUTCOME"), raw, withheld, threshold);
+        protect("TESTED", List.of("TESTED_POSITIVE"), raw, withheld, threshold); // tested minus positive is the negative/inconclusive remainder
         List<NcdService.Cell> cells = raw.entrySet().stream().map(e -> withheld.contains(e.getKey()) ? new NcdService.Cell(e.getKey(), null, true) : new NcdService.Cell(e.getKey(), e.getValue(), false)).toList();
         // Missing is never zero, and a percentage over a withheld figure would reveal it.
         String coverage = r.confirmedCases() == 0 || withheld.contains("CONFIRMED_CASES") || withheld.contains("PREVENTION_RECORDED") ? null
             : String.format(Locale.ROOT, "%.1f", 100.0 * r.preventionRecorded() / r.confirmedCases());
-        return new Dashboard(NcdService.SUPPRESSION_THRESHOLD, cells, coverage);
+        return new Dashboard(threshold, cells, coverage);
     }
 
     /** total = parts + remainder (a disjoint partition). The remainder is not published but follows by subtraction: complementary suppression withholds the part when the remainder is small, and the total is withheld when both are small. */
-    private static void protect(String total, List<String> parts, Map<String, Long> raw, Set<String> withheld) {
+    private static void protect(String total, List<String> parts, Map<String, Long> raw, Set<String> withheld, int threshold) {
         Map<String, Long> split = new LinkedHashMap<>();
         long rest = raw.get(total);
         for (String part : parts) { split.put(part, raw.get(part)); rest -= raw.get(part); }
         split.put("REMAINDER", rest); // never published, but derivable as total minus the shown parts
-        List<NcdService.Cell> cells = NcdService.conditionCells(split);
+        List<NcdService.Cell> cells = NcdService.conditionCells(split, threshold);
         for (NcdService.Cell c : cells) if (c.suppressed() && parts.contains(c.indicator())) withheld.add(c.indicator());
-        if (NcdService.totalRevealsWithheld(split, cells)) withheld.add(total);
+        if (NcdService.totalRevealsWithheld(split, cells, threshold)) withheld.add(total);
     }
 
     /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */

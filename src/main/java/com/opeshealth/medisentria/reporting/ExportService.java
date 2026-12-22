@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.exchange.ExchangeTransport;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
@@ -40,7 +41,7 @@ public class ExportService {
 
     public static String sha256(String s) { try { StringBuilder b = new StringBuilder(); for (byte x : MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))) b.append(String.format("%02x", x)); return b.toString(); } catch (Exception e) { throw new IllegalStateException(e); } }
     /** The indicator definition the figures were computed under: the ordered key list plus disclosure policy, so the same hash means the same computation. */
-    static String definitionHash() { return sha256(String.join(",", Indicators.KEYS) + "|threshold=" + Disclosure.DEFAULT_THRESHOLD + "|groups=" + Disclosure.GROUPS); }
+    static String definitionHash(int threshold) { return sha256(String.join(",", Indicators.KEYS) + "|threshold=" + threshold + "|groups=" + Disclosure.GROUPS); }
 
     private static final String STATE = "coalesce((select e.state from ex_export_event e where e.tenant_id=x.tenant_id and e.export_id=x.export_id order by e.seq desc limit 1),'DRAFT')";
 
@@ -75,9 +76,10 @@ public class ExportService {
         } else if (asRevision) throw gate.reject(p, "EXPORT_CREATE", "ex_export", id.toString(), "report_export", "NOTHING_TO_REVISE");
         Instant now = Instant.now();
         var wm = indicators.watermarks(p);
-        List<DashboardService.FeedView> feeds = wm.entrySet().stream().map(e -> new DashboardService.FeedView(e.getKey(), e.getValue(), Disclosure.freshness(e.getValue(), now))).toList();
-        List<Figure> figs = Disclosure.apply(indicators.current(p), Disclosure.DEFAULT_THRESHOLD);
-        db.update("insert into ex_export(tenant_id,export_id,period,recipient_ref,indicator_set,definition_hash,revision,supersedes,created_by) values (?,?,?,?,'national-v1',?,?,?,?)", t, id, period, recipientRef, definitionHash(), revision, supersedes, p.actor());
+        List<DashboardService.FeedView> feeds = wm.entrySet().stream().map(e -> new DashboardService.FeedView(e.getKey(), e.getValue(), Disclosure.freshness(e.getValue(), now, Settings.feedStaleAfter(db, t)))).toList();
+        int threshold = Settings.smallCountThreshold(db, t);
+        List<Figure> figs = Disclosure.apply(indicators.current(p), threshold);
+        db.update("insert into ex_export(tenant_id,export_id,period,recipient_ref,indicator_set,definition_hash,revision,supersedes,created_by) values (?,?,?,?,'national-v1',?,?,?,?)", t, id, period, recipientRef, definitionHash(threshold), revision, supersedes, p.actor());
         for (Figure f : figs) db.update("insert into ex_export_figure(tenant_id,export_id,indicator_key,figure_value,status) values (?,?,?,?,?)", t, id, f.key(), f.value(), f.status());
         for (var f : feeds) db.update("insert into ex_export_source(tenant_id,export_id,source,last_received,freshness) values (?,?,?,?,?)", t, id, f.source(), f.lastReceived() == null ? null : Timestamp.from(f.lastReceived()), f.freshness());
         audit.record(p, "EXPORT_CREATE", "ex_export", id.toString(), "report_export", "revision=" + revision);
@@ -94,9 +96,17 @@ public class ExportService {
         if (!x.state().equals("DRAFT")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + x.state());
         if (x.superseded()) throw gate.reject(p, "EXPORT_DECIDE", "ex_export", id.toString(), "report_export", "REVISION_SUPERSEDED");
         if (p.actor().equals(x.createdBy())) throw gate.reject(p, "EXPORT_DECIDE", "ex_export", id.toString(), "report_export", "SELF_REVIEW_EXPORT");
+        if (target.equals("APPROVED")) requireStillHidden(p, "EXPORT_DECIDE", id);
         db.update("insert into ex_export_event(tenant_id,export_id,state,reference,actor) values (?,?,?,?,?)", p.scope().tenantId(), id, target, approvalRef, p.actor());
         audit.record(p, "EXPORT_DECIDE", "ex_export", id.toString(), "report_export", target);
         return view(p, id);
+    }
+
+    /** A figure computed before the small-count threshold was raised must not leave under the old one: a new revision is needed. */
+    private void requireStillHidden(Principal p, String action, UUID id) {
+        UUID t = p.scope().tenantId();
+        if (db.queryForObject("select count(*) from ex_export_figure where tenant_id=? and export_id=? and figure_value>0 and figure_value<?", Long.class, t, id, Settings.smallCountThreshold(db, t)) > 0)
+            throw gate.reject(p, action, "ex_export", id.toString(), "report_export", "SMALL_COUNT_THRESHOLD_RAISED");
     }
 
     /** Sends an approved export once per attempt id. The HTTP result only says the receiver accepted the transfer. */
@@ -111,6 +121,7 @@ public class ExportService {
         if (Set.of("SENT", "RECONCILED").contains(x.state())) return x;
         if (!Set.of("APPROVED", "SEND_FAILED").contains(x.state())) throw gate.reject(p, "EXPORT_SEND", "ex_export", id.toString(), "report_export", "NOT_APPROVED_FOR_SENDING");
         if (x.superseded()) throw gate.reject(p, "EXPORT_SEND", "ex_export", id.toString(), "report_export", "REVISION_SUPERSEDED");
+        requireStillHidden(p, "EXPORT_SEND", id);
         var transport = transports.stream().filter(tr -> tr.supports(x.recipientRef())).findFirst().orElseThrow(() -> gate.reject(p, "EXPORT_SEND", "ex_export", id.toString(), "report_export", "UNKNOWN_DESTINATION"));
         int status = transport.send(x.recipientRef(), "report_export", "v1", x.period() + ":" + x.definitionHash(), x.definitionHash());
         db.update("insert into ex_attempt(tenant_id,attempt_id,export_id,http_status) values (?,?,?,?)", t, attemptId, id, status);

@@ -1,0 +1,80 @@
+package com.opeshealth.medisentria.foundation.settings;
+
+/**
+ * The catalogue of values administrators may change in the application. Each has a national floor and ceiling that no organisation can pass, and a safe default equal to the value the
+ * platform used before the setting existed. Legal and safety invariants (row-level security, audit, the self-approval ban, suspension enforcement) are deliberately not here.
+ */
+public enum Setting {
+    SMALL_COUNT_THRESHOLD("disclosure.small-count-threshold", "DISCLOSURE", "COUNT", 5, 5, 20, true,
+        "Small-count hiding threshold", "Seuil de masquage des petits effectifs",
+        "Counts above zero and below this number are hidden from reports. It can only be raised.",
+        "Les effectifs supérieurs à zéro et inférieurs à ce nombre sont masqués dans les rapports. Il peut seulement être relevé."),
+    FEED_STALE_DAYS("freshness.stale-after-days", "FRESHNESS", "DAYS", 7, 1, 31, false,
+        "Days before a data feed is marked stale", "Jours avant qu’un flux de données soit signalé comme ancien",
+        "A data source that has sent nothing for longer than this is shown as stale.",
+        "Une source qui n’a rien envoyé depuis plus longtemps que ce délai est signalée comme ancienne."),
+    STOCK_STALE_DAYS("supply.stock-stale-days", "SUPPLY", "DAYS", 35, 7, 90, false,
+        "Days before a stock report is too old", "Jours avant qu’un rapport de stock soit périmé",
+        "A stock position observed longer ago than this is shown as stale and not as in stock.",
+        "Un état de stock observé avant ce délai est signalé comme ancien et non comme disponible."),
+    EXPIRY_RISK_DAYS("supply.expiry-risk-days", "SUPPLY", "DAYS", 90, 30, 365, false,
+        "Expiry warning window", "Fenêtre d’alerte de péremption",
+        "Stock expiring within this many days is flagged as at risk of expiry.",
+        "Un stock qui expire dans ce nombre de jours est signalé à risque de péremption."),
+    MIN_DAYS_OF_STOCK("supply.min-days-of-stock", "SUPPLY", "DAYS", 30, 7, 90, false,
+        "Low stock level", "Niveau de stock bas",
+        "Fewer days of stock than this is shown as understocked.",
+        "Moins de jours de stock que ce nombre est signalé comme sous-stock."),
+    MAX_DAYS_OF_STOCK("supply.max-days-of-stock", "SUPPLY", "DAYS", 180, 91, 730, false,
+        "Overstock level", "Niveau de surstock",
+        "More days of stock than this is shown as overstocked.",
+        "Plus de jours de stock que ce nombre est signalé comme surstock."),
+    SUPPORT_HOURS_CRITICAL("support.response-hours-critical", "SUPPORT", "HOURS", 1, 1, 4, false,
+        "Response target: critical support case", "Délai de réponse : dossier d’assistance critique",
+        "Hours allowed to classify a critical support case. Applies to cases opened after approval.",
+        "Heures allouées pour classer un dossier critique. S’applique aux dossiers ouverts après l’approbation."),
+    SUPPORT_HOURS_HIGH("support.response-hours-high", "SUPPORT", "HOURS", 4, 1, 24, false,
+        "Response target: high support case", "Délai de réponse : dossier d’assistance élevé",
+        "Hours allowed to classify a high-severity support case. Applies to cases opened after approval.",
+        "Heures allouées pour classer un dossier de gravité élevée. S’applique aux dossiers ouverts après l’approbation."),
+    SUPPORT_HOURS_MEDIUM("support.response-hours-medium", "SUPPORT", "HOURS", 24, 4, 72, false,
+        "Response target: medium support case", "Délai de réponse : dossier d’assistance moyen",
+        "Hours allowed to classify a medium-severity support case. Applies to cases opened after approval.",
+        "Heures allouées pour classer un dossier de gravité moyenne. S’applique aux dossiers ouverts après l’approbation."),
+    SUPPORT_HOURS_LOW("support.response-hours-low", "SUPPORT", "HOURS", 72, 24, 168, false,
+        "Response target: low support case", "Délai de réponse : dossier d’assistance faible",
+        "Hours allowed to classify a low-severity support case. Applies to cases opened after approval.",
+        "Heures allouées pour classer un dossier de faible gravité. S’applique aux dossiers ouverts après l’approbation."),
+    OFFLINE_CLOCK_SKEW_HOURS("offline.max-clock-difference-hours", "OFFLINE", "HOURS", 24, 1, 24, false,
+        "Device clock difference allowed", "Écart d’horloge autorisé pour un appareil",
+        "Offline work from a device whose clock differs more than this is rejected.",
+        "Le travail hors ligne d’un appareil dont l’horloge s’écarte davantage est rejeté."),
+    OFFLINE_BUNDLE_DAYS("offline.data-bundle-days", "OFFLINE", "DAYS", 7, 1, 7, false,
+        "Life of offline reference data", "Durée de validité des données hors ligne",
+        "How long reference data downloaded to a device stays valid.",
+        "Durée pendant laquelle les données de référence téléchargées sur un appareil restent valables."),
+    OFFLINE_ENROLMENT_DAYS("offline.max-enrolment-days", "OFFLINE", "DAYS", 366, 1, 366, false,
+        "Longest device enrolment", "Durée maximale d’inscription d’un appareil",
+        "The longest period a new device may be enrolled for. Existing enrolments keep their end date.",
+        "Durée maximale d’inscription d’un nouvel appareil. Les inscriptions existantes gardent leur date de fin."),
+    MAX_GRANT_DAYS("access.max-grant-days", "ACCESS", "DAYS", 366, 1, 366, false,
+        "Longest access grant", "Durée maximale d’un droit d’accès",
+        "The longest period an access grant may be requested or approved for. Existing approved grants keep their end date.",
+        "Durée maximale d’un droit d’accès demandé ou approuvé. Les droits déjà approuvés gardent leur date de fin.");
+
+    public final String key, group, unit, nameEn, nameFr, descriptionEn, descriptionFr;
+    public final int defaultValue, floor, ceiling;
+    public final boolean raiseOnly;
+
+    Setting(String key, String group, String unit, int defaultValue, int floor, int ceiling, boolean raiseOnly, String nameEn, String nameFr, String descriptionEn, String descriptionFr) {
+        this.key = key; this.group = group; this.unit = unit; this.defaultValue = defaultValue; this.floor = floor; this.ceiling = ceiling; this.raiseOnly = raiseOnly;
+        this.nameEn = nameEn; this.nameFr = nameFr; this.descriptionEn = descriptionEn; this.descriptionFr = descriptionFr;
+    }
+
+    public boolean allows(long value) { return value >= floor && value <= ceiling; }
+
+    public static Setting of(String key) {
+        for (Setting s : values()) if (s.key.equals(key)) return s;
+        throw new IllegalArgumentException("Invalid setting");
+    }
+}

@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.DatabaseScope;
 import com.opeshealth.medisentria.Scope;
 import com.opeshealth.medisentria.foundation.*;
@@ -21,7 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
  * MS-02 national denominator registry. Invariants: a version (estimates by approved area, age band and sex, with source, reference year, method, confidence level and an interval per estimate)
  * is proposed by a data steward and decided once by a different person with step-up; only APPROVED versions are denominators; nothing is edited, a correction is a NEW version that names the one it
  * supersedes, covers every cell of it and is approved separately (the old version is retained and no longer used); a projection is labelled as one and states its method; a zero or missing
- * estimate is never returned (approvedDenominator gives null); every shown aggregate under the small-count threshold is suppressed (Disclosure.DEFAULT_THRESHOLD).
+ * estimate is never returned (approvedDenominator gives null); every shown aggregate under the small-count threshold is suppressed (the organisation's small-count threshold).
  * The areas must be in force in the published geography today, and the geography version used for that check is recorded per estimate.
  * Gap: the geography version current for the reference year itself is not checked.
  */
@@ -80,7 +81,7 @@ public class PopulationService {
     private static LineView line(PopulationRules.Shown s) { return new LineView(s.areaCode(), s.ageBand(), s.sex(), s.population(), s.ciLower(), s.ciUpper(), s.suppressed()); }
     private VersionView view(UUID t, UUID id, boolean withLines) {
         Head h = head(t, id);
-        List<LineView> lines = withLines ? PopulationRules.disclose(cells(t, id), Disclosure.DEFAULT_THRESHOLD).stream().map(PopulationService::line).toList() : List.of();
+        List<LineView> lines = withLines ? PopulationRules.disclose(cells(t, id), Settings.smallCountThreshold(db, t)).stream().map(PopulationService::line).toList() : List.of();
         return new VersionView(h.id(), h.year(), h.kind(), h.kind().equals("PROJECTION"), h.source(), h.method(), h.projectionMethod(), h.confidence(), h.supersedes(), h.reason(), h.state(), h.superseded(), h.hash(), h.lines(),
             h.createdBy(), h.createdAt(), h.decidedBy(), lines,
             db.queryForList("select geography_version_id from pop_version_geography where tenant_id=? and version_id=?", UUID.class, t, id).stream().findFirst().orElse(null));
@@ -194,7 +195,7 @@ public class PopulationService {
         if (d == null) return new LookupView(false, null, null, null, null, null, null, null, null);
         List<Cell> area = db.query("select area_code,age_band,sex,population,ci_lower,ci_upper from pop_line where tenant_id=? and version_id=? and area_code=?",
             (rs, n) -> new Cell(rs.getString(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)), t, d.versionId(), areaCode);
-        var shown = PopulationRules.disclose(area, Disclosure.DEFAULT_THRESHOLD).stream().filter(s -> s.ageBand().equals(ageBand) && s.sex().equals(sex)).findFirst().orElseThrow();
+        var shown = PopulationRules.disclose(area, Settings.smallCountThreshold(db, t)).stream().filter(s -> s.ageBand().equals(ageBand) && s.sex().equals(sex)).findFirst().orElseThrow();
         return new LookupView(true, d.versionId(), d.referenceYear(), d.kind(), d.source(), d.method(), d.projectionMethod(), d.confidenceLevel(), line(shown));
     }
 
@@ -236,6 +237,6 @@ public class PopulationService {
         int thisYear = today.getYear();
         List<StaleView> stale = db.query("select v.version_id,v.reference_year from pop_version v where v.tenant_id=?" + current + " order by v.reference_year,v.version_id", (rs, n) -> new StaleView(rs.getObject(1, UUID.class), rs.getInt(2), thisYear - rs.getInt(2)), t)
             .stream().filter(s -> PopulationRules.stale(s.referenceYear(), thisYear, staleYears)).toList();
-        return new Report(areas.size(), covered.size(), pct, uncovered, byYear, pendingAll, pending, approvedCount, supersededCount, rejected, staleYears, stale, Disclosure.DEFAULT_THRESHOLD);
+        return new Report(areas.size(), covered.size(), pct, uncovered, byYear, pendingAll, pending, approvedCount, supersededCount, rejected, staleYears, stale, Settings.smallCountThreshold(db, t));
     }
 }

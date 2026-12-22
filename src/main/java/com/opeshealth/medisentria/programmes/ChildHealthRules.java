@@ -13,7 +13,7 @@ import java.util.Set;
  */
 public final class ChildHealthRules {
     private ChildHealthRules() {}
-    public static final int SUPPRESSION_THRESHOLD = 5;
+    public static final int SUPPRESSION_THRESHOLD = com.opeshealth.medisentria.reporting.Disclosure.DEFAULT_THRESHOLD;
     public static final String NONE_MET = "NO_CRITERION_MET";
     /** Accepted units per measurement kind. Structural only (no conversion is ever applied): a rule matches only the exact unit it was approved for. */
     public static final Map<String, Set<String>> UNITS = Map.of(
@@ -66,8 +66,10 @@ public final class ChildHealthRules {
 
     public record Cell(String indicator, Long value, boolean suppressed) {}
     /** Small cells (1 to threshold-1) are withheld; zero is a true zero and is shown. */
-    public static Cell cell(String name, long value) {
-        boolean small = value > 0 && value < SUPPRESSION_THRESHOLD;
+    public static Cell cell(String name, long value) { return cell(name, value, SUPPRESSION_THRESHOLD); }
+
+    public static Cell cell(String name, long value, int threshold) {
+        boolean small = value > 0 && value < threshold;
         return new Cell(name, small ? null : value, small);
     }
 }

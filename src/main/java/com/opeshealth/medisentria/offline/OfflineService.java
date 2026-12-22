@@ -1,5 +1,7 @@
 package com.opeshealth.medisentria.offline;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
+import com.opeshealth.medisentria.foundation.settings.Setting;
 import com.opeshealth.healthcore.sync.clock.HybridLogicalClock;
 import com.opeshealth.healthcore.sync.clock.HybridLogicalClock.HlcStamp;
 import com.opeshealth.medisentria.foundation.*;
@@ -38,7 +40,6 @@ public class OfflineService {
     public static final Gate.Requirement RESOLVE = Gate.Requirement.of(Set.of("facility_integration_officer"), PURPOSE, false);
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("device_admin", "facility_integration_officer"), PURPOSE, false);
 
-    public static final Duration MAX_CLOCK_SKEW = Duration.ofHours(24);
     public static final int MAX_BATCH = 200;
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
 
@@ -85,7 +86,7 @@ public class OfflineService {
         Check.required(deviceRef, "deviceRef"); Check.text(label, 120, "label"); Check.match(operatorSubject, Check.OPAQUE, "operatorSubject"); Check.required(publicKeyB64, "publicKey"); Check.required(expiresAt, "expiresAt");
         try { KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(publicKeyB64))); }
         catch (Exception e) { throw new IllegalArgumentException("Invalid publicKey"); }
-        if (!expiresAt.isAfter(now()) || expiresAt.isAfter(now().plus(Duration.ofDays(366)))) throw new IllegalArgumentException("Invalid expiresAt");
+        if (!expiresAt.isAfter(now()) || expiresAt.isAfter(now().plus(Duration.ofDays(Settings.value(db, p.scope().tenantId(), Setting.OFFLINE_ENROLMENT_DAYS))))) throw new IllegalArgumentException("Invalid expiresAt");
         String kid = keyId(publicKeyB64);
         var prior = db.query("select label,operator_subject,key_id,expires_at from offline_device where tenant_id=? and device_ref=?", (rs, i) -> new Object[] { rs.getString(1), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant() }, p.scope().tenantId(), deviceRef);
         if (!prior.isEmpty()) {
@@ -153,7 +154,8 @@ public class OfflineService {
             + " and coalesce((select e.state from facility_event e where e.tenant_id=s.tenant_id and e.facility_ref=s.facility_ref order by e.revision desc, e.seq desc limit 1),'')='ACTIVATED' order by 1", String.class, t);
         List<String> policies = db.queryForList("select distinct c.disease_code from case_policy c where c.tenant_id=? and exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='APPROVED') order by 1", String.class, t);
         Instant generated = now();
-        Instant until = generated.plus(Duration.ofDays(7)).isBefore(d.expiresAt()) ? generated.plus(Duration.ofDays(7)) : d.expiresAt();
+        Duration life = Duration.ofDays(Settings.value(db, t, Setting.OFFLINE_BUNDLE_DAYS));
+        Instant until = generated.plus(life).isBefore(d.expiresAt()) ? generated.plus(life) : d.expiresAt();
         String digest = hex(sha256(("F:" + String.join(",", facilities) + "|P:" + String.join(",", policies) + "|U:" + until.toEpochMilli()).getBytes(StandardCharsets.UTF_8)));
         audit.record(p, "OFFLINE_REFERENCE", "offline_device", deviceRef.toString(), "offline_operations", "DOWNLOADED");
         return new ReferenceData(deviceRef, generated, until, facilities, policies, digest);
@@ -197,6 +199,7 @@ public class OfflineService {
         List<TxResult> results = new ArrayList<>();
         long last = db.queryForObject("select coalesce(max(local_seq),0) from offline_tx where tenant_id=? and device_ref=?", Long.class, tenant, deviceRef);
         int applied = 0, conflicts = 0, rejected = 0;
+        long maxSkewMillis = Duration.ofHours(Settings.value(db, tenant, Setting.OFFLINE_CLOCK_SKEW_HOURS)).toMillis();
         for (Tx x : ordered) {
             var prior = db.query("select subject_ref,base_version,finality,content_digest,captured_at from offline_tx where tenant_id=? and device_ref=? and local_seq=?",
                 (rs, i) -> new Object[] { rs.getString(1), rs.getInt(2), rs.getString(3), rs.getString(4), rs.getTimestamp(5).toInstant().toEpochMilli() }, tenant, deviceRef, x.localSeq());
@@ -211,7 +214,7 @@ public class OfflineService {
             HlcStamp stamp = HlcStamp.parse(x.hlc());
             if (!x.finality().equals("DRAFT")) { outcome = "REJECTED"; reason = "OFFLINE_FINAL_NOT_ALLOWED"; }
             else if (stamp == null || !stamp.nodeId().equals(d.keyId())) { outcome = "REJECTED"; reason = "BAD_STAMP"; }
-            else if (!clock.withinSkew(stamp.physicalMs(), MAX_CLOCK_SKEW.toMillis()) || x.capturedAtMs() - wall.getAsLong() > MAX_CLOCK_SKEW.toMillis()) { outcome = "REJECTED"; reason = "CLOCK_SKEW"; }
+            else if (!clock.withinSkew(stamp.physicalMs(), maxSkewMillis) || x.capturedAtMs() - wall.getAsLong() > maxSkewMillis) { outcome = "REJECTED"; reason = "CLOCK_SKEW"; }
             else if (x.capturedAtMs() > d.expiresAt().toEpochMilli()) { outcome = "REJECTED"; reason = "CAPTURED_AFTER_EXPIRY"; }
             else {
                 int latest = latestVersion(tenant, x.subjectRef());

@@ -1,5 +1,7 @@
 package com.opeshealth.medisentria.foundation.access;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
+import com.opeshealth.medisentria.foundation.settings.Setting;
 import com.opeshealth.medisentria.DatabaseScope;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
@@ -39,7 +41,6 @@ public class AccessService {
     private static final Pattern SCOPE = Pattern.compile("tenant|facility:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|area:[A-Z0-9][A-Z0-9_.-]{1,39}");
     /** Roles that exist only for roll-up dashboards: always scoped to one published administrative area ("area:CODE"), never tenant-wide or to a facility. */
     public static final Map<String, String> AREA_ROLE_LEVEL = Map.of("district_data_officer", "DISTRICT", "regional_data_officer", "REGION");
-    static final Duration MAX_DURATION = Duration.ofDays(366);
     public static final Gate.Requirement ADMIN = Gate.Requirement.of(Set.of("security_admin", "tenant_admin"), Set.of("foundation_administration"), false);
     public static final Gate.Requirement DECIDE = Gate.Requirement.of(Set.of("security_admin"), Set.of("foundation_administration"), true);
     public static final Gate.Requirement REVIEW = Gate.Requirement.of(Set.of("security_admin", "privacy_officer", "government_reviewer"), Set.of("foundation_administration", "audit_review"), false);
@@ -92,7 +93,7 @@ public class AccessService {
         if (areaRole && !geography.unitLevelsAsOf(p.scope(), java.time.LocalDate.now(java.time.ZoneOffset.UTC), c.resourceScope().substring("area:".length())).contains(AREA_ROLE_LEVEL.get(c.role()))) {
             throw gate.reject(p, "ACCESS_REQUEST", "access_grant", c.requestId().toString(), "foundation_administration", "AREA_NOT_IN_FORCE");
         }
-        if (Duration.between(c.validFrom(), c.validTo()).compareTo(MAX_DURATION) > 0) {
+        if (Duration.between(c.validFrom(), c.validTo()).compareTo(maxGrant(p)) > 0) {
             throw gate.reject(p, "ACCESS_REQUEST", "access_grant", c.requestId().toString(), "foundation_administration", "GRANT_TOO_LONG");
         }
         var existing = db.query(SELECT + "where g.tenant_id=? and g.grant_id=?", MAP, p.scope().tenantId(), c.requestId());
@@ -125,6 +126,10 @@ public class AccessService {
             throw new FoundationExceptions.Conflict("INVALID_STATE_" + grant.state());
         }
         if (decision.equals("APPROVE")) {
+            // The limit in force now, which may be shorter than when the grant was requested.
+            if (Duration.between(grant.validFrom(), grant.validTo()).compareTo(maxGrant(p)) > 0) {
+                throw gate.reject(p, "ACCESS_APPROVE", "access_grant", grantId.toString(), "foundation_administration", "GRANT_TOO_LONG");
+            }
             if (!grant.validTo().isAfter(Instant.now())) {
                 throw gate.reject(p, "ACCESS_APPROVE", "access_grant", grantId.toString(), "foundation_administration", "GRANT_ALREADY_EXPIRED");
             }
@@ -249,5 +254,6 @@ public class AccessService {
         if (rows.isEmpty()) throw new FoundationExceptions.Missing();
         return rows.getFirst();
     }
+    private Duration maxGrant(Principal p) { return Duration.ofDays(Settings.value(db, p.scope().tenantId(), Setting.MAX_GRANT_DAYS)); }
     private static Instant micro(Instant i) { return i.truncatedTo(java.time.temporal.ChronoUnit.MICROS); }
 }

@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.surveillance;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.reporting.Disclosure;
@@ -370,13 +371,14 @@ public class MortalityService {
         raw.put("MORTALITY_EPISODES", episodes == 0 ? null : episodes);
         raw.put("MORTALITY_OUTCOMES_RECEIVED", received); raw.put("MORTALITY_DEATHS", died); raw.put("MORTALITY_DEATHS_CAUSE_CODED", coded); raw.put("MORTALITY_DEATHS_AWAITING_CODING", awaiting);
         raw.put("MORTALITY_LOST_TO_FOLLOW_UP", lost); raw.put("MORTALITY_DISCHARGED_ALIVE", alive); raw.put("MORTALITY_TRANSFERRED", transferred);
-        List<Disclosure.Figure> figures = Disclosure.apply(raw, Disclosure.DEFAULT_THRESHOLD);
+        int threshold = Settings.smallCountThreshold(db, t);
+        List<Disclosure.Figure> figures = Disclosure.apply(raw, threshold);
         Map<String, Disclosure.Figure> byKey = new HashMap<>();
         figures.forEach(f -> byKey.put(f.key(), f));
         Disclosure.Figure ep = byKey.get("MORTALITY_EPISODES"), rc = byKey.get("MORTALITY_OUTCOMES_RECEIVED");
         Double completeness = ep.value() == null || rc.value() == null || ep.value() == 0 ? null : Math.round(Math.min(100.0, rc.value() * 100.0 / ep.value()) * 10) / 10.0;
         List<CauseRow> rows = new ArrayList<>();
-        MortalityRules.suppress(causes, MortalityRules.SMALL_CELL).forEach((k, v) -> { String[] x = k.split("\\|"); rows.add(new CauseRow(x[0], x[1], x[2], v, v == null)); });
-        return new Report(MccdDefinition.VERSION + "/mortality-report-1", watermark, Disclosure.freshness(watermark, Instant.now()), figures, completeness, open, rows);
+        MortalityRules.suppress(causes, threshold).forEach((k, v) -> { String[] x = k.split("\\|"); rows.add(new CauseRow(x[0], x[1], x[2], v, v == null)); });
+        return new Report(MccdDefinition.VERSION + "/mortality-report-1", watermark, Disclosure.freshness(watermark, Instant.now(), Settings.feedStaleAfter(db, t)), figures, completeness, open, rows);
     }
 }

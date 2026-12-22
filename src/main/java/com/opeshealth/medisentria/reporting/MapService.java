@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.reporting.MapRules.Cell;
@@ -58,7 +59,7 @@ public class MapService {
         StringBuilder canon = new StringBuilder((String) r[10]);
         for (Cell c : cells) canon.append('|').append(c.areaCode()).append(':').append(c.numerator()).append(':').append(c.denominator()).append(':').append(c.ratePer100k() == null ? null : c.ratePer100k().toPlainString()).append(':').append(c.status());
         return new SnapshotView(id, (UUID) r[0], (String) r[1], (LocalDate) r[2], (String) r[3], (String) r[4], (String) r[5], (LocalDate) r[6], (LocalDate) r[7], (Integer) r[8], (Integer) r[9], (String) r[10],
-            ExportService.sha256(canon.toString()), (Long) r[11], (Instant) r[12], Disclosure.freshness((Instant) r[12], Instant.now()), (String) r[14], (String) r[13], (String) r[15], cells);
+            ExportService.sha256(canon.toString()), (Long) r[11], (Instant) r[12], Disclosure.freshness((Instant) r[12], Instant.now(), Settings.feedStaleAfter(db, t)), (String) r[14], (String) r[13], (String) r[15], cells);
     }
 
     private static boolean same(SnapshotView v, CreateCommand c) {
@@ -121,7 +122,7 @@ public class MapService {
             }, args.toArray());
         var wm = db.queryForObject("select max(ingested_at) from case_signal where tenant_id=?", Timestamp.class, t);
 
-        int year = c.periodEnd().getYear(), threshold = Disclosure.DEFAULT_THRESHOLD;
+        int year = c.periodEnd().getYear(), threshold = Settings.smallCountThreshold(db, t);
         List<Cell> cells = new ArrayList<>();
         for (var e : level.entrySet()) {
             if (!e.getValue().equals(c.level())) continue;
@@ -149,9 +150,14 @@ public class MapService {
         if (x.state().equals(target) || (target.equals("APPROVED") && x.state().equals("EXPORTED"))) return x;
         if (!x.state().equals("DRAFT")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + x.state());
         if (p.actor().equals(x.createdBy())) throw gate.reject(p, "MAP_DECIDE", "map_snapshot", id.toString(), "geospatial_analysis", "SELF_REVIEW_MAP");
+        if (target.equals("APPROVED")) requireCurrentThreshold(p, "MAP_DECIDE", t, x);
         db.update("insert into map_event(tenant_id,snapshot_id,state,reference,actor) values (?,?,?,?,?)", t, id, target, approvalRef, p.actor());
         audit.record(p, "MAP_DECIDE", "map_snapshot", id.toString(), "geospatial_analysis", target);
         return view(t, id);
+    }
+
+    private void requireCurrentThreshold(Principal p, String action, UUID t, SnapshotView x) {
+        if (x.smallCountThreshold() < Settings.smallCountThreshold(db, t)) throw gate.reject(p, action, "map_snapshot", x.snapshotId().toString(), "geospatial_analysis", "SMALL_COUNT_THRESHOLD_RAISED");
     }
 
     /** Releases the aggregated, disclosure-controlled snapshot for a recipient. Only an approved snapshot can leave; the recipient reference is recorded. */
@@ -163,6 +169,7 @@ public class MapService {
         SnapshotView x = view(t, id);
         if (x.state().equals("EXPORTED")) return x;
         if (!x.state().equals("APPROVED")) throw gate.reject(p, "MAP_EXPORT", "map_snapshot", id.toString(), "geospatial_analysis", "NOT_APPROVED_FOR_MAP_EXPORT");
+        requireCurrentThreshold(p, "MAP_EXPORT", t, x);
         db.update("insert into map_event(tenant_id,snapshot_id,state,reference,actor) values (?,?,'EXPORTED',?,?)", t, id, recipientRef, p.actor());
         audit.record(p, "MAP_EXPORT", "map_snapshot", id.toString(), "geospatial_analysis", "recipient=" + recipientRef);
         return view(t, id);
@@ -192,6 +199,6 @@ public class MapService {
         db.query("select " + STATE + " as st,count(*) from map_snapshot x where x.tenant_id=? group by 1", rs -> { byState.put(rs.getString(1), rs.getLong(2)); }, t);
         db.query("select status,count(*) from map_cell where tenant_id=? group by 1", rs -> { byStatus.put(rs.getString(1), rs.getLong(2)); }, t);
         long unmapped = db.queryForObject("select count(*) from map_snapshot where tenant_id=? and unmapped_signals>0", Long.class, t);
-        return new Report(geos, byState, byStatus, unmapped, Disclosure.DEFAULT_THRESHOLD);
+        return new Report(geos, byState, byStatus, unmapped, Settings.smallCountThreshold(db, t));
     }
 }

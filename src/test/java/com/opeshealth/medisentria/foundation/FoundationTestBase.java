@@ -25,6 +25,14 @@ public abstract class FoundationTestBase {
     @Value("${TEST_MIGRATION_DB_USER}") String adminUser;
     @Value("${TEST_MIGRATION_DB_PASSWORD}") String adminPassword;
 
+    @Autowired protected SuspensionPolicy suspensionPolicy;
+
+    /** Stands in for the deployment setting app.suspension.platform-register-tenant-id (random synthetic tenants per test). */
+    protected void designatePlatformRegister(UUID register) {
+        var r = suspensionPolicy.rules();
+        SuspensionPolicyTestAccess.set(suspensionPolicy, new SuspensionPolicy.Rules(r.mode(), r.allowed(), r.requireContinuityReference(), register));
+    }
+
     protected static final UUID FACILITY = UUID.randomUUID();
 
     protected static Principal principal(UUID tenant, String subject) { return principal(tenant, subject, true); }

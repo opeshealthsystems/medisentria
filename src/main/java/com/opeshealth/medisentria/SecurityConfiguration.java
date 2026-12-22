@@ -1,5 +1,7 @@
 package com.opeshealth.medisentria;
 
+import com.opeshealth.medisentria.foundation.SuspensionFilter;
+import com.opeshealth.medisentria.foundation.TenantSuspension;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,6 +13,7 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 
 @Configuration
 class SecurityConfiguration {
@@ -25,7 +28,7 @@ class SecurityConfiguration {
         }));
         return decoder;
     }
-    @Bean SecurityFilterChain api(HttpSecurity http) throws Exception {
+    @Bean SecurityFilterChain api(HttpSecurity http, TenantSuspension suspension) throws Exception {
         // Stateless bearer-only API; no cookie authentication.
         return http.csrf(c -> c.disable()).sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
@@ -35,6 +38,8 @@ class SecurityConfiguration {
                 .requestMatchers(HttpMethod.GET, "/api/v1/**").hasAuthority("SCOPE_surveillance:read")
                 .requestMatchers(HttpMethod.POST, "/api/v1/**").hasAuthority("SCOPE_surveillance:write")
                 .anyRequest().denyAll())
-            .oauth2ResourceServer(o -> o.jwt(j -> {})).build();
+            .oauth2ResourceServer(o -> o.jwt(j -> {}))
+            // Every authenticated, authorised request passes the tenant status check before reaching a controller.
+            .addFilterAfter(new SuspensionFilter(suspension), AuthorizationFilter.class).build();
     }
 }

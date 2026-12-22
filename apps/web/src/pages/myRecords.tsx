@@ -19,7 +19,8 @@ export function MyRecords() {
   const { t, lang, subject, can, capabilities } = useSession();
   const canId = can('identity.patients.read');
   const canChild = can('programmes.child-health.read');
-  const canMaternal = can('programmes.maternal-health.read');
+  // The figures come from the maternal report, which needs its own permission: reading records alone is refused by the server.
+  const canMaternal = can('programmes.maternal-health.report.read');
 
   const report = useLoad<IdentityReport | null>(() => (canId ? api<IdentityReport>('GET', '/identity/patients/report') : Promise.resolve(null)), [canId]);
   const people = useLoad<PersonPage | null>(() => (canId ? api<PersonPage>('GET', '/identity/patients/records') : Promise.resolve(null)), [canId]);

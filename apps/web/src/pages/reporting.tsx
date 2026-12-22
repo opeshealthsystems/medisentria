@@ -8,6 +8,7 @@ import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Element { indicatorKey: string; elementRef: string }
 interface Mapping { mappingId: string; versionLabel: string; recipientRef: string; state: string; proposedBy: string; elements: Element[] }
@@ -155,6 +156,7 @@ export function ReportsReports() {
   return (
     <Page areaKey="reportsFacility" kind="reports" title={t('reportsTitle', { area: t('nav.reportsFacility') })}>
       <Notice kind="info" role="note">{t('grTestRoute')}</Notice>
+      <ReportExport path={`${G}/report/export`} filename="facility-reporting-report.csv" />
       <Async load={s}>{(r) => (
         <Section title={t('grSummary')}>
           <Table caption={t('grSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[

@@ -7,6 +7,7 @@ import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Sensor { sensorRef: string; locationRef: string; calibrationRef: string | null; calibratedUntil: string | null; calibrationState: string; lastReadingAt: string | null; freshness: string }
 interface Lot { lotId: string; lotRef: string; productRef: string; locationRef: string; sourceOwner: string }
@@ -277,6 +278,7 @@ export function ColdChainReports() {
   const r = useLoad(() => api<Rep>('GET', `${C}/report`));
   return (
     <Page areaKey="logisticsColdChain" kind="reports" title={t('reportsTitle', { area: t('nav.logisticsColdChain') })}>
+      <ReportExport path={`${C}/report/export`} filename="cold-chain-report.csv" />
       <Async load={r}>{(x) => (
         <Section title={t('ccSummary')}>
           <Table caption={t('ccSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[

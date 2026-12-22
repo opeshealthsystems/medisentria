@@ -38,4 +38,7 @@ class ContactTracingController {
     @PostMapping("/{contactId}/assignments") ContactView assign(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID contactId, @RequestBody AssignBody b) { return service.assign(Principal.from(jwt), contactId, b.assignmentId(), b.assignee()); }
     @PostMapping("/{contactId}/outcomes") ContactView outcome(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID contactId, @RequestBody OutcomeBody b) { return service.recordOutcome(Principal.from(jwt), contactId, b.outcomeId(), b.outcome(), b.noteRef()); }
     @PostMapping("/{contactId}/escalation/acknowledge") ContactView acknowledge(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID contactId) { return service.acknowledgeEscalation(Principal.from(jwt), contactId); }
+    /** Governed aggregate CSV of the same report: gate and scope apply, then a REPORT_EXPORT audit event is appended (fail closed). */
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) { return exporter.csv(Principal.from(jwt), "contacts-report", "contact_tracing", () -> service.publishedReport(Principal.from(jwt))); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

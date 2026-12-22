@@ -32,4 +32,7 @@ class PerformanceController {
     @PostMapping("/tasks/{id}/completion") ObligationView complete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CompleteBody b) { return service.completeTask(Principal.from(jwt), id, b.evidenceRef()); }
     @PostMapping("/tasks/{id}/verification") ObligationView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody VerifyBody b) { return service.verifyTask(Principal.from(jwt), id, b.accept()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam String period) { return service.report(Principal.from(jwt), period); }
+    /** Governed aggregate CSV of the same report: gate and scope apply, then a REPORT_EXPORT audit event is appended (fail closed). */
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt, @RequestParam String period) { return exporter.csv(Principal.from(jwt), "facility-performance-report", "facility_performance", () -> service.report(Principal.from(jwt), period)); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

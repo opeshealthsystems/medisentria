@@ -8,6 +8,7 @@ import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Ref { ref: string; at: string }
 interface Task { taskId: string; title: string; actionOwner: string; dueAt: string; done: boolean; overdue: boolean; outcomeRef: string | null; doneAt: string | null }
@@ -198,6 +199,7 @@ export function OutbreaksReports() {
   const r = useLoad(() => api<Rep>('GET', `${O}/report`));
   return (
     <Page areaKey="surveillanceOutbreaks" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceOutbreaks') })}>
+      <ReportExport path={`${O}/report/export`} filename="outbreaks-report.csv" />
       <Async load={r}>{(x) => (
         <Section title={t('obSummary')}>
           <Table caption={t('obSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('obRepOpen'), String(x.openIncidents)], [t('obRepInv'), String(x.investigating)], [t('obRepConf'), String(x.confirmed)], [t('obRepOut'), String(x.ruledOut)], [t('obRepClosed'), String(x.closed)],

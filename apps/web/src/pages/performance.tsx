@@ -7,6 +7,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Facility { facilityRef: string; officialCode: string }
 interface Receipt { receiptId: string; reportRef: string; reportedCases: number; quality: string; receivedAt: string; onTime: boolean }
@@ -137,6 +138,7 @@ export function PerformanceReports() {
             <dt>{t('perfNoReportCount')}</dt><dd>{r.facilitiesNoReport}</dd>
             <dt>{t('perfExcluded')}</dt><dd>{r.excludedIneligible}</dd>
           </dl>
+          <ReportExport path={`${P}/report/export?period=${encodeURIComponent(r.period)}`} filename="facility-performance-report.csv" />
           <Table caption={t('perfReportFor')} head={[t('perfFacility'), t('perfReceived'), t('perfCompleteness'), t('perfTimeliness'), t('perfCasesReported'), t('status'), t('perfOpenTasks')]}
             rows={(r.rows ?? []).map((x) => [x.officialCode ?? '—', `${x.received} / ${x.expected}`, `${x.completenessPercent} %`, x.timelinessPercent === null ? '—' : `${x.timelinessPercent} %`, x.casesReported === null ? t('perfNoReport') : String(x.casesReported), <Status key="s" s={x.status} />, String(x.openTasks)])} />
         </Section>)}</Async>

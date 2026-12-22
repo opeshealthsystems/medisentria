@@ -221,7 +221,7 @@ public class PreventionCampaignService {
         if (!p.actor().equals(a.supervisor())) throw gate.reject(p, "PREVENTION_DELIVER", "pc_allocation", allocationId.toString(), PURPOSE_NAME, "PC_NOT_ASSIGNED_SUPERVISOR");
         if (a.reconciled()) throw new FoundationExceptions.Conflict("INVALID_STATE_RECONCILED");
         if (day.isBefore(v.startsOn()) || day.isAfter(v.endsOn())) throw gate.reject(p, "PREVENTION_DELIVER", "pc_allocation", allocationId.toString(), PURPOSE_NAME, "PC_DAY_OUTSIDE_CAMPAIGN");
-        if (day.isAfter(LocalDate.now(ZoneOffset.UTC).plusDays(1))) throw gate.reject(p, "PREVENTION_DELIVER", "pc_allocation", allocationId.toString(), PURPOSE_NAME, "PC_FUTURE_DATE");
+        if (day.isAfter(LocalDate.now().plusDays(1))) throw gate.reject(p, "PREVENTION_DELIVER", "pc_allocation", allocationId.toString(), PURPOSE_NAME, "PC_FUTURE_DATE");
         String cr = cohortRef;
         if (v.deliveries().stream().anyMatch(d -> d.deliveryRef().equals(deliveryRef) || (!d.voided() && cr != null && cr.equals(d.cohortRef()))))
             throw gate.reject(p, "PREVENTION_DELIVER", "pc_allocation", allocationId.toString(), PURPOSE_NAME, "PC_DUPLICATE_DELIVERY");
@@ -368,7 +368,7 @@ public class PreventionCampaignService {
             }
             if (c.status().equals("CLOSED") || c.status().equals("APPROVED")) {
                 long open = c.allocations().stream().filter(a -> !a.reconciled()).count();
-                if (c.status().equals("APPROVED") && c.endsOn().isBefore(LocalDate.now(ZoneOffset.UTC)) && open > 0)
+                if (c.status().equals("APPROVED") && c.endsOn().isBefore(LocalDate.now()) && open > 0)
                     ex.add(new ExceptionRow(c.campaignId(), c.campaignRef(), null, null, null, c.allocated(), open, "PC_UNRECONCILED_ALLOCATION", null));
             }
             if (c.reachExceedsDenominator()) ex.add(new ExceptionRow(c.campaignId(), c.campaignRef(), null, null, null, c.denominator(), c.personsAggregate() + c.personsIndividual() - c.denominator(), "PC_REACH_EXCEEDS_DENOMINATOR", null));

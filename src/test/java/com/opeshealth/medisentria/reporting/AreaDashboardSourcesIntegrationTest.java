@@ -124,7 +124,7 @@ class AreaDashboardSourcesIntegrationTest extends FoundationTestBase {
         grant(w.tenant(), other, "cold_chain_officer", "cold_chain_monitoring", "facility:" + w.f2());
         var po = principal(w.tenant(), off);
         cold.registerSensor(po, "S-1", "store-1");
-        cold.recordCalibration(po, UUID.randomUUID(), "S-1", "cal:s1", LocalDate.now(ZoneOffset.UTC).minusDays(2), LocalDate.now(ZoneOffset.UTC).plusDays(30));
+        cold.recordCalibration(po, UUID.randomUUID(), "S-1", "cal:s1", LocalDate.now().minusDays(2), LocalDate.now().plusDays(30));
         cold.registerLot(principal(w.tenant(), own), UUID.randomUUID(), "LOT-1", "VAC-A", "store-1");
         UUID pol = UUID.randomUUID();
         cold.proposePolicy(po, pol, "VAC-A", "v1", new BigDecimal("2"), new BigDecimal("8"), 0);
@@ -173,7 +173,7 @@ class AreaDashboardSourcesIntegrationTest extends FoundationTestBase {
     }
     private void denominator(UUID t, String area, long population) {
         UUID v = UUID.randomUUID();
-        adminSql("insert into pop_version(tenant_id,version_id,reference_year,kind,source,method,confidence_level,content_hash,line_count,created_by) values (?,?,?,'ESTIMATE','census:syn','method:syn',95,repeat('b',64),1,'fixture')", t, v, LocalDate.now(ZoneOffset.UTC).getYear());
+        adminSql("insert into pop_version(tenant_id,version_id,reference_year,kind,source,method,confidence_level,content_hash,line_count,created_by) values (?,?,?,'ESTIMATE','census:syn','method:syn',95,repeat('b',64),1,'fixture')", t, v, LocalDate.now().getYear());
         adminSql("insert into pop_line(tenant_id,version_id,area_code,age_band,sex,population,ci_lower,ci_upper) values (?,?,?,'0-4','all',?,?,?)", t, v, area, population, population - 10, population + 10);
         adminSql("insert into pop_event(tenant_id,version_id,state,approval_ref,actor) values (?,?,'APPROVED','fixture:approval','fixture')", t, v);
     }
@@ -192,7 +192,7 @@ class AreaDashboardSourcesIntegrationTest extends FoundationTestBase {
         String o = subject("dd");
         grant(w.tenant(), o, "district_data_officer", "area_dashboard", "area:" + w.d1());
         View v = svc.district(principal(w.tenant(), o), null);
-        assertEquals("PENTA", v.tracerVaccine()); assertEquals(LocalDate.now(ZoneOffset.UTC).getYear(), v.coverageYear());
+        assertEquals("PENTA", v.tracerVaccine()); assertEquals(LocalDate.now().getYear(), v.coverageYear());
         RowView a = row(v, w.f1());
         assertEquals("NO_DENOMINATOR", fig(a, "IMM_FIRST_DOSE_COVERAGE").status(), "a facility has no catchment denominator"); assertNull(fig(a, "IMM_FIRST_DOSE_COVERAGE").value());
         assertEquals(500L, fig(a, "IMM_DROPOUT").value(), "(12 - 6) / 12 = 50.0 percent");

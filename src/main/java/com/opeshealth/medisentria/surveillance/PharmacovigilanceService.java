@@ -319,14 +319,14 @@ public class PharmacovigilanceService {
         var same = db.queryForList("select evaluation_id from pv_evaluation where tenant_id=? and threshold_id=? and as_of=?", UUID.class, t, thresholdId, java.sql.Date.valueOf(asOf));
         if (!same.isEmpty()) return evaluation(p, same.getFirst());
         if (!db.queryForList("select 1 from pv_evaluation where tenant_id=? and evaluation_id=?", Integer.class, t, evaluationId).isEmpty()) throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
-        if (asOf.isAfter(LocalDate.now(ZoneOffset.UTC).plusDays(1))) throw new IllegalArgumentException("Invalid asOf");
+        if (asOf.isAfter(LocalDate.now().plusDays(1))) throw new IllegalArgumentException("Invalid asOf");
         ThresholdView th = threshold(t, thresholdId);
         if (!th.state().equals("APPROVED")) throw gate.reject(p, "PV_EVALUATE", "pv_threshold", thresholdId.toString(), "pharmacovigilance", "THRESHOLD_NOT_APPROVED");
         LocalDate from = asOf.minusDays(th.windowDays() - 1L);
         var row = db.queryForMap("select count(*) filter (where not coalesce(a.finding='COINCIDENTAL',false)) as reports, count(distinct r.patient_link) filter (where not coalesce(a.finding='COINCIDENTAL',false)) as patients,"
             + " count(*) filter (where a.finding='COINCIDENTAL') as excluded from pv_report r left join pv_assessment a on a.tenant_id=r.tenant_id and a.report_id=r.report_id"
             + " where r.tenant_id=? and r.report_type='ADR' and r.medicine_code=? and r.reaction_code=? and r.onset_time >= ? and r.onset_time < ?",
-            t, th.medicineCode(), th.reactionCode(), Timestamp.from(from.atStartOfDay().toInstant(ZoneOffset.UTC)), Timestamp.from(asOf.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC)));
+            t, th.medicineCode(), th.reactionCode(), Timestamp.from(from.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()), Timestamp.from(asOf.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()));
         int reports = ((Number) row.get("reports")).intValue(), patients = ((Number) row.get("patients")).intValue(), excluded = ((Number) row.get("excluded")).intValue();
         String outcome = PharmacovigilanceRules.signalOutcome(patients, th.minPatients());
         db.update("insert into pv_evaluation(tenant_id,evaluation_id,threshold_id,as_of,window_start,report_count,patient_count,coincidental_excluded,outcome,evaluated_by) values (?,?,?,?,?,?,?,?,?,?)",

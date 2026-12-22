@@ -162,7 +162,7 @@ public class EpisodeService {
         SortedSet<Integer> rules = new TreeSet<>();
         for (UUID sid : linked) {
             SignalView s = signals.signal(p, sid);
-            java.time.LocalDate day = s.onsetDate() != null ? s.onsetDate() : java.time.LocalDate.ofInstant(s.eventTime(), java.time.ZoneOffset.UTC);
+            java.time.LocalDate day = s.onsetDate() != null ? s.onsetDate() : java.time.LocalDate.ofInstant(s.eventTime(), java.time.ZoneId.systemDefault());
             if (start == null || day.isBefore(start)) start = day;
             if (s.casePolicyVersion() != null) rules.add(s.casePolicyVersion());
             if (s.state().equals("CLASSIFIED") && s.classification() != null && (derived == null || RANK.get(s.classification()) > RANK.get(derived))) derived = s.classification();

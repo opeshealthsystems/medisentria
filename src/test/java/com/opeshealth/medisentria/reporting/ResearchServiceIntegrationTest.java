@@ -59,7 +59,7 @@ class ResearchServiceIntegrationTest extends FoundationTestBase {
     private ProposeCommand req(UUID id, List<String> vars, String recipient, LocalDate expires) {
         return new ProposeCommand(id, "Immunisation uptake study", "Did uptake change after the 2025 campaign in the synthetic region?", "protocol:SYN-2026-01", "ethics:SYN-IRB-17", "dua:SYN-DUA-3", recipient, vars, 365, expires);
     }
-    private ProposeCommand req(UUID id) { return req(id, VARS, "mock:ok", LocalDate.now(ZoneOffset.UTC).plusMonths(6)); }
+    private ProposeCommand req(UUID id) { return req(id, VARS, "mock:ok", LocalDate.now().plusMonths(6)); }
     private RequestView approvedRequest(Ctx c, UUID id) { svc.propose(c.as(c.researcher()), req(id)); return svc.decide(c.as(c.reviewer()), id, "APPROVE", "approval:ethics-1"); }
     private OutputView approvedOutput(Ctx c, UUID req, UUID out) { svc.createOutput(c.as(c.researcher()), out, req, "AGGREGATE", "2026-11", VARS); return svc.decideOutput(c.as(c.reviewer()), out, "APPROVE", "approval:out"); }
 
@@ -103,7 +103,7 @@ class ResearchServiceIntegrationTest extends FoundationTestBase {
 
     @Test void invariantNegativesIdentifiersPatientLevelApprovedListAndRevocation() { // MS-32-T02
         Ctx c = ctx(); UUID id = UUID.randomUUID();
-        LocalDate soon = LocalDate.now(ZoneOffset.UTC).plusMonths(6);
+        LocalDate soon = LocalDate.now().plusMonths(6);
         // Identifiers are refused in variables and in free text, before anything is stored.
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.propose(c.as(c.researcher()), req(UUID.randomUUID(), List.of("IMMUNISATION_PEOPLE", "patient_name"), "mock:ok", soon)));
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.propose(c.as(c.researcher()), new ProposeCommand(UUID.randomUUID(), "Study", "Contact jane@example.org about the cohort", "protocol:p", "ethics:e", "dua:d", "mock:ok", VARS, 30, soon)));
@@ -112,7 +112,7 @@ class ResearchServiceIntegrationTest extends FoundationTestBase {
         assertEquals(1, denials(c.tenant(), "UNKNOWN_VARIABLE"));
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.propose(c.as(c.researcher()), req(UUID.randomUUID(), VARS, "nowhere:x", soon)));
         assertEquals(1, denials(c.tenant(), "UNKNOWN_DESTINATION"));
-        assertThrows(FoundationExceptions.Rejected.class, () -> svc.propose(c.as(c.researcher()), req(UUID.randomUUID(), VARS, "mock:ok", LocalDate.now(ZoneOffset.UTC))));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.propose(c.as(c.researcher()), req(UUID.randomUUID(), VARS, "mock:ok", LocalDate.now())));
         assertEquals(1, denials(c.tenant(), "EXPIRY_NOT_IN_FUTURE"));
         assertEquals(0, adminCount("select count(*) from rs_request where tenant_id=?", c.tenant()), "refused requests are not stored");
         // Not by the proposer even holding the reviewer role; step-up needed; the researcher role cannot decide.
@@ -186,7 +186,7 @@ class ResearchServiceIntegrationTest extends FoundationTestBase {
 
     @Test void failingReceiverIsRecordedAndNothingIsCalledReceived() { // MS-32-T02 continued
         Ctx c = ctx(); UUID id = UUID.randomUUID(), out = UUID.randomUUID();
-        svc.propose(c.as(c.researcher()), req(id, VARS, "mock:fail", LocalDate.now(ZoneOffset.UTC).plusMonths(1))); svc.decide(c.as(c.reviewer()), id, "APPROVE", "approval:ok");
+        svc.propose(c.as(c.researcher()), req(id, VARS, "mock:fail", LocalDate.now().plusMonths(1))); svc.decide(c.as(c.reviewer()), id, "APPROVE", "approval:ok");
         approvedOutput(c, id, out);
         assertEquals("SEND_FAILED", svc.sendOutput(c.as(c.researcher()), out, UUID.randomUUID()).state());
         assertEquals("SEND_FAILED", svc.sendOutput(c.as(c.researcher()), out, UUID.randomUUID()).state(), "a retry is a new attempt");
@@ -225,7 +225,7 @@ class ResearchServiceIntegrationTest extends FoundationTestBase {
     @Test void replaysConflictsRolesAndTenantIsolation() { // MS-32-T03
         Ctx a = ctx(), b = ctx(); UUID id = UUID.randomUUID(), out = UUID.randomUUID();
         approvedRequest(a, id); svc.createOutput(a.as(a.researcher()), out, id, "AGGREGATE", "2026-11", VARS);
-        assertThrows(FoundationExceptions.Conflict.class, () -> svc.propose(a.as(a.researcher()), req(id, VARS, "mock:ok", LocalDate.now(ZoneOffset.UTC).plusMonths(2))));
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.propose(a.as(a.researcher()), req(id, VARS, "mock:ok", LocalDate.now().plusMonths(2))));
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.createOutput(a.as(a.researcher()), out, id, "AGGREGATE", "2026-10", VARS));
         assertThrows(FoundationExceptions.Missing.class, () -> svc.detail(b.as(b.researcher()), id));
         assertThrows(FoundationExceptions.Missing.class, () -> svc.outputDetail(b.as(b.reviewer()), out));

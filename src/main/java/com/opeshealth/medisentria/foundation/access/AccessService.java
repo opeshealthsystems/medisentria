@@ -90,7 +90,7 @@ public class AccessService {
         if (areaRole && !"area_dashboard".equals(c.purpose())) {
             throw gate.reject(p, "ACCESS_REQUEST", "access_grant", c.requestId().toString(), "foundation_administration", "AREA_ROLE_NEEDS_AREA_PURPOSE");
         }
-        if (areaRole && !geography.unitLevelsAsOf(p.scope(), java.time.LocalDate.now(java.time.ZoneOffset.UTC), c.resourceScope().substring("area:".length())).contains(AREA_ROLE_LEVEL.get(c.role()))) {
+        if (areaRole && !geography.unitLevelsAsOf(p.scope(), java.time.LocalDate.now(), c.resourceScope().substring("area:".length())).contains(AREA_ROLE_LEVEL.get(c.role()))) {
             throw gate.reject(p, "ACCESS_REQUEST", "access_grant", c.requestId().toString(), "foundation_administration", "AREA_NOT_IN_FORCE");
         }
         if (Duration.between(c.validFrom(), c.validTo()).compareTo(maxGrant(p)) > 0) {

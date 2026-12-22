@@ -37,9 +37,9 @@ class VaccinationCampaignIntegrationTest extends FoundationTestBase {
         }
         return c;
     }
-    private static final LocalDate START = LocalDate.now(ZoneOffset.UTC).minusDays(5), END = LocalDate.now(ZoneOffset.UTC).plusDays(5);
+    private static final LocalDate START = LocalDate.now().minusDays(5), END = LocalDate.now().plusDays(5);
     private CampaignView plan(Ctx c, String ref, String round) { return svc.plan(c.as(c.planner()), UUID.randomUUID(), ref, "Synthetic measles campaign", "MEASLES", round, START, END); }
-    private static LocalDate day(int back) { return LocalDate.now(ZoneOffset.UTC).minusDays(back); }
+    private static LocalDate day(int back) { return LocalDate.now().minusDays(back); }
 
     @Test void planTargetAssignEvidenceReconcileAndCloseWithCoverageAndWastage() { // MS-12-T01
         Ctx c = ctx(true);
@@ -104,7 +104,7 @@ class VaccinationCampaignIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> svc.recordEvidence(c.as(c.planner()), id, a1, UUID.randomUUID(), day(2), 1, 0, 0, "tally:x"));
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.recordEvidence(c.as(c.lead()), id, a1, UUID.randomUUID(), day(2), 40, 0, 0, "tally:x"), "more than issued");
         assertEquals(1, denials(c.tenant(), "EXCEEDS_ISSUED"));
-        assertThrows(FoundationExceptions.Rejected.class, () -> svc.recordEvidence(c.as(c.lead()), id, a1, UUID.randomUUID(), LocalDate.now(ZoneOffset.UTC).minusDays(30), 1, 0, 0, "tally:x"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.recordEvidence(c.as(c.lead()), id, a1, UUID.randomUUID(), LocalDate.now().minusDays(30), 1, 0, 0, "tally:x"));
         assertEquals(1, denials(c.tenant(), "DAY_OUTSIDE_CAMPAIGN"));
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.recordEvidence(c.as(c.lead()), id, a1, UUID.randomUUID(), day(1), 1, 0, 0, "tally:x"), "one line per day");
         assertThrows(IllegalArgumentException.class, () -> svc.recordEvidence(c.as(c.lead()), id, a1, UUID.randomUUID(), day(3), -1, 0, 0, "tally:x"));

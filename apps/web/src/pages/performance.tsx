@@ -6,15 +6,18 @@ import { usePagedList } from '../components/usePagedList';
 import { ListFilters, useListFilters } from '../components/ListFilters';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
 
+interface Rule { ruleId: string; firstPeriod: string; expectedCount: number; dueDays: number; basisRef: string; proposedBy: string; state: string; decidedBy: string | null }
+interface Opening { period: string; created: number; alreadyThere: number; dueAt: string }
 interface Facility { facilityRef: string; officialCode: string }
 interface Receipt { receiptId: string; reportRef: string; reportedCases: number; quality: string; receivedAt: string; onTime: boolean }
 interface Task { taskId: string; reasonCode: string; assignedTo: string; state: string; createdBy: string }
-interface Obligation { obligationId: string; facilityRef: string; officialCode: string | null; period: string; expected: number; dueAt: string; eligible: boolean; receipts: Receipt[]; status: string; tasks: Task[] }
-interface Row { facilityRef: string; officialCode: string | null; expected: number; received: number; completenessPercent: string; onTime: number; timelinessPercent: string | null; casesReported: number | null; status: string; openTasks: number }
+interface Obligation { obligationId: string; facilityRef: string; officialCode: string | null; period: string; expected: number; dueAt: string; eligible: boolean; receipts: Receipt[]; status: string; tasks: Task[]; unusual?: boolean; usualCases?: number | null }
+interface Row { facilityRef: string; officialCode: string | null; expected: number; received: number; completenessPercent: string; onTime: number; timelinessPercent: string | null; casesReported: number | null; status: string; openTasks: number; unusual?: boolean }
 interface Report { period: string; rows: Row[]; facilitiesNoReport: number; excludedIneligible: number; overallCompletenessPercent: string | null }
 
 const P = '/reports/performance';
@@ -52,14 +55,59 @@ export function PerformanceWorkspace() {
             </Form>)}</Async>
           {reg.status}
         </Section>)}
+      <CalendarSection onOpened={list.reload} />
       <Section title={t('perfList')}>
         <ListFilters filters={filters} statusText={(s) => t(`perfs.${s}` as Key)} searchLabel={t('lfSearchFacility')} dateHint={t('lfDateDue')} />
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'perfNone')}</p> : (
           <Table paged caption={t('perfList')} head={[t('perfFacility'), t('perfPeriod'), t('perfReceived'), t('status'), t('actions')]}
-            rows={rows.map((o) => [o.officialCode ?? '—', o.period, `${(o.receipts ?? []).length} / ${o.expected}`, <Status key="s" s={o.status} />, <Link key={o.obligationId} className="btn small" to={paths.record('reportsFacilityPerformance', o.obligationId)}>{t('openRecord')}</Link>])} />
+            rows={rows.map((o) => [o.officialCode ?? '—', o.period, `${(o.receipts ?? []).length} / ${o.expected}`, <span key="s"><Status s={o.status} /> {o.unusual && <StatusBadge text={t('perfUnusual')} tone="warning" />}</span>, <Link key={o.obligationId} className="btn small" to={paths.record('reportsFacilityPerformance', o.obligationId)}>{t('openRecord')}</Link>])} />
         )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
     </Page>
+  );
+}
+
+/** One approved rule for what every active facility owes each month; opening a month adds what is missing. */
+function CalendarSection({ onOpened }: { onOpened: () => void }) {
+  const { t, lang, can } = useSession();
+  const rules = useLoad(() => api<Rule[]>('GET', `${P}/calendar`));
+  const propose = useAction(); const decide = useAction(); const open = useAction();
+  const key = useRequestKey();
+  const [f, setF] = useState({ firstPeriod: '', expectedCount: '1', dueDays: '10', basisRef: '' });
+  const [approval, setApproval] = useState('');
+  const [month, setMonth] = useState('');
+  const [opened, setOpened] = useState<Opening | null>(null);
+  const register = can('reports.facility-performance.register'), review = can('reports.facility-performance.calendar.decide');
+  const submit = async () => { const r = await propose.run(() => api<Rule>('POST', `${P}/calendar`, { ruleId: key.forContent(f), firstPeriod: f.firstPeriod, expectedCount: Number(f.expectedCount), dueDays: Number(f.dueDays), basisRef: f.basisRef })); if (r) { key.done(); rules.reload(); } };
+  const act = async (id: string, decision: 'APPROVE' | 'REJECT') => { const r = await decide.run(() => api<Rule>('POST', `${P}/calendar/${id}/decision`, { decision, approvalRef: approval })); if (r) rules.reload(); };
+  const openMonth = async () => { setOpened(null); const r = await open.run(() => api<Opening>('POST', `${P}/calendar/openings`, { period: month })); if (r) { setOpened(r); onOpened(); } };
+  const waiting = (rules.data ?? []).some((r) => r.state === 'PROPOSED');
+  return (
+    <Section title={t('calTitle')}>
+      <p className="muted">{t('calHelp')}</p>
+      {review && waiting && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>}
+      <Async load={rules}>{(rows) => rows.length === 0 ? <p className="muted">{t('calNone')}</p> : (
+        <Table caption={t('calTitle')} head={[t('calFrom'), t('perfExpected'), t('calDue'), t('calBasis'), t('status'), t('actions')]}
+          rows={rows.map((r) => [r.firstPeriod, String(r.expectedCount), t('calDueValue', { n: String(r.dueDays) }), r.basisRef, <StatusBadge key="s" text={label(STATE_LABELS, r.state, lang)} tone={r.state === 'APPROVED' ? 'success' : r.state === 'REJECTED' ? 'danger' : 'info'} />,
+            r.state === 'PROPOSED' && review ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(r.ruleId, 'APPROVE')}>{t('approve')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(r.ruleId, 'REJECT')}>{t('reject')}</button></span> : ''])} />)}</Async>
+      {decide.status}
+      {register && (<>
+        <h3>{t('calOpen')}</h3>
+        <Form busy={open.busy} submitLabel={t('calOpenDo')} onSubmit={openMonth}>
+          <Field label={t('calOpenMonth')}>{(id) => <input id={id} type="month" value={month} onChange={(e) => setMonth(e.target.value)} required />}</Field>
+        </Form>
+        {open.status}
+        {opened && <Notice kind="success" role="status">{t('calOpened', { period: opened.period, created: String(opened.created), there: String(opened.alreadyThere), due: when(opened.dueAt, lang) })}</Notice>}
+        <h3>{t('calPropose')}</h3>
+        <Form busy={propose.busy} submitLabel={t('calProposeDo')} onSubmit={submit}>
+          <Field label={t('calFrom')}>{(id) => <input id={id} type="month" value={f.firstPeriod} onChange={(e) => setF({ ...f, firstPeriod: e.target.value })} required />}</Field>
+          <Field label={t('calCount')}>{(id) => <input id={id} type="number" min={1} max={31} value={f.expectedCount} onChange={(e) => setF({ ...f, expectedCount: e.target.value })} required />}</Field>
+          <Field label={t('calDueDays')}>{(id) => <input id={id} type="number" min={1} max={60} value={f.dueDays} onChange={(e) => setF({ ...f, dueDays: e.target.value })} required />}</Field>
+          <Field label={t('calBasis')}>{(id) => <input id={id} value={f.basisRef} onChange={(e) => setF({ ...f, basisRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+        </Form>
+        {propose.status}
+      </>)}
+    </Section>
   );
 }
 
@@ -85,6 +133,7 @@ export function PerformanceRecordPage({ id }: { id?: string }) {
             <dt>{t('perfReceived')}</dt><dd>{(v.receipts ?? []).length} / {v.expected}</dd>
             <dt>{t('perfDue')}</dt><dd>{when(v.dueAt, lang)}</dd>
           </dl>
+          {v.unusual && <Notice kind="warning" role="status">{t('perfUnusualNote', { usual: String(v.usualCases ?? '') })}</Notice>}
           {!v.eligible && <Notice kind="warning" role="status">{t('perfNotEligible')}</Notice>}
           {v.status === 'NO_REPORT_RECEIVED' && <p className="muted">{t('perfNoReportNote')}</p>}
         </Section>
@@ -144,7 +193,7 @@ export function PerformanceReports() {
           </dl>
           <ReportExport path={`${P}/report/export?period=${encodeURIComponent(r.period)}`} filename="facility-performance-report.csv" />
           <Table caption={t('perfReportFor')} head={[t('perfFacility'), t('perfReceived'), t('perfCompleteness'), t('perfTimeliness'), t('perfCasesReported'), t('status'), t('perfOpenTasks')]}
-            rows={(r.rows ?? []).map((x) => [x.officialCode ?? '—', `${x.received} / ${x.expected}`, `${x.completenessPercent} %`, x.timelinessPercent === null ? '—' : `${x.timelinessPercent} %`, x.casesReported === null ? t('perfNoReport') : String(x.casesReported), <Status key="s" s={x.status} />, String(x.openTasks)])} />
+            rows={(r.rows ?? []).map((x) => [x.officialCode ?? '—', `${x.received} / ${x.expected}`, `${x.completenessPercent} %`, x.timelinessPercent === null ? '—' : `${x.timelinessPercent} %`, x.casesReported === null ? t('perfNoReport') : String(x.casesReported), <span key="s"><Status s={x.status} /> {x.unusual && <StatusBadge text={t('perfUnusual')} tone="warning" />}</span>, String(x.openTasks)])} />
         </Section>)}</Async>
     </Page>
   );

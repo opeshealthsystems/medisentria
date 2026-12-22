@@ -81,7 +81,7 @@ export function LanguagesRecordPage({ id }: { id?: string }) {
             <dt>{t('status')}</dt><dd><State s={v.status} />{v.current ? ` ${t('lgCurrent')}` : ''}</dd>
             <dt>{t('lgLocales')}</dt><dd>{t('lgLocalesValue')}</dd>
             <dt>{t('lgTimezone')}</dt><dd>{v.timezone}</dd>
-            <dt>{t('lgCurrency')}</dt><dd>{t('lgCurrencyValue')}</dd>
+            <dt>{t('lgCurrency')}</dt><dd>{profile.currency === 'XAF' ? t('lgCurrencyValue') : profile.currency}</dd>
             <dt>{t('lgCalendar')}</dt><dd>{v.calendarRef}</dd>
             <dt>{t('lgDraftedBy')}</dt><dd>{v.draftedBy}</dd>
             <dt>{t('lgCreated')}</dt><dd>{v.createdAtDouala}</dd>

@@ -142,7 +142,7 @@ public class GeographyService {
         var versions = db.query("select version_id from geography_version where tenant_id=? order by effective_from desc,imported_at desc",
             (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId()).stream().map(id -> version(p.scope(), id)).toList();
         Set<String> inForce = new HashSet<>();
-        unitsAsOf(p.scope(), LocalDate.now(java.time.ZoneOffset.UTC)).forEach(u -> inForce.add(u.code()));
+        unitsAsOf(p.scope(), LocalDate.now()).forEach(u -> inForce.add(u.code()));
         var unmapped = db.query("select s.facility_ref,s.geography_code from facility_submission s where s.tenant_id=? and s.revision=(select max(revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref)",
             (rs, i) -> new Object[]{rs.getObject(1, UUID.class), rs.getString(2)}, p.scope().tenantId()).stream()
             .filter(r -> !inForce.contains((String) r[1])).map(r -> (UUID) r[0]).toList();

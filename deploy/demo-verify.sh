@@ -23,4 +23,11 @@ check "an invented user sees twelve months of invented malaria figures" "$(print
 check "an unsigned caller is refused" "$(code -b "$jar" "$url/api/v1/dashboard/explore")" 401
 ./demo.sh stop >/dev/null 2>&1; ./demo.sh start >/dev/null
 check "a restart keeps the data and the link" "$(code -b "$jar" "$url/sign-in")" 200
+# The outside audit copy, against the real events of the sign-in above, including a rewritten history.
+copy="$(mktemp -d)"; export DB_CONTAINER=medisentria-demo-db-1
+./audit-copy.sh "$copy" >/dev/null; check "audit trail is copied outside" "$(ls "$copy" | grep -c '^audit-')" 1
+check "a second copy finds history intact" "$(./audit-copy.sh "$copy" >/dev/null && echo intact)" intact
+docker exec "$DB_CONTAINER" psql -U postgres -d medisentria -q -c "alter table audit_event disable trigger user; update audit_event set hash=repeat('0',64) where seq=(select max(seq) from audit_event); alter table audit_event enable trigger user;"
+check "a rewritten event raises the alarm" "$(./audit-copy.sh "$copy" 2>&1 >/dev/null | grep -c 'changed or missing')" 1
+rm -rf "$copy"
 echo "DEMONSTRATION VERIFIED"

@@ -176,7 +176,7 @@ public class ForecastingService {
         var prior = db.query("select content_hash from fc_model where tenant_id=? and model_id=?", (rs, n) -> rs.getString(1), t, c.modelId());
         if (!prior.isEmpty()) { if (prior.getFirst().equals(hash)) return modelView(t, c.modelId(), true); throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
         String ref = c.modelId().toString();
-        if (c.holdoutEnd().isAfter(LocalDate.now(ZoneOffset.UTC))) throw gate.reject(p, "FORECAST_MODEL_PROPOSE", "fc_model", ref, "forecasting", "HOLDOUT_IN_FUTURE");
+        if (c.holdoutEnd().isAfter(LocalDate.now())) throw gate.reject(p, "FORECAST_MODEL_PROPOSE", "fc_model", ref, "forecasting", "HOLDOUT_IN_FUTURE");
         db.update("insert into fc_model(tenant_id,model_id,model_key,model_version,indicator_key,season_length,max_horizon,purpose,inputs,assumptions,known_limits,holdout_start,holdout_end,validation_mae,validation_coverage,validation_note,tolerance_mae,content_hash,created_by) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             t, c.modelId(), c.modelKey(), impl.version(), c.indicatorKey(), c.seasonLength(), c.maxHorizon(), c.purpose().trim(), c.inputs().trim(), c.assumptions().trim(), c.knownLimits().trim(), c.holdoutStart(), c.holdoutEnd(),
             c.validationMae().setScale(4, RoundingMode.HALF_UP), c.validationCoverage().setScale(1, RoundingMode.HALF_UP), c.validationNote().trim(), c.toleranceMae().setScale(4, RoundingMode.HALF_UP), hash, p.actor());

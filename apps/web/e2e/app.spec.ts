@@ -742,6 +742,7 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     '/api/v1/surveillance/signals$': (r: Route) => r.fulfill({ json: [signal] }),
     '/api/v1/surveillance/policies$': (r: Route) => r.fulfill({ json: [] }),
     '/api/v1/surveillance/signals/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: signal }),
+    '/api/v1/surveillance/signals/[0-9a-f-]{36}/person$': (r: Route) => r.fulfill({ json: { status: 'REGISTERED', writtenDifferently: [{ signalId: '77777777-7777-4777-8777-777777777777', conditionCode: 'A00', eventTime: '2026-03-01T08:00:00Z', episodeId: null }], sameEpisodeAdvised: true } }),
     '/api/v1/surveillance/notifications$': (r: Route) => r.fulfill({ json: [notification] }),
     '/api/v1/surveillance/notifications/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: notification }),
     '/api/v1/surveillance/report$': (r: Route) => r.fulfill({ json: { signalsPendingClassification: 1, quarantined: 0, classified: 0, averageIngestionLatencyMinutes: null, notificationsAcknowledgedOnTime: 0, notificationsAwaitingReceipt: 0, notificationsOverdue: 1, notificationsEscalated: 0 } }),
@@ -775,6 +776,14 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(page.getByText('LAB_REVIEW')).toBeVisible();
     await expect(page.getByRole('table', { name: 'Recorded evidence history' })).toContainText('clerk-1');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a case shows whether the person is registered and points to the same person written differently', async ({ page }) => {
+    await stub(page, caps, handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/cases/records/${ID}`);
+    await expect(page.getByText('Person is registered')).toBeVisible();
+    await expect(page.getByText('Check whether they are one episode:')).toBeVisible();
+    await expect(page.getByRole('link', { name: /^A00 · / })).toHaveAttribute('href', /77777777/);
   });
   test('signal and notification lists send date, status and search filters to the server; the search text stays out of the address', async ({ page }) => {
     const asked: string[] = [];
@@ -985,10 +994,25 @@ test.describe('facility performance pages (stubbed API; real-API evidence is in 
   const ob = { obligationId: ID, facilityRef: ID, officialCode: 'SYN-001', period: '2026-11', expected: 2, dueAt: '2026-12-05T10:00:00Z', eligible: true, receipts: [], status: 'NO_REPORT_RECEIVED', tasks: [] };
   const handlers = {
     '/api/v1/reports/performance/obligations$': (r: Route) => r.fulfill({ json: [ob] }),
+    '/api/v1/reports/performance/calendar$': (r: Route) => r.fulfill({ json: [{ ruleId: ID, firstPeriod: '2026-11', expectedCount: 1, dueDays: 10, basisRef: 'basis:x', proposedBy: 'someone', state: 'PROPOSED', decidedBy: null }] }),
+    '/api/v1/reports/performance/calendar/[0-9a-f-]{36}/decision$': (r: Route) => r.fulfill({ json: { ruleId: ID, firstPeriod: '2026-11', expectedCount: 1, dueDays: 10, basisRef: 'basis:x', proposedBy: 'someone', state: 'APPROVED', decidedBy: 'tester' } }),
+    '/api/v1/reports/performance/calendar/openings$': (r: Route) => r.fulfill({ json: { period: '2026-11', ruleId: ID, created: 4, alreadyThere: 1, dueAt: '2026-12-10T22:59:59Z' } }),
     '/api/v1/reports/performance/obligations/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ob }),
     '/api/v1/reports/performance/eligible-facilities$': (r: Route) => r.fulfill({ json: [{ facilityRef: ID, officialCode: 'SYN-001' }] }),
     '/api/v1/reports/performance/report$': (r: Route) => r.fulfill({ json: { period: '2026-11', rows: [{ facilityRef: ID, officialCode: 'SYN-001', expected: 2, received: 0, completenessPercent: '0.0', onTime: 0, timelinessPercent: null, casesReported: null, status: 'NO_REPORT_RECEIVED', openTasks: 0 }], facilitiesNoReport: 1, excludedIneligible: 0, overallCompletenessPercent: '0.0' } }),
   };
+  test('the reporting calendar: approve a rule with a reference, then open a month for every facility', async ({ page }) => {
+    await stub(page, ['reports.facility-performance.read', 'reports.facility-performance.register', 'reports.facility-performance.calendar.decide'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/reports/facility-performance');
+    const calendar = page.getByRole('region', { name: 'Reporting calendar', exact: true }).first();
+    await expect(calendar.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    await calendar.getByLabel('Approval reference').fill('approval:1');
+    await calendar.getByRole('button', { name: 'Approve' }).click();
+    await calendar.getByLabel('Month to open').fill('2026-11');
+    await calendar.getByRole('button', { name: 'Create expected reports' }).click();
+    await expect(calendar.getByText('4 expected reports created, 1 already there')).toBeVisible();
+  });
   test('no report is shown as no report, never as zero cases; no module codes in the path', async ({ page }) => {
     await stub(page, ['reports.facility-performance.read', 'reports.facility-performance.report.read', 'reports.facility-performance.register'], handlers);
     await signIn(page, '/sign-in');

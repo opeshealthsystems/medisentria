@@ -41,7 +41,7 @@ class ColdChainFacilityLinkIntegrationTest extends FoundationTestBase {
     /** One calibrated sensor and one lot of an approved product at a location; returns the lot reference. */
     private void store(Ctx c, String location, String sensor, String lotRef, String product) {
         svc.registerSensor(c.as(c.officer()), sensor, location);
-        svc.recordCalibration(c.as(c.officer()), UUID.randomUUID(), sensor, "cal:" + sensor, LocalDate.now(ZoneOffset.UTC).minusDays(3), LocalDate.now(ZoneOffset.UTC).plusDays(60));
+        svc.recordCalibration(c.as(c.officer()), UUID.randomUUID(), sensor, "cal:" + sensor, LocalDate.now().minusDays(3), LocalDate.now().plusDays(60));
         svc.registerLot(c.as(c.owner()), UUID.randomUUID(), lotRef, product, location);
     }
     private void policy(Ctx c, String product) {
@@ -144,7 +144,7 @@ class ColdChainFacilityLinkIntegrationTest extends FoundationTestBase {
     @Test void aReadingBelongsToTheLocationOfItsLotNotOfItsSensor() { // T06
         Ctx c = ctx();
         svc.registerSensor(c.as(c.officer()), "S-1", "sensor-room");
-        svc.recordCalibration(c.as(c.officer()), UUID.randomUUID(), "S-1", "cal:s1", LocalDate.now(ZoneOffset.UTC).minusDays(3), LocalDate.now(ZoneOffset.UTC).plusDays(60));
+        svc.recordCalibration(c.as(c.officer()), UUID.randomUUID(), "S-1", "cal:s1", LocalDate.now().minusDays(3), LocalDate.now().plusDays(60));
         svc.registerLot(c.as(c.owner()), UUID.randomUUID(), "LOT-1", "VAC-A", "lot-store"); // the lot sits elsewhere than the sensor
         policy(c, "VAC-A"); excursion(c, "S-1", "LOT-1");
         link(c, "lot-store", c.f1());

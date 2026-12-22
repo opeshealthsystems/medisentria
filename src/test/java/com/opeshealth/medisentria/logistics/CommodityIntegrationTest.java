@@ -36,7 +36,7 @@ class CommodityIntegrationTest extends FoundationTestBase {
         return c;
     }
     private static BigDecimal d(String s) { return new BigDecimal(s); }
-    private static LocalDate today() { return LocalDate.now(ZoneOffset.UTC); }
+    private static LocalDate today() { return LocalDate.now(); }
     private static Instant ago(int days) { return Instant.now().minus(days, ChronoUnit.DAYS); }
     private void approvedConversion(Ctx c, String product, String unit, String factor) {
         UUID id = UUID.randomUUID();

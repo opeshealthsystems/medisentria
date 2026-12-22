@@ -123,4 +123,44 @@ class PerformanceServiceIntegrationTest extends FoundationTestBase {
         assertEquals(o, svc.register(c.as(c.district()), id, active, "2026-11", 2, due), "identical replay is accepted unchanged");
     }
 
+    @Autowired ReportingCalendarService calendar;
+    private static final ReportingCalendarService.RuleCommand rule(String first, int expected, int due) { return new ReportingCalendarService.RuleCommand(UUID.randomUUID(), first, expected, due, "basis:syn"); }
+
+    @Test void anApprovedCalendarOpensTheMonthForEveryActiveFacilityOnce() {
+        Ctx c = ctx(); String second = subject("dis2"); grant(c.tenant(), second, "district_officer", "facility_performance");
+        UUID a = facility(c, "SYN-A", true), b = facility(c, "SYN-B", true); facility(c, "SYN-X", false);
+        assertThrows(FoundationExceptions.Rejected.class, () -> calendar.open(c.as(c.district()), "2026-05"), "no approved rule, nothing is expected");
+        assertEquals(1, denials(c.tenant(), "NO_APPROVED_CALENDAR"));
+        var first = rule("2026-04", 1, 5); var v = calendar.propose(c.as(c.district()), first);
+        assertEquals(v, calendar.propose(c.as(c.district()), first), "identical replay changes nothing");
+        assertThrows(FoundationExceptions.Rejected.class, () -> calendar.decide(c.as(c.district()), v.ruleId(), "APPROVE", "approval:x")); assertEquals(1, denials(c.tenant(), "SELF_APPROVAL"));
+        assertThrows(FoundationExceptions.Denied.class, () -> calendar.decide(principal(c.tenant(), second, false), v.ruleId(), "APPROVE", "approval:x"), "approval needs a fresh second step");
+        assertEquals("APPROVED", calendar.decide(c.as(second), v.ruleId(), "APPROVE", "approval:x").state());
+        assertThrows(FoundationExceptions.Rejected.class, () -> calendar.open(c.as(c.district()), "2026-03"), "before the first month of the rule");
+        svc.register(c.as(c.district()), UUID.randomUUID(), a, "2026-05", 4, past()); // added by hand earlier: kept as it is
+        var o = calendar.open(c.as(c.district()), "2026-05");
+        assertEquals(1, o.created()); assertEquals(1, o.alreadyThere());
+        assertEquals(0, calendar.open(c.as(second), "2026-05").created(), "opening again adds nothing");
+        assertEquals(2, svc.list(c.as(c.analyst())).size());
+        var ob = svc.list(c.as(c.analyst())).stream().filter(x -> x.facilityRef().equals(b)).findFirst().orElseThrow();
+        assertEquals(1, ob.expected()); assertEquals(Instant.parse("2026-06-05T22:59:59Z"), ob.dueAt(), "the end of 5 June in Cameroon");
+        // A later rule applies from its own first month only.
+        var later = calendar.propose(c.as(second), rule("2026-07", 2, 10)); calendar.decide(c.as(c.district()), later.ruleId(), "APPROVE", "approval:y");
+        calendar.open(c.as(c.district()), "2026-06"); calendar.open(c.as(c.district()), "2026-07");
+        assertEquals(java.util.List.of(1, 2), svc.list(c.as(c.analyst())).stream().filter(x -> x.facilityRef().equals(b) && !x.period().equals("2026-05")).sorted(java.util.Comparator.comparing(ObligationView::period)).map(ObligationView::expected).toList());
+        assertThrows(FoundationExceptions.Denied.class, () -> calendar.open(c.as(c.analyst()), "2026-05"));
+        assertThrows(IllegalArgumentException.class, () -> calendar.open(c.as(c.district()), "2099-01")); assertThrows(IllegalArgumentException.class, () -> calendar.propose(c.as(c.district()), rule("2026-04", 0, 5)));
+        Ctx other = ctx(); assertTrue(calendar.rules(other.as(other.analyst())).isEmpty(), "another organisation sees none of it");
+    }
+
+    @Test void anUnusualMonthIsFlaggedButStillCounted() {
+        Ctx c = ctx(); UUID f = facility(c, "SYN-U", true);
+        int[] cases = { 20, 22, 18 };
+        for (int i = 0; i < 3; i++) { var o = obligation(c, f, "2026-0" + (i + 1), 1, past()); var r = svc.receive(c.as(c.admin()), UUID.randomUUID(), o.obligationId(), "report:u" + i, cases[i], "COMPLETE"); assertFalse(r.unusual()); assertNull(r.usualCases(), "too little history to judge"); }
+        var high = svc.receive(c.as(c.admin()), UUID.randomUUID(), obligation(c, f, "2026-04", 1, past()).obligationId(), "report:u4", 60, "COMPLETE");
+        assertTrue(high.unusual()); assertEquals(20L, high.usualCases());
+        var row = svc.report(c.as(c.analyst()), "2026-04").rows().getFirst(); assertTrue(row.unusual()); assertEquals(60L, row.casesReported(), "kept and counted");
+        assertTrue(svc.receive(c.as(c.admin()), UUID.randomUUID(), obligation(c, f, "2026-05", 1, past()).obligationId(), "report:u5", 0, "COMPLETE").unusual(), "a sudden zero is a question too");
+        assertFalse(PerformanceService.unusual(59, 20, 3, 10)); assertFalse(PerformanceService.unusual(9, 1, 3, 10), "a small difference is never flagged"); assertFalse(PerformanceService.unusual(7, 20, 3, 14));
+    }
 }

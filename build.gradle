@@ -36,7 +36,8 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testImplementation sourceSets.bootstrap.output
 }
-tasks.named('test') { useJUnitPlatform() }
+// Same clock as the application (Application.useCountryDays).
+tasks.named('test') { useJUnitPlatform(); systemProperty 'user.timezone', 'Africa/Douala' }
 
 // Run only in an authorized, separate migration process, before application startup.
 tasks.register('migrateSchema', JavaExec) {

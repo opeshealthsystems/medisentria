@@ -34,7 +34,7 @@ class LaboratoryServiceIntegrationTest extends FoundationTestBase {
         UUID d = UUID.randomUUID(); svc.proposeDenominator(c.as(c.officer()), d, "MAL-RDT", period, tests, "basis:lab-register");
         svc.decideDenominator(c.as(c.reviewer()), d, "APPROVE", "approval:den"); return d;
     }
-    private String period() { return java.time.YearMonth.now(java.time.ZoneOffset.UTC).toString(); }
+    private String period() { return java.time.YearMonth.now().toString(); }
 
     @Test void receivedResultIsVerifiedByAnotherPersonLinkedToAnEpisodeAndCountedInPositivity() { // MS-09-T01
         Ctx c = ctx(); UUID ep = episode(c);

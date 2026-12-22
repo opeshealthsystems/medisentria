@@ -15,3 +15,7 @@ One server running four containers: database, one-off schema migration, applicat
 
 ## Not covered
 Second site and failover, continuous (point-in-time) backup, monitoring and alerting, the sign-in provider itself, certificate renewal, firewall and server hardening, load testing. The verification runs on a throwaway CI machine, not on your hosting. The first-administrator command above has not been rehearsed through containers.
+
+## Outside copy of the audit trail
+
+`deploy/audit-copy.sh /path/on/another/disk`, run daily after the backup, adds the new audit events of every organisation to a dated file and checks that everything copied before is still unchanged in the live system. It exits with an error and prints `ALARM` if history was altered. Keep the folder on storage the database administrator cannot write to; otherwise the check proves nothing. For the demonstration, set `DB_CONTAINER=medisentria-demo-db-1`.

@@ -24,13 +24,23 @@ public final class ReportCsv {
         return out.toString();
     }
 
-    public static ResponseEntity<byte[]> response(String filename, Object report) {
+    /** The same file, opening with what it is: report name, when and in which time zone it was made, and that it shows the position at that moment. */
+    public static String toCsv(Object report, Map<String, String> about) {
+        StringBuilder out = new StringBuilder("field,value\n");
+        about.forEach((k, v) -> row("about." + k, v, out));
+        flatten("", JSON.valueToTree(report), out);
+        return out.toString();
+    }
+
+    public static ResponseEntity<byte[]> response(String filename, Object report, Map<String, String> about) { return file(filename, toCsv(report, about)); }
+    public static ResponseEntity<byte[]> response(String filename, Object report) { return file(filename, toCsv(report)); }
+    private static ResponseEntity<byte[]> file(String filename, String csv) {
         if (!filename.matches("[a-z0-9-]{1,60}")) throw new IllegalArgumentException("Invalid export name");
         return ResponseEntity.ok()
             .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + ".csv\"")
             .header(HttpHeaders.CACHE_CONTROL, "no-store")
-            .body(toCsv(report).getBytes(StandardCharsets.UTF_8));
+            .body(csv.getBytes(StandardCharsets.UTF_8));
     }
 
     private static void flatten(String path, JsonNode n, StringBuilder out) {

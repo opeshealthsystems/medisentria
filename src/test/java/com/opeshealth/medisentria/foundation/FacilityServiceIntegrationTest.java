@@ -38,7 +38,7 @@ class FacilityServiceIntegrationTest extends FoundationTestBase {
     private SubmitCommand submit(UUID ref, int rev, String code, LocalDate licence) {
         return new SubmitCommand(ref, rev, code, "licence:syn-1", licence, "SYN-D1", "rep:syn-1");
     }
-    private static LocalDate future() { return LocalDate.now(ZoneOffset.UTC).plusDays(200); }
+    private static LocalDate future() { return LocalDate.now().plusDays(200); }
 
     @Test void submitApproveActivateAndReport() { // CORE-03-T01
         Ctx c = ctx(); UUID ref = UUID.randomUUID();
@@ -57,7 +57,7 @@ class FacilityServiceIntegrationTest extends FoundationTestBase {
         Ctx c = ctx(); Principal registrar = principal(c.tenant(), c.registrar());
         assertThrows(FoundationExceptions.Rejected.class, () -> facilities.submit(registrar, submit(UUID.randomUUID(), 1, "INVENTED-1", future())));
         assertEquals(1, denials(c.tenant(), "UNKNOWN_OFFICIAL_CODE"));
-        assertThrows(FoundationExceptions.Rejected.class, () -> facilities.submit(registrar, submit(UUID.randomUUID(), 1, "SYN-F002", LocalDate.now(ZoneOffset.UTC).minusDays(1))));
+        assertThrows(FoundationExceptions.Rejected.class, () -> facilities.submit(registrar, submit(UUID.randomUUID(), 1, "SYN-F002", LocalDate.now().minusDays(1))));
         assertEquals(1, denials(c.tenant(), "LICENCE_EXPIRED"));
         assertThrows(FoundationExceptions.Rejected.class, () -> facilities.submit(registrar, new SubmitCommand(UUID.randomUUID(), 1, "SYN-F003", "licence:1", future(), "SYN-NOPE", "rep:1")));
         assertEquals(1, denials(c.tenant(), "GEOGRAPHY_NOT_EFFECTIVE"));
@@ -75,7 +75,7 @@ class FacilityServiceIntegrationTest extends FoundationTestBase {
         assertEquals(1, denials(c.tenant(), "SELF_APPROVAL"));
         // Licence that lapses after activation removes eligibility.
         UUID lapsing = UUID.randomUUID();
-        facilities.submit(registrar, submit(lapsing, 1, "SYN-F006", LocalDate.now(ZoneOffset.UTC).plusDays(1)));
+        facilities.submit(registrar, submit(lapsing, 1, "SYN-F006", LocalDate.now().plusDays(1)));
         facilities.approve(principal(c.tenant(), c.steward()), lapsing); facilities.activate(principal(c.tenant(), c.steward()), lapsing);
         try { // privileged fixture: simulate the passage of time by backdating the stored licence expiry
             adminSql("alter table facility_submission disable trigger immutable_facility_submission");
@@ -174,7 +174,7 @@ class FacilityServiceIntegrationTest extends FoundationTestBase {
         assertTrue(csv.contains("SYN-Z999"));
         // Report predicates run before the cap: an expiring facility sorting after 1,200 others is still reported.
         UUID expiring = UUID.randomUUID();
-        facilities.submit(principal(c.tenant(), c.registrar()), submit(expiring, 1, "SYN-Z998", LocalDate.now(ZoneOffset.UTC).plusDays(10)));
+        facilities.submit(principal(c.tenant(), c.registrar()), submit(expiring, 1, "SYN-Z998", LocalDate.now().plusDays(10)));
         facilities.approve(steward, expiring); facilities.activate(steward, expiring);
         var report = facilities.report(steward);
         assertEquals(List.of(expiring), report.licenceExpiringWithin60Days().stream().map(FacilityService.FacilityView::facilityRef).toList());

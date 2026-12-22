@@ -64,7 +64,7 @@ public class NtdService {
 
     private static String percent(long n, Long d) { return d == null || d <= 0 ? null : String.format(Locale.ROOT, "%.1f", 100.0 * n / d); }
     private static boolean inForce(PackService.PackView v) {
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now();
         return "ACTIVE".equals(v.state()) && v.effectiveFrom() != null && !v.effectiveFrom().isAfter(today);
     }
 
@@ -205,7 +205,7 @@ public class NtdService {
         }
         String ref = cohortId.toString();
         if (!(c.kind().equals("INTERVENTION") ? INTERVENTION_EVENTS : CASE_EVENTS).contains(kind)) throw gate.reject(p, "NTD_EVENT", "ntd_cohort", ref, PURPOSE_NAME, "EVENT_KIND_NOT_FOR_COHORT");
-        if (occurredOn.isAfter(LocalDate.now(ZoneOffset.UTC).plusDays(1))) throw gate.reject(p, "NTD_EVENT", "ntd_cohort", ref, PURPOSE_NAME, "FUTURE_DATE");
+        if (occurredOn.isAfter(LocalDate.now().plusDays(1))) throw gate.reject(p, "NTD_EVENT", "ntd_cohort", ref, PURPOSE_NAME, "FUTURE_DATE");
         requireInForce(p, "NTD_EVENT", v);
         db.update("insert into ntd_event(tenant_id,event_id,cohort_id,kind,people_count,event_ref,occurred_on,recorded_by) values (?,?,?,?,?,?,?,?)",
             t, eventId, cohortId, kind, peopleCount, eventRef, occurredOn, p.actor());

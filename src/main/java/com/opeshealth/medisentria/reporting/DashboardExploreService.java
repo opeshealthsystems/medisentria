@@ -61,13 +61,13 @@ public class DashboardExploreService {
     @Transactional(readOnly = true)
     public Explore explore(Principal p, String fromMonth, String toMonth, String programme, String areaCode) {
         gate.require(p, "DASHBOARD_READ", DashboardService.READ);
-        YearMonth now = YearMonth.now(ZoneOffset.UTC), to = month(toMonth, now, "to"), from = month(fromMonth, to.minusMonths(DEFAULT_MONTHS - 1), "from");
+        YearMonth now = YearMonth.now(), to = month(toMonth, now, "to"), from = month(fromMonth, to.minusMonths(DEFAULT_MONTHS - 1), "from");
         if (to.isAfter(now)) throw new IllegalArgumentException("Invalid to");
         if (from.isAfter(to) || from.plusMonths(MAX_MONTHS).compareTo(to) <= 0) throw new IllegalArgumentException("Invalid from");
         String only = programme == null || programme.isBlank() ? null : Check.in(programme, KEYS.keySet(), "programme");
         List<String> sources = only == null ? List.copyOf(KEYS.keySet()) : List.of(only);
 
-        var tree = new AreaDashboardService.Tree(geography.unitsEffective(p.scope(), LocalDate.now(ZoneOffset.UTC)));
+        var tree = new AreaDashboardService.Tree(geography.unitsEffective(p.scope(), LocalDate.now()));
         String area = areaCode == null || areaCode.isBlank() ? null : Check.match(areaCode, Check.CODE, "area");
         if (area != null && !Set.of("REGION", "DISTRICT").contains(String.valueOf(tree.level(area)))) throw new FoundationExceptions.Missing();
 

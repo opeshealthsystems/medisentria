@@ -104,7 +104,7 @@ public class CommunityHealthService {
     private UUID catchmentVersion(Principal p, UUID taskId, String catchmentRef) {
         if (!catchmentRef.startsWith(CATCHMENT_PREFIX)) throw reject(p, "CHW_TASK_ASSIGN", taskId, "CATCHMENT_NOT_GEOGRAPHY");
         String code = catchmentRef.substring(CATCHMENT_PREFIX.length());
-        UUID t = p.scope().tenantId(); LocalDate today = LocalDate.now(java.time.ZoneOffset.UTC);
+        UUID t = p.scope().tenantId(); LocalDate today = LocalDate.now();
         var version = db.query("select v.version_id from geography_version v where v.tenant_id=? and v.effective_from<=?"
             + " and exists(select 1 from geography_event e where e.tenant_id=v.tenant_id and e.version_id=v.version_id and e.state='PUBLISHED') order by v.effective_from desc, v.imported_at desc limit 1",
             (rs, n) -> rs.getObject(1, UUID.class), t, today);

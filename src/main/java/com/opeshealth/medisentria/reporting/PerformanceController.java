@@ -20,8 +20,17 @@ class PerformanceController {
     record CompleteBody(String evidenceRef) {}
     record VerifyBody(boolean accept) {}
 
+    record DecisionBody(String decision, String approvalRef) {}
+    record OpenBody(String period) {}
+
     private final PerformanceService service;
-    PerformanceController(PerformanceService service) { this.service = service; }
+    private final ReportingCalendarService calendar;
+    PerformanceController(PerformanceService service, ReportingCalendarService calendar) { this.service = service; this.calendar = calendar; }
+
+    @GetMapping("/calendar") List<ReportingCalendarService.RuleView> calendar(@AuthenticationPrincipal Jwt jwt) { return calendar.rules(Principal.from(jwt)); }
+    @PostMapping("/calendar") ReportingCalendarService.RuleView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody ReportingCalendarService.RuleCommand b) { return calendar.propose(Principal.from(jwt), b); }
+    @PostMapping("/calendar/{id}/decision") ReportingCalendarService.RuleView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return calendar.decide(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
+    @PostMapping("/calendar/openings") ReportingCalendarService.Opening open(@AuthenticationPrincipal Jwt jwt, @RequestBody OpenBody b) { return calendar.open(Principal.from(jwt), b.period()); }
 
     @GetMapping("/eligible-facilities") List<Facility> facilities(@AuthenticationPrincipal Jwt jwt) { return service.eligibleFacilities(Principal.from(jwt)); }
     @PostMapping("/obligations") ObligationView register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.register(Principal.from(jwt), b.obligationId(), b.facilityRef(), b.period(), b.expectedCount(), b.dueAt()); }

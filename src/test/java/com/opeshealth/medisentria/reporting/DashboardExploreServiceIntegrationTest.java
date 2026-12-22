@@ -21,7 +21,7 @@ class DashboardExploreServiceIntegrationTest extends FoundationTestBase {
     @Autowired ImmunisationService immunisation;
     @Autowired org.springframework.transaction.PlatformTransactionManager txm;
 
-    static final YearMonth NOW = YearMonth.now(ZoneOffset.UTC), M1 = NOW.minusMonths(1), M2 = NOW.minusMonths(2);
+    static final YearMonth NOW = YearMonth.now(), M1 = NOW.minusMonths(1), M2 = NOW.minusMonths(2);
     private record World(UUID t, Principal officer, String r1, String r2, String r3, String d1, String d2, UUID f1, UUID f2, UUID f3, UUID def, UUID person, UUID schedule) {}
 
     private World world() {
@@ -46,7 +46,7 @@ class DashboardExploreServiceIntegrationTest extends FoundationTestBase {
         adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'ACTIVATED','fixture')", t, f);
         return f;
     }
-    private static java.sql.Timestamp in(YearMonth m) { return java.sql.Timestamp.from(m.atDay(1).atTime(1, 0).toInstant(ZoneOffset.UTC)); }
+    private static java.sql.Timestamp in(YearMonth m) { return java.sql.Timestamp.from(m.atDay(1).atTime(1, 0).atZone(java.time.ZoneId.systemDefault()).toInstant()); }
     private UUID signal(World w, UUID facility, YearMonth m, String state) {
         UUID s = UUID.randomUUID();
         adminSql("insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,ingested_by) values (?,?,?,?,'1',?,'ICD-10-WHO','2019','B50',?,'fixture')", w.t(), s, facility, "ev-" + s, "pl-" + s, in(m));

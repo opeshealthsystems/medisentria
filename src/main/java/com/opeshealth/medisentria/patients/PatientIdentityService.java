@@ -192,6 +192,32 @@ public class PatientIdentityService {
         return new SearchResult(rows, Instant.now());
     }
 
+    /** How a written person reference stands in this register. aliases are every form in which the same person may be written; never show them or the link to a caller without identity access. */
+    public record Resolution(String status, Set<String> aliases) {}
+
+    /**
+     * For in-process use by surveillance: is this reference a registered person? A reference may be a record or person id (bare, "patient:" or "mpi:") or a source reference (bare or "namespace:reference").
+     * REGISTERED, NOT_REGISTERED, or AMBIGUOUS when it fits people that are not linked to each other. Exact forms only: nothing is guessed. The caller enforces its own authorisation.
+     */
+    @Transactional(readOnly = true)
+    public Resolution resolve(Principal p, String reference) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        UUID t = p.scope().tenantId();
+        String bare = reference.startsWith("patient:") ? reference.substring(8) : reference.startsWith("mpi:") ? reference.substring(4) : reference;
+        UUID id = null;
+        try { id = UUID.fromString(bare); } catch (IllegalArgumentException notAnId) { /* a source reference */ }
+        List<UUID> links = db.queryForList("select distinct " + cur("r") + " from mpi_record r where r.tenant_id=? and (r.record_id=?::uuid or " + cur("r") + "=?::uuid or r.source_patient_ref=? or r.source_namespace||':'||r.source_patient_ref=?)", UUID.class, t, id, id, reference, reference);
+        if (links.isEmpty()) return new Resolution("NOT_REGISTERED", Set.of(reference));
+        if (links.size() > 1) return new Resolution("AMBIGUOUS", Set.of(reference));
+        Set<String> all = new HashSet<>(Set.of(reference));
+        for (String prefix : List.of("", "patient:", "mpi:")) all.add(prefix + links.getFirst());
+        db.query("select r.record_id,r.source_namespace,r.source_patient_ref from mpi_record r where r.tenant_id=? and " + cur("r") + "=?", rs -> {
+            for (String prefix : List.of("", "patient:", "mpi:")) all.add(prefix + rs.getString(1));
+            all.add(rs.getString(3)); all.add(rs.getString(2) + ":" + rs.getString(3));
+        }, t, links.getFirst());
+        return new Resolution("REGISTERED", all);
+    }
+
     /** Server-paginated workspace list, newest first, optionally filtered by derived status and registration period. The cursor is opaque to callers. */
     @Transactional(readOnly = true)
     public PageOf list(Principal p, String status, LocalDate periodStart, LocalDate periodEnd, String cursor, Integer limit) {

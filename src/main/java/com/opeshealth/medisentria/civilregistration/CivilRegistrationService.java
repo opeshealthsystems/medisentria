@@ -123,13 +123,13 @@ public class CivilRegistrationService {
         if (scope != null && (facilityRef == null || !scope.contains(facilityRef))) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "FACILITY_OUT_OF_SCOPE");
         if (facilityRef != null && !com.opeshealth.medisentria.foundation.facility.FacilityEligibility.eligible(db, t, facilityRef))
             throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "FACILITY_NOT_ACTIVE");
-        if (eventDate.isAfter(LocalDate.now(ZoneOffset.UTC).plusDays(1))) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "EVENT_IN_FUTURE");
+        if (eventDate.isAfter(LocalDate.now().plusDays(1))) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "EVENT_IN_FUTURE");
         if (mortalityRecordId != null) {
             Death d = death(t, mortalityRecordId);
             if (!"DIED".equals(d.outcome())) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "DEATH_NOT_ESTABLISHED");
             if (!d.certified()) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "DEATH_NOT_CERTIFIED");
             if (!d.patientLink().equals(personLink)) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "PERSON_LINK_MISMATCH");
-            if (!d.eventTime().atZone(ZoneOffset.UTC).toLocalDate().equals(eventDate)) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "EVENT_DATE_MISMATCH");
+            if (!d.eventTime().atZone(java.time.ZoneId.systemDefault()).toLocalDate().equals(eventDate)) throw gate.reject(p, "CIVIL_PREPARE", "civil_notice", noticeId.toString(), PURPOSE_NAME, "EVENT_DATE_MISMATCH");
         }
         if (correctsNoticeId != null) {
             if (scope != null) inScope(p, scope, correctsNoticeId);
@@ -166,7 +166,7 @@ public class CivilRegistrationService {
         Death d = death(p.scope().tenantId(), n.mortalityRecordId());
         if (!"DIED".equals(d.outcome())) throw gate.reject(p, action, "civil_notice", n.noticeId().toString(), PURPOSE_NAME, "DEATH_NO_LONGER_ESTABLISHED");
         // A corrected death date makes the prepared notice stale: it must be corrected, not validated or sent with the old date.
-        if (!d.eventTime().atZone(ZoneOffset.UTC).toLocalDate().equals(n.eventDate())) throw gate.reject(p, action, "civil_notice", n.noticeId().toString(), PURPOSE_NAME, "EVENT_DATE_MISMATCH");
+        if (!d.eventTime().atZone(java.time.ZoneId.systemDefault()).toLocalDate().equals(n.eventDate())) throw gate.reject(p, action, "civil_notice", n.noticeId().toString(), PURPOSE_NAME, "EVENT_DATE_MISMATCH");
     }
 
     /** Sends a validated notice through the transport. A success status only means the registry endpoint accepted it; the notice stays a notification until a receipt arrives. */

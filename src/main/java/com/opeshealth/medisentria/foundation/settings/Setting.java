@@ -60,7 +60,15 @@ public enum Setting {
     MAX_GRANT_DAYS("access.max-grant-days", "ACCESS", "DAYS", 366, 1, 366, false,
         "Longest access grant", "Durée maximale d’un droit d’accès",
         "The longest period an access grant may be requested or approved for. Existing approved grants keep their end date.",
-        "Durée maximale d’un droit d’accès demandé ou approuvé. Les droits déjà approuvés gardent leur date de fin.");
+        "Durée maximale d’un droit d’accès demandé ou approuvé. Les droits déjà approuvés gardent leur date de fin."),
+    UNUSUAL_REPORT_FACTOR("reporting.unusual-factor", "REPORTING", "TIMES", 3, 2, 10, false,
+        "Unusual report: how many times the usual figure", "Rapport inhabituel : combien de fois le chiffre habituel",
+        "A facility’s monthly cases are flagged when they are this many times above or below its usual month (the median of its last 12 reported months).",
+        "Les cas mensuels d’une formation sont signalés lorsqu’ils sont ce nombre de fois au-dessus ou en dessous de son mois habituel (médiane de ses 12 derniers mois déclarés)."),
+    UNUSUAL_REPORT_MIN_CASES("reporting.unusual-min-cases", "REPORTING", "COUNT", 10, 1, 1000, false,
+        "Unusual report: smallest difference", "Rapport inhabituel : plus petit écart",
+        "A difference of fewer cases than this is never flagged as unusual.",
+        "Un écart inférieur à ce nombre de cas n’est jamais signalé comme inhabituel.");
 
     public final String key, group, unit, nameEn, nameFr, descriptionEn, descriptionFr;
     public final int defaultValue, floor, ceiling;

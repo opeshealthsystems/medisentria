@@ -20,9 +20,11 @@ const PROGRAMMES = ['SURVEILLANCE', 'MALARIA', 'IMMUNISATION'] as const;
 const SPEC = { from: isoMonth, to: isoMonth, programme: oneOf(PROGRAMMES), area: registerCode };
 const MAX_MONTHS = 36, DEFAULT_MONTHS = 12;
 
-/** The last n months ending with the current UTC month, newest first, as YYYY-MM. */
-export function lastMonths(n: number, now = new Date()): string[] {
-  return Array.from({ length: n }, (_, i) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1)).toISOString().slice(0, 7));
+/** The last n months ending with the current month in the country's time zone, newest first, as YYYY-MM. */
+export function lastMonths(n: number, timeZone: string, now = new Date()): string[] {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit' }).formatToParts(now);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return Array.from({ length: n }, (_, i) => new Date(Date.UTC(part('year'), part('month') - 1 - i, 1)).toISOString().slice(0, 7));
 }
 /** A usable period from the address bar: only offered months, and never one that ends before it starts. */
 export function period(from: string, to: string, months: string[]): { from: string; to: string } {
@@ -71,9 +73,9 @@ function Trend({ m, name }: { m: Measure; name: string }) {
 
 /** National figures by period, programme and place, with a monthly trend and drill-down from country to facility. The choices live in the address bar. */
 export function DashboardExplore() {
-  const { t, lang } = useSession();
+  const { t, lang, profile } = useSession();
   const [f, set] = useUrlFilters(SPEC);
-  const months = useMemo(() => lastMonths(MAX_MONTHS), []);
+  const months = useMemo(() => lastMonths(MAX_MONTHS, profile.timezone), [profile.timezone]);
   const { from, to } = period(f.from, f.to, months);
   const query = writeFilters(SPEC, { from, to, programme: f.programme, area: f.area }).toString();
   const load = useLoad(() => api<Explore>('GET', `/dashboard/explore?${query}`), [query]);

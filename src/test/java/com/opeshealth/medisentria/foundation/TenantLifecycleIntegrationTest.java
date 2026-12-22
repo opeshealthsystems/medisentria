@@ -16,6 +16,7 @@ class TenantLifecycleIntegrationTest extends FoundationTestBase {
     private record Ctx(UUID tenant, String registrar, String reviewer, String admin, String admin2, String both) { Principal as(String who) { return principal(tenant, who); } }
     private Ctx ctx() {
         UUID t = UUID.randomUUID();
+        designatePlatformRegister(t); // only the configured register may suspend, reactivate or offboard
         Ctx c = new Ctx(t, subject("reg"), subject("rev"), subject("adm"), subject("adm"), subject("both"));
         grant(t, c.registrar(), "tenant_registrar", "tenant_lifecycle"); grant(t, c.reviewer(), "government_reviewer", "tenant_lifecycle");
         grant(t, c.admin(), "tenant_admin", "tenant_lifecycle"); grant(t, c.admin2(), "tenant_admin", "tenant_lifecycle");
@@ -106,7 +107,7 @@ class TenantLifecycleIntegrationTest extends FoundationTestBase {
     }
 
     @Test void replaysConflictsRolesAndTenantIsolation() { // CORE-02-T03
-        Ctx a = ctx(), b = ctx();
+        Ctx b = ctx(), a = ctx(); // the last one created is the platform register
         UUID id = UUID.randomUUID(), tenant = UUID.randomUUID();
         svc.request(a.as(a.registrar()), id, "org:syn-a", "reg:syn-a", tenant, "controller:a", SCOPES);
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.request(a.as(a.registrar()), id, "org:syn-a", "reg:syn-a2", tenant, "controller:a", SCOPES), "same id, different content");

@@ -257,20 +257,24 @@ public class SurveillanceService {
     @Transactional(readOnly = true)
     public List<SignalView> signals(Principal p, String state) { return signalsPage(p, state, null, null).items(); }
 
-    /** Keyset page, newest first; the scope filter and state filter run in SQL before the page limit. */
     @Transactional(readOnly = true)
-    public Keyset.Page<SignalView> signalsPage(Principal p, String state, String cursor, Integer limit) {
+    public Keyset.Page<SignalView> signalsPage(Principal p, String state, String cursor, Integer limit) { return signalsPage(p, state, ListFilter.NONE, cursor, limit); }
+
+    /** Keyset page, newest first; scope, state (also accepted as the filter's status), event period and text (condition, evidence reference) all run in SQL before the page limit. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<SignalView> signalsPage(Principal p, String state, ListFilter filter, String cursor, Integer limit) {
         UUID[] fac = scope(p, "SIGNAL_LIST", READ);
-        var after = Keyset.after(cursor);
         int size = Keyset.size(limit);
-        var map = Keyset.keyed(SIG_MAP, "ingested_at", "signal_id");
-        if (state != null && !state.isBlank()) {
-            return Keyset.page(db.query("select * from (" + SIG_SELECT + "where s.tenant_id=?" + IN_SCOPE + ") x where x.state=? and " + Keyset.seek("x.ingested_at", "x.signal_id")
-                + Keyset.order("x.ingested_at", "x.signal_id") + "limit ?", map,
-                Keyset.binds(after, size, p.scope().tenantId(), fac, fac, Check.in(state, Set.of("CANDIDATE", "QUARANTINED", "CLASSIFIED", "RETRACTED"), "state"))), size);
-        }
-        return Keyset.page(db.query(SIG_SELECT + "where s.tenant_id=?" + IN_SCOPE + "and " + Keyset.seek("s.ingested_at", "s.signal_id") + Keyset.order("s.ingested_at", "s.signal_id") + "limit ?", map,
-            Keyset.binds(after, size, p.scope().tenantId(), fac, fac)), size);
+        String wanted = state != null && !state.isBlank() ? state : filter.status();
+        if (wanted != null) Check.in(wanted, Set.of("CANDIDATE", "QUARANTINED", "CLASSIFIED", "RETRACTED"), "state");
+        List<Object> binds = new ArrayList<>(Arrays.asList(p.scope().tenantId(), fac, fac));
+        binds.addAll(Arrays.asList(filter.periodBinds()));
+        String where = "where s.tenant_id=?" + IN_SCOPE + ListFilter.period("s.event_time");
+        if (filter.search() != null) { where += "and (position(? in lower(s.condition_code))>0 or position(? in lower(s.evidence_ref))>0) "; binds.add(filter.search()); binds.add(filter.search()); }
+        String sql = "select * from (" + SIG_SELECT + where + ") x where ";
+        if (wanted != null) { sql += "x.state=? and "; binds.add(wanted); }
+        return Keyset.page(db.query(sql + Keyset.seek("x.ingested_at", "x.signal_id") + Keyset.order("x.ingested_at", "x.signal_id") + "limit ?",
+            Keyset.keyed(SIG_MAP, "ingested_at", "signal_id"), Keyset.binds(Keyset.after(cursor), size, binds.toArray())), size);
     }
     @Transactional(readOnly = true)
     public SignalView signalDetail(Principal p, UUID id) { return signal(p, id, scope(p, "SIGNAL_READ", READ)); }
@@ -369,12 +373,20 @@ public class SurveillanceService {
     public List<NotificationView> notifications(Principal p) { return notificationsPage(p, null, null).items(); }
 
     @Transactional(readOnly = true)
-    public Keyset.Page<NotificationView> notificationsPage(Principal p, String cursor, Integer limit) {
+    public Keyset.Page<NotificationView> notificationsPage(Principal p, String cursor, Integer limit) { return notificationsPage(p, ListFilter.NONE, cursor, limit); }
+
+    /** Notifications narrowed by the period they were prepared in, state (OVERDUE finds those past their deadline without a receipt) and recipient text. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<NotificationView> notificationsPage(Principal p, ListFilter filter, String cursor, Integer limit) {
         UUID[] fac = scope(p, "NOTIFICATION_LIST", READ);
-        var after = Keyset.after(cursor);
-        int size = Keyset.size(limit);
-        return Keyset.page(db.query(N_SELECT + "where n.tenant_id=?" + IN_SCOPE + "and " + Keyset.seek("n.created_at", "n.notification_id") + Keyset.order("n.created_at", "n.notification_id") + "limit ?",
-            Keyset.keyed(N_MAP, "created_at", "notification_id"), Keyset.binds(after, size, p.scope().tenantId(), fac, fac)), size);
+        java.util.function.BiFunction<String, Integer, Keyset.Page<NotificationView>> raw = (c, n) -> {
+            int size = Keyset.size(n);
+            List<Object> binds = new ArrayList<>(Arrays.asList(p.scope().tenantId(), fac, fac));
+            binds.addAll(Arrays.asList(filter.periodBinds()));
+            return Keyset.page(db.query(N_SELECT + "where n.tenant_id=?" + IN_SCOPE + ListFilter.period("n.created_at") + "and " + Keyset.seek("n.created_at", "n.notification_id") + Keyset.order("n.created_at", "n.notification_id") + "limit ?",
+                Keyset.keyed(N_MAP, "created_at", "notification_id"), Keyset.binds(Keyset.after(c), size, binds.toArray())), size);
+        };
+        return filter.scans() ? Keyset.filled(cursor, limit, raw, v -> filter.keep("OVERDUE".equals(filter.status()) && v.overdue() ? "OVERDUE" : v.state(), v.recipientRef())) : raw.apply(cursor, limit);
     }
     @Transactional(readOnly = true)
     public NotificationView notificationDetail(Principal p, UUID id) { return notification(p, id, scope(p, "NOTIFICATION_READ", READ)); }

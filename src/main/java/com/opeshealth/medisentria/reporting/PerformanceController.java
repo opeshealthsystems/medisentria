@@ -25,7 +25,7 @@ class PerformanceController {
 
     @GetMapping("/eligible-facilities") List<Facility> facilities(@AuthenticationPrincipal Jwt jwt) { return service.eligibleFacilities(Principal.from(jwt)); }
     @PostMapping("/obligations") ObligationView register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.register(Principal.from(jwt), b.obligationId(), b.facilityRef(), b.period(), b.expectedCount(), b.dueAt()); }
-    @GetMapping("/obligations") ResponseEntity<List<ObligationView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
+    @GetMapping("/obligations") ResponseEntity<List<ObligationView>> list(@AuthenticationPrincipal Jwt jwt, com.opeshealth.medisentria.foundation.ListFilter filter, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), filter, cursor, limit).response(); }
     @GetMapping("/obligations/{id}") ObligationView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/obligations/{id}/receipts") ObligationView receive(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReceiveBody b) { return service.receive(Principal.from(jwt), b.receiptId(), id, b.reportRef(), b.reportedCases(), b.quality()); }
     @PostMapping("/obligations/{id}/tasks") ObligationView task(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody TaskBody b) { return service.assignTask(Principal.from(jwt), b.taskId(), id, b.reasonCode(), b.assignedTo()); }

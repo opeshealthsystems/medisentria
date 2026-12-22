@@ -744,7 +744,10 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     '/api/v1/surveillance/notifications$': (r: Route) => r.fulfill({ json: [notification] }),
     '/api/v1/surveillance/notifications/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: notification }),
     '/api/v1/surveillance/report$': (r: Route) => r.fulfill({ json: { signalsPendingClassification: 1, quarantined: 0, classified: 0, averageIngestionLatencyMinutes: null, notificationsAcknowledgedOnTime: 0, notificationsAwaitingReceipt: 0, notificationsOverdue: 1, notificationsEscalated: 0 } }),
-    '/api/v1/surveillance/episodes$': (r: Route) => r.fulfill({ json: [episode, { ...episode, episodeId: EP2, conditionCode: 'B54', patientLink: 'link:2', effectiveClassification: 'PROBABLE', derivedClassification: 'PROBABLE', correctedClassification: null, correctionReason: null }] }),
+    '/api/v1/surveillance/episodes$': (r: Route) => { // filters like the server
+      const q = new URL(r.request().url()).searchParams, status = q.get('status'), text = q.get('search')?.toLowerCase();
+      return r.fulfill({ json: [episode, { ...episode, episodeId: EP2, conditionCode: 'B54', patientLink: 'link:2', effectiveClassification: 'PROBABLE', derivedClassification: 'PROBABLE', correctedClassification: null, correctionReason: null }].filter((e) => (!status || e.effectiveClassification === status) && (!text || e.conditionCode.toLowerCase().includes(text) || e.patientLink.toLowerCase().includes(text))) });
+    },
     '/api/v1/surveillance/episodes/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: episode }),
     '/api/v1/surveillance/episode-report$': (r: Route) => r.fulfill({ json: { episodesByEffectiveClassification: { CONFIRMED: 2 }, episodesWithoutActiveSignals: 0, corrected: 1 } }),
     '/api/v1/episodes/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: [{ episodeId: ID, actor: 'clerk-1', command: { eventId: ID, revision: 1, codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', recordedClassification: 'SUSPECTED', evidenceRef: ID, retracted: false } }] }),
@@ -762,13 +765,33 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(reg.getByRole('row')).toHaveCount(2);
     await expect(reg).toContainText('B54');
     await page.getByLabel('Current classification').selectOption('');
+    expect(new URL(page.url()).search).toBe('');
     await page.getByLabel('Condition or person link').fill('a00');
+    await page.getByLabel('Condition or person link').press('Enter');
     await expect(reg.getByRole('row')).toHaveCount(2);
     await reg.getByRole('link', { name: 'Open episode' }).click();
     await expect(page).toHaveURL(new RegExp(`/surveillance/overview/records/${ID}$`));
     await expect(page.getByText('LAB_REVIEW')).toBeVisible();
     await expect(page.getByRole('table', { name: 'Recorded evidence history' })).toContainText('clerk-1');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('signal and notification lists send date, status and search filters to the server; the search text stays out of the address', async ({ page }) => {
+    const asked: string[] = [];
+    await stub(page, [...caps, 'surveillance.overview.read'], { ...handlers, '/api/v1/surveillance/signals$': (r: Route) => { const q = new URL(r.request().url()).search; asked.push(q); return r.fulfill({ json: q.includes('RETRACTED') ? [] : [signal] }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/cases');
+    await page.getByLabel('From date').fill('2026-03-10');
+    await page.getByLabel('To date').fill('2026-03-01'); // before the start: the start follows
+    await expect(page.getByLabel('From date')).toHaveValue('2026-03-01');
+    await page.getByLabel('Condition or evidence reference').fill('evidence:x');
+    await page.getByLabel('Condition or evidence reference').press('Enter');
+    await expect.poll(() => asked.at(-1)).toBe('?from=2026-03-01&to=2026-03-01&search=evidence%3Ax');
+    expect(page.url()).toContain('from=2026-03-01'); expect(page.url()).not.toContain('evidence');
+    await page.getByLabel('Show', { exact: true }).selectOption('RETRACTED');
+    await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect.poll(() => asked.at(-1)).toBe('');
+    await expect(page.getByLabel('Condition or evidence reference')).toHaveValue('');
   });
   test('surveillance overview shows the counts, looks up recorded evidence and reports the evidence snapshot', async ({ page }) => {
     await stub(page, [...caps, 'surveillance.overview.read', 'surveillance.overview.report.read'], handlers);

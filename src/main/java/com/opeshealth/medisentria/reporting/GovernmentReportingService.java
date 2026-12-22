@@ -231,9 +231,13 @@ public class GovernmentReportingService {
     public List<ReportView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
 
     @Transactional(readOnly = true)
-    public Keyset.Page<ReportView> listPage(Principal p, String cursor, Integer limit) {
+    public Keyset.Page<ReportView> listPage(Principal p, String cursor, Integer limit) { return listPage(p, ListFilter.NONE, cursor, limit); }
+
+    /** The list narrowed by period, status and search; the filter only narrows what the caller may already read. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<ReportView> listPage(Principal p, ListFilter filter, String cursor, Integer limit) {
         gate.require(p, "REPORTING_LIST", READ);
-        return Keyset.ofIds(db, "gr_report", "report_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> report(p, id));
+        return Keyset.filteredIds(db, "gr_report", "report_id", "created_at", "created_at", p.scope().tenantId(), filter, cursor, limit, id -> report(p, id), v -> filter.keep(v.state(), v.recipientRef(), v.period(), v.orgUnitRef()));
     }
 
     @Transactional(readOnly = true)

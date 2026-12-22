@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { ListFilters, useListFilters } from '../components/ListFilters';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -17,6 +18,7 @@ interface Dash { figures: Figure[]; feeds: Feed[]; smallCellThreshold: number; g
 interface Snapshot { snapshotId: string; definitionVersion: string; recipientRef: string; smallCellThreshold: number; generatedBy: string; state: string; limitsAcknowledged: boolean; hasStaleOrSilentFeed: boolean; figures: Figure[]; feeds: Feed[]; exports: number }
 
 const D = '/dashboard';
+const SNAPSHOT_STATES = ['DRAFT', 'APPROVED', 'REJECTED'] as const;
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const fTone = (f: string) => (f === 'FRESH' ? 'success' : f === 'STALE' ? 'warning' : 'danger') as 'success' | 'warning' | 'danger';
 function Fresh({ f }: { f: string }) { const { t } = useSession(); return <StatusBadge text={t(`dashf.${f}` as Key)} tone={fTone(f)} />; }
@@ -119,7 +121,8 @@ export function DashboardRecordPage({ id }: { id?: string }) {
 export function DashboardReports() {
   const { t, can } = useSession();
   const nav = useNavigate();
-  const list = usePagedList<Snapshot>(`${D}/snapshots`);
+  const filters = useListFilters(SNAPSHOT_STATES);
+  const list = usePagedList<Snapshot>(`${D}/snapshots${filters.query}`);
   const gen = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ definitionVersion: 'v1', recipientRef: '' });
@@ -139,7 +142,8 @@ export function DashboardReports() {
           </Form>{gen.status}
         </Section>)}
       <Section title={t('dashSnapshots')}>
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('dashNone')}</p> : (
+        <ListFilters filters={filters} statusText={(s) => t(`dashst.${s}` as Key)} searchLabel={t('lfSearchSnapshot')} dateHint={t('lfDatePrepared')} />
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'dashNone')}</p> : (
           <Table paged caption={t('dashSnapshots')} head={[t('dashDefinition'), t('dashRecipient'), t('status'), t('dashExports'), t('actions')]}
             rows={rows.map((r) => [r.definitionVersion, r.recipientRef, t(`dashst.${r.state}` as Key), String(r.exports), <Link key={r.snapshotId} className="btn small" to={paths.record('dashboard', r.snapshotId)}>{t('openRecord')}</Link>])} />
         )}</Async><Pager list={list} count={list.data?.length ?? 0} />

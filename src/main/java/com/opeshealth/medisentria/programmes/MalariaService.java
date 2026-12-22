@@ -196,9 +196,19 @@ public class MalariaService {
     public List<RecordView> list(Principal p) { return list(p, 0); }
 
     @Transactional(readOnly = true)
-    public List<RecordView> list(Principal p, int page) {
+    public List<RecordView> list(Principal p, int page) { return list(p, ListFilter.NONE, page); }
+
+    /** Records narrowed by the period they were opened in, latest outcome (NONE: no outcome yet) and person link text; all in SQL, before the page is cut. */
+    @Transactional(readOnly = true)
+    public List<RecordView> list(Principal p, ListFilter filter, int page) {
         gate.require(p, "MALARIA_LIST", READ);
-        return db.queryForList("select record_id from malaria_record where tenant_id=? order by created_at desc, record_id limit ? offset ?", UUID.class, p.scope().tenantId(), ProgrammePaging.PAGE, ProgrammePaging.offset(page)).stream().map(id -> record(p, id)).toList();
+        List<Object> binds = new ArrayList<>(List.of(p.scope().tenantId()));
+        binds.addAll(Arrays.asList(filter.periodBinds()));
+        String where = ListFilter.period("r.created_at");
+        if (filter.status() != null) { where += "and coalesce((select e.result_code from malaria_evidence e where e.tenant_id=r.tenant_id and e.record_id=r.record_id and e.kind='OUTCOME' order by e.seq desc limit 1),'NONE')=? "; binds.add(filter.status()); }
+        if (filter.search() != null) { where += "and exists(select 1 from disease_episode x where x.tenant_id=r.tenant_id and x.episode_id=r.episode_id and position(? in lower(x.patient_link))>0) "; binds.add(filter.search()); }
+        binds.add(ProgrammePaging.PAGE); binds.add(ProgrammePaging.offset(page));
+        return db.queryForList("select r.record_id from malaria_record r where r.tenant_id=?" + where + "order by r.created_at desc, r.record_id limit ? offset ?", UUID.class, binds.toArray()).stream().map(id -> record(p, id)).toList();
     }
 
     /** The national malaria dashboard. Raw figures never leave: small counts are withheld (primary), a part whose remainder is small is withheld (complementary), and a total split only into small parts is withheld (protection of totals). */

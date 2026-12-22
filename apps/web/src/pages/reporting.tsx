@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { usePagedList, type PagedList } from '../components/usePagedList';
+import { ListFilters, useListFilters } from '../components/ListFilters';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
@@ -34,7 +35,8 @@ export function ReportsWorkspace() {
   const prepare = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ mappingId: '', period: '', orgUnitRef: 'orgunit:national-synthetic', dueAt: '' });
-  const reports = usePagedList<GReport>(`${G}/submissions`);
+  const filters = useListFilters(REPORT_STATES);
+  const reports = usePagedList<GReport>(`${G}/submissions${filters.query}`);
   const mappings = usePagedList<Mapping>(`${G}/mappings`);
   const submit = async () => {
     const reportId = key.forContent(f);
@@ -56,7 +58,8 @@ export function ReportsWorkspace() {
           {prepare.status}
         </Section>)}
       <Section title={t('grList')}>
-        <Async load={reports}>{(rows) => rows.length === 0 ? <p className="muted">{t('grNone')}</p> : (
+        <ListFilters filters={filters} statusLabel={t('grState')} statusText={(s) => t(`grs.${s}` as Key)} searchLabel={t('lfSearchReport')} dateHint={t('lfDatePrepared')} />
+        <Async load={reports}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'grNone')}</p> : (
           <Table paged caption={t('grList')} head={[t('grPeriod'), t('grRecipient'), t('grVersionN'), t('grState'), t('actions')]}
             rows={rows.map((r) => [r.period, r.recipientRef, String(r.version), <State key="s" state={r.state} />, <Link key={r.reportId} className="btn small" to={paths.record('reportsFacility', r.reportId)}>{t('openRecord')}</Link>])} />
         )}</Async><Pager list={reports} count={reports.data?.length ?? 0} />

@@ -54,7 +54,7 @@
 .trend-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:var(--space-4); margin:0 0 var(--space-3); }
 .trend { margin:0; min-width:0; padding:var(--space-4); border:1px solid var(--color-border); border-radius:var(--radius-card); background:var(--color-surface); }
 .trend figcaption { font-size:var(--font-size-sm); font-weight:600; color:var(--color-text); overflow-wrap:anywhere; }
-.trend .trend-read { margin:var(--space-1) 0 var(--space-3); }
+.trend .trend-read { margin:var(--space-1) 0 var(--space-3); min-height:1.875rem; }
 .trend-read strong { font-size:var(--font-size-h2); color:var(--color-heading); }
 .trend-plot { position:relative; height:96px; border-top:1px solid var(--color-border); border-bottom:1px solid var(--color-control-border); touch-action:pan-y; }
 .trend-plot:focus-visible { outline:2px solid var(--color-focus); outline-offset:var(--focus-offset); }

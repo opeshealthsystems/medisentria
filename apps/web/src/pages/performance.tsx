@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { ListFilters, useListFilters } from '../components/ListFilters';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -17,6 +18,7 @@ interface Row { facilityRef: string; officialCode: string | null; expected: numb
 interface Report { period: string; rows: Row[]; facilitiesNoReport: number; excludedIneligible: number; overallCompletenessPercent: string | null }
 
 const P = '/reports/performance';
+const OBLIGATION_STATES = ['NO_REPORT_RECEIVED', 'NOT_YET_DUE', 'INCOMPLETE', 'COMPLETE_BUT_LATE_OR_POOR', 'ON_TRACK'] as const;
 const REASONS = ['MISSING_REPORT', 'LATE_REPORT', 'INCOMPLETE_REPORT'];
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const tone = (s: string) => (s === 'ON_TRACK' || s === 'VERIFIED' ? 'success' : s === 'NO_REPORT_RECEIVED' ? 'danger' : s === 'NOT_YET_DUE' ? 'neutral' : s === 'OPEN' || s === 'DONE' ? 'info' : 'warning') as 'success' | 'danger' | 'neutral' | 'info' | 'warning';
@@ -28,7 +30,8 @@ export function PerformanceWorkspace() {
   const reg = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ facilityRef: '', period: '', expectedCount: '1', dueAt: '' });
-  const list = usePagedList<Obligation>(`${P}/obligations`);
+  const filters = useListFilters(OBLIGATION_STATES);
+  const list = usePagedList<Obligation>(`${P}/obligations${filters.query}`);
   const facilities = useLoad(() => api<Facility[]>('GET', `${P}/eligible-facilities`));
   const submit = async () => {
     const obligationId = key.forContent(f);
@@ -50,7 +53,8 @@ export function PerformanceWorkspace() {
           {reg.status}
         </Section>)}
       <Section title={t('perfList')}>
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('perfNone')}</p> : (
+        <ListFilters filters={filters} statusText={(s) => t(`perfs.${s}` as Key)} searchLabel={t('lfSearchFacility')} dateHint={t('lfDateDue')} />
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'perfNone')}</p> : (
           <Table paged caption={t('perfList')} head={[t('perfFacility'), t('perfPeriod'), t('perfReceived'), t('status'), t('actions')]}
             rows={rows.map((o) => [o.officialCode ?? '—', o.period, `${(o.receipts ?? []).length} / ${o.expected}`, <Status key="s" s={o.status} />, <Link key={o.obligationId} className="btn small" to={paths.record('reportsFacilityPerformance', o.obligationId)}>{t('openRecord')}</Link>])} />
         )}</Async><Pager list={list} count={list.data?.length ?? 0} />

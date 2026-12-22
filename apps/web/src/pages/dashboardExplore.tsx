@@ -53,7 +53,7 @@ function Trend({ m, name }: { m: Measure; name: string }) {
   return (
     <figure className="trend">
       <figcaption>{name}</figcaption>
-      <p className="trend-read" aria-live="polite"><strong>{cell.status === 'OK' ? (cell.value ?? 0).toLocaleString(lang) : t(`dashs.${cell.status}` as Key)}</strong> <span className="muted">{monthName(cell.month, lang)}</span></p>
+      <p className="trend-read" aria-live="polite">{cell.status === 'OK' ? <strong>{(cell.value ?? 0).toLocaleString(lang)}</strong> : <span>{t(`dashs.${cell.status}` as Key)}</span>} <span className="muted">{monthName(cell.month, lang)}</span></p>
       <div className="trend-plot" role="group" tabIndex={0} aria-label={t('dashx.trendLabel', { name })} onKeyDown={onKeyDown} onPointerMove={onPointer} onPointerDown={onPointer} onPointerLeave={() => setPicked(null)}>
         <span className="trend-max" aria-hidden="true">{max > 0 ? max.toLocaleString(lang) : ''}</span>
         <div className="trend-bars" aria-hidden="true">

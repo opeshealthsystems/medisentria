@@ -35,6 +35,7 @@ public class CountryProfile {
         String zone = text(env, "TIMEZONE", cm ? "Africa/Douala" : null, 40);
         if (!ZoneId.getAvailableZoneIds().contains(zone)) throw new IllegalStateException(P + "TIMEZONE is not a known time zone");
         int minor = Integer.parseInt(code(env, "CURRENCY_MINOR_UNITS", cm ? "0" : "2", "[0-4]"));
+        if ((currency.equals("XAF") || currency.equals("XOF")) && minor != 0) throw new IllegalStateException(P + "CURRENCY_MINOR_UNITS must be 0 for " + currency);
         List<String> regions = List.of(code(env, "BACKUP_REGIONS", cm ? "cm-yaounde-1,cm-douala-1" : null, "[a-z0-9-]{2,60}(,[a-z0-9-]{2,60})*").split(","));
         String unverified = code(env, "UNVERIFIED_FACILITY_NOTIFICATIONS", "FLAG", "FLAG|BLOCK");
         return new Profile(country, text(env, "COUNTRY_NAME_EN", cm ? "Cameroon" : null, 80), text(env, "COUNTRY_NAME_FR", cm ? "Cameroun" : null, 80), zone, currency, minor,

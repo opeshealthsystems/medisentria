@@ -144,7 +144,8 @@ export function explain(error: unknown, lang: Lang): string {
   switch (error.status) {
     case 0: return translate(lang, 'errNetwork');
     case 401: return translate(lang, 'sessionEnded');
-    case 403: return translate(lang, 'errDenied');
+    // Two-step sign-in is mentioned only when that is the actual reason: otherwise it sends people to retry something their role never allows.
+    case 403: return translate(lang, error.reason === 'STEP_UP_REQUIRED' ? 'errStepUp' : 'errDenied');
     case 404: return translate(lang, 'errMissing');
     case 409: return translate(lang, 'errConflict', { reason });
     case 422: case 400: return translate(lang, 'errRejected', { reason });

@@ -159,6 +159,8 @@ describe('session expiry during use', () => {
     expect(expired).toHaveBeenCalledTimes(1);
     expect(mod.explain(new mod.ApiError(401, ''), 'en')).toBe(dictionaries.en.sessionEnded);
     expect(mod.explain(new mod.ApiError(403, ''), 'en')).toBe(dictionaries.en.errDenied);
+    expect(mod.explain(new mod.ApiError(403, 'STEP_UP_REQUIRED'), 'en')).toBe(dictionaries.en.errStepUp);
+    expect(mod.explain(new mod.ApiError(403, 'STEP_UP_REQUIRED'), 'fr')).toBe(dictionaries.fr.errStepUp);
     mod.onSessionExpired(null);
   });
   it('a browser abort (leaving the page mid-request) is a network failure and keeps the session', async () => {

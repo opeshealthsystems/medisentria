@@ -14,11 +14,11 @@ Two administrators are needed because access one person asks for must be approve
 **Run** (after `migrateSchema`, with the migration database account, never the runtime account):
 
 ```
-APP_DB_URL=... APP_MIGRATION_DB_USER=... APP_MIGRATION_DB_PASSWORD=...
-BOOTSTRAP_TENANT_ID=<tenant UUID from the identity provider>
-BOOTSTRAP_ADMIN=<account ID>   BOOTSTRAP_SECOND_ADMIN=<account ID>
-BOOTSTRAP_OPERATOR=<account ID>   BOOTSTRAP_WITNESS=<account ID>
-BOOTSTRAP_APPROVAL_REF=<decision reference>
+export APP_DB_URL=... APP_MIGRATION_DB_USER=... APP_MIGRATION_DB_PASSWORD=...
+export BOOTSTRAP_TENANT_ID=<tenant UUID from the identity provider>
+export BOOTSTRAP_ADMIN=<account ID> BOOTSTRAP_SECOND_ADMIN=<account ID>
+export BOOTSTRAP_OPERATOR=<account ID> BOOTSTRAP_WITNESS=<account ID>
+export BOOTSTRAP_APPROVAL_REF=<decision reference>
 ./gradlew --no-daemon bootstrapFirstAdmin
 ```
 

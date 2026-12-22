@@ -53,3 +53,9 @@ test('French is complete and the layout holds on a phone with no accessibility v
   const r = await new AxeBuilder({ page }).analyze();
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
 });
+
+test('a failed source never yields an all clear', async ({ page }) => {
+  await open(page, { replies: { '/audit/verification': { valid: true, verifiedCount: 0, brokenAtSeq: null }, '/audit/coverage': { total: 0, allowed: 0, denied: 0, byAction: {} }, '/access/report': { expiringWithin30Days: [], deniedAccessesByReason: {} } }, fail: { '/reports/exports/report': 500 } });
+  await expect(page.getByText('this list may be incomplete')).toBeVisible();
+  await expect(page.getByText('Nothing needs your review right now.')).toHaveCount(0);
+});

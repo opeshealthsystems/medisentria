@@ -55,10 +55,10 @@ export function MyAudit() {
   if (cExp) kpis.push({ key: 'xp', icon: <FileOutput {...si} />, tone: 'info', label: t('auKpiExports'), value: val(exp.data?.drafts, exp), to: to('reportsExports') });
 
   const att: Attention[] = [];
-  if (valid === false) att.push({ key: 'br', tone: 'danger', label: t('auAttBroken'), n: num(v?.brokenAtSeq) ?? 1, to: to('auditTrail') });
-  if ((expiring ?? 0) > 0) att.push({ key: 'ex', tone: 'warning', label: t('auAttExpiring'), n: expiring!, to: to('teamAccess') });
-  if ((failed ?? 0) > 0) att.push({ key: 'sf', tone: 'danger', label: t('auAttSendFailed'), n: failed!, to: to('reportsExports') });
-  if ((pending ?? 0) > 0) att.push({ key: 'dr', tone: 'warning', label: t('auAttDrafts'), n: pending!, to: to('reportsExports') });
+  if (!ver.error && valid === false) att.push({ key: 'br', tone: 'danger', label: t('auAttBroken'), n: num(v?.brokenAtSeq) ?? 1, to: to('auditTrail') });
+  if (!access.error && (expiring ?? 0) > 0) att.push({ key: 'ex', tone: 'warning', label: t('auAttExpiring'), n: expiring!, to: to('teamAccess') });
+  if (!exp.error && (failed ?? 0) > 0) att.push({ key: 'sf', tone: 'danger', label: t('auAttSendFailed'), n: failed!, to: to('reportsExports') });
+  if (!exp.error && (pending ?? 0) > 0) att.push({ key: 'dr', tone: 'warning', label: t('auAttDrafts'), n: pending!, to: to('reportsExports') });
 
   const sections: Section[] = [
     { key: 'trail', title: t('auSecTrail'), show: cAudit, state: { loading: ver.loading || cov.loading, error: ver.error ?? cov.error, reload: () => { ver.reload(); cov.reload(); } }, to: to('auditTrail'), toLabel: t('mwOpen'), rows: [
@@ -80,7 +80,7 @@ export function MyAudit() {
       <p className="mc-small mc-muted mw-basis">{t('auBasis')}</p>
       <div className="mw-cols mw-gap">
         <div className="hm-grid">{visible.map((s) => <SectionCard key={s.key} s={s} />)}</div>
-        <div className="mw-side-col"><AttentionCard items={att} ready={ready} error={allErr} title={t('mwAttention')} none={t('auAttNone')} /></div>
+        <div className="mw-side-col"><AttentionCard items={att} ready={ready} error={allErr} partial={partial} title={t('mwAttention')} none={t('auAttNone')} /></div>
       </div>
     </HomeFrame>
   );

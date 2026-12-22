@@ -15,6 +15,8 @@ import { Overview } from './pages/Overview';
 import { MyWork } from './pages/myWork';
 import { MyAdmin } from './pages/myAdmin';
 import { MyAudit } from './pages/myAudit';
+import { NationalOverview } from './pages/nationalOverview';
+import { MyApprovals } from './pages/myApprovals';
 import { PatternShell } from './components/pattern/PatternShell';
 import { Account } from './pages/Account';
 import { RegionsWorkspace, RegionsRecord, RegionsReports } from './pages/regions';
@@ -84,6 +86,8 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   myWork: { workspace: MyWork },
   myAdmin: { workspace: MyAdmin },
   myAudit: { workspace: MyAudit },
+  nationalOverview: { workspace: NationalOverview },
+  myApprovals: { workspace: MyApprovals },
   administrationImports: { workspace: ImportsWorkspace, record: ImportsRecordPage },
   administrationLanguages: { workspace: LanguagesWorkspace, record: LanguagesRecordPage, reports: LanguagesReports },
   surveillanceLaboratory: { workspace: LaboratoryWorkspace, record: LaboratoryRecordPage, reports: LaboratoryReports },

@@ -22,7 +22,7 @@ test('administrator sees the figures the server computed, and the sidebar entry'
   await expect(card('Open support cases')).toContainText('6');
   await expect(card('Messages that could not be delivered')).toContainText('2');
   await expect(page.getByRole('heading', { name: 'Backups' })).toBeVisible();
-  await expect(page.getByText('50 %')).toBeVisible();
+  await expect(page.getByText('50 %', { exact: true })).toBeVisible(); // the server sends 0 to 100: never multiply again
   await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/my-admin');
 });
@@ -60,4 +60,21 @@ test('French is complete and the layout holds on a phone with no accessibility v
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const r = await new AxeBuilder({ page }).analyze();
   expect(r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+});
+
+test('a failed source never yields an all clear', async ({ page }) => {
+  const clear = { '/access/report': { expiringWithin30Days: [], deniedAccessesByReason: {} }, '/operations/monitoring/report': { incidents: 0, open: 0 }, '/support/incidents/report': { cases: 0, open: 0, breached: 0, securityIncidents: 0 }, '/integrations/exchanges/report': { outboxPending: 0, outboxDeadLettered: 0, quarantined: 0 } };
+  await open(page, { replies: clear, fail: { '/operations/backups/report': 500 } });
+  await expect(page.getByText('this list may be incomplete')).toBeVisible();
+  await expect(page.getByText('Nothing needs you right now.')).toHaveCount(0);
+});
+
+test('after a failed refresh the old figures no longer raise attention', async ({ page }) => {
+  await open(page);
+  const item = page.locator('.mw-att li', { hasText: 'Backup exceptions to resolve' });
+  await expect(item).toBeVisible();
+  await page.route((u) => u.pathname.endsWith('/operations/backups/report'), (r) => r.fulfill({ status: 500, json: { error: 'ERR', reason: 'SERVER_ERROR' } }));
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(item).toHaveCount(0);
+  await expect(page.getByText('this list may be incomplete')).toBeVisible();
 });

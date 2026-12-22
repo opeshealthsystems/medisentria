@@ -48,14 +48,17 @@ export function MyAdmin() {
   if (cSup) kpis.push({ key: 'sup', icon: <LifeBuoy {...si} />, tone: 'info', label: t('maKpiSupportOpen'), value: val(sup.data?.open, sup), to: to('supportIncidents') });
   if (cEx) kpis.push({ key: 'ex', icon: <Network {...si} />, tone: 'danger', label: t('maKpiDeadLetters'), value: val(ex.data?.outboxDeadLettered, ex), to: to('integrationsExchanges') });
 
+  // A failed refresh leaves the previous reply in useLoad: never raise (or clear) attention from it.
+  const fresh = <T,>(l: { data: T | null; error: string | null }) => (l.error ? undefined : l.data);
+  const monNow = fresh(mon), backNow = fresh(back), supNow = fresh(sup), exNow = fresh(ex);
   const att: Attention[] = [];
   const pos = (v: unknown) => (num(v) ?? 0) > 0;
-  if (pos(expiring)) att.push({ key: 'exp', tone: 'warning', label: t('maAttExpiring'), n: expiring!, to: to('teamAccess') });
-  if (pos(mon.data?.open)) att.push({ key: 'mon', tone: 'danger', label: t('maAttIncidents'), n: mon.data!.open, to: to('operationsMonitoring') });
-  if (pos(back.data?.unresolvedExceptions)) att.push({ key: 'bk', tone: 'warning', label: t('maAttBackups'), n: back.data!.unresolvedExceptions, to: to('operationsBackups') });
-  if (pos(sup.data?.breached)) att.push({ key: 'sup', tone: 'danger', label: t('maAttSla'), n: sup.data!.breached, to: to('supportIncidents') });
-  if (pos(ex.data?.outboxDeadLettered)) att.push({ key: 'dl', tone: 'danger', label: t('maAttDeadLetters'), n: ex.data!.outboxDeadLettered, to: to('integrationsExchanges') });
-  if (pos(ex.data?.quarantined)) att.push({ key: 'q', tone: 'warning', label: t('maAttQuarantined'), n: ex.data!.quarantined, to: to('integrationsExchanges') });
+  if (!access.error && pos(expiring)) att.push({ key: 'exp', tone: 'warning', label: t('maAttExpiring'), n: expiring!, to: to('teamAccess') });
+  if (pos(monNow?.open)) att.push({ key: 'mon', tone: 'danger', label: t('maAttIncidents'), n: monNow!.open, to: to('operationsMonitoring') });
+  if (pos(backNow?.unresolvedExceptions)) att.push({ key: 'bk', tone: 'warning', label: t('maAttBackups'), n: backNow!.unresolvedExceptions, to: to('operationsBackups') });
+  if (pos(supNow?.breached)) att.push({ key: 'sup', tone: 'danger', label: t('maAttSla'), n: supNow!.breached, to: to('supportIncidents') });
+  if (pos(exNow?.outboxDeadLettered)) att.push({ key: 'dl', tone: 'danger', label: t('maAttDeadLetters'), n: exNow!.outboxDeadLettered, to: to('integrationsExchanges') });
+  if (pos(exNow?.quarantined)) att.push({ key: 'q', tone: 'warning', label: t('maAttQuarantined'), n: exNow!.quarantined, to: to('integrationsExchanges') });
   const rate = num(back.data?.restoreSuccessRate);
   const rto = num(back.data?.meanRtoMinutes);
 
@@ -66,7 +69,7 @@ export function MyAdmin() {
       { key: 'a', label: t('maIncidentsTotal'), value: val(mon.data?.incidents, mon) }, { key: 'b', label: t('maKpiIncidents'), value: val(mon.data?.open, mon) }] },
     { key: 'bk', title: t('maSecBackups'), show: cBack, state: back, to: to('operationsBackups'), toLabel: t('mwOpen'), rows: [
       { key: 'a', label: t('maBackupsTotal'), value: val(back.data?.backups, back) },
-      { key: 'b', label: t('maRestoreRate'), value: rate === undefined ? NA : `${Math.round(rate * 100)} %` },
+      { key: 'b', label: t('maRestoreRate'), value: back.error || rate === undefined ? NA : `${rate} %` }, // the server already sends a percentage (0 to 100)
       { key: 'c', label: t('maMeanRto'), value: rto === undefined ? NA : `${rto} min` }] },
     { key: 'sup', title: t('maSecSupport'), show: cSup, state: sup, to: to('supportIncidents'), toLabel: t('mwOpen'), rows: [
       { key: 'a', label: t('maKpiSupportOpen'), value: val(sup.data?.open, sup) }, { key: 'b', label: t('maAttSla'), value: val(sup.data?.breached, sup) }, { key: 'c', label: t('maSecurityCases'), value: val(sup.data?.securityIncidents, sup) }] },
@@ -83,7 +86,7 @@ export function MyAdmin() {
       <p className="mc-small mc-muted mw-basis">{t('maBasis')}</p>
       <div className="mw-cols mw-gap">
         <div className="hm-grid">{visible.map((s) => <SectionCard key={s.key} s={s} />)}</div>
-        <div className="mw-side-col"><AttentionCard items={att} ready={ready} error={allErr} title={t('mwAttention')} none={t('maAttNone')} /></div>
+        <div className="mw-side-col"><AttentionCard items={att} ready={ready} error={allErr} partial={partial} title={t('mwAttention')} none={t('maAttNone')} /></div>
       </div>
     </HomeFrame>
   );

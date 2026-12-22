@@ -10,7 +10,7 @@ const grant = (n: number) => ({ grantId: `g${n}`, subject: 'user.synthetic', rol
 export const REPLIES: Record<string, unknown> = {
   '/access/report': { expiringWithin30Days: [grant(1), grant(2)], deniedAccessesByReason: { OUT_OF_SCOPE: 3, NO_GRANT: 4 } },
   '/operations/monitoring/report': { incidents: 9, open: 2, bySeverity: { SEV1: 1, SEV2: 1 }, services: [], resources: {}, sourceWatermark: null },
-  '/operations/backups/report': { backups: 14, scheduled: 1, validated: 10, quarantined: 0, restored: 2, passed: 2, failed: 0, restoreSuccessRate: 0.5, meanRpoMinutes: 15, meanRtoMinutes: 42, maxRtoMinutes: 60, unresolvedExceptions: 3, sourceWatermark: null },
+  '/operations/backups/report': { backups: 14, scheduled: 1, validated: 10, quarantined: 0, restored: 2, passed: 2, failed: 0, restoreSuccessRate: 50, meanRpoMinutes: 15, meanRtoMinutes: 42, maxRtoMinutes: 60, unresolvedExceptions: 3, sourceWatermark: null },
   '/support/incidents/report': { definitionVersion: '1', cases: 20, open: 6, resolved: 14, responded: 18, withinSla: 15, breached: 3, meanHoursToResponse: 2, securityIncidents: 1, accessGrants: 0, recurring: [], sourceWatermark: null },
   '/integrations/exchanges/report': { outboxPending: 7, outboxDeadLettered: 2, oldestPendingSeconds: 30, quarantined: 4, rejectedByReason: {}, appliedBySource: {}, highestVersionBySource: {} },
   '/audit/verification': { valid: true, verifiedCount: 1204, brokenAtSeq: null },

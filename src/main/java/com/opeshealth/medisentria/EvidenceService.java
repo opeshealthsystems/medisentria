@@ -1,5 +1,7 @@
 package com.opeshealth.medisentria;
 
+import com.opeshealth.medisentria.foundation.Gate;
+import com.opeshealth.medisentria.foundation.Principal;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -18,7 +20,16 @@ class EvidenceService {
     record Count(String codeSystem,String codeVersion,String diseaseCode,long recordedCases,long recordedConfirmedClassifications) {}
     record Snapshot(List<Count> counts,String evidenceStatus) {}
     private final JdbcTemplate db;
-    EvidenceService(JdbcTemplate db){this.db=db;}
+    private final Gate gate;
+    EvidenceService(JdbcTemplate db,Gate gate){this.db=db;this.gate=gate;}
+
+    // HTTP entry points: the Gate refuses suspended or revoked people, sessions and devices, and suspended tenants. No role grant is required here (not yet decided).
+    @Transactional
+    public Evidence append(Principal p,UUID episode,Command command){ gate.requireAuthenticated(p,"EVIDENCE_APPEND"); return append(p.scope(),episode,command); }
+    @Transactional
+    public List<Evidence> history(Principal p,UUID episode){ gate.requireAuthenticated(p,"EVIDENCE_HISTORY"); return history(p.scope(),episode); }
+    @Transactional
+    public Snapshot snapshot(Principal p){ gate.requireAuthenticated(p,"EVIDENCE_SNAPSHOT"); return snapshot(p.scope()); }
     private static final String COLUMNS="episode_id,event_id,revision,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor";
     private static final org.springframework.jdbc.core.RowMapper<Evidence> MAP=(rs,i)->new Evidence(rs.getObject("episode_id",UUID.class),new Command(rs.getObject("event_id",UUID.class),rs.getInt("revision"),rs.getString("code_system"),rs.getString("code_version"),rs.getString("disease_code"),rs.getString("recorded_classification"),rs.getObject("evidence_ref",UUID.class),rs.getBoolean("retracted")),rs.getString("actor"));
     @Transactional

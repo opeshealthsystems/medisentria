@@ -2,6 +2,10 @@
 
 Written 2026-12-21 from main 48593ff. Method: reading the specification, Java, SQL migrations and web code. **Nothing was built, run or tested.** "Confirmed" below means confirmed by reading code.
 
+## Status update 2026-12-22 (branch build/claude-suspension-enforcement, not merged)
+
+Request-time enforcement of suspension and offboarding, a single configured platform register, and the gate on the three evidence endpoints are implemented and tested locally; settings are in [configuration-policy.md](configuration-policy.md). The text below is the analysis as written on 2026-12-21, **before** that change. Differences from the design proposal: the register is named by deployment configuration (not a database table), a continuity reference opens only a fixed reporting catalogue, and evidence endpoints require an unsuspended person but no role grant (still to be decided). Not done: authority approval of the catalogue, second-person approval of suspensions, closing the concurrent-write window.
+
 ## Bottom line
 
 1. **Tenant suspension does not work. Confirmed. Treat as a go-live blocker.** Suspending an organisation writes a history record and nothing else: its users can still sign in, read and write. Offboarding behaves the same way. Today the only way to contain a problem is to cut access at the identity provider or platform level.

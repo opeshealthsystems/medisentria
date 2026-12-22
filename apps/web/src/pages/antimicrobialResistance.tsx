@@ -75,7 +75,7 @@ export function AntimicrobialResistanceWorkspace() {
           const shown = rows.filter((x) => !q || `${x.isolateRef} ${x.organismCode} ${x.antimicrobialCode}`.toLowerCase().includes(q));
           const open = rows.filter((x) => x.state === 'QUARANTINED' || x.state === 'RECEIVED').length;
           return (<>
-            <p className="muted">{t('amrOpenExceptions', { n: open })}</p>
+            <p className="muted">{t(list.hasMore ? 'amrOpenExceptionsPartial' : 'amrOpenExceptions', { n: open })}</p>
             {shown.length === 0 ? <p className="muted">{t('amrNone')}</p> : (
               <Table paged caption={t('amrList')} head={[t('amrIsolate'), t('amrOrganism'), t('amrDrug'), t('amrInterp'), t('amrStatus'), t('amrReceivedAt'), t('amrOpen')]}
                 rows={shown.map((x) => [x.isolateRef, x.organismCode, x.antimicrobialCode, t(`amri.${x.interpretation}` as Key), <State key="s" s={x.state} />, when(x.receivedAt, lang),

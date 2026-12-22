@@ -53,7 +53,7 @@ export function PacksWorkspace() {
       formId: f.formId || null, valueSetReleaseId: f.valueSetReleaseId || null, reportPolicyRef: f.reportPolicyRef, fixtures }));
     if (v) { key.done(); nav(paths.record('reportsProgrammeDefinitions', v.packId)); }
   };
-  const doLook = async () => { const r = await look.run(() => api<ActiveAt>('GET', `${P}/active?programmeRef=${encodeURIComponent(q.programmeRef)}&date=${encodeURIComponent(q.date)}`)); if (r) setFound(r); };
+  const doLook = async () => { setFound(null); const r = await look.run(() => api<ActiveAt>('GET', `${P}/active?programmeRef=${encodeURIComponent(q.programmeRef)}&date=${encodeURIComponent(q.date)}`)); if (r) setFound(r); };
   const opts = (xs: RefItem[] | undefined) => (xs ?? []).map((x) => <option key={x.id} value={x.id}>{x.label}</option>);
   return (
     <Page areaKey="reportsProgrammeDefinitions" kind="workspace" title={t('nav.reportsProgrammeDefinitions')} description={t('desc.reportsProgrammeDefinitions')}>

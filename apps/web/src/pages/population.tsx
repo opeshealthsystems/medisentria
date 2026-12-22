@@ -39,6 +39,7 @@ export function PopulationWorkspace() {
   const [q, setQ] = useState({ areaCode: '', ageBand: 'all', sex: 'all', year: String(year) });
   const [f, setF] = useState({ referenceYear: String(year - 1), kind: 'ESTIMATE', source: '', method: '', projectionMethod: '', confidenceLevel: '95', supersedesVersionId: '', supersessionReason: '', lines: '' });
   const lookup = async () => {
+    setFound(null);
     const r = await look.run(() => api<Lookup>('GET', `${P}/denominator?areaCode=${encodeURIComponent(q.areaCode)}&ageBand=${encodeURIComponent(q.ageBand)}&sex=${q.sex}&year=${encodeURIComponent(q.year)}`));
     setFound(r ?? null);
   };

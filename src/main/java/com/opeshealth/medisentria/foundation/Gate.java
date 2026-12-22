@@ -22,30 +22,31 @@ public class Gate {
 
     private final JdbcTemplate db;
     private final AuditService audit;
-    public Gate(JdbcTemplate db, AuditService audit) { this.db = db; this.audit = audit; }
+    private final TenantSuspension suspension;
+    public Gate(JdbcTemplate db, AuditService audit, TenantSuspension suspension) { this.db = db; this.audit = audit; this.suspension = suspension; }
 
     /** Authenticated and not suspended or revoked; no role needed (for self-service). */
     public void requireAuthenticated(Principal p, String action) {
         DatabaseScope.bind(db, p.scope());
-        String reason = sessionProblem(p);
+        String reason = sessionProblem(p, action, Set.of("foundation_administration"));
         if (reason != null) deny(p, action, "session", reason, "foundation_administration");
     }
 
     /** Whether the caller currently holds a grant for the requirement, for capability display. Not an authorisation decision and not audited; step-up is still enforced per request. */
     public boolean can(Principal p, Requirement r) {
         DatabaseScope.bind(db, p.scope());
-        return sessionProblem(p) == null && hasGrant(p, r);
+        return sessionProblem(p, null, r.purposes()) == null && hasGrant(p, r);
     }
 
     /** As {@link #can}, also counting facility-scope grants: for modules that honour {@link #requireScoped}. */
     public boolean canScoped(Principal p, Requirement r) {
         DatabaseScope.bind(db, p.scope());
-        return sessionProblem(p) == null && (hasGrant(p, r) || !facilityGrants(p, r).isEmpty());
+        return sessionProblem(p, null, r.purposes()) == null && (hasGrant(p, r) || !facilityGrants(p, r).isEmpty());
     }
 
     public void require(Principal p, String action, Requirement r) {
         DatabaseScope.bind(db, p.scope());
-        String reason = sessionProblem(p);
+        String reason = sessionProblem(p, action, r.purposes());
         if (reason == null && !hasGrant(p, r)) reason = "NO_ACTIVE_GRANT";
         if (reason == null && r.stepUp() && !p.hasStepUp(Instant.now())) reason = "STEP_UP_REQUIRED";
         if (reason != null) deny(p, action, String.join("|", new TreeSet<>(r.roles())), reason, r.purposes().iterator().next());
@@ -57,7 +58,7 @@ public class Gate {
      */
     public Set<String> requireScopes(Principal p, String action, Requirement r) {
         DatabaseScope.bind(db, p.scope());
-        String reason = sessionProblem(p);
+        String reason = sessionProblem(p, action, r.purposes());
         Set<String> held = new TreeSet<>();
         if (reason == null) {
             held.addAll(scopesHeld(p, r));
@@ -74,7 +75,7 @@ public class Gate {
      */
     public Set<String> requireAreas(Principal p, String action, Requirement r) {
         DatabaseScope.bind(db, p.scope());
-        String reason = sessionProblem(p);
+        String reason = sessionProblem(p, action, r.purposes());
         Set<String> held = new TreeSet<>();
         if (reason == null) {
             held.addAll(areasHeld(p, r));
@@ -88,7 +89,7 @@ public class Gate {
     /** Area codes the caller currently holds for the requirement. Display only, not an authorisation decision and not audited. */
     public Set<String> heldAreas(Principal p, Requirement r) {
         DatabaseScope.bind(db, p.scope());
-        return sessionProblem(p) != null ? Set.of() : areasHeld(p, r);
+        return sessionProblem(p, null, r.purposes()) != null ? Set.of() : areasHeld(p, r);
     }
 
     private Set<String> areasHeld(Principal p, Requirement r) {
@@ -108,7 +109,7 @@ public class Gate {
     /** The resource scopes (tenant and facility) the caller holds for the requirement, for narrowing queries. Not an authorisation decision and not audited. */
     public Set<String> heldScopes(Principal p, Requirement r) {
         DatabaseScope.bind(db, p.scope());
-        if (sessionProblem(p) != null) return Set.of();
+        if (sessionProblem(p, null, r.purposes()) != null) return Set.of();
         Set<String> held = scopesHeld(p, r);
         return held.contains(TENANT) ? Set.of(TENANT) : held;
     }
@@ -127,7 +128,7 @@ public class Gate {
     /** Like {@link #can}, also true for a grant scoped to exactly {@code facilityRef}. Display/selection only, not audited. */
     public boolean canAt(Principal p, Requirement r, String facilityRef) {
         if (can(p, r)) return true;
-        return facilityRef != null && sessionProblem(p) == null && hasGrant(p, new Requirement(r.roles(), facilityRef, r.purposes(), r.stepUp()));
+        return facilityRef != null && sessionProblem(p, null, r.purposes()) == null && hasGrant(p, new Requirement(r.roles(), facilityRef, r.purposes(), r.stepUp()));
     }
 
     /** Whether a record at {@code facilityRef} is inside the scopes returned by {@link #requireScopes}. */
@@ -142,7 +143,7 @@ public class Gate {
      */
     public java.util.Set<java.util.UUID> requireScoped(Principal p, String action, Requirement r) {
         DatabaseScope.bind(db, p.scope());
-        String reason = sessionProblem(p);
+        String reason = sessionProblem(p, action, r.purposes());
         java.util.Set<java.util.UUID> facilities = null;
         if (reason == null && !hasGrant(p, r)) {
             facilities = facilityGrants(p, r);
@@ -170,7 +171,7 @@ public class Gate {
 
     /** Audited authorisation denial (HTTP 403). */
     public RuntimeException deny(Principal p, String action, String resource, String reason, String purpose) {
-        audit.recordDenial(p, action, "authorization", resource, purpose, reason);
+        audit.recordDenial(p, action, "authorization", resource, purpose, TenantSuspension.REASON.equals(reason) ? suspension.auditReason(reason) : reason);
         throw new FoundationExceptions.Denied(reason);
     }
 
@@ -189,7 +190,9 @@ public class Gate {
         throw new FoundationExceptions.Rejected(reason);
     }
 
-    private String sessionProblem(Principal p) {
+    private String sessionProblem(Principal p, String action, Set<String> purposes) {
+        String suspended = suspension.problem(p, action, purposes);
+        if (suspended != null) return suspended;
         var tenant = p.scope().tenantId();
         String subject = p.actor();
         var status = db.queryForList("select event_type from identity_event where tenant_id=? and subject=? and event_type in ('SUSPENDED','REACTIVATED') order by seq desc limit 1",

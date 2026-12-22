@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 class FoundationDatabaseGuard implements InitializingBean {
     static final String[] TABLES = {"audit_event", "identity_event", "access_grant", "access_grant_event", "geography_version",
         "geography_unit", "geography_event", "facility_submission", "facility_event", "terminology_release", "terminology_code",
-        "terminology_mapping", "terminology_active", "audit_export", "audit_export_decision",
+        "terminology_mapping", "terminology_active", "audit_export", "audit_export_decision", "tenant_access_state",
         "policy_setting_proposal", "policy_setting_event"};
     private final JdbcTemplate db;
     FoundationDatabaseGuard(JdbcTemplate db) { this.db = db; }
@@ -33,5 +33,10 @@ class FoundationDatabaseGuard implements InitializingBean {
                 """, Boolean.class, table);
             if (!Boolean.TRUE.equals(safe)) throw new IllegalStateException("Foundation table " + table + " requires forced RLS and insert-only runtime privileges");
         }
+        // Without this trigger a suspension would be recorded but never enforced.
+        if (!Boolean.TRUE.equals(db.queryForObject("""
+                select exists(select 1 from pg_trigger t join pg_class c on c.oid=t.tgrelid where c.relnamespace='public'::regnamespace
+                    and c.relname='tl_event' and t.tgname='project_access_state' and not t.tgisinternal and t.tgenabled in ('O','A'))
+                """, Boolean.class))) throw new IllegalStateException("Active tenant access projection trigger required");
     }
 }

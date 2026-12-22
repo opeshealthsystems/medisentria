@@ -126,6 +126,7 @@ function EpiCurveSection() {
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
     const q = new URLSearchParams(f).toString();
+    setCurve(null);
     const v = await load.run(() => api<Curve>('GET', `${A}/epi-curve?${q}`));
     if (v) setCurve(v);
   };

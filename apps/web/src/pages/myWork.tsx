@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, AlertOctagon, ArrowRight, Bell, CheckCircle2, ClipboardList, FileText, FlaskConical, Inbox, MoreHorizontal, Printer, RefreshCw, Siren, Stethoscope, Timer } from 'lucide-react';
-import { api } from '../api';
+import { api, apiAll } from '../api';
 import { useLoad } from '../components/useLoad';
 import { usePattern } from '../components/pattern/PatternShell';
 import { Banner, ErrorLine, NotAvailable, Skeleton, StatusPill, type Tone } from '../components/pattern/kit';
@@ -58,14 +58,20 @@ export function MyWork() {
 
   const report = useLoad<Report | null>(() => (canOverview ? api<Report>('GET', '/surveillance/report') : Promise.resolve(null)), [canOverview]);
   const signals = useLoad<Signal[] | null>(() => (canCases ? api<Signal[]>('GET', '/surveillance/signals') : Promise.resolve(null)), [canCases]);
-  const lab = useLoad<LabResult[] | null>(() => (canLab ? api<LabResult[]>('GET', '/surveillance/laboratory/results') : Promise.resolve(null)), [canLab]);
-  const outbreaks = useLoad<Incident[] | null>(() => (canOutbreaks ? api<Incident[]>('GET', '/surveillance/outbreaks/incidents') : Promise.resolve(null)), [canOutbreaks]);
+  const lab = useLoad<LabResult[] | null>(() => (canLab ? apiAll<LabResult>('/surveillance/laboratory/results') : Promise.resolve(null)), [canLab]);
+  const outbreaks = useLoad<Incident[] | null>(() => (canOutbreaks ? apiAll<Incident>('/surveillance/outbreaks/incidents') : Promise.resolve(null)), [canOutbreaks]);
 
   const [group, setGroup] = useState<Group>('waiting');
   const [menu, setMenu] = useState<string | null>(null);
   const [updated, setUpdated] = useState<Date | null>(null);
   const [busy, setBusy] = useState(false);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // Without the report's overdue figure, the alert is counted from the list itself, so every page is read, not only the one the shell holds.
+  const countFromList = canNotif && notifications.more && (!canOverview || !!report.error);
+  const whole = useLoad<NonNullable<typeof notifications.data> | null>(() => (countFromList ? apiAll('/surveillance/notifications') : Promise.resolve(null)), [countFromList, notifications.data]);
+  const notes = whole.data ?? notifications.data;
+  const partialNotes = notifications.more && !whole.data;
 
   useEffect(() => { document.title = `${t('nav.myWork')} · ${t('appName')}`; }, [t]);
 
@@ -80,15 +86,15 @@ export function MyWork() {
   useEffect(() => { if (report.data || signals.data || notifications.data) { setUpdated(new Date()); setBusy(false); } }, [report.data, signals.data, notifications.data]);
   useEffect(() => { if (report.error || signals.error) setBusy(false); }, [report.error, signals.error]);
 
-  const overdueBySignal = useMemo(() => new Map((notifications.data ?? []).filter((n) => n.overdue).map((n) => [n.signalId, n])), [notifications.data]);
-  const notificationOf = useMemo(() => new Map((notifications.data ?? []).map((n) => [n.signalId, n])), [notifications.data]);
+  const overdueBySignal = useMemo(() => new Map((notes ?? []).filter((n) => n.overdue).map((n) => [n.signalId, n])), [notes]);
+  const notificationOf = useMemo(() => new Map((notes ?? []).map((n) => [n.signalId, n])), [notes]);
   const sorted = useMemo(() => [...(signals.data ?? [])].sort((a, b) => Date.parse(b.ingestedAt) - Date.parse(a.ingestedAt)), [signals.data]);
   const counts = useMemo(() => { const c: Record<Group, number> = { waiting: 0, review: 0, setAside: 0, escalated: 0, done: 0 }; for (const s of sorted) { const g = groupOf(s); if (g) c[g]++; } return c; }, [sorted]);
   const rows = sorted.filter((s) => groupOf(s) === group);
   const nextWaiting = sorted.filter((s) => groupOf(s) === 'waiting').sort((a, b) => Date.parse(a.eventTime) - Date.parse(b.eventTime))[0];
 
   const r = report.data;
-  const overdue = r?.notificationsOverdue ?? (notifications.data ?? []).filter((n) => n.overdue).length;
+  const overdue = r?.notificationsOverdue ?? (notes ?? []).filter((n) => n.overdue).length;
   const labUnlinked = lab.data ? lab.data.filter((x) => x.effective && !x.episodeId).length : undefined;
   const openOutbreaks = outbreaks.data ? outbreaks.data.filter((i) => i.status !== 'CLOSED' && i.status !== 'RULED_OUT').length : undefined;
   const partial = [canOverview && report.error, canCases && signals.error, canNotif && notifications.error, canLab && lab.error, canOutbreaks && outbreaks.error].some(Boolean);
@@ -165,7 +171,7 @@ export function MyWork() {
       {overdue > 0 && toNotif && (
         <div className="mc-alert mw-gap" role="alert">
           <AlertOctagon size={24} aria-hidden="true" focusable="false" />
-          <div className="mc-alert-text"><strong>{overdue === 1 ? t('mwAlertOne') : t('mwAlertMany', { n: overdue })}</strong> <span>{t('mwAlertBody')}</span></div>
+          <div className="mc-alert-text"><strong>{overdue === 1 && (r || !partialNotes) ? t('mwAlertOne') : t('mwAlertMany', { n: !r && partialNotes ? `${overdue}+` : overdue })}</strong> <span>{t('mwAlertBody')}</span></div>
           <Link className="mc-btn mc-btn--danger" to={toNotif}>{t('mwAlertOpen')}<ArrowRight size={16} aria-hidden="true" focusable="false" /></Link>
         </div>
       )}

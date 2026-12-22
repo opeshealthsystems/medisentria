@@ -7,20 +7,29 @@ export function isEmpty(d: unknown): boolean {
   return d === undefined || d === null || (typeof d === 'object' && !Array.isArray(d) && Object.getPrototypeOf(d) === Object.prototype && Object.keys(d as object).length === 0);
 }
 
-export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = []) {
+/**
+ * Loads one thing and keeps it on screen across reload(). When the deps change (another filter, area or record) the old answer
+ * belongs to the previous choice, so it is not returned: data is null and loading is true until the new answer arrives.
+ * keepPrevious is for a page that tags each answer with what was asked and hides stale figures itself (to keep a picker on screen).
+ */
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = [], { keepPrevious = false }: { keepPrevious?: boolean } = {}) {
   const { lang } = useSession();
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-  const [tick, setTick] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const load = useCallback(fn, deps);
+  type Load = typeof load;
+  const [answer, setAnswer] = useState<{ of: Load; data: T | null } | null>(null);
+  const [failure, setFailure] = useState<{ of: Load; message: string } | null>(null);
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     let live = true;
-    setError(null);
+    setFailure(null);
     // A 204 / empty body (undefined) or an empty object carries no data: treat it exactly like null, never as a value to render.
-    load().then((d) => { if (live) { setData(isEmpty(d) ? null : d); setDone(true); setError(null); } }).catch((e) => { if (live) setError(explain(e, lang)); });
+    load().then((d) => { if (live) { setAnswer({ of: load, data: isEmpty(d) ? null : d }); setFailure(null); } }).catch((e) => { if (live) setFailure({ of: load, message: explain(e, lang) }); });
     return () => { live = false; };
   }, [load, tick, lang]);
-  return { data, error, loading: !done && data === null && error === null, reload: () => setTick((n) => n + 1) };
+  // Decided while rendering, not in the effect, so not even one frame shows the old answer under the new choice.
+  const current = answer !== null && (keepPrevious || answer.of === load) ? answer : null;
+  const data = current ? current.data : null;
+  const error = failure !== null && failure.of === load ? failure.message : null;
+  return { data, error, loading: current === null && error === null, reload: () => setTick((n) => n + 1) };
 }

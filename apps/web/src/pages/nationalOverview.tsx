@@ -53,7 +53,7 @@ export function NationalOverview() {
   const [areaPick, setAreaPick] = useState('');
 
   // Each answer is tagged with the area that was asked for, so a late or stale answer is never shown under another area's name.
-  const dash = useLoad<{ pick: string; body: unknown } | null>(() => (canDash ? api<unknown>('GET', areaPick ? `/dashboard/region?area=${encodeURIComponent(areaPick)}` : '/dashboard/region').then((body) => ({ pick: areaPick, body })) : Promise.resolve(null)), [canDash, areaPick]);
+  const dash = useLoad<{ pick: string; body: unknown } | null>(() => (canDash ? api<unknown>('GET', areaPick ? `/dashboard/region?area=${encodeURIComponent(areaPick)}` : '/dashboard/region').then((body) => ({ pick: areaPick, body })) : Promise.resolve(null)), [canDash, areaPick], { keepPrevious: true });
   /** True while the person has picked another area and its figures have not arrived: the old figures must not stay on screen. */
   const switching = dash.data !== null && dash.data.pick !== areaPick;
   const outbreaks = useLoad<unknown>(() => (canOutbreaks ? api<unknown>('GET', '/surveillance/outbreaks/report') : Promise.resolve(null)), [canOutbreaks]);

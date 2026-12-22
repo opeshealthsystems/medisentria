@@ -72,7 +72,7 @@ export function RegionsWorkspace() {
         )}</Async>
       </Section>
       <Section title={t('regAsOf')}>
-        <Form busy={look.busy} submitLabel={t('regShow')} onSubmit={async () => { const u = await look.run(() => api<Unit[]>('GET', `/geography/units?asOf=${encodeURIComponent(asOf)}`)); if (u) setUnits(u); }}>
+        <Form busy={look.busy} submitLabel={t('regShow')} onSubmit={async () => { setUnits([]); const u = await look.run(() => api<Unit[]>('GET', `/geography/units?asOf=${encodeURIComponent(asOf)}`)); if (u) setUnits(u); }}>
           <Field label={t('regAsOf')}>{(id) => <input id={id} type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} required />}</Field>
         </Form>
         {look.status}

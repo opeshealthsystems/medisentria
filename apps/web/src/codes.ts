@@ -1295,6 +1295,8 @@ const REASONS: Record<string, [string, string]> = {
   ASSIGNMENT_REVOKED: ['the assignment has ended', 'l’affectation est terminée'],
   NO_ACTIVE_ASSIGNMENT: ['no assignment in force', 'aucune affectation en vigueur'],
   ALLOWED: ['allowed', 'autorisé'],
+  PLATFORM_REGISTER_NOT_CONFIGURED: ['the platform operator has not been set up yet, so organisations cannot be suspended or offboarded', 'l’exploitant de la plateforme n’est pas encore configuré ; aucune organisation ne peut être suspendue ni retirée'],
+  NOT_PLATFORM_REGISTER: ['only the platform operator can suspend or offboard an organisation', 'seul l’exploitant de la plateforme peut suspendre ou retirer une organisation'],
   SELF_TENANCY_VERIFICATION: ['the person who requested the tenancy cannot verify it', 'la personne qui a demandé la location ne peut pas la vérifier'],
   ENTITLEMENT_NOT_REQUESTED: ['only product scopes that were requested can be approved', 'seuls les périmètres de produits demandés peuvent être approuvés'],
   TENANT_IS_REGISTER: ['the register’s own tenant cannot be provisioned', 'le locataire du registre lui-même ne peut pas être mis en service'],

@@ -1,0 +1,11 @@
+/* Shared layout for the National overview and My approvals homes. Tokens only; flat; no shadow, gradient or glow. */
+.hm-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mc-s4); margin-top: var(--mc-s4); }
+.hm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--mc-s2); }
+.hm-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mc-s2) var(--mc-s3); padding: var(--mc-s3); border: 1px solid var(--mc-border); border-radius: var(--mc-r-card); background: var(--mc-surface, #fff); min-width: 0; }
+.hm-list li > div { min-width: 0; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 2px; }
+.hm-list a.mc-btn, .hm-list .mc-btn { min-height: 44px; }
+.hm-rule { display: flex; gap: var(--mc-s3); align-items: flex-start; }
+.hm-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mc-s2) var(--mc-s3); margin-top: var(--mc-s3); }
+.hm-picker select { min-height: 44px; font-size: 1rem; max-width: 100%; }
+.hm-sub { margin: var(--mc-s4) 0 var(--mc-s2); font-size: 1rem; font-weight: 600; color: var(--mc-navy); }
+@media (min-width: 900px) { .hm-grid--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

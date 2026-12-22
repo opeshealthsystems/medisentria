@@ -16,9 +16,9 @@ const serverCapabilities = [...capabilitiesJava.matchAll(/ALL\.put\("([a-z-]+\.[
 /** Later-stage contract modules that are implemented and enabled; every other later-stage module must stay unreachable. */
 const DELIVERED = ['/surveillance/overview', '/surveillance/cases', '/surveillance/notifications', '/programmes/malaria', '/programmes/immunisation', '/reports/facility', '/reports/facility-performance', '/dashboard', '/synchronisation', '/reports/data-quality', '/administration/notifications', '/administration/workflows', '/administration/forms', '/integrations/exchanges', '/documents', '/integrations/developer-portal', '/reports/exports', '/surveillance/alerts', '/surveillance/laboratory', '/surveillance/outbreaks', '/reports/programme-definitions', '/surveillance/contacts', '/analytics/indicators', '/analytics/population', '/emergencies/coordination', '/programmes/vaccination-campaigns', '/logistics/cold-chain', '/surveillance/vaccine-safety', '/surveillance/pharmacovigilance', '/analytics/research', '/analytics/maps', '/identity/patients', '/administration/health-workers', '/administration/organisations', '/governance/consent', '/programmes/neglected-tropical-diseases', '/operations/backups', '/administration/languages', '/surveillance/mortality', '/programmes/tuberculosis', '/programmes/hiv', '/operations/monitoring', '/support/incidents', '/administration/subscriptions', '/analytics/forecasting', '/community/health-workers', '/programmes/maternal-health', '/programmes/noncommunicable-diseases', '/surveillance/one-health', '/programmes/child-health', '/surveillance/antimicrobial-resistance', '/integrations/civil-registration', '/logistics/commodities', '/programmes/prevention-campaigns'];
 /** Cross-cutting tools that are not one of the 60 specified modules (routes.json cannot list them): each must be documented in docs/ui-ux and must not shadow a contract path. */
-const CROSS_CUTTING = ['/imports', '/my-work', '/dashboard/facility', '/dashboard/district', '/dashboard/region'];
+const CROSS_CUTTING = ['/imports', '/my-work', '/my-clinic', '/my-records', '/national-overview', '/my-approvals', '/dashboard/facility', '/dashboard/district', '/dashboard/region'];
 /** The page of docs/ui-ux that documents each cross-cutting path. */
-const CROSS_CUTTING_DOC: Record<string, string> = { '/imports': 'imports.md', '/my-work': 'my-work.md', '/dashboard/facility': 'dashboards.md', '/dashboard/district': 'dashboards.md', '/dashboard/region': 'dashboards.md' };
+const CROSS_CUTTING_DOC: Record<string, string> = { '/imports': 'imports.md', '/my-work': 'my-work.md', '/my-clinic': 'my-clinic.md', '/my-records': 'my-records.md', '/national-overview': 'national-overview.md', '/my-approvals': 'my-approvals.md', '/dashboard/facility': 'dashboards.md', '/dashboard/district': 'dashboards.md', '/dashboard/region': 'dashboards.md' };
 const CODE = /\b(CORE|MS|MF|SCR|P0\d)[-_ ]?\d*/i;
 
 
@@ -110,7 +110,7 @@ describe('sidebar from server capabilities', () => {
     expect(keys(['audit-trail.read'])).toEqual(['overview', 'auditTrail']);
     expect(sidebar(['audit-trail.read']).map((g) => g.group)).toEqual(['overview', 'governance']);
     expect(keys(['facilities.submit'])).toEqual(['overview', 'facilities']);
-    expect(keys(['code-sets.read', 'team-access.decide'])).toEqual(['overview', 'codeSets', 'teamAccess']);
+    expect(keys(['code-sets.read', 'team-access.decide'])).toEqual(['overview', 'myApprovals', 'codeSets', 'teamAccess']);
   });
   it('does not treat a report permission or unknown capability as workspace access, and never infers by role', () => {
     expect(keys(['facilities.report.read'])).toEqual(['overview']);

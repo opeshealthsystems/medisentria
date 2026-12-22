@@ -1,0 +1,4 @@
+*
+!build/deploy
+!apps/web/dist
+!deploy/nginx.conf

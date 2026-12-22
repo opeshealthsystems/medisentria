@@ -1,0 +1,24 @@
+name: deploy-package
+# Builds the installation package and boots it: HTTPS, access refusal, least-privilege database login, encrypted backup and a restore drill. Nothing is deployed.
+on:
+  pull_request:
+    paths: ['deploy/**', 'apps/web/**', 'src/**', 'build.gradle', '.dockerignore', '.github/workflows/deploy-package.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.2.1' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22', cache: npm, cache-dependency-path: apps/web/package-lock.json }
+      - run: gradle --no-daemon deployBundle
+      - run: npm ci && npm run build
+        working-directory: apps/web
+      - run: deploy/verify.sh

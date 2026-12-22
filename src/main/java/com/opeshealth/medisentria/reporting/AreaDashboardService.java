@@ -120,6 +120,8 @@ public class AreaDashboardService {
     static final class Tree {
         private final Map<String, UnitView> byCode = new HashMap<>();
         Tree(List<UnitView> units) { units.forEach(u -> byCode.put(u.code(), u)); }
+        /** Units of one level under one parent (a null parent lists the whole level), by name. */
+        List<UnitView> children(String level, String parent) { return byCode.values().stream().filter(u -> level.equals(u.level()) && (parent == null || within(u.code(), parent))).sorted(Comparator.comparing(UnitView::name).thenComparing(UnitView::code)).toList(); }
         boolean has(String code) { return byCode.containsKey(code); }
         String name(String code) { UnitView u = byCode.get(code); return u == null ? null : u.name(); }
         String level(String code) { UnitView u = byCode.get(code); return u == null ? null : u.level(); }

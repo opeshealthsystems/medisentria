@@ -416,4 +416,23 @@ public class ImmunisationService {
         }
         return new Report(sch.map(ScheduleView::versionLabel).orElse(null), people, active, voided, absorbed, overdue, withUnknown, rows, dropout);
     }
+
+    /** Doses given (voided doses excluded) by month and facility, from and to inclusive. A dose whose facility reference is no facility id has a null facility. In-process use; the caller enforces authorisation and disclosure control. */
+    @Transactional(readOnly = true)
+    public List<PeriodCount> monthly(Principal p, java.time.YearMonth from, java.time.YearMonth to) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        return db.query("select to_char(d.administered_at at time zone 'UTC','YYYY-MM'),d.facility_ref,count(*) from imm_dose d where d.tenant_id=? and d.administered_at>=? and d.administered_at<?"
+            + " and not exists(select 1 from imm_dose_void v where v.tenant_id=d.tenant_id and v.dose_id=d.dose_id) group by 1,2",
+            (rs, i) -> new PeriodCount("IMMUNISATION_ACTIVE_DOSES", java.time.YearMonth.parse(rs.getString(1)), PeriodCount.facilityId(rs.getString(2)), rs.getLong(3)),
+            p.scope().tenantId(), PeriodCount.start(from), PeriodCount.start(to.plusMonths(1)));
+    }
+
+    /** Facilities that ever recorded a dose. */
+    @Transactional(readOnly = true)
+    public Set<UUID> reportingFacilities(Principal p) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        Set<UUID> out = new HashSet<>();
+        for (String r : db.queryForList("select distinct facility_ref from imm_dose where tenant_id=?", String.class, p.scope().tenantId())) { UUID f = PeriodCount.facilityId(r); if (f != null) out.add(f); }
+        return out;
+    }
 }

@@ -997,8 +997,21 @@ test.describe('national dashboard pages (stubbed API; real-API evidence is in th
     { key: 'MALARIA_CONFIRMED_CASES', value: null, status: 'SUPPRESSED', source: 'MALARIA', freshness: 'STALE' },
     { key: 'IMMUNISATION_PEOPLE', value: 0, status: 'OK', source: 'IMMUNISATION', freshness: 'FRESH' }];
   const snap = { snapshotId: ID, definitionVersion: 'v1', recipientRef: 'recipient:ministry', smallCellThreshold: 5, generatedBy: 'national', state: 'DRAFT', limitsAcknowledged: false, hasStaleOrSilentFeed: true, figures, feeds, exports: 0 };
+  /** Answers like the server: three months, a withheld month, a region that never reported, and the districts of a chosen region. */
+  const explore = (q: URLSearchParams) => {
+    const area = q.get('area'), to = q.get('to') ?? '2026-12';
+    const back = (n: number) => { const [y, m] = to.split('-').map(Number); return new Date(Date.UTC(y, m - 1 - n, 1)).toISOString().slice(0, 7); };
+    const ok = (value: number) => ({ value, status: 'OK' }), held = { value: null, status: 'SUPPRESSED' }, none = { value: null, status: 'NO_DATA' };
+    const all = [['SURVEILLANCE_SIGNALS_CLASSIFIED', 'SURVEILLANCE', 40], ['MALARIA_CONFIRMED_CASES', 'MALARIA', 25]] as const;
+    const measures = all.filter(([, s]) => !q.get('programme') || q.get('programme') === s).map(([key, source, n]) => ({ key, source, freshness: 'FRESH', total: ok(area ? n - 15 : n), trend: [{ month: back(2), ...ok(n - 5) }, { month: back(1), ...held }, { month: back(0), ...ok(5) }] }));
+    const cells = (c: object) => measures.map(() => c);
+    const r1 = { code: 'CM-CE', name: 'Centre', level: 'REGION' }, r2 = { code: 'CM-LT', name: 'Littoral', level: 'REGION' };
+    return { from: q.get('from'), to, programme: q.get('programme'), area: area ? r1 : null, path: area ? [r1] : [], regions: [r1, r2], rowLevel: area ? 'DISTRICT' : 'REGION', measures, smallCellThreshold: 5, generatedAt: '2026-12-09T10:00:00Z',
+      rows: area ? [{ kind: 'AREA', code: 'CM-CE-1', name: 'Mfou', cells: cells(ok(10)) }] : [{ kind: 'AREA', ...r1, cells: cells(ok(25)) }, { kind: 'AREA', ...r2, cells: cells(none) }, { kind: 'UNPLACED', code: null, name: null, cells: cells(held) }] };
+  };
   const handlers = {
     '/api/v1/dashboard/figures$': (r: Route) => r.fulfill({ json: { figures, feeds, smallCellThreshold: 5, generatedAt: '2026-12-09T10:00:00Z' } }),
+    '/api/v1/dashboard/explore$': (r: Route) => r.fulfill({ json: explore(new URL(r.request().url()).searchParams) }),
     '/api/v1/dashboard/snapshots$': (r: Route) => r.fulfill({ json: [snap] }),
     '/api/v1/dashboard/snapshots/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: snap }),
   };
@@ -1019,6 +1032,36 @@ test.describe('national dashboard pages (stubbed API; real-API evidence is in th
     await page.goto('/dashboard/reports');
     await expect(page.getByRole('table', { name: 'Snapshots' })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('period, programme and region can be chosen, places drill down, and the trend reads out by keyboard', async ({ page }) => {
+    await stub(page, ['dashboard.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/dashboard');
+    const places = page.getByRole('table', { name: 'By place' });
+    await expect(places.getByRole('row').filter({ hasText: 'Littoral' })).toContainText('No data received'); // never a zero
+    await expect(places.getByRole('row').filter({ hasText: 'Facility not registered in a region' })).toContainText('Withheld (small count)');
+    const trend = page.getByRole('group', { name: /^Malaria confirmed cases, by month/ });
+    await trend.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('figure', { hasText: 'Malaria confirmed cases' }).locator('.trend-read')).toContainText('Withheld (small count)');
+    await page.getByText('Show the monthly numbers').click();
+    await expect(page.getByRole('table', { name: 'Monthly trend' })).toContainText('35');
+    await page.getByLabel('Programme', { exact: true }).selectOption('MALARIA');
+    await expect(places.getByRole('columnheader')).toHaveCount(2);
+    await page.getByRole('link', { name: 'Open Centre' }).click();
+    await expect(places.getByRole('row').filter({ hasText: 'Mfou' })).toContainText('10');
+    await expect(page).toHaveURL(/programme=MALARIA.*area=CM-CE/);
+    await expect(page.getByLabel('Region', { exact: true })).toHaveValue('CM-CE');
+    await page.reload(); // the choice survives a refresh
+    await expect(page.getByRole('navigation', { name: 'Selected place' })).toContainText('Centre');
+    await page.goBack();
+    await expect(places.getByRole('row').filter({ hasText: 'Littoral' })).toBeVisible();
+    const from = page.getByLabel('From month'), to = page.getByLabel('To month');
+    const older = await to.locator('option').nth(20).getAttribute('value');
+    await to.selectOption(older!); // before the start month: the start follows
+    await expect(from).toHaveValue(older!);
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    expect(new URL(page.url()).search).toBe('');
   });
   test('French labels', async ({ page }) => {
     await stub(page, ['dashboard.read'], handlers);
@@ -3071,7 +3114,7 @@ test.describe('shared styling components (stubbed API)', () => {
   });
 
   test('the dashboard says nothing is waiting when no queue applies to the user', async ({ page }) => {
-    await stub(page, ['dashboard.read'], { '/api/v1/dashboard/figures$': (r: Route) => r.fulfill({ json: { figures: [], feeds: [], smallCellThreshold: 5, generatedAt: '2026-12-09T10:00:00Z' } }) });
+    await stub(page, ['dashboard.read'], { '/api/v1/dashboard/figures$': (r: Route) => r.fulfill({ json: { figures: [], feeds: [], smallCellThreshold: 5, generatedAt: '2026-12-09T10:00:00Z' } }), '/api/v1/dashboard/explore$': (r: Route) => r.fulfill({ json: { path: [], regions: [], rows: [], measures: [], rowLevel: 'REGION', smallCellThreshold: 5 } }) });
     await signIn(page);
     await page.goto('/dashboard');
     await expect(page.getByRole('region', { name: 'Work waiting' }).getByText('Nothing waiting.')).toBeVisible();

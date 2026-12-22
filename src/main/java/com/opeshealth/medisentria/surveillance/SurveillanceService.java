@@ -427,4 +427,38 @@ public class SurveillanceService {
         long escalated = notes.stream().filter(n -> n.state().equals("ESCALATED")).count();
         return new Report(pending, quarantined, classified, latency, onTime, awaiting, overdue, escalated);
     }
+
+    /**
+     * Classified signals, and their notifications acknowledged on time or overdue, by the month of the event and the reporting facility (from and to inclusive).
+     * For in-process composition; the caller enforces its own authorisation and disclosure control.
+     */
+    @Transactional(readOnly = true)
+    public List<PeriodCount> monthly(Principal p, java.time.YearMonth from, java.time.YearMonth to) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        String month = "to_char(s.event_time at time zone 'UTC','YYYY-MM')", range = " s.tenant_id=? and s.event_time>=? and s.event_time<? ";
+        Object[] args = { p.scope().tenantId(), PeriodCount.start(from), PeriodCount.start(to.plusMonths(1)) };
+        List<PeriodCount> out = new ArrayList<>(db.query("select " + month + ",s.facility_id,count(*) from case_signal s where" + range + "and " + SIG_STATE + "='CLASSIFIED' group by 1,2",
+            (rs, i) -> new PeriodCount("SURVEILLANCE_SIGNALS_CLASSIFIED", java.time.YearMonth.parse(rs.getString(1)), rs.getObject(2, UUID.class), rs.getLong(3)), args));
+        db.query("select m,facility_id,count(*) filter (where st='ACKNOWLEDGED' and ack<=deadline),count(*) filter (where st not in ('ACKNOWLEDGED','WITHDRAWN') and deadline<now()) from (select " + month + " as m,s.facility_id,n.deadline," + N_STATE + " as st,"
+            + "(select max(e.occurred_at) from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.state='ACKNOWLEDGED') as ack"
+            + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id where" + range + ") x group by 1,2", rs -> {
+                java.time.YearMonth m = java.time.YearMonth.parse(rs.getString(1)); UUID f = rs.getObject(2, UUID.class);
+                out.add(new PeriodCount("SURVEILLANCE_NOTIFICATIONS_ON_TIME", m, f, rs.getLong(3)));
+                out.add(new PeriodCount("SURVEILLANCE_NOTIFICATIONS_OVERDUE", m, f, rs.getLong(4)));
+            }, args);
+        return out;
+    }
+
+    /** Facilities that ever sent a case signal, so an area that never reported is told apart from one that reported nothing. */
+    @Transactional(readOnly = true)
+    public Set<UUID> reportingFacilities(Principal p) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        return new HashSet<>(db.queryForList("select distinct facility_id from case_signal where tenant_id=?", UUID.class, p.scope().tenantId()));
+    }
+
+    /** The facility of the earliest of these signals (null when there are none). In-process use only. */
+    @Transactional(readOnly = true)
+    public UUID firstFacility(Principal p, java.util.Collection<UUID> signalIds) {
+        return db.queryForList("select facility_id from case_signal where tenant_id=? and signal_id = any(?::uuid[]) order by event_time,signal_id limit 1", UUID.class, p.scope().tenantId(), signalIds.toArray(UUID[]::new)).stream().findFirst().orElse(null);
+    }
 }

@@ -9,6 +9,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { DashboardExplore } from './dashboardExplore';
 
 interface Figure { key: string; value: number | null; status: string; source: string; freshness: string }
 interface Feed { source: string; lastReceived: string | null; freshness: string }
@@ -63,6 +64,7 @@ export function DashboardWorkspace() {
         <Notice kind="info" role="note">{t('dashAggregateNote', { n: String(x.smallCellThreshold) })}</Notice>
         {(x.feeds ?? []).some((f) => f.freshness !== 'FRESH') && <Notice kind="warning" role="status">{t('dashStaleWarning')}</Notice>}
         <Section title={t('dashFigures')}><Figures figures={x.figures ?? []} /><p className="muted">{t('dashAsOf', { when: when(x.generatedAt, lang) })}</p></Section>
+        <DashboardExplore />
         <Section title={t('dashFeeds')}><Feeds feeds={x.feeds ?? []} /></Section>
         <Section title={t('dashQueues')}>
           {can('dashboard.snapshot.generate') || can('reports.facility-performance.read') || can('surveillance.notifications.read') ? <ul className="queue-list">

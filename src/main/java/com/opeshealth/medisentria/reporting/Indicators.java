@@ -30,12 +30,20 @@ public class Indicators {
 
     private boolean any(Principal p, String sql) { return db.queryForObject(sql, Long.class, p.scope().tenantId()) > 0; }
 
+    /** Sources with an approved rule, definition or schedule. Figures of any other source are unknown, not zero. */
+    public Set<String> configured(Principal p) {
+        Set<String> on = new HashSet<>();
+        if (any(p, "select count(*) from case_policy c where c.tenant_id=? and exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='APPROVED')")) on.add("SURVEILLANCE");
+        if (any(p, "select count(*) from malaria_definition d where d.tenant_id=? and exists(select 1 from malaria_definition_event e where e.tenant_id=d.tenant_id and e.definition_id=d.definition_id and e.state='APPROVED')")) on.add("MALARIA");
+        if (any(p, "select count(*) from imm_schedule s where s.tenant_id=? and exists(select 1 from imm_schedule_event e where e.tenant_id=s.tenant_id and e.schedule_id=s.schedule_id and e.state='APPROVED')")) on.add("IMMUNISATION");
+        return on;
+    }
+
     /** Current figures for this tenant. The caller must already be authorised for its own purpose. */
     public Map<String, Long> current(Principal p) {
         Map<String, Long> out = new LinkedHashMap<>();
-        boolean surv = any(p, "select count(*) from case_policy c where c.tenant_id=? and exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='APPROVED')");
-        boolean mal = any(p, "select count(*) from malaria_definition d where d.tenant_id=? and exists(select 1 from malaria_definition_event e where e.tenant_id=d.tenant_id and e.definition_id=d.definition_id and e.state='APPROVED')");
-        boolean imm = any(p, "select count(*) from imm_schedule s where s.tenant_id=? and exists(select 1 from imm_schedule_event e where e.tenant_id=s.tenant_id and e.schedule_id=s.schedule_id and e.state='APPROVED')");
+        Set<String> on = configured(p);
+        boolean surv = on.contains("SURVEILLANCE"), mal = on.contains("MALARIA"), imm = on.contains("IMMUNISATION");
         var s = surveillance.reportFor(p); var m = malaria.reportFor(p); var i = immunisation.reportFor(p);
         out.put("SURVEILLANCE_SIGNALS_CLASSIFIED", surv ? s.classified() : null);
         out.put("SURVEILLANCE_NOTIFICATIONS_ON_TIME", surv ? s.notificationsAcknowledgedOnTime() : null);

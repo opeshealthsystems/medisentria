@@ -298,4 +298,36 @@ public class MalariaService {
             + " where r.tenant_id=? and r.record_id<>? and x.patient_link=? and x.condition_code=? order by r.created_at", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), id, ep.patientLink(), ep.conditionCode());
         return new RecordView(id, episodeId, defId, def.codeVersion(), ep.effectiveClassification(), "CONFIRMED".equals(ep.effectiveClassification()), ep.patientLink(), outcome, ev, rec, others, (String) head.getFirst()[2]);
     }
+
+    /** Dated malaria counts and the facilities that ever had a malaria record. */
+    public record Monthly(List<PeriodCount> counts, Set<UUID> reporting) {}
+
+    /**
+     * Confirmed cases by the month their episode started and the facility of their first report; tested, positive and died are counted on those same cases, in that same month.
+     * Confirmation comes only from the shared episode engine. A case with no linked report has no start date and cannot be placed in a period.
+     */
+    @Transactional(readOnly = true)
+    public Monthly monthly(Principal p, java.time.YearMonth from, java.time.YearMonth to) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        List<PeriodCount> out = new ArrayList<>();
+        Set<UUID> reporting = new HashSet<>();
+        for (Object[] r : db.query("select record_id,episode_id from malaria_record where tenant_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getObject(2, UUID.class) }, p.scope().tenantId())) {
+            var ep = episodes.episodeFor(p, (UUID) r[1]);
+            UUID facility = surveillance.firstFacility(p, ep.signalIds());
+            if (facility != null) reporting.add(facility);
+            if (!"CONFIRMED".equals(ep.effectiveClassification()) || ep.episodeStart() == null) continue;
+            var m = java.time.YearMonth.from(ep.episodeStart());
+            if (m.isBefore(from) || m.isAfter(to)) continue;
+            out.add(new PeriodCount("MALARIA_CONFIRMED_CASES", m, facility, 1));
+            boolean tested = false, positive = false; String outcome = null;
+            for (String[] e : db.query("select kind,result_code from malaria_evidence where tenant_id=? and record_id=? order by seq", (rs, i) -> new String[] { rs.getString(1), rs.getString(2) }, p.scope().tenantId(), r[0])) {
+                if (e[0].equals("TEST")) { tested = true; positive |= e[1].equals("POSITIVE"); }
+                if (e[0].equals("OUTCOME")) outcome = e[1]; // latest by sequence wins
+            }
+            if (tested) out.add(new PeriodCount("MALARIA_TESTED", m, facility, 1));
+            if (positive) out.add(new PeriodCount("MALARIA_TESTED_POSITIVE", m, facility, 1));
+            if ("DIED".equals(outcome)) out.add(new PeriodCount("MALARIA_DEATHS", m, facility, 1));
+        }
+        return new Monthly(out, reporting);
+    }
 }

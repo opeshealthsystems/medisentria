@@ -331,6 +331,9 @@ public class SurveillanceService {
         NotificationView n = notification(p, id, fac);
         if (n.state().equals("SENT") && route.equals(n.route())) return n;
         if (!n.state().equals("DRAFT")) throw new FoundationExceptions.Conflict("ALREADY_" + n.state()); // never a second submission through another route
+        // Each installation decides whether an unverified facility is only flagged (the default: an urgent alert is never held back) or refused.
+        if (!n.facilityEligible() && com.opeshealth.medisentria.foundation.settings.CountryProfile.current().unverifiedFacilityNotifications() == com.opeshealth.medisentria.foundation.settings.CountryProfile.UnverifiedFacility.BLOCK)
+            throw gate.reject(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "FACILITY_NOT_ELIGIBLE");
         db.update("insert into notification_event(tenant_id,notification_id,state,route,actor) values (?,?,'SENT',?,?)", p.scope().tenantId(), id, route, p.actor());
         audit.record(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "SENT_" + route);
         if (!n.facilityEligible()) audit.record(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "FACILITY_NOT_VERIFIED");

@@ -133,7 +133,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
     await officer.getByLabel('Recipient').fill('authority:district-synthetic');
     await officer.getByRole('button', { name: 'Prepare notification' }).click();
     await expect(officer.getByRole('heading', { level: 1 })).toContainText('details');
-    await officer.getByRole('button', { name: 'Send' }).click();
+    await officer.getByRole('button', { name: 'Record as sent' }).click();
     await expect(officer.getByText('Sent is not complete')).toBeVisible();
     await officer.screenshot({ path: `${SHOTS}/notification-sent-en-desktop.png`, fullPage: true });
     const receiver = await asUser(browser, 'district.synthetic', '/surveillance/notifications');

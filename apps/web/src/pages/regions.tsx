@@ -27,13 +27,13 @@ export function filterVersions<V extends { status: string; authorityRef: string;
 }
 
 export function RegionsWorkspace() {
-  const { t, lang, can } = useSession();
+  const { t, lang, can, profile } = useSession();
   const [{ status }, setFilters] = useUrlFilters(REGION_FILTERS);
   const [search, setSearch] = useState('');
   const report = useLoad(() => api<Report>('GET', '/geography/report'));
   const imp = useAction(); const look = useAction();
   const key = useRequestKey();
-  const [f, setF] = useState({ country: 'CM', authority: '', effective: '', units: '' });
+  const [f, setF] = useState({ country: '', authority: '', effective: '', units: '' });
   const [asOf, setAsOf] = useState('');
   const exp = useAction();
   const [units, setUnits] = useState<Unit[]>([]);
@@ -41,7 +41,7 @@ export function RegionsWorkspace() {
   const doImport = async () => {
     const versionId = key.forContent(f);
     const ok = await imp.run(() => api('POST', '/geography/versions', {
-      versionId, countryCode: f.country, authorityRef: f.authority, effectiveFrom: f.effective,
+      versionId, countryCode: f.country || profile.countryCode, authorityRef: f.authority, effectiveFrom: f.effective,
       units: parseLines(f.units).map(([level, code, name, parentCode, validFrom, validTo]) => ({ level, code, name, parentCode: parentCode || null, validFrom: validFrom || f.effective, validTo: validTo || null })),
     }));
     if (ok !== undefined) key.done();
@@ -52,7 +52,7 @@ export function RegionsWorkspace() {
       {can('administrative-areas.import') && (
         <Section title={t('regImport')}>
           <Form busy={imp.busy} submitLabel={t('regImport')} onSubmit={doImport}>
-            <Field label={t('regCountry')}>{(id) => <input id={id} value={f.country} onChange={set('country')} required maxLength={2} />}</Field>
+            <Field label={t('regCountry')}>{(id) => <input id={id} value={f.country || profile.countryCode} onChange={set('country')} required maxLength={2} />}</Field>
             <Field label={t('regAuthority')}>{(id) => <input id={id} value={f.authority} onChange={set('authority')} required />}</Field>
             <Field label={t('regEffective')}>{(id) => <input id={id} type="date" value={f.effective} onChange={set('effective')} required />}</Field>
             <Field label={t('regUnits')}>{(id) => <textarea id={id} rows={6} value={f.units} onChange={set('units')} required placeholder={t('regUnitsExample')} />}</Field>

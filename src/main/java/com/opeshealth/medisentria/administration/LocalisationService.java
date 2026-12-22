@@ -54,7 +54,7 @@ public class LocalisationService {
         String approval = events.stream().filter(e -> "APPROVED".equals(e.state())).map(Event::approvalRef).reduce((a, b) -> b).orElse(null);
         boolean current = "ACTIVE".equals(status) && id.equals(currentFor(t, (String) o[0]));
         Instant created = (Instant) o[8];
-        return new ReleaseView(id, (String) o[0], (String) o[1], (String) o[2], String.join(",", LocalisationRules.LOCALES), (String) o[3], (String) o[4], (Integer) o[5], (String) o[6],
+        return new ReleaseView(id, (String) o[0], (String) o[1], (String) o[2], String.join(",", LocalisationRules.locales()), (String) o[3], (String) o[4], (Integer) o[5], (String) o[6],
             status, current, (String) o[7], approval, labels, days, LocalisationRules.missingTranslations(byKey), events, created, LocalisationRules.displayDouala(created));
     }
 
@@ -79,8 +79,8 @@ public class LocalisationService {
         String bad = LocalisationRules.jurisdictionViolation(jurisdiction, timezone, currency);
         if (bad != null) throw gate.reject(p, "LOC_RELEASE_DRAFT", "loc_release", releaseId.toString(), "localisation", bad);
         if (!db.queryForList("select 1 from loc_release where tenant_id=? and policy_ref=? and version=?", Integer.class, t, policyRef, version).isEmpty()) throw new FoundationExceptions.Conflict("RELEASE_VERSION_EXISTS");
-        db.update("insert into loc_release(tenant_id,release_id,policy_ref,version,jurisdiction,timezone,currency,currency_minor_units,calendar_ref,drafted_by) values (?,?,?,?,?,?,?,0,?,?)",
-            t, releaseId, policyRef, version, LocalisationRules.JURISDICTION, LocalisationRules.TIMEZONE, LocalisationRules.CURRENCY, calendarRef, p.actor());
+        db.update("insert into loc_release(tenant_id,release_id,policy_ref,version,jurisdiction,timezone,currency,currency_minor_units,calendar_ref,drafted_by) values (?,?,?,?,?,?,?,?,?,?)",
+            t, releaseId, policyRef, version, LocalisationRules.jurisdiction(), LocalisationRules.timezone(), LocalisationRules.currency(), LocalisationRules.currencyMinorUnits(), calendarRef, p.actor());
         audit.record(p, "LOC_RELEASE_DRAFT", "loc_release", releaseId.toString(), "localisation", "DRAFTED");
         return view(t, releaseId);
     }
@@ -95,7 +95,7 @@ public class LocalisationService {
     @Transactional
     public ReleaseView addLabel(Principal p, UUID id, String key, String locale, String text) {
         gate.require(p, "LOC_LABEL_ADD", DRAFT);
-        Check.match(key, Check.CODE, "key"); Check.in(locale, Set.copyOf(LocalisationRules.LOCALES), "locale"); String clean = Check.text(text, 500, "text");
+        Check.match(key, Check.CODE, "key"); Check.in(locale, Set.copyOf(LocalisationRules.locales()), "locale"); String clean = Check.text(text, 500, "text");
         UUID t = p.scope().tenantId();
         var prior = db.queryForList("select label_text from loc_label where tenant_id=? and release_id=? and label_key=? and locale=?", String.class, t, id, key, locale);
         if (!prior.isEmpty()) { if (prior.getFirst().equals(clean)) return view(t, id); throw new FoundationExceptions.Conflict("LABEL_EXISTS"); }

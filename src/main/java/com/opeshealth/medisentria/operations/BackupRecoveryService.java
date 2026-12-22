@@ -28,8 +28,6 @@ public class BackupRecoveryService {
     public static final Gate.Requirement RESTORE = Gate.Requirement.of(Set.of("sre"), PURPOSE, true);
     public static final Gate.Requirement EXERCISE = Gate.Requirement.of(Set.of("security_admin"), PURPOSE, true);
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("sre", "security_admin", "auditor"), PURPOSE, false);
-    /** Cameroon-approved storage regions. */
-    public static final Set<String> APPROVED_STORAGE = Set.of("cm-yaounde-1", "cm-douala-1");
     static final Set<String> STATES = Set.of("SCHEDULED", "VALIDATED", "QUARANTINED", "RESTORED", "PASSED", "FAILED");
     static final String ISOLATED_PREFIX = "isolated:";
 
@@ -103,7 +101,7 @@ public class BackupRecoveryService {
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         if (encryptionKeyRef == null) throw gate.reject(p, "BACKUP_SCHEDULE", "br_backup", backupId.toString(), "backup_recovery", "UNENCRYPTED_BACKUP");
-        if (!APPROVED_STORAGE.contains(storageRegion)) throw gate.reject(p, "BACKUP_SCHEDULE", "br_backup", backupId.toString(), "backup_recovery", "STORAGE_NOT_APPROVED");
+        if (!com.opeshealth.medisentria.foundation.settings.CountryProfile.current().backupStorageRegions().contains(storageRegion)) throw gate.reject(p, "BACKUP_SCHEDULE", "br_backup", backupId.toString(), "backup_recovery", "STORAGE_NOT_APPROVED");
         if (!db.queryForList("select 1 from br_backup where tenant_id=? and backup_ref=?", Integer.class, t, backupRef).isEmpty())
             throw gate.reject(p, "BACKUP_SCHEDULE", "br_backup", backupId.toString(), "backup_recovery", "BACKUP_REF_EXISTS");
         db.update("insert into br_backup(tenant_id,backup_id,backup_ref,service_ref,storage_region,encryption_key_ref,watermark,expected_checksum,inventory_count,scheduled_by) values (?,?,?,?,?,?,?,?,?,?)",

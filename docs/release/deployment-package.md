@@ -6,6 +6,7 @@ One server running four containers: database, one-off schema migration, applicat
 1. Build: `gradle deployBundle` and, in `apps/web`, `npm ci && npm run build`.
 2. Copy `deploy/env.example` to `deploy/.env`, fill it, `chmod 600`. Use long random database passwords.
 3. Put `fullchain.pem` and `privkey.pem` in `CERT_DIR`, and a copy of `apps/web/public/config.js` with the sign-in provider filled in at `WEB_CONFIG`.
+   Copy `deploy/country-profile.env.example` to `deploy/country-profile.env` and name your data controller (`country-profile.md`).
 4. `cd deploy && docker compose up -d --build`
 5. Create the first two administrators (`first-administrator.md`): `docker compose run --rm -e BOOTSTRAP_TENANT_ID=... [other BOOTSTRAP_ variables] -e APP_DB_URL=jdbc:postgresql://db:5432/medisentria -e APP_MIGRATION_DB_USER=medisentria_migrator -e APP_MIGRATION_DB_PASSWORD=... migrate java -cp '/srv/bootstrap/classes:/srv/bootstrap/lib/*' com.opeshealth.medisentria.bootstrap.FirstAdminBootstrap`
 

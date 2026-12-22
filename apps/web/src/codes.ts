@@ -1189,6 +1189,7 @@ const REASONS: Record<string, [string, string]> = {
   DEVICE_REVOKED: ['the device was ended', 'l’appareil a été terminé'],
   SUBJECT_REVOKED: ['all sessions of this person were ended', 'toutes les sessions de cette personne ont été terminées'],
   SELF_APPROVAL: ['you cannot approve your own request', 'vous ne pouvez pas approuver votre propre demande'],
+  FACILITY_NOT_ELIGIBLE: ['the facility is not verified or its licence has expired', 'la formation sanitaire n’est pas vérifiée ou son agrément a expiré'],
   ONSET_AFTER_REPORT: ['the symptom onset date cannot be after the date of the report', 'la date de début des symptômes ne peut pas être postérieure à la date du signalement'],
   SUPERSEDED_VERSION: ['a newer version of this case definition is already approved, so this one can no longer come into force', 'une version plus récente de cette définition de cas est déjà approuvée ; celle-ci ne peut plus entrer en vigueur'],
   SELF_SUSPENSION: ['you cannot suspend your own account', 'vous ne pouvez pas suspendre votre propre compte'],

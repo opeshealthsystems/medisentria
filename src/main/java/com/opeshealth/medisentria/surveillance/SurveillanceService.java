@@ -49,7 +49,7 @@ public class SurveillanceService {
                              UUID notificationId, String notificationState, UUID episodeId, Integer casePolicyVersion, java.time.LocalDate onsetDate) {}
     public record PrepareCommand(UUID notificationId, UUID signalId, String recipientRef) {}
     public record NotificationView(UUID notificationId, UUID signalId, String recipientRef, String legalBasis, Instant deadline, int version, String state,
-                                   String route, String receiptRef, boolean overdue, String createdBy) {}
+                                   String route, String receiptRef, boolean overdue, String createdBy, boolean facilityEligible) {}
     public record Report(long signalsPendingClassification, long quarantined, long classified, Long averageIngestionLatencyMinutes,
                          long notificationsAcknowledgedOnTime, long notificationsAwaitingReceipt, long notificationsOverdue, long notificationsEscalated) {}
 
@@ -289,14 +289,16 @@ public class SurveillanceService {
     private static final String N_STATE = "(select e.state from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id order by e.seq desc limit 1)";
     private static final String N_SELECT = "select n.created_at,n.notification_id,n.signal_id,n.recipient_ref,n.legal_basis,n.deadline,n.notification_version,n.created_by," + N_STATE + " as state,"
         + "(select e.route from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.route is not null order by e.seq desc limit 1) as route,"
-        + "(select e.receipt_ref from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.receipt_ref is not null order by e.seq desc limit 1) as receipt_ref"
+        + "(select e.receipt_ref from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.receipt_ref is not null order by e.seq desc limit 1) as receipt_ref,"
+        + "(coalesce((select e.state='ACTIVATED' from facility_event e where e.tenant_id=s.tenant_id and e.facility_ref=s.facility_id order by e.revision desc, e.seq desc limit 1),false)"
+        + " and coalesce((select f.licence_expiry>=current_date from facility_submission f where f.tenant_id=s.tenant_id and f.facility_ref=s.facility_id order by f.revision desc limit 1),false)) as facility_eligible"
         + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id ";
     private static final RowMapper<NotificationView> N_MAP = (rs, i) -> {
         Instant deadline = rs.getObject("deadline", java.time.OffsetDateTime.class).toInstant();
         String state = rs.getString("state");
         boolean open = !Set.of("ACKNOWLEDGED", "WITHDRAWN").contains(state);
         return new NotificationView(rs.getObject("notification_id", UUID.class), rs.getObject("signal_id", UUID.class), rs.getString("recipient_ref"), rs.getString("legal_basis"),
-            deadline, rs.getInt("notification_version"), state, rs.getString("route"), rs.getString("receipt_ref"), open && deadline.isBefore(Instant.now()), rs.getString("created_by"));
+            deadline, rs.getInt("notification_version"), state, rs.getString("route"), rs.getString("receipt_ref"), open && deadline.isBefore(Instant.now()), rs.getString("created_by"), rs.getBoolean("facility_eligible"));
     };
 
     @Transactional
@@ -331,6 +333,7 @@ public class SurveillanceService {
         if (!n.state().equals("DRAFT")) throw new FoundationExceptions.Conflict("ALREADY_" + n.state()); // never a second submission through another route
         db.update("insert into notification_event(tenant_id,notification_id,state,route,actor) values (?,?,'SENT',?,?)", p.scope().tenantId(), id, route, p.actor());
         audit.record(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "SENT_" + route);
+        if (!n.facilityEligible()) audit.record(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "FACILITY_NOT_VERIFIED");
         return notification(p, id, fac);
     }
 

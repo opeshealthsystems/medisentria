@@ -54,6 +54,23 @@ class GovernmentReportingServiceIntegrationTest extends FoundationTestBase {
         return svc.approve(c.as(c.reviewer()), id);
     }
 
+    private UUID registeredFacility(UUID t, int licenceDays) {
+        UUID f = UUID.randomUUID();
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,1,?,'authority:syn','SYNTHETIC','lic:syn',current_date+(?),'geo:syn','rep:syn','fixture')", t, f, "SYN-" + f.toString().substring(0, 6), licenceDays);
+        adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'ACTIVATED','fixture')", t, f);
+        return f;
+    }
+
+    @Test void onlyAVerifiedLicensedFacilityMayBeNamedOnAReport() { // CORE-03-T02
+        Ctx c = ctx(); configureSources(c); UUID m = mapping(c, "mock:accept", "lic");
+        for (String bad : List.of("facility:" + UUID.randomUUID(), "facility:" + registeredFacility(c.tenant(), -1)))
+            assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(c.officer()), UUID.randomUUID(), m, "2026-03", bad, Instant.now().plusSeconds(86400)), bad);
+        assertEquals(2, denials(c.tenant(), "FACILITY_NOT_ELIGIBLE"));
+        assertThrows(IllegalArgumentException.class, () -> svc.prepare(c.as(c.officer()), UUID.randomUUID(), m, "2026-03", "facilty:typo", Instant.now().plusSeconds(86400)));
+        String good = "facility:" + registeredFacility(c.tenant(), 30);
+        assertEquals(good, svc.prepare(c.as(c.officer()), UUID.randomUUID(), m, "2026-03", good, Instant.now().plusSeconds(86400)).orgUnitRef());
+    }
+
     @Test void mappingsAreApprovedDataAndIncompleteTotalsAreRefused() { // MS-34-T01
         Ctx c = ctx();
         List<Element> els = List.of(new Element("MALARIA_DEATHS", "DE_1"));

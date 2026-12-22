@@ -55,19 +55,19 @@ export function SectionCard({ s }: { s: Section }) {
 }
 
 export interface Attention { key: string; tone: Tone; label: string; n: number; to?: string }
-export function AttentionCard({ items, ready, error, partial, title, none }: { items: Attention[]; ready: boolean; error: boolean; partial: boolean; title: string; none: string }) {
+export function AttentionCard({ items, ready, error, partial, unknown, title, none }: { items: Attention[]; ready: boolean; error: boolean; partial: boolean; unknown?: boolean; title: string; none: string }) {
   const { t } = useSession();
   return (
     <section className="mc-card" aria-labelledby="hm-att-h">
       <div className="mc-card-head"><h2 id="hm-att-h" className="mc-h2">{title}</h2></div>
       {error ? <p><NotAvailable>{t('mwNA')}</NotAvailable></p> : !ready ? <Skeleton h={56} />
-        : items.length === 0 && partial ? <p className="mc-muted">{t('hmAttPartial')}</p>
+        : items.length === 0 && (partial || unknown) ? <p className="mc-muted">{t(partial ? 'hmAttPartial' : 'hmAttUnknown')}</p>
         : items.length === 0 ? <p className="mw-ok"><CheckCircle2 size={20} aria-hidden="true" focusable="false" />{none}</p> : (
           <ul className="mw-att">{items.map((a) => (
             <li key={a.key}><div><strong>{a.label}</strong><StatusPill tone={a.tone}>{a.n}</StatusPill></div>{a.to && <Link className="mc-btn" to={a.to}>{t('mwOpen')}</Link>}</li>
           ))}</ul>
         )}
-      {!error && ready && partial && items.length > 0 && <p className="mc-small mc-muted">{t('hmAttPartial')}</p>}
+      {!error && ready && (partial || unknown) && items.length > 0 && <p className="mc-small mc-muted">{t(partial ? 'hmAttPartial' : 'hmAttUnknown')}</p>}
     </section>
   );
 }

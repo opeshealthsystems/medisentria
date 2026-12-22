@@ -59,6 +59,9 @@ export function MyAdmin() {
   if (pos(supNow?.breached)) att.push({ key: 'sup', tone: 'danger', label: t('maAttSla'), n: supNow!.breached, to: to('supportIncidents') });
   if (pos(exNow?.outboxDeadLettered)) att.push({ key: 'dl', tone: 'danger', label: t('maAttDeadLetters'), n: exNow!.outboxDeadLettered, to: to('integrationsExchanges') });
   if (pos(exNow?.quarantined)) att.push({ key: 'q', tone: 'warning', label: t('maAttQuarantined'), n: exNow!.quarantined, to: to('integrationsExchanges') });
+  // A figure the server did not send is unknown, not zero: then the card must not say that nothing needs attention.
+  const unknown = [cAccess && expiring, cMon && monNow?.open, cBack && backNow?.unresolvedExceptions, cSup && supNow?.breached, cEx && exNow?.outboxDeadLettered, cEx && exNow?.quarantined]
+    .some((v) => v !== false && num(v) === undefined);
   const rate = num(back.data?.restoreSuccessRate);
   const rto = num(back.data?.meanRtoMinutes);
 
@@ -86,7 +89,7 @@ export function MyAdmin() {
       <p className="mc-small mc-muted mw-basis">{t('maBasis')}</p>
       <div className="mw-cols mw-gap">
         <div className="hm-grid">{visible.map((s) => <SectionCard key={s.key} s={s} />)}</div>
-        <div className="mw-side-col"><AttentionCard items={att} ready={ready} error={allErr} partial={partial} title={t('mwAttention')} none={t('maAttNone')} /></div>
+        <div className="mw-side-col"><AttentionCard items={att} ready={ready} error={allErr} partial={partial} unknown={unknown} title={t('mwAttention')} none={t('maAttNone')} /></div>
       </div>
     </HomeFrame>
   );

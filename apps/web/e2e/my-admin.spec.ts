@@ -33,6 +33,12 @@ test('empty state: nothing to resolve says so, and a missing figure is "Not avai
   await expect(page.getByText('Not available').first()).toBeVisible();
 });
 
+test('a figure the server left out never reads as "nothing needs you"', async ({ page }) => {
+  await open(page, { replies: { '/access/report': { expiringWithin30Days: [], deniedAccessesByReason: {} }, '/operations/monitoring/report': { incidents: 0 }, '/operations/backups/report': { backups: 0, unresolvedExceptions: 0, restoreSuccessRate: null, meanRtoMinutes: null }, '/support/incidents/report': { cases: 0, open: 0, breached: 0, securityIncidents: 0 }, '/integrations/exchanges/report': { outboxPending: 0, outboxDeadLettered: 0, quarantined: 0 } } });
+  await expect(page.getByText('Some figures are not available, so this list may be incomplete.')).toBeVisible();
+  await expect(page.getByText('Nothing needs you right now.')).toHaveCount(0);
+});
+
 test('a failed section says so, offers Retry, and shows Not available instead of 0', async ({ page }) => {
   await open(page, { fail: { '/operations/backups/report': 500 } });
   await expect(page.getByText('Some sections could not be loaded. The rest is shown.')).toBeVisible();

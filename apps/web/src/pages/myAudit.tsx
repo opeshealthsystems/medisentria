@@ -60,6 +60,8 @@ export function MyAudit() {
   if (!exp.error && (failed ?? 0) > 0) att.push({ key: 'sf', tone: 'danger', label: t('auAttSendFailed'), n: failed!, to: to('reportsExports') });
   if (!exp.error && (pending ?? 0) > 0) att.push({ key: 'dr', tone: 'warning', label: t('auAttDrafts'), n: pending!, to: to('reportsExports') });
 
+  // A figure the server did not send is unknown, not zero: then the card must not say that nothing needs attention.
+  const unknown = (!!cAudit && valid === undefined) || (!!cAccess && expiring === undefined) || (!!cExp && (failed === undefined || pending === undefined));
   const sections: Section[] = [
     { key: 'trail', title: t('auSecTrail'), show: cAudit, state: { loading: ver.loading || cov.loading, error: ver.error ?? cov.error, reload: () => { ver.reload(); cov.reload(); } }, to: to('auditTrail'), toLabel: t('mwOpen'), rows: [
       { key: 'a', label: t('auKpiIntegrity'), value: integrity }, { key: 'b', label: t('auVerified'), value: val(v?.verifiedCount, ver) },
@@ -80,7 +82,7 @@ export function MyAudit() {
       <p className="mc-small mc-muted mw-basis">{t('auBasis')}</p>
       <div className="mw-cols mw-gap">
         <div className="hm-grid">{visible.map((s) => <SectionCard key={s.key} s={s} />)}</div>
-        <div className="mw-side-col"><AttentionCard items={att} ready={ready} error={allErr} partial={partial} title={t('mwAttention')} none={t('auAttNone')} /></div>
+        <div className="mw-side-col"><AttentionCard items={att} ready={ready} error={allErr} partial={partial} unknown={unknown} title={t('mwAttention')} none={t('auAttNone')} /></div>
       </div>
     </HomeFrame>
   );

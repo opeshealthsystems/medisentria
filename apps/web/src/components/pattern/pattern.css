@@ -215,3 +215,11 @@
 
 .mc-banner--danger { background: var(--mc-danger-bg); border-color: var(--mc-danger-border); color: var(--mc-danger); }
 .mc-brand-scope[aria-label] { cursor: default; }
+
+/* ===== Administrator and Auditor homes: label/value rows inside section cards ===== */
+.hm-rows { margin: 0; display: flex; flex-direction: column; }
+.hm-rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--mc-s1) var(--mc-s3); min-height: 44px; padding: var(--mc-s2) 0; border-bottom: 1px solid var(--mc-border); }
+.hm-rows > div:last-child { border-bottom: 0; }
+.hm-rows dd { margin: 0; font-weight: 600; color: var(--mc-navy); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.hm-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mc-s4); align-items: start; }
+@media (min-width: 900px) { .hm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

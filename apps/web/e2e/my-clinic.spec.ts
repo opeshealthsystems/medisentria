@@ -120,3 +120,12 @@ test.describe('calendar dates do not shift in a browser behind UTC', () => {
     await expect(page.getByRole('cell', { name: /Jan 5, 2026/ })).toBeVisible();
   });
 });
+
+test('a midwife who may read records but not the maternal report sees no failed section', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
+  await open(page, { caps: ['programmes.maternal-health.read'], fail: { '/programmes/maternal-health/report': 403 } });
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  expect(asked.filter((p) => p.endsWith('/maternal-health/report'))).toEqual([]);
+});

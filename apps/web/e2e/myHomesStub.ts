@@ -3,8 +3,8 @@ import { jwt } from './myWorkStub';
 
 // Synthetic server replies, shaped like the real child-health, maternal-health and patient-identity endpoints, for browser tests only.
 // This proves rendering. It is NOT proof of authorisation: the Java tests prove the server's scope rules.
-export const CLINIC_CAPS = ['programmes.child-health.read', 'programmes.maternal-health.read', 'surveillance.cases.read'];
-export const RECORDS_CAPS = ['identity.patients.read', 'programmes.child-health.read', 'programmes.maternal-health.read'];
+export const CLINIC_CAPS = ['programmes.child-health.read', 'programmes.maternal-health.read', 'programmes.maternal-health.report.read', 'surveillance.cases.read'];
+export const RECORDS_CAPS = ['identity.patients.read', 'programmes.child-health.read', 'programmes.maternal-health.read', 'programmes.maternal-health.report.read'];
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 const ref = (n: number, child: string, outcome: string | null, due: number, overdue: boolean) => ({ referralId: `r${n}`, evaluationId: `e${n}`, referralRef: `REF-2026-${String(n).padStart(3, '0')}`, assignee: 'clinic.synthetic', dueOn: day(due), actor: 'nurse.synthetic', outcome, outcomeBy: null, overdue, childId: child });

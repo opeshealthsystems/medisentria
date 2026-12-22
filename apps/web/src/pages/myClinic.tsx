@@ -36,7 +36,8 @@ type Filter = 'all' | 'overdue';
 export function MyClinic() {
   const { t, lang, subject, can, capabilities } = useSession();
   const canChild = can('programmes.child-health.read');
-  const canMaternal = can('programmes.maternal-health.read');
+  // The figures come from the maternal report, which needs its own permission: reading records alone is refused by the server.
+  const canMaternal = can('programmes.maternal-health.report.read');
   const canCases = can('surveillance.cases.read');
 
   const child = useLoad<ChildPage | null>(() => (canChild ? loadAllChildren() : Promise.resolve(null)), [canChild]);

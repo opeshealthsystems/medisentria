@@ -18,6 +18,15 @@ interface GrantDetail { grant: Grant; requestedAt: string; decisions: Decision[]
 interface Report { expiringWithin30Days: Grant[]; deniedAccessesByReason: Record<string, number> }
 const PURPOSES = ['foundation_administration', 'registry_management', 'terminology_management', 'audit_review', 'disease_surveillance', 'malaria_programme', 'immunisation_programme', 'government_reporting', 'facility_performance', 'national_dashboard', 'offline_operations', 'data_quality', 'communication', 'workflow_operations', 'form_collection', 'data_exchange', 'document_management', 'api_access', 'report_export', 'outbreak_detection', 'laboratory_surveillance', 'outbreak_response', 'programme_definitions', 'contact_tracing', 'national_indicators', 'emergency_coordination', 'population_denominators', 'vaccination_campaigns', 'cold_chain_monitoring', 'vaccine_safety', 'pharmacovigilance', 'research_evaluation', 'geospatial_analysis', 'patient_identity', 'workforce_registry', 'tenant_lifecycle', 'information_governance', 'ntd_programme', 'backup_recovery', 'localisation', 'mortality_surveillance', 'tb_programme', 'hiv_programme', 'system_monitoring', 'support_operations', 'subscription_licensing', 'forecasting', 'community_health', 'maternal_health', 'ncd_programme', 'one_health_surveillance', 'child_health_programme', 'antimicrobial_resistance', 'civil_registration', 'commodity_monitoring', 'prevention_campaigns', 'area_dashboard'];
 
+/** What a grant opens, in words: an approver must see this before deciding. */
+export function scopeText(scope: string | undefined, t: (k: 'scopeTenant' | 'scopeFacility' | 'scopeArea', v?: Record<string, string>) => string): string {
+  if (!scope) return '–';
+  if (scope === 'tenant') return t('scopeTenant');
+  if (scope.startsWith('facility:')) return t('scopeFacility', { ref: scope.slice('facility:'.length) });
+  if (scope.startsWith('area:')) return t('scopeArea', { ref: scope.slice('area:'.length) });
+  return scope;
+}
+
 export function TeamAccessWorkspace() {
   const { t, lang, can } = useSession();
   const grants = usePagedList<Grant>('/access/grants');
@@ -52,8 +61,8 @@ export function TeamAccessWorkspace() {
       {can('team-access.read') && (
         <Section title={t('grants')}>
           <Async load={grants}>{(list) => (
-          <Table caption={t('grants')} head={[t('grantSubject'), t('grantRole'), t('grantPurpose'), t('grantTo'), t('status'), t('actions')]}
-            rows={list.map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), label(PURPOSE_LABELS, g.purpose, lang), when(g.validTo, lang),
+          <Table caption={t('grants')} head={[t('grantSubject'), t('grantRole'), t('grantPurpose'), t('grantScope'), t('grantTo'), t('status'), t('actions')]}
+            rows={list.map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), label(PURPOSE_LABELS, g.purpose, lang), scopeText(g.resourceScope, t), when(g.validTo, lang),
               <StatusBadge key="s" text={label(STATE_LABELS, g.state, lang)} tone={toneOf(g.state)} />,
               <Link key={g.grantId} className="btn small" to={paths.record('teamAccess', g.grantId)}>{t('openRecord')}</Link>])} paged />
           )}</Async>
@@ -81,6 +90,7 @@ export function TeamAccessRecord({ id }: { id?: string }) {
         <Section title={g.subject}>
           <dl className="facts">
             <dt>{t('grantSubject')}</dt><dd>{g.subject}</dd><dt>{t('grantRole')}</dt><dd>{label(ROLE_LABELS, g.role, lang)}</dd>
+            <dt>{t('grantScope')}</dt><dd>{scopeText(g.resourceScope, t)}</dd>
             <dt>{t('grantPurpose')}</dt><dd>{label(PURPOSE_LABELS, g.purpose, lang)}</dd><dt>{t('grantFrom')}</dt><dd>{when(g.validFrom, lang)}</dd><dt>{t('grantTo')}</dt><dd>{when(g.validTo, lang)}</dd>
             <dt>{t('requestedBy')}</dt><dd>{g.requestedBy}</dd><dt>{t('status')}</dt><dd><StatusBadge text={label(STATE_LABELS, g.state, lang)} tone={toneOf(g.state)} /></dd>
           </dl>
@@ -120,8 +130,8 @@ export function TeamAccessReports() {
       </p>}
       <Async load={report}>{(r) => <>
         <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), t('sumCount')]} numeric={[1]} rows={Object.entries(r.deniedAccessesByReason ?? {}).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
-        <Section title={t('expiring')}><Table caption={t('expiring')} head={[t('grantSubject'), t('grantRole'), t('grantTo')]}
-          rows={(r.expiringWithin30Days ?? []).map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), when(g.validTo, lang)])} /></Section>
+        <Section title={t('expiring')}><Table caption={t('expiring')} head={[t('grantSubject'), t('grantRole'), t('grantScope'), t('grantTo')]}
+          rows={(r.expiringWithin30Days ?? []).map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), scopeText(g.resourceScope, t), when(g.validTo, lang)])} /></Section>
       </>}</Async>
     </Page>
   );

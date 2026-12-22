@@ -40,6 +40,16 @@ class SurveillanceServiceIntegrationTest extends FoundationTestBase {
     }
     private IngestCommand ingest(String code, Instant when) { return new IngestCommand(UUID.randomUUID(), "evidence:" + UUID.randomUUID(), "v1", "link:syn-1", SYSTEM, VERSION, code, when); }
 
+    @Test void anUnverifiedFacilityIsFlaggedButAnUrgentNotificationIsNeverHeldBack() { // CORE-03-T02, MS-04
+        Ctx c = ctx(); approvedPolicy(c, CODE, 24);
+        var in = svc.ingest(c.as(c.officer()), ingest(CODE, Instant.now().minus(Duration.ofHours(1))));
+        svc.classify(c.as(c.district()), in.signalId(), "CONFIRMED");
+        UUID nid = UUID.randomUUID();
+        assertFalse(svc.prepare(c.as(c.officer()), new PrepareCommand(nid, in.signalId(), "authority:d1")).facilityEligible(), "the synthetic reporter is not in the registry");
+        assertEquals("SENT", svc.send(c.as(c.officer()), nid, "FACILITY").state());
+        assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and reason_code='FACILITY_NOT_VERIFIED'", c.tenant()));
+    }
+
     @Test void signalToAcknowledgedNotification() { // MS-03-T01, MS-04-T01
         Ctx c = ctx(); approvedPolicy(c, CODE, 24);
         Instant when = Instant.now().minus(Duration.ofHours(2));

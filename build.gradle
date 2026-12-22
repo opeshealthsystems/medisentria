@@ -56,3 +56,13 @@ tasks.register('bootstrapFirstAdmin', JavaExec) {
     mainClass = 'com.opeshealth.medisentria.bootstrap.FirstAdminBootstrap'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }
+
+// Everything a server needs, in one folder, for deploy/ (container images). Builds nothing that bootJar does not already build.
+tasks.register('deployBundle', Sync) {
+    into layout.buildDirectory.dir('deploy')
+    from(tasks.named('bootJar')) { rename { 'app.jar' } }
+    into('migrate/classes') { from sourceSets.migration.output }
+    into('migrate/lib') { from configurations.named('migrationRuntimeClasspath') }
+    into('bootstrap/classes') { from sourceSets.bootstrap.output; from sourceSets.main.output }
+    into('bootstrap/lib') { from configurations.named('bootstrapRuntimeClasspath') }
+}

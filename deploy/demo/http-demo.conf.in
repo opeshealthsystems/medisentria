@@ -1,0 +1,3 @@
+# Only visitors who opened the access link get in; the health check stays open.
+map $cookie_demo_access $demo_known { default 0; "@KEY@" 1; }
+map "$demo_known:$uri" $demo_closed { default 1; "~^1:" 0; "0:/enter/@KEY@" 0; "0:/healthz" 0; }

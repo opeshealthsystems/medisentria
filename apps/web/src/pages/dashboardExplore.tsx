@@ -112,12 +112,12 @@ export function DashboardExplore() {
               rows={months12.map((p, i) => [monthName(p.month, lang), ...measures.map((m) => cellText(m.trend[i]))])} />
           </details>
           <h3>{t('dashx.places')}</h3>
-          <Table caption={t('dashx.places')} head={[t('dashx.place'), ...measures.map((m) => label(m.key))]} numeric={measures.map((_, i) => i + 1)}
+          <div className="place-table"><Table caption={t('dashx.places')} head={[t('dashx.place'), ...measures.map((m) => label(m.key))]} numeric={measures.map((_, i) => i + 1)}
             rows={[
               [<strong key="t">{x.area?.name ?? t('dashx.nation')} · {t('dashx.total')}</strong>, ...measures.map((m) => cellText(m.total))],
               ...rows.map((r) => [
                 r.kind === 'AREA' && r.code ? <Link key={r.code} to={toArea(r.code)} aria-label={t('dashx.openPlace', { name: r.name ?? r.code })}>{r.name}<ChevronRight size={16} aria-hidden="true" focusable="false" /></Link> : (r.name ?? t('dashx.unplaced')),
-                ...(r.cells ?? []).map(cellText)])]} />
+                ...(r.cells ?? []).map(cellText)])]} /></div>
           {!x.rows?.some((r) => r.kind !== 'UNPLACED') && <p className="muted">{x.rowLevel === 'FACILITY' ? t('dashx.noFacilities') : t('dashx.noPlaces')}</p>}
           <p className="muted">{t('dashx.monthNote')}</p>
         </>);

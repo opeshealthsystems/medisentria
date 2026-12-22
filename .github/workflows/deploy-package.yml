@@ -2,7 +2,7 @@ name: deploy-package
 # Builds the installation package and boots it: HTTPS, access refusal, least-privilege database login, encrypted backup and a restore drill. Nothing is deployed.
 on:
   pull_request:
-    paths: ['deploy/**', 'apps/web/**', 'src/**', 'build.gradle', '.dockerignore', '.github/workflows/deploy-package.yml']
+    paths: ['deploy/**', 'dev/synthetic-idp.mjs', 'dev/seed/**', 'apps/web/**', 'src/**', 'build.gradle', '.dockerignore', '.github/workflows/deploy-package.yml']
 permissions:
   contents: read
 jobs:
@@ -22,3 +22,11 @@ jobs:
       - run: npm ci && npm run build
         working-directory: apps/web
       - run: deploy/verify.sh
+  # The demonstration, from a bare checkout: only Docker, exactly as on a new server (deploy/demo.sh builds the application itself).
+  demonstration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: deploy/demo-verify.sh

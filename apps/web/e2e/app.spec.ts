@@ -1043,10 +1043,11 @@ test.describe('national dashboard pages (stubbed API; real-API evidence is in th
     await signIn(page, '/sign-in');
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', { level: 1, name: 'National dashboard' })).toBeVisible();
-    await expect(page.getByText('Not configured at the source')).toBeVisible();
-    await expect(page.getByText('Withheld (small count)')).toBeVisible();
-    await expect(page.getByRole('cell', { name: '0', exact: true })).toHaveCount(1); // only the genuinely configured zero
-    await expect(page.getByText('No data received').first()).toBeVisible();
+    const figuresTable = page.getByRole('table', { name: 'Figures' });
+    await expect(figuresTable.getByText('Not configured at the source')).toBeVisible();
+    await expect(figuresTable.getByText('Withheld (small count)')).toBeVisible();
+    await expect(figuresTable.getByRole('cell', { name: '0', exact: true })).toHaveCount(1); // only the genuinely configured zero
+    await expect(figuresTable.getByText('No data received').first()).toBeVisible();
     await expect(page.getByText('At least one data feed is silent or stale.').first()).toBeVisible();
     await page.goto(`/dashboard/records/${ID}`);
     await expect(page.getByText('Awaiting review').first()).toBeVisible();

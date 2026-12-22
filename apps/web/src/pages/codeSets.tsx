@@ -79,7 +79,7 @@ export function CodeSetsWorkspace() {
         )}</Async><Pager list={releases} count={releases.data?.length ?? 0} />
       </Section>
       <Section title={t('csLookup')}>
-        <Form busy={look.busy} submitLabel={t('csLookup')} onSubmit={async () => { const c = await look.run(() => api<Concept[]>('GET', `/terminology/codes?system=${encodeURIComponent(lk.system)}&code=${encodeURIComponent(lk.code)}`)); if (c) setFound(c); }}>
+        <Form busy={look.busy} submitLabel={t('csLookup')} onSubmit={async () => { setFound(null); const c = await look.run(() => api<Concept[]>('GET', `/terminology/codes?system=${encodeURIComponent(lk.system)}&code=${encodeURIComponent(lk.code)}`)); if (c) setFound(c); }}>
           <Field label={t('csSystem')}>{(id) => <select id={id} value={lk.system} onChange={(e) => setLk({ ...lk, system: e.target.value })}>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
           <Field label={t('csCode')}>{(id) => <input id={id} value={lk.code} onChange={(e) => setLk({ ...lk, code: e.target.value })} required />}</Field>
         </Form>

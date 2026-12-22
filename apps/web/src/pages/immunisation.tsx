@@ -104,7 +104,7 @@ function ScheduleSection({ schedules }: { schedules: PagedList<Schedule> }) {
   return (
     <Section title={t('imSchedule')}>
       <p className="muted">{t('imScheduleHelp')}</p>
-      {schedules.data && !(schedules.data ?? []).some((s) => s.state === 'APPROVED') && <Notice kind="info" role="status">{t('imNoSchedule')}</Notice>}
+      {schedules.data && !schedules.hasMore && !(schedules.data ?? []).some((s) => s.state === 'APPROVED') && <Notice kind="info" role="status">{t('imNoSchedule')}</Notice>}
       {can('programmes.immunisation.schedules.propose') && (
         <Form busy={propose.busy} submitLabel={t('imPropose')} onSubmit={submit}>
           <Field label={t('imScheduleName')}>{(id) => <input id={id} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={200} />}</Field>

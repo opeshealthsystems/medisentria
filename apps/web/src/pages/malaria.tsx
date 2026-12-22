@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, apiAll } from '../api';
 import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
@@ -79,7 +79,7 @@ function DefinitionSection({ definitions }: { definitions: PagedList<Definition>
   const key = useRequestKey();
   const [policy, setPolicy] = useState('');
   const [approval, setApproval] = useState('');
-  const policies = useLoad(() => (can('programmes.malaria.definitions.propose') ? api<PolicyRow[]>('GET', '/surveillance/policies') : Promise.resolve([] as PolicyRow[])));
+  const policies = useLoad(() => (can('programmes.malaria.definitions.propose') ? apiAll<PolicyRow>('/surveillance/policies') : Promise.resolve([] as PolicyRow[])));
   const submit = async () => {
     const definitionId = key.forContent({ policy });
     const v = await propose.run(() => api<Definition>('POST', `${M}/definitions`, { definitionId, policyId: policy }));

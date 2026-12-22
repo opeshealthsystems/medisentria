@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { Bell, ChevronDown, HelpCircle, LogOut, Menu, Search, User, X } from 'lucide-react';
 import { PageBoundary } from '../PageBoundary';
 import { UnsavedChangesGuard } from '../../hooks/useUnsavedChanges';
-import { api } from '../../api';
+import { apiPage, type PageResult } from '../../api';
 import { useLoad } from '../useLoad';
 import { activeArea, LAST_ROUTE_KEY, matchPath, paths, sidebar, type AreaDef } from '../../routes';
 import { useSession } from '../../session';
@@ -14,7 +14,7 @@ import { SealMark } from './Seal';
 import './pattern.css';
 
 export interface PatternNotification { notificationId: string; signalId: string; deadline: string; state: string; overdue: boolean }
-export interface PatternContext { notifications: { data: PatternNotification[] | null; error: string | null; loading: boolean; reload: () => void }; canNotifications: boolean }
+export interface PatternContext { notifications: { data: PatternNotification[] | null; error: string | null; loading: boolean; reload: () => void; more: boolean }; canNotifications: boolean }
 const Ctx = createContext<PatternContext | null>(null);
 export const usePattern = (): PatternContext => { const v = useContext(Ctx); if (!v) throw new Error('Not inside the pattern shell'); return v; };
 
@@ -40,7 +40,9 @@ export function PatternShell() {
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
 
   const canNotifications = can('surveillance.notifications.read');
-  const notifications = useLoad<PatternNotification[] | null>(() => (canNotifications ? api<PatternNotification[]>('GET', '/surveillance/notifications') : Promise.resolve(null)), [canNotifications]);
+  // Only the newest page is read on every screen; when the server says more exist, counts from it are shown as a minimum ("3+").
+  const newest = useLoad<PageResult<PatternNotification> | null>(() => (canNotifications ? apiPage<PatternNotification>('/surveillance/notifications') : Promise.resolve(null)), [canNotifications]);
+  const notifications = useMemo(() => ({ ...newest, data: newest.data?.items ?? null, more: !!newest.data?.next }), [newest]);
   const ctx = useMemo<PatternContext>(() => ({ notifications, canNotifications }), [notifications, canNotifications]);
 
   useEffect(() => {
@@ -167,7 +169,7 @@ export function PatternShell() {
         {canNotifications && (
           <div className="mc-rel" data-pop>
             <button type="button" className="mc-iconbtn" aria-haspopup="true" aria-expanded={pop === 'bell'} onClick={() => setPop(pop === 'bell' ? null : 'bell')}>
-              <Bell size={20} aria-hidden="true" focusable="false" /><span className="sr-only">{t('mwNotifications')}</span>{bell > 0 && <span className="mc-count">{bell}</span>}
+              <Bell size={20} aria-hidden="true" focusable="false" /><span className="sr-only">{t('mwNotifications')}</span>{(bell > 0 || notifications.more) && <span className="mc-count">{notifications.more ? `${bell}+` : bell}</span>}
             </button>
             {pop === 'bell' && (
               <div className="mc-pop mc-pop--right" role="dialog" aria-label={t('mwNotifTitle')}>

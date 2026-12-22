@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.reporting;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.exchange.ExchangeTransport;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
@@ -67,7 +68,7 @@ public class ResearchService {
     private static List<String> sorted(Collection<String> c) { return c.stream().map(String::trim).distinct().sorted().toList(); }
     private static String hash(String s) { return ExportService.sha256(s); }
     /** The definition under which figures were computed: the governed keys, the disclosure policy and the identifier rule list size, so the same hash means the same computation. */
-    static String definitionHash() { return hash(String.join(",", Indicators.KEYS) + "|threshold=" + Disclosure.DEFAULT_THRESHOLD + "|groups=" + Disclosure.GROUPS + "|identifierCategories=" + SafeHarborRules.CATEGORIES.size()); }
+    static String definitionHash(int threshold) { return hash(String.join(",", Indicators.KEYS) + "|threshold=" + threshold + "|groups=" + Disclosure.GROUPS + "|identifierCategories=" + SafeHarborRules.CATEGORIES.size()); }
 
     // ---- requests -------------------------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -182,6 +183,9 @@ public class ResearchService {
         List<String> asked = o.figures().stream().map(FigureView::variable).toList();
         if (!SafeHarborRules.violations(asked, List.of()).isEmpty()) return "IDENTIFIER_REQUESTED";
         if (!approved.containsAll(asked)) return "VARIABLE_NOT_APPROVED";
+        // Computed before the small-count threshold was raised: it must not be approved or released as it stands.
+        int threshold = Settings.smallCountThreshold(db, t);
+        if (o.figures().stream().anyMatch(x -> x.value() != null && x.value() > 0 && x.value() < threshold)) return "SMALL_COUNT_THRESHOLD_RAISED";
         return null;
     }
 
@@ -210,10 +214,11 @@ public class ResearchService {
         if (!variables(t, requestId).containsAll(vars)) throw gate.reject(p, "RESEARCH_OUTPUT_CREATE", "rs_output", ref, "research_evaluation", "VARIABLE_NOT_APPROVED");
         Instant now = Instant.now();
         var wm = indicators.watermarks(p);
-        List<FeedView> feeds = wm.entrySet().stream().map(e -> new FeedView(e.getKey(), e.getValue(), Disclosure.freshness(e.getValue(), now))).toList();
+        List<FeedView> feeds = wm.entrySet().stream().map(e -> new FeedView(e.getKey(), e.getValue(), Disclosure.freshness(e.getValue(), now, Settings.feedStaleAfter(db, t)))).toList();
         // Disclosure is applied to the whole governed set, so a withheld figure cannot be recovered by differencing against one that is shown; only then is the request's subset kept.
-        List<Figure> figs = Disclosure.apply(indicators.current(p), Disclosure.DEFAULT_THRESHOLD).stream().filter(f -> vars.contains(f.key())).toList();
-        db.update("insert into rs_output(tenant_id,output_id,request_id,period,level,definition_hash,content_hash,created_by) values (?,?,?,?,'AGGREGATE',?,?,?)", t, outputId, requestId, period, definitionHash(), contentHash, p.actor());
+        int threshold = Settings.smallCountThreshold(db, t);
+        List<Figure> figs = Disclosure.apply(indicators.current(p), threshold).stream().filter(f -> vars.contains(f.key())).toList();
+        db.update("insert into rs_output(tenant_id,output_id,request_id,period,level,definition_hash,content_hash,created_by) values (?,?,?,?,'AGGREGATE',?,?,?)", t, outputId, requestId, period, definitionHash(threshold), contentHash, p.actor());
         for (Figure f : figs) db.update("insert into rs_output_figure(tenant_id,output_id,variable_key,figure_value,status) values (?,?,?,?,?)", t, outputId, f.key(), f.value(), f.status());
         for (var f : feeds) db.update("insert into rs_output_source(tenant_id,output_id,source,last_received,freshness) values (?,?,?,?,?)", t, outputId, f.source(), f.lastReceived() == null ? null : Timestamp.from(f.lastReceived()), f.freshness());
         audit.record(p, "RESEARCH_OUTPUT_CREATE", "rs_output", ref, "research_evaluation", "variables=" + vars.size());
@@ -404,6 +409,6 @@ public class ResearchService {
         for (UUID id : db.queryForList("select evaluation_id from rs_evaluation where tenant_id=?", UUID.class, t)) evals.merge(evaluationView(t, id).state(), 1L, Long::sum);
         long suppressed = db.queryForObject("select count(*) from rs_output_figure where tenant_id=? and status='SUPPRESSED'", Long.class, t);
         long missing = db.queryForObject("select count(*) from rs_output_figure where tenant_id=? and status='NOT_CONFIGURED'", Long.class, t);
-        return new Report(reqs, outs, evals, studies, soon, suppressed, missing, Disclosure.DEFAULT_THRESHOLD);
+        return new Report(reqs, outs, evals, studies, soon, suppressed, missing, Settings.smallCountThreshold(db, t));
     }
 }

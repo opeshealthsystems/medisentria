@@ -1,3 +1,4 @@
+import { useThreshold } from '../components/useThreshold';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -28,6 +29,7 @@ const sexText = (t: ReturnType<typeof useSession>['t'], s: string) => t(`popsex.
 const bandText = (t: ReturnType<typeof useSession>['t'], b: string) => (b === 'all' ? t('popsex.all') : b);
 
 export function PopulationWorkspace() {
+  const threshold = useThreshold();
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
@@ -64,7 +66,7 @@ export function PopulationWorkspace() {
         {found && (found.available && found.line ? (
           <div role="status">
             <dl className="facts">
-              <dt>{t('popPopulation')}</dt><dd>{found.line.suppressed ? t('popWithheld', { n: 5 }) : <strong>{found.line.population}</strong>}</dd>
+              <dt>{t('popPopulation')}</dt><dd>{found.line.suppressed ? t('popWithheld', { n: threshold ?? '…' }) : <strong>{found.line.population}</strong>}</dd>
               {!found.line.suppressed && <><dt>{t('popInterval')}</dt><dd>{found.line.ciLower} – {found.line.ciUpper} ({found.confidenceLevel}%)</dd></>}
               <dt>{t('popKind')}</dt><dd><Kind k={found.kind ?? 'ESTIMATE'} /></dd>
               <dt>{t('popSource')}</dt><dd>{found.source}</dd>
@@ -100,6 +102,7 @@ export function PopulationWorkspace() {
 }
 
 export function PopulationRecordPage({ id }: { id?: string }) {
+  const threshold = useThreshold();
   const { t, lang, can } = useSession();
   const base = `${P}/${encodeURIComponent(id ?? '')}`;
   const ver = useLoad(() => api<Ver>('GET', base), [id]);
@@ -135,7 +138,7 @@ export function PopulationRecordPage({ id }: { id?: string }) {
           {step.status}
         </Section>
         <Section title={t('popLines')}>
-          {(v.lines ?? []).some((l) => l.suppressed) && <Notice kind="info" role="note">{t('popThresholdNote', { n: 5 })}</Notice>}
+          {(v.lines ?? []).some((l) => l.suppressed) && <Notice kind="info" role="note">{t('popThresholdNote', { n: threshold ?? '…' })}</Notice>}
           <Table caption={t('popLines')} head={[t('popArea'), t('popBand'), t('popSex'), t('popPopulation'), t('popLower'), t('popUpper')]}
             rows={(v.lines ?? []).map((l) => [l.areaCode, bandText(t, l.ageBand), sexText(t, l.sex), l.suppressed ? t('popWithheldShort') : String(l.population), l.suppressed ? '—' : String(l.ciLower), l.suppressed ? '—' : String(l.ciUpper)])} />
         </Section>

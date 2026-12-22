@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.programmes;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.reporting.PackService;
@@ -26,7 +27,7 @@ public class TuberculosisService {
     static final String PURPOSE_NAME = "tb_programme";
     static final String PROGRAMME_REF = "tuberculosis";
     static final Set<String> PURPOSE = Set.of(PURPOSE_NAME);
-    static final int SUPPRESSION_THRESHOLD = 5;
+    static final int SUPPRESSION_THRESHOLD = com.opeshealth.medisentria.reporting.Disclosure.DEFAULT_THRESHOLD;
     static final Map<String, Set<String>> RESULTS = Map.of(
         "DIAGNOSTIC_TEST", Set.of("POSITIVE", "NEGATIVE", "INVALID_SAMPLE"),
         "TREATMENT_START", Set.of("STARTED"),
@@ -292,19 +293,22 @@ public class TuberculosisService {
         Instant watermark = db.queryForObject("select greatest((select max(created_at) from tb_enrolment where tenant_id=?),(select max(recorded_at) from tb_milestone where tenant_id=?),(select max(occurred_at) from tb_transfer_acknowledgement where tenant_id=?))",
             (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), p.scope().tenantId(), p.scope().tenantId(), p.scope().tenantId());
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
-        List<Cell> cells = new ArrayList<>(List.of(cell("ENROLLED_CONFIRMED", enrolled), cell("BACTERIOLOGICALLY_CONFIRMED", bacConfirmed), cell("TREATMENT_STARTED", started)));
-        outcomes.forEach((k, n) -> cells.add(cell("OUTCOME_" + k, n)));
+        int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
+        List<Cell> cells = new ArrayList<>(List.of(cell("ENROLLED_CONFIRMED", enrolled, threshold), cell("BACTERIOLOGICALLY_CONFIRMED", bacConfirmed, threshold), cell("TREATMENT_STARTED", started, threshold)));
+        outcomes.forEach((k, n) -> cells.add(cell("OUTCOME_" + k, n, threshold)));
         long success = outcomes.get("CURED") + outcomes.get("TREATMENT_COMPLETED"), evaluated = outcomes.values().stream().mapToLong(Long::longValue).sum();
         boolean anySmall = cells.stream().anyMatch(Cell::suppressed);
-        String pct = anySmall || evaluated < SUPPRESSION_THRESHOLD ? null : String.format(Locale.ROOT, "%.1f", 100.0 * success / evaluated);
-        List<FacilityCell> fac = byFacility.entrySet().stream().map(e -> { Cell c = cell(e.getKey(), e.getValue()); return new FacilityCell(e.getKey(), c.value(), c.suppressed()); }).toList();
+        String pct = anySmall || evaluated < threshold ? null : String.format(Locale.ROOT, "%.1f", 100.0 * success / evaluated);
+        List<FacilityCell> fac = byFacility.entrySet().stream().map(e -> { Cell c = cell(e.getKey(), e.getValue(), threshold); return new FacilityCell(e.getKey(), c.value(), c.suppressed()); }).toList();
         audit.record(p, "TB_REPORT", "tb_report", PROGRAMME_REF, PURPOSE_NAME, "GENERATED");
-        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), SUPPRESSION_THRESHOLD, List.copyOf(cells), pct, fac, pending, unverified, overdue, watermark);
+        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), threshold, List.copyOf(cells), pct, fac, pending, unverified, overdue, watermark);
     }
 
     /** Small cells (1 to threshold-1) are withheld; zero is a true zero and is shown. */
-    static Cell cell(String name, long value) {
-        boolean small = value > 0 && value < SUPPRESSION_THRESHOLD;
+    static Cell cell(String name, long value) { return cell(name, value, SUPPRESSION_THRESHOLD); }
+
+    static Cell cell(String name, long value, int threshold) {
+        boolean small = value > 0 && value < threshold;
         return new Cell(name, small ? null : value, small);
     }
 

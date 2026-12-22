@@ -69,6 +69,9 @@ public final class Capabilities {
         ALL.put("governance.consent.report.read", ConsentGovernanceService.READ);
         ALL.put("governance.consent.register", ConsentGovernanceService.AUTHOR);
         ALL.put("governance.consent.review", ConsentGovernanceService.REVIEW);
+        ALL.put("administration.settings.read", com.opeshealth.medisentria.foundation.settings.SettingsService.READ);
+        ALL.put("administration.settings.propose", com.opeshealth.medisentria.foundation.settings.SettingsService.PROPOSE);
+        ALL.put("administration.settings.decide", com.opeshealth.medisentria.foundation.settings.SettingsService.DECIDE);
         ALL.put("administrative-areas.read", GeographyService.READ);
         ALL.put("administrative-areas.report.read", GeographyService.READ);
         ALL.put("administrative-areas.import", GeographyService.STEWARD);

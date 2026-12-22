@@ -1,3 +1,4 @@
+import { useThreshold } from '../components/useThreshold';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -134,6 +135,7 @@ export function ResearchWorkspace() {
 }
 
 export function ResearchRecordPage({ id }: { id?: string }) {
+  const threshold = useThreshold();
   const { t, lang, can } = useSession();
   const base = `${R}/${encodeURIComponent(id ?? '')}`;
   const req = useLoad(() => api<Req>('GET', base), [id]);
@@ -204,7 +206,7 @@ export function ResearchRecordPage({ id }: { id?: string }) {
           <Section title={`${t('resOutput')} · ${out.period}`}>
             <dl className="facts"><dt>{t('status')}</dt><dd><OutState s={out.state} /></dd><dt>{t('resHash')}</dt><dd><code>{out.definitionHash}</code></dd><dt>{t('resAttempts')}</dt><dd>{out.attempts}</dd></dl>
             {out.state === 'SENT' && <Notice kind="info" role="status">{t('resSentNote')}</Notice>}
-            {(out.figures ?? []).some((x) => x.status === 'SUPPRESSED') && <Notice kind="info" role="note">{t('resSuppressedNote', { n: 5 })}</Notice>}
+            {(out.figures ?? []).some((x) => x.status === 'SUPPRESSED') && <Notice kind="info" role="note">{t('resSuppressedNote', { n: threshold ?? '…' })}</Notice>}
             {(out.figures ?? []).some((x) => x.status === 'NOT_CONFIGURED') && <Notice kind="info" role="note">{t('resMissingNote')}</Notice>}
             <Table caption={t('resFigures')} head={[t('what'), t('dashValue')]} rows={(out.figures ?? []).map((x) => [t(`gri.${x.variable}` as Key), x.status === 'OK' ? String(x.value) : t(`dashs.${x.status}` as Key)])} />
             <p className="muted">{t('resFeedsAt', { when: (out.feeds ?? []).map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ') })}</p>

@@ -27,6 +27,10 @@ public final class CommodityRules {
     public static final int EXPIRY_RISK_DAYS = 90, MIN_DAYS = 30, MAX_DAYS = 180;
     public static final String DEFINITION_VERSION = "commodity-stock-v1";
 
+    /** The windows in force for one organisation; {@link #DEFAULTS} are the values used until another is approved. */
+    public record Limits(int staleDays, int expiryRiskDays, int minDays, int maxDays) {}
+    public static final Limits DEFAULTS = new Limits((int) STALE_AFTER.toDays(), EXPIRY_RISK_DAYS, MIN_DAYS, MAX_DAYS);
+
     public static BigDecimal normalize(BigDecimal quantity, BigDecimal factor) {
         if (quantity == null || factor == null) return null;
         return quantity.multiply(factor).setScale(6, RoundingMode.HALF_UP);
@@ -38,22 +42,28 @@ public final class CommodityRules {
     }
 
     public static String status(String normalization, BigDecimal baseQuantity, Instant observedAt, LocalDate expiry, Long daysOfStock, Instant now) {
+        return status(normalization, baseQuantity, observedAt, expiry, daysOfStock, now, DEFAULTS);
+    }
+
+    public static String status(String normalization, BigDecimal baseQuantity, Instant observedAt, LocalDate expiry, Long daysOfStock, Instant now, Limits limits) {
         if (!NORMALIZED.equals(normalization)) return UNIT_NOT_APPROVED;
-        if (observedAt.isBefore(now.minus(STALE_AFTER))) return STALE;
+        if (observedAt.isBefore(now.minus(Duration.ofDays(limits.staleDays())))) return STALE;
         if (baseQuantity.signum() == 0) return STOCKOUT;
         LocalDate today = LocalDate.ofInstant(now, java.time.ZoneOffset.UTC);
         if (expiry != null) {
             if (expiry.isBefore(today)) return EXPIRED;
             long toExpiry = ChronoUnit.DAYS.between(today, expiry);
-            if (toExpiry <= EXPIRY_RISK_DAYS || (daysOfStock != null && daysOfStock > toExpiry)) return EXPIRY_RISK;
+            if (toExpiry <= limits.expiryRiskDays() || (daysOfStock != null && daysOfStock > toExpiry)) return EXPIRY_RISK;
         }
         return OK;
     }
 
     /** Stock-health horizon (HealthCore concept): below MIN_DAYS is under, above MAX_DAYS is over; unknown when days of stock is missing. */
-    public static String health(Long daysOfStock) {
+    public static String health(Long daysOfStock) { return health(daysOfStock, DEFAULTS); }
+
+    public static String health(Long daysOfStock, Limits limits) {
         if (daysOfStock == null) return UNKNOWN;
-        return daysOfStock < MIN_DAYS ? UNDERSTOCK : daysOfStock > MAX_DAYS ? OVERSTOCK : ADEQUATE;
+        return daysOfStock < limits.minDays() ? UNDERSTOCK : daysOfStock > limits.maxDays() ? OVERSTOCK : ADEQUATE;
     }
 
     /** Receipt reconciles when the received quantity equals the requested one; otherwise it is a discrepancy, never silently adjusted. */

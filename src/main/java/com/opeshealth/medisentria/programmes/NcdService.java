@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.programmes;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.reporting.PackService;
@@ -26,7 +27,7 @@ public class NcdService {
     static final String PURPOSE_NAME = "ncd_programme";
     static final String PROGRAMME_REF = "ncd";
     static final Set<String> PURPOSE = Set.of(PURPOSE_NAME);
-    static final int SUPPRESSION_THRESHOLD = 5;
+    static final int SUPPRESSION_THRESHOLD = com.opeshealth.medisentria.reporting.Disclosure.DEFAULT_THRESHOLD;
     static final Map<String, Set<String>> RESULTS = Map.of(
         "MONITORING_VISIT", Set.of("ATTENDED", "MISSED"),
         "BLOOD_PRESSURE_CONTROL", Set.of("CONTROLLED", "NOT_CONTROLLED"),
@@ -262,22 +263,25 @@ public class NcdService {
             (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), t, t, t);
         for (PackService.PackView k : activePacks(p)) byCondition.putIfAbsent(k.diseaseCode(), 0L);
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
-        List<Cell> byConditionCells = conditionCells(byCondition);
-        Cell total = cell("ACTIVE_COHORT", activeCohort);
+        int threshold = Settings.smallCountThreshold(db, t);
+        List<Cell> byConditionCells = conditionCells(byCondition, threshold);
+        Cell total = cell("ACTIVE_COHORT", activeCohort, threshold);
         // The total minus the shown condition cells is the sum of the withheld ones; with only primary small cells withheld it can pin them down (3 x 4 = 12).
-        if (!total.suppressed() && totalRevealsWithheld(byCondition, byConditionCells)) total = new Cell("ACTIVE_COHORT", null, true);
-        List<Cell> cells = new ArrayList<>(List.of(total, cell("LATEST_CONTROL_VERIFIED_CONTROLLED", controlled)));
-        cells.addAll(followUpCells(due, attended, overdue));
+        if (!total.suppressed() && totalRevealsWithheld(byCondition, byConditionCells, threshold)) total = new Cell("ACTIVE_COHORT", null, true);
+        List<Cell> cells = new ArrayList<>(List.of(total, cell("LATEST_CONTROL_VERIFIED_CONTROLLED", controlled, threshold)));
+        cells.addAll(followUpCells(due, attended, overdue, threshold));
         cells = List.copyOf(cells);
         // Missing is never zero: no due follow-up gives no adherence figure; a withheld cell gives none either, since a percentage would reveal it.
         String pct = cells.get(2).suppressed() || cells.get(3).suppressed() || due == 0 ? null : String.format(Locale.ROOT, "%.1f", 100.0 * attended / due);
         audit.record(p, "NCD_REPORT", "ncd_report", PROGRAMME_REF, PURPOSE_NAME, "GENERATED");
-        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), SUPPRESSION_THRESHOLD, cells, pct, unverified, watermark, byConditionCells);
+        return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), threshold, cells, pct, unverified, watermark, byConditionCells);
     }
 
     /** Active cohort per condition. The per-condition cells add up to the total, so one withheld cell is protected by also withholding the next smallest non-zero one. */
-    static List<Cell> conditionCells(Map<String, Long> byCondition) {
-        List<Cell> g = new ArrayList<>(byCondition.entrySet().stream().map(x -> cell(x.getKey(), x.getValue())).toList());
+    static List<Cell> conditionCells(Map<String, Long> byCondition) { return conditionCells(byCondition, SUPPRESSION_THRESHOLD); }
+
+    static List<Cell> conditionCells(Map<String, Long> byCondition, int threshold) {
+        List<Cell> g = new ArrayList<>(byCondition.entrySet().stream().map(x -> cell(x.getKey(), x.getValue(), threshold)).toList());
         if (g.stream().filter(Cell::suppressed).count() == 1) {
             g.stream().filter(c -> !c.suppressed() && c.value() > 0).min(Comparator.comparing(Cell::value)).ifPresent(c -> g.set(g.indexOf(c), new Cell(c.indicator(), null, true)));
         }
@@ -285,9 +289,11 @@ public class NcdService {
     }
 
     /** True when every withheld condition cell is a primary small cell (no complementary cell among them), so the published total would let them be reconstructed. */
-    static boolean totalRevealsWithheld(Map<String, Long> byCondition, List<Cell> conditionCells) {
+    static boolean totalRevealsWithheld(Map<String, Long> byCondition, List<Cell> conditionCells) { return totalRevealsWithheld(byCondition, conditionCells, SUPPRESSION_THRESHOLD); }
+
+    static boolean totalRevealsWithheld(Map<String, Long> byCondition, List<Cell> conditionCells, int threshold) {
         List<Cell> withheld = conditionCells.stream().filter(Cell::suppressed).toList();
-        return !withheld.isEmpty() && withheld.stream().allMatch(c -> byCondition.get(c.indicator()) < SUPPRESSION_THRESHOLD);
+        return !withheld.isEmpty() && withheld.stream().allMatch(c -> byCondition.get(c.indicator()) < threshold);
     }
 
     static MonitoringView latestVerifiedControl(List<MonitoringView> ms) {
@@ -297,15 +303,19 @@ public class NcdService {
     }
 
     /** due = attended + overdue, so the three are disclosed together: if any is withheld, every non-zero one is withheld (complementary suppression). */
-    static List<Cell> followUpCells(long due, long attended, long overdue) {
-        List<Cell> g = List.of(cell("FOLLOW_UP_DUE", due), cell("FOLLOW_UP_ATTENDED", attended), cell("FOLLOW_UP_OVERDUE", overdue));
+    static List<Cell> followUpCells(long due, long attended, long overdue) { return followUpCells(due, attended, overdue, SUPPRESSION_THRESHOLD); }
+
+    static List<Cell> followUpCells(long due, long attended, long overdue, int threshold) {
+        List<Cell> g = List.of(cell("FOLLOW_UP_DUE", due, threshold), cell("FOLLOW_UP_ATTENDED", attended, threshold), cell("FOLLOW_UP_OVERDUE", overdue, threshold));
         if (g.stream().noneMatch(Cell::suppressed)) return g;
         return g.stream().map(c -> c.suppressed() || c.value() == 0 ? c : new Cell(c.indicator(), null, true)).toList();
     }
 
     /** Small cells (1 to threshold-1) are withheld; zero is a true zero and is shown. */
-    static Cell cell(String name, long value) {
-        boolean small = value > 0 && value < SUPPRESSION_THRESHOLD;
+    static Cell cell(String name, long value) { return cell(name, value, SUPPRESSION_THRESHOLD); }
+
+    static Cell cell(String name, long value, int threshold) {
+        boolean small = value > 0 && value < threshold;
         return new Cell(name, small ? null : value, small);
     }
 

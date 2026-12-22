@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.programmes;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.healthcore.mpi.match.FellegiSunterMatcher;
 import com.opeshealth.healthcore.mpi.match.FellegiSunterMatcher.Person;
 import com.opeshealth.medisentria.foundation.*;
@@ -429,9 +430,10 @@ public class ChildHealthService {
         referred = db.queryForObject("select count(*)" + refFrom + " and r.occurred_at::date between ? and ?", Long.class, t(p), areaCode, areaCode, start, end);
         completed = db.queryForObject("select count(*)" + refFrom + " and o.outcome='COMPLETED' and o.occurred_at::date between ? and ?", Long.class, t(p), areaCode, areaCode, start, end);
         overdue = db.queryForObject("select count(*)" + refFrom + " and r.occurred_at::date between ? and ? and o.referral_id is null and r.due_on < current_date", Long.class, t(p), areaCode, areaCode, start, end);
-        List<Cell> cells = List.of(ChildHealthRules.cell("CHILDREN_REGISTERED", registered), ChildHealthRules.cell("CHILDREN_UNDER_FIVE", underFive),
-            ChildHealthRules.cell("CHILDREN_SCREENED", screened), ChildHealthRules.cell("REFERRALS_ASSIGNED", referred), ChildHealthRules.cell("REFERRALS_COMPLETED", completed),
-            ChildHealthRules.cell("REFERRALS_OVERDUE", overdue), ChildHealthRules.cell("IMMUNISATION_OVERDUE", immunisationOverdue));
+        int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
+        List<Cell> cells = List.of(ChildHealthRules.cell("CHILDREN_REGISTERED", registered, threshold), ChildHealthRules.cell("CHILDREN_UNDER_FIVE", underFive, threshold),
+            ChildHealthRules.cell("CHILDREN_SCREENED", screened, threshold), ChildHealthRules.cell("REFERRALS_ASSIGNED", referred, threshold), ChildHealthRules.cell("REFERRALS_COMPLETED", completed, threshold),
+            ChildHealthRules.cell("REFERRALS_OVERDUE", overdue, threshold), ChildHealthRules.cell("IMMUNISATION_OVERDUE", immunisationOverdue, threshold));
         var denominator = areaCode == null ? null : population.approvedDenominator(p.scope(), areaCode, UNDER_FIVE_BAND, "all", refYear);
         String coverage = denominator == null || cells.get(2).suppressed() ? null : String.format(Locale.ROOT, "%.1f", 100.0 * screened / denominator.population());
         String completion = referred == 0 || cells.get(3).suppressed() || cells.get(4).suppressed() ? null : String.format(Locale.ROOT, "%.1f", 100.0 * completed / referred);
@@ -439,7 +441,7 @@ public class ChildHealthService {
             (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), t(p), t(p), t(p));
         Optional<CriteriaView> c = inForce(p);
         audit.record(p, "CHILD_HEALTH_REPORT", "ch_report", PROGRAMME_REF, PURPOSE_NAME, "GENERATED");
-        return new Report(c.map(CriteriaView::versionLabel).orElse(null), c.map(CriteriaView::packVersion).orElse(null), start, end, areaCode, ChildHealthRules.SUPPRESSION_THRESHOLD, cells,
+        return new Report(c.map(CriteriaView::versionLabel).orElse(null), c.map(CriteriaView::packVersion).orElse(null), start, end, areaCode, threshold, cells,
             denominator != null, denominator == null ? null : denominator.source(), denominator == null ? null : denominator.referenceYear(), coverage, completion, unverified, watermark);
     }
 

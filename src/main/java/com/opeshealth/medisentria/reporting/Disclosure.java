@@ -39,8 +39,10 @@ public final class Disclosure {
     }
 
     /** A feed that never delivered is NO_DATA, not "no cases"; one silent for longer than the limit is STALE. */
-    public static String freshness(Instant lastReceived, Instant now) {
+    public static String freshness(Instant lastReceived, Instant now) { return freshness(lastReceived, now, STALE_AFTER); }
+
+    public static String freshness(Instant lastReceived, Instant now, Duration staleAfter) {
         if (lastReceived == null) return "NO_DATA";
-        return Duration.between(lastReceived, now).compareTo(STALE_AFTER) > 0 ? "STALE" : "FRESH";
+        return Duration.between(lastReceived, now).compareTo(staleAfter) > 0 ? "STALE" : "FRESH";
     }
 }

@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.surveillance;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.reporting.Disclosure;
@@ -291,12 +292,13 @@ public class OneHealthService {
         raw.put("ONE_HEALTH_INCIDENT_LINKS", none ? null : in.stream().mapToLong(v -> v.incidents().size()).sum());
         Map<String, Long> grid = new TreeMap<>();
         for (SignalView v : in) grid.merge(v.sector() + "|" + v.status(), 1L, Long::sum);
-        List<Disclosure.Figure> figures = Disclosure.apply(raw, Disclosure.DEFAULT_THRESHOLD);
-        Set<String> hidden = complementarySuppression(grid, figures);
+        int threshold = Settings.smallCountThreshold(db, t);
+        List<Disclosure.Figure> figures = Disclosure.apply(raw, threshold);
+        Set<String> hidden = complementarySuppression(grid, figures, threshold);
         if (hidden.contains(ALL_FIGURES)) figures = figures.stream().map(f -> SIGNAL_GROUP.contains(f.key()) && "OK".equals(f.status()) ? new Disclosure.Figure(f.key(), null, "SUPPRESSED") : f).toList();
         List<Row> rows = new ArrayList<>();
         grid.forEach((k, n) -> { boolean small = hidden.contains(k); String[] x = k.split("\\|"); rows.add(new Row(x[0], x[1], small ? null : n, small)); });
-        return new Report(DEFINITION_VERSION, watermark, Disclosure.freshness(watermark, Instant.now()), figures, rows);
+        return new Report(DEFINITION_VERSION, watermark, Disclosure.freshness(watermark, Instant.now(), Settings.feedStaleAfter(db, t)), figures, rows);
     }
 
     /**
@@ -327,9 +329,11 @@ public class OneHealthService {
      * a line holding exactly one suppressed cell would let it be recovered by subtraction, so the smallest other non-zero cell of that line is suppressed too. If no such
      * cell exists the totals themselves are withheld (returned as {@link #ALL_FIGURES}). Repeats until stable. Returns the suppressed cell keys.
      */
-    static Set<String> complementarySuppression(Map<String, Long> grid, List<Disclosure.Figure> figures) {
+    static Set<String> complementarySuppression(Map<String, Long> grid, List<Disclosure.Figure> figures) { return complementarySuppression(grid, figures, Disclosure.DEFAULT_THRESHOLD); }
+
+    static Set<String> complementarySuppression(Map<String, Long> grid, List<Disclosure.Figure> figures, int threshold) {
         Set<String> hidden = new HashSet<>();
-        grid.forEach((k, n) -> { if (n > 0 && n < Disclosure.DEFAULT_THRESHOLD) hidden.add(k); });
+        grid.forEach((k, n) -> { if (n > 0 && n < threshold) hidden.add(k); });
         Set<String> published = new HashSet<>();
         for (Disclosure.Figure f : figures) if ("OK".equals(f.status()) && FIGURE_COLUMNS.containsKey(f.key())) published.add(f.key());
         boolean changed = true;

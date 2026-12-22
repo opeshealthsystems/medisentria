@@ -12,7 +12,14 @@ import org.springframework.security.oauth2.jwt.Jwt;
  * Roles are NOT taken from the token: authorisation comes from approved access grants (CORE-07).
  */
 public record Principal(Scope scope, String jti, Instant issuedAt, Instant authTime, Set<String> amr, String deviceId) {
-    static final long STEP_UP_WINDOW_SECONDS = 900;
+    static final long STEP_UP_CEILING_SECONDS = 900;
+    private static volatile long stepUpWindowSeconds = STEP_UP_CEILING_SECONDS;
+
+    /** Deployment configuration only; a window longer than the ceiling is impossible. */
+    public static void configureStepUpWindow(long seconds) {
+        if (seconds <= 0 || seconds > STEP_UP_CEILING_SECONDS) throw new IllegalStateException("Step-up window must be at most " + STEP_UP_CEILING_SECONDS + " seconds");
+        stepUpWindowSeconds = seconds;
+    }
 
     public static Principal from(Jwt jwt) {
         Scope scope = Scope.from(jwt);
@@ -34,6 +41,6 @@ public record Principal(Scope scope, String jti, Instant issuedAt, Instant authT
     /** Step-up: the issuer asserted multi-factor authentication recently. */
     public boolean hasStepUp(Instant now) {
         return amr.contains("mfa") && authTime != null
-            && !authTime.isBefore(now.minusSeconds(STEP_UP_WINDOW_SECONDS)) && !authTime.isAfter(now.plusSeconds(60));
+            && !authTime.isBefore(now.minusSeconds(stepUpWindowSeconds)) && !authTime.isAfter(now.plusSeconds(60));
     }
 }

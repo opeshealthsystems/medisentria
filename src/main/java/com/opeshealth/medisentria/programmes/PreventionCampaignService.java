@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.programmes;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.reporting.Disclosure;
@@ -375,7 +376,7 @@ public class PreventionCampaignService {
         Instant watermark = all.isEmpty() ? null : db.queryForObject("select max(created_at) from pc_delivery where tenant_id=? and campaign_id = any(?)",
             (rs, n) -> rs.getObject(1, java.time.OffsetDateTime.class) == null ? null : rs.getObject(1, java.time.OffsetDateTime.class).toInstant(), t,
             all.stream().map(CampaignView::campaignId).toArray(UUID[]::new));
-        return new Report(DEFINITION_VERSION, watermark, Disclosure.freshness(watermark, Instant.now()), rounds, ex);
+        return new Report(DEFINITION_VERSION, watermark, Disclosure.freshness(watermark, Instant.now(), Settings.feedStaleAfter(db, t)), rounds, ex);
     }
 
     // ---- Governed export of the coverage report (aggregate round rows only; never cohort or person references). ----

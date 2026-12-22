@@ -1,5 +1,7 @@
 package com.opeshealth.medisentria.logistics;
 
+import com.opeshealth.medisentria.foundation.settings.Settings;
+import com.opeshealth.medisentria.foundation.settings.Setting;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
 import java.math.BigDecimal;
@@ -180,18 +182,23 @@ public class CommodityService {
 
     private static final String SNAP_COLS = "s.snapshot_id,s.product_code,s.lot_ref,s.location_ref,s.quantity,s.unit,s.observed_at,s.source_version,s.expiry_date,s.avg_daily_use,s.normalization,s.base_quantity,s.base_unit,s.received_by,s.received_at,"
         + "not exists (select 1 from cm_snapshot n where n.tenant_id=s.tenant_id and n.product_code=s.product_code and n.lot_ref=s.lot_ref and n.location_ref=s.location_ref and n.source_version>s.source_version)";
-    private static SnapshotView snapRow(ResultSet rs, Instant now) throws SQLException {
+    private CommodityRules.Limits limits(UUID t) {
+        return new CommodityRules.Limits(Settings.value(db, t, Setting.STOCK_STALE_DAYS), Settings.value(db, t, Setting.EXPIRY_RISK_DAYS),
+            Settings.value(db, t, Setting.MIN_DAYS_OF_STOCK), Settings.value(db, t, Setting.MAX_DAYS_OF_STOCK));
+    }
+    private static SnapshotView snapRow(ResultSet rs, Instant now, CommodityRules.Limits limits) throws SQLException {
         BigDecimal base = rs.getBigDecimal(12), use = rs.getBigDecimal(10);
         Instant observed = rs.getTimestamp(7).toInstant();
         LocalDate expiry = rs.getDate(9) == null ? null : rs.getDate(9).toLocalDate();
         Long dos = CommodityRules.daysOfStock(base, use);
         String norm = rs.getString(11);
         return new SnapshotView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getBigDecimal(5), rs.getString(6), observed, rs.getLong(8), expiry, use, norm, base, rs.getString(13),
-            dos, CommodityRules.status(norm, base, observed, expiry, dos, now), CommodityRules.NORMALIZED.equals(norm) ? CommodityRules.health(dos) : CommodityRules.UNKNOWN, rs.getString(14), rs.getTimestamp(15).toInstant(), rs.getBoolean(16));
+            dos, CommodityRules.status(norm, base, observed, expiry, dos, now, limits), CommodityRules.NORMALIZED.equals(norm) ? CommodityRules.health(dos, limits) : CommodityRules.UNKNOWN, rs.getString(14), rs.getTimestamp(15).toInstant(), rs.getBoolean(16));
     }
     private SnapshotView snapshot(Principal p, UUID id) {
         Instant now = Instant.now();
-        var r = db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and s.snapshot_id=?", (rs, n) -> snapRow(rs, now), p.scope().tenantId(), id);
+        var limits = limits(p.scope().tenantId());
+        var r = db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and s.snapshot_id=?", (rs, n) -> snapRow(rs, now, limits), p.scope().tenantId(), id);
         if (r.isEmpty()) throw new FoundationExceptions.Missing();
         return r.getFirst();
     }
@@ -243,11 +250,12 @@ public class CommodityService {
         UUID t = p.scope().tenantId();
         Instant now = Instant.now();
         int size = 50;
+        var limits = limits(t);
         // Filtering, ordering and paging are done in SQL over the full current population; nothing is truncated before the status/search filter.
-        List<SnapshotView> rows = db.query(CURRENT_CTE + "select " + SNAP_COLS + " from st s where (?::text is null or s.status=?)"
+        List<SnapshotView> rows = db.query(currentCte(limits) + "select " + SNAP_COLS + " from st s where (?::text is null or s.status=?)"
             + " and (?::text is null or strpos(lower(s.product_code),lower(?))>0 or strpos(lower(s.lot_ref),lower(?))>0 or strpos(lower(s.location_ref),lower(?))>0)"
             + " order by s.product_code,s.location_ref,s.lot_ref,s.snapshot_id limit ? offset ?",
-            (rs, n) -> snapRow(rs, now), currentArgs(t, periodStart, periodEnd, locs, now, status, status, search, search, search, search, size + 1, from));
+            (rs, n) -> snapRow(rs, now, limits), currentArgs(t, periodStart, periodEnd, locs, now, status, status, search, search, search, search, size + 1, from));
         boolean more = rows.size() > size;
         return new Page(more ? rows.subList(0, size) : rows, more ? from + size : null, watermark(t, locs));
     }
@@ -257,19 +265,19 @@ public class CommodityService {
      * {@link CommodityRules} (status precedence, staleness window, expiry-risk horizon, stock-health horizon), so that filters, paging and report aggregates run over the whole population.
      * Parameters: tenant, periodStart x2, periodEnd x2, now x3.
      */
-    private static final String CURRENT_CTE = "with cur as (select s.*, case when s.avg_daily_use>0 then trunc(s.base_quantity/s.avg_daily_use)::bigint end as dos from cm_snapshot s where s.tenant_id=?"
+    private static String currentCte(CommodityRules.Limits limits) { return "with cur as (select s.*, case when s.avg_daily_use>0 then trunc(s.base_quantity/s.avg_daily_use)::bigint end as dos from cm_snapshot s where s.tenant_id=?"
         + " and not exists (select 1 from cm_snapshot n where n.tenant_id=s.tenant_id and n.product_code=s.product_code and n.lot_ref=s.lot_ref and n.location_ref=s.location_ref and n.source_version>s.source_version)"
         + " and (?::date is null or s.observed_at>=?::date) and (?::date is null or s.observed_at<(?::date + 1))"
         + " and (?::text[] is null or s.location_ref = any(?::text[]))),"
         + " st as (select cur.*, case when cur.normalization<>'" + CommodityRules.NORMALIZED + "' then '" + CommodityRules.UNIT_NOT_APPROVED + "'"
-        + " when cur.observed_at < ?::timestamptz - interval '" + CommodityRules.STALE_AFTER.toDays() + " days' then '" + CommodityRules.STALE + "'"
+        + " when cur.observed_at < ?::timestamptz - interval '" + limits.staleDays() + " days' then '" + CommodityRules.STALE + "'"
         + " when cur.base_quantity=0 then '" + CommodityRules.STOCKOUT + "'"
         + " when cur.expiry_date is not null and cur.expiry_date < (?::timestamptz at time zone 'UTC')::date then '" + CommodityRules.EXPIRED + "'"
-        + " when cur.expiry_date is not null and (cur.expiry_date - (?::timestamptz at time zone 'UTC')::date <= " + CommodityRules.EXPIRY_RISK_DAYS
+        + " when cur.expiry_date is not null and (cur.expiry_date - (?::timestamptz at time zone 'UTC')::date <= " + limits.expiryRiskDays()
         + " or (cur.dos is not null and cur.dos > cur.expiry_date - (?::timestamptz at time zone 'UTC')::date)) then '" + CommodityRules.EXPIRY_RISK + "'"
         + " else '" + CommodityRules.OK + "' end as status,"
-        + " case when cur.normalization<>'" + CommodityRules.NORMALIZED + "' or cur.dos is null then '" + CommodityRules.UNKNOWN + "' when cur.dos<" + CommodityRules.MIN_DAYS + " then '" + CommodityRules.UNDERSTOCK + "'"
-        + " when cur.dos>" + CommodityRules.MAX_DAYS + " then '" + CommodityRules.OVERSTOCK + "' else '" + CommodityRules.ADEQUATE + "' end as health from cur) ";
+        + " case when cur.normalization<>'" + CommodityRules.NORMALIZED + "' or cur.dos is null then '" + CommodityRules.UNKNOWN + "' when cur.dos<" + limits.minDays() + " then '" + CommodityRules.UNDERSTOCK + "'"
+        + " when cur.dos>" + limits.maxDays() + " then '" + CommodityRules.OVERSTOCK + "' else '" + CommodityRules.ADEQUATE + "' end as health from cur) "; }
     private static Object[] currentArgs(UUID t, LocalDate periodStart, LocalDate periodEnd, String[] locs, Instant now, Object... rest) {
         Timestamp n = Timestamp.from(now);
         List<Object> a = new ArrayList<>(List.of(t)); a.addAll(Arrays.asList(periodStart, periodStart, periodEnd, periodEnd, locs, locs, n, n, n, n)); a.addAll(Arrays.asList(rest));
@@ -292,10 +300,11 @@ public class CommodityService {
         if (locs != null && !Arrays.asList(locs).contains(s.locationRef())) throw gate.outOfScope(p, "COMMODITY_READ", "cm_snapshot", snapshotId.toString(), PURPOSE_NAME); // outside the caller's facilities: not found
         UUID t = p.scope().tenantId();
         Instant now = Instant.now();
+        var limits = limits(t);
         var history = db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and s.product_code=? and s.lot_ref=? and s.location_ref=? order by s.source_version desc",
-            (rs, n) -> snapRow(rs, now), t, s.productCode(), s.lotRef(), s.locationRef());
+            (rs, n) -> snapRow(rs, now, limits), t, s.productCode(), s.lotRef(), s.locationRef());
         var lots = db.query("select " + SNAP_COLS + " from cm_snapshot s where s.tenant_id=? and s.product_code=? and s.location_ref=? and not exists (select 1 from cm_snapshot n where n.tenant_id=s.tenant_id and n.product_code=s.product_code and n.lot_ref=s.lot_ref and n.location_ref=s.location_ref and n.source_version>s.source_version)"
-            + " order by s.expiry_date asc nulls last, s.lot_ref, s.snapshot_id", (rs, n) -> snapRow(rs, now), t, s.productCode(), s.locationRef());
+            + " order by s.expiry_date asc nulls last, s.lot_ref, s.snapshot_id", (rs, n) -> snapRow(rs, now, limits), t, s.productCode(), s.locationRef());
         var keyIds = history.stream().map(SnapshotView::snapshotId).toList();
         return new Detail(s, history, CommodityRules.fefo(lots, SnapshotView::lotRef, SnapshotView::expiryDate), redistributionsFor(t, keyIds));
     }
@@ -422,7 +431,8 @@ public class CommodityService {
         if (periodStart != null && periodEnd != null && periodEnd.isBefore(periodStart)) throw new IllegalArgumentException("Invalid period");
         UUID t = p.scope().tenantId();
         // Aggregates over the whole current population in SQL (no row cap). The median of days of stock matches CommodityRules.median: the mean of the two middle values, rounded down.
-        Object[] agg = db.queryForObject(CURRENT_CTE + "select count(*), count(*) filter (where normalization='" + CommodityRules.NORMALIZED + "'),"
+        var limits = limits(t);
+        Object[] agg = db.queryForObject(currentCte(limits) + "select count(*), count(*) filter (where normalization='" + CommodityRules.NORMALIZED + "'),"
             + " count(*) filter (where status='" + CommodityRules.UNIT_NOT_APPROVED + "'), count(*) filter (where status='" + CommodityRules.STALE + "'), count(*) filter (where status='" + CommodityRules.STOCKOUT + "'),"
             + " count(*) filter (where status='" + CommodityRules.EXPIRED + "'), count(*) filter (where status='" + CommodityRules.EXPIRY_RISK + "'),"
             + " count(*) filter (where health='" + CommodityRules.UNDERSTOCK + "'), count(*) filter (where health='" + CommodityRules.OVERSTOCK + "'),"

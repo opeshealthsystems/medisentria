@@ -1,0 +1,13 @@
+// Used only by the dependency-scan workflow: gathers every third-party jar that runs against production
+// (the application JAR, the separate migration process, the first-administrator tool) into build/shipped.
+rootProject {
+    afterEvaluate { p ->
+        p.tasks.register('collectShippedJars', Sync) {
+            from p.tasks.named('bootJar')
+            from p.configurations.named('migrationRuntimeClasspath')
+            from p.configurations.named('bootstrapRuntimeClasspath')
+            into p.layout.buildDirectory.dir('shipped')
+            duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+        }
+    }
+}

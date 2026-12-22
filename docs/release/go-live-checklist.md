@@ -39,7 +39,7 @@
 - [ ] IdP discovery at `<issuer>/.well-known/openid-configuration` must be reachable from users' browsers (CORS).
 
 ## 5. Tenant and first administrator
-- [ ] Tenant provisioning API exists (`/api/v1/administration/organisations/tenancies`, request/verify/approve) but the first grant cannot be created by the runtime login by design. In CI the first grants are inserted by a privileged connection (`dev/seed/synthetic-tenant.sql`, comments in file). Production bootstrap procedure: DECISION NEEDED (who runs a one-off privileged script, with two-person approval and audit record). Do not run `dev/seed`.
+- [ ] Create the first two administrators with `./gradlew bootstrapFirstAdmin` under a named operator and witness ([first-administrator.md](first-administrator.md)). Keep a signed record. Do not run `dev/seed`.
 - [ ] After bootstrap, the first administrator signs in via the real IdP and creates other grants through the app.
 
 ## 6. Web build and serving

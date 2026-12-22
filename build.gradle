@@ -9,6 +9,15 @@ repositories { mavenCentral() }
 // Separate tooling classpath: migration code and Flyway never enter bootJar.
 sourceSets {
     migration { resources.srcDir 'src/main/resources' }
+    // One-off first-administrator tool. Uses the application's own audit hashing; never enters bootJar.
+    bootstrap {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+configurations {
+    bootstrapImplementation.extendsFrom implementation
+    bootstrapRuntimeOnly.extendsFrom runtimeOnly
 }
 dependencies {
     implementation platform('org.springframework.boot:spring-boot-dependencies:4.0.0')
@@ -25,6 +34,7 @@ dependencies {
     runtimeOnly 'org.postgresql:postgresql'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation sourceSets.bootstrap.output
 }
 tasks.named('test') { useJUnitPlatform() }
 
@@ -35,5 +45,14 @@ tasks.register('migrateSchema', JavaExec) {
     dependsOn tasks.named('migrationClasses')
     classpath = sourceSets.migration.runtimeClasspath
     mainClass = 'com.opeshealth.medisentria.migration.SchemaMigration'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+}
+
+// Run once per new tenant, by a named operator with a named witness (docs/release/first-administrator.md).
+tasks.register('bootstrapFirstAdmin', JavaExec) {
+    group = 'database'
+    description = 'Create the first two administrators of a tenant that has no access grants'
+    classpath = sourceSets.bootstrap.runtimeClasspath
+    mainClass = 'com.opeshealth.medisentria.bootstrap.FirstAdminBootstrap'
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }

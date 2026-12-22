@@ -47,6 +47,8 @@ class EpisodeServiceIntegrationTest extends FoundationTestBase {
         var e2 = episodes.attach(c.as(c.district()), attach(s2.signalId(), null));
         assertEquals(e1.episodeId(), e2.episodeId(), "same person, same exact condition, inside the policy window: one episode");
         assertEquals(2, e2.signalIds().size()); assertEquals("CONFIRMED", e2.effectiveClassification());
+        assertEquals(java.time.LocalDate.ofInstant(now.minus(Duration.ofDays(5)), java.time.ZoneOffset.UTC), e2.episodeStart(), "the earliest report date when no onset was recorded");
+        assertEquals(List.of(1), e2.ruleVersions());
         var fixed = episodes.correct(c.as(c.district()), e2.episodeId(), "PROBABLE", "LAB_REVIEW");
         assertEquals("PROBABLE", fixed.effectiveClassification()); assertEquals("CONFIRMED", fixed.derivedClassification(), "the evidence-derived value is kept beside the correction");
         assertEquals("CLASSIFIED", svc.signalDetail(c.as(c.district()), s2.signalId()).state()); assertEquals("CONFIRMED", svc.signalDetail(c.as(c.district()), s2.signalId()).classification());

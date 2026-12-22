@@ -1,0 +1,74 @@
+import { jsx as _jsx, jsxs as _jsxs, Fragment as _Fragment } from "react/jsx-runtime";
+import { ConfirmButton } from '../components/ConfirmButton';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { api, downloadCsv } from '../api';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar, CheckboxField, Pager } from '../components/ui';
+import { usePagedList } from '../components/usePagedList';
+import { Page } from '../components/Page';
+import { useLoad } from '../components/useLoad';
+import { paths } from '../routes';
+import { useSession } from '../session';
+const R = '/governance/consent';
+const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
+const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
+const BASES = ['STATUTE', 'LEGAL_MANDATE', 'PUBLIC_TASK', 'CONSENT'];
+const tone = (s) => (s === 'ACTIVE' ? 'success' : s === 'SUSPENDED' ? 'warning' : s === 'RETIRED' ? 'neutral' : 'info');
+function State({ s }) { const { t } = useSession(); return _jsx(StatusBadge, { text: t(`igstate.${s}`), tone: tone(s) }); }
+export function ConsentWorkspace() {
+    const { t, can } = useSession();
+    const nav = useNavigate();
+    const key = useRequestKey();
+    const list = usePagedList(`${R}/policies`);
+    const create = useAction();
+    const [status, setStatus] = useState('');
+    const [search, setSearch] = useState('');
+    const [f, setF] = useState({ policyRef: '', version: '1', purposeCode: '', controllerRef: '', legalBasis: 'STATUTE', statutoryRef: '', statutoryRequired: false, scopeRef: '', recipientRef: '', retentionPolicy: '' });
+    const submit = async () => {
+        const body = { ...f, version: Number(f.version), statutoryRef: f.statutoryRef || null };
+        const policyId = key.forContent(body);
+        const v = await create.run(() => api('POST', `${R}/policies`, { policyId, ...body }));
+        if (v) {
+            key.done();
+            nav(paths.record('governanceConsent', v.policyId));
+        }
+    };
+    return (_jsxs(Page, { areaKey: "governanceConsent", kind: "workspace", title: t('nav.governanceConsent'), description: t('desc.governanceConsent'), children: [_jsx(Notice, { kind: "info", role: "note", children: t('igSourceNote') }), _jsxs(Section, { title: t('igList'), children: [_jsxs(FilterBar, { children: [_jsx(Field, { label: t('status'), children: (id) => _jsxs("select", { id: id, value: status, onChange: (e) => setStatus(e.target.value), children: [_jsx("option", { value: "", children: t('igAny') }), ['DRAFT', 'ACTIVE', 'SUSPENDED', 'RETIRED'].map((s) => _jsx("option", { value: s, children: t(`igstate.${s}`) }, s))] }) }), _jsx(Field, { label: t('igSearch'), children: (id) => _jsx("input", { id: id, value: search, onChange: (e) => setSearch(e.target.value) }) })] }), _jsx(Async, { load: list, children: (rows) => {
+                            const shown = rows.filter((x) => (!status || x.status === status) && (!search || `${x.policyRef} ${x.purposeCode} ${x.controllerRef}`.toLowerCase().includes(search.toLowerCase())));
+                            return shown.length === 0 ? _jsx("p", { className: "muted", children: t('igNone') }) : (_jsx(Table, { paged: true, caption: t('igList'), head: [t('igPolicyRef'), t('igVersion'), t('igPurpose'), t('igBasis'), t('status'), t('actions')], rows: shown.map((x) => [x.policyRef, String(x.version), x.purposeCode, t(`igbasis.${x.legalBasis}`), _jsx(State, { s: x.status }, "s"), _jsx(Link, { className: "btn small", to: paths.record('governanceConsent', x.policyId), children: t('openRecord') }, x.policyId)]) }));
+                        } }), _jsx(Pager, { list: list, count: list.data?.length ?? 0 })] }), can('governance.consent.register') && (_jsxs(Section, { title: t('igRegister'), children: [_jsx("p", { className: "muted", children: t('igRegisterHelp') }), _jsxs(Form, { busy: create.busy, submitLabel: t('igRegisterDo'), onSubmit: submit, children: [_jsx(Field, { label: t('igPolicyRef'), children: (id) => _jsx("input", { id: id, value: f.policyRef, pattern: CODE, onChange: (e) => setF({ ...f, policyRef: e.target.value }), required: true }) }), _jsx(Field, { label: t('igVersion'), children: (id) => _jsx("input", { id: id, type: "number", min: 1, value: f.version, onChange: (e) => setF({ ...f, version: e.target.value }), required: true }) }), _jsx(Field, { label: t('igPurpose'), children: (id) => _jsx("input", { id: id, value: f.purposeCode, pattern: CODE, onChange: (e) => setF({ ...f, purposeCode: e.target.value }), required: true }) }), _jsx(Field, { label: t('igController'), children: (id) => _jsx("input", { id: id, value: f.controllerRef, pattern: REF, onChange: (e) => setF({ ...f, controllerRef: e.target.value }), required: true }) }), _jsx(Field, { label: t('igBasis'), children: (id) => _jsx("select", { id: id, value: f.legalBasis, onChange: (e) => setF({ ...f, legalBasis: e.target.value }), children: BASES.map((b) => _jsx("option", { value: b, children: t(`igbasis.${b}`) }, b)) }) }), _jsx(Field, { label: t('igStatuteRef'), hint: t('igStatuteHint'), children: (id) => _jsx("input", { id: id, value: f.statutoryRef, pattern: REF, onChange: (e) => setF({ ...f, statutoryRef: e.target.value }) }) }), _jsx(CheckboxField, { label: t('igStatuteRequired'), checked: f.statutoryRequired, onChange: (v) => setF({ ...f, statutoryRequired: v }) }), _jsx(Field, { label: t('igScope'), children: (id) => _jsx("input", { id: id, value: f.scopeRef, maxLength: 200, onChange: (e) => setF({ ...f, scopeRef: e.target.value }), required: true }) }), _jsx(Field, { label: t('igRecipient'), children: (id) => _jsx("input", { id: id, value: f.recipientRef, pattern: REF, onChange: (e) => setF({ ...f, recipientRef: e.target.value }), required: true }) }), _jsx(Field, { label: t('igRetention'), children: (id) => _jsx("input", { id: id, value: f.retentionPolicy, pattern: CODE, onChange: (e) => setF({ ...f, retentionPolicy: e.target.value }), required: true }) })] }), create.status] }))] }));
+}
+export function ConsentRecordPage({ id }) {
+    const { t, lang, can } = useSession();
+    const base = `${R}/policies/${encodeURIComponent(id ?? '')}`;
+    const load = useLoad(() => api('GET', base), [id]);
+    const act = useAction();
+    const cKey = useRequestKey();
+    const kKey = useRequestKey();
+    const [cur, setCur] = useState(null);
+    const [ref, setRef] = useState('');
+    const [c, setC] = useState({ subjectRef: '', evidenceKind: 'LEGAL_MANDATE', sourceRef: '' });
+    const [k, setK] = useState({ subjectRef: '', caseType: 'ACCESS' });
+    const v = cur ?? load.data;
+    const run = async (path, body) => { const r = await act.run(() => api('POST', `${base}/${path}`, body)); if (r)
+        setCur(r); return r; };
+    const record = async () => { const consentId = cKey.forContent({ id, ...c }); if (await run('consents', { consentId, ...c }))
+        cKey.done(); };
+    const openCase = async () => { const caseId = kKey.forContent({ id, ...k }); if (await run('rights-cases', { caseId, ...k }))
+        kKey.done(); };
+    const author = can('governance.consent.register'), reviewer = can('governance.consent.review');
+    return (_jsxs(Page, { areaKey: "governanceConsent", kind: "record", title: t('recordTitle', { area: t('nav.governanceConsent') }), recordLabel: v ? `${v.policyRef} v${v.version}` : undefined, children: [_jsx(Async, { load: load, children: () => null }), v && (_jsxs(_Fragment, { children: [_jsxs(Section, { title: `${v.policyRef} · ${t('igVersion')} ${v.version}`, children: [_jsx(Notice, { kind: "info", role: "note", children: t('igSourceNote') }), _jsxs("dl", { className: "facts", children: [_jsx("dt", { children: t('status') }), _jsx("dd", { children: _jsx(State, { s: v.status }) }), _jsx("dt", { children: t('igPurpose') }), _jsx("dd", { children: v.purposeCode }), _jsx("dt", { children: t('igController') }), _jsx("dd", { children: v.controllerRef }), _jsx("dt", { children: t('igBasis') }), _jsxs("dd", { children: [t(`igbasis.${v.legalBasis}`), v.statutoryRef ? ` · ${v.statutoryRef}` : ''] }), _jsx("dt", { children: t('igStatuteRequired') }), _jsx("dd", { children: v.statutoryRequired ? t('igYes') : t('igNo') }), _jsx("dt", { children: t('igScope') }), _jsx("dd", { children: v.scopeRef }), _jsx("dt", { children: t('igRecipient') }), _jsx("dd", { children: v.recipientRef }), _jsx("dt", { children: t('igRetention') }), _jsx("dd", { children: v.retentionPolicy }), _jsx("dt", { children: t('igApproval') }), _jsx("dd", { children: v.approvalRef ?? t('igNotYet') }), _jsx("dt", { children: t('igCreatedBy') }), _jsxs("dd", { children: [v.createdBy, " \u00B7 ", when(v.createdAt, lang)] })] }), reviewer && v.status !== 'RETIRED' && (_jsxs(_Fragment, { children: [_jsx(Field, { label: t('igReference'), hint: t('igReviewHint'), children: (fid) => _jsx("input", { id: fid, value: ref, onChange: (e) => setRef(e.target.value), pattern: REF }) }), _jsxs("div", { className: "row-actions", "aria-live": "polite", children: [v.status !== 'ACTIVE' && _jsx("button", { className: "btn small", disabled: !ref || act.busy, onClick: () => run('state', { state: 'ACTIVE', approvalRef: ref }), children: t('igActivate') }), v.status === 'ACTIVE' && _jsx(ConfirmButton, { label: t('igSuspend'), disabled: !ref || act.busy, onConfirm: () => run('state', { state: 'SUSPENDED', approvalRef: ref }) }), _jsx(ConfirmButton, { label: t('igRetire'), disabled: !ref || act.busy, onConfirm: () => run('state', { state: 'RETIRED', approvalRef: ref }) })] })] })), act.status] }), _jsxs(Section, { title: t('igConsents'), children: [_jsx(Table, { caption: t('igConsents'), head: [t('igSubject'), t('igEvidence'), t('igSource'), t('status'), t('actions')], rows: (v.consents ?? []).map((x) => [x.subjectRef, t(`igev.${x.evidenceKind}`), x.sourceRef, x.withdrawn ? t('igWithdrawn') : t('igCurrent'),
+                                    author && !x.withdrawn && x.evidenceKind === 'CONSENT' ? _jsx(ConfirmButton, { className: "btn small", label: t('igWithdraw'), disabled: !ref || act.busy, onConfirm: () => run(`consents/${x.consentId}/withdraw`, { sourceRef: ref }) }, x.consentId) : '—']) }), author && v.status === 'ACTIVE' && (_jsxs(Form, { busy: act.busy, submitLabel: t('igRecordDo'), onSubmit: record, children: [_jsx(Field, { label: t('igSubject'), children: (fid) => _jsx("input", { id: fid, value: c.subjectRef, pattern: REF, onChange: (e) => setC({ ...c, subjectRef: e.target.value }), required: true }) }), _jsx(Field, { label: t('igEvidence'), children: (fid) => _jsx("select", { id: fid, value: c.evidenceKind, onChange: (e) => setC({ ...c, evidenceKind: e.target.value }), children: ['LEGAL_MANDATE', 'CONSENT'].map((x) => _jsx("option", { value: x, children: t(`igev.${x}`) }, x)) }) }), _jsx(Field, { label: t('igSource'), hint: t('igSourceHint'), children: (fid) => _jsx("input", { id: fid, value: c.sourceRef, pattern: REF, onChange: (e) => setC({ ...c, sourceRef: e.target.value }), required: true }) })] })), author && _jsx(Field, { label: t('igReference'), hint: t('igWithdrawHint'), children: (fid) => _jsx("input", { id: fid, value: ref, onChange: (e) => setRef(e.target.value), pattern: REF }) })] }), _jsxs(Section, { title: t('igNotices'), children: [_jsx("p", { className: "muted", children: t('igNoticesHelp') }), _jsx(Table, { caption: t('igNotices'), head: [t('igRecipient'), t('status'), t('actions')], rows: (v.notices ?? []).map((n) => [n.recipientRef, n.acknowledged ? `${t('igAcknowledged')} · ${n.receiptRef}` : t('igPending'),
+                                    author && !n.acknowledged ? _jsx("button", { className: "btn small", disabled: !ref || act.busy, onClick: () => run(`notices/${n.noticeId}/acknowledge`, { receiptRef: ref }), children: t('igAck') }, n.noticeId) : '—']) })] }), _jsxs(Section, { title: t('igRights'), children: [_jsx(Table, { caption: t('igRights'), head: [t('igSubject'), t('igCaseType'), t('status'), t('actions')], rows: (v.rightsCases ?? []).map((x) => [x.subjectRef, t(`igcase.${x.caseType}`), x.outcome ? t(`igout.${x.outcome}`) : t('igPending'),
+                                    reviewer && !x.outcome ? _jsx("span", { className: "row-actions", children: ['FULFILLED', 'RESTRICTED', 'REFUSED_LAWFUL_EVIDENCE'].map((o) => _jsx("button", { className: "btn small", disabled: !ref || act.busy, onClick: () => run(`rights-cases/${x.caseId}/decision`, { outcome: o, decisionRef: ref }), children: t(`igout.${o}`) }, o)) }, x.caseId) : '—']) }), reviewer && !author && v.status === 'RETIRED' && (v.rightsCases ?? []).some((x) => !x.outcome) && _jsx(Field, { label: t('igReference'), hint: t('igReviewHint'), children: (fid) => _jsx("input", { id: fid, value: ref, onChange: (e) => setRef(e.target.value), pattern: REF }) }), _jsx("p", { className: "muted", children: t('igErasureNote') }), author && (_jsxs(Form, { busy: act.busy, submitLabel: t('igCaseDo'), onSubmit: openCase, children: [_jsx(Field, { label: t('igSubject'), children: (fid) => _jsx("input", { id: fid, value: k.subjectRef, pattern: REF, onChange: (e) => setK({ ...k, subjectRef: e.target.value }), required: true }) }), _jsx(Field, { label: t('igCaseType'), children: (fid) => _jsx("select", { id: fid, value: k.caseType, onChange: (e) => setK({ ...k, caseType: e.target.value }), children: ['ACCESS', 'ERASURE', 'RESTRICTION', 'OBJECTION'].map((x) => _jsx("option", { value: x, children: t(`igcase.${x}`) }, x)) }) })] }))] })] }))] }));
+}
+export function ConsentReports() {
+    const { t } = useSession();
+    const r = useLoad(() => api('GET', `${R}/report`));
+    const exp = useAction();
+    return (_jsx(Page, { areaKey: "governanceConsent", kind: "reports", title: t('reportsTitle', { area: t('nav.governanceConsent') }), children: _jsx(Async, { load: r, children: (x) => (_jsxs(Section, { title: t('igSummary'), children: [_jsx(Table, { caption: t('igSummary'), head: [t('sumItem'), t('sumCount')], numeric: [1], rows: [
+                            [t('igRepPolicies'), String(x.policies)], [t('igstate.DRAFT'), String(x.draft)], [t('igstate.ACTIVE'), String(x.active)], [t('igstate.SUSPENDED'), String(x.suspended)], [t('igstate.RETIRED'), String(x.retired)],
+                            [t('igRepConsents'), String(x.consents)], [t('igRepWithdrawn'), String(x.withdrawn)], [t('igRepNoticesPending'), String(x.noticesPending)],
+                            [t('igRepRightsOpen'), String(x.rightsOpen)], [t('igRepRightsDecided'), String(x.rightsDecided)], [t('igRepErasureRestricted'), String(x.erasureRestricted)]
+                        ] }), _jsx("p", { className: "muted", children: t('igExportNote') }), _jsx("button", { className: "btn small", disabled: exp.busy, onClick: () => exp.run(() => downloadCsv(`${R}/export`, 'consent-policies.csv')), children: t('downloadCsvLabel') }), exp.status] })) }) }));
+}

@@ -293,6 +293,7 @@ export function NotificationsRecord({ id }: { id?: string }) {
             <dt>{t('notReceipt')}</dt><dd>{v.receiptRef ?? t('notNoReceipt')}</dd>
           </dl>
           <p><Link className="btn small" to={paths.record('surveillanceCases', v.signalId)}>{t('sigOpen')}</Link></p>
+          {!v.receiptRef && ['DRAFT', 'SENT', 'ESCALATED'].includes(v.state) && <Notice kind="warning">{t('notNotTransmitted')}</Notice>}
           {v.state === 'SENT' && !v.receiptRef && <Notice kind="info" role="status">{t('notSentNotDone')}</Notice>}
           <div className="row-actions" aria-live="polite">
             {v.state === 'DRAFT' && can('surveillance.notifications.send') && <>

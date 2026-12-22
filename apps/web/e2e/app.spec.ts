@@ -811,8 +811,9 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(page.getByText('Overdue').first()).toBeVisible();
     await page.goto(`/surveillance/notifications/records/${ID}`);
     await expect(page.getByText('Sent is not complete')).toBeVisible();
+    await expect(page.getByText('This system does not transmit notifications.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Escalate' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Send' })).toHaveCount(0); // no send right, and already sent
+    await expect(page.getByRole('button', { name: 'Record as sent' })).toHaveCount(0); // no send right, and already sent
     await page.goto('/surveillance/cases/reports');
     await expect(page.getByText('No data yet')).toBeVisible(); // missing latency is never shown as zero
     expect(new URL(page.url()).pathname).not.toMatch(CODE);

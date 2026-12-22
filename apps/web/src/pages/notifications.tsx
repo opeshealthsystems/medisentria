@@ -8,6 +8,7 @@ import { usePagedList } from '../components/usePagedList';
 import { parseLines } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Template { templateId: string; templateKey: string; version: number; channelClass: string; bodyEn: string; bodyFr: string; state: string; proposedBy: string }
 interface Attempt { attemptId: string; httpStatus: number; occurredAt: string }
@@ -162,6 +163,7 @@ export function CommsReports() {
             [t('ntFailures'), String(x.deliveryFailures)], [t('ntOnTime'), String(x.acknowledgedOnTime)], [t('ntLate'), String(x.acknowledgedLate)], [t('ntOverdue'), String(x.overdueUnacknowledged)],
             ...Object.entries(x.byState ?? {}).map(([k, n]) => [t(`ntst.${k}` as Key), String(n)])]} />
         </Section>)}</Async>
+      {r.data && <ReportExport path={`${N}/report/export`} filename="notifications-report.csv" />}
     </Page>
   );
 }

@@ -7,6 +7,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface EventView { kind: string; ref: string | null; actor: string; at: string }
 interface Incident { incidentId: string; serviceRef: string; tenantScope: string; severity: string; metricRef: string; sloTarget: number; observedValue: number; burnRate: number; status: string;
@@ -176,6 +177,7 @@ export function MonitoringReports() {
             [t('monrUptime'), String(Math.round(x.resources?.uptimeSeconds / 60))], [t('monrMeasured'), when(x.resources?.measuredAt, lang)]]} />
         </Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${A}/report/export${qs ? `?${qs}` : ''}`} filename="monitoring-report.csv" />}
     </Page>
   );
 }

@@ -35,4 +35,9 @@ class MonitoringController {
     @PostMapping("/incidents/{id}/review") IncidentView review(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReviewBody b) { return service.publishReview(Principal.from(jwt), id, b.reviewRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodStart,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodEnd) { return service.report(Principal.from(jwt), periodStart, periodEnd); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodStart,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodEnd) {
+        return exporter.csv(Principal.from(jwt), "monitoring-report", "system_monitoring", () -> service.report(Principal.from(jwt), periodStart, periodEnd));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

@@ -37,4 +37,8 @@ class NotificationController {
     @PostMapping("/messages/{id}/escalation") MessageView escalate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody EscalateBody b) { return service.escalate(Principal.from(jwt), id, b.toRecipient()); }
     @GetMapping("/inbox") ResponseEntity<List<MessageView>> inbox(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "en") String lang, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.inboxPage(Principal.from(jwt), lang, cursor, limit).response(); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "notifications-report", "communication", () -> service.report(Principal.from(jwt)));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

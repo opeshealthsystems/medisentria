@@ -30,4 +30,8 @@ class ExchangeController {
     @PostMapping("/outbound/{id}/requeue") OutboxView requeue(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.requeue(Principal.from(jwt), id); }
     @PostMapping("/outbound/{id}/acknowledgement") OutboxView ack(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AckBody b) { return service.acknowledge(Principal.from(jwt), id, b.receiptRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "exchanges-report", "data_exchange", () -> service.report(Principal.from(jwt)));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

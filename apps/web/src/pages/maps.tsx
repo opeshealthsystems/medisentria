@@ -8,6 +8,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Cell { areaCode: string; areaName: string; numerator: number | null; denominator: number | null; denominatorRef: string | null; ratePer100k: number | null; reportingFacilities: number; status: string }
 interface Snap { snapshotId: string; geographyVersionId: string; geographyAuthorityRef: string; geographyEffectiveFrom: string; level: string; indicatorRef: string; conditionCode: string | null; periodStart: string; periodEnd: string;
@@ -170,6 +171,7 @@ export function MapsReports() {
             <Table caption={t('mapPublishedGeo')} head={[t('mapGeographyUsed'), t('mapEffectiveFrom')]} rows={(x.geographies ?? []).map((g) => [g.authorityRef, g.effectiveFrom])} />)}
         </Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${P}/report/export`} filename="maps-report.csv" />}
     </Page>
   );
 }

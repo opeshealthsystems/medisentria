@@ -7,6 +7,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Figure { key: string; value: number | null; status: string; source: string; freshness: string }
 interface Feed { source: string; lastReceived: string | null; freshness: string }
@@ -95,6 +96,7 @@ export function ExportsReports() {
         <Section title={t('expSummary')}>
           <Table caption={t('expSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('exps.DRAFT'), String(x.drafts)], [t('exps.APPROVED'), String(x.approved)], [t('exps.SENT'), String(x.sent)], [t('exps.RECONCILED'), String(x.reconciled)], [t('exps.SEND_FAILED'), String(x.sendFailed)], [t('exps.REJECTED'), String(x.rejected)], [t('expSuperseded'), String(x.supersededRevisions)]]} />
         </Section>)}</Async>
+      {r.data && <ReportExport path={`${E}/report/export`} filename="report-exports-report.csv" />}
     </Page>
   );
 }

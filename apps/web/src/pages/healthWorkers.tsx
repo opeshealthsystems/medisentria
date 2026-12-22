@@ -9,6 +9,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface EventView { kind: string; ref: string | null; actor: string; at: string }
 interface Worker { workerId: string; practitionerRef: string; facilityRef: string; cadreCode: string; status: string; licenceRef: string | null; licenceExpiry: string | null; licenceStatus: string;
@@ -142,6 +143,7 @@ export function HealthWorkersReports() {
             [t('hwrExpired'), String(x.licenceExpired)], [t('hwrLicRevoked'), String(x.licenceRevoked)], [t('hwrExpiring', { n: x.expiringDays }), String(x.licenceExpiringSoon)], [t('hwrActiveInvalid'), String(x.activeWithInvalidLicence)],
             [t('hwrAsgExpiring', { n: x.expiringDays }), String(x.assignmentsExpiringSoon)], [t('hwrAsgLapsed'), String(x.assignmentsLapsed)]]} />
         </Section>)}</Async>
+      {r.data && <ReportExport path={`${A}/report/export`} filename="health-workers-report.csv" />}
     </Page>
   );
 }

@@ -7,6 +7,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Issue { issueId: string; ruleCode: string; sourceRef: string; severity: string; observed: string; state: string; owner: string | null; correctionRef: string | null; corrector: string | null; createdAt: string }
 interface Rep { unresolvedByRule: Record<string, number>; unresolvedBySeverity: Record<string, number>; resolved: number; detectedByMonth: Record<string, number> }
@@ -93,6 +94,7 @@ export function QualityReports() {
           <Table caption={t('dqTrend')} head={[t('perfPeriod'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.detectedByMonth ?? {}).map(([k, n]) => [k, String(n)])} />
         </Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${Q}/report/export`} filename="data-quality-report.csv" />}
     </Page>
   );
 }

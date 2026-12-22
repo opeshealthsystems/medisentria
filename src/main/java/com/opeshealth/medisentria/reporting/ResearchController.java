@@ -23,6 +23,9 @@ class ResearchController {
     @PostMapping RequestView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody ProposeCommand b) { return service.propose(Principal.from(jwt), b); }
     @GetMapping ResponseEntity<List<RequestView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "research-report", "research_evaluation", () -> service.report(Principal.from(jwt)));
+    }
     @GetMapping("/evaluations") ResponseEntity<List<EvaluationView>> evaluations(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.evaluationsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/evaluations") EvaluationView proposeEvaluation(@AuthenticationPrincipal Jwt jwt, @RequestBody EvaluationCommand b) { return service.proposeEvaluation(Principal.from(jwt), b); }
     @GetMapping("/evaluations/{id}") EvaluationView evaluation(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.evaluationDetail(Principal.from(jwt), id); }
@@ -35,4 +38,5 @@ class ResearchController {
     @PostMapping("/{id}/decision") RequestView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @PostMapping("/{id}/revocation") RequestView revoke(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody RevokeBody b) { return service.revoke(Principal.from(jwt), id, b.approvalRef()); }
     @PostMapping("/{id}/outputs") OutputView createOutput(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody OutputBody b) { return service.createOutput(Principal.from(jwt), b.outputId(), id, b.level(), b.period(), b.variables()); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

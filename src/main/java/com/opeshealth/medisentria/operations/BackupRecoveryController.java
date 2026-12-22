@@ -33,4 +33,8 @@ class BackupRecoveryController {
     @PostMapping("/records/{id}/restore") BackupView restore(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody RestoreBody b) { return service.restore(Principal.from(jwt), id, b.targetRef(), b.startedAt(), b.completedAt(), b.evidenceRef()); }
     @PostMapping("/records/{id}/exercise") BackupView exercise(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ExerciseBody b) { return service.exercise(Principal.from(jwt), id, b.sourceEvents(), b.replayedEvents(), b.ledgerConsistent(), b.evidenceRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "backups-report", "backup_recovery", () -> service.report(Principal.from(jwt)));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

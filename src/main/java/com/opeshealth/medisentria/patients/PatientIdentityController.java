@@ -44,4 +44,8 @@ class PatientIdentityController {
     @GetMapping("/permits") List<PermitView> permits(@AuthenticationPrincipal Jwt jwt) { return service.permits(Principal.from(jwt)); }
     @PostMapping("/permits") PermitView permit(@AuthenticationPrincipal Jwt jwt, @RequestBody PermitBody b) { return service.permit(Principal.from(jwt), b.permitId(), b.sourceNamespace(), b.permitRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "identity-patients-report", "patient_identity", () -> service.report(Principal.from(jwt)));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

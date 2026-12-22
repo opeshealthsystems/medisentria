@@ -9,6 +9,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface OutSummary { outputId: string; period: string; state: string; createdBy: string }
 interface Req { requestId: string; title: string; researchQuestion: string; protocolRef: string; ethicsRef: string; dataUseAgreementRef: string; recipientRef: string; variables: string[]; retentionDays: number; expiresOn: string;
@@ -246,6 +247,7 @@ export function ResearchReports() {
               rows={(x.expiringWithin30Days ?? []).map((s) => [s.title, s.expiresOn, <Link key={s.requestId} className="btn small" to={paths.record('analyticsResearch', s.requestId)}>{t('openRecord')}</Link>])} />)}
         </Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${R}/report/export`} filename="research-report.csv" />}
     </Page>
   );
 }

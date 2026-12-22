@@ -9,6 +9,7 @@ import { useLoad } from '../components/useLoad';
 import { parseLines } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Fixture { fixtureId: string; label: string; codeSystem: string; codeVersion: string; conditionCode: string; hoursToNotify: number | null; expectMatch: boolean; expectOnTime: boolean | null; passed: boolean | null }
 interface RunSummary { runId: string; total: number; failed: number; passed: boolean; at: string }
@@ -173,6 +174,7 @@ export function PacksReports() {
               rows={(x.approvals ?? []).map((a) => [a.programmeRef, a.versionLabel, a.clinicalSigner, a.authorityApprover ?? '—', a.approvalRef ?? '—'])} />)}
         </Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${P}/report/export`} filename="programme-definitions-report.csv" />}
     </Page>
   );
 }

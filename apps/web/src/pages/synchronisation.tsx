@@ -8,6 +8,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Device { deviceRef: string; label: string; operatorSubject: string; keyId: string; expiresAt: string; state: string; enrolledBy: string; lastLocalSeq: number }
 interface Tx { localSeq: number; subjectRef: string; baseVersion: number; finality: string; capturedAt: string; deviceHlc: string; serverHlc: string; outcome: string; reason: string | null; appliedVersion: number | null; receivedAt: string; resolution: string | null }
@@ -127,6 +128,7 @@ export function SyncReports() {
           {(x.rejectedDevices ?? []).length > 0 && <ul>{(x.rejectedDevices ?? []).map((d) => <li key={d}><Link to={paths.record('synchronisation', d)}>{t('syncRevokedDevice')}</Link></li>)}</ul>}
         </Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${S}/report/export`} filename="synchronisation-report.csv" />}
     </Page>
   );
 }

@@ -34,4 +34,14 @@ class PackController {
     @GetMapping("/active") ActiveAt activeAt(@AuthenticationPrincipal Jwt jwt, @RequestParam String programmeRef, @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) { return service.activeAt(Principal.from(jwt), programmeRef, date == null ? LocalDate.now() : date); }
     @GetMapping("/references") References references(@AuthenticationPrincipal Jwt jwt) { return service.references(Principal.from(jwt)); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "programme-definitions-report", "programme_definitions", () -> forExport(service.report(Principal.from(jwt))));
+    }
+    /** The CSV carries the approval references but never the names of the people who signed. */
+    record ApprovalLine(String programmeRef, UUID packId, String versionLabel, String approvalRef) {}
+    record ReportFile(long packs, java.util.Map<String, Long> byState, List<ActiveRow> active, List<ApprovalLine> approvals, long fixtureRuns, long failedFixtureRuns) {}
+    static ReportFile forExport(Report r) {
+        return new ReportFile(r.packs(), r.byState(), r.active(), r.approvals().stream().map(a -> new ApprovalLine(a.programmeRef(), a.packId(), a.versionLabel(), a.approvalRef())).toList(), r.fixtureRuns(), r.failedFixtureRuns());
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

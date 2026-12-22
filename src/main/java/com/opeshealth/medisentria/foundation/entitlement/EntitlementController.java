@@ -41,4 +41,9 @@ class EntitlementController {
     @GetMapping("/access") Access access(@AuthenticationPrincipal Jwt jwt, @RequestParam String orgRef, @RequestParam String feature) { return service.access(Principal.from(jwt), orgRef, feature); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodStart,
         @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodEnd) { return service.report(Principal.from(jwt), periodStart, periodEnd); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodStart,
+        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodEnd) {
+        return exporter.csv(Principal.from(jwt), "subscriptions-report", "subscription_licensing", () -> service.report(Principal.from(jwt), periodStart, periodEnd));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

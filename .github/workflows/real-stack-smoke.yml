@@ -56,7 +56,13 @@ jobs:
         if: always()
         env: { TEST_MIGRATION_DB_USER: smoke_admin, TEST_MIGRATION_DB_PASSWORD: synthetic-ci-only, APP_AUTH_ISSUER: 'http://127.0.0.1:9999/synthetic', APP_AUTH_JWKS_URI: 'http://127.0.0.1:9999/synthetic/jwks' }
         run: |
-          gradle --no-daemon :test --tests 'com.opeshealth.medisentria.surveillance.*' --tests 'com.opeshealth.medisentria.programmes.*' --tests 'com.opeshealth.medisentria.reporting.*' --tests 'com.opeshealth.medisentria.offline.*' --tests 'com.opeshealth.medisentria.notifications.*' --tests 'com.opeshealth.medisentria.workflow.*' --tests 'com.opeshealth.medisentria.forms.*' --tests 'com.opeshealth.medisentria.exchange.*' --tests 'com.opeshealth.medisentria.documents.*' --tests 'com.opeshealth.medisentria.portal.*' -x bootJar
+          # This step downloads the test-only dependencies, and Maven Central sometimes answers shared runners with 429.
+          # Retry only while no test has produced a result: a failing test is never run again.
+          for attempt in 1 2 3 4; do
+            gradle --no-daemon :test --tests 'com.opeshealth.medisentria.surveillance.*' --tests 'com.opeshealth.medisentria.programmes.*' --tests 'com.opeshealth.medisentria.reporting.*' --tests 'com.opeshealth.medisentria.offline.*' --tests 'com.opeshealth.medisentria.notifications.*' --tests 'com.opeshealth.medisentria.workflow.*' --tests 'com.opeshealth.medisentria.forms.*' --tests 'com.opeshealth.medisentria.exchange.*' --tests 'com.opeshealth.medisentria.documents.*' --tests 'com.opeshealth.medisentria.portal.*' -x bootJar && break
+            if compgen -G 'build/test-results/test/*.xml' > /dev/null || [ "$attempt" = 4 ]; then exit 1; fi
+            sleep $((attempt * 60))
+          done
           python3 - <<'PY'
           import glob, xml.etree.ElementTree as ET
           t=f=e=s=0

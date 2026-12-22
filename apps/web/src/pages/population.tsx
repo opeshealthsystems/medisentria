@@ -9,6 +9,7 @@ import { useLoad } from '../components/useLoad';
 import { parseLines } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Line { areaCode: string; ageBand: string; sex: string; population: number | null; ciLower: number | null; ciUpper: number | null; suppressed: boolean }
 interface Ver { versionId: string; referenceYear: number; kind: string; projection: boolean; source: string; method: string; projectionMethod: string | null; confidenceLevel: number; supersedesVersionId: string | null; supersessionReason: string | null;
@@ -170,6 +171,7 @@ export function PopulationReports() {
               rows={(x.staleVersions ?? []).map((s) => [String(s.referenceYear), String(s.ageYears), <Link key={s.versionId} className="btn small" to={paths.record('analyticsPopulation', s.versionId)}>{t('openRecord')}</Link>])} />)}
         </Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${P}/report/export?staleYears=${encodeURIComponent(years)}`} filename="population-report.csv" />}
     </Page>
   );
 }

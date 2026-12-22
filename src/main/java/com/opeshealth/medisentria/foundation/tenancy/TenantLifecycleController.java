@@ -34,4 +34,8 @@ class TenantLifecycleController {
     @PostMapping("/tenancies/{id}/entitlements") TenancyView amend(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AmendBody b) { return service.amend(Principal.from(jwt), id, b.productEntitlements(), b.continuityRef()); }
     @PostMapping("/tenancies/{id}/offboard") TenancyView offboard(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody OffboardBody b) { return service.offboard(Principal.from(jwt), id, b.exportRef(), b.revocationRef()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
+        return exporter.csv(Principal.from(jwt), "organisations-report", "tenant_lifecycle", () -> service.report(Principal.from(jwt)));
+    }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

@@ -8,6 +8,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { ReportExport } from '../components/ReportExport';
 
 interface Mon { monitoringId: string; runId: string; actuals: number[]; mae: number; intervalCoverage: number; toleranceMae: number; exceedsTolerance: boolean; recordedBy: string; recordedAt: string }
 interface Model { modelId: string; modelKey: string; modelVersion: string; indicatorKey: string; seasonLength: number; maxHorizon: number; purpose: string; inputs: string; assumptions: string; knownLimits: string;
@@ -294,6 +295,7 @@ export function ForecastingReports() {
             rows={Object.entries(x.sourceWatermarks ?? {}).map(([k, v]) => [t(`fcsource.${k}` as Key), v ? when(v, lang) : t('fcWatermarkUnknown')])} />
         </Section>
       </>)}</Async>
+      {r.data && <ReportExport path={`${P}/report/export`} filename="forecasting-report.csv" />}
     </Page>
   );
 }

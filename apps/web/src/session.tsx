@@ -5,8 +5,11 @@ import { endProviderSession, oidcConfigured } from './oidc';
 import { SIGN_IN_PATH } from './routes';
 import { clearUnsaved } from './hooks/unsavedRegistry';
 import { translate, type Key, type Lang } from './i18n';
+import { DEFAULT_PROFILE, loadProfile, type CountryProfile } from './profile';
 
 interface Session {
+  /** The installation's country and data controller. */
+  profile: CountryProfile;
   lang: Lang; setLang: (l: Lang) => void; t: (k: Key, v?: Record<string, string | number>) => string;
   token: string | null; subject: string | null; roles: string[]; capabilities: string[]; ready: boolean; unreachable: boolean; can: (key: string) => boolean;
   signIn: (token: string) => boolean; signOut: () => void;
@@ -30,6 +33,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [unreachable, setUnreachable] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
   const navigate = useNavigate();
+  const [profile, setProfile] = useState<CountryProfile>(DEFAULT_PROFILE);
+  useEffect(() => { let off = false; void loadProfile().then((p) => { if (!off) setProfile(p); }); return () => { off = true; }; }, []);
 
   // Any 401 during use: api() has already cleared the token, set the notice and aborted in-flight requests. Drop all
   // session state (the shell unmounts the page, so page state goes with it) and send the person to sign-in, keeping where they were.
@@ -65,7 +70,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [token]);
 
   const value = useMemo<Session>(() => ({
-    lang, setLang, t: (k, v) => translate(lang, k, v), token, subject: token ? decodeSubject(token) : null, roles, capabilities, ready, unreachable, can: (k) => capabilities.includes(k),
+    lang, setLang, t: (k, v) => translate(lang, k, { country: lang === 'fr' ? profile.countryNameFr : profile.countryNameEn, timezone: profile.timezone, currency: profile.currency, ...v }), profile, token, subject: token ? decodeSubject(token) : null, roles, capabilities, ready, unreachable, can: (k) => capabilities.includes(k),
     signIn: (raw) => {
       const clean = raw.trim();
       if (!decodeSubject(clean)) return false;
@@ -82,7 +87,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (oidcConfigured()) void endProviderSession().catch(() => undefined);
     },
     signedOut,
-  }), [lang, setLang, token, roles, capabilities, ready, unreachable, signedOut, navigate]);
+  }), [lang, setLang, token, roles, capabilities, ready, unreachable, signedOut, navigate, profile]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -45,7 +45,8 @@ public class GeographyService {
         Check.match(c.authorityRef(), Check.REF, "authorityRef");
         if (c.units() == null || c.units().isEmpty() || c.units().size() > 5000) throw new IllegalArgumentException("Invalid units");
         String res = c.versionId().toString();
-        if (!"CM".equals(c.countryCode())) throw gate.reject(p, "GEOGRAPHY_IMPORT", "geography_version", res, "registry_management", "COUNTRY_NOT_PERMITTED");
+        String country = com.opeshealth.medisentria.foundation.settings.CountryProfile.current().countryCode();
+        if (!country.equals(c.countryCode())) throw gate.reject(p, "GEOGRAPHY_IMPORT", "geography_version", res, "registry_management", "COUNTRY_NOT_PERMITTED");
         Map<String, UnitInput> byCode = new HashMap<>();
         for (UnitInput u : c.units()) {
             Check.required(u, "unit"); Check.match(u.code(), GEO_CODE, "code"); Check.text(u.name(), 200, "name");
@@ -71,7 +72,7 @@ public class GeographyService {
             throw new FoundationExceptions.Conflict("VERSION_ID_REUSED");
         }
         db.update("insert into geography_version(tenant_id,version_id,country_code,authority_ref,effective_from,source_hash,imported_by) values (?,?,?,?,?,?,?)",
-            p.scope().tenantId(), c.versionId(), "CM", c.authorityRef(), java.sql.Date.valueOf(c.effectiveFrom()), hash, p.actor());
+            p.scope().tenantId(), c.versionId(), country, c.authorityRef(), java.sql.Date.valueOf(c.effectiveFrom()), hash, p.actor());
         db.batchUpdate("insert into geography_unit(tenant_id,version_id,code,level,name,parent_code,valid_from,valid_to) values (?,?,?,?,?,?,?,?)",
             c.units().stream().map(u -> new Object[]{p.scope().tenantId(), c.versionId(), u.code(), u.level(), u.name().trim(), u.parentCode(),
                 java.sql.Date.valueOf(u.validFrom()), u.validTo() == null ? null : java.sql.Date.valueOf(u.validTo())}).toList());

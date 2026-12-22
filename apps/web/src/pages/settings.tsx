@@ -35,7 +35,7 @@ export function SettingsWorkspace() {
 }
 
 function SettingCard({ s, reload }: { s: Setting; reload: () => void }) {
-  const { t, lang, can, subject } = useSession();
+  const { t, lang, can, subject, profile } = useSession();
   const key = useRequestKey();
   const act = useAction();
   const [value, setValue] = useState('');
@@ -44,7 +44,7 @@ function SettingCard({ s, reload }: { s: Setting; reload: () => void }) {
   const [history, setHistory] = useState<Change[] | null>(null);
   const name = lang === 'fr' ? s.nameFr : s.nameEn;
   const unit = (n: number | string) => `${n} ${t(`setUnit.${s.unit}` as Key)}`;
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(lang === 'fr' ? 'fr-CM' : 'en-CM', { timeZone: 'Africa/Douala' }) : '—');
+  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(`${lang}-${profile.countryCode}`, { timeZone: profile.timezone }) : '—');
   const min = s.raiseOnly ? s.value : s.floor;
 
   const loadHistory = async () => { const h = await act.run(() => api<Change[]>('GET', `${S}/history/${s.key}`)); if (h) setHistory(h); };

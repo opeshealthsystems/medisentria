@@ -64,7 +64,8 @@ export function LanguagesRecordPage({ id }: { id?: string }) {
   const rel = useLoad(() => api<Release>('GET', `${A}/releases/${rid}`), [id]);
   const step = useAction();
   const [cur, setCur] = useState<Release | null>(null);
-  const [lf, setLf] = useState({ key: '', locale: 'en-CM', text: '' });
+  const { profile } = useSession();
+  const [lf, setLf] = useState({ key: '', locale: 'en', text: '' });
   const [df, setDf] = useState({ day: '', nameEn: '', nameFr: '' });
   const [approval, setApproval] = useState('');
   const [reason, setReason] = useState('');
@@ -90,11 +91,11 @@ export function LanguagesRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('lgLabels')}>
           {(v.labels ?? []).length === 0 ? <p className="muted">{t('lgNoLabels')}</p> : (
-            <Table caption={t('lgLabels')} head={[t('lgKey'), t('lgLanguage'), t('lgText')]} rows={(v.labels ?? []).map((l) => [l.key, t(l.locale === 'en-CM' ? 'lgEnglish' : 'lgFrench'), l.text])} />)}
+            <Table caption={t('lgLabels')} head={[t('lgKey'), t('lgLanguage'), t('lgText')]} rows={(v.labels ?? []).map((l) => [l.key, t(l.locale.startsWith('en-') ? 'lgEnglish' : 'lgFrench'), l.text])} />)}
           {editable && can('administration.languages.draft') && (
-            <Form busy={step.busy} submitLabel={t('lgAddLabel')} onSubmit={() => post('/labels', lf)}>
+            <Form busy={step.busy} submitLabel={t('lgAddLabel')} onSubmit={() => post('/labels', { ...lf, locale: `${lf.locale}-${profile.countryCode}` })}>
               <Field label={t('lgKey')}>{(fid) => <input id={fid} value={lf.key} onChange={(e) => setLf({ ...lf, key: e.target.value })} required pattern={CODE} />}</Field>
-              <Field label={t('lgLanguage')}>{(fid) => <select id={fid} value={lf.locale} onChange={(e) => setLf({ ...lf, locale: e.target.value })}><option value="en-CM">{t('lgEnglish')}</option><option value="fr-CM">{t('lgFrench')}</option></select>}</Field>
+              <Field label={t('lgLanguage')}>{(fid) => <select id={fid} value={lf.locale} onChange={(e) => setLf({ ...lf, locale: e.target.value })}><option value="en">{t('lgEnglish')}</option><option value="fr">{t('lgFrench')}</option></select>}</Field>
               <Field label={t('lgText')}>{(fid) => <input id={fid} value={lf.text} onChange={(e) => setLf({ ...lf, text: e.target.value })} required maxLength={500} />}</Field>
             </Form>)}
         </Section>

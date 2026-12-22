@@ -6,28 +6,29 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
-/** Pure rules for the Cameroon national policy release (CORE-24). */
+/** Pure rules for the national policy release (CORE-24). */
 public final class LocalisationRules {
     private LocalisationRules() {}
-    public static final String JURISDICTION = "CM";
-    public static final String TIMEZONE = "Africa/Douala";
-    public static final String CURRENCY = "XAF";
-    public static final List<String> LOCALES = List.of("en-CM", "fr-CM");
-    private static final ZoneId DOUALA = ZoneId.of(TIMEZONE);
+    private static com.opeshealth.medisentria.foundation.settings.CountryProfile.Profile profile() { return com.opeshealth.medisentria.foundation.settings.CountryProfile.current(); }
+    public static String jurisdiction() { return profile().countryCode(); }
+    public static String timezone() { return profile().timezone(); }
+    public static String currency() { return profile().currency(); }
+    public static int currencyMinorUnits() { return profile().currencyMinorUnits(); }
+    public static List<String> locales() { return profile().locales(); }
     private static final DateTimeFormatter DISPLAY = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    /** Returns a reason code when the requested setting would switch away from the supported Cameroon jurisdiction, otherwise null. Null inputs mean "use the national default". */
+    /** Returns a reason code when the requested setting would switch away from the installation's country profile, otherwise null. Null inputs mean "use the profile value". */
     public static String jurisdictionViolation(String jurisdiction, String timezone, String currency) {
-        if (jurisdiction != null && !JURISDICTION.equals(jurisdiction)) return "UNSUPPORTED_JURISDICTION";
-        if (timezone != null && !TIMEZONE.equals(timezone)) return "UNSUPPORTED_TIMEZONE";
-        if (currency != null && !CURRENCY.equals(currency)) return "UNSUPPORTED_CURRENCY";
+        if (jurisdiction != null && !jurisdiction().equals(jurisdiction)) return "UNSUPPORTED_JURISDICTION";
+        if (timezone != null && !timezone().equals(timezone)) return "UNSUPPORTED_TIMEZONE";
+        if (currency != null && !currency().equals(currency)) return "UNSUPPORTED_CURRENCY";
         return null;
     }
 
     /** Keys that lack an English or a French text, sorted. A key present in only one language is missing in the other; nothing is ever filled by fallback. */
     public static List<String> missingTranslations(Map<String, Set<String>> localesByKey) {
         List<String> out = new ArrayList<>();
-        for (var e : new TreeMap<>(localesByKey).entrySet()) if (!e.getValue().containsAll(LOCALES)) out.add(e.getKey());
+        for (var e : new TreeMap<>(localesByKey).entrySet()) if (!e.getValue().containsAll(locales())) out.add(e.getKey());
         return out;
     }
 
@@ -38,7 +39,7 @@ public final class LocalisationRules {
     }
 
     /** Display of a stored UTC instant in Africa/Douala local time. Storage stays UTC. */
-    public static String displayDouala(Instant instant) { return instant == null ? null : DISPLAY.format(instant.atZone(DOUALA)); }
+    public static String displayDouala(Instant instant) { return instant == null ? null : DISPLAY.format(instant.atZone(ZoneId.of(timezone()))); }
 
     /** Status from the latest event: DRAFT when none. */
     public static String status(String latestEvent) { return latestEvent == null ? "DRAFT" : latestEvent; }

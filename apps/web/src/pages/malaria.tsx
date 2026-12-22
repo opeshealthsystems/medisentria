@@ -148,6 +148,7 @@ export function MalariaRecordPage({ id }: { id?: string }) {
           <dl className="facts">
             <dt>{t('malStill')}</dt><dd>{v.stillConfirmed ? t('malStillYes') : t('malStillNo')}{v.caseClassification ? ` · ${label(STATE_LABELS, v.caseClassification, lang)}` : ''}</dd>
             <dt>{t('polVersion')}</dt><dd>{v.policyVersion}</dd>
+            <dt>{t('malEpisode')}</dt><dd>{can('surveillance.overview.read') ? <Link to={paths.record('surveillanceOverview', v.episodeId)}>{v.episodeId}</Link> : v.episodeId}</dd>
             <dt>{t('malOutcome')}</dt><dd>{v.latestOutcome ? label(STATE_LABELS, v.latestOutcome, lang) : t('malNoOutcome')}</dd>
             <dt>{t('malPossible')}</dt><dd>{(v.possibleRecurrences ?? []).length === 0 ? '—' : (v.possibleRecurrences ?? []).map((x) => <Link key={x} to={paths.record('programmesMalaria', x)}>{x.slice(0, 8)} </Link>)}</dd>
           </dl>

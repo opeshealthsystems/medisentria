@@ -25,5 +25,7 @@ public final class Check {
         if (value == null || !allowed.contains(value)) throw new IllegalArgumentException("Invalid " + field);
         return value;
     }
+    /** A 0-based page number within a sane bound. */
+    public static int page(int page) { if (page < 0 || page > 100_000) throw new IllegalArgumentException("Invalid page"); return page; }
     public static String placeholders(int count) { return String.join(",", java.util.Collections.nCopies(count, "?")); }
 }

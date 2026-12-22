@@ -5,6 +5,7 @@ import { api, downloadCsv } from '../api';
 import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
+import { HeldRows } from '../components/HeldRows';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
@@ -14,7 +15,7 @@ import { dictionaries, type Key, type Lang } from '../i18n';
 
 interface Release { releaseId: string; systemUri: string; version: string; edition: string; status: string; conceptCount: number; mappingCount: number; sourceLicence: string; contentSha256: string }
 interface Impact { added: string[]; removed: string[]; displayChanged: string[]; unmappedCodes: string[] }
-interface Concept { code: string; display: string; version: string }
+interface Concept { code: string; display: string; version: string; language?: string }
 
 export const SYSTEMS: [string, string][] = [
   ['http://loinc.org', 'LOINC'], ['http://snomed.info/sct', 'SNOMED CT'], ['http://hl7.org/fhir/sid/icd-10', 'ICD-10 (WHO)'],
@@ -112,6 +113,7 @@ export function CodeSetsRecord({ id }: { id?: string }) {
           </dl>
         </Section>
       )}
+      {r && <HeldRows<Concept> title={t('csHeld')} path={`/terminology/releases/${encodeURIComponent(r.releaseId)}/concepts`} head={[t('csHeldCode'), t('csHeldText'), t('csHeldLang')]} row={(c) => [c.code, c.display, c.language ?? '—']} />}
       <Section title={t('csImpact')}>
         <Async load={impact}>{(i) => <><p>{t('added')}: {(i.added ?? []).join(', ') || '–'}</p><p>{t('removed')}: {(i.removed ?? []).join(', ') || '–'}</p>
           <p>{t('displayChanged')}: {(i.displayChanged ?? []).join(', ') || '–'}</p><p>{t('unmappedCodes')}: {(i.unmappedCodes ?? []).join(', ') || '–'}</p></>}</Async>

@@ -154,6 +154,7 @@ export function CasesRecord({ id }: { id?: string }) {
             <dt>{t('sigCodeSystem')}</dt><dd>{v.codeSystem} {v.codeVersion}</dd>
             <dt>{t('sigEventTime')}</dt><dd>{when(v.eventTime, lang)}</dd><dt>{t('sigIngested')}</dt><dd>{when(v.ingestedAt, lang)} · {v.ingestedBy}</dd>
             <dt>{t('sigEvidence')}</dt><dd>{v.evidenceRef} ({v.sourceVersion})</dd>
+            <dt>{t('sigPatientLink')}</dt><dd>{v.patientLink}</dd>
           </dl>
           {v.state === 'QUARANTINED' && <Notice kind="info" role="status">{t('sigQuarantineNote')}</Notice>}
           <div className="row-actions" aria-live="polite">
@@ -281,6 +282,8 @@ export function NotificationsRecord({ id }: { id?: string }) {
   const [receipt, setReceipt] = useState('');
   const [reason, setReason] = useState('NO_RECEIPT');
   const v = current ?? n.data;
+  const signalId = v?.signalId;
+  const signal = useLoad(() => (signalId ? api<Signal>('GET', `${S}/signals/${encodeURIComponent(signalId)}`) : Promise.resolve(null)), [signalId]);
   const run = async (path: string, body: unknown) => { const r = await step.run(() => api<Notification>('POST', `${S}/notifications/${encodeURIComponent(id ?? '')}/${path}`, body)); if (r) setCurrent(r); };
   return (
     <Page areaKey="surveillanceNotifications" kind="record" title={t('recordTitle', { area: t('nav.surveillanceNotifications') })} recordLabel={v?.recipientRef}>
@@ -290,6 +293,7 @@ export function NotificationsRecord({ id }: { id?: string }) {
         <Section title={v.recipientRef}>
           <dl className="facts">
             <dt>{t('status')}</dt><dd><Badge state={v.state} /> {v.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />}</dd>
+            <dt>{t('sigCondition')}</dt><dd>{signal.data ? `${signal.data.conditionCode} (${signal.data.codeSystem} ${signal.data.codeVersion})` : '—'}</dd><dt>{t('notVersion')}</dt><dd>{v.version}</dd>
             <dt>{t('notDeadline')}</dt><dd>{when(v.deadline, lang)}</dd><dt>{t('polLegal')}</dt><dd>{v.legalBasis}</dd>
             <dt>{t('notRoute')}</dt><dd>{v.route ? label(STATE_LABELS, v.route, lang) : '—'}</dd>
             <dt>{t('notReceipt')}</dt><dd>{v.receiptRef ?? t('notNoReceipt')}</dd>

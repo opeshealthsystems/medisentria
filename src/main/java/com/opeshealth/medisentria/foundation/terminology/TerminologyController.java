@@ -25,6 +25,7 @@ class TerminologyController {
             .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportImpactCsv(Principal.from(jwt), id));
     }
     @GetMapping("/releases/{id}") TerminologyService.ReleaseView release(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.releaseById(Principal.from(jwt), id); }
+    @GetMapping("/releases/{id}/concepts") List<TerminologyService.ConceptView> concepts(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestParam(required = false) String search, @RequestParam(defaultValue = "0") int page) { return service.concepts(Principal.from(jwt), id, search, page); }
     @GetMapping("/releases/{id}/impact") TerminologyService.Impact impact(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.impact(Principal.from(jwt), id); }
     @PostMapping("/releases/{id}/publication") TerminologyService.ReleaseView publish(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ApprovalBody body) { return service.publish(Principal.from(jwt), id, body.approvalRef()); }
     @PostMapping("/rollbacks") TerminologyService.ReleaseView rollback(@AuthenticationPrincipal Jwt jwt, @RequestBody RollbackBody body) { return service.rollback(Principal.from(jwt), body.systemUri(), body.approvalRef()); }

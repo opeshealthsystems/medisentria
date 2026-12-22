@@ -82,4 +82,14 @@ class TerminologyServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> terminology.publish(principal(a.tenant(), subject("nobody")), id, "approval:x"));
         assertThrows(FoundationExceptions.Rejected.class, () -> terminology.rollback(principal(a.tenant(), a.reviewer()), CodeSystems.ICD10_WHO, "approval:r"), "nothing to roll back to");
     }
+
+    @Test void aReviewerSeesTheCodesOfAnUnpublishedRelease() {
+        Ctx c = ctx(), other = ctx(); UUID r = UUID.randomUUID();
+        terminology.importRelease(principal(c.tenant(), c.steward()), who(r, "2019", "Malaria", List.of()));
+        Principal reviewer = principal(c.tenant(), c.reviewer());
+        assertEquals(List.of("A00.0|en", "B50.9|en", "B50.9|fr"), terminology.concepts(reviewer, r, null, 0).stream().map(k -> k.code() + "|" + k.language()).toList());
+        assertEquals(List.of("Paludisme (synthetique)"), terminology.concepts(reviewer, r, "PALUD", 0).stream().map(TerminologyService.ConceptView::display).toList());
+        assertThrows(FoundationExceptions.Missing.class, () -> terminology.concepts(principal(other.tenant(), other.reviewer()), r, null, 0));
+        assertThrows(FoundationExceptions.Denied.class, () -> terminology.concepts(principal(c.tenant(), subject("none")), r, null, 0));
+    }
 }

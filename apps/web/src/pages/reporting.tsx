@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, apiPage } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { usePagedList, type PagedList } from '../components/usePagedList';
 import { ListFilters, useListFilters } from '../components/ListFilters';
@@ -111,6 +111,7 @@ export function ReportsRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
   const rep = useLoad(() => api<GReport>('GET', `${G}/submissions/${encodeURIComponent(id ?? '')}`), [id]);
+  const mappings = useLoad(() => apiPage<Mapping>(`${G}/mappings`));
   const step = useAction();
   const key = useRequestKey();
   const [current, setCurrent] = useState<GReport | null>(null);
@@ -127,6 +128,7 @@ export function ReportsRecordPage({ id }: { id?: string }) {
           <Notice kind="info" role="note">{t('grTestRoute')}</Notice>
           <dl className="facts">
             <dt>{t('grState')}</dt><dd><State state={v.state} /></dd>
+            <dt>{t('grMapping')}</dt><dd>{mappings.data?.items.find((m) => m.mappingId === v.mappingId)?.versionLabel ?? v.mappingId}</dd>
             <dt>{t('grRecipient')}</dt><dd>{v.recipientRef}</dd><dt>{t('grOrgUnit')}</dt><dd>{v.orgUnitRef}</dd><dt>{t('grDue')}</dt><dd>{when(v.dueAt, lang)}</dd>
           </dl>
           {v.detail && <p className="muted">{v.detail}</p>}

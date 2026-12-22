@@ -168,8 +168,8 @@ export function ImmunisationRecordPage({ id }: { id?: string }) {
         <Section title={t('imDoses')}>
           {(v.doses ?? []).length === 0 ? <p className="muted">{t('imNoDoses')}</p> : <>
             {can('programmes.immunisation.review') && <Field label={t('imReason')}>{(fid) => <input id={fid} value={voidReason} onChange={(e) => setVoidReason(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>}
-            <Table caption={t('imDoses')} head={[t('imVaccine'), t('imDose'), t('imWhen'), t('imSource'), t('imEvidence'), t('actions')]}
-              rows={(v.doses ?? []).map((d) => [d.vaccineCode, String(d.doseNumber), when(d.administeredAt, lang), label(STATE_LABELS, d.source, lang), d.evidenceRef,
+            <Table caption={t('imDoses')} head={[t('imVaccine'), t('imDose'), t('imWhen'), t('imBatchShown'), t('imFacilityShown'), t('imSource'), t('imEvidence'), t('actions')]}
+              rows={(v.doses ?? []).map((d) => [d.vaccineCode, String(d.doseNumber), when(d.administeredAt, lang), d.batchRef ?? '—', d.facilityRef, label(STATE_LABELS, d.source, lang), d.evidenceRef,
                 d.voided ? <span key="v" className="muted">{t('imVoided')}</span>
                   : can('programmes.immunisation.review') ? <ConfirmButton key={d.doseId} label={t('imVoid')} disabled={voidAct.busy || !voidReason} onConfirm={() => withdraw(d.doseId)} /> : ''])} />
             {voidAct.status}</>}

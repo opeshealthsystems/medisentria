@@ -69,6 +69,7 @@ async function stub(page: Page, caps: string[], extra: Record<string, Handler> =
     [/\/settings\/visible$/, json({ smallCountThreshold: 5 })],
     [/\/access\/grants$/, json([grant])], [/\/access\/grants\/[0-9a-f-]{36}$/, json({ grant, requestedAt: '2026-01-01T09:00:00Z', decisions: [{ state: 'APPROVED', actor: 'approver-1', approvalRef: 'approval:history-1', occurredAt: '2026-01-01T10:00:00Z' }] })], [/\/access\/report$/, json({ expiringWithin30Days: [grant], deniedAccessesByReason: { NO_ACTIVE_GRANT: 2 } })],
     [/\/facilities\/review-queue/, json({ items: [{ ...facility, licenceRef: 'LIC-1', representativeRef: 'REP-1' }], nextCursor: null })], [/\/facilities\/report$/, json({ verified: [{ ...facility, state: 'VERIFIED' }], licenceExpiringWithin60Days: [] })], [/\/facilities\/[0-9a-f-]{36}$/, json(facility)], [/\/api\/v1\/foundation\/facilities(\?.*)?$/, json([facility])],
+    [/\/geography\/versions\/[0-9a-f-]{36}\/units(\?.*)?$/, json([{ level: 'REGION', code: 'CE', name: 'Centre', parentCode: null, validFrom: '2026-01-01', validTo: null }])], [/\/terminology\/releases\/[0-9a-f-]{36}\/concepts(\?.*)?$/, json([{ systemUri: 'http://loinc.org', version: '1', code: '1-1', display: 'Synthetic wording', language: 'en', releaseId: ID }])],
     [/\/geography\/report$/, json({ versions: [version], unmappedFacilities: 1, unmappedFacilityRefs: [] })], [/\/geography\/versions\/[0-9a-f-]{36}$/, json(version)], [/\/terminology\/releases\/[0-9a-f-]{36}$/, json(release)], [/\/geography\/versions\/.*\/comparison$/, json({ added: ['CE'], removed: [], changed: [] })],
     [/\/terminology\/releases$/, json([release])], [/\/terminology\/history\?/, json([{ seq: 1, action: 'PUBLISH', releaseId: ID, previousReleaseId: null, approvalRef: 'approval:pub-1', actor: 'reviewer-1', occurredAt: '2026-01-01T10:00:00Z' }])], [/\/terminology\/releases\/.*\/impact$/, json({ added: ['1-1'], removed: [], displayChanged: [], unmappedCodes: [] })],
     [/\/audit\/register\/\d+$/, json(auditRow)], [/\/audit\/register\?/, json({ items: [auditRow], nextBeforeSeq: null })], [/\/audit\/coverage$/, json({ total: 5, allowed: 4, denied: 1, byAction: { ACCESS_LIST: 5 }, integrity: { valid: true, verifiedCount: 5, brokenAtSeq: null } })],
@@ -1011,6 +1012,15 @@ test.describe('facility performance pages (stubbed API; real-API evidence is in 
     await page.goto('/reports/facility-performance');
     await expect(page.getByRole('heading', { level: 1, name: 'Performance des formations sanitaires' })).toBeVisible();
   });
+});
+
+test('area versions and code-set releases list what they hold before anyone approves them', async ({ page }) => {
+  await stub(page, ['administrative-areas.read', 'code-sets.read']);
+  await signIn(page, '/sign-in');
+  await page.goto(`/administrative-areas/records/${ID}`);
+  await expect(page.getByRole('table', { name: 'Areas in this version' })).toContainText('Centre');
+  await page.goto(`/code-sets/records/${ID}`);
+  await expect(page.getByRole('table', { name: 'Codes in this release' })).toContainText('Synthetic wording');
 });
 
 test.describe('national dashboard pages (stubbed API; real-API evidence is in the real-stack run)', () => {

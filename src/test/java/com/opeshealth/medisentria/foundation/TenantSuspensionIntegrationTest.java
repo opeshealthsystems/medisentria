@@ -305,6 +305,7 @@ class TenantSuspensionIntegrationTest extends FoundationTestBase {
         UUID tenant = UUID.randomUUID();
         for (String type : List.of("SUSPENDED", "SUBJECT_REVOKED")) {
             String who = subject("usr");
+            grant(tenant, who, "surveillance_officer", "disease_surveillance");
             ok(call(tenant, who, "GET", "/api/v1/snapshot", null));
             adminSql("insert into identity_event(tenant_id,event_type,subject,actor,occurred_at) values (?,?,?,'fixture',now()+interval '1 minute')", tenant, type, who);
             assertEquals(403, call(tenant, who, "GET", "/api/v1/snapshot", null).statusCode());

@@ -204,8 +204,8 @@ public class MonitoringService {
     /** One keyset page of incident views in the period (the period runs in SQL). */
     private Keyset.Page<IncidentView> idsPage(Principal p, LocalDate from, LocalDate to, String cursor, Integer limit) {
         if (from != null && to != null && to.isBefore(from)) throw new IllegalArgumentException("Invalid periodEnd");
-        Timestamp a = from == null ? Timestamp.from(Instant.EPOCH) : Timestamp.from(from.atStartOfDay(ZoneOffset.UTC).toInstant());
-        Timestamp b = to == null ? Timestamp.from(Instant.parse("9999-01-01T00:00:00Z")) : Timestamp.from(to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant());
+        Timestamp a = from == null ? Timestamp.from(Instant.EPOCH) : Timestamp.from(from.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+        Timestamp b = to == null ? Timestamp.from(Instant.parse("9999-01-01T00:00:00Z")) : Timestamp.from(to.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
         return Keyset.ofIds(db, "mon_incident", "incident_id", "created_at", " and created_at>=? and created_at<?", p.scope().tenantId(), new Object[] { a, b }, cursor, limit, i -> view(p, i));
     }
 

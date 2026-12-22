@@ -2,6 +2,8 @@ package com.opeshealth.medisentria.reporting;
 
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
+import com.opeshealth.medisentria.foundation.settings.Setting;
+import com.opeshealth.medisentria.foundation.settings.Settings;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -28,8 +30,8 @@ public class PerformanceService {
     public record Facility(UUID facilityRef, String officialCode) {}
     public record Receipt(UUID receiptId, String reportRef, int reportedCases, String quality, Instant receivedAt, boolean onTime) {}
     public record TaskView(UUID taskId, UUID obligationId, String reasonCode, String assignedTo, String state, String createdBy) {}
-    public record ObligationView(UUID obligationId, UUID facilityRef, String officialCode, String period, int expected, Instant dueAt, boolean eligible, List<Receipt> receipts, String status, List<TaskView> tasks) {}
-    public record Row(UUID facilityRef, String officialCode, int expected, int received, String completenessPercent, int onTime, String timelinessPercent, Long casesReported, String status, long openTasks) {}
+    public record ObligationView(UUID obligationId, UUID facilityRef, String officialCode, String period, int expected, Instant dueAt, boolean eligible, List<Receipt> receipts, String status, List<TaskView> tasks, boolean unusual, Long usualCases) {}
+    public record Row(UUID facilityRef, String officialCode, int expected, int received, String completenessPercent, int onTime, String timelinessPercent, Long casesReported, String status, long openTasks, boolean unusual) {}
     public record Report(String period, List<Row> rows, long facilitiesNoReport, long excludedIneligible, String overallCompletenessPercent) {}
 
     private final JdbcTemplate db;
@@ -175,7 +177,26 @@ public class PerformanceService {
         else if (rec.size() < expected) status = "INCOMPLETE";
         else status = late || rec.stream().anyMatch(r -> r.quality().equals("INCOMPLETE")) ? "COMPLETE_BUT_LATE_OR_POOR" : "ON_TRACK";
         if (rec.isEmpty() && Instant.now().isBefore(due)) status = "NOT_YET_DUE";
-        return new ObligationView(id, fac, code.isEmpty() ? null : code.getFirst(), (String) h.getFirst()[1], expected, due, eligible(p.scope().tenantId(), fac), rec, status, tasks);
+        Long usual = usualCases(p.scope().tenantId(), fac, (String) h.getFirst()[1]);
+        boolean unusual = usual != null && rec.size() >= expected && unusual(rec.stream().mapToLong(Receipt::reportedCases).sum(), usual,
+            Settings.value(db, p.scope().tenantId(), Setting.UNUSUAL_REPORT_FACTOR), Settings.value(db, p.scope().tenantId(), Setting.UNUSUAL_REPORT_MIN_CASES));
+        return new ObligationView(id, fac, code.isEmpty() ? null : code.getFirst(), (String) h.getFirst()[1], expected, due, eligible(p.scope().tenantId(), fac), rec, status, tasks, unusual, usual);
+    }
+
+    /** Fewer earlier months than this say nothing about what is usual. */
+    static final int MIN_HISTORY = 3;
+    /** The median monthly cases of the facility's last 12 fully reported months before this one; null when there are too few to judge. */
+    private Long usualCases(UUID tenant, UUID facility, String period) {
+        List<Long> past = db.queryForList("select sum(r.reported_cases)::bigint from perf_obligation o join perf_receipt r on r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id where o.tenant_id=? and o.facility_ref=? and o.period<?"
+            + " group by o.period,o.expected_count having count(*)>=o.expected_count order by o.period desc limit 12", Long.class, tenant, facility, period).stream().sorted().toList();
+        if (past.size() < MIN_HISTORY) return null;
+        int mid = past.size() / 2;
+        return past.size() % 2 == 1 ? past.get(mid) : Math.round((past.get(mid - 1) + past.get(mid)) / 2.0);
+    }
+    /** A question for a person, never a correction: the report is kept and counted as sent. */
+    static boolean unusual(long cases, long usual, int factor, int minDifference) {
+        if (Math.abs(cases - usual) < minDifference) return false;
+        return cases >= usual * factor || cases * factor <= usual;
     }
 
     @Transactional(readOnly = true)
@@ -191,7 +212,7 @@ public class PerformanceService {
             boolean none = got == 0;
             if (none && !o.status().equals("NOT_YET_DUE")) noReport++;
             expectedAll += o.expected(); receivedAll += got;
-            rows.add(new Row(o.facilityRef(), o.officialCode(), o.expected(), got, pct(got, o.expected()), onTime, got == 0 ? null : pct(onTime, got), none ? null : o.receipts().stream().mapToLong(Receipt::reportedCases).sum(), o.status(), o.tasks().stream().filter(t -> !t.state().equals("VERIFIED")).count()));
+            rows.add(new Row(o.facilityRef(), o.officialCode(), o.expected(), got, pct(got, o.expected()), onTime, got == 0 ? null : pct(onTime, got), none ? null : o.receipts().stream().mapToLong(Receipt::reportedCases).sum(), o.status(), o.tasks().stream().filter(t -> !t.state().equals("VERIFIED")).count(), o.unusual()));
         }
         return new Report(period, rows, noReport, excluded, expectedAll == 0 ? null : pct(receivedAll, expectedAll));
     }

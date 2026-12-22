@@ -94,7 +94,7 @@ public class ColdChainService {
         var r = db.query("select s.location_ref,(select max(received_at) from cc_reading x where x.tenant_id=s.tenant_id and x.sensor_ref=s.sensor_ref) from cc_sensor s where s.tenant_id=? and s.sensor_ref=?",
             (rs, n) -> new Object[] { rs.getString(1), rs.getTimestamp(2) == null ? null : rs.getTimestamp(2).toInstant() }, t, sensorRef);
         if (r.isEmpty()) throw new FoundationExceptions.Missing();
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now();
         var cal = db.query("select calibration_ref,valid_from,valid_until from cc_calibration where tenant_id=? and sensor_ref=? and valid_from<=? and valid_until>=? order by seq desc limit 1",
             (rs, n) -> new Object[] { rs.getString(1), rs.getDate(3).toLocalDate(), rs.getDate(2).toLocalDate() }, t, sensorRef, today, today);
         Instant last = (Instant) r.getFirst()[1];
@@ -292,7 +292,7 @@ public class ColdChainService {
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         boolean registered = !db.queryForList("select 1 from cc_sensor where tenant_id=? and sensor_ref=?", Integer.class, t, sensorRef).isEmpty();
-        LocalDate day = observedAt.atZone(ZoneOffset.UTC).toLocalDate();
+        LocalDate day = observedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate();
         var cal = registered ? db.query("select calibration_ref,valid_from,valid_until from cc_calibration where tenant_id=? and sensor_ref=? and valid_from<=? and valid_until>=? order by seq desc limit 1",
             (rs, n) -> new Object[] { rs.getString(1), rs.getDate(2).toLocalDate(), rs.getDate(3).toLocalDate() }, t, sensorRef, day, day) : List.<Object[]>of();
         SensorState state = ColdChainRules.sensorState(registered, day, cal.isEmpty() ? null : (LocalDate) cal.getFirst()[1], cal.isEmpty() ? null : (LocalDate) cal.getFirst()[2]);

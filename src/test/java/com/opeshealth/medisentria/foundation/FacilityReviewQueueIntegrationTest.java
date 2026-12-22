@@ -33,7 +33,7 @@ class FacilityReviewQueueIntegrationTest extends FoundationTestBase {
         return new Ctx(tenant, registrar, steward, reviewer);
     }
     private static SubmitCommand cmd(UUID ref, String code) {
-        return new SubmitCommand(ref, 1, code, "licence:q-" + code, LocalDate.now(ZoneOffset.UTC).plusDays(200), "SYN-D1", "rep:q-" + code);
+        return new SubmitCommand(ref, 1, code, "licence:q-" + code, LocalDate.now().plusDays(200), "SYN-D1", "rep:q-" + code);
     }
 
     @Test void queueListsPendingStatesOldestFirstWithCursorAndStateFilter() { // CORE-03-T01

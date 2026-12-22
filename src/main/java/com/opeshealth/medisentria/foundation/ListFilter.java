@@ -2,11 +2,10 @@ package com.opeshealth.medisentria.foundation;
 
 import java.sql.Timestamp;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Locale;
 
 /**
- * The shared filters of a work list: a period (whole days, UTC, both ends included), a status and a text search. Bound from the query parameters from, to, status and search.
+ * The shared filters of a work list: a period (whole days on the country's clock, both ends included), a status and a text search. Bound from the query parameters from, to, status and search.
  * Bad values are refused (400), never ignored, so a filtered list can not silently show everything. Authorisation and scope stay in each service.
  */
 public record ListFilter(String from, String to, String status, String search) {
@@ -23,7 +22,7 @@ public record ListFilter(String from, String to, String status, String search) {
         if (blank(v)) return null;
         try { return LocalDate.parse(v); } catch (java.time.format.DateTimeParseException e) { throw new IllegalArgumentException("Invalid " + field); }
     }
-    private static Timestamp start(LocalDate d) { return d == null ? null : Timestamp.from(d.atStartOfDay(ZoneOffset.UTC).toInstant()); }
+    private static Timestamp start(LocalDate d) { return d == null ? null : Timestamp.from(d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()); }
 
     /** Period predicate on one timestamp column (starts with " and "); bind with periodBinds(). */
     public static String period(String column) { return " and (?::timestamptz is null or " + column + ">=?::timestamptz) and (?::timestamptz is null or " + column + "<?::timestamptz) "; }

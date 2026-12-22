@@ -27,9 +27,9 @@ class PreventionCampaignIntegrationTest extends FoundationTestBase {
     @Autowired GeographyService geography;
 
     private static final String P = "prevention_campaigns";
-    private static final int YEAR = LocalDate.now(ZoneOffset.UTC).getYear() - 1;
-    private static final LocalDate START = LocalDate.now(ZoneOffset.UTC).minusDays(5), END = LocalDate.now(ZoneOffset.UTC).plusDays(5);
-    private static LocalDate day(int back) { return LocalDate.now(ZoneOffset.UTC).minusDays(back); }
+    private static final int YEAR = LocalDate.now().getYear() - 1;
+    private static final LocalDate START = LocalDate.now().minusDays(5), END = LocalDate.now().plusDays(5);
+    private static LocalDate day(int back) { return LocalDate.now().minusDays(back); }
 
     private record Ctx(UUID tenant, String mgr, String mgr2, String sup, String sup2) { Principal as(String who) { return principal(tenant, who); } }
     private Ctx ctx(boolean withDenominator) {

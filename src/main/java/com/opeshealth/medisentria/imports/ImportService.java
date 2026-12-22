@@ -199,7 +199,7 @@ public class ImportService {
         Map<String, Integer> seen = new HashMap<>();
         Map<String, Boolean> scopeCache = new HashMap<>();
         boolean tenantScope = gate.can(p, new Gate.Requirement(scopeRoles, Gate.TENANT, PURPOSE, false));
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now();
         Set<String> inForce = null;
         Map<String, Long> lastVersion = new HashMap<>();
         List<String> example = d.example();

@@ -30,7 +30,7 @@ class OnsetDateIntegrationTest extends FoundationTestBase {
         signals.decidePolicy(c.as(c.gov2()), pol, "APPROVE", "approval:syn");
         return c;
     }
-    private static LocalDate today() { return LocalDate.now(ZoneOffset.UTC); }
+    private static LocalDate today() { return LocalDate.now(); }
     private IngestCommand cmd(Instant event, LocalDate onset) {
         return new IngestCommand(UUID.randomUUID(), "evidence:" + UUID.randomUUID(), "v1", "link:" + UUID.randomUUID(), SYSTEM, VERSION, CODE, event, onset);
     }

@@ -14,6 +14,7 @@ import { ReportExport } from '../components/ReportExport';
 interface Signal { signalId: string; evidenceRef: string; sourceVersion: string; patientLink: string; codeSystem: string; codeVersion: string; conditionCode: string; eventTime: string;
   state: string; classification: string | null; reasonCode: string | null; ingestedBy: string; ingestedAt: string; notificationId: string | null; notificationState: string | null; episodeId: string | null }
 interface Episode { episodeId: string; patientLink: string; codeSystem?: string; codeVersion?: string; conditionCode: string; signalIds: string[]; derivedClassification: string | null; correctedClassification: string | null; correctionReason: string | null; effectiveClassification: string | null; episodeStart?: string | null; ruleVersions?: number[] }
+interface PersonCheck { status: string; writtenDifferently: { signalId: string; conditionCode: string; eventTime: string; episodeId: string | null }[]; sameEpisodeAdvised: boolean }
 interface EpisodeReport { episodesByEffectiveClassification: Record<string, number>; episodesWithoutActiveSignals: number; corrected: number }
 interface Policy { policyId: string; episodeWindowDays: number; codeSystem: string; codeVersion: string; diseaseCode: string; notifyWithinHours: number; legalBasis: string; proposedBy: string; state: string; definitionVersion: number; criteria: string | null; effective: boolean }
 interface Notification { notificationId: string; signalId: string; recipientRef: string; legalBasis: string; deadline: string; version: number; state: string; route: string | null; receiptRef: string | null; overdue: boolean; facilityEligible?: boolean }
@@ -137,6 +138,7 @@ export function CasesRecord({ id }: { id?: string }) {
   const [reason, setReason] = useState('SOURCE_RETRACTED');
   const [recipient, setRecipient] = useState('');
   const v = current ?? sig.data;
+  const person = useLoad(() => api<PersonCheck>('GET', `${S}/signals/${encodeURIComponent(id ?? '')}/person`), [id]);
   const run = async (path: string, body?: unknown) => { const r = await step.run(() => api<Signal>('POST', `${S}/signals/${encodeURIComponent(id ?? '')}/${path}`, body ?? {})); if (r) setCurrent(r); };
   const prepare = async () => {
     const notificationId = key.forContent({ id, recipient });
@@ -155,7 +157,11 @@ export function CasesRecord({ id }: { id?: string }) {
             <dt>{t('sigEventTime')}</dt><dd>{when(v.eventTime, lang)}</dd><dt>{t('sigIngested')}</dt><dd>{when(v.ingestedAt, lang)} · {v.ingestedBy}</dd>
             <dt>{t('sigEvidence')}</dt><dd>{v.evidenceRef} ({v.sourceVersion})</dd>
             <dt>{t('sigPatientLink')}</dt><dd>{v.patientLink}</dd>
+            <dt>{t('perCheck')}</dt><dd>{person.data ? t(`per.${person.data.status}` as Parameters<typeof t>[0]) : person.error ? t('perUnknown') : '…'}</dd>
           </dl>
+          {(person.data?.writtenDifferently ?? []).length > 0 && (
+            <Notice kind={person.data?.sameEpisodeAdvised ? 'warning' : 'info'} role="status">{t(person.data?.sameEpisodeAdvised ? 'perSameEpisode' : 'perOther')}{' '}
+              {(person.data?.writtenDifferently ?? []).map((r) => <Link key={r.signalId} className="btn small" to={paths.record('surveillanceCases', r.signalId)}>{r.conditionCode} · {when(r.eventTime, lang)}</Link>)}</Notice>)}
           {v.state === 'QUARANTINED' && <Notice kind="info" role="status">{t('sigQuarantineNote')}</Notice>}
           <div className="row-actions" aria-live="polite">
             {v.state === 'QUARANTINED' && can('surveillance.cases.ingest') && <button className="btn small" disabled={step.busy} onClick={() => run('reevaluation')}>{t('sigReevaluate')}</button>}

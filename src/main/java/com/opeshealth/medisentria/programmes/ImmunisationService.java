@@ -152,7 +152,7 @@ public class ImmunisationService {
         UUID t = p.scope().tenantId();
         java.sql.Timestamp mark = db.queryForObject("select max(created_at) from imm_dose where tenant_id=? and facility_ref = any(?::text[])", java.sql.Timestamp.class, t, refs);
         if (mark == null) return null;
-        Instant from = java.time.LocalDate.of(year, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant(), to = java.time.LocalDate.of(year + 1, 1, 1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant from = java.time.LocalDate.of(year, 1, 1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant(), to = java.time.LocalDate.of(year + 1, 1, 1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant();
         long[] n = new long[2];
         int[] nos = { 1, lastNo };
         for (int i = 0; i < 2; i++) {
@@ -286,7 +286,7 @@ public class ImmunisationService {
         if (c.administeredAt().isAfter(Instant.now().plusSeconds(300))) throw gate.reject(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", "FUTURE_DATE");
         List<DoseView> existing = doses(p, personId).stream().filter(d -> !d.voided() && d.vaccineCode().equals(c.vaccineCode())).toList();
         if (existing.stream().anyMatch(d -> d.doseNumber() == c.doseNumber())) throw new FoundationExceptions.Conflict("DUPLICATE_DOSE"); // never count a dose twice
-        long ageDays = Duration.between(person.birth().atStartOfDay(ZoneOffset.UTC).toInstant(), c.administeredAt()).toDays();
+        long ageDays = Duration.between(person.birth().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant(), c.administeredAt()).toDays();
         if (ageDays < rule.minAgeDays()) throw gate.reject(p, "IMMUNISATION_DOSE_RECORD", "imm_person", personId.toString(), "immunisation_programme", "TOO_YOUNG");
         if (c.doseNumber() > 1) {
             var prev = existing.stream().filter(d -> d.doseNumber() == c.doseNumber() - 1).findFirst();
@@ -366,7 +366,7 @@ public class ImmunisationService {
             if (given.isPresent()) { out.add(new FollowUp(d.vaccineCode(), d.doseNumber(), "GIVEN", given.get().administeredAt())); continue; }
             if (unknown.contains(d.vaccineCode())) { out.add(new FollowUp(d.vaccineCode(), d.doseNumber(), "UNKNOWN_HISTORY", null)); continue; }
             Instant base;
-            if (d.doseNumber() == 1) base = r.birth().atStartOfDay(ZoneOffset.UTC).toInstant();
+            if (d.doseNumber() == 1) base = r.birth().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant();
             else {
                 var prev = all.stream().filter(x -> !x.voided() && x.vaccineCode().equals(d.vaccineCode()) && x.doseNumber() == d.doseNumber() - 1).findFirst();
                 if (prev.isEmpty()) { out.add(new FollowUp(d.vaccineCode(), d.doseNumber(), "WAITING_PREVIOUS_DOSE", null)); continue; }
@@ -421,7 +421,7 @@ public class ImmunisationService {
     @Transactional(readOnly = true)
     public List<PeriodCount> monthly(Principal p, java.time.YearMonth from, java.time.YearMonth to) {
         com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
-        return db.query("select to_char(d.administered_at at time zone 'UTC','YYYY-MM'),d.facility_ref,count(*) from imm_dose d where d.tenant_id=? and d.administered_at>=? and d.administered_at<?"
+        return db.query("select to_char(d.administered_at at time zone current_setting('TimeZone'),'YYYY-MM'),d.facility_ref,count(*) from imm_dose d where d.tenant_id=? and d.administered_at>=? and d.administered_at<?"
             + " and not exists(select 1 from imm_dose_void v where v.tenant_id=d.tenant_id and v.dose_id=d.dose_id) group by 1,2",
             (rs, i) -> new PeriodCount("IMMUNISATION_ACTIVE_DOSES", java.time.YearMonth.parse(rs.getString(1)), PeriodCount.facilityId(rs.getString(2)), rs.getLong(3)),
             p.scope().tenantId(), PeriodCount.start(from), PeriodCount.start(to.plusMonths(1)));

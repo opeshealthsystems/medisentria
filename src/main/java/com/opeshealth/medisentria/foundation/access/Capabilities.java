@@ -188,6 +188,7 @@ public final class Capabilities {
         ALL.put("reports.facility-performance.read", PerformanceService.READ);
         ALL.put("reports.facility-performance.report.read", PerformanceService.READ);
         ALL.put("reports.facility-performance.register", PerformanceService.REGISTER);
+        ALL.put("reports.facility-performance.calendar.decide", com.opeshealth.medisentria.reporting.ReportingCalendarService.DECIDE);
         ALL.put("reports.facility-performance.receive", PerformanceService.RECEIVE);
         ALL.put("reports.facility-performance.assign", PerformanceService.TASK);
         ALL.put("reports.facility-performance.complete", PerformanceService.COMPLETE);

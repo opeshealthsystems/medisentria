@@ -50,8 +50,8 @@ class AntimicrobialResistanceIntegrationTest extends FoundationTestBase {
         lab.verify(c.as(c.verifier2()), r.resultId(), "VERIFY", null);
         return r.resultId();
     }
-    private static LocalDate today() { return LocalDate.now(ZoneOffset.UTC); }
-    private static String period() { return YearMonth.now(ZoneOffset.UTC).toString(); }
+    private static LocalDate today() { return LocalDate.now(); }
+    private static String period() { return YearMonth.now().toString(); }
     private ReceiveCommand cmd(UUID labResult, String isolate, String organism, String drug, String method, String breakpoint, String interp) {
         return new ReceiveCommand(UUID.randomUUID(), labResult, isolate, organism, drug, method, breakpoint, interp, today());
     }

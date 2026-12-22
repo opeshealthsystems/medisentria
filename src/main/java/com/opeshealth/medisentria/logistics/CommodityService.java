@@ -272,9 +272,9 @@ public class CommodityService {
         + " st as (select cur.*, case when cur.normalization<>'" + CommodityRules.NORMALIZED + "' then '" + CommodityRules.UNIT_NOT_APPROVED + "'"
         + " when cur.observed_at < ?::timestamptz - interval '" + limits.staleDays() + " days' then '" + CommodityRules.STALE + "'"
         + " when cur.base_quantity=0 then '" + CommodityRules.STOCKOUT + "'"
-        + " when cur.expiry_date is not null and cur.expiry_date < (?::timestamptz at time zone 'UTC')::date then '" + CommodityRules.EXPIRED + "'"
-        + " when cur.expiry_date is not null and (cur.expiry_date - (?::timestamptz at time zone 'UTC')::date <= " + limits.expiryRiskDays()
-        + " or (cur.dos is not null and cur.dos > cur.expiry_date - (?::timestamptz at time zone 'UTC')::date)) then '" + CommodityRules.EXPIRY_RISK + "'"
+        + " when cur.expiry_date is not null and cur.expiry_date < (?::timestamptz at time zone current_setting('TimeZone'))::date then '" + CommodityRules.EXPIRED + "'"
+        + " when cur.expiry_date is not null and (cur.expiry_date - (?::timestamptz at time zone current_setting('TimeZone'))::date <= " + limits.expiryRiskDays()
+        + " or (cur.dos is not null and cur.dos > cur.expiry_date - (?::timestamptz at time zone current_setting('TimeZone'))::date)) then '" + CommodityRules.EXPIRY_RISK + "'"
         + " else '" + CommodityRules.OK + "' end as status,"
         + " case when cur.normalization<>'" + CommodityRules.NORMALIZED + "' or cur.dos is null then '" + CommodityRules.UNKNOWN + "' when cur.dos<" + limits.minDays() + " then '" + CommodityRules.UNDERSTOCK + "'"
         + " when cur.dos>" + limits.maxDays() + " then '" + CommodityRules.OVERSTOCK + "' else '" + CommodityRules.ADEQUATE + "' end as health from cur) "; }

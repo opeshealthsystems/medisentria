@@ -32,7 +32,7 @@ class ColdChainIntegrationTest extends FoundationTestBase {
     private static BigDecimal d(String s) { return new BigDecimal(s); }
     private void sensor(Ctx c, String ref) {
         svc.registerSensor(c.as(c.off1()), ref, "store-1");
-        svc.recordCalibration(c.as(c.off1()), UUID.randomUUID(), ref, "cal:" + ref, LocalDate.now(ZoneOffset.UTC).minusDays(3), LocalDate.now(ZoneOffset.UTC).plusDays(60));
+        svc.recordCalibration(c.as(c.off1()), UUID.randomUUID(), ref, "cal:" + ref, LocalDate.now().minusDays(3), LocalDate.now().plusDays(60));
     }
     private UUID lot(Ctx c, String owner, String lotRef, String product) { UUID id = UUID.randomUUID(); svc.registerLot(c.as(owner), id, lotRef, product, "store-1"); return id; }
     private PolicyView approvedPolicy(Ctx c, String product, String lo, String hi, int tolerance) {
@@ -109,7 +109,7 @@ class ColdChainIntegrationTest extends FoundationTestBase {
         svc.registerSensor(c.as(c.off1()), "S-RAW", "store-1");
         assertEquals("ALERT_UNCALIBRATED_SENSOR", read(c, "S-RAW", "LOT-2", "40", 25).assessment());
         svc.registerSensor(c.as(c.off1()), "S-OLD", "store-1");
-        svc.recordCalibration(c.as(c.off1()), UUID.randomUUID(), "S-OLD", "cal:old", LocalDate.now(ZoneOffset.UTC).minusDays(90), LocalDate.now(ZoneOffset.UTC).minusDays(30));
+        svc.recordCalibration(c.as(c.off1()), UUID.randomUUID(), "S-OLD", "cal:old", LocalDate.now().minusDays(90), LocalDate.now().minusDays(30));
         assertEquals("ALERT_UNCALIBRATED_SENSOR", read(c, "S-OLD", "LOT-2", "40", 20).assessment());
         var alerts = svc.alerts(c.as(c.owner()));
         assertEquals(3, alerts.size(), "each untrusted sensor is an open alert"); assertTrue(alerts.stream().anyMatch(a -> a.sensorRef().equals("S-GHOST")));
@@ -117,7 +117,7 @@ class ColdChainIntegrationTest extends FoundationTestBase {
         assertEquals(1, rep.unknownSensorAlerts()); assertEquals(2, rep.uncalibratedSensorAlerts()); assertEquals(3, rep.sensorsWithOpenAlert()); assertEquals(1, rep.excursions());
         assertNull(rep.averageMinutesToDisposition(), "no disposition yet: missing, not zero");
         // A later trusted reading closes the alert for that sensor.
-        svc.recordCalibration(c.as(c.off1()), UUID.randomUUID(), "S-RAW", "cal:fresh", LocalDate.now(ZoneOffset.UTC).minusDays(1), LocalDate.now(ZoneOffset.UTC).plusDays(30));
+        svc.recordCalibration(c.as(c.off1()), UUID.randomUUID(), "S-RAW", "cal:fresh", LocalDate.now().minusDays(1), LocalDate.now().plusDays(30));
         assertEquals("WITHIN_LIMITS", read(c, "S-RAW", "LOT-2", "5", 1).assessment());
         assertEquals(2, svc.alerts(c.as(c.owner())).size());
         // The excursion: nothing moves without people. Quarantine is a request, only the owner answers, a disposition needs a confirmed quarantine.

@@ -155,7 +155,7 @@ class KeysetPagingIntegrationTest extends FoundationTestBase {
         Ctx c = ctx(), other = ctx();
         signals(c.tenant(), 9, "QUARANTINED", true); UUID wanted = signals(c.tenant(), 3, "CLASSIFIED", false).getFirst();
         signals(other.tenant(), 4, "CLASSIFIED", false);
-        adminSql("insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,ingested_by) values (?,?,?,'evidence:old','v1','link:old',?,?,'A00','2025-03-31 23:30:00+00','fixture')", c.tenant(), UUID.randomUUID(), FACILITY, SYSTEM, VERSION);
+        adminSql("insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,ingested_by) values (?,?,?,'evidence:old','v1','link:old',?,?,'A00','2025-03-31 23:30:00+01','fixture')", c.tenant(), UUID.randomUUID(), FACILITY, SYSTEM, VERSION);
         Principal p = c.as(c.officer());
         assertEquals(3, walk(cur -> svc.signalsPage(p, null, filter(null, null, "CLASSIFIED", null), cur, 2), SurveillanceService.SignalView::signalId, 2).size(), "own tenant only, across pages");
         assertEquals(List.of("A00"), svc.signalsPage(p, null, filter("2025-03-01", "2025-03-31", null, null), null, null).items().stream().map(SurveillanceService.SignalView::conditionCode).toList(), "the last day is included");

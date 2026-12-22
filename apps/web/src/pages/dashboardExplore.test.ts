@@ -3,8 +3,9 @@ import { lastMonths, period } from './dashboardExplore';
 import { isoMonth, registerCode, validFilter } from '../hooks/useUrlFilters';
 
 describe('dashboard period', () => {
-  const months = lastMonths(36, new Date('2026-01-31T23:30:00Z'));
+  const months = lastMonths(36, 'UTC', new Date('2026-01-31T23:30:00Z'));
   it('offers whole months across a year end', () => { expect(months.slice(0, 3)).toEqual(['2026-01', '2025-12', '2025-11']); expect(months).toHaveLength(36); });
+  it('uses the country’s month, not the browser’s or UTC', () => { expect(lastMonths(1, 'Africa/Douala', new Date('2026-01-31T23:30:00Z'))).toEqual(['2026-02']); });
   it('defaults to twelve months and never ends before it starts', () => {
     expect(period('', '', months)).toEqual({ from: '2025-02', to: '2026-01' });
     expect(period('2025-12', '2025-10', months)).toEqual({ from: '2025-10', to: '2025-10' });

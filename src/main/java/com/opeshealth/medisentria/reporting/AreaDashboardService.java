@@ -135,7 +135,7 @@ public class AreaDashboardService {
         String ancestorAt(String code, String level) { return chain(code).stream().filter(c -> level.equals(level(c))).findFirst().orElse(null); }
         boolean within(String code, String area) { return chain(code).contains(area); }
     }
-    private Tree tree(Scope scope) { return new Tree(geography.unitsEffective(scope, LocalDate.now(ZoneOffset.UTC))); }
+    private Tree tree(Scope scope) { return new Tree(geography.unitsEffective(scope, LocalDate.now())); }
 
     // ---------- reading the owning services ----------
     /** Raw values by metric key (null when that source has no data for these facilities) and the latest data time per source. */
@@ -239,7 +239,7 @@ public class AreaDashboardService {
         Instant now = Instant.now();
         java.time.Duration staleAfter = Settings.feedStaleAfter(db, p.scope().tenantId());
         int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
-        int year = LocalDate.now(ZoneOffset.UTC).getYear();
+        int year = LocalDate.now().getYear();
         String tracer = null;
         Tree tree = tree(p.scope());
         List<AreaFacility> known = facilities.facilityAreas(p.scope(), union);
@@ -306,7 +306,7 @@ public class AreaDashboardService {
         boolean capped = groups.size() > MAX_AREA_ROWS;
         Collection<String> sources = SOURCES.keySet();
         // Coverage year: the latest of this and the two previous years for which the chosen area has an approved denominator; doses are counted in that year.
-        int thisYear = LocalDate.now(ZoneOffset.UTC).getYear(), year = thisYear;
+        int thisYear = LocalDate.now().getYear(), year = thisYear;
         Integer denominatorYear = null;
         for (int y = thisYear; y >= thisYear - 2 && denominatorYear == null; y--) if (denominator(p, chosen.code(), y) != null) { denominatorYear = y; year = y; }
         final int countYear = year;

@@ -53,7 +53,7 @@ public class FacilityService {
         + " from facility_submission s where s.tenant_id=? and s.revision=(select max(x.revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref)";
     private static final org.springframework.jdbc.core.RowMapper<FacilityView> MAP = (rs, i) -> {
         LocalDate expiry = rs.getDate("licence_expiry").toLocalDate();
-        long days = ChronoUnit.DAYS.between(LocalDate.now(ZoneOffset.UTC), expiry);
+        long days = ChronoUnit.DAYS.between(LocalDate.now(), expiry);
         String state = rs.getString("state");
         return new FacilityView(rs.getObject("facility_ref", UUID.class), rs.getInt("revision"), rs.getString("official_code"), state,
             rs.getString("registry_basis"), expiry, days, rs.getString("geography_code"), "ACTIVATED".equals(state) && days >= 0, rs.getString("submitted_by"),
@@ -81,8 +81,8 @@ public class FacilityService {
         if (latest > 0 && "ACTIVATED".equals(state(p, c.facilityRef()))) throw gate.reject(p, "FACILITY_SUBMIT", "facility", res, "registry_management", "SUSPEND_BEFORE_CORRECTION");
         var record = registry.lookup(c.officialCode());
         if (record.isEmpty()) throw gate.reject(p, "FACILITY_SUBMIT", "facility", res, "registry_management", "UNKNOWN_OFFICIAL_CODE");
-        if (c.licenceExpiry().isBefore(LocalDate.now(ZoneOffset.UTC))) throw gate.reject(p, "FACILITY_SUBMIT", "facility", res, "registry_management", "LICENCE_EXPIRED");
-        if (!geography.isCodeEffective(p.scope(), c.geographyCode(), LocalDate.now(ZoneOffset.UTC))) throw gate.reject(p, "FACILITY_SUBMIT", "facility", res, "registry_management", "GEOGRAPHY_NOT_EFFECTIVE");
+        if (c.licenceExpiry().isBefore(LocalDate.now())) throw gate.reject(p, "FACILITY_SUBMIT", "facility", res, "registry_management", "LICENCE_EXPIRED");
+        if (!geography.isCodeEffective(p.scope(), c.geographyCode(), LocalDate.now())) throw gate.reject(p, "FACILITY_SUBMIT", "facility", res, "registry_management", "GEOGRAPHY_NOT_EFFECTIVE");
         db.update("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,?,?,?,?,?,?,?,?,?)",
             p.scope().tenantId(), c.facilityRef(), c.revision(), c.officialCode(), record.get().authorityRef(), record.get().basis(), c.licenceRef(),
             java.sql.Date.valueOf(c.licenceExpiry()), c.geographyCode(), c.representativeRef(), p.actor());
@@ -118,7 +118,7 @@ public class FacilityService {
         if ("DUPLICATE_FLAGGED".equals(f.state())) throw gate.reject(p, "FACILITY_APPROVE", "facility", res, "registry_management", "UNRESOLVED_DUPLICATE");
         if (!"SUBMITTED".equals(f.state())) throw new FoundationExceptions.Conflict("INVALID_STATE_" + f.state());
         if (f.daysToLicenceExpiry() < 0) throw gate.reject(p, "FACILITY_APPROVE", "facility", res, "registry_management", "LICENCE_EXPIRED");
-        if (!geography.isCodeEffective(p.scope(), f.geographyCode(), LocalDate.now(ZoneOffset.UTC))) throw gate.reject(p, "FACILITY_APPROVE", "facility", res, "registry_management", "GEOGRAPHY_NOT_EFFECTIVE");
+        if (!geography.isCodeEffective(p.scope(), f.geographyCode(), LocalDate.now())) throw gate.reject(p, "FACILITY_APPROVE", "facility", res, "registry_management", "GEOGRAPHY_NOT_EFFECTIVE");
         db.update("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,?,?,?)", p.scope().tenantId(), facilityRef, f.revision(), "APPROVED", p.actor());
         audit.record(p, "FACILITY_APPROVE", "facility", res, "registry_management", "APPROVED");
         return view(p, facilityRef);

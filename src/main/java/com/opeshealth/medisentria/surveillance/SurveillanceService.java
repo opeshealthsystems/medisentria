@@ -187,8 +187,8 @@ public class SurveillanceService {
         Instant when = c.eventTime().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         if (when.isAfter(Instant.now().plus(Duration.ofMinutes(5)))) throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "EVENT_IN_FUTURE");
         if (c.onsetDate() != null) {
-            if (c.onsetDate().isAfter(java.time.LocalDate.now(java.time.ZoneOffset.UTC))) throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "ONSET_IN_FUTURE");
-            if (c.onsetDate().isAfter(when.atZone(java.time.ZoneOffset.UTC).toLocalDate())) throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "ONSET_AFTER_REPORT");
+            if (c.onsetDate().isAfter(java.time.LocalDate.now())) throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "ONSET_IN_FUTURE");
+            if (c.onsetDate().isAfter(when.atZone(java.time.ZoneId.systemDefault()).toLocalDate())) throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "ONSET_AFTER_REPORT");
         }
         var same = db.query(SIG_SELECT + "where s.tenant_id=? and s.signal_id=?", SIG_MAP, p.scope().tenantId(), c.signalId());
         if (!same.isEmpty()) {
@@ -279,6 +279,11 @@ public class SurveillanceService {
     @Transactional(readOnly = true)
     public SignalView signalDetail(Principal p, UUID id) { return signal(p, id, scope(p, "SIGNAL_READ", READ)); }
     SignalView signal(Principal p, UUID id) { return signal(p, id, null); }
+    /** The signal when the caller may see it, otherwise empty: for lists that must not reveal a case of another facility. Not audited as a refusal. */
+    Optional<SignalView> visibleSignal(Principal p, UUID id) {
+        UUID[] fac = scope(p, "SIGNAL_READ", READ);
+        return db.query(SIG_SELECT + "where s.tenant_id=? and s.signal_id=?" + IN_SCOPE, SIG_MAP, p.scope().tenantId(), id, fac, fac).stream().findFirst();
+    }
     /** A signal outside the caller's facilities reads as not found. */
     private SignalView signal(Principal p, UUID id, UUID[] fac) {
         var rows = db.query(SIG_SELECT + "where s.tenant_id=? and s.signal_id=?" + IN_SCOPE, SIG_MAP, p.scope().tenantId(), id, fac, fac);
@@ -447,7 +452,7 @@ public class SurveillanceService {
     @Transactional(readOnly = true)
     public List<PeriodCount> monthly(Principal p, java.time.YearMonth from, java.time.YearMonth to) {
         com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
-        String month = "to_char(s.event_time at time zone 'UTC','YYYY-MM')", range = " s.tenant_id=? and s.event_time>=? and s.event_time<? ";
+        String month = "to_char(s.event_time at time zone current_setting('TimeZone'),'YYYY-MM')", range = " s.tenant_id=? and s.event_time>=? and s.event_time<? ";
         Object[] args = { p.scope().tenantId(), PeriodCount.start(from), PeriodCount.start(to.plusMonths(1)) };
         List<PeriodCount> out = new ArrayList<>(db.query("select " + month + ",s.facility_id,count(*) from case_signal s where" + range + "and " + SIG_STATE + "='CLASSIFIED' group by 1,2",
             (rs, i) -> new PeriodCount("SURVEILLANCE_SIGNALS_CLASSIFIED", java.time.YearMonth.parse(rs.getString(1)), rs.getObject(2, UUID.class), rs.getLong(3)), args));

@@ -113,7 +113,7 @@ public class MapService {
         Map<String, Long> counts = new HashMap<>();
         long[] unmapped = { 0 };
         String cond = c.conditionCode() == null ? "" : " and c.condition_code=?";
-        List<Object> args = new ArrayList<>(List.of(t, Timestamp.from(c.periodStart().atStartOfDay().toInstant(java.time.ZoneOffset.UTC)), Timestamp.from(c.periodEnd().plusDays(1).atStartOfDay().toInstant(java.time.ZoneOffset.UTC))));
+        List<Object> args = new ArrayList<>(List.of(t, Timestamp.from(c.periodStart().atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()), Timestamp.from(c.periodEnd().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant())));
         if (c.conditionCode() != null) args.add(c.conditionCode());
         db.query("select c.facility_id,count(*) from case_signal c where c.tenant_id=? and c.event_time>=? and c.event_time<? and (select e.state from case_signal_event e where e.tenant_id=c.tenant_id and e.signal_id=c.signal_id order by e.seq desc limit 1)='CLASSIFIED'"
             + cond + " group by c.facility_id", rs -> {

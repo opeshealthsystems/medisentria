@@ -118,7 +118,7 @@ public class OneHealthService {
         }
         if (!db.queryForList("select 1 from oh_signal where tenant_id=? and signal_ref=?", Integer.class, t, signalRef).isEmpty()) throw new FoundationExceptions.Conflict("ONE_HEALTH_SIGNAL_REF_EXISTS");
         if (observedAt.isAfter(Instant.now().plusSeconds(300))) throw reject(p, "ONE_HEALTH_CAPTURE", signalId, "ONE_HEALTH_OBSERVED_IN_FUTURE");
-        LocalDate day = observedAt.atZone(ZoneOffset.UTC).toLocalDate();
+        LocalDate day = observedAt.atZone(java.time.ZoneId.systemDefault()).toLocalDate();
         // Resolve the published version in force on the observation date first (same ordering as GeographyService.unitsAsOf), then look the unit up in it:
         // a code retired from the current version must not fall back to an older one.
         var version = db.query("select v.version_id from geography_version v where v.tenant_id=? and v.effective_from<=?"
@@ -203,7 +203,7 @@ public class OneHealthService {
         Integer status;
         try {
             status = route.send(r.authorityRef(), AUTHORITY_CONTRACT, r.authority(), referralId.toString(), v.signalType(), v.sector(), v.areaCode(),
-                v.observedAt().atZone(ZoneOffset.UTC).toLocalDate().toString(), v.evidenceRef());
+                v.observedAt().atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString(), v.evidenceRef());
         } catch (RuntimeException e) { status = null; }
         String outcome = status == null || status == 503 ? "UNAVAILABLE" : status >= 200 && status < 300 ? "ACCEPTED" : "FAILED";
         db.update("insert into oh_referral_dispatch(tenant_id,attempt_id,referral_id,contract_version,http_status,outcome,actor) values (?,?,?,?,?,?,?)", t, attemptId, referralId, AUTHORITY_CONTRACT, status, outcome, p.actor());

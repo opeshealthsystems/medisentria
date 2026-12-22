@@ -75,7 +75,7 @@ class PharmacovigilanceIntegrationTest extends FoundationTestBase {
         // Signal: three distinct patients reach an approved threshold of three; the signal is for review only.
         adr(c, "link:syn-3", "AMOXICILLIN", "RASH", "NON_SERIOUS");
         var th = approved(c, "AMOXICILLIN", "RASH", 3);
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now();
         UUID eid = UUID.randomUUID();
         var ev = svc.evaluate(c.as(c.officer()), eid, th.thresholdId(), today);
         assertEquals("BELOW_THRESHOLD", ev.outcome()); assertEquals(2, ev.patientCount(), "anaphylaxis is a different reaction; two patients with rash so far");
@@ -135,7 +135,7 @@ class PharmacovigilanceIntegrationTest extends FoundationTestBase {
         // Threshold: proposer cannot approve, step-up required, evaluation needs approval, and one signal does not appear below the threshold.
         UUID tid = UUID.randomUUID();
         svc.propose(c.as(c.officer()), tid, "MEDX", "RASH", 30, 3, "v1");
-        UUID ev0 = UUID.randomUUID(); LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        UUID ev0 = UUID.randomUUID(); LocalDate today = LocalDate.now();
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.evaluate(c.as(c.officer()), ev0, tid, today), "not approved yet");
         assertEquals(1, denials(c.tenant(), "THRESHOLD_NOT_APPROVED"));
         assertThrows(FoundationExceptions.Denied.class, () -> svc.decide(c.as(c.officer()), tid, "APPROVE", "approval:self"), "the proposer holds no approving role");
@@ -203,7 +203,7 @@ class PharmacovigilanceIntegrationTest extends FoundationTestBase {
         svc.decide(a.as(a.reviewer()), tid, "APPROVE", "approval:1");
         assertEquals("APPROVED", svc.decide(a.as(a.reviewer2()), tid, "APPROVE", "approval:1").state(), "decision replay");
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.decide(a.as(a.reviewer()), tid, "REJECT", "approval:2"));
-        UUID eid = UUID.randomUUID(); LocalDate day = LocalDate.now(ZoneOffset.UTC);
+        UUID eid = UUID.randomUUID(); LocalDate day = LocalDate.now();
         var ev = svc.evaluate(a.as(a.officer()), eid, tid, day);
         assertEquals(ev, svc.evaluate(a.as(a.officer()), UUID.randomUUID(), tid, day), "one evaluation per threshold and day");
         assertEquals(1, ev.coincidentalExcluded(), "a report judged coincidental is excluded and counted apart"); assertEquals(0, ev.patientCount());

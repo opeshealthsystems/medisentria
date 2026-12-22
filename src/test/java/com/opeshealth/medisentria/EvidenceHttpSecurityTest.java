@@ -78,6 +78,30 @@ class EvidenceHttpSecurityTest {
                 {"eventId":"%s","revision":1,"codeSystem":"urn:synthetic:codes","codeVersion":"1","diseaseCode":"A","recordedClassification":%s,"evidenceRef":"%s","retracted":false}
                 """.formatted(event,value,evidence);
     }
+    /** An approved disease-surveillance grant, written by the privileged fixture connection (tenant provisioning is not the subject here). */
+    private static void grant(UUID tenant,String role,String scope) throws Exception{
+        try(var c=java.sql.DriverManager.getConnection(System.getenv("APP_DB_URL"),System.getenv("TEST_MIGRATION_DB_USER"),System.getenv("TEST_MIGRATION_DB_PASSWORD"))){
+            UUID id=UUID.randomUUID();
+            try(var q=c.prepareStatement("insert into access_grant(tenant_id,grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,requested_by) values (?,?,'synthetic-actor',?,?,'disease_surveillance',now()-interval '1 hour',now()+interval '1 day','fixture')")){
+                q.setObject(1,tenant);q.setObject(2,id);q.setString(3,role);q.setString(4,scope);q.executeUpdate();
+            }
+            try(var q=c.prepareStatement("insert into access_grant_event(tenant_id,grant_id,state,actor,approval_ref) values (?,?,'APPROVED','fixture','fixture:approval')")){ q.setObject(1,tenant);q.setObject(2,id);q.executeUpdate(); }
+        }
+    }
+    @Test void beingSignedInIsNotEnoughToReadOrAddEvidence() throws Exception {
+        UUID tenant=UUID.randomUUID(),facility=UUID.randomUUID(),other=UUID.randomUUID();
+        String episode="/api/v1/episodes/"+UUID.randomUUID(),body=payload(UUID.randomUUID(),UUID.randomUUID(),"CONFIRMED");
+        String read=valid(tenant,facility,"surveillance:read"),write=valid(tenant,facility,"surveillance:write");
+        assertEquals(403,request("GET","/api/v1/snapshot",read,null,null,null).statusCode());
+        assertEquals(403,request("GET",episode,read,null,null,null).statusCode());
+        assertEquals(403,request("POST",episode+"/evidence",write,body,null,null).statusCode());
+        grant(tenant,"government_reviewer","tenant"); // may read, may not add
+        assertEquals(200,request("GET","/api/v1/snapshot",read,null,null,null).statusCode());
+        assertEquals(403,request("POST",episode+"/evidence",write,body,null,null).statusCode());
+        grant(tenant,"surveillance_officer","facility:"+other); // an officer of another facility
+        assertEquals(404,request("POST",episode+"/evidence",write,body,null,null).statusCode());
+        assertEquals(200,request("POST",episode+"/evidence",valid(tenant,other,"surveillance:write"),body,null,null).statusCode());
+    }
     @Test void signedClaimsAndScopesAreEnforcedOverHttp() throws Exception {
         UUID tenant=UUID.randomUUID(),facility=UUID.randomUUID(),episode=UUID.randomUUID();
         UUID anotherTenant=UUID.randomUUID(),anotherFacility=UUID.randomUUID();
@@ -85,6 +109,7 @@ class EvidenceHttpSecurityTest {
         String body=payload(UUID.randomUUID(),UUID.randomUUID(),"CONFIRMED");
         String read=valid(tenant,facility,"surveillance:read");
         String write=valid(tenant,facility,"surveillance:write");
+        grant(tenant,"surveillance_officer","tenant"); grant(anotherTenant,"surveillance_officer","tenant");
         assertEquals(401,request("GET",path,null,null,null,null).statusCode());
         assertEquals(403,request("POST",post,read,body,null,null).statusCode());
         assertEquals(404,request("GET",path,read,null,null,null).statusCode());
@@ -114,6 +139,7 @@ class EvidenceHttpSecurityTest {
             token(KEY,ISSUER,aud,t,new UUID(0,0).toString(),scope,future)
         );
         for(String jwt:invalid) assertEquals(401,request("GET",path,jwt,null,null,null).statusCode());
+        grant(tenant,"surveillance_officer","tenant");
         assertEquals(200,request("GET",path,valid(tenant,facility,scope),null,null,null).statusCode());
     }
 }

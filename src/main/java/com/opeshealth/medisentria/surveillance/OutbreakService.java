@@ -109,7 +109,7 @@ public class OutbreakService {
         if (!th.state().equals("APPROVED")) throw gate.reject(p, "OUTBREAK_EVALUATE", "od_threshold", thresholdId.toString(), "outbreak_detection", "THRESHOLD_NOT_APPROVED");
         LocalDate from = asOf.minusDays(th.windowDays() - 1L);
         int count = 0;
-        for (UUID e : db.queryForList("select d.episode_id from disease_episode d where d.tenant_id=? and d.condition_code=? and coalesce(" + ONSET + ",(d.opened_at at time zone 'UTC')::date) between ? and ?",
+        for (UUID e : db.queryForList("select d.episode_id from disease_episode d where d.tenant_id=? and d.condition_code=? and coalesce(" + ONSET + ",(d.opened_at at time zone current_setting('TimeZone'))::date) between ? and ?",
                 UUID.class, t, th.conditionCode(), java.sql.Date.valueOf(from), java.sql.Date.valueOf(asOf))) {
             String eff = episodes.episodeFor(p, e).effectiveClassification();
             if ("PROBABLE".equals(eff) || "CONFIRMED".equals(eff)) count++;
@@ -137,8 +137,8 @@ public class OutbreakService {
         Map<LocalDate, Long> byDay = new TreeMap<>();
         for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) byDay.put(d, 0L);
         long unknown = 0;
-        var rows = db.query("select d.episode_id," + ONSET + " as onset,(d.opened_at at time zone 'UTC')::date as reported from disease_episode d where d.tenant_id=? and d.condition_code=?"
-            + " and coalesce(" + ONSET + ",(d.opened_at at time zone 'UTC')::date) between ? and ?",
+        var rows = db.query("select d.episode_id," + ONSET + " as onset,(d.opened_at at time zone current_setting('TimeZone'))::date as reported from disease_episode d where d.tenant_id=? and d.condition_code=?"
+            + " and coalesce(" + ONSET + ",(d.opened_at at time zone current_setting('TimeZone'))::date) between ? and ?",
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getObject(2, LocalDate.class) }, t, conditionCode, java.sql.Date.valueOf(from), java.sql.Date.valueOf(to));
         for (Object[] r : rows) {
             String eff = episodes.episodeFor(p, (UUID) r[0]).effectiveClassification();

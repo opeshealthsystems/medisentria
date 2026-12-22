@@ -49,7 +49,7 @@ public final class CommodityRules {
         if (!NORMALIZED.equals(normalization)) return UNIT_NOT_APPROVED;
         if (observedAt.isBefore(now.minus(Duration.ofDays(limits.staleDays())))) return STALE;
         if (baseQuantity.signum() == 0) return STOCKOUT;
-        LocalDate today = LocalDate.ofInstant(now, java.time.ZoneOffset.UTC);
+        LocalDate today = LocalDate.ofInstant(now, java.time.ZoneId.systemDefault());
         if (expiry != null) {
             if (expiry.isBefore(today)) return EXPIRED;
             long toExpiry = ChronoUnit.DAYS.between(today, expiry);

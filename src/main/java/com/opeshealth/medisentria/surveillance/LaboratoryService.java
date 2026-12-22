@@ -202,17 +202,17 @@ public class LaboratoryService {
     @Transactional(readOnly = true)
     public Report report(Principal p, String period) {
         gate.require(p, "LAB_REPORT", READ);
-        String per = period == null || period.isBlank() ? YearMonth.now(ZoneOffset.UTC).toString() : Check.match(period, PERIOD, "period");
+        String per = period == null || period.isBlank() ? YearMonth.now().toString() : Check.match(period, PERIOD, "period");
         UUID t = p.scope().tenantId();
         Map<String, long[]> by = new TreeMap<>(); // positive, negative, indeterminate, pending, corrected
         db.query("select r.test_code,r.interpretation,v.occurred_at from lab_result r join lab_result_event v on v.tenant_id=r.tenant_id and v.result_id=r.result_id and v.state='VERIFIED' where r.tenant_id=? and " + EFFECTIVE
-            + " and to_char(v.occurred_at at time zone 'UTC','YYYY-MM')=?", rs -> {
+            + " and to_char(v.occurred_at at time zone current_setting('TimeZone'),'YYYY-MM')=?", rs -> {
             long[] a = by.computeIfAbsent(rs.getString(1), k -> new long[5]);
             a[switch (rs.getString(2)) { case "POSITIVE" -> 0; case "NEGATIVE" -> 1; default -> 2; }]++;
         }, t, per);
-        db.query("select r.test_code,count(*) from lab_result r where r.tenant_id=? and not exists(select 1 from lab_result_event v where v.tenant_id=r.tenant_id and v.result_id=r.result_id) and to_char(r.received_at at time zone 'UTC','YYYY-MM')=? group by r.test_code",
+        db.query("select r.test_code,count(*) from lab_result r where r.tenant_id=? and not exists(select 1 from lab_result_event v where v.tenant_id=r.tenant_id and v.result_id=r.result_id) and to_char(r.received_at at time zone current_setting('TimeZone'),'YYYY-MM')=? group by r.test_code",
             rs -> { by.computeIfAbsent(rs.getString(1), k -> new long[5])[3] = rs.getLong(2); }, t, per);
-        db.query("select r.test_code,count(*) from lab_result r where r.tenant_id=? and r.result_kind='AMENDED' and " + VERIFIED + " and to_char(r.received_at at time zone 'UTC','YYYY-MM')=? group by r.test_code",
+        db.query("select r.test_code,count(*) from lab_result r where r.tenant_id=? and r.result_kind='AMENDED' and " + VERIFIED + " and to_char(r.received_at at time zone current_setting('TimeZone'),'YYYY-MM')=? group by r.test_code",
             rs -> { by.computeIfAbsent(rs.getString(1), k -> new long[5])[4] = rs.getLong(2); }, t, per);
         Map<String, Integer> approved = new HashMap<>();
         db.query("select d.test_code,d.tests_performed from lab_denominator d join lab_denominator_event e on e.tenant_id=d.tenant_id and e.denominator_id=d.denominator_id and e.state='APPROVED' where d.tenant_id=? and d.period=?",

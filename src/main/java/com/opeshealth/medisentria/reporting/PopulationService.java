@@ -118,10 +118,10 @@ public class PopulationService {
         var prior = db.query("select content_hash from pop_version where tenant_id=? and version_id=?", (rs, n) -> rs.getString(1), t, c.versionId());
         if (!prior.isEmpty()) { if (prior.getFirst().equals(hash)) return view(t, c.versionId(), true); throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
         String ref = c.versionId().toString();
-        int thisYear = LocalDate.now(ZoneOffset.UTC).getYear();
+        int thisYear = LocalDate.now().getYear();
         if (!projection && c.referenceYear() > thisYear) throw gate.reject(p, "POPULATION_PROPOSE", "pop_version", ref, "population_denominators", "ESTIMATE_FOR_FUTURE_YEAR");
-        UUID geoVersion = geography.publishedVersionAsOf(p.scope(), LocalDate.now(ZoneOffset.UTC));
-        Set<String> inForce = geography.effectiveCodes(p.scope(), geoVersion, LocalDate.now(ZoneOffset.UTC));
+        UUID geoVersion = geography.publishedVersionAsOf(p.scope(), LocalDate.now());
+        Set<String> inForce = geography.effectiveCodes(p.scope(), geoVersion, LocalDate.now());
         if (!inForce.containsAll(cells.stream().map(Cell::areaCode).collect(java.util.stream.Collectors.toSet()))) throw gate.reject(p, "POPULATION_PROPOSE", "pop_version", ref, "population_denominators", "GEOGRAPHY_NOT_EFFECTIVE");
         if (c.supersedesVersionId() != null) {
             var old = head(t, c.supersedesVersionId());
@@ -219,7 +219,7 @@ public class PopulationService {
         gate.require(p, "POPULATION_REPORT", READ);
         if (staleYears < 1 || staleYears > 50) throw new IllegalArgumentException("Invalid staleYears");
         UUID t = p.scope().tenantId();
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now();
         Set<String> areas = geography.effectiveCodes(p.scope(), today);
         String current = " and " + approved("v") + " and not " + superseded("v");
         Set<String> covered = new TreeSet<>(db.queryForList("select distinct l.area_code from pop_line l join pop_version v on v.tenant_id=l.tenant_id and v.version_id=l.version_id where l.tenant_id=?" + current, String.class, t));

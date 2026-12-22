@@ -24,12 +24,16 @@ class EvidenceService {
     private final Gate gate;
     EvidenceService(JdbcTemplate db,Gate gate){this.db=db;this.gate=gate;}
 
-    // HTTP entry points: the Gate refuses suspended or revoked people, sessions and devices, and suspended tenants. No role grant is required here (not yet decided).
+    // HTTP entry points: a current disease-surveillance grant is required, tenant-wide or for the facility the caller signed in to. Being signed in is not enough.
     @Transactional
-    public Evidence append(Principal p,UUID episode,Command command){ gate.requireAuthenticated(p,"EVIDENCE_APPEND"); return append(p.scope(),episode,command); }
+    public Evidence append(Principal p,UUID episode,Command command){ authorise(p,"EVIDENCE_APPEND",SurveillanceService.INGEST); return append(p.scope(),episode,command); }
+    private void authorise(Principal p,String action,Gate.Requirement requirement){
+        Set<UUID> facilities=gate.requireScoped(p,action,requirement);
+        if(facilities!=null && !facilities.contains(p.scope().facilityId())) throw gate.outOfScope(p,action,"facility",p.scope().facilityId().toString(),"disease_surveillance");
+    }
     @Transactional
     public List<Evidence> history(Principal p,UUID episode){
-        gate.requireAuthenticated(p,"EVIDENCE_HISTORY");
+        authorise(p,"EVIDENCE_HISTORY",SurveillanceService.READ);
         try { return history(p.scope(),episode); }
         catch (ApiErrors.Missing none) {
             // A surveillance episode with no recorded evidence is a normal empty history, but only for someone who may read that episode in this tenant.
@@ -40,7 +44,7 @@ class EvidenceService {
         }
     }
     @Transactional
-    public Snapshot snapshot(Principal p){ gate.requireAuthenticated(p,"EVIDENCE_SNAPSHOT"); return snapshot(p.scope()); }
+    public Snapshot snapshot(Principal p){ authorise(p,"EVIDENCE_SNAPSHOT",SurveillanceService.READ); return snapshot(p.scope()); }
     private static final String COLUMNS="episode_id,event_id,revision,code_system,code_version,disease_code,recorded_classification,evidence_ref,retracted,actor";
     private static final org.springframework.jdbc.core.RowMapper<Evidence> MAP=(rs,i)->new Evidence(rs.getObject("episode_id",UUID.class),new Command(rs.getObject("event_id",UUID.class),rs.getInt("revision"),rs.getString("code_system"),rs.getString("code_version"),rs.getString("disease_code"),rs.getString("recorded_classification"),rs.getObject("evidence_ref",UUID.class),rs.getBoolean("retracted")),rs.getString("actor"));
     @Transactional

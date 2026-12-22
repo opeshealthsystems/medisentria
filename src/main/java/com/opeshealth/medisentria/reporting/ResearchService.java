@@ -64,7 +64,7 @@ public class ResearchService {
     private static final String OUT_STATE = "coalesce((select e.state from rs_output_event e where e.tenant_id=o.tenant_id and e.output_id=o.output_id order by e.seq desc limit 1),'DRAFT')";
     private static final String EVAL_STATE = "coalesce((select e.state from rs_evaluation_event e where e.tenant_id=v.tenant_id and e.evaluation_id=v.evaluation_id limit 1),'PROPOSED')";
 
-    private static LocalDate today() { return LocalDate.now(ZoneOffset.UTC); }
+    private static LocalDate today() { return LocalDate.now(); }
     private static List<String> sorted(Collection<String> c) { return c.stream().map(String::trim).distinct().sorted().toList(); }
     private static String hash(String s) { return ExportService.sha256(s); }
     /** The definition under which figures were computed: the governed keys, the disclosure policy and the identifier rule list size, so the same hash means the same computation. */

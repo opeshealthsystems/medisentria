@@ -77,7 +77,7 @@ class PopulationServiceIntegrationTest extends FoundationTestBase {
         // Invented area, future estimate, zero estimate, bad interval, overlapping bands, projection without method.
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.propose(steward, est(UUID.randomUUID(), 2022, List.of(ln("INVENTED", "0-4", "all", 100)))));
         assertEquals(1, denials(c.tenant(), "GEOGRAPHY_NOT_EFFECTIVE"));
-        int next = LocalDate.now(ZoneOffset.UTC).getYear() + 1;
+        int next = LocalDate.now().getYear() + 1;
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.propose(steward, est(UUID.randomUUID(), next, d1Lines(5000, 5200))));
         assertEquals(1, denials(c.tenant(), "ESTIMATE_FOR_FUTURE_YEAR"));
         assertThrows(IllegalArgumentException.class, () -> svc.propose(steward, est(UUID.randomUUID(), 2022, List.of(ln("SYN-D1", "0-4", "all", 0)))));
@@ -123,7 +123,7 @@ class PopulationServiceIntegrationTest extends FoundationTestBase {
         assertEquals(1, rep.approvedVersions()); assertEquals(1, rep.supersededVersions()); assertEquals(1, rep.pendingVersions()); assertEquals(List.of(dup), rep.pendingVersionIds());
         assertEquals(1, rep.staleVersions().size(), "2022 is more than 1 year old"); assertTrue(svc.report(c.as(c.analyst()), 50).staleVersions().isEmpty());
         // A projection is labelled with its method; an estimate for the same year wins over it.
-        int future = LocalDate.now(ZoneOffset.UTC).getYear() + 3;
+        int future = LocalDate.now().getYear() + 3;
         UUID pr = UUID.randomUUID();
         var pv = approved(c, new ProposeCommand(pr, future, "PROJECTION", "census:synthetic-2020", "cohort", "linear growth 2.5 percent a year", new BigDecimal("80"), null, null, d1Lines(6000, 6200)));
         assertTrue(pv.projection()); assertEquals("linear growth 2.5 percent a year", pv.projectionMethod());
@@ -174,7 +174,7 @@ class PopulationServiceIntegrationTest extends FoundationTestBase {
         geography.importVersion(c.as(c.geoSteward()), new ImportCommand(next, "CM", "authority:syn2", LocalDate.of(2025, 1, 1), List.of(
             new UnitInput("REGION", "SYN-R1", "R", null, LocalDate.of(2020, 1, 1), null), new UnitInput("DISTRICT", "SYN-D9", "D9", "SYN-R1", LocalDate.of(2020, 1, 1), null))));
         geography.publish(c.as(gr), next, "approval:geo2");
-        LocalDate today = LocalDate.now(java.time.ZoneOffset.UTC);
+        LocalDate today = LocalDate.now();
         assertTrue(geography.effectiveCodes(principal(c.tenant(), c.steward()).scope(), old, today).contains("SYN-D1"), "codes come from the named version, not the newest");
         assertFalse(geography.effectiveCodes(principal(c.tenant(), c.steward()).scope(), next, today).contains("SYN-D1"));
         var v = svc.propose(c.as(c.steward()), est(UUID.randomUUID(), 2022, List.of(ln("SYN-D9", "0-4", "all", 900))));

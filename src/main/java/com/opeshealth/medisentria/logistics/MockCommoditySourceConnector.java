@@ -17,7 +17,7 @@ class MockCommoditySourceConnector implements CommoditySourceConnector {
     @Override public boolean supports(String sourceRef) { return sourceRef.startsWith("mock:"); }
     @Override public List<SourceRecord> fetch(String sourceRef, String contractVersion) {
         Instant at = Instant.now().truncatedTo(ChronoUnit.DAYS); // stable within a day, so a repeated pull carries identical records
-        LocalDate exp = LocalDate.now(java.time.ZoneOffset.UTC).plusDays(400);
+        LocalDate exp = LocalDate.now().plusDays(400);
         return switch (sourceRef) {
             case "mock:lmis" -> List.of(
                 new SourceRecord("SYN-RDT", "LOT-MOCK-1", "store-mock-1", new BigDecimal("40"), "KIT25", at, 1, exp, new BigDecimal("2")),

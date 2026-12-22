@@ -177,7 +177,7 @@ public class VaccinationCampaignService {
         if (!p.actor().equals(a.siteLead())) throw gate.reject(p, "CAMPAIGN_EVIDENCE_RECORD", "cp_assignment", assignmentId.toString(), "vaccination_campaigns", "NOT_ASSIGNED_SITE_LEAD");
         if (a.reconciled()) throw new FoundationExceptions.Conflict("INVALID_STATE_RECONCILED");
         if (day.isBefore(v.startsOn()) || day.isAfter(v.endsOn())) throw gate.reject(p, "CAMPAIGN_EVIDENCE_RECORD", "cp_assignment", assignmentId.toString(), "vaccination_campaigns", "DAY_OUTSIDE_CAMPAIGN");
-        if (day.isAfter(LocalDate.now(ZoneOffset.UTC).plusDays(1))) throw gate.reject(p, "CAMPAIGN_EVIDENCE_RECORD", "cp_assignment", assignmentId.toString(), "vaccination_campaigns", "FUTURE_DATE");
+        if (day.isAfter(LocalDate.now().plusDays(1))) throw gate.reject(p, "CAMPAIGN_EVIDENCE_RECORD", "cp_assignment", assignmentId.toString(), "vaccination_campaigns", "FUTURE_DATE");
         if (v.evidence().stream().anyMatch(e -> e.assignmentId().equals(assignmentId) && e.day().equals(day) && !e.voided())) throw new FoundationExceptions.Conflict("DAY_ALREADY_RECORDED");
         if (a.administered() + a.wasted() + a.returned() + administered + wasted + returned > a.dosesIssued()) throw gate.reject(p, "CAMPAIGN_EVIDENCE_RECORD", "cp_assignment", assignmentId.toString(), "vaccination_campaigns", "EXCEEDS_ISSUED");
         db.update("insert into cp_evidence(tenant_id,evidence_id,assignment_id,day,administered,wasted,returned,evidence_ref,recorded_by) values (?,?,?,?,?,?,?,?,?)",

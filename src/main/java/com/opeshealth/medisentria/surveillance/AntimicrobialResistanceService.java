@@ -117,7 +117,7 @@ public class AntimicrobialResistanceService {
         String method = c.method() == null || c.method().isBlank() ? null : Check.in(c.method(), METHODS, "method");
         String breakpoint = c.breakpointVersion() == null || c.breakpointVersion().isBlank() ? null : Check.match(c.breakpointVersion(), Check.REF, "breakpointVersion");
         Check.in(c.interpretation(), Set.of("S", "I", "R"), "interpretation"); Check.required(c.collectedOn(), "collectedOn");
-        if (c.collectedOn().isAfter(LocalDate.now(ZoneOffset.UTC))) throw new IllegalArgumentException("Invalid collectedOn");
+        if (c.collectedOn().isAfter(LocalDate.now())) throw new IllegalArgumentException("Invalid collectedOn");
         UUID t = p.scope().tenantId();
         var prior = db.query(SELECT + "where o.tenant_id=? and o.observation_id=?", MAP, t, c.observationId());
         if (!prior.isEmpty()) {
@@ -277,7 +277,7 @@ public class AntimicrobialResistanceService {
     @Transactional
     public Report report(Principal p, String period) {
         gate.require(p, "AMR_REPORT", READ);
-        String per = period == null || period.isBlank() ? YearMonth.now(ZoneOffset.UTC).toString() : Check.match(period, PERIOD, "period");
+        String per = period == null || period.isBlank() ? YearMonth.now().toString() : Check.match(period, PERIOD, "period");
         UUID t = p.scope().tenantId();
         List<ObservationView> all = db.query(SELECT + "where o.tenant_id=? and o.period=?", MAP, t, per).stream().map(r -> view(p, r, false)).toList();
         long q = all.stream().filter(o -> o.state().equals("QUARANTINED")).count(), pend = all.stream().filter(o -> o.state().equals("RECEIVED")).count();

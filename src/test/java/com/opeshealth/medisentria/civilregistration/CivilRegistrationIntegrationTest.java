@@ -32,7 +32,7 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
         return c;
     }
     private static final Instant DIED_AT = Instant.now().minus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
-    private static final LocalDate DIED_ON = DIED_AT.atZone(ZoneOffset.UTC).toLocalDate();
+    private static final LocalDate DIED_ON = DIED_AT.atZone(java.time.ZoneId.systemDefault()).toLocalDate();
     private static String ref() { return "CN-" + UUID.randomUUID().toString().substring(0, 8); }
     private RecordView death(Ctx c, boolean certify) {
         UUID ep = UUID.randomUUID();
@@ -43,7 +43,7 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
     private NoticeView deathNotice(Ctx c, RecordView r, String recipient) {
         return svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "DEATH", DIED_ON, r.patientLink(), r.recordId(), "evidence:cert-1", recipient, null);
     }
-    private NoticeView birth(Ctx c, String link) { return svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", LocalDate.now(ZoneOffset.UTC).minusDays(3), link, null, "evidence:birth-1", "mock:registry", null); }
+    private NoticeView birth(Ctx c, String link) { return svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", LocalDate.now().minusDays(3), link, null, "evidence:birth-1", "mock:registry", null); }
     private NoticeView sent(Ctx c, NoticeView n) {
         svc.validate(c.as(c.steward()), n.noticeId(), "issuer:facility-1");
         return svc.send(c.as(c.preparer()), n.noticeId(), UUID.randomUUID());
@@ -118,7 +118,7 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
         assertEquals(1, denials(c.tenant(), "EVENT_DATE_MISMATCH"));
         assertThrows(IllegalArgumentException.class, () -> svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "DEATH", DIED_ON, rec.patientLink(), null, "evidence:x", "mock:registry", null));
         assertThrows(IllegalArgumentException.class, () -> svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", DIED_ON, "link:b", rec.recordId(), "evidence:x", "mock:registry", null));
-        assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", LocalDate.now(ZoneOffset.UTC).plusDays(10), "link:b", null, "evidence:x", "mock:registry", null));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", LocalDate.now().plusDays(10), "link:b", null, "evidence:x", "mock:registry", null));
         assertEquals(1, denials(c.tenant(), "EVENT_IN_FUTURE"));
         assertThrows(FoundationExceptions.Missing.class, () -> svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "DEATH", DIED_ON, "link:x", UUID.randomUUID(), "evidence:x", "mock:registry", null));
         assertEquals(0, adminCount("select count(*) from civil_notice where tenant_id=?", c.tenant()), "every refusal leaves no notice");
@@ -139,11 +139,11 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
         assertEquals("PREPARED", svc.detail(c.as(c.steward()), n.noticeId()).state());
         // Transport: an unknown recipient is refused; a failing one leaves the notice unsent and cannot be turned into a registration.
         var bad = birth(c, "link:baby-9");
-        var other = svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", LocalDate.now(ZoneOffset.UTC).minusDays(1), "link:baby-8", null, "evidence:b8", "https://example.invalid/registry", null);
+        var other = svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", LocalDate.now().minusDays(1), "link:baby-8", null, "evidence:b8", "https://example.invalid/registry", null);
         svc.validate(c.as(c.steward()), other.noticeId(), "issuer:f1");
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.send(c.as(c.preparer()), other.noticeId(), UUID.randomUUID()));
         assertEquals(1, denials(c.tenant(), "UNKNOWN_RECIPIENT"));
-        var failing = svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", LocalDate.now(ZoneOffset.UTC).minusDays(1), "link:baby-7", null, "evidence:b7", "mock:fail", null);
+        var failing = svc.prepare(c.as(c.preparer()), UUID.randomUUID(), ref(), "BIRTH", LocalDate.now().minusDays(1), "link:baby-7", null, "evidence:b7", "mock:fail", null);
         svc.validate(c.as(c.steward()), failing.noticeId(), "issuer:f1");
         var f1 = svc.send(c.as(c.preparer()), failing.noticeId(), UUID.randomUUID());
         assertEquals("SEND_FAILED", f1.state()); assertEquals(1, f1.attempts()); assertEquals("SEND_FAILED", svc.send(c.as(c.preparer()), failing.noticeId(), UUID.randomUUID()).state()); assertEquals(2, svc.detail(c.as(c.steward()), failing.noticeId()).attempts());
@@ -257,7 +257,7 @@ class CivilRegistrationIntegrationTest extends FoundationTestBase {
         UUID mine = activeFacility(c.tenant()), other = activeFacility(c.tenant());
         String local = subject("cvl");
         grant(c.tenant(), local, "civil_liaison", "civil_registration", "facility:" + mine);
-        LocalDate born = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+        LocalDate born = LocalDate.now().minusDays(2);
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(local), UUID.randomUUID(), ref(), "BIRTH", born, "link:sc-0", null, "evidence:b", "mock:registry", null), "a facility-scoped liaison must name one of their facilities");
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(local), UUID.randomUUID(), ref(), "BIRTH", born, "link:sc-0", null, "evidence:b", "mock:registry", null, other));
         UUID ownId = UUID.randomUUID(); String ownRef = ref();

@@ -1,7 +1,7 @@
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, apiAll } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
@@ -61,9 +61,12 @@ export function ForecastingWorkspace() {
   const [m, setM] = useState({ modelKey: 'seasonal-naive', indicatorKey: KEYS[4], seasonLength: '52', maxHorizon: '4', purpose: '', inputs: '', assumptions: '', knownLimits: '', holdoutStart: '', holdoutEnd: '', validationMae: '', validationCoverage: '', validationNote: '', toleranceMae: '' });
   const [s, setS] = useState({ indicatorKey: KEYS[4], unit: 'WEEK', seasonLength: '52', firstPeriod: '', description: '', values: '' });
   const [r, setR] = useState({ modelId: '', seriesId: '', horizon: '4' });
-  const approved = (models.data ?? []).filter((x) => x.state === 'APPROVED');
+  // The run form chooses from every model and series, not only the first page of each table.
+  const modelChoices = useLoad(() => (can('analytics.forecasting.propose') ? apiAll<Model>(`${P}/models`) : Promise.resolve([] as Model[])));
+  const seriesChoices = useLoad(() => (can('analytics.forecasting.propose') ? apiAll<Ser>(`${P}/series`) : Promise.resolve([] as Ser[])));
+  const approved = (modelChoices.data ?? []).filter((x) => x.state === 'APPROVED');
   const chosen = approved.find((x) => x.modelId === r.modelId);
-  const usable = (series.data ?? []).filter((x) => !chosen || (x.indicatorKey === chosen.indicatorKey && x.seasonLength === chosen.seasonLength));
+  const usable = (seriesChoices.data ?? []).filter((x) => !chosen || (x.indicatorKey === chosen.indicatorKey && x.seasonLength === chosen.seasonLength));
 
   const proposeModel = async () => {
     const body = { ...m, seasonLength: Number(m.seasonLength), maxHorizon: Number(m.maxHorizon), validationMae: Number(m.validationMae), validationCoverage: Number(m.validationCoverage), toleranceMae: Number(m.toleranceMae) };
@@ -78,7 +81,7 @@ export function ForecastingWorkspace() {
     const body = { indicatorKey: s.indicatorKey, unit: s.unit, seasonLength: Number(s.seasonLength), firstPeriod: s.firstPeriod, description: s.description, values };
     const seriesId = sKey.forContent(body);
     const v = await sAct.run(() => api<Ser>('POST', `${P}/series`, { seriesId, ...body }));
-    if (v) { sKey.done(); series.reload(); setS({ ...s, values: '', description: '' }); }
+    if (v) { sKey.done(); series.reload(); seriesChoices.reload(); setS({ ...s, values: '', description: '' }); }
   };
   const runModel = async () => {
     const body = { modelId: r.modelId, seriesId: r.seriesId, horizon: Number(r.horizon) };

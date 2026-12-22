@@ -100,16 +100,20 @@ function Feeds({ feeds }: { feeds: Feed[] }) {
 function AreaDashboard({ areaKey, level, url }: { areaKey: AreaKey; level: View['level']; url: string }) {
   const { t, lang } = useSession();
   const [area, setArea] = useState<string>('');
-  const d = useLoad(() => api<View>('GET', area ? `${url}?area=${encodeURIComponent(area)}` : url), [area]);
+  // Each answer is tagged with the area asked for: while another area loads, the picker stays and the old figures do not.
+  const loaded = useLoad(() => api<View>('GET', area ? `${url}?area=${encodeURIComponent(area)}` : url).then((view) => ({ pick: area, view })), [area], { keepPrevious: true });
+  const last = loaded.data?.view;
+  const switching = !!loaded.data && loaded.data.pick !== area;
+  const d = { data: switching ? null : last, error: loaded.error, loading: loaded.loading || (switching && !loaded.error), reload: loaded.reload };
   return (
     <Page areaKey={areaKey} kind="workspace" title={t(`nav.${areaKey}` as Key)} description={t(`desc.${areaKey}` as Key)}>
+      {level !== 'FACILITY' && (last?.areas ?? []).length > 1 && (
+        <div className="dash-picker"><Field label={t('areaPick')}>{(id) => (
+          <select id={id} value={area || (last!.areaCode ?? '')} onChange={(e) => setArea(e.target.value)}>{last!.areas.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}</select>)}</Field></div>
+      )}
       <Async load={d}>{(v) => (<>
         <div className="dash-note"><Notice kind="info" role="note">{level === 'FACILITY' ? t('areaNoteFacility') : t('areaNoteArea', { n: String(v.smallCellThreshold) })}</Notice></div>
         {(v.feeds ?? []).some((f) => f.freshness !== 'FRESH') && <div className="dash-note"><Notice kind="warning" role="status">{t('areaStale')}</Notice></div>}
-        {level !== 'FACILITY' && (v.areas ?? []).length > 1 && (
-          <div className="dash-picker"><Field label={t('areaPick')}>{(id) => (
-            <select id={id} value={v.areaCode ?? ''} onChange={(e) => setArea(e.target.value)}>{v.areas.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}</select>)}</Field></div>
-        )}
         <ul className="dash-meta muted">
           <li>{t('dashAsOf', { when: when(v.generatedAt, lang) })}</li>
           {level !== 'FACILITY' && <li>{t('areaFacilityCount', { n: String(v.facilityCount) })}</li>}

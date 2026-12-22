@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, AlertOctagon, ArrowRight, Bell, CheckCircle2, ClipboardList, FileText, FlaskConical, Inbox, MoreHorizontal, Printer, RefreshCw, Siren, Stethoscope, Timer } from 'lucide-react';
-import { api } from '../api';
+import { api, apiAll } from '../api';
 import { useLoad } from '../components/useLoad';
 import { usePattern } from '../components/pattern/PatternShell';
 import { Banner, ErrorLine, NotAvailable, Skeleton, StatusPill, type Tone } from '../components/pattern/kit';
@@ -58,8 +58,8 @@ export function MyWork() {
 
   const report = useLoad<Report | null>(() => (canOverview ? api<Report>('GET', '/surveillance/report') : Promise.resolve(null)), [canOverview]);
   const signals = useLoad<Signal[] | null>(() => (canCases ? api<Signal[]>('GET', '/surveillance/signals') : Promise.resolve(null)), [canCases]);
-  const lab = useLoad<LabResult[] | null>(() => (canLab ? api<LabResult[]>('GET', '/surveillance/laboratory/results') : Promise.resolve(null)), [canLab]);
-  const outbreaks = useLoad<Incident[] | null>(() => (canOutbreaks ? api<Incident[]>('GET', '/surveillance/outbreaks/incidents') : Promise.resolve(null)), [canOutbreaks]);
+  const lab = useLoad<LabResult[] | null>(() => (canLab ? apiAll<LabResult>('/surveillance/laboratory/results') : Promise.resolve(null)), [canLab]);
+  const outbreaks = useLoad<Incident[] | null>(() => (canOutbreaks ? apiAll<Incident>('/surveillance/outbreaks/incidents') : Promise.resolve(null)), [canOutbreaks]);
 
   const [group, setGroup] = useState<Group>('waiting');
   const [menu, setMenu] = useState<string | null>(null);
@@ -165,7 +165,7 @@ export function MyWork() {
       {overdue > 0 && toNotif && (
         <div className="mc-alert mw-gap" role="alert">
           <AlertOctagon size={24} aria-hidden="true" focusable="false" />
-          <div className="mc-alert-text"><strong>{overdue === 1 ? t('mwAlertOne') : t('mwAlertMany', { n: overdue })}</strong> <span>{t('mwAlertBody')}</span></div>
+          <div className="mc-alert-text"><strong>{overdue === 1 && (r || !notifications.more) ? t('mwAlertOne') : t('mwAlertMany', { n: !r && notifications.more ? `${overdue}+` : overdue })}</strong> <span>{t('mwAlertBody')}</span></div>
           <Link className="mc-btn mc-btn--danger" to={toNotif}>{t('mwAlertOpen')}<ArrowRight size={16} aria-hidden="true" focusable="false" /></Link>
         </div>
       )}

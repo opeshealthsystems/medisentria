@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, apiAll } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
@@ -185,11 +185,13 @@ export function PharmacovigilanceWorkspace() {
   const products = usePagedList<Product>(`${V}/products`);
   const thresholds = usePagedList<Threshold>(`${V}/thresholds`);
   const evals = usePagedList<Evaluation>(`${V}/evaluations`);
+  // The chooser offers every registered product, not only the first page of the list shown below.
+  const productChoices = useLoad(() => (can('surveillance.pharmacovigilance.submit') ? apiAll<Product>(`${V}/products`) : Promise.resolve([] as Product[])));
   const reloadSignals = () => { thresholds.reload(); evals.reload(); };
   return (
     <Page areaKey={A} kind="workspace" title={t('nav.surveillancePharmacovigilance')} description={t('desc.surveillancePharmacovigilance')}>
       <Notice kind="info" role="note">{t('pvNote')}</Notice>
-      {can('surveillance.pharmacovigilance.submit') && <Section title={t('pvSubmitTitle')}><SubmitForm products={products.data ?? []} onDone={(id) => nav(paths.record(A, id))} /></Section>}
+      {can('surveillance.pharmacovigilance.submit') && <Section title={t('pvSubmitTitle')}><SubmitForm products={productChoices.data ?? []} onDone={(id) => nav(paths.record(A, id))} /></Section>}
       <Async load={list}>{(rows) => (
         <Section title={t('pvReports')}>
           {rows.length === 0 ? <p className="muted">{t('pvNone')}</p> : (
@@ -197,7 +199,7 @@ export function PharmacovigilanceWorkspace() {
               rows={rows.map((x) => [x.reportRef, t(`pvt.${x.reportType}` as Key), x.medicineCode, <Seriousness key="r" s={x.seriousness} />, <Stage key="s" s={x.status} />, t(`pvf.${x.finding}` as Key),
                 <Link key={x.reportId} className="btn small" to={paths.record(A, x.reportId)}>{t('openRecord')}</Link>])} />)}
         </Section>)}</Async><Pager list={list} count={list.data?.length ?? 0} />
-      {can('surveillance.pharmacovigilance.product') && <Section title={t('pvProductTitle')}><ProductForm onDone={products.reload} /></Section>}
+      {can('surveillance.pharmacovigilance.product') && <Section title={t('pvProductTitle')}><ProductForm onDone={() => { products.reload(); productChoices.reload(); }} /></Section>}
       <Async load={products}>{(rows) => (
         <Section title={t('pvProducts')}>
           {rows.length === 0 ? <p className="muted">{t('pvNoProducts')}</p> : (

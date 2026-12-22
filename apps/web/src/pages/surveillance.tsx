@@ -409,7 +409,7 @@ function EvidenceSnapshotSection() {
     <Section title={t('evSnapshot')}>
       <p className="muted">{t('evHelp')}</p>
       <Async load={snap}>{(s) => (<>
-        <p>{t('evStatus')}: <StatusBadge text={s.evidenceStatus} tone={s.evidenceStatus === 'VALID' ? 'success' : 'warning'} /></p>
+        <p>{t('evStatus')}: <StatusBadge text={s.evidenceStatus === 'RECORDED_ROWS_ONLY_LAB_AND_ALERTS_UNVERIFIED' ? t('evRecordedOnly') : s.evidenceStatus} tone={s.evidenceStatus === 'VALID' ? 'success' : 'warning'} /></p>
         <Table caption={t('evSnapshot')} head={[t('epCondition'), t('evCases'), t('evConfirmed')]} numeric={[1, 2]}
           rows={(s.counts ?? []).map((c) => [`${c.diseaseCode} (${c.codeSystem} ${c.codeVersion})`, String(c.recordedCases), String(c.recordedConfirmedClassifications)])} />
       </>)}</Async>

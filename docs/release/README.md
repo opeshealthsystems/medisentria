@@ -38,4 +38,4 @@ Recommendation: C is the only option consistent with CLAUDE.md. If a limited pil
 ## Files in this pack
 `go-live-checklist.md`, `rollback-plan.md`, `gate-evidence.md`, `requirements-audit.md`, `known-risks.md`.
 
-Installing: [demonstration.md](demonstration.md) (invented data, one command), [deployment-package.md](deployment-package.md) (production package), [country-profile.md](country-profile.md), [first-administrator.md](first-administrator.md).
+Installing: [demonstration.md](demonstration.md) (invented data, one command), [deployment-package.md](deployment-package.md) (production package), [country-profile.md](country-profile.md), [notification-delivery.md](notification-delivery.md) (sending disease notifications, off by default), [first-administrator.md](first-administrator.md).

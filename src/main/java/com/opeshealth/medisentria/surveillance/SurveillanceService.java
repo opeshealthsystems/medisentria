@@ -15,12 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
  * A signal opens as a candidate only when an approved policy matches the exact code system, version and condition code
  * (no broad matching); otherwise it is quarantined. A person classifies; the system never diagnoses.
  * A notification is not successful until a receipt is recorded; a missing receipt past the deadline is overdue.
+ * It is delivered by a person and recorded here, or (where the operator configured it) by NotificationDeliveryService.
  */
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
 public class SurveillanceService {
     static final Set<String> CLASSIFICATIONS = Set.of("SUSPECTED", "PROBABLE", "CONFIRMED");
-    static final Set<String> ROUTES = Set.of("FACILITY", "OHN");
+    static final Set<String> ROUTES = Set.of("FACILITY", "OHN", "DIRECT");
     static final Set<String> PURPOSE = Set.of("disease_surveillance");
     public static final Gate.Requirement POLICY_PROPOSE = Gate.Requirement.of(Set.of("government_reviewer"), PURPOSE, false);
     public static final Gate.Requirement POLICY_DECIDE = Gate.Requirement.of(Set.of("government_reviewer"), PURPOSE, true);
@@ -49,14 +50,16 @@ public class SurveillanceService {
                              UUID notificationId, String notificationState, UUID episodeId, Integer casePolicyVersion, java.time.LocalDate onsetDate) {}
     public record PrepareCommand(UUID notificationId, UUID signalId, String recipientRef) {}
     public record NotificationView(UUID notificationId, UUID signalId, String recipientRef, String legalBasis, Instant deadline, int version, String state,
-                                   String route, String receiptRef, boolean overdue, String createdBy, boolean facilityEligible) {}
+                                   String route, String receiptRef, boolean overdue, String createdBy, boolean facilityEligible,
+                                   boolean sendingConfigured, NotificationDeliveryService.Delivery delivery) {}
     public record Report(long signalsPendingClassification, long quarantined, long classified, Long averageIngestionLatencyMinutes,
                          long notificationsAcknowledgedOnTime, long notificationsAwaitingReceipt, long notificationsOverdue, long notificationsEscalated) {}
 
     private final JdbcTemplate db;
     private final Gate gate;
     private final AuditService audit;
-    public SurveillanceService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+    private final NotificationDeliveryService delivery;
+    public SurveillanceService(JdbcTemplate db, Gate gate, AuditService audit, NotificationDeliveryService delivery) { this.db = db; this.gate = gate; this.audit = audit; this.delivery = delivery; }
 
     // ---------- policy ----------
     private static final String POLICY_STATE = "(case when exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='REJECTED') then 'REJECTED'"
@@ -144,6 +147,8 @@ public class SurveillanceService {
         if (rows.isEmpty()) throw new FoundationExceptions.Missing();
         return rows.getFirst();
     }
+    /** Whether an approved case rule covers exactly this code; for the national intake (the caller has authorised and bound the transaction). */
+    boolean governed(UUID tenant, String system, String version, String code) { return approvedPolicy(tenant, system, version, code).isPresent(); }
     /** The latest approved policy for exactly this code system, version and condition code; nothing broader matches. */
     private Optional<UUID> approvedPolicy(UUID tenant, String system, String version, String code) {
         var rows = db.query("select c.policy_id from case_policy c where c.tenant_id=? and c.code_system=? and c.code_version=? and c.disease_code=? and " + POLICY_STATE + "='APPROVED' order by " + POLICY_VERSION + " desc limit 1",
@@ -249,6 +254,7 @@ public class SurveillanceService {
         UUID[] fac = scope(p, "SIGNAL_RETRACT", REVIEW);
         Check.match(reasonCode, Check.CODE, "reasonCode");
         SignalView s = signal(p, signalId, fac);
+        if (s.notificationId() != null) { delivery.lock(p.scope().tenantId(), s.notificationId()); s = signal(p, signalId, fac); }
         if (s.state().equals("RETRACTED")) return s;
         db.update("insert into case_signal_event(tenant_id,signal_id,state,reason_code,policy_id,actor) values (?,?,'RETRACTED',?,?,?)", p.scope().tenantId(), signalId, reasonCode, s.policyId(), p.actor());
         if (s.notificationId() != null && !Set.of("ACKNOWLEDGED", "WITHDRAWN").contains(s.notificationState())) {
@@ -306,15 +312,17 @@ public class SurveillanceService {
         + "(select e.route from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.route is not null order by e.seq desc limit 1) as route,"
         + "(select e.receipt_ref from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.receipt_ref is not null order by e.seq desc limit 1) as receipt_ref,"
         + "(coalesce((select e.state='ACTIVATED' from facility_event e where e.tenant_id=s.tenant_id and e.facility_ref=s.facility_id order by e.revision desc, e.seq desc limit 1),false)"
-        + " and coalesce((select f.licence_expiry>=current_date from facility_submission f where f.tenant_id=s.tenant_id and f.facility_ref=s.facility_id order by f.revision desc limit 1),false)) as facility_eligible"
-        + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id ";
-    private static final RowMapper<NotificationView> N_MAP = (rs, i) -> {
+        + " and coalesce((select f.licence_expiry>=current_date from facility_submission f where f.tenant_id=s.tenant_id and f.facility_ref=s.facility_id order by f.revision desc limit 1),false)) as facility_eligible," + NotificationDeliveryService.COLUMNS
+        + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id" + NotificationDeliveryService.JOIN;
+    private final RowMapper<NotificationView> N_MAP = this::notificationRow;
+    private NotificationView notificationRow(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         Instant deadline = rs.getObject("deadline", java.time.OffsetDateTime.class).toInstant();
         String state = rs.getString("state");
         boolean open = !Set.of("ACKNOWLEDGED", "WITHDRAWN").contains(state);
         return new NotificationView(rs.getObject("notification_id", UUID.class), rs.getObject("signal_id", UUID.class), rs.getString("recipient_ref"), rs.getString("legal_basis"),
-            deadline, rs.getInt("notification_version"), state, rs.getString("route"), rs.getString("receipt_ref"), open && deadline.isBefore(Instant.now()), rs.getString("created_by"), rs.getBoolean("facility_eligible"));
-    };
+            deadline, rs.getInt("notification_version"), state, rs.getString("route"), rs.getString("receipt_ref"), open && deadline.isBefore(Instant.now()), rs.getString("created_by"), rs.getBoolean("facility_eligible"),
+            delivery.configured(rs.getObject("n_tenant", UUID.class)), delivery.map(rs));
+    }
 
     @Transactional
     public NotificationView prepare(Principal p, PrepareCommand c) {
@@ -338,17 +346,37 @@ public class SurveillanceService {
         return notification(p, c.notificationId(), fac);
     }
 
-    /** Sending hands the notification to one route. SENT is not success: only a recorded receipt acknowledges it. */
+    /**
+     * FACILITY and OHN record that a person delivered it. DIRECT queues it for this system to send, or puts it back after a refusal or the last failed attempt.
+     * SENT is not success: only a receipt acknowledges it.
+     */
     @Transactional
     public NotificationView send(Principal p, UUID id, String route) {
         UUID[] fac = scope(p, "NOTIFICATION_SEND", INGEST);
         Check.in(route, ROUTES, "route");
+        delivery.lock(p.scope().tenantId(), id);
         NotificationView n = notification(p, id, fac);
-        if (n.state().equals("SENT") && route.equals(n.route())) return n;
+        String queued = n.delivery() == null ? null : n.delivery().state();
+        if (route.equals("DIRECT")) {
+            if (!n.sendingConfigured()) throw gate.reject(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "NOTIFICATION_SENDING_NOT_CONFIGURED");
+            if (queued != null && !Set.of("FAILED", "REFUSED", "CANCELLED").contains(queued)) return n;
+            if (Set.of("FAILED", "REFUSED").contains(Objects.toString(queued, "")) && Set.of("SENT", "ESCALATED").contains(n.state()) && "DIRECT".equals(n.route())) {
+                delivery.requeue(p, id);
+                return notification(p, id, fac);
+            }
+        } else if (n.state().equals("SENT") && route.equals(n.route())) return n;
         if (!n.state().equals("DRAFT")) throw new FoundationExceptions.Conflict("ALREADY_" + n.state()); // never a second submission through another route
         // Each installation decides whether an unverified facility is only flagged (the default: an urgent alert is never held back) or refused.
         if (!n.facilityEligible() && com.opeshealth.medisentria.foundation.settings.CountryProfile.current().unverifiedFacilityNotifications() == com.opeshealth.medisentria.foundation.settings.CountryProfile.UnverifiedFacility.BLOCK)
             throw gate.reject(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "FACILITY_NOT_ELIGIBLE");
+        if (route.equals("DIRECT")) {
+            if (queued == null) delivery.queue(p, id); else delivery.requeue(p, id);
+            if (!n.facilityEligible()) audit.record(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "FACILITY_NOT_VERIFIED");
+            return notification(p, id, fac);
+        }
+        // An urgent notification is never held back by a queue: a person who delivers it stops the automatic sending. Not while an attempt is on its way.
+        if ("SENDING".equals(queued)) throw new FoundationExceptions.Conflict("NOTIFICATION_BEING_SENT");
+        if (Set.of("QUEUED", "RETRY").contains(Objects.toString(queued, ""))) delivery.cancel(p, id, "DELIVERED_BY_HAND");
         db.update("insert into notification_event(tenant_id,notification_id,state,route,actor) values (?,?,'SENT',?,?)", p.scope().tenantId(), id, route, p.actor());
         audit.record(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "SENT_" + route);
         if (!n.facilityEligible()) audit.record(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "FACILITY_NOT_VERIFIED");
@@ -359,6 +387,7 @@ public class SurveillanceService {
     public NotificationView acknowledge(Principal p, UUID id, String receiptRef) {
         UUID[] fac = scope(p, "NOTIFICATION_ACKNOWLEDGE", RECEIPT);
         Check.match(receiptRef, Check.REF, "receiptRef");
+        delivery.lock(p.scope().tenantId(), id);
         NotificationView n = notification(p, id, fac);
         if (n.state().equals("ACKNOWLEDGED")) { if (receiptRef.equals(n.receiptRef())) return n; throw new FoundationExceptions.Conflict("RECEIPT_ALREADY_RECORDED"); }
         if (!Set.of("SENT", "ESCALATED").contains(n.state())) throw new FoundationExceptions.Conflict("INVALID_STATE_" + n.state());
@@ -371,6 +400,7 @@ public class SurveillanceService {
     public NotificationView escalate(Principal p, UUID id, String reasonCode) {
         UUID[] fac = scope(p, "NOTIFICATION_ESCALATE", RECEIPT);
         Check.match(reasonCode, Check.CODE, "reasonCode");
+        delivery.lock(p.scope().tenantId(), id);
         NotificationView n = notification(p, id, fac);
         if (n.state().equals("ESCALATED")) return n;
         if (!n.state().equals("SENT")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + n.state());
@@ -397,7 +427,18 @@ public class SurveillanceService {
             return Keyset.page(db.query(N_SELECT + "where n.tenant_id=?" + IN_SCOPE + ListFilter.period("n.created_at") + "and " + Keyset.seek("n.created_at", "n.notification_id") + Keyset.order("n.created_at", "n.notification_id") + "limit ?",
                 Keyset.keyed(N_MAP, "created_at", "notification_id"), Keyset.binds(Keyset.after(c), size, binds.toArray())), size);
         };
-        return filter.scans() ? Keyset.filled(cursor, limit, raw, v -> filter.keep("OVERDUE".equals(filter.status()) && v.overdue() ? "OVERDUE" : v.state(), v.recipientRef())) : raw.apply(cursor, limit);
+        return filter.scans() ? Keyset.filled(cursor, limit, raw, v -> filter.keep(listStatus(filter.status(), v), v.recipientRef())) : raw.apply(cursor, limit);
+    }
+    /** OVERDUE, WAITING_TO_SEND and NOT_DELIVERED are asked for like a state but cut across the states. */
+    private static String listStatus(String asked, NotificationView v) {
+        String d = v.delivery() == null ? "" : v.delivery().state();
+        boolean hit = switch (Objects.toString(asked, "")) {
+            case "OVERDUE" -> v.overdue();
+            case "WAITING_TO_SEND" -> Set.of("QUEUED", "SENDING", "RETRY", "HELD").contains(d) && !Set.of("ACKNOWLEDGED", "WITHDRAWN").contains(v.state());
+            case "NOT_DELIVERED" -> Set.of("REFUSED", "FAILED").contains(d) && !Set.of("ACKNOWLEDGED", "WITHDRAWN").contains(v.state());
+            default -> false;
+        };
+        return hit ? asked : v.state();
     }
     @Transactional(readOnly = true)
     public NotificationView notificationDetail(Principal p, UUID id) { return notification(p, id, scope(p, "NOTIFICATION_READ", READ)); }

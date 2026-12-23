@@ -26,7 +26,7 @@ export const AUDIENCE_ROLES: Record<AudienceGroupId, readonly string[]> = {
 };
 
 /** Systems that send or receive data on their own. They are not people, so they are not shown as an audience. */
-export const NON_INTERACTIVE_ROLES: readonly string[] = ['exchange_client', 'api_gateway'];
+export const NON_INTERACTIVE_ROLES: readonly string[] = ['exchange_client', 'api_gateway', 'notification_dispatcher'];
 
 export const audienceRoleCount = (): number => AUDIENCE_GROUP_IDS.reduce((n, g) => n + AUDIENCE_ROLES[g].length, 0);
 

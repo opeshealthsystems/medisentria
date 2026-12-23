@@ -130,6 +130,7 @@ public final class Capabilities {
         ALL.put("surveillance.notifications.report.read", SurveillanceService.READ);
         ALL.put("surveillance.notifications.send", SurveillanceService.INGEST);
         ALL.put("surveillance.notifications.receipt", SurveillanceService.RECEIPT);
+        ALL.put("surveillance.notifications.intake", com.opeshealth.medisentria.surveillance.NotificationIntakeService.REVIEW);
         ALL.put("programmes.malaria.read", MalariaService.READ);
         ALL.put("programmes.malaria.report.read", MalariaService.READ);
         ALL.put("programmes.malaria.link", MalariaService.LINK);

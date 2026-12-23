@@ -75,6 +75,7 @@ import { VaccineCertificates } from './pages/VaccineCertificates';
 import { VerifyCertificate } from './pages/VerifyCertificate';
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
 import { ChildHealthWorkspace, ChildHealthRecordPage, ChildHealthReports } from './pages/childHealth';
+import { FacilityMalariaWorkspace, FacilityMalariaRecordPage } from './pages/facilityMalaria';
 import { MalariaWorkspace, MalariaRecordPage, MalariaReports } from './pages/malaria';
 import { NcdWorkspace, NcdRecordPage, NcdReports } from './pages/ncd';
 import { MaternalWorkspace, MaternalRecordPage, MaternalReports } from './pages/maternal';
@@ -159,6 +160,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   programmesCertificates: { workspace: CertificatesWorkspace, record: CertificateRecordPage },
   programmesImmunisation: { workspace: ImmunisationWorkspace, record: ImmunisationRecordPage, reports: ImmunisationReports },
   programmesChildHealth: { workspace: ChildHealthWorkspace, record: ChildHealthRecordPage, reports: ChildHealthReports },
+  programmesMalariaFacility: { workspace: FacilityMalariaWorkspace, record: FacilityMalariaRecordPage },
   programmesMalaria: { workspace: MalariaWorkspace, record: MalariaRecordPage, reports: MalariaReports },
   programmesNcd: { workspace: NcdWorkspace, record: NcdRecordPage, reports: NcdReports },
   programmesMaternal: { workspace: MaternalWorkspace, record: MaternalRecordPage, reports: MaternalReports },

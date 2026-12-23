@@ -355,6 +355,30 @@ public class MalariaService {
         }, sliceBinds(p, lo, hi, followUpDays)); return null; });
         return new Slices(out, undated[0], reporting);
     }
+    /** The same counts (in the order of SLICE_KEYS) for one facility and any stretch of days, the last day included. counts is null when the facility never sent a malaria record. In-process use only, as {@link #slices}. */
+    public record FacilityCounts(long[] counts, Instant newestRecord) {}
+    @Transactional(readOnly = true)
+    public FacilityCounts facilityCounts(Principal p, UUID facility, java.time.LocalDate first, java.time.LocalDate last, int followUpDays) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        return com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> {
+            // Counted per "in the period or not", so that a facility with cases in other periods has a true zero here and one without any record has nothing.
+            return db.query("select (c.started between ? and ?) is true,max((select greatest(max(v.recorded_at),max(r.created_at)) from malaria_record r left join malaria_evidence v on v.tenant_id=r.tenant_id and v.record_id=r.record_id where r.tenant_id=c.tenant_id and r.record_id=c.record_id)),"
+                + SLICE_COUNTS + " from " + CASES + " c where c.facility_id=? group by 1", rs -> {
+                    long[] n = null; Instant newest = null;
+                    while (rs.next()) {
+                        if (n == null) n = new long[SLICE_KEYS.size()];
+                        if (rs.getBoolean(1)) n = counts(rs, 3);
+                        java.sql.Timestamp at = rs.getTimestamp(2);
+                        if (at != null && (newest == null || at.toInstant().isAfter(newest))) newest = at.toInstant();
+                    }
+                    return new FacilityCounts(n, newest);
+                }, facilityBinds(p, facility, first, last, followUpDays));
+        });
+    }
+    private static Object[] facilityBinds(Principal p, UUID facility, java.time.LocalDate first, java.time.LocalDate last, int days) {
+        List<Object> b = new ArrayList<>(List.of(java.sql.Date.valueOf(first), java.sql.Date.valueOf(last), days)); b.addAll(Arrays.asList(caseBinds(p, facility)));
+        return b.toArray();
+    }
     private static Object[] sliceBinds(Principal p, java.sql.Date lo, java.sql.Date hi, int days, Object... more) {
         List<Object> b = new ArrayList<>(List.of(lo, hi, days)); b.addAll(Arrays.asList(caseBinds(p, more)));
         return b.toArray();

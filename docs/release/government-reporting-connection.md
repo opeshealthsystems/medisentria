@@ -26,13 +26,41 @@ The token is never shown on screen, written to the log or stored in the database
 
 ## Setting it up in the application
 1. The integration administrator proposes a **mapping**: which of our figures is which DHIS2 data element (`element` or `element.category`, joined by a full stop). A report reviewer approves it.
-2. The integration administrator proposes the **code at the recipient** for each facility, area or the whole organisation. A report reviewer approves each one. A change is a new version. Without an approved code no report can be prepared for DHIS2. Codes are entered one at a time; there is no bulk upload yet.
+2. The integration administrator proposes the **code at the recipient** for each facility, area or the whole organisation. A report reviewer approves each one. A change is a new version. Without an approved code no report can be prepared for DHIS2. Codes can be entered one at a time or brought in from a file (next section).
+
+### Codes from a file
+On the government reporting page, under "Missing and doubtful recipient codes", download the CSV: it lists every active facility and area with its code. Fill in the empty cells of `external_org_unit` and bring the file back under "Recipient codes from a file".
+
+| Column | Content |
+|---|---|
+| `kind` | `facility`, `area` or `organisation` |
+| `code` | Official facility code, area code, or the name used after `orgunit:` (normally `national`) |
+| `external_org_unit` | Code at the recipient. For DHIS2: 11 characters, a letter first. Empty: nothing changes |
+| `area`, `status` | For information only; may be left out |
+
+- The file is checked row by row first (at most 5,000 rows and 2 MB). One wrong row stops the whole file and nothing is stored.
+- The codes that change are proposed together and approved or rejected together by another person with fresh two-step sign-in. Approval is refused when a newer code was approved in between, a facility has closed, or two units would share one code. Two units may swap codes in one file.
+- A code cannot be removed, only replaced. A closed facility keeps its code, so nobody else can use that code until it is replaced.
+
+### What is missing
+The same section shows, for each recipient: active facilities without an approved code, codes used by several units (proposals included), and codes of facilities or areas that are closed, suspended, without a valid licence or no longer in the geography.
+
+### Settings (Settings page, two people)
+| Setting | Standard | Effect |
+|---|---|---|
+| Government reports: always need an approved recipient code | no | Yes: the test receiver needs codes too. DHIS2 always does, whatever is chosen |
+| Government reports: facilities without a recipient code stop the report | no | No: in a report for an area or the whole organisation, facilities without a code are **left out of the figures** and named, and a reviewer must allow the partial report. Yes: the report is refused |
+
+A report for a facility, area or organisation that itself has no approved code is always refused where codes are needed. If no facility in an area has a code, the area report is refused too. "People registered for immunisation" is counted for the whole organisation, so leaving out a facility does not change it.
+
+A reviewed facility malaria report can be the starting point of a report: see [facility-malaria-report.md](facility-malaria-report.md).
 
 ## What happens to a report
 1. **Prepare.** Only for a month that is over. The figures are those of that month, for that facility, area or the whole organisation. "People registered for immunisation" is the total up to the end of the month and exists only for the whole organisation.
 2. **Checks before approval.** The page shows what must be settled, and records who decided and on what basis:
    - *Zeros:* the person who prepared the report confirms they are true zeros. Missing figures are never zero and block the report.
    - *Small totals:* a reviewer withholds them or sends them with a legal basis. "Small" follows the small-count setting of the organisation (5 unless raised).
+   - *Facilities without a recipient code:* left out of the figures and listed, or the report is refused (see the settings above). The partial-report label names how many.
    - *Expected facilities:* if some did not send a complete report, a reviewer may allow a **partial report**. The label is sent with every figure as a comment.
 3. **Approve** by someone other than the person who prepared it, then **send**. DHIS2 first checks the report in a trial run that stores nothing. Any problem there stops the sending and is shown. Only then are the figures stored.
 4. **Reconcile.** The platform reads back what DHIS2 holds. The report is "accepted" only if every figure is the same.

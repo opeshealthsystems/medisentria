@@ -80,7 +80,19 @@ public enum Setting {
     ONE_HEALTH_ALERT_DAYS("one-health.alert-window-days", "REPORTING", "DAYS", 14, 1, 60, false,
         "Human and animal alert: days apart", "Alerte humaine et animale : écart en jours",
         "A checked human signal and a checked animal signal in the same district raise an alert when they were observed at most this many days apart.",
-        "Un signal humain et un signal animal vérifiés dans le même district déclenchent une alerte s’ils ont été observés à ce nombre de jours d’écart au plus.");
+        "Un signal humain et un signal animal vérifiés dans le même district déclenchent une alerte s’ils ont été observés à ce nombre de jours d’écart au plus."),
+    ORG_UNIT_CODES_REQUIRED("reporting.recipient-codes-required", "REPORTING", "YESNO", 0, 0, 1, false,
+        "Government reports: always need an approved recipient code", "Rapports officiels : toujours exiger un code approuvé du destinataire",
+        "When yes, every recipient, the test receiver included, needs an approved organisation unit code before a report can be prepared. A real DHIS2 connection always needs one, whatever is chosen here.",
+        "Si oui, chaque destinataire, y compris le récepteur de test, exige un code d’unité d’organisation approuvé avant la préparation d’un rapport. Une vraie connexion DHIS2 en exige toujours un, quel que soit ce choix."),
+    UNMAPPED_FACILITIES_BLOCK("reporting.unmapped-facilities-block", "REPORTING", "YESNO", 0, 0, 1, false,
+        "Government reports: facilities without a recipient code stop the report", "Rapports officiels : les formations sans code du destinataire bloquent le rapport",
+        "When yes, a report for an area or the whole organisation is refused while one of its facilities has no approved code. When no, those facilities are left out of the figures and listed on the report, which then needs a reviewer to allow a partial report.",
+        "Si oui, un rapport pour une zone ou toute l’organisation est refusé tant qu’une de ses formations n’a pas de code approuvé. Si non, ces formations sont exclues des chiffres et listées sur le rapport, qui doit alors être autorisé comme rapport partiel par un réviseur."),
+    FACILITY_MALARIA_WEEKLY("malaria.facility-report-weekly", "REPORTING", "YESNO", 0, 0, 1, false,
+        "Facility malaria report: by week", "Rapport paludisme de la formation : par semaine",
+        "When yes, facility malaria reports cover one ISO week (Monday to Sunday). When no, they cover one month. Reports already prepared do not change. Only monthly reports can become a government report.",
+        "Si oui, les rapports paludisme des formations couvrent une semaine ISO (du lundi au dimanche). Si non, ils couvrent un mois. Les rapports déjà préparés ne changent pas. Seuls les rapports mensuels peuvent devenir un rapport officiel.");
 
     public final String key, group, unit, nameEn, nameFr, descriptionEn, descriptionFr;
     public final int defaultValue, floor, ceiling;

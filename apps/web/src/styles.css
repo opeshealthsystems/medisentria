@@ -150,7 +150,7 @@ th.num, td.num { text-align:right; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition:none !important; animation:none !important; scroll-behavior:auto !important; } }
 @media print {
-  .mc-top, .mc-side, .mc-backdrop, .action-bar, .breadcrumbs, .row-actions, .btn, .skip { display:none !important; }
+  .mc-top, .mc-side, .mc-backdrop, .action-bar, .breadcrumbs, .row-actions, .btn, .skip, .no-print { display:none !important; }
   .mc-app { display:block; } .card { border:0; padding:0; break-inside:avoid; } thead { display:table-header-group; } tr { break-inside:avoid; }
   .mc-main::before { content:'Synthetic test data: not official output.'; display:block; font-weight:700; margin-bottom:var(--space-3); }
 }

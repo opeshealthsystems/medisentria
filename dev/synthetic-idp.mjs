@@ -193,7 +193,7 @@ http.createServer(async (req, res) => {
     if (!ok) return send(res, 400, { error: 'invalid_grant' });
     const now = Math.floor(Date.now() / 1000);
     const claims = { iss: ISSUER, aud: ['medisentria'], sub: entry.user, tenant_id: TENANT, facility_id: FACILITY, // A citizen's sign-in carries the citizen permission only, so it cannot reach any staff address.
-      scope: entry.user.endsWith('.citizen') ? 'foundation:read citizen:self' : 'foundation:read foundation:write surveillance:read surveillance:write',
+      scope: entry.user.endsWith('.citizen') ? 'citizen:self' : 'foundation:read foundation:write surveillance:read surveillance:write',
       iat: now, exp: now + 1800, auth_time: now, amr: ['pwd', 'mfa'], jti: crypto.randomUUID() };
     return send(res, 200, { access_token: sign(claims), token_type: 'Bearer', expires_in: 1800 });
   }

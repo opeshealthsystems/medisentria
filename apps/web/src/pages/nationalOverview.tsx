@@ -1,3 +1,4 @@
+import { PrintButton } from '../print/PrintButton';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertOctagon, ArrowRight, RefreshCw, Siren, Globe, FileText, Syringe } from 'lucide-react';
@@ -95,7 +96,7 @@ export function NationalOverview() {
     <div className="mw">
       <header className="mw-head">
         <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.nationalOverview')}</h1><p className="mc-muted mw-lead" title={t('desc.nationalOverview')}>{t('desc.nationalOverview')}</p></div>
-        <div className="mw-tools"><button type="button" className="mc-btn" onClick={refresh}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
+        <div className="mw-tools"><PrintButton areaKey="nationalOverview" className="mc-btn" /><button type="button" className="mc-btn" onClick={refresh}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
       </header>
 
       {none && <p className="mc-muted">{t('mwForbidden')}</p>}

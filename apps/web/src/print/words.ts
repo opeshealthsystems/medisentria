@@ -1,0 +1,34 @@
+import type { Lang } from '../i18n';
+
+/** Every fixed word of printed documents: [English, French]. */
+const W = {
+  // on the paper
+  withheld: ['Withheld', 'Non publié'], missing: ['No data', 'Pas de données'], notStated: ['Not stated', 'Non précisé'], none: ['None in this selection.', 'Aucun élément dans cette sélection.'],
+  critical: ['Critical', 'Critique'], waiting: ['Waiting', 'En attente'], good: ['In order', 'En règle'], info: ['Information', 'Information'], plain: ['', ''],
+  demonstration: ['DEMONSTRATION', 'DÉMONSTRATION'], confidential: ['CONFIDENTIAL', 'CONFIDENTIEL'], copy: ['COPY', 'COPIE'], internal: ['For official use', 'Usage officiel'], openAll: ['Open to all', 'Ouvert à tous'],
+  confidentialSay: ['Confidential: this document concerns identifiable people. Keep it locked away and give it only to someone entitled to read it.', 'Confidentiel : ce document concerne des personnes identifiables. Gardez-le sous clé et ne le remettez qu’à une personne habilitée.'],
+  period: ['Period', 'Période'], place: ['Place', 'Lieu'], preparedBy: ['Prepared by', 'Établi par'], preparedAt: ['Prepared on', 'Établi le'], source: ['Source', 'Source'], newest: ['newest record', 'dernière donnée'], late: ['out of date', 'périmé'], neverReceived: ['nothing received', 'rien reçu'],
+  check: ['Check code', 'Code de contrôle'], codeLater: ['Number and code are added when you print or download', 'Le numéro et le code sont ajoutés à l’impression ou au téléchargement'], noNumber: ['Preview, not registered', 'Aperçu, non enregistré'],
+  page: ['Page {n} of {total}', 'Page {n} sur {total}'], firstOf: ['First {n} of {total}. Narrow the filters to choose others.', '{n} premiers sur {total}. Affinez les filtres pour en choisir d’autres.'], firstMore: ['First {n}. There are more: narrow the filters to choose others.', '{n} premiers. Il y en a d’autres : affinez les filtres.'],
+  name: ['Name', 'Nom'], signature: ['Signature', 'Signature'], date: ['Date', 'Date'],
+  // the preview
+  open: ['Print / PDF', 'Imprimer / PDF'], title: ['Print, PDF and data', 'Impression, PDF et données'], close: ['Close', 'Fermer'], document: ['Document', 'Document'], language: ['Language', 'Langue'], orientation: ['Page', 'Page'], portrait: ['Portrait', 'Portrait'], landscape: ['Landscape', 'Paysage'], auto: ['Automatic', 'Automatique'],
+  sections: ['Sections', 'Rubriques'], asCopy: ['Mark as a copy', 'Marquer comme copie'], zoom: ['Zoom', 'Zoom'], zoomIn: ['Larger', 'Agrandir'], zoomOut: ['Smaller', 'Réduire'], fit: ['Fit the width', 'Ajuster à la largeur'],
+  print: ['Print', 'Imprimer'], pdf: ['Download PDF', 'Télécharger le PDF'], csv: ['Download figures (CSV)', 'Télécharger les chiffres (CSV)'], fhir: ['Download for health systems (FHIR)', 'Télécharger pour les systèmes de santé (FHIR)'],
+  dataTitle: ['Data for other systems', 'Données pour d’autres systèmes'], noDataSay: ['This document has no data file. The platform’s own approved export is on the page.', 'Ce document n’a pas de fichier de données. L’export approuvé de la plateforme se trouve sur la page.'],
+  loading: ['Preparing the document…', 'Préparation du document…'], failed: ['The document could not be prepared.', 'Le document n’a pas pu être établi.'], retry: ['Try again', 'Réessayer'], working: ['Working…', 'En cours…'],
+  registered: ['Registered as {n}. Anyone can check it with the code on the page.', 'Enregistré sous le numéro {n}. Chacun peut le vérifier avec le code imprimé.'], pages: ['{n} pages', '{n} pages'], onePage: ['1 page', '1 page'], pageLabel: ['Page {n} of {total}: {title}', 'Page {n} sur {total} : {title}'],
+  asText: ['The same document as text', 'Le même document en texte'], from: ['From', 'Du'], to: ['To', 'Au'], apply: ['Apply', 'Appliquer'], rowLimit: ['Rows', 'Lignes'], all: ['All', 'Tous'], notAllowed: ['You do not hold the permission for this document.', 'Vous n’avez pas la permission pour ce document.'],
+  // my printed documents
+  mine: ['Documents I printed or downloaded', 'Documents que j’ai imprimés ou téléchargés'], mineSay: ['If a document was wrong or went to the wrong person, withdraw it: the public check then says so.', 'Si un document était erroné ou remis à la mauvaise personne, retirez-le : la vérification publique le dira.'], mineNone: ['You have not printed or downloaded a document.', 'Vous n’avez ni imprimé ni téléchargé de document.'],
+  number: ['Number', 'Numéro'], kind: ['Document', 'Document'], withdraw: ['Withdraw', 'Retirer'], withdrawAsk: ['Withdraw this document? This cannot be undone.', 'Retirer ce document ? Cette action est définitive.'], withdrawn: ['Withdrawn', 'Retiré'], valid: ['In force', 'En vigueur'], state: ['State', 'État'], action: ['Action', 'Action'], cancel: ['Keep it', 'Le garder'],
+  // the public check
+  vTitle: ['Check a printed document', 'Vérifier un document imprimé'], vLead: ['Scan the square code on the document with your phone, or type its number. The answer says only whether the document is genuine.', 'Scannez le code carré du document avec votre téléphone, ou saisissez son numéro. La réponse dit seulement si le document est authentique.'],
+  vNumber: ['Document number', 'Numéro du document'], vGo: ['Check', 'Vérifier'], vBad: ['A number looks like DOC-7K3M-9QXA.', 'Un numéro ressemble à DOC-7K3M-9QXA.'], vFail: ['The check could not be made. Try again in a moment.', 'La vérification n’a pas pu être faite. Réessayez dans un instant.'], vAgain: ['Check another document', 'Vérifier un autre document'],
+  vGenuine: ['Genuine document', 'Document authentique'], vGenuineSay: ['This number was issued by the organisation below. Compare the check code, the kind and the date with the paper: they must be the same.', 'Ce numéro a été émis par l’organisation ci-dessous. Comparez le code de contrôle, le type et la date avec le papier : ils doivent être identiques.'],
+  vWithdrawn: ['Withdrawn document', 'Document retiré'], vWithdrawnSay: ['This document was issued, then withdrawn. Do not use it.', 'Ce document a été émis puis retiré. Ne l’utilisez pas.'], vUnknown: ['Unknown number', 'Numéro inconnu'], vUnknownSay: ['No document has this number. Check that you typed it correctly; if so, do not trust the paper.', 'Aucun document ne porte ce numéro. Vérifiez votre saisie ; si elle est exacte, ne vous fiez pas au papier.'],
+  vIssued: ['Issued on', 'Émis le'], vBy: ['Issued by', 'Émis par'], vLimit: ['The check does not show what the document says. If a figure matters, ask the office that issued it.', 'La vérification ne montre pas le contenu du document. Si un chiffre est important, interrogez le service émetteur.'],
+} as const satisfies Record<string, readonly [string, string]>;
+export type Word = keyof typeof W;
+export const p = (lang: Lang | string, k: Word, v: Record<string, string> = {}): string => (W[k][lang === 'fr' ? 1 : 0] as string).replace(/\{(\w+)\}/g, (_, x: string) => v[x] ?? '');
+export const WORDS = W;

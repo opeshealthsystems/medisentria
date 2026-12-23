@@ -5,6 +5,7 @@ import { useSession } from '../session';
 import type { Key } from '../i18n';
 import { PageHeader, when } from './ui';
 import { ViewScope } from './ViewScope';
+import { PrintButton } from '../print/PrintButton';
 
 /** Breadcrumbs, title, and links between an area's workspace and its reports. Titles never contain record content. */
 export function Page({ areaKey, kind, title, description, recordLabel, actions, children }: {
@@ -34,6 +35,7 @@ export function Page({ areaKey, kind, title, description, recordLabel, actions, 
           </nav>
         )}
         {actions}
+        <PrintButton areaKey={areaKey} kind={kind} />
       </div>
       <div className="page-sub">
         {a.hasReports && (

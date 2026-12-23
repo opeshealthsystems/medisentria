@@ -3,6 +3,7 @@ import { Section, useAction } from '../components/ui';
 import { Page } from '../components/Page';
 import { label, ROLE_LABELS } from '../labels';
 import { useSession } from '../session';
+import { IssuedDocuments } from '../print/IssuedDocuments';
 
 /** Personal account only. Privileged security administration lives under the account-security area. */
 export function Account() {
@@ -22,6 +23,7 @@ export function Account() {
         <button className="btn primary" disabled={mfa.busy} onClick={() => mfa.run(() => api('POST', '/identity/mfa-enrollments'))}>{t('enrol')}</button>
         {mfa.status}
       </Section>
+      <IssuedDocuments />
       <button className="btn" onClick={signOut}>{t('signOut')}</button>
     </Page>
   );

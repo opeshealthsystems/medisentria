@@ -1,3 +1,4 @@
+import { PrintButton } from '../print/PrintButton';
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { BadgeCheck, Clock, RefreshCw, ShieldCheck } from 'lucide-react';
@@ -71,7 +72,7 @@ export function MyApprovals() {
     <div className="mw">
       <header className="mw-head">
         <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myApprovals')}</h1><p className="mc-muted mw-lead" title={t('desc.myApprovals')}>{t('desc.myApprovals')}</p></div>
-        <div className="mw-tools"><button type="button" className="mc-btn" onClick={refresh}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
+        <div className="mw-tools"><PrintButton areaKey="myApprovals" className="mc-btn" /><button type="button" className="mc-btn" onClick={refresh}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
       </header>
 
       <div className="mc-card mw-gap hm-rule" role="note"><ShieldCheck size={24} aria-hidden="true" focusable="false" /><p><strong>{t('apRule')}</strong> {t('apRuleBody')}</p></div>

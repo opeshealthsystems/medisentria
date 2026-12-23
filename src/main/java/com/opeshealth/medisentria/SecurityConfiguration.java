@@ -31,7 +31,7 @@ class SecurityConfiguration {
     @Bean SecurityFilterChain api(HttpSecurity http, TenantSuspension suspension) throws Exception {
         // Stateless bearer-only API; no cookie authentication.
         return http.csrf(c -> c.disable()).sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-            .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/public/profile", "/api/v1/public/certificate-trust", "/api/v1/public/certificate-status/*").permitAll()
+            .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/public/profile", "/api/v1/public/certificate-trust", "/api/v1/public/certificate-status/*", "/api/v1/public/document-status/*").permitAll()
                 // Foundation modules (Increment 1) use their own token scopes; per-operation grants are enforced in the service layer.
                 .requestMatchers(HttpMethod.GET, "/api/v1/foundation/**").hasAuthority("SCOPE_foundation:read")
                 .requestMatchers(HttpMethod.POST, "/api/v1/foundation/**").hasAuthority("SCOPE_foundation:write")

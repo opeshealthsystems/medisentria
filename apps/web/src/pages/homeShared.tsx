@@ -1,3 +1,5 @@
+import type { AreaKey } from '../routes';
+import { PrintButton } from '../print/PrintButton';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react';
@@ -74,7 +76,7 @@ export function AttentionCard({ items, ready, error, partial, unknown, title, no
 }
 
 /** Page frame: title, lead, refresh, partial-failure banner, the no-access state. */
-export function HomeFrame({ title, lead, anyAllowed, partial, onRefresh, updated, children }: { title: string; lead: string; anyAllowed: boolean; partial: boolean; onRefresh: () => void; updated: Date | null; children: ReactNode }) {
+export function HomeFrame({ areaKey, title, lead, anyAllowed, partial, onRefresh, updated, children }: { areaKey: AreaKey; title: string; lead: string; anyAllowed: boolean; partial: boolean; onRefresh: () => void; updated: Date | null; children: ReactNode }) {
   const { t, lang } = useSession();
   useEffect(() => { document.title = `${title} · ${t('appName')}`; }, [title, t]);
   const [busy, setBusy] = useState(false);
@@ -86,6 +88,7 @@ export function HomeFrame({ title, lead, anyAllowed, partial, onRefresh, updated
         <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{title}</h1><p className="mc-muted mw-lead" title={lead}>{lead}</p></div>
         <div className="mw-tools">
           <span className="mc-small mc-muted" role="status">{busy ? t('mwRefreshing') : time ? t('mwUpdated', { time }) : ''}</span>
+          <PrintButton areaKey={areaKey} className="mc-btn" />
           <button type="button" className="mc-btn" disabled={busy} onClick={() => { setBusy(true); onRefresh(); window.setTimeout(() => setBusy(false), 1500); }}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button>
         </div>
       </header>

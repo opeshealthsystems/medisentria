@@ -34,6 +34,9 @@ class SurveillanceController {
     @PostMapping("/signals/{id}/classification") SurveillanceService.SignalView classify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ClassifyBody body) { return service.classify(Principal.from(jwt), id, body.classification()); }
     @PostMapping("/signals/{id}/retraction") SurveillanceService.SignalView retract(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReasonBody body) { return service.retract(Principal.from(jwt), id, body.reasonCode()); }
     @GetMapping("/signals") ResponseEntity<List<SurveillanceService.SignalView>> signals(@AuthenticationPrincipal Jwt jwt, com.opeshealth.medisentria.foundation.ListFilter filter, @RequestParam(required = false) String state, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.signalsPage(Principal.from(jwt), state, filter, cursor, limit).response(); }
+    record Total(long total) {}
+    /** How many cases match the same filters as the list. */
+    @GetMapping("/signals/total") Total signalsTotal(@AuthenticationPrincipal Jwt jwt, com.opeshealth.medisentria.foundation.ListFilter filter, @RequestParam(required = false) String state) { return new Total(service.signalsTotal(Principal.from(jwt), state, filter)); }
     @GetMapping("/signals/{id}") SurveillanceService.SignalView signal(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.signalDetail(Principal.from(jwt), id); }
 
     @PostMapping("/notifications") SurveillanceService.NotificationView prepare(@AuthenticationPrincipal Jwt jwt, @RequestBody SurveillanceService.PrepareCommand body) { return service.prepare(Principal.from(jwt), body); }

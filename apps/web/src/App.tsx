@@ -73,6 +73,7 @@ import { CertificatesWorkspace, CertificateRecordPage } from './pages/vaccinatio
 import { CitizenRequestsWorkspace } from './pages/citizenRequests';
 import { VaccineCertificates } from './pages/VaccineCertificates';
 import { VerifyCertificate } from './pages/VerifyCertificate';
+import { VerifyDocument } from './pages/VerifyDocument';
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
 import { ChildHealthWorkspace, ChildHealthRecordPage, ChildHealthReports } from './pages/childHealth';
 import { MalariaWorkspace, MalariaRecordPage, MalariaReports } from './pages/malaria';
@@ -248,6 +249,7 @@ export function App() {
       <Route path={PUBLIC_PATHS.access} element={<RequestAccess />} />
       <Route path={PUBLIC_PATHS.certificates} element={<VaccineCertificates />} />
       <Route path={PUBLIC_PATHS.verify} element={<VerifyCertificate />} />
+      <Route path={PUBLIC_PATHS.verifyDocument} element={<VerifyDocument />} />
       <Route path={`${CITIZEN_PATH}/*`} element={<Suspense fallback={null}><CitizenApp /></Suspense>} />
       <Route element={<Shell />}>
         {AREAS.flatMap((a) => [

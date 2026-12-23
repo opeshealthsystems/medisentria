@@ -1,0 +1,39 @@
+/* Preview and paper of printed documents. Flat, from the platform's own tokens. The page itself is drawn by layout.ts. */
+.prn { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--color-page); color: var(--color-text); font-family: var(--font-body); }
+.prn[open] { display: flex; flex-direction: column; }
+.prn::backdrop { background: var(--color-page); }
+.prn-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-4); background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
+.prn-bar h2 { margin: 0; }
+.prn-body { display: grid; grid-template-columns: 320px minmax(0, 1fr); flex: 1; min-height: 0; }
+.prn-side { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); overflow-y: auto; background: var(--color-surface); border-right: 1px solid var(--color-border); }
+.prn-side select, .prn-side input:not([type=checkbox]) { width: 100%; }
+.prn-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.prn-sections { display: flex; flex-direction: column; border-color: var(--color-border); }
+.prn-sections label, .prn-check { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; margin: 0; font-size: var(--font-size-sm); }
+.prn-sections input, .prn-check input { flex: none; }
+.prn-go { display: flex; flex-direction: column; gap: var(--space-2); }
+.prn-go h3 { margin: var(--space-2) 0 0; }
+.prn-say { min-height: 1.5em; font-size: var(--font-size-sm); }
+.prn-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.prn-tools { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--color-border); }
+.prn-tools > span { margin-right: auto; } .prn-tools output { min-width: 3.5em; text-align: center; font-variant-numeric: tabular-nums; }
+.prn-view { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4) 24px; background: var(--color-pressed); }
+.prn-view:focus-visible { outline-offset: -3px; }
+.prn-pages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); width: max-content; min-width: 100%; }
+.prn-pages li { background: #fff; border: 1px solid var(--color-border-strong); content-visibility: auto; contain-intrinsic-size: 800px 1100px; box-sizing: content-box; }
+.prn-sheet { display: block; width: 100%; height: 100%; }
+.prn-none { padding: var(--space-8); text-align: center; }
+.prn-text { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); overflow-x: auto; }
+.prn-text summary { cursor: pointer; min-height: 32px; } .prn-reading td, .prn-reading th { padding: var(--space-1) var(--space-2); }
+.prn-paper { display: none; }
+@media (max-width: 767px) {
+  .prn-body { display: block; overflow-y: auto; } .prn-side { border-right: 0; border-bottom: 1px solid var(--color-border); overflow: visible; }
+  .prn-main { min-height: 80dvh; } .prn-view { padding: var(--space-3); }
+}
+@media print {
+  body.prn-on { background: #fff; margin: 0; padding: 0 !important; }
+  body.prn-on > *:not(.prn-paper) { display: none !important; }
+  body.prn-on > .prn-paper { display: block; }
+  .prn-paper > div { width: 210mm; height: 296.8mm; overflow: hidden; break-after: page; break-inside: avoid; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .prn-paper > div.is-wide { width: 297mm; height: 209.8mm; } .prn-paper > div:last-child { break-after: auto; }
+}

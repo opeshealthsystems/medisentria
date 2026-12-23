@@ -77,7 +77,7 @@ export function MyAudit() {
   const allErr = visible.length > 0 && visible.every((s) => s.state.error);
 
   return (
-    <HomeFrame title={t('nav.myAudit')} lead={t('desc.myAudit')} anyAllowed={visible.length > 0} partial={partial} onRefresh={refresh} updated={updated}>
+    <HomeFrame areaKey="myAudit" title={t('nav.myAudit')} lead={t('desc.myAudit')} anyAllowed={visible.length > 0} partial={partial} onRefresh={refresh} updated={updated}>
       <KpiGrid kpis={kpis} label={t('auBasis')} />
       <p className="mc-small mc-muted mw-basis">{t('auBasis')}</p>
       <div className="mw-cols mw-gap">

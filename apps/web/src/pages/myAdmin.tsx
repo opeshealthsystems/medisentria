@@ -84,7 +84,7 @@ export function MyAdmin() {
   const allErr = visible.length > 0 && visible.every((s) => s.state.error);
 
   return (
-    <HomeFrame title={t('nav.myAdmin')} lead={t('desc.myAdmin')} anyAllowed={visible.length > 0} partial={partial} onRefresh={refresh} updated={updated}>
+    <HomeFrame areaKey="myAdmin" title={t('nav.myAdmin')} lead={t('desc.myAdmin')} anyAllowed={visible.length > 0} partial={partial} onRefresh={refresh} updated={updated}>
       <KpiGrid kpis={kpis} label={t('maBasis')} />
       <p className="mc-small mc-muted mw-basis">{t('maBasis')}</p>
       <div className="mw-cols mw-gap">

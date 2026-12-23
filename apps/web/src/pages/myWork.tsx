@@ -1,6 +1,7 @@
+import { PrintButton } from '../print/PrintButton';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, AlertOctagon, ArrowRight, Bell, CheckCircle2, ClipboardList, FileText, FlaskConical, Inbox, MoreHorizontal, Printer, RefreshCw, Siren, Stethoscope, Timer } from 'lucide-react';
+import { Activity, AlertOctagon, ArrowRight, Bell, CheckCircle2, ClipboardList, FileText, FlaskConical, Inbox, MoreHorizontal, RefreshCw, Siren, Stethoscope, Timer } from 'lucide-react';
 import { api, apiAll } from '../api';
 import { useLoad } from '../components/useLoad';
 import { usePattern } from '../components/pattern/PatternShell';
@@ -153,7 +154,7 @@ export function MyWork() {
          
           <span className="mc-small mc-muted" role="status">{busy ? t('mwRefreshing') : time ? `${t('mwUpdated', { time })} · ${t('mwAuto')}` : ''}</span>
           <button type="button" className="mc-btn" onClick={refreshAll} disabled={busy}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button>
-          <button type="button" className="mc-btn" onClick={() => window.print()}><Printer size={16} aria-hidden="true" focusable="false" />{t('mwPrint')}</button>
+          <PrintButton areaKey="myWork" className="mc-btn" />
         </div>
       </header>
 

@@ -1,3 +1,4 @@
+import { PrintButton } from '../print/PrintButton';
 import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, FilePen, FileSearch, GitMerge, HeartPulse, IdCard, Baby, RefreshCw, Ruler, UserX, Users } from 'lucide-react';
@@ -70,7 +71,7 @@ export function MyRecords() {
         {toId && <Link className="mc-btn mc-btn--navy" to={toId}><IdCard size={20} aria-hidden="true" focusable="false" />{t('mrcActPeople')}</Link>}
         {toChild && <Link className="mc-btn" to={toChild}><Baby size={20} aria-hidden="true" focusable="false" />{t('mrcActChild')}</Link>}
         {toMaternal && <Link className="mc-btn" to={toMaternal}><HeartPulse size={20} aria-hidden="true" focusable="false" />{t('mrcActMaternal')}</Link>}
-         <button type="button" className="mc-btn" onClick={reload}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
+         <PrintButton areaKey="myRecords" className="mc-btn" /><button type="button" className="mc-btn" onClick={reload}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
       </header>
 
       {kpis.length > 0 && <KpiStrip kpis={kpis} label={t('mrcFigures')} />}

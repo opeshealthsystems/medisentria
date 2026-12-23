@@ -1,3 +1,4 @@
+import { PrintButton } from '../print/PrintButton';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertOctagon, Baby, CheckCircle2, ClipboardList, HeartPulse, Inbox, Link2, RefreshCw, Ruler, Stethoscope } from 'lucide-react';
@@ -89,7 +90,7 @@ export function MyClinic() {
         {toChild && <Link className="mc-btn mc-btn--navy" to={toChild}><Baby size={20} aria-hidden="true" focusable="false" />{t('mclActChild')}</Link>}
         {toMaternal && <Link className="mc-btn" to={toMaternal}><HeartPulse size={20} aria-hidden="true" focusable="false" />{t('mclActMaternal')}</Link>}
         {toCases && <Link className="mc-btn" to={toCases}><ClipboardList size={20} aria-hidden="true" focusable="false" />{t('mclActCases')}</Link>}
-         <button type="button" className="mc-btn" onClick={reload}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
+         <PrintButton areaKey="myClinic" className="mc-btn" /><button type="button" className="mc-btn" onClick={reload}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
       </header>
 
       {kpis.length > 0 && <KpiStrip kpis={kpis} label={t('mclFigures')} />}

@@ -524,6 +524,45 @@ public class SurveillanceService {
         return out;
     }
 
+    /** Classified cases by condition, facility and month; now and before: in the chosen period and in the one of the same length just before it. */
+    public record ConditionCount(String condition, UUID facility, java.time.YearMonth month, long all, long now, long before, long confirmed, long suspected) {}
+    public record ConditionCounts(List<String> governed, List<ConditionCount> cases, Map<String, Map<UUID, Long>> overdue, Set<UUID> scope) {}
+    /** For the disease bulletin ({@link com.opeshealth.medisentria.reporting.DiseaseBulletinService}), which applies the disclosure rules. scope is null for a tenant-wide grant; otherwise only those facilities are counted. */
+    @Transactional(readOnly = true)
+    public ConditionCounts byCondition(Principal p, java.time.LocalDate from, java.time.LocalDate to, java.time.YearMonth trendFrom) {
+        Set<UUID> held = gate.requireScoped(p, "SURVEILLANCE_REPORT", READ);
+        UUID[] fac = arr(held);
+        UUID t = p.scope().tenantId();
+        java.util.function.Function<java.time.LocalDate, java.sql.Timestamp> at = d -> java.sql.Timestamp.from(d.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+        var lo = at.apply(from); var hi = at.apply(to.plusDays(1)); var before = at.apply(from.minusDays(java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1)); var trend = PeriodCount.start(trendFrom);
+        var cases = db.query("select condition_code,facility_id,m,count(*),count(*) filter (where event_time>=?),count(*) filter (where event_time>=? and event_time<?),count(*) filter (where event_time>=? and cls='CONFIRMED'),count(*) filter (where event_time>=? and cls='SUSPECTED')"
+            + " from (select s.condition_code,s.facility_id,s.event_time,to_char(s.event_time at time zone current_setting('TimeZone'),'YYYY-MM') as m," + SIG_STATE + " as st," + SIG_CLASS + " as cls from case_signal s where s.tenant_id=?" + IN_SCOPE
+            + " and s.event_time>=least(?::timestamptz,?::timestamptz) and s.event_time<?) x where st='CLASSIFIED' group by 1,2,3",
+            (rs, i) -> new ConditionCount(rs.getString(1), rs.getObject(2, UUID.class), java.time.YearMonth.parse(rs.getString(3)), rs.getLong(4), rs.getLong(5), rs.getLong(6), rs.getLong(7), rs.getLong(8)),
+            lo, before, lo, lo, lo, t, fac, fac, trend, before, hi);
+        Map<String, Map<UUID, Long>> overdue = new TreeMap<>();
+        db.query("select condition_code,facility_id,count(*) from (select s.condition_code,s.facility_id," + N_STATE + " as st from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id where n.tenant_id=?" + IN_SCOPE
+            + " and n.deadline<clock_timestamp()) x where st not in ('ACKNOWLEDGED','WITHDRAWN') group by 1,2", rs -> { overdue.computeIfAbsent(rs.getString(1), k -> new HashMap<>()).put(rs.getObject(2, UUID.class), rs.getLong(3)); }, t, fac, fac);
+        var governed = db.queryForList("select distinct c.disease_code from case_policy c where c.tenant_id=? and " + POLICY_STATE + "='APPROVED' order by 1", String.class, t);
+        return new ConditionCounts(governed, cases, overdue, held);
+    }
+
+    /** How many cases the filtered list holds in all, so that a printed part of it can say so. Same rule and same filters as the list. */
+    @Transactional(readOnly = true)
+    public long signalsTotal(Principal p, String state, ListFilter filter) {
+        UUID[] fac = scope(p, "SIGNAL_LIST", READ);
+        String wanted = state != null && !state.isBlank() ? state : filter.status();
+        if (wanted != null) Check.in(wanted, Set.of("CANDIDATE", "QUARANTINED", "CLASSIFIED", "RETRACTED", "SUSPECTED", "PROBABLE", "CONFIRMED"), "state");
+        List<Object> binds = new ArrayList<>(Arrays.asList(p.scope().tenantId(), fac, fac));
+        binds.addAll(Arrays.asList(filter.periodBinds()));
+        String where = "where s.tenant_id=?" + IN_SCOPE + ListFilter.period("s.event_time");
+        if (filter.search() != null) { where += "and (position(? in lower(s.condition_code))>0 or position(? in lower(s.evidence_ref))>0) "; binds.add(filter.search()); binds.add(filter.search()); }
+        if (wanted == null) return db.queryForObject("select count(*) from case_signal s " + where, Long.class, binds.toArray());
+        String sql = "select count(*) from (select " + SIG_STATE + " as state," + SIG_CLASS + " as classification from case_signal s " + where + ") x where ";
+        binds.add(wanted);
+        return db.queryForObject(sql + (CLASSIFICATIONS.contains(wanted) ? "x.state='CLASSIFIED' and x.classification=?" : "x.state=?"), Long.class, binds.toArray());
+    }
+
     /** Facilities that ever sent a case signal, so an area that never reported is told apart from one that reported nothing. */
     @Transactional(readOnly = true)
     public Set<UUID> reportingFacilities(Principal p) {

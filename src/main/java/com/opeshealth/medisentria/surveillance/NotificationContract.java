@@ -9,11 +9,14 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The disease notification contract, version 1.0 (docs/release/notification-delivery.md): what is sent to the authority, and the answer it gives. The same contract is received by
- * the national intake. No person is named or linked: condition, facility, time, classification, deadline and legal basis only.
+ * the national intake. Version 1.1 is a correction of a notification that was already received; the national intake does not take those yet.
+ * No person is named or linked: condition, facility, time, classification, deadline and legal basis only.
  */
 final class NotificationContract {
     private NotificationContract() {}
     static final String VERSION = "1.0";
+    /** Corrections only. An authority answers either message with the same receipt, under either version number. */
+    static final String CORRECTION_VERSION = "1.1";
     static final int MAX_BYTES = 16_384;
     static final List<String> FIELDS = List.of("contractVersion", "idempotencyKey", "notificationReference", "codeSystem", "codeVersion", "conditionCode", "facilityOfficialCode",
         "eventTime", "classification", "deadline", "legalBasis");
@@ -46,10 +49,10 @@ final class NotificationContract {
         Map<String, String> m;
         try { m = read(body); } catch (IllegalArgumentException ex) { return Optional.empty(); }
         String status = m.get("status"), ref = m.get("receiptRef");
-        if (!VERSION.equals(m.get("contractVersion")) || !expectedKey.equals(m.get("idempotencyKey")) || status == null || Arrays.stream(Answer.values()).noneMatch(a -> a.name().equals(status))) return Optional.empty();
+        if (!Set.of(VERSION, CORRECTION_VERSION).contains(Objects.toString(m.get("contractVersion"), "")) || !expectedKey.equals(m.get("idempotencyKey")) || status == null || Arrays.stream(Answer.values()).noneMatch(a -> a.name().equals(status))) return Optional.empty();
         if (ref != null && !Check.REF.matcher(ref).matches()) return Optional.empty();
         if (status.equals("ACCEPTED") && ref == null) return Optional.empty();
-        return Optional.of(new Receipt(VERSION, expectedKey, status, ref, code(m.get("reason")), m.get("receivedAt")));
+        return Optional.of(new Receipt(m.get("contractVersion"), expectedKey, status, ref, code(m.get("reason")), m.get("receivedAt")));
     }
     /** The reason of a refusal, when the body has one we can safely keep. */
     static String refusalReason(byte[] body) { try { return code(read(body).get("reason")); } catch (IllegalArgumentException ex) { return null; } }

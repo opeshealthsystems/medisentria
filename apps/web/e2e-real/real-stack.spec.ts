@@ -945,8 +945,8 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(epi.getByText('Awaiting approval').first()).toBeVisible();
     const reviewer = await asUser(browser, 'reviewer.synthetic', '/surveillance/alerts');
     await reviewer.getByLabel('Approval reference', { exact: true }).fill('approval:real-threshold-1');
-    await reviewer.getByRole('row', { name: /B50 real-v1/ }).getByRole('button', { name: 'Approve', exact: true }).click();
-    await expect(reviewer.getByRole('row', { name: /B50 real-v1/ }).getByText('Approved')).toBeVisible(); // the row, not the 'Approved threshold' label: reloading earlier raced the approval
+    await reviewer.getByRole('row', { name: /B50\) real-v1/ }).getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(reviewer.getByRole('row', { name: /B50\) real-v1/ }).getByText('Approved')).toBeVisible(); // the row, not the 'Approved threshold' label: reloading earlier raced the approval
     await epi.reload();
     await epi.getByLabel('Approved threshold', { exact: true }).selectOption({ label: 'B50 real-v1' });
     await epi.getByRole('button', { name: 'Check the threshold' }).click();
@@ -2259,7 +2259,7 @@ test.describe.serial('cold chain facility link and the dashboards on the real st
     await expect(value(district.getByRole('article', { name: 'Dashboard demo district one' }), 'First-dose coverage')).toHaveText('No data');
     const fr = await asUser(browser, 'facility1.synthetic', '/dashboard/facility', 'fr');
     await fr.setViewportSize({ width: 390, height: 844 });
-    await expect(fr.getByText('Écarts de la chaîne du froid ouverts')).toBeVisible();
+    await expect(fr.getByRole('article').getByText('Écarts de la chaîne du froid ouverts')).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/dashboard-facility-sources-fr-mobile.png`, fullPage: true });
   });
 });

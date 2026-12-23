@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/dashboard")
 class DashboardController {
-    record GenerateBody(UUID snapshotId, String definitionVersion, String recipientRef) {}
+    record GenerateBody(UUID snapshotId, String definitionVersion, String recipientRef, String from, String to, String programme, String area) {}
     record DecideBody(String decision, String approvalRef, boolean acknowledgeLimits) {}
     private final DashboardService service;
     private final DashboardExploreService explore;
@@ -22,7 +22,7 @@ class DashboardController {
         @RequestParam(required = false) String programme, @RequestParam(required = false) String area) { return explore.explore(Principal.from(jwt), from, to, programme, area); }
 
     @GetMapping("/figures") Dashboard figures(@AuthenticationPrincipal Jwt jwt) { return service.dashboard(Principal.from(jwt)); }
-    @PostMapping("/snapshots") SnapshotView generate(@AuthenticationPrincipal Jwt jwt, @RequestBody GenerateBody b) { return service.generate(Principal.from(jwt), b.snapshotId(), b.definitionVersion(), b.recipientRef()); }
+    @PostMapping("/snapshots") SnapshotView generate(@AuthenticationPrincipal Jwt jwt, @RequestBody GenerateBody b) { return service.generate(Principal.from(jwt), b.snapshotId(), b.definitionVersion(), b.recipientRef(), new Selection(b.from(), b.to(), b.programme(), b.area(), null)); }
     @GetMapping("/snapshots") ResponseEntity<List<SnapshotView>> list(@AuthenticationPrincipal Jwt jwt, com.opeshealth.medisentria.foundation.ListFilter filter, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), filter, cursor, limit).response(); }
     @GetMapping("/snapshots/{id}") SnapshotView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/snapshots/{id}/decision") SnapshotView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef(), b.acknowledgeLimits()); }

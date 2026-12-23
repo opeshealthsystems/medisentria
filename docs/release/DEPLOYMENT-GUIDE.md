@@ -174,7 +174,7 @@ At worst one day of work is lost, since backups are daily. Continuous backup and
 | What you see | Likely reason and fix |
 |---|---|
 | "These decisions are missing or wrong" | Fill in the named lines and run `install` again |
-| "Another program already uses port 80" | Another web server: `systemctl disable --now nginx apache2` |
+| "Port 80 (or 443) is already used by: ..." | The message names the program. Usually another web server: `systemctl disable --now nginx apache2` |
 | "The certificate was not obtained" | The address does not yet lead to this server, or port 80 is closed. Fix, then run `install` again (after several failures Let's Encrypt makes you wait an hour) |
 | Browser warns about the certificate | `deploy/install.sh status`, then `deploy/install.sh job certificate` |
 | "The new version did not start" during an update | It has gone back by itself. Send the messages shown to the developer |

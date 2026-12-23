@@ -22,5 +22,5 @@ class GeographyController {
     @GetMapping("/versions/{versionId}/units") List<GeographyService.UnitView> units(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID versionId, @RequestParam(required = false) String search, @RequestParam(defaultValue = "0") int page) { return service.versionUnits(Principal.from(jwt), versionId, search, page); }
     @GetMapping("/versions/{versionId}/comparison") GeographyService.Comparison compare(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID versionId) { return service.compare(Principal.from(jwt), versionId); }
     @GetMapping("/units") List<GeographyService.UnitView> asOf(@AuthenticationPrincipal Jwt jwt, @RequestParam LocalDate asOf) { return service.asOf(Principal.from(jwt), asOf); }
-    @GetMapping("/report") GeographyService.Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report") GeographyService.Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to) { return service.report(Principal.from(jwt), new ListFilter(from, to, null, null)); }
 }

@@ -152,6 +152,13 @@ class ImmunisationServiceIntegrationTest extends FoundationTestBase {
         var cov1 = r.coverage().stream().filter(x -> x.vaccineCode().equals("PENTA") && x.doseNumber() == 1).findFirst().get();
         assertEquals(1, cov1.given()); assertEquals(4, cov1.registered());
         assertEquals("0.0", r.dropoutPercentByVaccine().get("PENTA"), "dropout runs from dose 1 to the last dose; here the one person with dose 1 also has dose 3");
+        var none = svc.report(c.as(c.clinician()), new com.opeshealth.medisentria.foundation.ListFilter("2020-01-01", "2020-12-31", null, null));
+        assertEquals(0, none.people()); assertEquals(0, none.activeDoses()); assertEquals(0, none.voidedDoses());
+        assertEquals(r.peopleWithOverdueDoses(), none.peopleWithOverdueDoses(), "overdue is always as of now");
+        assertTrue(none.coverage().stream().allMatch(x -> x.coveragePercent() == null), "no coverage percentage for part of the dates");
+        assertEquals("", none.dropoutPercentByVaccine().get("PENTA"));
+        var recent = svc.report(c.as(c.clinician()), new com.opeshealth.medisentria.foundation.ListFilter("2020-01-01", null, null, null));
+        assertEquals(r.people(), recent.people()); assertEquals(r.activeDoses(), recent.activeDoses()); assertEquals(1, recent.voidedDoses());
     }
 
     @Test void aTrueDuplicateIsFoundEvenBehindMoreThanOneBatchOfSameBirthDatePeople() { // addendum: no filter after LIMIT

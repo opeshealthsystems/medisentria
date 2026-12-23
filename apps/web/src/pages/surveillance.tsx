@@ -5,13 +5,15 @@ import { Async, Pager, Field, FilterBar, Form, Section, StatusBadge, Table, tone
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { usePagedList, type PagedList } from '../components/usePagedList';
-import { ListFilters, listQuery, useListFilters } from '../components/ListFilters';
+import { ListFilters, useListFilters } from '../components/ListFilters';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { EvidencePanel, EvidenceReviewSection, LaboratoryLinkSection, SuggestionSection } from './caseEvidence';
 import { OneHealthAlerts, OneHealthRules } from './oneHealthAlerts';
 import { ReportExport } from '../components/ReportExport';
+import { PeriodBar, usePeriod } from '../components/ReportPeriod';
+import { CaseMessageSection, FollowUpPanel } from './caseMessages';
 import { reasonText } from '../codes';
 import { NotificationIntake } from './notificationIntake';
 
@@ -83,7 +85,7 @@ export function CasesWorkspace() {
         )}</Async>
         <Pager list={signals} count={signals.data?.length ?? 0} />
       </Section>
-      {can('surveillance.cases.read') && <><SuggestionSection /><EvidenceReviewSection /></>}
+      {can('surveillance.cases.read') && <><CaseMessageSection /><SuggestionSection /><EvidenceReviewSection /></>}
       {can('surveillance.one-health.alerts.read') && <OneHealthAlerts />}
       <PolicySection policies={policies} />
       <LaboratoryLinkSection />
@@ -185,6 +187,7 @@ export function CasesRecord({ id }: { id?: string }) {
               <button className="btn small" disabled={step.busy || !reason} onClick={() => run('retraction', { reasonCode: reason })}>{t('sigRetract')}</button></>}
           </div>
           <EvidencePanel key={`${v.signalId}-${v.state}-${v.classification}`} signalId={v.signalId} closed={v.state === 'RETRACTED'} />
+          <FollowUpPanel key={`${v.signalId}-${v.state}-${v.classification}-messages`} signalId={v.signalId} closed={v.state === 'RETRACTED'} />
           <EpisodePanel signal={v} onChange={setCurrent} />
           {v.state === 'CLASSIFIED' && !v.notificationId && can('surveillance.notifications.send') && (
             <Form busy={step.busy} submitLabel={t('notPrepare')} onSubmit={prepare}>
@@ -242,19 +245,6 @@ function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Sign
   );
 }
 
-/** The period the counts of a page cover, chosen here and applied by the server. Not kept in the address: the case list below may carry its own period there. */
-function usePeriod() { const [v, set] = useState({ from: '', to: '' }); return { v, set, query: v.from && v.to && v.from > v.to ? '' : listQuery({ ...v, status: '' }, '') }; }
-function PeriodBar({ period: { v, set } }: { period: ReturnType<typeof usePeriod> }) {
-  const { t } = useSession();
-  return (<>
-    <FilterBar>
-      <Field label={t('repCountFrom')} hint={t('repCountHint')}>{(id) => <input id={id} type="date" value={v.from} onChange={(e) => set({ ...v, from: e.target.value })} />}</Field>
-      <Field label={t('repCountTo')}>{(id) => <input id={id} type="date" value={v.to} onChange={(e) => set({ ...v, to: e.target.value })} />}</Field>
-    </FilterBar>
-    {v.from && v.to && v.from > v.to && <p role="alert">{t('acctPeriodInvalid')}</p>}
-  </>);
-}
-
 /** Each counts table is named after its section, so no two tables on a page share one region name. */
 function Counts({ keys, title }: { keys: { label: string; value: number | string }[]; title: string }) {
   const { t } = useSession();
@@ -265,7 +255,7 @@ export function CasesReports() {
   const { t, lang } = useSession();
   const period = usePeriod();
   const report = useLoad(() => api<Report>('GET', `${S}/report${period.query}`), [period.query]);
-  const episodes = useLoad(() => api<EpisodeReport>('GET', `${S}/episode-report`));
+  const episodes = useLoad(() => api<EpisodeReport>('GET', `${S}/episode-report${period.query}`), [period.query]);
   return (
     <Page areaKey="surveillanceCases" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceCases') })}>
       <p className="muted">{t('sourceNote')}</p>
@@ -279,7 +269,7 @@ export function CasesReports() {
         </Section>)}</Async>
       <Async load={episodes}>{(r) => (
         <Section title={t('epReport')}>
-          <ReportExport path={`${S}/episode-report/export`} filename="surveillance-episode-report.csv" label="epExportCsv" />
+          <ReportExport path={`${S}/episode-report/export${period.query}`} filename="surveillance-episode-report.csv" label="epExportCsv" />
           <Counts title={t('epReport')} keys={[...Object.entries(r.episodesByEffectiveClassification ?? {}).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),
             { label: t('epNoActive'), value: r.episodesWithoutActiveSignals }, { label: t('epCorrected'), value: r.corrected }]} />
         </Section>)}</Async>
@@ -492,7 +482,7 @@ export function OverviewWorkspace() {
   const nav = useNavigate();
   const period = usePeriod();
   const report = useLoad(() => api<Report>('GET', `${S}/report${period.query}`), [period.query]);
-  const episodes = useLoad(() => tenantWideOnly(api<EpisodeReport>('GET', `${S}/episode-report`)));
+  const episodes = useLoad(() => tenantWideOnly(api<EpisodeReport>('GET', `${S}/episode-report${period.query}`)), [period.query]);
   const [ref, setRef] = useState('');
   const valid = /^[0-9a-fA-F-]{36}$/.test(ref.trim());
   return (

@@ -80,6 +80,15 @@ class PerformanceServiceIntegrationTest extends FoundationTestBase {
         assertNull(svc.receive(c.as(c.admin()), UUID.randomUUID(), o.obligationId(), "report:z-2", 3, "COMPLETE", false).receipts().getLast().zeroConfirmed());
     }
 
+    @Test void obligationsArePagedWithoutLossOrRepeat() { // MS-36-P01 cursor
+        Ctx c = ctx();
+        for (int i = 0; i < 5; i++) obligation(c, facility(c, "SYN-P" + i, true), "2026-10", 1, future());
+        java.util.Set<UUID> seen = new java.util.HashSet<>(); String cursor = null; int pages = 0;
+        do { var page = svc.listPage(c.as(c.analyst()), cursor, 2); page.items().forEach(o -> assertTrue(seen.add(o.obligationId()))); cursor = page.nextCursor(); pages++; } while (cursor != null);
+        assertEquals(5, seen.size()); assertEquals(3, pages);
+        assertThrows(IllegalArgumentException.class, () -> svc.listPage(c.as(c.analyst()), "broken", 2));
+    }
+
     @Test void completenessTimelinessAndNoReportIsNeverZero() { // MS-36-T02
         Ctx c = ctx();
         UUID a = facility(c, "SYN-A", true), b = facility(c, "SYN-B", true), d = facility(c, "SYN-D", true), gone = facility(c, "SYN-G", true);
@@ -108,6 +117,13 @@ class PerformanceServiceIntegrationTest extends FoundationTestBase {
         var zero = rep.rows().stream().filter(x -> x.facilityRef().equals(a)).findFirst().get();
         assertEquals(4L, zero.casesReported()); assertEquals("100.0", zero.completenessPercent()); assertEquals("0.0", zero.timelinessPercent());
         assertEquals("75.0", rep.overallCompletenessPercent()); // 3 reports received of 4 expected, eligible reporters only
+        obligation(c, a, "2026-09", 1, past());
+        var two = svc.report(c.as(c.analyst()), "2026-09", "2026-10");
+        assertEquals(4, two.rows().size()); assertEquals("60.0", two.overallCompletenessPercent(), "3 of 5 over both months"); assertEquals(2, two.facilitiesNoReport());
+        assertEquals(java.util.List.of("2026-09", "2026-10"), two.rows().stream().filter(x -> x.facilityRef().equals(a)).map(Row::month).toList());
+        assertEquals(rep, svc.report(c.as(c.analyst()), "2026-10", "2026-10"));
+        assertThrows(IllegalArgumentException.class, () -> svc.report(c.as(c.analyst()), "2026-10", "2026-09"));
+        assertThrows(IllegalArgumentException.class, () -> svc.report(c.as(c.analyst()), "2025-01", "2026-01"), "more than twelve months is refused, not cut off");
     }
 
     @Test void correctiveTasksNeedIndependentVerificationAndTenantsAreIsolated() { // MS-36-T03

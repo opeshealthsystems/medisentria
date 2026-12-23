@@ -40,8 +40,8 @@ class PerformanceController {
     @PostMapping("/obligations/{id}/tasks") ObligationView task(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody TaskBody b) { return service.assignTask(Principal.from(jwt), b.taskId(), id, b.reasonCode(), b.assignedTo()); }
     @PostMapping("/tasks/{id}/completion") ObligationView complete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CompleteBody b) { return service.completeTask(Principal.from(jwt), id, b.evidenceRef()); }
     @PostMapping("/tasks/{id}/verification") ObligationView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody VerifyBody b) { return service.verifyTask(Principal.from(jwt), id, b.accept()); }
-    @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam String period) { return service.report(Principal.from(jwt), period); }
+    @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam String period, @RequestParam(required = false) String periodEnd) { return service.report(Principal.from(jwt), period, periodEnd); }
     /** Governed aggregate CSV of the same report: gate and scope apply, then a REPORT_EXPORT audit event is appended (fail closed). */
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt, @RequestParam String period) { return exporter.csv(Principal.from(jwt), "facility-performance-report", "facility_performance", () -> service.report(Principal.from(jwt), period)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt, @RequestParam String period, @RequestParam(required = false) String periodEnd) { return exporter.csv(Principal.from(jwt), "facility-performance-report", "facility_performance", () -> service.report(Principal.from(jwt), period, periodEnd)); }
     @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

@@ -10,7 +10,7 @@
 #   deploy/install.sh stop | start
 # Everything it generates is in /etc/medisentria, readable by root only. Keep a sealed copy of that folder away from the server: without it no backup can be opened.
 set -euo pipefail
-cd "$(dirname "$0")"; . ./common.sh
+cd "$(dirname "$0")"; . ./common.sh; . ./ports.sh
 usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 certs="$home/certs"; status_dir="$home/status"; previous="$home/previous.env"
 
@@ -75,7 +75,7 @@ check_server() {
   gb=$(( $(sed -n 's/^MemTotal: *\([0-9]*\).*/\1/p' /proc/meminfo) / 1000000 )); [ "$gb" -ge 7 ] || echo "WARNING: $gb GB of memory; 8 GB is the suggested start" >&2
   gb=$(( $(df -Pk . | awk 'NR==2 {print $4}') / 1000000 )); [ "$gb" -ge 10 ] || stop "only $gb GB of disk is free here; at least 10 are needed"
   if [ -z "$(docker ps -q -f "name=^$COMPOSE_PROJECT_NAME-web-1\$")" ]; then
-    for v in 80 443; do ! (exec 3<>"/dev/tcp/127.0.0.1/$v") 2>/dev/null || stop "another program already uses port $v on this server"; done
+    ports_free 80 443
   fi
   for v in BACKUP_DIR AUDIT_COPY_DIR; do
     mkdir -p "$(decision $v)" && [ -w "$(decision $v)" ] || stop "$v cannot be written to"; chmod 700 "$(decision $v)"
@@ -253,7 +253,8 @@ case "${1:-}" in
   install)
     root "$@"; check_decisions; check_server; exclusive; generate; first_certificate
     say "Building (the first time takes several minutes)"; ./build.sh
-    say "Starting"; dc build; dc up -d --no-build --remove-orphans
+    say "Starting"; dc build; [ -n "$(docker ps -q -f "name=^$COMPOSE_PROJECT_NAME-web-1\$")" ] || ports_free 80 443 # building takes minutes: look again
+    dc up -d --no-build --remove-orphans
     wait_healthy || { dc logs --no-color --tail 40 app migrate >&2; ! packaged || dc logs --no-color --tail 40 signin signin-db >&2; stop "the system did not start; the last messages are above"; }
     say "Certificate"; certificate || stop "the system runs, but the certificate was not obtained: does $(decision DOMAIN) point to this server and is port 80 open? Then run install again"
     first_administrators

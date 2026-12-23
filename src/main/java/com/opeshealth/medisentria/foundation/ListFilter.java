@@ -31,6 +31,12 @@ public record ListFilter(String from, String to, String status, String search) {
         Timestamp lo = start(day(from, "from")), hi = start(b == null ? null : b.plusDays(1));
         return new Object[] { lo, lo, hi, hi };
     }
+    /** The binds of a statement whose first values are given and whose period predicate comes last. */
+    public Object[] binds(Object... first) {
+        Object[] period = periodBinds(), out = java.util.Arrays.copyOf(first, first.length + period.length, Object[].class);
+        System.arraycopy(period, 0, out, first.length, period.length);
+        return out;
+    }
     /** True when a row must be built before it can be tested. */
     public boolean scans() { return status != null || search != null; }
     /** Status equals the row's (NONE finds rows without one) and some text contains the search. */

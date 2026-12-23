@@ -784,6 +784,63 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('table', { name: 'Recorded evidence history' })).toContainText('clerk-1');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test('a reviewer states how severe a case is and asks for a correction, on a phone too', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const sent: Record<string, unknown>[] = [];
+    let view: { severity: string | null; severityBy: string | null; severityAt: string | null; messages: unknown[] } = { severity: null, severityBy: null, severityAt: null, messages: [] };
+    await stub(page, caps, { ...handlers, '/api/v1/surveillance/signals/[0-9a-f-]{36}/follow-up$': (r: Route) => r.fulfill({ json: view }),
+      '/api/v1/surveillance/signals/[0-9a-f-]{36}/severity$': (r: Route) => { sent.push(r.request().postDataJSON()); view = { ...view, severity: 'SEVERE', severityBy: 'reviewer-1', severityAt: '2026-01-03T09:00:00Z' }; return r.fulfill({ json: view }); },
+      '/api/v1/surveillance/signals/[0-9a-f-]{36}/correction-requests$': (r: Route) => { sent.push(r.request().postDataJSON()); view = { ...view, messages: [{ messageId: ID, signalId: ID, conditionCode: 'A00', kind: 'CORRECTION_REQUEST', reasonCode: 'WRONG_DATE', sentBy: 'reviewer-1', sentAt: '2026-01-03T09:00:00Z', outcome: null, sentByMe: true }] }; return r.fulfill({ json: view }); } });
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/cases/records/${ID}`);
+    const panel = page.getByRole('region', { name: 'Severity and messages', exact: true });
+    await expect(panel.getByText('Not stated yet')).toBeVisible();
+    await panel.getByLabel('Severity').selectOption('SEVERE');
+    await panel.getByRole('button', { name: 'Save severity' }).click();
+    await expect(panel.getByText(/Severe · reviewer-1/)).toBeVisible();
+    await panel.getByLabel('What is wrong').fill('WRONG_DATE');
+    await panel.getByRole('button', { name: 'Ask for a correction' }).click();
+    await expect(panel.getByText('Waiting', { exact: true })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Send answer' })).toHaveCount(0); // the reviewer never answers for the source
+    expect(sent[0]).toEqual({ severity: 'SEVERE' }); expect(sent[1]).toMatchObject({ reasonCode: 'WRONG_DATE' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+  test('the reporting side answers a correction request and marks a notice as seen', async ({ page }) => {
+    const sent: unknown[] = [];
+    const m = (kind: string, messageId: string) => ({ messageId, signalId: ID, conditionCode: 'A00', kind, reasonCode: 'WRONG_DATE', sentBy: 'reviewer-1', sentAt: '2026-01-03T09:00:00Z', outcome: null, sentByMe: false });
+    const view = { severity: null, severityBy: null, severityAt: null, messages: [m('CORRECTION_REQUEST', ID), m('CASE_WITHDRAWN', EP2)] };
+    await stub(page, [...caps, 'surveillance.cases.ingest'], { ...handlers, '/api/v1/surveillance/case-messages$': (r: Route) => r.fulfill({ json: view.messages }), '/api/v1/surveillance/signals/[0-9a-f-]{36}/follow-up$': (r: Route) => r.fulfill({ json: view }),
+      '/api/v1/surveillance/case-messages/[0-9a-f-]{36}/answer$': (r: Route) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: view }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/cases');
+    const list = page.getByRole('table', { name: 'Messages waiting for an answer' });
+    await expect(list.getByRole('row')).toHaveCount(3);
+    await list.getByRole('link', { name: 'Open' }).first().click();
+    const panel = page.getByRole('region', { name: 'Severity and messages', exact: true });
+    await panel.getByRole('button', { name: 'Mark as seen' }).click();
+    await expect.poll(() => sent.length).toBe(1);
+    await panel.getByLabel('Reference of the corrected evidence').fill('evidence:2');
+    await panel.getByRole('button', { name: 'Send answer' }).click();
+    await expect.poll(() => sent).toEqual([{ outcome: 'SEEN' }, { outcome: 'CORRECTED', evidenceRef: 'evidence:2' }]);
+  });
+  test('an approver sees the scope of the access, and a notification names its condition and version', async ({ page }) => {
+    await stub(page, [...caps, 'team-access.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto(`/team-access/records/${ID}`);
+    await expect(page.locator('dt', { hasText: /^Scope$/ })).toBeVisible();
+    await page.goto(`/surveillance/notifications/records/${ID}`);
+    await expect(page.getByText('A00 (ICD-10-WHO 2019)')).toBeVisible();
+    await expect(page.locator('dt', { hasText: 'Notification version' })).toBeVisible();
+  });
+  test('the case report sends the chosen period for signals and episodes', async ({ page }) => {
+    await stub(page, caps, handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/cases/reports');
+    const asked = page.waitForRequest((r) => /\/episode-report\?from=2026-01-01$/.test(r.url()));
+    await page.getByLabel('Count from').fill('2026-01-01');
+    await asked;
+    await expect(page.getByRole('table', { name: /Episode/ })).toBeVisible();
+  });
   test('a case shows whether the person is registered and points to the same person written differently', async ({ page }) => {
     await stub(page, caps, handlers);
     await signIn(page, '/sign-in');
@@ -1275,6 +1332,10 @@ test.describe('facility performance pages (stubbed API; real-API evidence is in 
     await page.getByLabel('Month', { exact: true }).fill('2026-11');
     await page.getByRole('button', { name: 'Show' }).click();
     await expect(page.getByRole('cell', { name: 'No report', exact: true })).toBeVisible();
+    await page.getByLabel('To month').fill('2026-12');
+    const range = page.waitForRequest((r) => /\/performance\/report\?period=2026-11&periodEnd=2026-12$/.test(r.url()));
+    await page.getByRole('button', { name: 'Show' }).click();
+    await range;
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a report of zero cases must be stated; an empty box is never sent as zero', async ({ page }) => {
@@ -1351,6 +1412,25 @@ test.describe('national dashboard pages (stubbed API; real-API evidence is in th
     await page.goto('/dashboard/reports');
     await expect(page.getByRole('table', { name: 'Snapshots' })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a snapshot can be drawn up for chosen months, one programme and one region', async ({ page }) => {
+    const sent: unknown[] = [];
+    const chosen = { ...snap, selection: { from: '2026-10', to: '2026-11', programme: 'MALARIA', area: 'CM-CE', areaName: 'Centre' }, indicatorVersion: 'national-figures-1' };
+    await stub(page, ['dashboard.read', 'dashboard.report.read', 'dashboard.snapshot.generate'], { ...handlers, '/api/v1/dashboard/snapshots$': (r: Route) => { if (r.request().method() === 'POST') { sent.push(r.request().postDataJSON()); return r.fulfill({ json: chosen }); } return r.fulfill({ json: [snap, { ...chosen, snapshotId: '00000000-0000-4000-8000-0000000000c1' }] }); },
+      '/api/v1/dashboard/snapshots/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: chosen }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/dashboard/reports');
+    await expect(page.getByRole('table', { name: 'Snapshots' }).getByRole('row').nth(1)).toContainText('All dates');
+    await expect(page.getByRole('table', { name: 'Snapshots' }).getByRole('row').nth(2)).toContainText('2026-10 – 2026-11 · Malaria programme · Centre');
+    await page.getByLabel('Recipient reference').fill('recipient:ministry');
+    await page.getByLabel('From month').fill('2026-10');
+    await page.getByLabel('To month').fill('2026-11');
+    await page.getByLabel('Programme', { exact: true }).selectOption('MALARIA');
+    await page.getByLabel('Region', { exact: true }).selectOption('CM-CE');
+    await page.getByRole('button', { name: 'Prepare snapshot' }).click();
+    await expect(page.getByText('2026-10 – 2026-11')).toBeVisible();
+    await expect(page.getByText('national-figures-1')).toBeVisible();
+    expect(sent[0]).toMatchObject({ from: '2026-10', to: '2026-11', programme: 'MALARIA', area: 'CM-CE' });
   });
   test('period, programme and region can be chosen, places drill down, and the trend reads out by keyboard', async ({ page }) => {
     await stub(page, ['dashboard.read'], handlers);

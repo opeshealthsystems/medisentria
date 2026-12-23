@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, apiPage } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { usePagedList, type PagedList } from '../components/usePagedList';
 import { ListFilters, useListFilters } from '../components/ListFilters';
 import { Page } from '../components/Page';
@@ -254,13 +254,22 @@ export function ReportsRecordPage({ id }: { id?: string }) {
 
 export function ReportsReports() {
   const { t } = useSession();
-  const s = useLoad(() => api<Summary>('GET', `${G}/summary`));
+  const [months, setMonths] = useState({ periodStart: '', periodEnd: '' });
+  const wrong = Boolean(months.periodStart && months.periodEnd && months.periodStart > months.periodEnd);
+  const asked = wrong ? '' : new URLSearchParams(Object.entries(months).filter(([, m]) => m)).toString();
+  const query = asked && `?${asked}`;
+  const s = useLoad(() => api<Summary>('GET', `${G}/summary${query}`), [query]);
   const routes = useLoad(() => api<RouteInfo[]>('GET', `${G}/routes`));
   const connected = (routes.data ?? []).some((r) => !r.test);
   return (
     <Page areaKey="reportsFacility" kind="reports" title={t('reportsTitle', { area: t('nav.reportsFacility') })}>
       <Notice kind={connected ? 'warning' : 'info'} role="note">{t(connected ? 'grConnected' : 'grTestRoute')}</Notice>
-      <ReportExport path={`${G}/report/export`} filename="facility-reporting-report.csv" />
+      <FilterBar>
+        <Field label={t('repMonthFrom')} hint={t('repHintMonths')}>{(id) => <input id={id} type="month" value={months.periodStart} onChange={(e) => setMonths({ ...months, periodStart: e.target.value })} />}</Field>
+        <Field label={t('repMonthTo')}>{(id) => <input id={id} type="month" value={months.periodEnd} onChange={(e) => setMonths({ ...months, periodEnd: e.target.value })} />}</Field>
+      </FilterBar>
+      {wrong && <p role="alert">{t('acctPeriodInvalid')}</p>}
+      <ReportExport path={`${G}/report/export${query}`} filename="facility-reporting-report.csv" />
       <Async load={s}>{(r) => (
         <Section title={t('grSummary')}>
           <Table caption={t('grSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[

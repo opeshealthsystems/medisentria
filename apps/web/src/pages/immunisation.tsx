@@ -1,3 +1,4 @@
+import { PeriodBar, usePeriod } from '../components/ReportPeriod';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -207,10 +208,12 @@ export function ImmunisationRecordPage({ id }: { id?: string }) {
 
 export function ImmunisationReports() {
   const { t } = useSession();
-  const report = useLoad(() => api<ImReport>('GET', `${I}/report`));
+  const period = usePeriod();
+  const report = useLoad(() => api<ImReport>('GET', `${I}/report${period.query}`), [period.query]);
   return (
     <Page areaKey="programmesImmunisation" kind="reports" title={t('reportsTitle', { area: t('nav.programmesImmunisation') })}>
-      <ExportCsv path={`${I}/report/export`} filename="immunisation-report.csv" />
+      <PeriodBar period={period} hint="repHintDoses" />
+      <ExportCsv path={`${I}/report/export${period.query}`} filename="immunisation-report.csv" />
       <Async load={report}>{(r) => (<>
         <Section title={t('imRepTitle')}>
           <p className="muted">{r.scheduleVersion ? `${t('imInForce')}: ${r.scheduleVersion}` : t('imNoSchedule')}</p>
@@ -220,8 +223,8 @@ export function ImmunisationReports() {
         </Section>
         <Section title={t('imRepCoverage')}>
           <Table caption={t('imRepCoverage')} head={[t('imVaccine'), t('imDose'), t('imRepGiven'), t('imRepOf'), t('imRepPct')]}
-            rows={(r.coverage ?? []).map((c) => [c.vaccineCode, String(c.doseNumber), String(c.given), String(c.registered), c.coveragePercent ?? t('imRepNone')])} />
-          <Table caption={t('imRepDropout')} head={[t('imVaccine'), t('imRepDropout')]} rows={Object.entries(r.dropoutPercentByVaccine ?? {}).map(([k, v]) => [k, v === '' ? t('imRepNone') : v])} />
+            rows={(r.coverage ?? []).map((c) => [c.vaccineCode, String(c.doseNumber), String(c.given), String(c.registered), c.coveragePercent ?? t(period.chosen ? 'repAllDatesOnly' : 'imRepNone')])} />
+          <Table caption={t('imRepDropout')} head={[t('imVaccine'), t('imRepDropout')]} rows={Object.entries(r.dropoutPercentByVaccine ?? {}).map(([k, v]) => [k, v === '' ? t(period.chosen ? 'repAllDatesOnly' : 'imRepNone') : v])} />
         </Section></>)}</Async>
     </Page>
   );

@@ -114,7 +114,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
   test('district classifies, officer notifies, district records the receipt; a sent notice is not done until then', async ({ browser }) => {
     test.setTimeout(90_000); // a long multi-person journey against the real stack
     const district = await asUser(browser, 'district.synthetic', '/surveillance/cases');
-    await district.getByRole('row').filter({ hasText: 'A00' }).filter({ has: district.getByRole('link', { name: 'Open' }) }).getByRole('link', { name: 'Open' }).click();
+    await district.getByRole('table', { name: 'Case signals' }).getByRole('row').filter({ hasText: 'A00' }).getByRole('link', { name: 'Open' }).click();
     await district.getByLabel('Classification').selectOption('CONFIRMED');
     await district.getByRole('button', { name: 'Classify' }).click();
     await expect(district.getByText('Classified').first()).toBeVisible();
@@ -129,7 +129,12 @@ test.describe.serial('surveillance journey on the real stack', () => {
     await expect(district.getByText('From the evidence')).toBeVisible(); // the evidence-derived value stays visible beside the correction
     await district.screenshot({ path: `${SHOTS}/episode-corrected-en-desktop.png`, fullPage: true });
     const officer = await asUser(browser, 'officer.synthetic', '/surveillance/cases');
-    await officer.getByRole('row').filter({ hasText: 'A00' }).filter({ has: officer.getByRole('link', { name: 'Open' }) }).getByRole('link', { name: 'Open' }).click();
+    await officer.getByRole('table', { name: 'Case signals' }).getByRole('row').filter({ hasText: 'A00' }).getByRole('link', { name: 'Open' }).click();
+    // The officer reported the case; the district officer corrected its episode, so the officer was told.
+    const told = officer.getByRole('region', { name: 'Severity and messages', exact: true });
+    await expect(told.getByText('Your case was reclassified')).toBeVisible();
+    await told.getByRole('button', { name: 'Mark as seen' }).click();
+    await expect(told.getByText(/^Seen · /)).toBeVisible();
     await officer.getByLabel('Recipient').fill('authority:district-synthetic');
     await officer.getByRole('button', { name: 'Prepare notification' }).click();
     await expect(officer.getByRole('heading', { level: 1 })).toContainText('details');
@@ -202,7 +207,7 @@ test.describe.serial('malaria programme on the real stack', () => {
     await officer.getByRole('button', { name: 'Report a case signal' }).click();
     await expect(officer.getByText('Awaiting classification').first()).toBeVisible();
     const district = await asUser(browser, 'district.synthetic', '/surveillance/cases');
-    await district.getByRole('row').filter({ hasText: 'B50' }).filter({ has: district.getByRole('link', { name: 'Open' }) }).getByRole('link', { name: 'Open' }).click();
+    await district.getByRole('table', { name: 'Case signals' }).getByRole('row').filter({ hasText: 'B50' }).getByRole('link', { name: 'Open' }).click();
     await district.getByLabel('Classification').selectOption('CONFIRMED');
     await district.getByRole('button', { name: 'Classify' }).click();
     await expect(district.getByText('Classified').first()).toBeVisible();
@@ -771,6 +776,10 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(admin.getByRole('alert')).toContainText('conformance run has not passed');
     await admin.getByRole('button', { name: 'Record conformance pass' }).click();
     await expect(admin.getByText('Passed').first()).toBeVisible();
+    await admin.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(admin.getByRole('alert')).toContainText('needs a signed agreement');
+    await admin.getByLabel('Reference of the signed agreement').fill('agreement:real-1');
+    await admin.getByLabel('Last day of the agreement').fill('2099-12-31');
     await admin.getByRole('button', { name: 'Approve', exact: true }).click();
     await expect(admin.getByText('Approved').first()).toBeVisible();
     await partner.reload();

@@ -50,6 +50,8 @@ class FacilityServiceIntegrationTest extends FoundationTestBase {
         assertTrue(active.eligibleForOfficialReports());
         var report = facilities.report(principal(c.tenant(), c.reviewer()));
         assertEquals(1, report.verified().size()); assertTrue(report.licenceExpiringWithin60Days().isEmpty());
+        assertEquals(report, facilities.report(principal(c.tenant(), c.reviewer()), new com.opeshealth.medisentria.foundation.ListFilter(java.time.LocalDate.now().minusDays(1).toString(), java.time.LocalDate.now().plusDays(1).toString(), null, null)), "activated in the period");
+        assertTrue(facilities.report(principal(c.tenant(), c.reviewer()), new com.opeshealth.medisentria.foundation.ListFilter("2020-01-01", "2020-12-31", null, null)).verified().isEmpty());
         assertEquals(active, facilities.get(principal(c.tenant(), c.registrar()), ref));
     }
 

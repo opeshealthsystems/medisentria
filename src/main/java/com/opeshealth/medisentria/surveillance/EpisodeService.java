@@ -27,7 +27,8 @@ public class EpisodeService {
     private final Gate gate;
     private final AuditService audit;
     private final SurveillanceService signals;
-    public EpisodeService(JdbcTemplate db, Gate gate, AuditService audit, SurveillanceService signals) { this.db = db; this.gate = gate; this.audit = audit; this.signals = signals; }
+    private final CaseMessageService messages;
+    public EpisodeService(JdbcTemplate db, Gate gate, AuditService audit, SurveillanceService signals, CaseMessageService messages) { this.messages = messages; this.db = db; this.gate = gate; this.audit = audit; this.signals = signals; }
 
     private static final String CURRENT_LINKS = "select l.episode_id, l.signal_id from episode_signal_link l where l.tenant_id=? and l.action='LINKED'"
         + " and not exists (select 1 from episode_signal_link u where u.tenant_id=l.tenant_id and u.signal_id=l.signal_id and u.seq>l.seq)";
@@ -118,6 +119,7 @@ public class EpisodeService {
         EpisodeView v = episode(p, episodeId);
         if (classification.equals(v.correctedClassification()) && reasonCode.equals(v.correctionReason())) return v;
         db.update("insert into episode_correction(tenant_id,episode_id,classification,reason_code,actor) values (?,?,?,?,?)", p.scope().tenantId(), episodeId, classification, reasonCode, p.actor());
+        if (!classification.equals(v.effectiveClassification())) v.signalIds().forEach(s -> messages.changed(p, s, "CASE_RECLASSIFIED", reasonCode));
         audit.record(p, "EPISODE_CORRECT", "disease_episode", episodeId.toString(), "disease_surveillance", "CORRECTED_" + classification);
         return episode(p, episodeId);
     }
@@ -140,14 +142,17 @@ public class EpisodeService {
     }
 
     @Transactional(readOnly = true)
-    public EpisodeReport report(Principal p) {
+    public EpisodeReport report(Principal p) { return report(p, com.opeshealth.medisentria.foundation.ListFilter.NONE); }
+    /** Episodes opened in the period, with their classification as it stands now. */
+    @Transactional(readOnly = true)
+    public EpisodeReport report(Principal p, com.opeshealth.medisentria.foundation.ListFilter period) {
         gate.require(p, "EPISODE_REPORT", SurveillanceService.READ);
         Map<String, Long> by = new TreeMap<>();
         long[] n = new long[2];
-        com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> { db.query("select x.effective,count(*),count(x.corrected) from " + states("select tenant_id,episode_id from disease_episode where tenant_id=?") + " x group by 1", rs -> {
+        com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> { db.query("select x.effective,count(*),count(x.corrected) from " + states("select tenant_id,episode_id from disease_episode where tenant_id=?" + com.opeshealth.medisentria.foundation.ListFilter.period("opened_at")) + " x group by 1", rs -> {
             if (rs.getString(1) == null) n[0] = rs.getLong(2); else by.put(rs.getString(1), rs.getLong(2));
             n[1] += rs.getLong(3);
-        }, p.scope().tenantId()); return null; });
+        }, period.binds(p.scope().tenantId())); return null; });
         return new EpisodeReport(by, n[0], n[1]);
     }
 

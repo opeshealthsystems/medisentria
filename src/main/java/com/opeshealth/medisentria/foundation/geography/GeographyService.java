@@ -137,10 +137,13 @@ public class GeographyService {
     }
 
     @Transactional(readOnly = true)
-    public Report report(Principal p) {
+    public Report report(Principal p) { return report(p, ListFilter.NONE); }
+    /** Versions that take effect in the period; facilities without a current area are always counted as of today. */
+    @Transactional(readOnly = true)
+    public Report report(Principal p, ListFilter period) {
         gate.require(p, "GEOGRAPHY_REPORT", READ);
-        var versions = db.query("select version_id from geography_version where tenant_id=? order by effective_from desc,imported_at desc",
-            (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId()).stream().map(id -> version(p.scope(), id)).toList();
+        var versions = db.query("select version_id from geography_version where tenant_id=?" + ListFilter.period("effective_from::timestamp") + "order by effective_from desc,imported_at desc",
+            (rs, i) -> rs.getObject(1, UUID.class), period.binds(p.scope().tenantId())).stream().map(id -> version(p.scope(), id)).toList();
         Set<String> inForce = new HashSet<>();
         unitsAsOf(p.scope(), LocalDate.now()).forEach(u -> inForce.add(u.code()));
         var unmapped = db.query("select s.facility_ref,s.geography_code from facility_submission s where s.tenant_id=? and s.revision=(select max(revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref)",

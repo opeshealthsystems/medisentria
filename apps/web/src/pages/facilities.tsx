@@ -1,3 +1,4 @@
+import { PeriodBar, usePeriod } from '../components/ReportPeriod';
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { api } from '../api';
@@ -180,15 +181,17 @@ export function FacilitiesRecord({ id }: { id?: string }) {
 
 export function FacilitiesReports() {
   const { t, lang } = useSession();
-  const report = useLoad(() => api<Report>('GET', '/facilities/report'));
+  const period = usePeriod();
+  const report = useLoad(() => api<Report>('GET', `/facilities/report${period.query}`), [period.query]);
   return (
     <Page areaKey="facilities" kind="reports" title={t('reportsTitle', { area: t('nav.facilities') })}>
       <p className="muted">{t('sourceNote')}</p>
+      <PeriodBar period={period} hint="repHintFacilities" />
       <Async load={report}>{(r) => <>
         <Section title={t('verified')}><Table caption={t('verified')} head={[t('facCode'), t('status'), t('facExpiry')]} rows={(r.verified ?? []).map((v) => [v.officialCode, label(STATE_LABELS, v.state, lang), v.licenceExpiry])} /></Section>
         <Section title={t('expiringLicences')}><Table caption={t('expiringLicences')} head={[t('facCode'), t('facExpiry')]} rows={(r.licenceExpiringWithin60Days ?? []).map((v) => [v.officialCode, v.licenceExpiry])} /></Section>
       </>}</Async>
-      {report.data && <ReportExport path="/foundation/facilities/report/export" filename="facilities-report.csv" />}
+      {report.data && <ReportExport path={`/foundation/facilities/report/export${period.query}`} filename="facilities-report.csv" />}
     </Page>
   );
 }

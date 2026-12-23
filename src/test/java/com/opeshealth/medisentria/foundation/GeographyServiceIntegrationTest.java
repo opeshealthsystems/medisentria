@@ -45,6 +45,7 @@ class GeographyServiceIntegrationTest extends FoundationTestBase {
         assertEquals("District One Renamed", geography.asOf(principal(a.tenant(), a.steward()), LocalDate.of(2025, 6, 1)).stream().filter(u -> u.code().equals("SYN-D1")).findFirst().orElseThrow().name());
         assertTrue(geography.asOf(principal(a.tenant(), a.steward()), LocalDate.of(2019, 1, 1)).isEmpty());
         assertEquals(2, geography.report(principal(a.tenant(), a.steward())).versions().size());
+        assertEquals(List.of(v1), geography.report(principal(a.tenant(), a.steward()), new com.opeshealth.medisentria.foundation.ListFilter(D2024.toString(), D2024.toString(), null, null)).versions().stream().map(v -> v.versionId()).toList(), "takes effect on the day, both ends included");
         assertNotNull(second);
     }
 

@@ -136,14 +136,16 @@ class AdminReportDownloadHttpTest extends FoundationTestBase {
         assertTrue(all.contains("\"about.recipient\",\"recipient:synthetic\"") && all.contains("\"about.scope\",\"Whole organisation\"") && all.contains("None chosen"), all);
         String month = get("/surveillance/report/export?from=2026-11-01&to=2026-11-30", t, officer).body();
         assertTrue(month.contains("\"about.period.from\",\"2026-11-01\"") && month.contains("\"about.period.to\",\"2026-11-30\""), month);
-        String ignored = get("/surveillance/episode-report/export?from=2026-11-01", t, officer).body();
-        assertTrue(ignored.contains("\"about.period\",\"All dates\"") && !ignored.contains("2026-11-01"), "a parameter the report ignores is never claimed: " + ignored);
+        String episodes = get("/surveillance/episode-report/export?from=2026-11-01", t, officer).body();
+        assertTrue(episodes.contains("\"about.period.from\",\"2026-11-01\""), episodes);
         assertEquals(400, get("/surveillance/report/export?from=2026-11-30&to=2026-11-01", t, officer).statusCode());
         String performance = get("/reports/performance/report/export?period=2026-10", t, analyst).body();
         assertTrue(performance.contains("\"about.period\",\"2026-10\"") && performance.contains("No approved rule in force"), performance);
         String register = subject("steward"); grant(t, register, "registry_steward", "registry_management");
+        String ignored = get("/foundation/facilities/export?from=2026-11-01", t, register).body();
+        assertTrue(ignored.contains("# period: All dates\n") && !ignored.contains("2026-11-01"), "a parameter the report ignores is never claimed: " + ignored);
         assertTrue(get("/foundation/facilities/export", t, register).body().startsWith("# report: facility-register\n# recipient: recipient:synthetic\n"));
-        assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT_RECIPIENT' and reason_code='FACILITY-REGISTER'", t));
+        assertEquals(2, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT_RECIPIENT' and reason_code='FACILITY-REGISTER'", t));
     }
 
     private static String file(String controller, Object report) throws Exception {

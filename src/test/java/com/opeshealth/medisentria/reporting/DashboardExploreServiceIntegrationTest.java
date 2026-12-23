@@ -70,6 +70,23 @@ class DashboardExploreServiceIntegrationTest extends FoundationTestBase {
     private static final String SIG = "SURVEILLANCE_SIGNALS_CLASSIFIED";
     private static AreaDisclosure.Cell ok(long v) { return new AreaDisclosure.Cell(v, "OK"); }
 
+    @Autowired DashboardService snapshots;
+    @Test void aSnapshotFreezesTheChosenMonthsProgrammeAndArea() { // MS-01-P02
+        World w = world(); signals(w, w.f1(), M1, 10); signals(w, w.f2(), M2, 5); signals(w, w.f3(), M1, 15);
+        UUID id = UUID.randomUUID(); var asked = new DashboardService.Selection(M1.toString(), M1.toString(), "SURVEILLANCE", w.r1(), null);
+        var s = snapshots.generate(w.officer(), id, "v1", "recipient:ministry", asked);
+        assertEquals(new DashboardService.Selection(M1.toString(), M1.toString(), "SURVEILLANCE", w.r1(), "Name " + w.r1()), s.selection());
+        assertEquals(10L, s.figures().stream().filter(f -> f.key().equals(SIG)).findFirst().orElseThrow().value(), "that month in that region only");
+        assertTrue(s.figures().stream().allMatch(f -> f.source().equals("SURVEILLANCE"))); assertNotNull(s.indicatorVersion());
+        signals(w, w.f1(), M1, 5);
+        assertEquals(s, snapshots.generate(w.officer(), id, "v1", "recipient:ministry", asked), "frozen, and a repeat changes nothing");
+        assertThrows(com.opeshealth.medisentria.foundation.FoundationExceptions.Conflict.class, () -> snapshots.generate(w.officer(), id, "v1", "recipient:ministry"));
+        var silent = snapshots.generate(w.officer(), UUID.randomUUID(), "v1", "recipient:ministry", new DashboardService.Selection(null, null, "SURVEILLANCE", w.r3(), null));
+        assertTrue(silent.figures().stream().allMatch(f -> f.value() == null && f.status().equals("NO_DATA")), "an area that never reported is not zero");
+        assertNull(snapshots.generate(w.officer(), UUID.randomUUID(), "v1", "recipient:ministry").selection());
+        assertThrows(IllegalArgumentException.class, () -> snapshots.generate(w.officer(), UUID.randomUUID(), "v1", "recipient:ministry", new DashboardService.Selection(M1.toString(), M2.toString(), null, null, null)));
+    }
+
     @Test void periodRegionTrendAndDrillDown() {
         World w = world();
         signals(w, w.f1(), M1, 10); signals(w, w.f2(), M1, 5); signals(w, w.f1(), M2, 5); signals(w, w.f3(), M2, 10); signals(w, w.f3(), NOW.minusMonths(20), 15);

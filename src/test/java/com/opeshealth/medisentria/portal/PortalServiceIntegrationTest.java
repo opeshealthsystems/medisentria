@@ -64,9 +64,19 @@ class PortalServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.decide(c.as(both), own, "APPROVE", "approval:self"));
         assertEquals(1, denials(c.tenant(), "SELF_APPROVAL_OF_CLIENT"));
         assertThrows(FoundationExceptions.Denied.class, () -> svc.decide(principal(c.tenant(), c.admin(), false), id, "APPROVE", "approval:nomfa"), "approval needs recent multi-factor authentication");
-        assertEquals("APPROVED", svc.decide(c.as(c.admin()), id, "APPROVE", "approval:2").state());
+        var today = java.time.LocalDate.now();
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.decide(c.as(c.admin()), id, "APPROVE", "approval:2"), "no live access without a signed agreement"); // X-F-P01-T2
+        assertEquals(1, denials(c.tenant(), "AGREEMENT_REQUIRED"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.decide(c.as(c.admin()), id, "APPROVE", "approval:2", "agreement:1", today.minusDays(1)));
+        assertEquals(1, denials(c.tenant(), "AGREEMENT_ENDED"));
+        assertEquals("APPROVED", svc.decide(c.as(c.admin()), id, "APPROVE", "approval:2", "agreement:1", today).state());
         var issued = svc.issue(c.as(c.partner()), id, UUID.randomUUID());
         assertTrue(issued.secret().startsWith("msl_")); assertTrue(svc.verify(c.as(c.gateway()), id, issued.secret()).allowed());
+        adminSql("insert into api_client_agreement(tenant_id,client_id,agreement_ref,valid_to,actor) values (?,?,'agreement:old',current_date-2,'fixture')", c.tenant(), id);
+        assertFalse(svc.verify(c.as(c.gateway()), id, issued.secret()).allowed(), "access stops by itself when the agreement has ended");
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.renewAgreement(c.as(c.partner()), id, "agreement:2", today.plusYears(1)));
+        assertEquals("agreement:2", svc.renewAgreement(c.as(c.admin()), id, "agreement:2", today.plusYears(1)).agreementRef());
+        assertTrue(svc.verify(c.as(c.gateway()), id, issued.secret()).allowed());
         // Rotation: a second credential, then the first is revoked and refused while the second keeps working.
         UUID firstCred = UUID.randomUUID(); var first = svc.issue(c.as(c.partner()), id, firstCred);
         var second = svc.issue(c.as(c.partner()), id, UUID.randomUUID());
@@ -79,7 +89,7 @@ class PortalServiceIntegrationTest extends FoundationTestBase {
         assertFalse(refused.allowed()); assertTrue(refused.scopes().isEmpty());
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.issue(c.as(c.partner()), id, UUID.randomUUID()));
         var rep = svc.report(c.as(c.admin()));
-        assertEquals(1L, rep.usageByOutcome().get("CLIENT_NOT_ACTIVE")); assertTrue(rep.liveReadiness().containsKey("CONFORMANT_AWAITING_APPROVAL"));
+        assertEquals(2L, rep.usageByOutcome().get("CLIENT_NOT_ACTIVE"), "one after the agreement ended, one after revocation"); assertTrue(rep.liveReadiness().containsKey("CONFORMANT_AWAITING_APPROVAL"));
     }
 
     @Test void replaysAreIdempotentRolesAreSeparatedAndTenantsAreIsolated() { // CORE-15-T03

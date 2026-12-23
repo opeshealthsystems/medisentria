@@ -57,8 +57,8 @@ function Templates({ sets }: { sets: ImportDataset[] }) {
         rows={sets.map((d) => [
           <span key="n"><strong>{lang === 'fr' ? d.titleFr : d.titleEn}</strong><br /><span className="muted">{lang === 'fr' ? d.descriptionFr : d.descriptionEn}</span></span>,
           String((d.columns ?? []).length),
-          <span key="a" className="actions">
-            <button type="button" className="btn small" onClick={() => act.run(() => download(`${B}/datasets/${encodeURIComponent(d.code)}/template`, `${d.code}-template.csv`))}>{t('impDownloadTemplate')}</button>{' '}
+          <span key="a" className="row-actions">
+            <button type="button" className="btn small" onClick={() => act.run(() => download(`${B}/datasets/${encodeURIComponent(d.code)}/template`, `${d.code}-template.csv`))}>{t('impDownloadTemplate')}</button>
             <button type="button" className="btn small secondary" onClick={() => act.run(() => download(`${B}/datasets/${encodeURIComponent(d.code)}/guide`, `${d.code}-guide.csv`))}>{t('impDownloadGuide')}</button>
           </span>])} />
       {act.status}

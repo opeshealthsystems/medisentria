@@ -6,6 +6,7 @@ import { personText } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { useSession } from '../session';
+import './dashboards.css';
 import { isOwnRequest } from './myApprovals';
 
 interface Change { proposalId: string; key: string; value: string; previousValue: number; reason: string; proposedBy: string; proposedAt: string; state: string; decidedBy: string | null; decisionReason: string | null; decidedAt: string | null }
@@ -81,10 +82,10 @@ function SettingCard({ s, reload }: { s: Setting; reload: () => void }) {
             </div>))}
         </Notice>))}
       {can('administration.settings.propose') && (
-        <Form busy={act.busy} submitLabel={t('setProposeDo')} onSubmit={propose}>
+        <details className="dash-more"><summary>{t('opsChangeValue')}</summary><Form busy={act.busy} submitLabel={t('setProposeDo')} onSubmit={propose}>
           <Field label={t('setNewValue')} hint={s.raiseOnly ? t('setRaiseOnly') : undefined}>{(id) => <input id={id} type="number" inputMode="numeric" step={1} min={min} max={s.ceiling} required value={value} onChange={(e) => setValue(e.target.value)} />}</Field>
           <Field label={t('setReason')}>{(id) => <input id={id} required maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
-        </Form>)}
+        </Form></details>)}
       <div className="row-actions"><button type="button" className="btn small" aria-expanded={history !== null} onClick={() => (history === null ? loadHistory() : setHistory(null))}>{t(history === null ? 'setShowHistory' : 'setHideHistory')}</button></div>
       {act.status}
       {history !== null && (history.length === 0 ? <p className="muted">{t('setNoHistory')}</p> : (

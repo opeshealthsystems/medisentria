@@ -44,7 +44,7 @@ create index ig_rights_case_policy on ig_rights_case(tenant_id, policy_id, creat
 create index api_usage_client on api_usage(tenant_id, client_id, outcome);
 create index offline_tx_outcome on offline_tx(tenant_id, outcome);
 create index loc_release_event_release on loc_release_event(tenant_id, release_id, seq desc);
-create index access_grant_newest on access_grant(tenant_id, created_at desc, grant_id desc);
+create index access_grant_newest on access_grant(tenant_id, requested_at desc, grant_id desc);
 create index identity_event_type on identity_event(tenant_id, event_type, seq desc);
 create index audit_event_decision on audit_event(tenant_id, decision, reason_code);
 create index audit_event_action on audit_event(tenant_id, action, decision);

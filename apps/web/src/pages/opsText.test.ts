@@ -7,6 +7,7 @@ describe('names on the operations pages', () => {
     expect(readable('monthly_stock')).toBe('Monthly stock');
     expect(readable('CN-B-00012')).toBe('CN-B-00012');
     expect(readable('11111111-1111-4111-8111-111111111111')).toBe('11111111-1111-4111-8111-111111111111');
+    expect(readable('practitioner:aline-ngono')).toBe('Aline Ngono');
     expect(readable(null)).toBe('—');
   });
   it('names products, people and days', () => {

@@ -13,6 +13,8 @@ export const productText = (code: string, lang: Lang): string => PRODUCTS[code]?
 /** "store:demo-fridge-1" → "Demo fridge 1", "district_hospital" → "District hospital". Codes in capitals, addresses and long identifiers are left alone. */
 export function readable(ref: string | null | undefined): string {
   if (!ref) return '—';
+  const person = /^(?:practitioner|person):([a-z]+(?:-[a-z]+)+)$/.exec(ref);
+  if (person) return person[1].split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
   const plain = refText(ref);
   if (plain !== ref) return plain;
   const m = /^(?:[a-z][a-z-]*:)?([a-z][a-z0-9]*(?:[-_ ][a-z0-9]+)*)$/.exec(ref);

@@ -88,3 +88,14 @@ export function usePlaceNames(capability: string): PlaceName {
     };
   }, [names.data, t]);
 }
+
+/** Names of the administrative areas in force today, for people who may read them; otherwise the area's code. */
+export function useAreaNames(): (code: string) => string {
+  const { can } = useSession();
+  const ask = can('administrative-areas.read');
+  const units = useLoad(() => (ask ? api<{ code: string; name: string }[]>('GET', `/geography/units?asOf=${new Date().toISOString().slice(0, 10)}`) : Promise.resolve([])), [ask]);
+  return useMemo(() => {
+    const known = new Map((Array.isArray(units.data) ? units.data : []).map((u) => [u.code, u.name]));
+    return (code) => known.get(code) ?? readable(code);
+  }, [units.data]);
+}

@@ -2992,6 +2992,8 @@ const en = {
   'dashFigures': 'Figures',
   'dashFeeds': 'Data feeds',
   // operations pages
+  'opsChangeValue': 'Change this value',
+  'opsMemoryLimit': 'Memory available',
   'opsChartEmpty': 'Nothing recorded yet.',
   'opsChartMore': 'and {n} more',
   'opsLoadedOnly': 'Counted in the {n} newest entries.',
@@ -7962,6 +7964,8 @@ const fr: Record<Key, string> = {
   'dashFigures': 'Chiffres',
   'dashFeeds': 'Flux de données',
   // operations pages
+  'opsChangeValue': 'Modifier cette valeur',
+  'opsMemoryLimit': 'Mémoire disponible',
   'opsChartEmpty': 'Rien d’enregistré pour l’instant.',
   'opsChartMore': 'et {n} de plus',
   'opsLoadedOnly': 'Compté dans les {n} entrées les plus récentes.',

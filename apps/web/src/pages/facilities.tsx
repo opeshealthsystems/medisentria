@@ -6,7 +6,7 @@ import { ListFilters, useListFilters } from '../components/ListFilters';
 import { Async, Field, Form, Pager, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { Entry } from '../components/AreaBoard';
-import { ReportBoard } from '../components/OpsBoard';
+import { ReportBoard, usePlaceNames, useAreaNames } from '../components/OpsBoard';
 import { dayText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -48,8 +48,15 @@ export function queueCursor(state: string, first: { state: string; page: QueuePa
   return first.page?.nextCursor ?? null;
 }
 
+/** The published name of a facility over its official code; the code alone when no name was published. */
+function FacilityCell({ v, place }: { v: Facility; place: (ref: string) => string }) {
+  const name = place(v.facilityRef);
+  return name === v.officialCode || name.includes('…') ? <>{v.officialCode}</> : <span><strong>{name}</strong><span className="ops-sub">{v.officialCode}</span></span>;
+}
+
 function ReviewQueue() {
   const { t, lang } = useSession();
+  const place = usePlaceNames('facilities.read'); const areaName = useAreaNames();
   const [state, setState] = useState('');
   const first = useLoad(() => api<QueuePage>('GET', queuePath(state, null)).then((page) => ({ state, page })), [state]);
   const [more, setMore] = useState<{ state: string; items: Facility[]; next: string | null } | null>(null);
@@ -65,7 +72,7 @@ function ReviewQueue() {
       </select>}</Field>
       <Async load={first}>{() => { const rows = [...(shown?.items ?? []), ...(cur?.items ?? [])]; return rows.length === 0 ? <p className="muted">{t('none')}</p> : (
         <Table caption={t('facQueue')} head={[t('facCode'), t('status'), t('facArea'), t('facExpiry'), t('actions')]}
-          rows={rows.map((v) => [v.officialCode, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={toneOf(v.state)} />, v.geographyCode, dayText(v.licenceExpiry, lang),
+          rows={rows.map((v) => [<FacilityCell key="f" v={v} place={place} />, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={v.state === 'ACTIVATED' ? 'success' : toneOf(v.state)} />, areaName(v.geographyCode), dayText(v.licenceExpiry, lang),
             <Link key={v.facilityRef} className="btn small" to={paths.record('facilities', v.facilityRef)}>{t('openRecord')}</Link>])} />); }}</Async>
       {next && <button className="btn" disabled={page.busy} onClick={async () => {
         const forState = state;
@@ -83,6 +90,7 @@ const FACILITY_STATES = ['SUBMITTED', 'DUPLICATE_FLAGGED', 'REJECTED', 'APPROVED
 export function FacilitiesWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
+  const place = usePlaceNames('facilities.read'); const areaName = useAreaNames();
   const submit = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ code: '', licence: '', expiry: '', area: '', rep: '' });
@@ -102,8 +110,8 @@ export function FacilitiesWorkspace() {
       <ReportBoard<Report> areaKey="facilities" charts={(r) => {
         const areas: Record<string, number> = {}, months: Record<string, number> = {};
         for (const v of r.verified ?? []) areas[v.geographyCode ?? '—'] = (areas[v.geographyCode ?? '—'] ?? 0) + 1;
-        for (const v of r.licenceExpiringWithin60Days ?? []) months[v.officialCode] = Math.max(0, Math.round((new Date(v.licenceExpiry).getTime() - Date.now()) / 864e5));
-        return [{ title: t('opsFacByArea'), rows: Object.entries(areas).map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value) },
+        for (const v of r.licenceExpiringWithin60Days ?? []) months[place(v.facilityRef)] = Math.max(0, Math.round((new Date(v.licenceExpiry).getTime() - Date.now()) / 864e5));
+        return [{ title: t('opsFacByArea'), rows: Object.entries(areas).map(([label, value]) => ({ label: areaName(label), value })).sort((a, b) => b.value - a.value) },
           { title: t('expiringLicences'), empty: t('opsNoExpiring'), rows: Object.entries(months).sort((a, b) => a[1] - b[1]).map(([label, value]) => ({ label, value, text: t('opsDays', { n: value }), tone: value < 15 ? 'act' as const : 'wait' as const })) }];
       }} />
       {can('facilities.review') && <ReviewQueue />}
@@ -112,7 +120,7 @@ export function FacilitiesWorkspace() {
           <ListFilters filters={filters} statusText={(x) => label(STATE_LABELS, x, lang)} searchLabel={t('lfSearchRegister')} dateHint={t('lfDateSubmitted')} />
           <Async load={list}>{(rows) => (
             <Table paged caption={t('facRegisterList')} head={[t('facCode'), t('status'), t('facArea'), t('facExpiry'), t('actions')]}
-              rows={(Array.isArray(rows) ? rows : []).map((v) => [v.officialCode, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={toneOf(v.state)} />, v.geographyCode, dayText(v.licenceExpiry, lang),
+              rows={(Array.isArray(rows) ? rows : []).map((v) => [<FacilityCell key="f" v={v} place={place} />, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={v.state === 'ACTIVATED' ? 'success' : toneOf(v.state)} />, areaName(v.geographyCode), dayText(v.licenceExpiry, lang),
                 <Link key={v.facilityRef} className="btn small" to={paths.record('facilities', v.facilityRef)}>{t('openRecord')}</Link>])} />
           )}</Async>
           <Pager list={list} count={list.data?.length ?? 0} />
@@ -143,6 +151,7 @@ export function FacilitiesWorkspace() {
 
 export function FacilitiesRecord({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
+  const place = usePlaceNames('facilities.read'); const areaName = useAreaNames();
   const f = useLoad(() => api<Facility>('GET', `/facilities/${encodeURIComponent(id ?? '')}`), [id]);
   const step = useAction();
   const [current, setCurrent] = useState<Facility | null>(null);
@@ -156,10 +165,10 @@ export function FacilitiesRecord({ id }: { id?: string }) {
     <Page areaKey="facilities" kind="record" title={t('recordTitle', { area: t('nav.facilities') })} recordLabel={v?.officialCode}>
       {!current && <Async load={f}>{() => null}</Async>}
       {v && (
-        <Section title={v.officialCode}>
+        <Section title={place(v.facilityRef).includes('…') ? v.officialCode : place(v.facilityRef)}>
           <dl className="facts across">
-            <div><dt>{t('facCode')}</dt><dd>{v.officialCode}</dd></div><div><dt>{t('status')}</dt><dd><StatusBadge text={label(STATE_LABELS, v.state, lang)} tone={toneOf(v.state)} /></dd></div>
-            <div><dt>{t('revision')}</dt><dd>{v.revision}</dd></div><div><dt>{t('facArea')}</dt><dd>{v.geographyCode}</dd></div><div><dt>{t('facExpiry')}</dt><dd>{dayText(v.licenceExpiry, lang)}</dd></div>
+            <div><dt>{t('facCode')}</dt><dd>{v.officialCode}</dd></div><div><dt>{t('status')}</dt><dd><StatusBadge text={label(STATE_LABELS, v.state, lang)} tone={v.state === 'ACTIVATED' ? 'success' : toneOf(v.state)} /></dd></div>
+            <div><dt>{t('revision')}</dt><dd>{v.revision}</dd></div><div><dt>{t('facArea')}</dt><dd>{areaName(v.geographyCode)}</dd></div><div><dt>{t('facExpiry')}</dt><dd>{dayText(v.licenceExpiry, lang)}</dd></div>
             {v.licenceRef && <><div><dt>{t('facLicence')}</dt><dd>{readable(v.licenceRef)}</dd></div></>}
             {v.representativeRef && <><div><dt>{t('facRep')}</dt><dd>{readable(v.representativeRef)}</dd></div></>}
             <div><dt>{t('eligible')}</dt><dd>{t(v.eligibleForOfficialReports ? 'opsYes' : 'opsNo')}</dd></div>

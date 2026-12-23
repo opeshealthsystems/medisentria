@@ -68,7 +68,7 @@ export function CivilWorkspace() {
       <ReportBoard<Rep> areaKey="integrationsCivilRegistration" charts={(r) => [
         { title: t('opsNoticesByState'), rows: [{ label: t('cvs.PREPARED'), value: r.prepared, tone: 'wait' }, { label: t('cvs.VALIDATED'), value: r.validated, tone: 'wait' }, { label: t('cvs.SENT'), value: r.pendingRegistration },
           { label: t('cvs.REGISTERED'), value: r.registered, tone: 'ok' }, { label: t('cvs.REJECTED'), value: r.rejected, tone: 'act' }, { label: t('cvs.SEND_FAILED'), value: r.sendFailed, tone: 'act' }] },
-        { title: t('cvRepRejectedBy'), empty: t('opsNoRefusals'), rows: (r.rejectedByReason ?? []).map((b) => ({ label: reasonText(b.reasonCode, lang), value: b.notices, text: b.suppressed ? t('mofs.SUPPRESSED') : undefined, tone: 'act' as const })) },
+        { title: t('cvRepRejectedBy'), empty: t('opsNoRefusals'), rows: (r.rejectedByReason ?? []).map((b) => ({ label: reasonText(readable(b.reasonCode), lang), value: b.notices, text: b.suppressed ? t('mofs.SUPPRESSED') : undefined, tone: 'act' as const })) },
         { title: t('cvRepCompleteness'), rows: (r.deathCompleteness ?? []).map((x) => ({ label: t(`cvfig.${x.key}` as Key), value: x.value, text: x.status === 'OK' ? undefined : t(`mofs.${x.status}` as Key) })) }]} />
       <Section title={t('cvNotices')}>
         <FilterBar><Field label={t('cvFilter')}>{(id) => (

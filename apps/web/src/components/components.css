@@ -118,7 +118,9 @@
 .mc .table-wrap { overflow-x: auto; margin-bottom: var(--mc-s4); }
 .mc .table-wrap table { width: 100%; border-collapse: separate; border-spacing: 0 var(--mc-s2); margin-block: calc(var(--mc-s2) * -1); font-size: .9375rem; line-height: 1.5; text-align: left; }
 .mc .table-wrap th { padding: var(--mc-s2) var(--mc-s3); border: 0; background: none; color: var(--mc-navy); font-size: .875rem; line-height: 1.25rem; font-weight: 700; text-align: left; vertical-align: bottom; white-space: nowrap; }
-.mc .table-wrap td { padding: var(--mc-s2) var(--mc-s3); height: 48px; border: 0; border-block: 1px solid var(--mc-border); background: var(--mc-surface); vertical-align: middle; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.mc .table-wrap td { padding: var(--mc-s2) var(--mc-s3); height: 48px; border: 0; border-block: 1px solid var(--mc-border); background: var(--mc-surface); vertical-align: middle; overflow-wrap: break-word; font-variant-numeric: tabular-nums; }
+/* Words, dates and button labels stay whole: a column is never narrower than its longest word, and a table that needs more room scrolls inside its own frame. */
+.mc .table-wrap td .btn, .mc .table-wrap td button { white-space: nowrap; }
 .mc .table-wrap td:first-child { border-inline-start: 1px solid var(--mc-border); border-start-start-radius: var(--mc-r-card); border-end-start-radius: var(--mc-r-card); }
 .mc .table-wrap td:last-child { border-inline-end: 1px solid var(--mc-border); border-start-end-radius: var(--mc-r-card); border-end-end-radius: var(--mc-r-card); }
 .mc .table-wrap tbody tr:hover td { background: var(--mc-hover); }
@@ -128,7 +130,8 @@
   .mc .table-wrap thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .mc .table-wrap tbody, .mc .table-wrap tr, .mc .table-wrap td { display: block; }
   .mc .table-wrap tr { margin: 0 0 var(--mc-s2); padding: var(--mc-s2) var(--mc-s3); border: 1px solid var(--mc-border); border-radius: var(--mc-r-card); background: var(--mc-surface); }
-  .mc .table-wrap td, .mc .table-wrap td:first-child, .mc .table-wrap td:last-child { display: flex; gap: var(--mc-s2); height: auto; padding: var(--mc-s1) 0; border: 0; border-radius: 0; background: none; }
+  .mc .table-wrap td .btn, .mc .table-wrap td button { white-space: normal; }
+  .mc .table-wrap td, .mc .table-wrap td:first-child, .mc .table-wrap td:last-child { overflow-wrap: anywhere; display: flex; gap: var(--mc-s2); height: auto; padding: var(--mc-s1) 0; border: 0; border-radius: 0; background: none; }
   .mc .table-wrap td.num { text-align: left; }
   .mc .table-wrap td::before { content: attr(data-label); flex: 0 0 7rem; color: var(--mc-navy); font-weight: 700; }
   .mc .table-wrap tbody tr:hover td { background: none; }

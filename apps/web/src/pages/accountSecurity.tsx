@@ -1,7 +1,9 @@
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, ApiError, downloadCsv } from '../api';
+import { api, ApiError } from '../api';
+import { ListFilters, useListFilters } from '../components/ListFilters';
+import { DataExport } from '../components/DataExport';
 import type { Key } from '../i18n';
 import { ACCOUNT_STATUSES, accountRecordId, accountsPath, parseRecordId, periodQuery, periodValid } from './accountSecurityQuery';
 import { Async, Field, Form, Pager, Section, Table, useAction, when } from '../components/ui';
@@ -80,16 +82,15 @@ function SecurityEvents({ refresh }: { refresh: number }) {
 
 function AccountRegister({ refresh }: { refresh: number }) {
   const { t, lang } = useSession();
-  const [filter, setFilter] = useState({ status: '', search: '' });
-  const [cursor, setCursor] = useState<string | null>(null);
-  const page = useLoad(() => api<AccountPage>('GET', accountsPath({ ...filter, cursor })), [filter.status, filter.search, cursor, refresh]);
+  const filters = useListFilters(ACCOUNT_STATUSES);
+  const { query } = filters;
+  const [at, setAt] = useState<{ query: string; cursor: string | null }>({ query, cursor: null });
+  const cursor = at.query === query ? at.cursor : null; // a new filter starts again from the first page
+  const setCursor = (c: string | null) => setAt({ query, cursor: c });
+  const page = useLoad(() => api<AccountPage>('GET', accountsPath(query, cursor)), [query, cursor, refresh]);
   return (
     <Section title={t('acctRegister')}>
-      <div className="filter-bar">
-        <Field label={t('status')}>{(id) => <select id={id} value={filter.status} onChange={(e) => { setCursor(null); setFilter({ ...filter, status: e.target.value }); }}>
-          <option value="">{t('acctAllStatuses')}</option>{ACCOUNT_STATUSES.map((s) => <option key={s} value={s}>{t(`acctStatus_${s}` as Key)}</option>)}</select>}</Field>
-        <Field label={t('acctSearch')}>{(id) => <input id={id} type="search" value={filter.search} onChange={(e) => { setCursor(null); setFilter({ ...filter, search: e.target.value }); }} />}</Field>
-      </div>
+      <ListFilters filters={filters} statusText={(x) => t(`acctStatus_${x}` as Key)} searchLabel={t('acctSearch')} dateHint={t('lfDateLastEvent')} />
       <Async load={page}>{(r) => <>
         <Table caption={t('acctRegister')} head={[t('grantSubject'), t('status'), t('acctMfa'), t('acctSessionExpiry'), t('acctLastEvent'), t('actions')]}
           rows={(r.items ?? []).map((a) => [a.subject, t(`acctStatus_${a.status}` as Key), t(`acctMfa_${a.mfaStatus}` as Key), when(a.sessionExpiry ?? undefined, lang), when(a.lastEventAt, lang),
@@ -160,7 +161,6 @@ export function AccountSecurityReports() {
   const [period, setPeriod] = useState('');
   const report = usePagedList<Report['revocationsAndSuspensions'][number], Omit<Report, 'revocationsAndSuspensions'>>(`/identity/report${period}`, undefined, undefined,
     (b) => { const { revocationsAndSuspensions, ...head } = b as Report; return { items: revocationsAndSuspensions ?? [], head }; });
-  const exp = useAction();
   const valid = periodValid(draft.from, draft.to);
   return (
     <Page areaKey="accountSecurity" kind="reports" title={t('reportsTitle', { area: t('nav.accountSecurity') })}>
@@ -171,10 +171,7 @@ export function AccountSecurityReports() {
         <button className="btn" disabled={!valid} onClick={() => setPeriod(periodQuery(draft.from, draft.to))}>{t('acctApply')}</button>
       </div>
       {!valid && <p role="alert">{t('acctPeriodInvalid')}</p>}
-      {can('account-security.export') && <p>
-        <button className="btn small" disabled={exp.busy || !valid} onClick={() => exp.run(() => downloadCsv(`/identity/report/export${periodQuery(draft.from, draft.to)}`, 'account-security-events.csv'))}>{t('downloadCsvLabel')}</button>
-        {exp.status}
-      </p>}
+
       {report.error && <div role="alert" className="notice error">{report.error} <button className="btn small" onClick={report.reload}>{t('retry')}</button></div>}
       {report.loading && <p className="muted" role="status">{t('loading')}</p>}
       {report.head && <>
@@ -184,6 +181,8 @@ export function AccountSecurityReports() {
           rows={(report.data ?? []).map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang)])} />
           <Pager list={report} count={report.data?.length ?? 0} /></Section>
       </>}
+      <DataExport kind="ACCOUNT_SECURITY" canRequest={can('account-security.export')} canDecide={can('account-security.export')}
+        selection={valid ? { ...(draft.from ? { from: draft.from } : {}), ...(draft.to ? { to: draft.to } : {}) } : null}><p className="muted">{t('acctExportPeriod')}</p></DataExport>
     </Page>
   );
 }

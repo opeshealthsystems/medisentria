@@ -11,7 +11,9 @@ The application cannot create the first access grant: the runtime database accou
 
 Two administrators are needed because access one person asks for must be approved by another.
 
-**Run** (after `migrateSchema`, with the migration database account, never the runtime account):
+**With the installation package, `deploy/install.sh install` runs this tool for you** with the names in `decisions.env`. With the packaged sign-in service the account IDs are long numbers, shown by `deploy/accounts.sh list`; the operator and witness are recorded by the names you write.
+
+**Run by hand** (after `migrateSchema`, with the migration database account, never the runtime account):
 
 ```
 export APP_DB_URL=... APP_MIGRATION_DB_USER=... APP_MIGRATION_DB_PASSWORD=...
@@ -24,4 +26,4 @@ export BOOTSTRAP_APPROVAL_REF=<decision reference>
 
 **Then, within 30 days:** the two administrators request and approve each other's lasting access, and everyone else's, in the application.
 
-**Limits:** the tool cannot verify who is at the keyboard; the operator and witness names are what you type, so keep your own signed record. It has been tested on a disposable database only, never on real hosting.
+**Limits:** the tool cannot verify who is at the keyboard; the operator and witness names are what you type, so keep your own signed record. It has been tested on disposable databases and in the automatic installation check, never on real hosting. In that check the second administrator requested lasting access and the first approved it.

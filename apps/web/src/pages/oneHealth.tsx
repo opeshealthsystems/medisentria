@@ -8,6 +8,7 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ExportCsv } from '../components/ExportCsv';
+import { OneHealthAlerts } from './oneHealthAlerts';
 
 interface Validation { decision: string; confidence: string | null; reasonCode: string; actor: string; at: string }
 interface Referral { referralId: string; authority: string; authorityRef: string; actor: string; at: string; dispatch: string | null; dispatchAttempts: number }
@@ -25,7 +26,7 @@ const V = '/surveillance/one-health';
 const AREA = 'surveillanceOneHealth';
 const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
 const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
-const SECTORS = ['HUMAN', 'ANIMAL', 'ENVIRONMENT'];
+const SECTORS = ['HUMAN', 'ANIMAL', 'PLANT', 'ENVIRONMENT'];
 const CONF = ['LOW', 'MEDIUM', 'HIGH'];
 const STATUSES = ['CAPTURED', 'VALIDATED', 'REJECTED', 'REFERRED', 'LINKED', 'FEEDBACK_RECEIVED'];
 const AUTHORITIES = ['ANIMAL_HEALTH', 'ENVIRONMENT', 'AGRICULTURE', 'WILDLIFE', 'HUMAN_HEALTH', 'WATER'];
@@ -77,6 +78,7 @@ export function OneHealthWorkspace() {
   return (
     <Page areaKey={AREA} kind="workspace" title={t('nav.surveillanceOneHealth')} description={t('desc.surveillanceOneHealth')}>
       <Notice kind="info" role="note">{t('ohNote')}</Notice>
+      {can('surveillance.one-health.alerts.read') && <OneHealthAlerts />}
       {can('surveillance.one-health.capture') && <Section title={t('ohCaptureTitle')}><CaptureForm onDone={(id) => nav(paths.record(AREA, id))} /></Section>}
       <Section title={t('ohFilter')}>
         <Form busy={false} submitLabel={t('ohFilterDo')} onSubmit={() => setQ(flt)}>

@@ -5,11 +5,15 @@ import { Async, Pager, Field, FilterBar, Form, Section, StatusBadge, Table, tone
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { usePagedList, type PagedList } from '../components/usePagedList';
-import { ListFilters, useListFilters } from '../components/ListFilters';
+import { ListFilters, listQuery, useListFilters } from '../components/ListFilters';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { EvidencePanel, EvidenceReviewSection, LaboratoryLinkSection, SuggestionSection } from './caseEvidence';
+import { OneHealthAlerts, OneHealthRules } from './oneHealthAlerts';
 import { ReportExport } from '../components/ReportExport';
+import { reasonText } from '../codes';
+import { NotificationIntake } from './notificationIntake';
 
 interface Signal { signalId: string; evidenceRef: string; sourceVersion: string; patientLink: string; codeSystem: string; codeVersion: string; conditionCode: string; eventTime: string;
   state: string; classification: string | null; reasonCode: string | null; ingestedBy: string; ingestedAt: string; notificationId: string | null; notificationState: string | null; episodeId: string | null }
@@ -17,13 +21,17 @@ interface Episode { episodeId: string; patientLink: string; codeSystem?: string;
 interface PersonCheck { status: string; writtenDifferently: { signalId: string; conditionCode: string; eventTime: string; episodeId: string | null }[]; sameEpisodeAdvised: boolean }
 interface EpisodeReport { episodesByEffectiveClassification: Record<string, number>; episodesWithoutActiveSignals: number; corrected: number }
 interface Policy { policyId: string; episodeWindowDays: number; codeSystem: string; codeVersion: string; diseaseCode: string; notifyWithinHours: number; legalBasis: string; proposedBy: string; state: string; definitionVersion: number; criteria: string | null; effective: boolean }
-interface Notification { notificationId: string; signalId: string; recipientRef: string; legalBasis: string; deadline: string; version: number; state: string; route: string | null; receiptRef: string | null; overdue: boolean; facilityEligible?: boolean }
+interface Notification { notificationId: string; signalId: string; recipientRef: string; legalBasis: string; deadline: string; version: number; state: string; route: string | null; receiptRef: string | null; overdue: boolean; facilityEligible?: boolean; sendingConfigured?: boolean; delivery?: Delivery | null }
+interface Delivery { state: string; attempts: number; maxAttempts: number; nextAttemptAt: string | null; reason: string | null; authorityReason: string | null }
+interface RunResult { attempted: number; delivered: number; held: number; refused: number; unanswered: number; stillWaiting: number }
 interface Report { signalsPendingClassification: number; quarantined: number; classified: number; averageIngestionLatencyMinutes: number | null;
   notificationsAcknowledgedOnTime: number; notificationsAwaitingReceipt: number; notificationsOverdue: number; notificationsEscalated: number }
 
 const S = '/surveillance';
-const SIGNAL_STATES = ['CANDIDATE', 'QUARANTINED', 'CLASSIFIED', 'RETRACTED'] as const;
+const SIGNAL_STATES = ['CANDIDATE', 'QUARANTINED', 'CLASSIFIED', 'SUSPECTED', 'PROBABLE', 'CONFIRMED', 'RETRACTED'] as const;
 const NOTICE_STATES = ['DRAFT', 'SENT', 'ACKNOWLEDGED', 'ESCALATED', 'WITHDRAWN', 'OVERDUE'] as const;
+const DELIVERY_FILTERS = ['WAITING_TO_SEND', 'NOT_DELIVERED'];
+const ALL_NOTICE_FILTERS = [...NOTICE_STATES, ...DELIVERY_FILTERS];
 const EPISODE_CLASSES = ['SUSPECTED', 'PROBABLE', 'CONFIRMED', 'NONE'] as const;
 const CLASSES = ['SUSPECTED', 'PROBABLE', 'CONFIRMED'];
 const stateTone = (s: string) => (['CLASSIFIED', 'ACKNOWLEDGED', 'APPROVED'].includes(s) ? 'success' : ['QUARANTINED', 'ESCALATED', 'REJECTED', 'RETRACTED', 'WITHDRAWN'].includes(s) ? 'danger' : ['SENT', 'CANDIDATE', 'PROPOSED'].includes(s) ? 'info' : toneOf(s));
@@ -67,7 +75,7 @@ export function CasesWorkspace() {
         </Section>
       )}
       <Section title={t('sigList')}>
-        <ListFilters filters={filters} statusLabel={t('sigFilter')} statusText={(s) => label(STATE_LABELS, s, lang)} searchLabel={t('lfSearchSignals')} dateHint={t('lfDateEvent')} />
+        <ListFilters filters={filters} statusLabel={t('sigFilter')} statusText={(s) => (s === 'RETRACTED' ? t('sigDiscarded') : label(STATE_LABELS, s, lang))} searchLabel={t('lfSearchSignals')} dateHint={t('lfDateEvent')} />
         <Async load={signals}>{(rows) => rows.length === 0 && filters.active ? <p className="muted">{t('filterNoMatch')}</p> : (
           <Table caption={t('sigList')} head={[t('sigCondition'), t('status'), t('sigEventTime'), t('sigIngested'), t('actions')]}
             rows={rows.map((s) => [s.conditionCode, <Badge key="b" state={s.state} />, when(s.eventTime, lang), when(s.ingestedAt, lang),
@@ -75,7 +83,11 @@ export function CasesWorkspace() {
         )}</Async>
         <Pager list={signals} count={signals.data?.length ?? 0} />
       </Section>
+      {can('surveillance.cases.read') && <><SuggestionSection /><EvidenceReviewSection /></>}
+      {can('surveillance.one-health.alerts.read') && <OneHealthAlerts />}
       <PolicySection policies={policies} />
+      <LaboratoryLinkSection />
+      <OneHealthRules />
     </Page>
   );
 }
@@ -172,6 +184,7 @@ export function CasesRecord({ id }: { id?: string }) {
               <Field label={t('sigReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
               <button className="btn small" disabled={step.busy || !reason} onClick={() => run('retraction', { reasonCode: reason })}>{t('sigRetract')}</button></>}
           </div>
+          <EvidencePanel key={`${v.signalId}-${v.state}-${v.classification}`} signalId={v.signalId} closed={v.state === 'RETRACTED'} />
           <EpisodePanel signal={v} onChange={setCurrent} />
           {v.state === 'CLASSIFIED' && !v.notificationId && can('surveillance.notifications.send') && (
             <Form busy={step.busy} submitLabel={t('notPrepare')} onSubmit={prepare}>
@@ -229,6 +242,19 @@ function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Sign
   );
 }
 
+/** The period the counts of a page cover, chosen here and applied by the server. Not kept in the address: the case list below may carry its own period there. */
+function usePeriod() { const [v, set] = useState({ from: '', to: '' }); return { v, set, query: v.from && v.to && v.from > v.to ? '' : listQuery({ ...v, status: '' }, '') }; }
+function PeriodBar({ period: { v, set } }: { period: ReturnType<typeof usePeriod> }) {
+  const { t } = useSession();
+  return (<>
+    <FilterBar>
+      <Field label={t('repCountFrom')} hint={t('repCountHint')}>{(id) => <input id={id} type="date" value={v.from} onChange={(e) => set({ ...v, from: e.target.value })} />}</Field>
+      <Field label={t('repCountTo')}>{(id) => <input id={id} type="date" value={v.to} onChange={(e) => set({ ...v, to: e.target.value })} />}</Field>
+    </FilterBar>
+    {v.from && v.to && v.from > v.to && <p role="alert">{t('acctPeriodInvalid')}</p>}
+  </>);
+}
+
 /** Each counts table is named after its section, so no two tables on a page share one region name. */
 function Counts({ keys, title }: { keys: { label: string; value: number | string }[]; title: string }) {
   const { t } = useSession();
@@ -237,12 +263,14 @@ function Counts({ keys, title }: { keys: { label: string; value: number | string
 
 export function CasesReports() {
   const { t, lang } = useSession();
-  const report = useLoad(() => api<Report>('GET', `${S}/report`));
+  const period = usePeriod();
+  const report = useLoad(() => api<Report>('GET', `${S}/report${period.query}`), [period.query]);
   const episodes = useLoad(() => api<EpisodeReport>('GET', `${S}/episode-report`));
   return (
     <Page areaKey="surveillanceCases" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceCases') })}>
       <p className="muted">{t('sourceNote')}</p>
-      <ReportExport path={`${S}/report/export`} filename="surveillance-report.csv" />
+      <PeriodBar period={period} />
+      <ReportExport path={`${S}/report/export${period.query}`} filename="surveillance-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('repSignals')}>
           <Counts title={t('repSignals')} keys={[
@@ -260,21 +288,41 @@ export function CasesReports() {
 }
 
 // ---------------------------------------------------------------- notifications
+type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
+function DeliveryBadge({ state }: { state: string }) {
+  const { t } = useSession();
+  return <StatusBadge text={t(`ntd.${state}` as Key)} tone={state === 'DELIVERED' ? 'success' : ['REFUSED', 'FAILED'].includes(state) ? 'danger' : state === 'RETRY' ? 'warning' : 'info'} />;
+}
+
+/** Sends what is queued and due, for someone who does not want to wait for the background sender. */
+function SendWaiting({ onDone }: { onDone: () => void }) {
+  const { t } = useSession();
+  const act = useAction();
+  const [r, setR] = useState<RunResult | null>(null);
+  const go = async () => { const x = await act.run(() => api<RunResult>('POST', `${S}/notification-deliveries`, {})); if (x) { setR(x); onDone(); } };
+  return (<><div className="row-actions"><button type="button" className="btn small" disabled={act.busy} onClick={go}>{t('notDirectRun')}</button></div>
+    {r && <p role="status">{t('notRunResult', { n: String(r.attempted), ok: String(r.delivered), held: String(r.held), refused: String(r.refused), open: String(r.unanswered), waiting: String(r.stillWaiting) })}</p>}{act.status}</>);
+}
+
 export function NotificationsWorkspace() {
-  const { t, lang } = useSession();
-  const filters = useListFilters(NOTICE_STATES);
+  const { t, lang, can } = useSession();
+  const filters = useListFilters(ALL_NOTICE_FILTERS);
   const list = usePagedList<Notification>(`${S}/notifications${filters.query}`);
+  // Where sending is not set up, the page is exactly the manual one.
+  const configured = DELIVERY_FILTERS.includes(filters.v.status) || (list.data ?? []).some((n) => n.sendingConfigured);
   return (
-    <Page areaKey="surveillanceNotifications" kind="workspace" title={t('nav.surveillanceNotifications')} description={t('desc.surveillanceNotifications')}>
+    <Page areaKey="surveillanceNotifications" kind="workspace" title={t('nav.surveillanceNotifications')} description={t(configured ? 'notDirectDescription' : 'desc.surveillanceNotifications')}>
       <Section title={t('notList')}>
-        <ListFilters filters={filters} statusText={(s) => (s === 'OVERDUE' ? t('notOverdue') : label(STATE_LABELS, s, lang))} searchLabel={t('notRecipient')} dateHint={t('lfDatePrepared')} />
+        {configured && can('surveillance.notifications.send') && <SendWaiting onDone={list.reload} />}
+        <ListFilters filters={configured ? filters : { ...filters, statuses: NOTICE_STATES }} statusText={(s) => (s === 'OVERDUE' ? t('notOverdue') : DELIVERY_FILTERS.includes(s) ? t(`ntd.${s}` as Key) : label(STATE_LABELS, s, lang))} searchLabel={t('notRecipient')} dateHint={t('lfDatePrepared')} />
         <Async load={list}>{(rows) => rows.length === 0 && filters.active ? <p className="muted">{t('filterNoMatch')}</p> : (
           <Table caption={t('notList')} head={[t('notRecipient'), t('status'), t('notDeadline'), t('actions')]}
-            rows={rows.map((n) => [n.recipientRef, <span key="s"><Badge state={n.state} /> {n.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />}</span>, when(n.deadline, lang),
+            rows={rows.map((n) => [n.recipientRef, <span key="s"><Badge state={n.state} /> {n.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />} {n.delivery && <DeliveryBadge state={n.delivery.state} />}</span>, when(n.deadline, lang),
               <Link key={n.notificationId} className="btn small" to={paths.record('surveillanceNotifications', n.notificationId)}>{t('openRecord')}</Link>])} paged />
         )}</Async>
         <Pager list={list} count={list.data?.length ?? 0} />
       </Section>
+      {can('surveillance.notifications.intake') && <NotificationIntake />}
     </Page>
   );
 }
@@ -288,6 +336,10 @@ export function NotificationsRecord({ id }: { id?: string }) {
   const [receipt, setReceipt] = useState('');
   const [reason, setReason] = useState('NO_RECEIPT');
   const v = current ?? n.data;
+  const d = v?.delivery ?? null;
+  const direct = Boolean(v?.sendingConfigured);
+  const openToSend = v?.state === 'DRAFT' && d?.state !== 'SENDING';
+  const sendable = v !== null && v !== undefined && direct && ((v.state === 'DRAFT' && !d) || (d !== null && ['REFUSED', 'FAILED'].includes(d.state) && (v.state === 'DRAFT' || (v.route === 'DIRECT' && ['SENT', 'ESCALATED'].includes(v.state)))));
   const signalId = v?.signalId;
   const signal = useLoad(() => (signalId ? api<Signal>('GET', `${S}/signals/${encodeURIComponent(signalId)}`) : Promise.resolve(null)), [signalId]);
   const run = async (path: string, body: unknown) => { const r = await step.run(() => api<Notification>('POST', `${S}/notifications/${encodeURIComponent(id ?? '')}/${path}`, body)); if (r) setCurrent(r); };
@@ -305,10 +357,20 @@ export function NotificationsRecord({ id }: { id?: string }) {
             <dt>{t('notReceipt')}</dt><dd>{v.receiptRef ?? t('notNoReceipt')}</dd>
           </dl>
           <p><Link className="btn small" to={paths.record('surveillanceCases', v.signalId)}>{t('sigOpen')}</Link></p>
-          {!v.receiptRef && ['DRAFT', 'SENT', 'ESCALATED'].includes(v.state) && <Notice kind="warning">{t('notNotTransmitted')}</Notice>}
+          {!v.receiptRef && ['DRAFT', 'SENT', 'ESCALATED'].includes(v.state) && <Notice kind={direct ? 'info' : 'warning'}>{t(direct ? 'notDirectHelp' : 'notNotTransmitted')}</Notice>}
           {v.state === 'SENT' && !v.receiptRef && <Notice kind="info" role="status">{t('notSentNotDone')}</Notice>}
+          {d && <><h3>{t('notDeliveryTitle')}</h3><dl className="facts">
+            <dt>{t('status')}</dt><dd><DeliveryBadge state={d.state} /></dd>
+            <dt>{t('notAttempts')}</dt><dd>{t('notAttemptsOf', { n: String(d.attempts), max: String(d.maxAttempts) })}</dd>
+            {d.nextAttemptAt && <><dt>{t(d.state === 'HELD' ? 'notHeldCheck' : 'notNextAttempt')}</dt><dd>{when(d.nextAttemptAt, lang)}</dd></>}
+            {d.reason && <><dt>{t('notWhy')}</dt><dd>{reasonText(d.reason, lang)}</dd></>}
+            {d.authorityReason && <><dt>{t('notAuthorityReason')}</dt><dd>{reasonText(d.authorityReason, lang)}</dd></>}
+          </dl></>}
+          {can('surveillance.notifications.send') && sendable && <div className="row-actions"><button className="btn small primary" disabled={step.busy} onClick={() => run('dispatch', { route: 'DIRECT' })}>{t(d ? 'notDirectAgain' : 'notDirectSend')}</button></div>}
+          {can('surveillance.notifications.send') && direct && d && ['QUEUED', 'RETRY', 'HELD'].includes(d.state) && <SendWaiting onDone={() => { setCurrent(null); n.reload(); }} />}
+          {can('surveillance.notifications.send') && direct && openToSend && <p className="muted">{t('notByHand')}</p>}
           <div className="row-actions" aria-live="polite">
-            {v.state === 'DRAFT' && can('surveillance.notifications.send') && <>
+            {openToSend && can('surveillance.notifications.send') && <>
               <Field label={t('notRoute')}>{(fid) => <select id={fid} value={route} onChange={(e) => setRoute(e.target.value)}>{['FACILITY', 'OHN'].map((r) => <option key={r} value={r}>{label(STATE_LABELS, r, lang)}</option>)}</select>}</Field>
               <button className="btn small" disabled={step.busy} onClick={() => run('dispatch', { route })}>{t('notSend')}</button></>}
             {['SENT', 'ESCALATED'].includes(v.state) && can('surveillance.notifications.receipt') && <>
@@ -327,11 +389,13 @@ export function NotificationsRecord({ id }: { id?: string }) {
 
 export function NotificationsReports() {
   const { t } = useSession();
-  const report = useLoad(() => api<Report>('GET', `${S}/report`));
+  const period = usePeriod();
+  const report = useLoad(() => api<Report>('GET', `${S}/report${period.query}`), [period.query]);
   return (
     <Page areaKey="surveillanceNotifications" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceNotifications') })}>
       <p className="muted">{t('sourceNote')}</p>
-      <ReportExport path={`${S}/report/export`} filename="surveillance-report.csv" />
+      <PeriodBar period={period} />
+      <ReportExport path={`${S}/report/export${period.query}`} filename="surveillance-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('repNotifications')}>
           <Counts title={t('repNotifications')} keys={[
@@ -426,13 +490,15 @@ function EvidenceSnapshotSection() {
 export function OverviewWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
-  const report = useLoad(() => api<Report>('GET', `${S}/report`));
+  const period = usePeriod();
+  const report = useLoad(() => api<Report>('GET', `${S}/report${period.query}`), [period.query]);
   const episodes = useLoad(() => tenantWideOnly(api<EpisodeReport>('GET', `${S}/episode-report`)));
   const [ref, setRef] = useState('');
   const valid = /^[0-9a-fA-F-]{36}$/.test(ref.trim());
   return (
     <Page areaKey="surveillanceOverview" kind="workspace" title={t('nav.surveillanceOverview')} description={t('desc.surveillanceOverview')}>
       <p className="muted">{t('sourceNote')}</p>
+      <PeriodBar period={period} />
       <Async load={report}>{(r) => (<>
         <Section title={t('ovSignals')}>
           <Counts title={t('ovSignals')} keys={[{ label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined },
@@ -472,11 +538,13 @@ export function OverviewRecord({ id }: { id?: string }) {
 
 export function OverviewReports() {
   const { t } = useSession();
-  const report = useLoad(() => api<Report>('GET', `${S}/report`));
+  const period = usePeriod();
+  const report = useLoad(() => api<Report>('GET', `${S}/report${period.query}`), [period.query]);
   return (
     <Page areaKey="surveillanceOverview" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceOverview') })}>
       <p className="muted">{t('sourceNote')}</p>
-      <ReportExport path={`${S}/report/export`} filename="surveillance-report.csv" />
+      <PeriodBar period={period} />
+      <ReportExport path={`${S}/report/export${period.query}`} filename="surveillance-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('repSignals')}>
           <Counts title={t('repSignals')} keys={[{ label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined },

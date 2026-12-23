@@ -2,7 +2,6 @@ package com.opeshealth.medisentria.reporting;
 
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.facility.FacilityService;
-import com.opeshealth.medisentria.foundation.facility.FacilityService.AreaFacility;
 import com.opeshealth.medisentria.foundation.geography.GeographyService;
 import com.opeshealth.medisentria.foundation.settings.Settings;
 import com.opeshealth.medisentria.programmes.ImmunisationService;
@@ -39,8 +38,6 @@ public class DashboardExploreService {
     public record Row(String kind, String code, String name, List<Cell> cells) {}
     public record Explore(String from, String to, String programme, AreaRef area, List<AreaRef> path, List<AreaRef> regions, String rowLevel, List<Measure> measures, List<Row> rows, int smallCellThreshold, Instant generatedAt) {}
 
-    private record Group(String kind, String code, String name, Set<UUID> facilities) {}
-
     private final JdbcTemplate db;
     private final Gate gate;
     private final Indicators indicators;
@@ -53,23 +50,17 @@ public class DashboardExploreService {
         this.db = db; this.gate = gate; this.indicators = indicators; this.surveillance = surveillance; this.malaria = malaria; this.immunisation = immunisation; this.facilities = facilities; this.geography = geography;
     }
 
-    private static YearMonth month(String v, YearMonth fallback, String field) {
-        if (v == null || v.isBlank()) return fallback;
-        try { return YearMonth.parse(v); } catch (java.time.format.DateTimeParseException e) { throw new IllegalArgumentException("Invalid " + field); }
-    }
-
     @Transactional(readOnly = true)
     public Explore explore(Principal p, String fromMonth, String toMonth, String programme, String areaCode) {
         gate.require(p, "DASHBOARD_READ", DashboardService.READ);
-        YearMonth now = YearMonth.now(), to = month(toMonth, now, "to"), from = month(fromMonth, to.minusMonths(DEFAULT_MONTHS - 1), "from");
+        YearMonth now = YearMonth.now(), to = PlaceGroups.month(toMonth, now, "to"), from = PlaceGroups.month(fromMonth, to.minusMonths(DEFAULT_MONTHS - 1), "from");
         if (to.isAfter(now)) throw new IllegalArgumentException("Invalid to");
         if (from.isAfter(to) || from.plusMonths(MAX_MONTHS).compareTo(to) <= 0) throw new IllegalArgumentException("Invalid from");
         String only = programme == null || programme.isBlank() ? null : Check.in(programme, KEYS.keySet(), "programme");
         List<String> sources = only == null ? List.copyOf(KEYS.keySet()) : List.of(only);
 
-        var tree = new AreaDashboardService.Tree(geography.unitsEffective(p.scope(), LocalDate.now()));
-        String area = areaCode == null || areaCode.isBlank() ? null : Check.match(areaCode, Check.CODE, "area");
-        if (area != null && !Set.of("REGION", "DISTRICT").contains(String.valueOf(tree.level(area)))) throw new FoundationExceptions.Missing();
+        var places = new PlaceGroups(p.scope(), geography, areaCode);
+        String area = places.area;
 
         // Raw counts and who has ever reported, per configured source.
         Set<String> on = indicators.configured(p);
@@ -81,30 +72,10 @@ public class DashboardExploreService {
             default -> { counts.addAll(immunisation.monthly(p, from, to)); reporting.put(s, immunisation.reportingFacilities(p)); }
         }
 
-        // Where each facility sits: activated ones, plus any other that has data.
-        Map<UUID, AreaFacility> known = new LinkedHashMap<>();
-        facilities.activeFacilityAreas(p.scope()).forEach(f -> known.put(f.facilityRef(), f));
-        Set<UUID> others = new HashSet<>(); reporting.values().forEach(others::addAll); others.removeAll(known.keySet());
-        if (!others.isEmpty()) facilities.facilityAreas(p.scope(), others).forEach(f -> known.put(f.facilityRef(), f));
-
-        String rowLevel = area == null ? "REGION" : "REGION".equals(tree.level(area)) ? "DISTRICT" : "FACILITY";
-        List<Group> groups = new ArrayList<>();
-        Set<UUID> inside = new HashSet<>();
-        if (rowLevel.equals("FACILITY")) {
-            for (AreaFacility f : known.values()) if (tree.within(f.geographyCode(), area)) { inside.add(f.facilityRef()); groups.add(new Group("FACILITY", null, f.officialCode(), Set.of(f.facilityRef()))); }
-            groups.sort(Comparator.comparing(Group::name));
-        } else {
-            Map<String, Set<UUID>> by = new HashMap<>();
-            Set<UUID> loose = new HashSet<>();
-            for (AreaFacility f : known.values()) {
-                if (area != null && !tree.within(f.geographyCode(), area)) continue;
-                inside.add(f.facilityRef());
-                String a = tree.ancestorAt(f.geographyCode(), rowLevel);
-                (a == null ? loose : by.computeIfAbsent(a, k -> new HashSet<>())).add(f.facilityRef());
-            }
-            tree.children(rowLevel, area).forEach(u -> groups.add(new Group("AREA", u.code(), u.name(), by.getOrDefault(u.code(), Set.of()))));
-            if (!loose.isEmpty() || area == null) groups.add(new Group("UNPLACED", null, null, loose));
-        }
+        Set<UUID> withData = new HashSet<>(); reporting.values().forEach(withData::addAll);
+        places.place(p.scope(), facilities, withData);
+        List<PlaceGroups.Group> groups = places.groups;
+        Set<UUID> inside = places.inside;
 
         int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
         Instant at = Instant.now(); Duration stale = Settings.feedStaleAfter(db, p.scope().tenantId());
@@ -112,31 +83,29 @@ public class DashboardExploreService {
         List<Measure> measures = new ArrayList<>();
         List<List<Cell>> cells = new ArrayList<>(); groups.forEach(g -> cells.add(new ArrayList<>()));
         for (String s : sources) for (String key : KEYS.get(s)) {
-            List<PeriodCount> mine = counts.stream().filter(c -> c.key().equals(key)).filter(c -> area == null || (c.facility() != null && inside.contains(c.facility()))).toList();
+            List<PeriodCount> mine = counts.stream().filter(c -> c.key().equals(key)).filter(c -> places.counts(c.facility())).toList();
             boolean configured = on.contains(s), any = configured && marks.get(s) != null && (area == null || !Collections.disjoint(reporting.get(s), inside));
             Map<YearMonth, Long> byMonth = mine.stream().collect(Collectors.groupingBy(PeriodCount::month, Collectors.summingLong(PeriodCount::count)));
             List<Point> trend = new ArrayList<>();
             for (YearMonth m = from; !m.isAfter(to); m = m.plusMonths(1)) { Cell c = cell(configured, any, byMonth.getOrDefault(m, 0L), threshold); trend.add(new Point(m.toString(), c.value(), c.status())); }
             measures.add(new Measure(key, s, Disclosure.freshness(marks.get(s), at, stale), cell(configured, any, mine.stream().mapToLong(PeriodCount::count).sum(), threshold), trend));
             for (int i = 0; i < groups.size(); i++) {
-                Group g = groups.get(i);
-                boolean unplaced = g.kind().equals("UNPLACED");
-                long n = mine.stream().filter(c -> c.facility() != null && g.facilities().contains(c.facility()) || unplaced && area == null && (c.facility() == null || !known.containsKey(c.facility()))).mapToLong(PeriodCount::count).sum();
+                var g = groups.get(i);
+                long n = mine.stream().filter(c -> places.counts(g, c.facility())).mapToLong(PeriodCount::count).sum();
                 cells.get(i).add(cell(configured, configured && (n > 0 || !Collections.disjoint(reporting.get(s), g.facilities())), n, threshold));
             }
         }
         List<Row> rows = new ArrayList<>();
         for (int i = 0; i < groups.size(); i++) {
-            Group g = groups.get(i);
+            var g = groups.get(i);
             if (g.kind().equals("UNPLACED") && cells.get(i).stream().allMatch(c -> c.status().equals(AreaDisclosure.NO_DATA) || c.status().equals("NOT_CONFIGURED"))) continue;
             rows.add(new Row(g.kind(), g.code(), g.name(), cells.get(i)));
         }
-        List<AreaRef> path = new ArrayList<>();
-        if (area != null) for (String c : tree.chain(area)) if (Set.of("REGION", "DISTRICT").contains(tree.level(c))) path.addFirst(new AreaRef(c, tree.name(c), tree.level(c)));
-        List<AreaRef> regions = tree.children("REGION", null).stream().map(u -> new AreaRef(u.code(), u.name(), "REGION")).toList();
-        return new Explore(from.toString(), to.toString(), only, path.isEmpty() ? null : path.getLast(), path, regions, rowLevel, measures, rows, threshold, at);
+        List<AreaRef> path = refs(places.path()), regions = refs(places.regions());
+        return new Explore(from.toString(), to.toString(), only, path.isEmpty() ? null : path.getLast(), path, regions, places.rowLevel, measures, rows, threshold, at);
     }
 
+    private static List<AreaRef> refs(List<PlaceGroups.AreaRef> l) { return l.stream().map(a -> new AreaRef(a.code(), a.name(), a.level())).toList(); }
     private static Cell cell(boolean configured, boolean reported, long n, int threshold) {
         return !configured ? new Cell(null, "NOT_CONFIGURED") : AreaDisclosure.rounded(reported ? (Long) n : null, threshold);
     }

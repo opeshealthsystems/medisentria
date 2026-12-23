@@ -79,8 +79,10 @@ export async function api<T>(method: 'GET' | 'POST', path: string, body?: unknow
 
 /** One page of a keyset-paged list: the array body plus the opaque cursor of the next page (X-Next-Cursor), or null at the end. */
 export interface PageResult<T> { items: T[]; next: string | null }
-export async function apiPageBody<T>(path: string): Promise<{ body: T | null; next: string | null }> {
-  const response = await authFetch(apiUrl(path), { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
+/** filter (JSON): sent as a POST body, for a list whose filter may hold a name and so must stay out of the address. */
+export async function apiPageBody<T>(path: string, filter?: string): Promise<{ body: T | null; next: string | null }> {
+  const headers = { Authorization: `Bearer ${getToken() ?? ''}` };
+  const response = await authFetch(apiUrl(path), filter === undefined ? { headers } : { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: filter });
   if (!response.ok) {
     let reason = '';
     try { const j = await response.json(); reason = String(j.reason ?? j.message ?? j.detail ?? ''); } catch { /* no body */ }
@@ -91,8 +93,8 @@ export async function apiPageBody<T>(path: string): Promise<{ body: T | null; ne
   return { body: body as T | null, next: response.headers.get('X-Next-Cursor') };
 }
 /** A page whose body is an array. */
-export async function apiPage<T>(path: string): Promise<PageResult<T>> {
-  const r = await apiPageBody<unknown>(path);
+export async function apiPage<T>(path: string, filter?: string): Promise<PageResult<T>> {
+  const r = await apiPageBody<unknown>(path, filter);
   return { items: Array.isArray(r.body) ? (r.body as T[]) : [], next: r.next };
 }
 /** Reads every page of a keyset-paged list (for a chooser that must offer every row, never only the first page). */

@@ -1,13 +1,10 @@
 /** Query helpers for the account-security register and reports. Pure functions so they are unit-tested; the server re-validates everything. */
 export const ACCOUNT_STATUSES = ['ACTIVE', 'SUSPENDED', 'REVOKED'] as const;
 
-export interface AccountFilter { status: string; search: string; cursor?: string | null }
-
-export function accountsPath(f: AccountFilter, limit = 50): string {
-  const q = new URLSearchParams();
-  if (f.status) q.set('status', f.status);
-  if (f.search.trim()) q.set('search', f.search.trim());
-  if (f.cursor) q.set('cursor', f.cursor);
+/** query: what ListFilters sends ('' or '?...'). */
+export function accountsPath(query: string, cursor: string | null = null, limit = 50): string {
+  const q = new URLSearchParams(query);
+  if (cursor) q.set('cursor', cursor);
   q.set('limit', String(limit));
   return `/identity/accounts?${q.toString()}`;
 }

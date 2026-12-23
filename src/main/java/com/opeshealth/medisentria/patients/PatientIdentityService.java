@@ -218,6 +218,20 @@ public class PatientIdentityService {
         return new Resolution("REGISTERED", all);
     }
 
+    /**
+     * Birth date and sex for person references, as a from-item for aggregate reports (binds: those of {@code references}, a select of one text column, then the tenant). Same forms as {@link #resolve};
+     * a reference that fits no person is left out, one that fits several has no values, and a value on which the linked source records disagree is null. Row-level results must never leave the caller's own statement.
+     */
+    public static String demographics(String references) {
+        return "(with refs(reference) as (select distinct * from (" + references + ") q), m as materialized (select r.record_id," + cur("r") + " as link_id,r.source_namespace,r.source_patient_ref,r.birth_date,r.gender from mpi_record r where r.tenant_id=?),"
+            + " forms(form,link_id) as (select source_patient_ref::text,link_id from m union all select source_namespace||':'||source_patient_ref,link_id from m),"
+            + " ids(form,link_id) as (select record_id::text,link_id from m union all select link_id::text,link_id from m),"
+            + " hits as (select f.reference,x.link_id from refs f join forms x on x.form=f.reference union select f.reference,x.link_id from refs f join ids x on x.form=lower(regexp_replace(f.reference,'^(patient:|mpi:)',''))),"
+            + " people as (select m.link_id,case when count(distinct m.birth_date)=1 then min(m.birth_date) end as birth_date,case when count(distinct m.gender)=1 then nullif(min(m.gender),'unknown') end as sex from m group by m.link_id)"
+            // Counted here and not filtered earlier: a "having count(*)=1" step is estimated at one row and turns the join into a scan of everyone for everyone.
+            + " select h.reference,case when count(*)=1 then min(p.birth_date) end as birth_date,case when count(*)=1 then min(p.sex) end as sex from hits h join people p on p.link_id=h.link_id group by h.reference)";
+    }
+
     /** Server-paginated workspace list, newest first, optionally filtered by derived status and registration period. The cursor is opaque to callers. */
     @Transactional(readOnly = true)
     public PageOf list(Principal p, String status, LocalDate periodStart, LocalDate periodEnd, String cursor, Integer limit) {

@@ -50,4 +50,15 @@ begin
       end if;
     end loop;
   end loop;
+  -- Early warning across people, animals and the environment: two alerts the system would have raised itself. Everything here is invented.
+  s := gen_random_uuid(); n := gen_random_uuid(); d := gen_random_uuid(); r := gen_random_uuid(); at := now() - interval '4 days';
+  insert into oh_signal(tenant_id,signal_id,signal_ref,sector,source_ref,signal_type,geography_version_id,area_code,area_level,observed_at,confidence,evidence_ref,captured_by,created_at)
+    select t,x.id,x.ref,x.sector,'demo:field-post',x.kind,u.version_id,u.code,u.level,at + x.later,'MEDIUM','demo:field-report','demo',at + x.later from geography_unit u join (values
+      (s,'DEMO-ANIMAL-1','ANIMAL','LIVESTOCK_DIE_OFF',interval '0'),(n,'DEMO-HUMAN-1','HUMAN','UNUSUAL_ILLNESS',interval '1 day'),(d,'DEMO-WATER-1','ENVIRONMENT','WATER_CONTAMINATION',interval '1 day'),
+      (gen_random_uuid(),'DEMO-PLANT-1','PLANT','CROP_DISEASE',interval '2 days')) as x(id,ref,sector,kind,later) on true where u.tenant_id=t and u.code='SYN-DASH-D1';
+  insert into oh_validation(tenant_id,signal_id,decision,confidence,reason_code,actor) select t,o.signal_id,'VALIDATED','MEDIUM','FIELD_VERIFIED','demo-checker' from oh_signal o where o.tenant_id=t and o.signal_ref in ('DEMO-ANIMAL-1','DEMO-HUMAN-1','DEMO-WATER-1');
+  insert into oh_alert_rule(tenant_id,rule_id,sector,signal_type,code_system,code_version,condition_code,window_days,min_cases,basis_ref,proposed_by) values (t,r,'ENVIRONMENT','WATER_CONTAMINATION','ICD-10-WHO','2019','A00',30,1,'demo:invented-rule','demo');
+  insert into oh_alert_rule_event(tenant_id,rule_id,state,approval_ref,actor) values (t,r,'APPROVED','demo:approval','demo-checker');
+  insert into oh_alert(tenant_id,alert_id,kind,signal_id,human_signal_id,district_code,district_name,window_days) values (t,gen_random_uuid(),'SIGNALS',s,n,'SYN-DASH-D1','Dashboard demo district one',14);
+  insert into oh_alert(tenant_id,alert_id,kind,signal_id,rule_id,human_cases,district_code,district_name,window_days) values (t,gen_random_uuid(),'CASES',d,r,6,'SYN-DASH-D1','Dashboard demo district one',30);
 end $$;

@@ -17,8 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
 public class EpisodeService {
-    private static final Map<String, Integer> RANK = Map.of("SUSPECTED", 1, "PROBABLE", 2, "CONFIRMED", 3);
-
     public record AttachCommand(UUID episodeId, UUID signalId, UUID targetEpisodeId) {}
     public record EpisodeView(UUID episodeId, String patientLink, String codeSystem, String codeVersion, String conditionCode, List<UUID> signalIds,
                               String derivedClassification, String correctedClassification, String correctionReason, String effectiveClassification, String openedBy,
@@ -33,6 +31,24 @@ public class EpisodeService {
 
     private static final String CURRENT_LINKS = "select l.episode_id, l.signal_id from episode_signal_link l where l.tenant_id=? and l.action='LINKED'"
         + " and not exists (select 1 from episode_signal_link u where u.tenant_id=l.tenant_id and u.signal_id=l.signal_id and u.seq>l.seq)";
+
+    /**
+     * The one definition of what an episode currently is, as a from-item for any report, so no programme can keep its own rule. {@code episodes} is a select of (tenant_id, episode_id)
+     * naming the episodes wanted; only its binds are needed. One row per episode:
+     * derived = the highest classification among the currently linked signals whose latest state is CLASSIFIED (an unlinked signal does not count at all; a retracted one is still linked
+     * but no longer classifies); corrected = the latest correction; effective = corrected, otherwise derived (null when there is neither); started = the earliest date among all linked
+     * signals, symptom onset where recorded, otherwise the report date on the country's clock; facility_id = the facility of the earliest linked signal.
+     */
+    public static String states(String episodes) {
+        return "(with pick as materialized (" + episodes + ") select p.tenant_id,p.episode_id,d.derived,c.classification as corrected,c.reason_code as correction_reason,coalesce(c.classification,d.derived) as effective,d.started,d.facility_id from pick p"
+            + " left join (select l.tenant_id,l.episode_id,case max(case v.classification when 'CONFIRMED' then 3 when 'PROBABLE' then 2 when 'SUSPECTED' then 1 end) filter (where v.state='CLASSIFIED') when 3 then 'CONFIRMED' when 2 then 'PROBABLE' when 1 then 'SUSPECTED' end as derived,"
+            + "min(coalesce(s.onset_date,(s.event_time at time zone current_setting('TimeZone'))::date)) as started,(array_agg(s.facility_id order by s.event_time,s.signal_id))[1] as facility_id"
+            + " from pick q join episode_signal_link l on l.tenant_id=q.tenant_id and l.episode_id=q.episode_id and l.action='LINKED' join case_signal s on s.tenant_id=l.tenant_id and s.signal_id=l.signal_id"
+            + " left join lateral (select e.state,e.classification from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1) v on true"
+            + " where not exists (select 1 from episode_signal_link u where u.tenant_id=l.tenant_id and u.signal_id=l.signal_id and u.seq>l.seq) group by l.tenant_id,l.episode_id) d on d.tenant_id=p.tenant_id and d.episode_id=p.episode_id"
+            + " left join (select distinct on (k.tenant_id,k.episode_id) k.tenant_id,k.episode_id,k.classification,k.reason_code from pick q join episode_correction k on k.tenant_id=q.tenant_id and k.episode_id=q.episode_id"
+            + " order by k.tenant_id,k.episode_id,k.seq desc) c on c.tenant_id=p.tenant_id and c.episode_id=p.episode_id)";
+    }
 
     /** Episodes the signal could belong to: same person link, same exact condition identity, and a linked signal within the policy window. */
     private List<UUID> candidates(Principal p, SignalView s) {
@@ -98,7 +114,7 @@ public class EpisodeService {
     @Transactional
     public EpisodeView correct(Principal p, UUID episodeId, String classification, String reasonCode) {
         gate.require(p, "EPISODE_CORRECT", SurveillanceService.REVIEW);
-        Check.in(classification, RANK.keySet(), "classification"); Check.match(reasonCode, Check.CODE, "reasonCode");
+        Check.in(classification, SurveillanceService.CLASSIFICATIONS, "classification"); Check.match(reasonCode, Check.CODE, "reasonCode");
         EpisodeView v = episode(p, episodeId);
         if (classification.equals(v.correctedClassification()) && reasonCode.equals(v.correctionReason())) return v;
         db.update("insert into episode_correction(tenant_id,episode_id,classification,reason_code,actor) values (?,?,?,?,?)", p.scope().tenantId(), episodeId, classification, reasonCode, p.actor());
@@ -127,13 +143,12 @@ public class EpisodeService {
     public EpisodeReport report(Principal p) {
         gate.require(p, "EPISODE_REPORT", SurveillanceService.READ);
         Map<String, Long> by = new TreeMap<>();
-        long none = 0, corrected = 0;
-        for (UUID id : db.queryForList("select episode_id from disease_episode where tenant_id=?", UUID.class, p.scope().tenantId())) {
-            EpisodeView v = episode(p, id);
-            if (v.correctedClassification() != null) corrected++;
-            if (v.effectiveClassification() == null) none++; else by.merge(v.effectiveClassification(), 1L, Long::sum);
-        }
-        return new EpisodeReport(by, none, corrected);
+        long[] n = new long[2];
+        com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> { db.query("select x.effective,count(*),count(x.corrected) from " + states("select tenant_id,episode_id from disease_episode where tenant_id=?") + " x group by 1", rs -> {
+            if (rs.getString(1) == null) n[0] = rs.getLong(2); else by.put(rs.getString(1), rs.getLong(2));
+            n[1] += rs.getLong(3);
+        }, p.scope().tenantId()); return null; });
+        return new EpisodeReport(by, n[0], n[1]);
     }
 
     private UUID open(Principal p, UUID id, SignalView s) {
@@ -155,21 +170,14 @@ public class EpisodeService {
     private EpisodeView episode(Principal p, UUID id) {
         var head = db.query("select patient_link,code_system,code_version,condition_code,opened_by from disease_episode where tenant_id=? and episode_id=?", HEAD, p.scope().tenantId(), id);
         if (head.isEmpty()) throw new FoundationExceptions.Missing();
-        List<UUID> linked = db.query("select signal_id from (" + CURRENT_LINKS + ") cl where cl.episode_id=? order by signal_id", (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), id);
-        String derived = null;
-        // Episode start: the earliest date among the linked reports, symptom onset where one was recorded, otherwise the report date (UTC, as onset dates are).
-        java.time.LocalDate start = null;
+        List<UUID> linked = new ArrayList<>();
         SortedSet<Integer> rules = new TreeSet<>();
-        for (UUID sid : linked) {
-            SignalView s = signals.signal(p, sid);
-            java.time.LocalDate day = s.onsetDate() != null ? s.onsetDate() : java.time.LocalDate.ofInstant(s.eventTime(), java.time.ZoneId.systemDefault());
-            if (start == null || day.isBefore(start)) start = day;
-            if (s.casePolicyVersion() != null) rules.add(s.casePolicyVersion());
-            if (s.state().equals("CLASSIFIED") && s.classification() != null && (derived == null || RANK.get(s.classification()) > RANK.get(derived))) derived = s.classification();
-        }
-        var corr = db.query("select classification,reason_code from episode_correction where tenant_id=? and episode_id=? order by seq desc limit 1", (rs, i) -> new String[] { rs.getString(1), rs.getString(2) }, p.scope().tenantId(), id);
-        String corrected = corr.isEmpty() ? null : corr.getFirst()[0];
+        db.query("select s.signal_id," + SurveillanceService.SIG_POLICY_VERSION + " from (" + CURRENT_LINKS + " and l.episode_id=?) cl join case_signal s on s.tenant_id=? and s.signal_id=cl.signal_id order by s.signal_id", rs -> {
+            linked.add(rs.getObject(1, UUID.class));
+            if (rs.getObject(2) != null) rules.add(rs.getInt(2));
+        }, p.scope().tenantId(), id, p.scope().tenantId());
         String[] h = head.getFirst();
-        return new EpisodeView(id, h[0], h[1], h[2], h[3], linked, derived, corrected, corr.isEmpty() ? null : corr.getFirst()[1], corrected != null ? corrected : derived, h[4], start, List.copyOf(rules));
+        return db.queryForObject("select x.derived,x.corrected,x.correction_reason,x.effective,x.started from " + states("select ?::uuid as tenant_id,?::uuid as episode_id") + " x",
+            (rs, i) -> new EpisodeView(id, h[0], h[1], h[2], h[3], List.copyOf(linked), rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), h[4], rs.getObject(5, java.time.LocalDate.class), List.copyOf(rules)), p.scope().tenantId(), id);
     }
 }

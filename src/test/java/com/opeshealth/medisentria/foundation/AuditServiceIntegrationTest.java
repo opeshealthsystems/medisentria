@@ -55,6 +55,30 @@ class AuditServiceIntegrationTest extends FoundationTestBase {
         assertFalse(verification.valid()); assertEquals(1L, verification.brokenAtSeq());
     }
 
+    /** Events of both kinds share one chain: those that name a record version and those (including every event written before versions existed) that do not. */
+    @Test void recordVersionsJoinTheChainWithoutChangingEventsThatHaveNone() {
+        UUID tenant = UUID.randomUUID(); Principal actor = principal(tenant, subject("actor"));
+        record(actor, "SYNTHETIC_A", "audit_review");
+        new TransactionTemplate(transactions).executeWithoutResult(s -> { audit.record(actor, "SYNTHETIC_B", "synthetic", "ref:2", "audit_review", "OK", "3"); audit.record(actor, "SYNTHETIC_C", "synthetic", "ref:3", "audit_review", "OK", "Jane Doe v1"); });
+        record(actor, "SYNTHETIC_D", "audit_review");
+        var rows = audit.export(actor.scope(), 0, 10);
+        assertNull(rows.get(0).resourceVersion()); assertEquals("3", rows.get(1).resourceVersion()); assertTrue(rows.get(2).resourceVersion().startsWith("redacted:"));
+        var old = rows.getFirst();
+        assertEquals(old.hash(), AuditService.hash(old.prevHash(), tenant.toString(), old.seq(), old.actor(), old.action(), old.resourceType(), old.resourceRef(), old.decision(), old.purpose(), old.reasonCode(), old.correlationId(), old.occurredAt()), "an event without a version keeps the original rule");
+        assertTrue(audit.verify(actor.scope()).valid()); assertEquals(4, audit.verify(actor.scope()).verifiedCount());
+        // Each privileged change below is undone before the next, so each one is what breaks the chain.
+        for (String[] change : new String[][] { { "2", "'4'", "'3'" }, { "2", "null", "'3'" }, { "4", "'1'", "null" } }) {
+            try {
+                adminSql("alter table audit_event disable trigger immutable_audit_event");
+                adminSql("update audit_event set resource_version=" + change[1] + " where tenant_id=? and seq=" + change[0], tenant);
+                var v = audit.verify(actor.scope());
+                assertFalse(v.valid(), "version changed to " + change[1]); assertEquals(Long.valueOf(change[0]), v.brokenAtSeq());
+                adminSql("update audit_event set resource_version=" + change[2] + " where tenant_id=? and seq=" + change[0], tenant);
+            } finally { adminSql("alter table audit_event enable trigger immutable_audit_event"); }
+        }
+        assertTrue(audit.verify(actor.scope()).valid());
+    }
+
     @Test void noRawIdentifiersOrFreeTextInStoredEvents() { // CORE-17-T02 (no raw PHI)
         UUID tenant = UUID.randomUUID();
         Principal emailActor = principal(tenant, "jane.doe@example.org");

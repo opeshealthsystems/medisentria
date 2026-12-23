@@ -8,24 +8,25 @@ One command puts the real application online with invented data, so people can s
 | Sign-in | A test page: choose any invented user, no password | Your sign-in service with two-step verification |
 | Who can open it | Anyone holding the secret access link | Named, approved staff |
 | Warning | On every page, in English and French | None |
-| Backups | None | Encrypted, with a restore drill |
+| Backups | None | Encrypted every day, with a weekly restore drill |
 
 ## What the server needs
 
 - Linux with Docker (with Compose) and Git; 4 GB of memory and 20 GB of disk are a sensible start, not a measured minimum
 - a web address pointing at the server, with ports 80 and 443 open
-- a certificate for that address. Without one the demonstration makes its own and browsers show a warning
+- an e-mail address for the free automatic certificate, or your own certificate. With neither, the demonstration makes its own and browsers show a warning
 
 ## Commands
 
 ```
-CERT_DIR=/path/to/certificate deploy/demo.sh start https://demo.example.org
+CERT_EMAIL=you@example.org deploy/demo.sh start https://demo.example.org
 deploy/demo.sh link      # shows the access link again
+deploy/demo.sh renew     # asks for the certificate again (otherwise automatic, twice a day)
 deploy/demo.sh stop      # keeps the data
 deploy/demo.sh reset     # deletes the demonstration completely
 ```
 
-`CERT_DIR` holds `fullchain.pem` and `privkey.pem`, readable by Docker. The first start builds the application and takes longer. Passwords and the access key are generated on the server in `deploy/demo-data/`, which is never committed. To replace a leaked link, use `reset` and start again.
+`CERT_EMAIL` obtains a certificate from Let's Encrypt and renews it by itself; run as root so that renewal can be scheduled. Giving the address accepts their terms. To use your own certificate, set `CERT_DIR` instead: a folder with `fullchain.pem` and `privkey.pem`, readable by Docker. The first start builds the application and takes longer. Passwords and the access key are generated on the server in `deploy/demo-data/`, which is never committed. To replace a leaked link, use `reset` and start again.
 
 To pull a newer version: update the code, delete `build/deploy` and `apps/web/dist`, then run `start` again.
 

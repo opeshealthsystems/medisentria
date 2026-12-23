@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { CheckboxField, Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { ListFilters, useListFilters } from '../components/ListFilters';
 import { Page } from '../components/Page';
@@ -14,7 +14,7 @@ import { ReportExport } from '../components/ReportExport';
 interface Rule { ruleId: string; firstPeriod: string; expectedCount: number; dueDays: number; basisRef: string; proposedBy: string; state: string; decidedBy: string | null }
 interface Opening { period: string; created: number; alreadyThere: number; dueAt: string }
 interface Facility { facilityRef: string; officialCode: string }
-interface Receipt { receiptId: string; reportRef: string; reportedCases: number; quality: string; receivedAt: string; onTime: boolean }
+interface Receipt { receiptId: string; reportRef: string; reportedCases: number; quality: string; receivedAt: string; onTime: boolean; zeroConfirmed?: boolean | null }
 interface Task { taskId: string; reasonCode: string; assignedTo: string; state: string; createdBy: string }
 interface Obligation { obligationId: string; facilityRef: string; officialCode: string | null; period: string; expected: number; dueAt: string; eligible: boolean; receipts: Receipt[]; status: string; tasks: Task[]; unusual?: boolean; usualCases?: number | null }
 interface Row { facilityRef: string; officialCode: string | null; expected: number; received: number; completenessPercent: string; onTime: number; timelinessPercent: string | null; casesReported: number | null; status: string; openTasks: number; unusual?: boolean }
@@ -117,7 +117,9 @@ export function PerformanceRecordPage({ id }: { id?: string }) {
   const step = useAction();
   const key = useRequestKey();
   const [cur, setCur] = useState<Obligation | null>(null);
-  const [r, setR] = useState({ reportRef: '', reportedCases: '0', quality: 'COMPLETE' });
+  const [r, setR] = useState({ reportRef: '', reportedCases: '', quality: 'COMPLETE' });
+  const [zero, setZero] = useState(false);
+  const isZero = r.reportedCases !== '' && Number(r.reportedCases) === 0;
   const [tk, setTk] = useState({ reasonCode: REASONS[0], assignedTo: '' });
   const [evidence, setEvidence] = useState('');
   const v = cur ?? o.data;
@@ -140,11 +142,12 @@ export function PerformanceRecordPage({ id }: { id?: string }) {
         <Section title={t('perfReceipts')}>
           {(v.receipts ?? []).length === 0 ? <p className="muted">{t('perfNone')}</p> : (
             <Table caption={t('perfReceipts')} head={[t('perfReportRef'), t('perfCases'), t('perfQuality'), t('perfTiming')]}
-              rows={(v.receipts ?? []).map((x) => [x.reportRef, String(x.reportedCases), t(`perfq.${x.quality}` as Key), x.onTime ? t('perfOnTime') : t('perfLate')])} />)}
+              rows={(v.receipts ?? []).map((x) => [x.reportRef, x.reportedCases === 0 ? t(x.zeroConfirmed ? 'perfZeroStated' : 'perfZeroUnknown') : String(x.reportedCases), t(`perfq.${x.quality}` as Key), x.onTime ? t('perfOnTime') : t('perfLate')])} />)}
           {can('reports.facility-performance.receive') && v.eligible && (
-            <Form busy={step.busy} submitLabel={t('perfReceiveDo')} onSubmit={() => post(`${base}/receipts`, { receiptId: key.forContent({ id, ...r }), ...r, reportedCases: Number(r.reportedCases) })}>
+            <Form busy={step.busy} submitLabel={t('perfReceiveDo')} onSubmit={() => post(`${base}/receipts`, { receiptId: key.forContent({ id, ...r }), ...r, reportedCases: Number(r.reportedCases), zeroConfirmed: isZero && zero })}>
               <Field label={t('perfReportRef')}>{(fid) => <input id={fid} value={r.reportRef} onChange={(e) => setR({ ...r, reportRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
               <Field label={t('perfCases')}>{(fid) => <input id={fid} type="number" min={0} value={r.reportedCases} onChange={(e) => setR({ ...r, reportedCases: e.target.value })} required />}</Field>
+              {isZero && <CheckboxField label={t('perfZeroConfirm')} checked={zero} onChange={setZero} />}
               <Field label={t('perfQuality')}>{(fid) => <select id={fid} value={r.quality} onChange={(e) => setR({ ...r, quality: e.target.value })}><option value="COMPLETE">{t('perfq.COMPLETE')}</option><option value="INCOMPLETE">{t('perfq.INCOMPLETE')}</option></select>}</Field>
             </Form>)}
         </Section>

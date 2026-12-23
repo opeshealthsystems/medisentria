@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, downloadCsv } from '../api';
-import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
-import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
+import { api } from '../api';
+import { Async, Field, Form, Pager, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
+import { ListFilters, useListFilters } from '../components/ListFilters';
+import { usePagedList } from '../components/usePagedList';
+import { DataExport } from '../components/DataExport';
 import { HeldRows } from '../components/HeldRows';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -19,24 +21,15 @@ interface Comparison { added: string[]; removed: string[]; changed: string[] }
 const levelName = (level: string, lang: Lang): string => dictionaries[lang][`maplevel.${level}` as Key] ?? level;
 
 const VERSION_STATUSES = ['DRAFT', 'PUBLISHED'] as const;
-const REGION_FILTERS = { status: oneOf(VERSION_STATUSES) };
-
-/** Version list filter: status (kept in the address bar) and a free-text authority match (never in the address bar). */
-export function filterVersions<V extends { status: string; authorityRef: string; countryCode: string }>(rows: V[], status: string, search: string): V[] {
-  const q = search.trim().toLowerCase();
-  return rows.filter((v) => (!status || v.status === status) && (!q || v.authorityRef.toLowerCase().includes(q) || v.countryCode.toLowerCase().includes(q)));
-}
 
 export function RegionsWorkspace() {
   const { t, lang, can, profile } = useSession();
-  const [{ status }, setFilters] = useUrlFilters(REGION_FILTERS);
-  const [search, setSearch] = useState('');
-  const report = useLoad(() => api<Report>('GET', '/geography/report'));
+  const filters = useListFilters(VERSION_STATUSES);
+  const versions = usePagedList<Version>(`/geography/versions${filters.query}`);
   const imp = useAction(); const look = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ country: '', authority: '', effective: '', units: '' });
   const [asOf, setAsOf] = useState('');
-  const exp = useAction();
   const [units, setUnits] = useState<Unit[]>([]);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const doImport = async () => {
@@ -46,7 +39,7 @@ export function RegionsWorkspace() {
       units: parseLines(f.units).map(([level, code, name, parentCode, validFrom, validTo]) => ({ level, code, name, parentCode: parentCode || null, validFrom: validFrom || f.effective, validTo: validTo || null })),
     }));
     if (ok !== undefined) key.done();
-    report.reload();
+    versions.reload();
   };
   return (
     <Page areaKey="regions" kind="workspace" title={t('nav.regions')} description={t('desc.regions')}>
@@ -62,23 +55,20 @@ export function RegionsWorkspace() {
         </Section>
       )}
       <Section title={t('versions')}>
-        <FilterBar>
-          <Field label={t('status')}>{(id) => <select id={id} value={status} onChange={(e) => setFilters({ status: e.target.value })}><option value="">{t('filterAll')}</option>{VERSION_STATUSES.map((s) => <option key={s} value={s}>{label(STATE_LABELS, s, lang)}</option>)}</select>}</Field>
-          <Field label={t('regFilterSearch')}>{(id) => <input id={id} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={120} />}</Field>
-        </FilterBar>
-        <Async load={report}>{(r) => filterVersions(r.versions ?? [], status, search).length === 0 ? <p className="muted">{t('filterNoMatch')}</p> : (
-        <Table caption={t('versions')} head={[t('regAuthority'), t('regEffective'), t('status'), t('actions')]}
-          rows={filterVersions(r.versions ?? [], status, search).map((v) => [v.authorityRef, v.effectiveFrom, <StatusBadge key="s" text={label(STATE_LABELS, v.status, lang)} tone={toneOf(v.status)} />,
-            <Link key={v.versionId} className="btn small" to={paths.record('regions', v.versionId)}>{t('openRecord')}</Link>])} />
+        <ListFilters filters={filters} statusText={(x) => label(STATE_LABELS, x, lang)} searchLabel={t('regFilterSearch')} dateHint={t('lfDateEffective')} />
+        <Async load={versions}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'none')}</p> : (
+          <Table paged caption={t('versions')} head={[t('regAuthority'), t('regEffective'), t('status'), t('actions')]}
+            rows={rows.map((v) => [v.authorityRef, v.effectiveFrom, <StatusBadge key="s" text={label(STATE_LABELS, v.status, lang)} tone={toneOf(v.status)} />,
+              <Link key={v.versionId} className="btn small" to={paths.record('regions', v.versionId)}>{t('openRecord')}</Link>])} />
         )}</Async>
+        <Pager list={versions} count={versions.data?.length ?? 0} />
       </Section>
       <Section title={t('regAsOf')}>
         <Form busy={look.busy} submitLabel={t('regShow')} onSubmit={async () => { setUnits([]); const u = await look.run(() => api<Unit[]>('GET', `/geography/units?asOf=${encodeURIComponent(asOf)}`)); if (u) setUnits(u); }}>
           <Field label={t('regAsOf')}>{(id) => <input id={id} type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} required />}</Field>
         </Form>
         {look.status}
-        {asOf && <button className="btn small" disabled={exp.busy} onClick={() => exp.run(() => downloadCsv(`/geography/units/export?asOf=${encodeURIComponent(asOf)}`, `geography-units-${asOf}.csv`))}>{t('downloadCsvLabel')}</button>}
-        {exp.status}
+        {can('administrative-areas.report.read') && <p><Link className="btn small" to={paths.reports('regions')}>{t('dxGo')}</Link></p>}
         <Table caption={t('regAsOf')} head={[t('colLevel'), t('csCode'), t('colName'), t('colParent')]} rows={units.map((u) => [levelName(u.level, lang), u.code, u.name, u.parentCode ?? ''])} />
       </Section>
     </Page>
@@ -137,18 +127,12 @@ export function RegionsReports() {
   );
 }
 
-/** Governed export from the reports page: the audited CSV of the areas in force on a chosen date (the server gates and records it). */
 function RegionsReportExport() {
-  const { t } = useSession();
-  const exp = useAction();
-  const [asOf, setAsOf] = useState(new Date().toISOString().slice(0, 10));
+  const { t, can } = useSession();
+  const [asOf, setAsOf] = useState(new Date().toLocaleDateString('en-CA'));
   return (
-    <Section title={t('repExportTitle')}>
-      <p className="muted">{t('repExportHelp')}</p>
-      <Form busy={exp.busy} submitLabel={t('downloadCsvLabel')} onSubmit={() => exp.run(() => downloadCsv(`/geography/units/export?asOf=${encodeURIComponent(asOf)}`, `geography-units-${asOf}.csv`))}>
-        <Field label={t('regAsOf')}>{(id) => <input id={id} type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} required />}</Field>
-      </Form>
-      {exp.status}
-    </Section>
+    <DataExport kind="ADMINISTRATIVE_AREAS" canRequest={can('administrative-areas.read')} canDecide={can('administrative-areas.publish')} selection={asOf ? { asOf } : null}>
+      <Field label={t('regAsOf')}>{(id) => <input id={id} type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} required />}</Field>
+    </DataExport>
   );
 }

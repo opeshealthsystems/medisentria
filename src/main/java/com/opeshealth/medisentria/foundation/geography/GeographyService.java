@@ -149,6 +149,15 @@ public class GeographyService {
         return new Report(versions, unmapped.size(), unmapped);
     }
 
+    /** Every version, newest import first, narrowed by the day it takes effect, its status and its authority or country. Paged, so a long history is never cut off. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<VersionView> versionsPage(Principal p, ListFilter filter, String cursor, Integer limit) {
+        gate.require(p, "GEOGRAPHY_READ", READ);
+        if (filter.status() != null) Check.in(filter.status(), Set.of("DRAFT", "PUBLISHED"), "status");
+        return Keyset.filteredIds(db, "geography_version", "version_id", "imported_at", "effective_from::timestamp", p.scope().tenantId(), filter, cursor, limit,
+            id -> version(p.scope(), id), v -> filter.keep(v.status(), v.authorityRef(), v.countryCode()));
+    }
+
     /** One version by id, for the version page (no client-side search of the full list). */
     @Transactional(readOnly = true)
     public VersionView versionById(Principal p, UUID versionId) {

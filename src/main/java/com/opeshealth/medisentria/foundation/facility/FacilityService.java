@@ -91,7 +91,7 @@ public class FacilityService {
             (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), c.officialCode(), c.facilityRef());
         db.update("insert into facility_event(tenant_id,facility_ref,revision,state,related_ref,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), c.facilityRef(), c.revision(),
             duplicate.isEmpty() ? "SUBMITTED" : "DUPLICATE_FLAGGED", duplicate.isEmpty() ? null : duplicate.getFirst(), p.actor());
-        audit.record(p, "FACILITY_SUBMIT", "facility", res, "registry_management", duplicate.isEmpty() ? "SUBMITTED" : "DUPLICATE_FLAGGED");
+        audit.record(p, "FACILITY_SUBMIT", "facility", res, "registry_management", duplicate.isEmpty() ? "SUBMITTED" : "DUPLICATE_FLAGGED", String.valueOf(c.revision()));
         return view(p, c.facilityRef());
     }
 
@@ -104,7 +104,7 @@ public class FacilityService {
         if (!"DUPLICATE_FLAGGED".equals(f.state())) throw new FoundationExceptions.Conflict("INVALID_STATE_" + f.state());
         UUID related = db.queryForObject("select related_ref from facility_event where tenant_id=? and facility_ref=? and state='DUPLICATE_FLAGGED' order by seq desc limit 1", UUID.class, p.scope().tenantId(), facilityRef);
         db.update("insert into facility_event(tenant_id,facility_ref,revision,state,related_ref,reason_code,actor) values (?,?,?,?,?,?,?)", p.scope().tenantId(), facilityRef, f.revision(), "REJECTED", related, "DUPLICATE_OFFICIAL_CODE", p.actor());
-        audit.record(p, "FACILITY_RESOLVE_DUPLICATE", "facility", facilityRef.toString(), "registry_management", "REJECTED_DUPLICATE");
+        audit.record(p, "FACILITY_RESOLVE_DUPLICATE", "facility", facilityRef.toString(), "registry_management", "REJECTED_DUPLICATE", String.valueOf(f.revision()));
         return view(p, facilityRef);
     }
 
@@ -120,7 +120,7 @@ public class FacilityService {
         if (f.daysToLicenceExpiry() < 0) throw gate.reject(p, "FACILITY_APPROVE", "facility", res, "registry_management", "LICENCE_EXPIRED");
         if (!geography.isCodeEffective(p.scope(), f.geographyCode(), LocalDate.now())) throw gate.reject(p, "FACILITY_APPROVE", "facility", res, "registry_management", "GEOGRAPHY_NOT_EFFECTIVE");
         db.update("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,?,?,?)", p.scope().tenantId(), facilityRef, f.revision(), "APPROVED", p.actor());
-        audit.record(p, "FACILITY_APPROVE", "facility", res, "registry_management", "APPROVED");
+        audit.record(p, "FACILITY_APPROVE", "facility", res, "registry_management", "APPROVED", String.valueOf(f.revision()));
         return view(p, facilityRef);
     }
 
@@ -131,7 +131,7 @@ public class FacilityService {
         if ("ACTIVATED".equals(f.state())) return f;
         if (!"APPROVED".equals(f.state())) throw gate.reject(p, "FACILITY_ACTIVATE", "facility", facilityRef.toString(), "registry_management", "NOT_APPROVED");
         db.update("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,?,?,?)", p.scope().tenantId(), facilityRef, f.revision(), "ACTIVATED", p.actor());
-        audit.record(p, "FACILITY_ACTIVATE", "facility", facilityRef.toString(), "registry_management", "ACTIVATED");
+        audit.record(p, "FACILITY_ACTIVATE", "facility", facilityRef.toString(), "registry_management", "ACTIVATED", String.valueOf(f.revision()));
         return view(p, facilityRef);
     }
 
@@ -148,7 +148,7 @@ public class FacilityService {
         if ("SUSPENDED".equals(f.state())) return f;
         if (!"ACTIVATED".equals(f.state())) throw gate.reject(p, "FACILITY_SUSPEND", "facility", facilityRef.toString(), "registry_management", "FACILITY_NOT_ACTIVATED");
         db.update("insert into facility_event(tenant_id,facility_ref,revision,state,reason_code,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), facilityRef, f.revision(), "SUSPENDED", reasonCode, p.actor());
-        audit.record(p, "FACILITY_SUSPEND", "facility", facilityRef.toString(), "registry_management", "SUSPENDED");
+        audit.record(p, "FACILITY_SUSPEND", "facility", facilityRef.toString(), "registry_management", "SUSPENDED", String.valueOf(f.revision()));
         return view(p, facilityRef);
     }
 
@@ -174,20 +174,27 @@ public class FacilityService {
     public static final int MAX_PAGE_SIZE = 500;
     private static final int EXPORT_BATCH = 1000;
     private static final String FILTERED = "select * from (" + VIEW + ") v where (cast(? as varchar) is null or v.state=?) and (cast(? as varchar) is null or v.geography_code=?)";
+    private static final String NARROWED = ListFilter.period("v.submitted_at") + "and (cast(? as varchar) is null or position(? in lower(v.official_code))>0 or position(? in lower(v.geography_code))>0)";
 
     /**
      * Register listing (latest revision of every facility in the tenant), filtered by state and geography code in SQL before
      * paging, so a match is never hidden behind an unrelated page cut. Pages are 0-based, ordered by official code.
      */
     @Transactional(readOnly = true)
-    public List<FacilityView> register(Principal p, String state, String geographyCode, int page, int size) {
+    public List<FacilityView> register(Principal p, String state, String geographyCode, int page, int size) { return register(p, state, geographyCode, ListFilter.NONE, page, size); }
+    /** As above, also narrowed by the day the latest revision was submitted and by official or area code. */
+    @Transactional(readOnly = true)
+    public List<FacilityView> register(Principal p, String state, String geographyCode, ListFilter filter, int page, int size) {
         gate.require(p, "FACILITY_READ", READ);
-        String st = blank(state), geo = blank(geographyCode);
+        String st = blank(state) == null ? filter.status() : state, geo = blank(geographyCode);
         if (st != null && !STATES.contains(st)) throw new IllegalArgumentException("Invalid state");
         if (geo != null) Check.match(geo, GEO_CODE, "geographyCode");
         if (page < 0 || size < 1 || size > MAX_PAGE_SIZE) throw new IllegalArgumentException("Invalid page");
         DatabaseScope.bind(db, p.scope());
-        return db.query(FILTERED + " order by v.official_code, v.facility_ref limit ? offset ?", MAP, p.scope().tenantId(), st, st, geo, geo, size, (long) page * size);
+        List<Object> binds = new ArrayList<>(Arrays.asList(p.scope().tenantId(), st, st, geo, geo));
+        binds.addAll(Arrays.asList(filter.periodBinds()));
+        binds.addAll(Arrays.asList(filter.search(), filter.search(), filter.search(), size, (long) page * size));
+        return db.query(FILTERED + NARROWED + " order by v.official_code, v.facility_ref limit ? offset ?", MAP, binds.toArray());
     }
     @Transactional(readOnly = true)
     public List<FacilityView> register(Principal p, String state, String geographyCode) { return register(p, state, geographyCode, 0, MAX_PAGE_SIZE); }

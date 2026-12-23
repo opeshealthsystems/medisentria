@@ -342,6 +342,24 @@ public class ImmunisationService {
         return Keyset.ofIds(db, "imm_person", "person_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> person(p, id));
     }
 
+    /** What a dose follow-up can be filtered by. */
+    static final Set<String> FOLLOW_UP = Set.of("OVERDUE", "DUE", "NOT_YET_DUE", "GIVEN", "UNKNOWN_HISTORY", "WAITING_PREVIOUS_DOSE");
+
+    /**
+     * People narrowed by the day they were registered, a dose follow-up status (someone with at least one dose in that status) and a part of either name.
+     * The filter holds a name, so it must reach the server in a request body, never in a URL.
+     */
+    @Transactional(readOnly = true)
+    public Keyset.Page<PersonView> searchPeople(Principal p, ListFilter filter, String cursor, Integer limit) {
+        gate.require(p, "IMMUNISATION_PERSON_LIST", READ);
+        if (filter.status() != null) Check.in(filter.status(), FOLLOW_UP, "status");
+        List<Object> binds = new ArrayList<>(Arrays.asList(filter.search(), filter.search()));
+        binds.addAll(Arrays.asList(filter.periodBinds()));
+        java.util.function.BiFunction<String, Integer, Keyset.Page<PersonView>> raw = (c, n) -> Keyset.ofIds(db, "imm_person", "person_id", "created_at",
+            " and (?::text is null or position(? in lower(given_name||' '||family_name||' '||given_name))>0)" + ListFilter.period("created_at"), p.scope().tenantId(), binds.toArray(), c, n, id -> person(p, id));
+        return filter.status() == null ? raw.apply(cursor, limit) : Keyset.filled(cursor, limit, raw, v -> v.followUp().stream().anyMatch(f -> f.status().equals(filter.status())));
+    }
+
     /** Dose follow-up status of a registered person, for in-process composition (child health). The caller enforces its own authorisation. Empty when the person is unknown in this tenant. */
     @Transactional(readOnly = true)
     public Optional<List<FollowUp>> followUpFor(Principal p, UUID personId) {
@@ -356,6 +374,20 @@ public class ImmunisationService {
         List<String> unk = unknown(p, id);
         return new PersonView(id, r.family(), r.given(), r.birth(), r.gender(), sch.map(ScheduleView::versionLabel).orElse(null), all, unk, sch.map(s -> followUp(r, all, unk, s)).orElse(List.of()));
     }
+
+    private static final String ACTIVE = "not exists(select 1 from imm_dose_void v where v.tenant_id=d.tenant_id and v.dose_id=d.dose_id)";
+    /**
+     * People with at least one dose that {@link #followUp} calls OVERDUE, for the whole register in one statement (binds: tenant, tenant, schedule, tenant). Keep the two in step:
+     * the equivalence test compares them. Days are exact 24-hour days, as there.
+     */
+    private static final String PEOPLE_OVERDUE = "with given as materialized (select distinct on (d.person_id,d.vaccine_code,d.dose_number) d.person_id,d.vaccine_code,d.dose_number,d.administered_at from imm_dose d where d.tenant_id=? and " + ACTIVE
+        + " order by d.person_id,d.vaccine_code,d.dose_number,d.created_at)"
+        + " select count(distinct n.person_id) from imm_schedule_dose s join imm_person n on n.tenant_id=s.tenant_id"
+        + " left join given g on g.person_id=n.person_id and g.vaccine_code=s.vaccine_code and g.dose_number=s.dose_number"
+        + " left join given b on b.person_id=n.person_id and b.vaccine_code=s.vaccine_code and b.dose_number=s.dose_number-1"
+        + " where s.tenant_id=? and s.schedule_id=? and g.person_id is null"
+        + " and clock_timestamp() > case when s.dose_number=1 then n.birth_date::timestamp at time zone current_setting('TimeZone') else b.administered_at end + make_interval(hours => 24*(s.due_days+s.overdue_grace_days))"
+        + " and not exists(select 1 from imm_unknown_history u where u.tenant_id=? and u.person_id=n.person_id and u.vaccine_code=s.vaccine_code)";
 
     /** Status of every dose in the schedule in force. Dates come only from the approved schedule; a missing earlier dose is stated, not assumed. */
     private List<FollowUp> followUp(PersonRow r, List<DoseView> all, List<String> unknown, ScheduleView s) {
@@ -389,16 +421,13 @@ public class ImmunisationService {
     @Transactional(readOnly = true)
     public Report reportFor(Principal p) {
         Optional<ScheduleView> sch = inForce(p);
-        long people = 0, active = 0, overdue = 0, withUnknown = 0;
+        UUID t = p.scope().tenantId();
+        long people = db.queryForObject("select count(*) from imm_person where tenant_id=?", Long.class, t);
+        long withUnknown = db.queryForObject("select count(distinct person_id) from imm_unknown_history where tenant_id=?", Long.class, t);
         Map<String, Long> given = new TreeMap<>();
-        for (UUID id : db.queryForList("select person_id from imm_person where tenant_id=?", UUID.class, p.scope().tenantId())) {
-            PersonView v = person(p, id);
-            people++;
-            active += v.doses().stream().filter(d -> !d.voided()).count();
-            if (!v.unknownHistory().isEmpty()) withUnknown++;
-            if (v.followUp().stream().anyMatch(f -> f.status().equals("OVERDUE"))) overdue++;
-            for (DoseView d : v.doses()) if (!d.voided()) given.merge(d.vaccineCode() + "#" + d.doseNumber(), 1L, Long::sum);
-        }
+        db.query("select d.vaccine_code,d.dose_number,count(*) from imm_dose d where d.tenant_id=? and " + ACTIVE + " group by 1,2", rs -> { given.put(rs.getString(1) + "#" + rs.getInt(2), rs.getLong(3)); }, t);
+        long active = given.values().stream().mapToLong(Long::longValue).sum();
+        long overdue = sch.isEmpty() ? 0 : com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.queryForObject(PEOPLE_OVERDUE, Long.class, t, t, sch.get().scheduleId(), t));
         long voided = db.queryForObject("select count(*) from imm_dose_void where tenant_id=?", Long.class, p.scope().tenantId());
         long absorbed = db.queryForObject("select count(*) from imm_registration where tenant_id=? and outcome='MATCHED'", Long.class, p.scope().tenantId());
         List<CoverageRow> rows = new ArrayList<>();

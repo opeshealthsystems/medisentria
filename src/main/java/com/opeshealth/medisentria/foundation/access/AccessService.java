@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
 public class AccessService {
-    public static final Set<String> ROLES = Set.of("epidemiologist", "partner_developer", "api_gateway", "document_officer", "exchange_client", "form_admin", "data_collector", "workflow_admin", "notification_admin", "communications_reviewer", "assigned_officer", "data_steward", "facility_data_officer", "device_admin", "device_operator", "facility_integration_officer", "national_programme_officer", "registry_steward", "government_reviewer", "facility_registrar", "security_admin",
+    public static final Set<String> ROLES = Set.of("epidemiologist", "partner_developer", "api_gateway", "document_officer", "exchange_client", "notification_dispatcher", "form_admin", "data_collector", "workflow_admin", "notification_admin", "communications_reviewer", "assigned_officer", "data_steward", "facility_data_officer", "device_admin", "device_operator", "facility_integration_officer", "national_programme_officer", "registry_steward", "government_reviewer", "facility_registrar", "security_admin",
         "tenant_admin", "privacy_officer", "terminology_steward", "clinical_reviewer", "auditor", "surveillance_officer", "district_officer",
         "malaria_officer", "incident_commander", "facility_surveillance_officer", "vaccinator", "epi_officer",
         "reporting_officer", "report_reviewer", "integration_admin", "facility_admin", "analyst", "lab_verifier", "programme_steward", "contact_tracer", "indicator_steward", "emergency_coordinator", "emergency_authority", "population_steward", "campaign_planner", "campaign_site_lead", "cold_chain_officer", "stock_owner", "safety_assessor", "safety_reporter", "pharmacovigilance_officer", "data_governance_reviewer", "researcher", "geospatial_analyst", "registration_officer", "identity_steward", "tenant_registrar", "ntd_officer", "campaign_manager", "assigned_clinician", "death_certifier", "hiv_programme_officer", "localisation_steward", "mortality_coder", "mortality_officer", "sre", "tb_programme_officer", "subscription_admin", "support_agent", "forecasting_analyst", "chw", "chw_supervisor", "maternal_officer", "midwife", "ncd_officer", "one_health_officer", "child_health_officer", "amr_officer", "civil_registry_officer", "logistics_officer", "pharmacist", "import_officer", "import_reviewer", "civil_liaison", "district_data_officer", "regional_data_officer");
@@ -154,14 +154,22 @@ public class AccessService {
 
     /** Plain grant list, keyset paged newest first (the filtered, searchable register is {@link #register}). */
     @Transactional(readOnly = true)
-    public Keyset.Page<GrantView> listPage(Principal p, String subject, String cursor, Integer limit) {
+    public Keyset.Page<GrantView> listPage(Principal p, String subject, String cursor, Integer limit) { return listPage(p, subject, null, ListFilter.NONE, cursor, limit); }
+
+    /** Narrowed by the day a grant was requested, its state, its role and a part of the person's identifier, all in SQL before the page cut. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<GrantView> listPage(Principal p, String subject, String role, ListFilter filter, String cursor, Integer limit) {
         gate.require(p, "ACCESS_LIST", REVIEW);
+        String st = filter.status() == null ? null : Check.in(filter.status(), STATES, "status"), rl = blank(role) ? null : Check.in(role, ROLES, "role");
         String subj = subject != null && !subject.isBlank() ? Check.match(subject, Check.OPAQUE, "subject") : null;
         var after = Keyset.after(cursor);
         int size = Keyset.size(limit);
-        return Keyset.page(db.query(SELECT.replace(" from access_grant g ", ", g.requested_at from access_grant g ") + "where g.tenant_id=? and (?::text is null or g.subject=?) and "
-            + Keyset.seek("g.requested_at", "g.grant_id") + Keyset.order("g.requested_at", "g.grant_id") + "limit ?",
-            Keyset.keyed(MAP, "requested_at", "grant_id"), Keyset.binds(after, size, p.scope().tenantId(), subj, subj)), size);
+        List<Object> binds = new ArrayList<>(Arrays.asList(p.scope().tenantId(), subj, subj, st, st, rl, rl, filter.search(), filter.search()));
+        binds.addAll(Arrays.asList(filter.periodBinds()));
+        return Keyset.page(db.query("select * from (" + SELECT.replace(" from access_grant g ", ", g.requested_at from access_grant g ") + "where g.tenant_id=?) x where (?::text is null or x.subject=?)"
+            + " and (?::text is null or x.state=?) and (?::text is null or x.role=?) and (?::text is null or position(? in lower(x.subject))>0)" + ListFilter.period("x.requested_at") + "and "
+            + Keyset.seek("x.requested_at", "x.grant_id") + Keyset.order("x.requested_at", "x.grant_id") + "limit ?",
+            Keyset.keyed(MAP, "requested_at", "grant_id"), Keyset.binds(after, size, binds.toArray())), size);
     }
 
     /** CORE-07-P01: register filtered by state, role and subject substring; keyset paging on (requested_at desc, grant_id). */

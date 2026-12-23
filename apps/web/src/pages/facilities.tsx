@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { api, downloadCsv } from '../api';
+import { api } from '../api';
+import { ListFilters, useListFilters } from '../components/ListFilters';
 import { Async, Field, Form, Pager, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
@@ -73,6 +74,8 @@ function ReviewQueue() {
 }
 interface Report { verified: Facility[]; licenceExpiringWithin60Days: Facility[] }
 
+const FACILITY_STATES = ['SUBMITTED', 'DUPLICATE_FLAGGED', 'REJECTED', 'APPROVED', 'ACTIVATED', 'SUSPENDED'] as const;
+
 export function FacilitiesWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
@@ -82,11 +85,9 @@ export function FacilitiesWorkspace() {
   const [ref, setRef] = useState('');
   const [submitted, setSubmitted] = useState<Facility | null>(null);
   const report = useLoad(() => api<Report>('GET', '/facilities/report'));
-  const [stateFilter, setStateFilter] = useState('');
+  const filters = useListFilters(FACILITY_STATES);
   // The register is paged by number on the server (100 a page, by official code); a short page ends the list.
-  const list = usePagedList<Facility>(`/facilities${stateFilter ? `?state=${encodeURIComponent(stateFilter)}` : ''}`, undefined, 100);
-  const exp = useAction();
-  const [exported, setExported] = useState(false);
+  const list = usePagedList<Facility>(`/facilities${filters.query}`, undefined, 100);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const register = async () => {
     const facilityRef = key.forContent(f);
@@ -116,18 +117,14 @@ export function FacilitiesWorkspace() {
           </Form>
         </Section>
         <Section title={t('facRegisterList')}>
-          <Field label={t('facFilterState')}>{(id) => <select id={id} value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
-            <option value="">{t('facAllStates')}</option>
-            {['SUBMITTED', 'DUPLICATE_FLAGGED', 'REJECTED', 'APPROVED', 'ACTIVATED', 'SUSPENDED'].map((x) => <option key={x} value={x}>{label(STATE_LABELS, x, lang)}</option>)}
-          </select>}</Field>
+          <ListFilters filters={filters} statusText={(x) => label(STATE_LABELS, x, lang)} searchLabel={t('lfSearchRegister')} dateHint={t('lfDateSubmitted')} />
           <Async load={list}>{(rows) => (
             <Table paged caption={t('facRegisterList')} head={[t('facCode'), t('status'), t('facArea'), t('facExpiry'), t('actions')]}
               rows={(Array.isArray(rows) ? rows : []).map((v) => [v.officialCode, <StatusBadge key="s" text={label(STATE_LABELS, v.state, lang)} tone={toneOf(v.state)} />, v.geographyCode, v.licenceExpiry,
                 <Link key={v.facilityRef} className="btn small" to={paths.record('facilities', v.facilityRef)}>{t('openRecord')}</Link>])} />
           )}</Async>
           <Pager list={list} count={list.data?.length ?? 0} />
-          <button className="btn small" disabled={exp.busy} onClick={async () => { if (await exp.run(() => downloadCsv('/facilities/export', 'facility-register.csv'))) setExported(true); }}>{t('downloadCsvLabel')}</button>
-          {exp.status}{exported && <p role="status" className="muted">{t('exportDone')}</p>}
+          <ReportExport path="/foundation/facilities/export" filename="facility-register.csv" label="downloadCsvLabel" help="facExportHelp" />
         </Section>
         <Section title={t('verified')}>
           <Async load={report}>{(r) => (

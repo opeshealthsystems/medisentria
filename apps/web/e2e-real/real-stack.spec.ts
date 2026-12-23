@@ -351,8 +351,22 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await officer.getByRole('button', { name: 'Prepare report' }).click();
     await officer.getByRole('button', { name: 'Validate' }).click();
     await expect(officer.getByText('Validated, awaiting approval').first()).toBeVisible();
+    // The preparer confirms zeros; the reviewer settles small totals and missing facilities. Which of them apply depends on the data the other tests left.
+    const settle = async (page: import('@playwright/test').Page, names: string[]) => {
+      await expect(page.getByRole('heading', { name: 'Checks before approval' })).toBeVisible();
+      for (const name of names) {
+        const button = page.getByRole('button', { name, exact: true });
+        if (await button.count() === 0) continue;
+        await page.getByLabel('Legal basis or evidence reference', { exact: true }).fill('policy:synthetic-1');
+        const done = page.waitForResponse((r) => r.url().includes('/review-decisions') && r.ok());
+        await button.click();
+        await done;
+      }
+    };
+    await settle(officer, ['Confirm true zeros']);
     const url = officer.url();
     const reviewer = await asUser(browser, 'reportreviewer.synthetic', new URL(url).pathname);
+    await settle(reviewer, ['Send with legal basis', 'Allow as a partial report']);
     await reviewer.getByRole('button', { name: 'Approve report' }).click();
     await expect(reviewer.getByText('Approved, ready to send').first()).toBeVisible();
     await officer.reload();

@@ -61,6 +61,19 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertTrue(rep.bySectorAndStatus().getFirst().suppressed());
     }
 
+    @Test void plantSignalIsReferredToAgricultureAndNeverAttributedToAPerson() { // MS-26, owner decision 2026-12-23
+        Ctx c = ctx();
+        UUID id = UUID.randomUUID();
+        var s = svc.capture(c.as(c.officer()), id, ref(), "PLANT", "source:crop-inspector-1", "CROP_DISEASE", "OH-D1", SEEN, "MEDIUM", "evidence:field-report", null);
+        assertEquals("PLANT", s.sector()); assertEquals("NONE", s.humanCaseAttribution());
+        svc.validate(c.as(c.officer2()), id, "VALIDATED", "MEDIUM", "FIELD_VERIFIED");
+        var r = svc.refer(c.as(c.officer()), id, UUID.randomUUID(), "AGRICULTURE", "authority:agriculture-1");
+        assertEquals("REFERRED", r.status()); assertEquals("AGRICULTURE", r.referrals().getFirst().authority());
+        bulkSignals(c, 5, "PLANT");
+        assertTrue(svc.report(c.as(c.commander()), null, null).bySectorAndStatus().stream().anyMatch(x -> x.sector().equals("PLANT")));
+        assertThrows(IllegalArgumentException.class, () -> svc.capture(c.as(c.officer()), UUID.randomUUID(), ref(), "MINERAL", "source:x-1", "OTHER", "OH-D1", SEEN, "LOW", "evidence:x-1", null));
+    }
+
     @Test void reportNeverShowsMissingAsZero() { // MS-26-T01 (report)
         Ctx c = ctx();
         var empty = svc.report(c.as(c.officer()), null, null);
@@ -85,7 +98,7 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.capture(c.as(c.officer()), UUID.randomUUID(), ref(), "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-D1", Instant.now().plus(2, ChronoUnit.DAYS), "LOW", "evidence:x", null));
         assertEquals(1, denials(c.tenant(), "ONE_HEALTH_OBSERVED_IN_FUTURE"));
         assertThrows(FoundationExceptions.Missing.class, () -> capture(c, "OH-D1", UUID.randomUUID()), "an unknown lab result");
-        assertThrows(IllegalArgumentException.class, () -> svc.capture(c.as(c.officer()), UUID.randomUUID(), ref(), "PLANT", "source:x", "X", "OH-D1", SEEN, "LOW", "evidence:x", null));
+        assertThrows(IllegalArgumentException.class, () -> svc.capture(c.as(c.officer()), UUID.randomUUID(), ref(), "MINERAL", "source:x", "X", "OH-D1", SEEN, "LOW", "evidence:x", null));
         assertEquals(0, adminCount("select count(*) from oh_signal where tenant_id=?", c.tenant()), "refusals leave nothing behind");
         var s = capture(c, "OH-D1", null);
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.validate(c.as(c.officer()), s.signalId(), "VALIDATED", "MEDIUM", "SELF"));
@@ -101,7 +114,8 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertEquals("REJECTED", rej.status());
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.refer(c.as(c.officer()), s.signalId(), UUID.randomUUID(), "ANIMAL_HEALTH", "authority:vet"), "a rejected signal cannot be referred");
         assertThrows(Exception.class, () -> adminSql("update oh_signal set confidence='HIGH' where tenant_id=?", c.tenant()), "append-only");
-        assertEquals(0, adminCount("select count(*) from information_schema.columns where table_name like 'oh\\_%' and (column_name like '%patient%' or column_name like '%case%')"), "no human case attribution column exists");
+        assertEquals(0, adminCount("select count(*) from information_schema.columns where table_name like 'oh\\_%' and (column_name like '%patient%' or column_name like '%case%') and not (column_name in ('human_cases','min_cases') and data_type='integer')"), "no human case attribution column exists");
+        assertEquals(0, adminCount("select count(*) from pg_constraint where contype='f' and conrelid::regclass::text like 'oh\\_%' and confrelid in ('case_signal'::regclass,'disease_episode'::regclass)"), "an alert may count reported cases but never points to one");
     }
 
     @Test void replaysConflictsRolesAndTenantIsolation() { // MS-26-T03

@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.foundation.access;
 
+import com.opeshealth.medisentria.foundation.ListFilter;
 import com.opeshealth.medisentria.foundation.Principal;
 import java.util.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,19 +19,17 @@ class AccessController {
     @PostMapping("/grants/{grantId}/decision") AccessService.GrantView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID grantId, @RequestBody DecisionBody body) {
         return service.decide(Principal.from(jwt), grantId, body.decision(), body.approvalRef());
     }
-    @GetMapping("/grants") org.springframework.http.ResponseEntity<List<AccessService.GrantView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String subject,
+    @GetMapping("/grants") org.springframework.http.ResponseEntity<List<AccessService.GrantView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String subject, @RequestParam(required = false) String role, ListFilter filter,
             @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
-        return service.listPage(Principal.from(jwt), subject, cursor, limit).response();
+        return service.listPage(Principal.from(jwt), subject, role, filter, cursor, limit).response();
     }
     @GetMapping("/register") AccessService.GrantPage register(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String state, @RequestParam(required = false) String role,
             @RequestParam(required = false) String search, @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "50") int limit) {
         return service.register(Principal.from(jwt), state, role, search, cursor, limit);
     }
     @GetMapping("/grants/{grantId}") AccessService.GrantDetail detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID grantId) { return service.detail(Principal.from(jwt), grantId); }
-    @GetMapping(value = "/register/export", produces = "text/csv") org.springframework.http.ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt) {
-        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=team-access-grants.csv")
-            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportCsv(Principal.from(jwt)));
-    }
+    @GetMapping("/view-scope") ViewScopeService.ViewScope viewScope(@AuthenticationPrincipal Jwt jwt, @RequestParam String capability) { return viewScopes.of(Principal.from(jwt), capability); }
+    @org.springframework.beans.factory.annotation.Autowired private ViewScopeService viewScopes;
     @GetMapping("/me") AccessService.MyAccess me(@AuthenticationPrincipal Jwt jwt) { return service.myAccess(Principal.from(jwt)); }
     @GetMapping("/report") AccessService.ExpiryReport report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
 }

@@ -10,13 +10,14 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
-/** Typed commands only. The only outbound route is the configured adapter; today that is a clearly labelled test adapter, not DHIS2. */
+/** Typed commands only. The only outbound route is the configured adapter: a clearly labelled test receiver, and DHIS2 when the operator connected it. */
 @RestController
 @RequestMapping("/api/v1/reports/government")
 class GovernmentReportingController {
     record DecisionBody(String decision, String approvalRef) {}
     record PrepareBody(UUID reportId, UUID mappingId, String period, String orgUnitRef, Instant dueAt) {}
-    record ReviseBody(UUID reportId) {}
+    record ReviseBody(UUID reportId, UUID mappingId) {}
+    record ReviewDecisionBody(UUID decisionId, String kind, String decision, String basisRef) {}
     record SendBody(UUID attemptId) {}
 
     private final GovernmentReportingService service;
@@ -25,8 +26,13 @@ class GovernmentReportingController {
     @PostMapping("/mappings") MappingView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody MappingCommand b) { return service.proposeMapping(Principal.from(jwt), b); }
     @PostMapping("/mappings/{id}/decision") MappingView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideMapping(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
     @GetMapping("/mappings") ResponseEntity<List<MappingView>> mappings(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.mappingsPage(Principal.from(jwt), cursor, limit).response(); }
+    @GetMapping("/routes") List<RouteView> routes(@AuthenticationPrincipal Jwt jwt) { return service.routes(Principal.from(jwt)); }
+    @PostMapping("/org-units") OrgUnitView proposeOrgUnit(@AuthenticationPrincipal Jwt jwt, @RequestBody OrgUnitCommand b) { return service.proposeOrgUnit(Principal.from(jwt), b); }
+    @PostMapping("/org-units/{id}/decision") OrgUnitView decideOrgUnit(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideOrgUnit(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
+    @GetMapping("/org-units") ResponseEntity<List<OrgUnitView>> orgUnits(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String recipientRef, @RequestParam(defaultValue = "false") boolean usable, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.orgUnitsPage(Principal.from(jwt), recipientRef, usable, cursor, limit).response(); }
+    @PostMapping("/submissions/{id}/review-decisions") ReportView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReviewDecisionBody b) { return service.decide(Principal.from(jwt), id, b.decisionId(), b.kind(), b.decision(), b.basisRef()); }
     @PostMapping("/submissions") ReportView prepare(@AuthenticationPrincipal Jwt jwt, @RequestBody PrepareBody b) { return service.prepare(Principal.from(jwt), b.reportId(), b.mappingId(), b.period(), b.orgUnitRef(), b.dueAt()); }
-    @PostMapping("/submissions/{id}/revision") ReportView revise(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReviseBody b) { return service.revise(Principal.from(jwt), b.reportId(), id); }
+    @PostMapping("/submissions/{id}/revision") ReportView revise(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReviseBody b) { return service.revise(Principal.from(jwt), b.reportId(), id, b.mappingId()); }
     @PostMapping("/submissions/{id}/validation") ReportView validate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.validate(Principal.from(jwt), id); }
     @PostMapping("/submissions/{id}/approval") ReportView approve(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.approve(Principal.from(jwt), id); }
     @PostMapping("/submissions/{id}/dispatch") ReportView send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SendBody b) { return service.send(Principal.from(jwt), id, b.attemptId()); }

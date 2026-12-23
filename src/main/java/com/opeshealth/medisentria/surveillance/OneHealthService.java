@@ -34,7 +34,7 @@ public class OneHealthService {
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("one_health_officer", "incident_commander"), PURPOSE, false);
     public static final Gate.Requirement REPORT = Gate.Requirement.of(Set.of("one_health_officer", "incident_commander"), PURPOSE, false);
 
-    public static final Set<String> SECTORS = Set.of("HUMAN", "ANIMAL", "ENVIRONMENT");
+    public static final Set<String> SECTORS = Set.of("HUMAN", "ANIMAL", "PLANT", "ENVIRONMENT");
     public static final Set<String> CONFIDENCE = Set.of("LOW", "MEDIUM", "HIGH");
     public static final Set<String> AUTHORITIES = Set.of("ANIMAL_HEALTH", "ENVIRONMENT", "AGRICULTURE", "WILDLIFE", "HUMAN_HEALTH", "WATER");
     public static final Set<String> FEEDBACK = Set.of("CONFIRMED", "NOT_CONFIRMED", "ACTION_TAKEN", "NO_ACTION_NEEDED");
@@ -56,8 +56,9 @@ public class OneHealthService {
     private final Gate gate;
     private final AuditService audit;
     private final List<OneHealthAuthorityTransport> transports;
+    private final OneHealthAlertService alerts;
     public static final String AUTHORITY_CONTRACT = "one-health-referral-v1";
-    public OneHealthService(JdbcTemplate db, Gate gate, AuditService audit, List<OneHealthAuthorityTransport> transports) { this.db = db; this.gate = gate; this.audit = audit; this.transports = transports; }
+    public OneHealthService(JdbcTemplate db, Gate gate, AuditService audit, List<OneHealthAuthorityTransport> transports, OneHealthAlertService alerts) { this.db = db; this.gate = gate; this.audit = audit; this.transports = transports; this.alerts = alerts; }
 
     private static boolean same(Instant a, Instant b) { return a.truncatedTo(ChronoUnit.MICROS).equals(b.truncatedTo(ChronoUnit.MICROS)); }
     private static Instant ts(java.sql.Timestamp t) { return t == null ? null : t.toInstant(); }
@@ -95,7 +96,7 @@ public class OneHealthService {
     private RuntimeException reject(Principal p, String action, UUID id, String reason) { return gate.reject(p, action, "oh_signal", id.toString(), PURPOSE_NAME, reason); }
 
     /**
-     * Captures an approved human, animal or environmental signal. The area must be a DISTRICT or HEALTH_AREA unit of a published geography version valid on the observation date; a lab
+     * Captures an approved human, animal, plant or environmental signal. The area must be a DISTRICT or HEALTH_AREA unit of a published geography version valid on the observation date; a lab
      * result, when given, must exist in this tenant. Nothing links the signal to a person or human case.
      */
     @Transactional
@@ -155,6 +156,7 @@ public class OneHealthService {
         if ("HIGH".equals(confidence) && v.labResultId() == null) throw reject(p, "ONE_HEALTH_VALIDATE", id, "ONE_HEALTH_HIGH_CONFIDENCE_NEEDS_LAB");
         db.update("insert into oh_validation(tenant_id,signal_id,decision,confidence,reason_code,actor) values (?,?,?,?,?,?)", t, id, decision, confidence, reasonCode, p.actor());
         audit.record(p, "ONE_HEALTH_VALIDATE", "oh_signal", id.toString(), PURPOSE_NAME, decision);
+        if (decision.equals("VALIDATED")) alerts.onSignalValidated(p, id);
         return view(t, id);
     }
 

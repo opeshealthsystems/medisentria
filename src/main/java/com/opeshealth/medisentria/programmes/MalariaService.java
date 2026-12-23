@@ -24,7 +24,7 @@ public class MalariaService {
     static final Set<String> KINDS = Set.of("TEST", "TREATMENT", "PREVENTION", "OUTCOME", "FOLLOW_UP");
     static final Set<String> TEST_RESULTS = Set.of("POSITIVE", "NEGATIVE", "INCONCLUSIVE");
     static final Set<String> OUTCOMES = Set.of("RECOVERED", "DIED", "REFERRED", "LOST_TO_FOLLOW_UP", "UNKNOWN");
-    static final Set<String> DECISIONS = Set.of("RECURRENCE", "NEW_ILLNESS", "FOLLOW_UP_DONE");
+    static final Set<String> DECISIONS = Set.of("RECURRENCE", "NEW_ILLNESS", "FOLLOW_UP_DONE", "DEATH_MALARIA", "DEATH_OTHER");
     public static final Gate.Requirement DEFINE = Gate.Requirement.of(Set.of("government_reviewer"), PURPOSE, false);
     public static final Gate.Requirement DECIDE = Gate.Requirement.of(Set.of("government_reviewer"), PURPOSE, true);
     public static final Gate.Requirement LINK = Gate.Requirement.of(Set.of("malaria_officer", "facility_surveillance_officer"), PURPOSE, false);
@@ -157,7 +157,12 @@ public class MalariaService {
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         if (v.linkedBy().equals(p.actor())) throw gate.reject(p, "MALARIA_RECONCILE", "malaria_record", recordId.toString(), "malaria_programme", "SELF_RECONCILE");
-        if (decision.equals("RECURRENCE")) {
+        if (decision.startsWith("DEATH_")) {
+            // A death is attributed only by a reviewer who neither linked the case nor recorded the outcome.
+            if (!"DIED".equals(v.latestOutcome())) throw gate.reject(p, "MALARIA_RECONCILE", "malaria_record", recordId.toString(), "malaria_programme", "NO_DEATH_RECORDED");
+            if (v.evidence().stream().filter(e -> e.kind().equals("OUTCOME")).reduce((a, b) -> b).orElseThrow().actor().equals(p.actor())) throw gate.reject(p, "MALARIA_RECONCILE", "malaria_record", recordId.toString(), "malaria_programme", "SELF_RECONCILE");
+            if (relatedRecordId != null) throw new IllegalArgumentException("Invalid relatedRecordId");
+        } else if (decision.equals("RECURRENCE")) {
             if (relatedRecordId == null || relatedRecordId.equals(recordId) || !v.possibleRecurrences().contains(relatedRecordId))
                 throw gate.reject(p, "MALARIA_RECONCILE", "malaria_record", recordId.toString(), "malaria_programme", "RECURRENCE_NOT_SAME_PERSON");
         } else if (relatedRecordId != null && !v.possibleRecurrences().contains(relatedRecordId)) {
@@ -177,14 +182,11 @@ public class MalariaService {
         for (UUID defId : db.queryForList("select definition_id from malaria_definition where tenant_id=?", UUID.class, p.scope().tenantId())) {
             DefinitionView d = definition(p, defId);
             if (!d.state().equals("APPROVED")) continue;
-            // Confirmation is derived by the episode engine: read batch by batch so a confirmed episode is never lost behind newer unconfirmed ones.
-            for (UUID id : ProgrammePaging.collect(db, "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
-                + " and not exists (select 1 from malaria_record r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc, e.episode_id limit ? offset ?",
-                List.of(p.scope().tenantId(), d.codeSystem(), d.codeVersion(), d.conditionCode()),
-                id -> "CONFIRMED".equals(episodes.episodeFor(p, id).effectiveClassification()), ProgrammePaging.PAGE)) {
-                var e = episodes.episodeFor(p, id);
-                out.add(new Eligible(id, defId, e.conditionCode(), e.patientLink()));
-            }
+            // The state is decided for every unlinked episode before the newest are taken, so a confirmed one is never lost behind newer unconfirmed ones.
+            out.addAll(com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.query("select e.episode_id,e.condition_code,e.patient_link from " + EpisodeService.states("select e.tenant_id,e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+                + " and not exists (select 1 from malaria_record r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id)") + " x join disease_episode e on e.tenant_id=x.tenant_id and e.episode_id=x.episode_id"
+                + " where x.effective='CONFIRMED' order by e.opened_at desc, e.episode_id limit ?",
+                (rs, i) -> new Eligible(rs.getObject(1, UUID.class), defId, rs.getString(2), rs.getString(3)), p.scope().tenantId(), d.codeSystem(), d.codeVersion(), d.conditionCode(), ProgrammePaging.PAGE)));
         }
         return out;
     }
@@ -220,12 +222,17 @@ public class MalariaService {
 
     /** Aggregate CSV of the same suppressed dashboard; audited as an export. No record-level or patient data leaves. */
     @Transactional
-    public String exportCsv(Principal p) {
+    public String exportCsv(Principal p) { return exportCsv(p, List.of()); }
+
+    /** The same file followed by the rows of a chosen period and place, already protected by their own service. */
+    @Transactional
+    public String exportCsv(Principal p, List<List<Object>> more) {
         Dashboard d = report(p);
         List<List<Object>> rows = new ArrayList<>();
         for (NcdService.Cell c : d.cells()) rows.add(Arrays.asList("indicator", c.indicator(), ProgrammeCsv.cell(c.value(), c.suppressed())));
         rows.add(Arrays.asList("summary", "interventionCoveragePercent", d.interventionCoveragePercent()));
         rows.add(Arrays.asList("summary", "suppressionThreshold", d.suppressionThreshold()));
+        rows.addAll(more);
         audit.record(p, "MALARIA_EXPORT", "malaria_report", "malaria", "malaria_programme", "EXPORTED");
         return ProgrammeCsv.of(List.of("section", "name", "value"), rows);
     }
@@ -269,27 +276,31 @@ public class MalariaService {
     /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */
     @Transactional(readOnly = true)
     public Report reportFor(Principal p) {
-        long confirmed = 0, notConfirmed = 0, tested = 0, positive = 0, treated = 0, deaths = 0, noOutcome = 0, prevented = 0, recurrence = 0;
-        for (UUID id : db.queryForList("select record_id from malaria_record where tenant_id=?", UUID.class, p.scope().tenantId())) {
-            RecordView v = record(p, id);
-            if (!v.stillConfirmed()) { notConfirmed++; continue; } // confirmed counts only ever come from the shared episode engine
-            confirmed++;
-            boolean t = false, pos = false, tr = false, pr = false;
-            for (EvidenceView e : v.evidence()) {
-                switch (e.kind()) {
-                    case "TEST" -> { t = true; if (e.resultCode().equals("POSITIVE")) pos = true; }
-                    case "TREATMENT" -> tr = true;
-                    case "PREVENTION" -> pr = true;
-                    default -> { }
-                }
-            }
-            if (t) tested++; if (pos) positive++; if (tr) treated++; if (pr) prevented++;
-            if ("DIED".equals(v.latestOutcome())) deaths++;
-            if (v.latestOutcome() == null) noOutcome++;
-            if (!v.possibleRecurrences().isEmpty() && v.reconciliations().stream().noneMatch(r -> !r.decision().equals("FOLLOW_UP_DONE"))) recurrence++;
-        }
-        String coverage = confirmed == 0 ? null : String.format(java.util.Locale.ROOT, "%.1f", 100.0 * prevented / confirmed);
-        return new Report(confirmed, notConfirmed, tested, positive, treated, deaths, noOutcome, prevented, coverage, recurrence);
+        return com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.queryForObject("select count(*) filter (where confirmed),count(*) filter (where not confirmed),count(*) filter (where confirmed and tested),count(*) filter (where confirmed and positive),count(*) filter (where confirmed and treated),"
+            + "count(*) filter (where confirmed and outcome='DIED'),count(*) filter (where confirmed and outcome is null),count(*) filter (where confirmed and prevented),count(*) filter (where confirmed and repeated and not compared) from " + CASES + " c",
+            (rs, i) -> {
+                long confirmed = rs.getLong(1), prevented = rs.getLong(8);
+                String coverage = confirmed == 0 ? null : String.format(java.util.Locale.ROOT, "%.1f", 100.0 * prevented / confirmed);
+                return new Report(confirmed, rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6), rs.getLong(7), prevented, coverage, rs.getLong(9));
+            }, caseBinds(p)));
+    }
+
+    /**
+     * One row per malaria record with everything a report counts (binds: {@link #caseBinds}). Whether the case is confirmed, when it started and where it was first reported come from the shared
+     * episode engine ({@link EpisodeService#states}); the latest outcome and death review win by sequence; repeated: the same person has another malaria record for the condition.
+     */
+    private static final String CASES = "(select r.tenant_id,r.record_id,e.patient_link,coalesce(x.effective='CONFIRMED',false) as confirmed,x.started,x.facility_id,coalesce(v.tested,false) as tested,coalesce(v.positive,false) as positive,"
+        + "coalesce(v.treated,false) as treated,coalesce(v.prevented,false) as prevented,v.outcome,count(*) over (partition by e.patient_link,e.condition_code)>1 as repeated,coalesce(q.compared,false) as compared,"
+        + "coalesce(v.followed,false) or coalesce(q.followed,false) as followed,q.death from malaria_record r join disease_episode e on e.tenant_id=r.tenant_id and e.episode_id=r.episode_id"
+        + " join " + EpisodeService.states("select tenant_id,episode_id from malaria_record where tenant_id=?") + " x on x.tenant_id=r.tenant_id and x.episode_id=r.episode_id"
+        + " left join (select record_id,bool_or(kind='TEST') as tested,bool_or(kind='TEST' and result_code='POSITIVE') as positive,bool_or(kind='TREATMENT') as treated,bool_or(kind='PREVENTION') as prevented,"
+        + "bool_or(kind='FOLLOW_UP') as followed,(array_agg(result_code order by seq desc) filter (where kind='OUTCOME'))[1] as outcome from malaria_evidence where tenant_id=? group by record_id) v on v.record_id=r.record_id"
+        + " left join (select record_id,bool_or(decision in ('RECURRENCE','NEW_ILLNESS')) as compared,bool_or(decision='FOLLOW_UP_DONE') as followed,(array_agg(decision order by seq desc) filter (where decision in ('DEATH_MALARIA','DEATH_OTHER')))[1] as death"
+        + " from malaria_reconciliation where tenant_id=? group by record_id) q on q.record_id=r.record_id where r.tenant_id=?)";
+    private static Object[] caseBinds(Principal p, Object... more) {
+        UUID t = p.scope().tenantId();
+        List<Object> b = new ArrayList<>(List.of(t, t, t, t)); b.addAll(Arrays.asList(more));
+        return b.toArray();
     }
 
     private RecordView record(Principal p, UUID id) {
@@ -312,32 +323,89 @@ public class MalariaService {
     /** Dated malaria counts and the facilities that ever had a malaria record. */
     public record Monthly(List<PeriodCount> counts, Set<UUID> reporting) {}
 
+    /** What {@link #slices} counts, in this order. Deaths are recorded outcomes; whether malaria caused one is a separate clinical review. */
+    public static final List<String> SLICE_KEYS = List.of("CONFIRMED_CASES", "TESTED", "TESTED_POSITIVE", "TREATMENT_RECORDED", "DEATHS", "DEATHS_REVIEWED_MALARIA", "DEATHS_NOT_REVIEWED", "WITHOUT_OUTCOME", "FOLLOW_UP_OVERDUE");
+    private static final String SLICE_COUNTS = "count(*) filter (where c.confirmed),count(*) filter (where c.confirmed and c.tested),count(*) filter (where c.confirmed and c.positive),count(*) filter (where c.confirmed and c.treated),"
+        + "count(*) filter (where c.confirmed and c.outcome='DIED'),count(*) filter (where c.confirmed and c.outcome='DIED' and c.death='DEATH_MALARIA'),count(*) filter (where c.confirmed and c.outcome='DIED' and c.death is null),"
+        + "count(*) filter (where c.confirmed and c.outcome is null),count(*) filter (where c.confirmed and c.outcome is null and not c.followed and c.started+?::int<current_date)";
+    private static long[] counts(java.sql.ResultSet rs, int first) throws java.sql.SQLException { long[] n = new long[SLICE_KEYS.size()]; for (int i = 0; i < n.length; i++) n[i] = rs.getLong(first + i); return n; }
+
+    /** Counts (in the order of SLICE_KEYS) of confirmed cases that started in one month and were first reported by one facility (null: none). */
+    public record Slice(java.time.YearMonth month, UUID facility, long[] counts) {}
+    /** undated: confirmed cases with no linked report, which cannot be placed in any period. Raw: never return these to a caller without disclosure control. */
+    public record Slices(List<Slice> slices, long undated, Set<UUID> reporting) {}
+
     /**
-     * Confirmed cases by the month their episode started and the facility of their first report; tested, positive and died are counted on those same cases, in that same month.
-     * Confirmation comes only from the shared episode engine. A case with no linked report has no start date and cannot be placed in a period.
+     * Confirmed cases by the month their episode started and the facility of their first report, in one statement; every other figure is counted on those same cases, in that same month.
+     * A case with no outcome and no follow-up is overdue {@code followUpDays} days after it started. In-process use only; the caller enforces its own authorisation.
      */
     @Transactional(readOnly = true)
-    public Monthly monthly(Principal p, java.time.YearMonth from, java.time.YearMonth to) {
+    public Slices slices(Principal p, java.time.YearMonth from, java.time.YearMonth to, int followUpDays) {
         com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
-        List<PeriodCount> out = new ArrayList<>();
+        List<Slice> out = new ArrayList<>();
         Set<UUID> reporting = new HashSet<>();
-        for (Object[] r : db.query("select record_id,episode_id from malaria_record where tenant_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getObject(2, UUID.class) }, p.scope().tenantId())) {
-            var ep = episodes.episodeFor(p, (UUID) r[1]);
-            UUID facility = surveillance.firstFacility(p, ep.signalIds());
+        long[] undated = new long[1];
+        java.sql.Date lo = java.sql.Date.valueOf(from.atDay(1)), hi = java.sql.Date.valueOf(to.plusMonths(1).atDay(1));
+        com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> { db.query("select case when c.started>=? and c.started<? then to_char(c.started,'YYYY-MM') end,c.facility_id,count(*) filter (where c.confirmed and c.started is null)," + SLICE_COUNTS + " from " + CASES + " c group by 1,2", rs -> {
+            UUID facility = rs.getObject(2, UUID.class);
             if (facility != null) reporting.add(facility);
-            if (!"CONFIRMED".equals(ep.effectiveClassification()) || ep.episodeStart() == null) continue;
-            var m = java.time.YearMonth.from(ep.episodeStart());
-            if (m.isBefore(from) || m.isAfter(to)) continue;
-            out.add(new PeriodCount("MALARIA_CONFIRMED_CASES", m, facility, 1));
-            boolean tested = false, positive = false; String outcome = null;
-            for (String[] e : db.query("select kind,result_code from malaria_evidence where tenant_id=? and record_id=? order by seq", (rs, i) -> new String[] { rs.getString(1), rs.getString(2) }, p.scope().tenantId(), r[0])) {
-                if (e[0].equals("TEST")) { tested = true; positive |= e[1].equals("POSITIVE"); }
-                if (e[0].equals("OUTCOME")) outcome = e[1]; // latest by sequence wins
-            }
-            if (tested) out.add(new PeriodCount("MALARIA_TESTED", m, facility, 1));
-            if (positive) out.add(new PeriodCount("MALARIA_TESTED_POSITIVE", m, facility, 1));
-            if ("DIED".equals(outcome)) out.add(new PeriodCount("MALARIA_DEATHS", m, facility, 1));
-        }
-        return new Monthly(out, reporting);
+            undated[0] += rs.getLong(3);
+            long[] n = counts(rs, 4);
+            if (rs.getString(1) != null && n[0] > 0) out.add(new Slice(java.time.YearMonth.parse(rs.getString(1)), facility, n));
+        }, sliceBinds(p, lo, hi, followUpDays)); return null; });
+        return new Slices(out, undated[0], reporting);
+    }
+    private static Object[] sliceBinds(Principal p, java.sql.Date lo, java.sql.Date hi, int days, Object... more) {
+        List<Object> b = new ArrayList<>(List.of(lo, hi, days)); b.addAll(Arrays.asList(caseBinds(p, more)));
+        return b.toArray();
+    }
+
+    /** Age groups used for malaria reporting; the names match the bands of the population register. */
+    public static final List<String> AGE_GROUPS = List.of("0-4", "5-14", "15+"), SEXES = List.of("female", "male", "other");
+    public static final String NOT_RECORDED = "NOT_RECORDED";
+    /** The same counts by age group and by sex. */
+    public record PeopleSlices(Map<String, long[]> byAge, Map<String, long[]> bySex) {}
+
+    /**
+     * The same cases by age at the start of the illness and by sex, taken from the patient register for these facilities (null: everywhere). A person the register does not know, knows as two different
+     * people, or records inconsistently is NOT_RECORDED: nothing is guessed. Only for a caller that has checked the organisation allows this use of the register.
+     */
+    @Transactional(readOnly = true)
+    public PeopleSlices peopleSlices(Principal p, java.time.YearMonth from, java.time.YearMonth to, int followUpDays, Set<UUID> facilities) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        UUID t = p.scope().tenantId();
+        UUID[] in = facilities == null ? null : facilities.toArray(UUID[]::new);
+        Map<String, long[]> age = new HashMap<>(), sex = new HashMap<>();
+        String cases = "(select c.*,coalesce(case when g.birth_date>c.started then null when age(c.started,g.birth_date)<interval '5 years' then '0-4' when age(c.started,g.birth_date)<interval '15 years' then '5-14' when g.birth_date is not null then '15+' end,'NOT_RECORDED') as age_group,"
+            + "coalesce(g.sex,'NOT_RECORDED') as sex from " + CASES + " c left join " + com.opeshealth.medisentria.patients.PatientIdentityService.demographics("select patient_link from disease_episode e join malaria_record r on r.tenant_id=e.tenant_id and r.episode_id=e.episode_id where r.tenant_id=?")
+            + " g on g.reference=c.patient_link where c.started>=? and c.started<? and (?::uuid[] is null or c.facility_id=any(?::uuid[])))";
+        java.sql.Date lo = java.sql.Date.valueOf(from.atDay(1)), hi = java.sql.Date.valueOf(to.plusMonths(1).atDay(1));
+        List<Object> binds = new ArrayList<>(List.of(followUpDays)); binds.addAll(Arrays.asList(caseBinds(p, t, t, lo, hi, in, in)));
+        com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> { db.query("select c.age_group,c.sex," + SLICE_COUNTS + " from " + cases + " c group by grouping sets ((c.age_group),(c.sex))", rs -> {
+            if (rs.getString(1) != null) age.put(rs.getString(1), counts(rs, 3)); else sex.put(rs.getString(2), counts(rs, 3));
+        }, binds.toArray()); return null; });
+        return new PeopleSlices(age, sex);
+    }
+
+    /** When malaria data last arrived (null: never), and the approved definitions the cases rest on. */
+    @Transactional(readOnly = true)
+    public Instant watermark(Principal p) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        java.sql.Timestamp at = db.queryForObject("select greatest((select max(recorded_at) from malaria_evidence where tenant_id=?),(select max(created_at) from malaria_record where tenant_id=?))", java.sql.Timestamp.class, p.scope().tenantId(), p.scope().tenantId());
+        return at == null ? null : at.toInstant();
+    }
+    @Transactional(readOnly = true)
+    public List<SurveillanceService.PolicyView> approvedDefinitions(Principal p) {
+        return db.queryForList("select d.policy_id from malaria_definition d where d.tenant_id=? and " + DEF_STATE + "='APPROVED' order by d.created_at", UUID.class, p.scope().tenantId()).stream().map(id -> surveillance.policyFor(p, id)).toList();
+    }
+
+    /** The slices as the dated counts the national dashboard adds up. */
+    @Transactional(readOnly = true)
+    public Monthly monthly(Principal p, java.time.YearMonth from, java.time.YearMonth to) {
+        Slices s = slices(p, from, to, 0);
+        List<PeriodCount> out = new ArrayList<>();
+        Map<String, String> keys = Map.of("CONFIRMED_CASES", "MALARIA_CONFIRMED_CASES", "TESTED", "MALARIA_TESTED", "TESTED_POSITIVE", "MALARIA_TESTED_POSITIVE", "DEATHS", "MALARIA_DEATHS");
+        for (Slice x : s.slices()) keys.forEach((k, name) -> { long n = x.counts()[SLICE_KEYS.indexOf(k)]; if (n > 0) out.add(new PeriodCount(name, x.month(), x.facility(), n)); });
+        return new Monthly(out, s.reporting());
     }
 }

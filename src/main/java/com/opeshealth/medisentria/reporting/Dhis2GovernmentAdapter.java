@@ -64,7 +64,7 @@ public final class Dhis2GovernmentAdapter implements GovernmentReportingAdapter 
     private record Summary(String status, int imported, int updated, int ignored, int conflicts, List<String> notes) {}
 
     @Override public Response submit(Submission s) {
-        if (!validOrgUnit(s.externalOrgUnit()) || s.valuesByElement().isEmpty() || !s.valuesByElement().keySet().stream().allMatch(this::validElement) || s.valuesByElement().containsValue(null))
+        if (!validOrgUnit(s.externalOrgUnit()) || s.valuesByElement().isEmpty() || !s.valuesByElement().keySet().stream().allMatch(this::validElement) || s.valuesByElement().values().stream().anyMatch(Objects::isNull))
             return refused(0, null, List.of("The report cannot be written as DHIS2 data values"));
         String body = payload(s), receipt = "sha256:" + digest(body).substring(0, 32);
         // 1. Dry run: DHIS2 checks everything and stores nothing. Anything but a clean answer means nothing is sent.

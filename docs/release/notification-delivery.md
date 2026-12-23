@@ -57,6 +57,45 @@ A notification is complete only with a receipt. An urgent notification can alway
 
 "Try sending again" repeats the same stored message. It helps when the problem was on the authority's side or in the settings. If the content itself was wrong, deliver a corrected notification by hand.
 
+## Letting the system prepare and send by itself
+
+As installed, a person prepares every notification and every correction. This can be changed on the **Surveillance cases** page, under **Automatic notifications**. One government reviewer proposes a setting. Another approves it with a fresh two-step sign-in. It applies to that organisation only, from the moment it is approved. Nothing changes for cases that were already classified.
+
+1. **Approve the recipient.** Give the authority's reference and choose how corrections reach it:
+   - *Sent by a person* (standard)
+   - *Sent by the system*
+2. **Choose what happens for a disease** when a case is classified. The disease needs an approved reporting rule and an approved recipient.
+
+| Choice | What happens |
+|---|---|
+| Nothing (standard) | A person prepares the notification |
+| Prepares a draft | The system writes the draft. An officer checks it and sends it |
+| Prepares and sends it | The draft also goes into the sending queue. Nobody checks it first, so agree this with the authority |
+
+The latest approved setting counts. **End** switches a setting off at once; someone other than the person who proposed it does this.
+
+What to know:
+
+- The deadline and legal basis come from the reporting rule the case was judged by.
+- The draft is marked **Prepared by the system**. The audit trail names `system:notification-preparer`. The officer who sends it is recorded.
+- A case has one notification at a time. The database refuses a second one.
+- If the case is withdrawn or reclassified before the draft goes out, the draft is withdrawn with the reason and kept. After a reclassification the system prepares a new draft (version 2) with the new classification.
+- If the system cannot prepare a draft, the classification still stands. The case appears under **Deadlines** on the surveillance overview as *Notification still to be prepared*, with the reason. Prepare it by hand on the case page.
+- If it can prepare but not send (sending is not set up, or the facility may not send), the draft stays for an officer, with the reason.
+- Real sending still needs the settings above and the automatic sender's access.
+
+### Corrections
+
+When a case changes after its notification went out, a correction is owed. With *Sent by the system*, it is queued and sent through the same connection, with the same retries, receipt and "no more attempts" state as a notification.
+
+- It is queued only once the authority's receipt for the notification is here, and it names that receipt. So it can never arrive first.
+- Corrections of one notification go in order. If an earlier one is under review at the authority, the next one waits. If an earlier one had no clear answer, the later one replaces it and the earlier one is not repeated.
+- A notification that a person delivered by hand is corrected by hand too, because the connection never carried it.
+- If a case is withdrawn while it is unknown whether the notification arrived, a correction is listed. The system sends it if the receipt still comes. Otherwise tell the authority yourself.
+- With *Sent by a person*, an officer can still press **Send correction now** when the system sent the original.
+
+Corrections are shown on the notification, in **Corrections to send**, and under **Deadlines** on the surveillance overview.
+
 ## The message (contract version 1.0)
 
 `POST` to the address, `Content-Type: application/json`, with `Authorization: Bearer <key>` when a key is used, and an `Idempotency-Key` header equal to the field in the body. All values are text. There is no name, no patient reference and no contact detail.
@@ -90,6 +129,32 @@ The answer, with HTTP status 200, 201 or 202 and at most 16 KB:
 - `REJECTED`: final, with a `reason` in capital letters and underscores.
 - HTTP 400, 409, 410, 413, 415 or 422 is a final refusal. Every other status, a redirect, a timeout, or an answer that does not repeat the same key is treated as "not known", and the message is sent again with the same key.
 
+### Corrections (contract version 1.1, our proposal)
+
+Version 1.1 is our own proposal. No authority has agreed to it yet, and each one must do so. Ask the authority whether it accepts this message before you choose *Sent by the system*. If it does not, it should refuse it (HTTP 422), and staff then see the correction as refused. It goes to the same address, with the same key rules and the same answer. The answer may say version `1.0` or `1.1`.
+
+```json
+{
+  "contractVersion": "1.1",
+  "messageType": "CORRECTION",
+  "idempotencyKey": "7c0e2b52-3a55-3f0e-8a53-0c9f3b1f2a44",
+  "correctionReference": "9d1f2c1e-0000-4000-8000-000000000002",
+  "correctionNumber": "1",
+  "correctionKind": "RECLASSIFIED",
+  "originalIdempotencyKey": "0b8c6f0e-6f1c-3b0e-9d53-2f6f3b1f2a11",
+  "originalReceiptRef": "receipt:123",
+  "notificationReference": "5b1f2c1e-0000-4000-8000-000000000001",
+  "codeSystem": "ICD-10-WHO",
+  "codeVersion": "2019",
+  "conditionCode": "A00",
+  "facilityOfficialCode": "SYN-F1",
+  "eventTime": "2026-12-20T08:00:00Z",
+  "classification": "PROBABLE"
+}
+```
+
+`correctionKind` is `RECLASSIFIED` (with the new `classification`) or `WITHDRAWN` (without one: the case no longer counts). `correctionNumber` grows with each correction of the same notification; numbers can be missing, and the highest one received is the current state. The reason staff typed is not sent.
+
 ## Receiving notifications (national installation)
 
 Address: `https://<your site>/api/v1/surveillance/notification-intake`, with the same message and answer.
@@ -101,8 +166,27 @@ A valid message gets a receipt at once. A message with an unknown facility, an u
 
 A disease code is known when the national organisation has an approved reporting rule for it. A facility is known when it is approved in the facility register.
 
+### Corrections received here
+
+The intake also takes corrections (version 1.1) at the same address. It keeps the correction beside the first message and changes neither. The list shows one line for each notification, with what counts now and **Show corrections** for the history. The totals count each notification once, by its corrected classification; a withdrawn one no longer counts.
+
+A repeat of the same correction gets the same receipt. A correction is refused (HTTP 422) with one of these reasons:
+
+| Reason | Meaning |
+|---|---|
+| `ORIGINAL_UNKNOWN` | `originalReceiptRef` is not our receipt for an accepted notification |
+| `ORIGINAL_FROM_ANOTHER_SENDER` | Another system sent that notification |
+| `ORIGINAL_DIFFERENT` | The key, reference, codes, facility or event time are not those of the original |
+| `CORRECTION_OUT_OF_ORDER` | This number or a higher one was already received. Missing numbers are allowed |
+| `INVALID_CORRECTION` | A value is missing or not valid |
+| `FACILITY_NOT_ALLOWED_FOR_SENDER` | The sender may no longer speak for this facility |
+| `UNSUPPORTED_CONTRACT` | This organisation does not accept the version |
+
+Both versions are accepted as installed. In **Policy settings**, each version can be switched off (1 = yes, 0 = no), with approval by a second person. A message received before that still gets its answer when it is repeated.
+
 ## Limits
 
 - One authority address per installation.
-- Withdrawing a case after delivery is not sent to the authority. Tell it yourself.
+- A correction is sent by the system only where that was approved for the recipient (see *Corrections*). Otherwise tell the authority yourself.
+- Version 1.1 works between two installations of this system. Any other recipient must first agree to it.
 - Receiving a notification does not open a case, because the message identifies no person.

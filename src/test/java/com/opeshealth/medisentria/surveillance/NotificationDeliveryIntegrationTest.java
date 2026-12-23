@@ -43,6 +43,9 @@ class NotificationDeliveryIntegrationTest extends FoundationTestBase {
     @Autowired NotificationDeliveryService delivery;
     @Autowired NotificationDispatcher dispatcher;
     @Autowired NotificationIntakeService intake;
+    @Autowired NotificationAutomationService automation;
+    @Autowired NotificationCorrectionService corrections;
+    @Autowired EpisodeService episodes;
     @Value("${local.server.port}") int port;
 
     private static RSAKey key() { try { return new RSAKeyGenerator(2048).keyID("synthetic").generate(); } catch (JOSEException ex) { throw new ExceptionInInitializerError(ex); } }
@@ -307,4 +310,99 @@ class NotificationDeliveryIntegrationTest extends FoundationTestBase {
         var run = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/surveillance/notification-deliveries")).header("Authorization", "Bearer " + token(c.tenant(), c.officer(), "surveillance:write")).POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
         assertEquals(200, run.statusCode()); assertTrue(run.body().contains("\"stillWaiting\":0"), run.body());
     }
+
+    // ---------- corrections received (version 1.1) ----------
+    private static Map<String, String> correctionOf(Map<String, String> original, String receipt, int number, String classification) {
+        Map<String, String> m = new TreeMap<>();
+        for (String f : List.of("notificationReference", "codeSystem", "codeVersion", "conditionCode", "facilityOfficialCode", "eventTime")) m.put(f, original.get(f));
+        m.put("contractVersion", "1.1"); m.put("messageType", "CORRECTION"); m.put("idempotencyKey", UUID.randomUUID().toString()); m.put("correctionReference", UUID.randomUUID().toString()); m.put("correctionNumber", String.valueOf(number));
+        m.put("correctionKind", classification == null ? "WITHDRAWN" : "RECLASSIFIED"); m.put("originalIdempotencyKey", original.get("idempotencyKey")); m.put("originalReceiptRef", receipt);
+        if (classification != null) m.put("classification", classification);
+        return m;
+    }
+    private String refused(Principal sender, Map<String, String> m) { return assertThrows(FoundationExceptions.Rejected.class, () -> intake.receive(sender, bytes(m))).reason(); }
+    private void setting(UUID tenant, String key, int value) {
+        UUID id = UUID.randomUUID();
+        adminSql("insert into policy_setting_proposal(tenant_id,proposal_id,setting_key,value,previous_value,reason,proposed_by) values (?,?,?,?,'1','synthetic','fixture')", tenant, id, key, String.valueOf(value));
+        adminSql("insert into policy_setting_event(tenant_id,proposal_id,state,actor,reason) values (?,?,'APPROVED','fixture','synthetic')", tenant, id);
+    }
+
+    @Test void aReceivedCorrectionIsKeptBesideTheOriginalAndOnlyTheCorrectedFactsCount() {
+        National n = national(); var m = message("NAT-F1", CODE); String receipt = intake.receive(n.sender(), bytes(m)).receiptRef();
+        assertEquals(Map.of("CONFIRMED", 1L), intake.summary(n.reviewer()).byClassification());
+        var first = correctionOf(m, receipt, 2, "PROBABLE");
+        var r = intake.receive(n.sender(), bytes(first)); assertEquals("ACCEPTED", r.status()); assertEquals("1.1", r.contractVersion()); assertNotEquals(receipt, r.receiptRef());
+        assertEquals(r, intake.receive(n.sender(), bytes(first)), "a repeat gets the same receipt");
+        assertEquals("IDEMPOTENCY_KEY_REUSED", refused(n.sender(), with(first, "classification", "SUSPECTED"))); assertEquals("IDEMPOTENCY_KEY_REUSED", refused(n.sender(), with(message("NAT-F1", CODE), "idempotencyKey", first.get("idempotencyKey"))));
+        var v = intake.page(n.reviewer(), "ACCEPTED", null, null).items(); assertEquals(1, v.size());
+        assertEquals("CONFIRMED", v.getFirst().classification()); assertEquals("PROBABLE", v.getFirst().classificationNow()); assertEquals(List.of(r.receiptRef()), v.getFirst().corrections().stream().map(NotificationIntakeService.CorrectionView::receiptRef).toList());
+        assertEquals(new NotificationIntakeService.Summary(1, Map.of("PROBABLE", 1L), 1, 0, 0), intake.summary(n.reviewer()));
+        assertEquals("CORRECTION_OUT_OF_ORDER", refused(n.sender(), correctionOf(m, receipt, 1, "SUSPECTED"))); assertEquals("CORRECTION_OUT_OF_ORDER", refused(n.sender(), correctionOf(m, receipt, 2, "SUSPECTED")));
+        intake.receive(n.sender(), bytes(correctionOf(m, receipt, 4, null)));
+        assertEquals(new NotificationIntakeService.Summary(0, Map.of(), 0, 1, 0), intake.summary(n.reviewer())); assertTrue(intake.page(n.reviewer(), null, null, null).items().getFirst().withdrawn());
+        assertThrows(IllegalStateException.class, () -> adminSql("update notification_intake_correction set classification='CONFIRMED' where tenant_id=?", n.c().tenant()), "append only");
+        assertThrows(FoundationExceptions.Denied.class, () -> intake.summary(n.sender()));
+        assertEquals(0, intake.summary(national().reviewer()).withdrawn());
+    }
+
+    @Test void aCorrectionThatDoesNotFitItsOriginalIsRefusedWithTheReason() {
+        National n = national(); var m = message("NAT-F1", CODE); String receipt = intake.receive(n.sender(), bytes(m)).receiptRef(); var ok = correctionOf(m, receipt, 1, "PROBABLE");
+        for (String unknown : List.of("receipt:" + UUID.randomUUID(), "paper-7")) assertEquals("ORIGINAL_UNKNOWN", refused(n.sender(), with(ok, "originalReceiptRef", unknown)));
+        String second = subject("client"); grant(n.c().tenant(), second, "exchange_client", "disease_surveillance");
+        assertEquals("ORIGINAL_FROM_ANOTHER_SENDER", refused(principal(n.c().tenant(), second), ok));
+        National other = national(); assertEquals("ORIGINAL_UNKNOWN", refused(other.sender(), ok), "another organisation does not know it");
+        for (var x : Map.of("conditionCode", "B54", "facilityOfficialCode", "NAT-F2", "eventTime", "2026-01-01T00:00:00Z", "notificationReference", "ref-other", "originalIdempotencyKey", "other-key-1").entrySet()) assertEquals("ORIGINAL_DIFFERENT", refused(n.sender(), with(ok, x.getKey(), x.getValue())));
+        for (var x : Map.of("correctionNumber", "0", "correctionKind", "DELETED", "messageType", "OTHER", "classification", "MAYBE", "correctionReference", "Mr Person").entrySet()) assertEquals("INVALID_CORRECTION", refused(n.sender(), with(ok, x.getKey(), x.getValue())));
+        assertEquals("INVALID_CORRECTION", refused(n.sender(), with(ok, "correctionKind", "WITHDRAWN")), "a withdrawal has no classification"); assertEquals("INVALID_CORRECTION", refused(n.sender(), with(ok, "classification", null)));
+        assertEquals("UNEXPECTED_FIELD", refused(n.sender(), with(ok, "patientName", "Synthetic Person"))); assertEquals("UNSUPPORTED_CONTRACT", refused(n.sender(), with(ok, "contractVersion", "1.2")));
+        var held = message("NOT-REGISTERED", CODE); intake.receive(n.sender(), bytes(held)); UUID h = intake.page(n.reviewer(), "HELD", null, null).items().getFirst().intakeId();
+        assertEquals("ORIGINAL_UNKNOWN", refused(n.sender(), correctionOf(held, "receipt:" + h, 1, "PROBABLE")), "a held message has no receipt yet");
+        intake.decide(n.reviewer(), h, new NotificationIntakeService.DecisionCommand("ACCEPT", "CONFIRMED", "NAT-F1", null));
+        assertEquals("ACCEPTED", intake.receive(n.sender(), bytes(correctionOf(held, "receipt:" + h, 1, "PROBABLE"))).status(), "matched as it was sent, not as it was put right here");
+        assertEquals(1, adminCount("select count(*) from notification_intake_correction where tenant_id=?", n.c().tenant())); assertEquals(1, denials(n.c().tenant(), "ORIGINAL_FROM_ANOTHER_SENDER"));
+    }
+
+    @Test void theOrganisationDecidesWhichVersionsItAccepts() {
+        National n = national(); var m = message("NAT-F1", CODE); var receipt = intake.receive(n.sender(), bytes(m)); var c = correctionOf(m, receipt.receiptRef(), 1, "PROBABLE");
+        setting(n.c().tenant(), "notification-intake.accept-version-1-1", 0);
+        assertEquals("UNSUPPORTED_CONTRACT", refused(n.sender(), c)); assertEquals("ACCEPTED", intake.receive(n.sender(), bytes(message("NAT-F1", CODE))).status());
+        setting(n.c().tenant(), "notification-intake.accept-version-1-1", 1); setting(n.c().tenant(), "notification-intake.accept-version-1-0", 0);
+        assertEquals("ACCEPTED", intake.receive(n.sender(), bytes(c)).status()); assertEquals("UNSUPPORTED_CONTRACT", refused(n.sender(), message("NAT-F1", CODE)));
+        assertEquals(receipt, intake.receive(n.sender(), bytes(m)), "what was already received is still answered");
+    }
+
+    @Test void theSameCorrectionArrivingTwiceAtOnceIsKeptOnce() throws Exception {
+        National n = national(); var m = message("NAT-F1", CODE); var c = correctionOf(m, intake.receive(n.sender(), bytes(m)).receiptRef(), 1, "PROBABLE");
+        try (var pool = Executors.newFixedThreadPool(4)) {
+            var runs = IntStream.range(0, 4).mapToObj(i -> pool.submit(() -> intake.receive(n.sender(), bytes(c)))).toList();
+            var receipts = new HashSet<>(); for (var f : runs) receipts.add(f.get(30, TimeUnit.SECONDS));
+            assertEquals(1, receipts.size());
+        }
+    }
+
+    @Test void anAutomaticCorrectionOfOurSenderIsReceivedByOurOwnIntake() throws Exception {
+        National n = national(); facility(n.c().tenant(), UUID.randomUUID(), "SYN-F1");
+        String bearer = token(n.c().tenant(), n.client(), "surveillance:write");
+        // The recipient hands every message on to the real intake over HTTP and returns its answer unchanged.
+        answer = k -> { try {
+            var r = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1/surveillance/notification-intake")).header("Authorization", "Bearer " + bearer).header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(RECEIVED.get(k).getLast())).build(), HttpResponse.BodyHandlers.ofString());
+            return new Object[] { r.statusCode(), r.body() };
+        } catch (Exception ex) { return new Object[] { 503, "" }; } };
+        Ctx c = named(); String a = subject("pol"), b = subject("apr"); grant(c.tenant(), a, "government_reviewer", "disease_surveillance"); grant(c.tenant(), b, "government_reviewer", "disease_surveillance"); grant(c.tenant(), NotificationDispatcher.ACTOR, "notification_dispatcher", "disease_surveillance");
+        for (var s : List.of(new NotificationAutomationService.SettingCommand(UUID.randomUUID(), "RECIPIENT", null, null, null, "AUTOMATIC", "authority:national"), new NotificationAutomationService.SettingCommand(UUID.randomUUID(), "RULE", SYSTEM, VERSION, CODE, "PREPARE_AND_SEND", "authority:national"))) {
+            automation.propose(c.as(a), s); automation.decide(c.as(b), s.settingId(), "APPROVE", "approval:syn");
+        }
+        var s = svc.ingest(c.as(c.officer()), new IngestCommand(UUID.randomUUID(), "evidence:" + UUID.randomUUID(), "v1", "link:1", SYSTEM, VERSION, CODE, Instant.now().minusSeconds(3600)));
+        UUID id = svc.classify(c.as(c.district()), s.signalId(), "SUSPECTED").notificationId();
+        UUID ep = episodes.attach(c.as(c.district()), new EpisodeService.AttachCommand(UUID.randomUUID(), s.signalId(), null)).episodeId();
+        dispatch(c); assertEquals("ACKNOWLEDGED", read(c, id).state());
+        episodes.correct(c.as(c.district()), ep, "CONFIRMED", "LAB_REVIEW"); dispatch(c);
+        var sent = corrections.page(c.as(c.officer()), id, null, null).items().getFirst(); assertEquals("ACKNOWLEDGED", sent.state());
+        var got = intake.page(n.reviewer(), "ACCEPTED", null, null).items(); assertEquals(1, got.size());
+        assertEquals("SUSPECTED", got.getFirst().classification()); assertEquals("CONFIRMED", got.getFirst().classificationNow()); assertEquals(sent.receiptRef(), got.getFirst().corrections().getFirst().receiptRef());
+        svc.retract(c.as(c.district()), s.signalId(), "SOURCE_RETRACTED"); dispatch(c);
+        assertEquals(new NotificationIntakeService.Summary(0, Map.of(), 0, 1, 0), intake.summary(n.reviewer()));
+    }
+    private void dispatch(Ctx c) { dispatcher.sendFor(c.tenant()); }
 }

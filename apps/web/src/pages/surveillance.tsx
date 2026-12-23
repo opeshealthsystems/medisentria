@@ -14,17 +14,18 @@ import { OneHealthAlerts, OneHealthRules } from './oneHealthAlerts';
 import { ReportExport } from '../components/ReportExport';
 import { PeriodBar, usePeriod } from '../components/ReportPeriod';
 import { CaseMessageSection, FollowUpPanel } from './caseMessages';
-import { CorrectionPanel, CorrectionSection } from './notificationCorrections';
+import { CorrectionPanel, CorrectionSection, CorrectionStatus } from './notificationCorrections';
 import { reasonText } from '../codes';
 import { NotificationIntake } from './notificationIntake';
+import { isSystem, NotificationAutomation } from './notificationAutomation';
 
 interface Signal { signalId: string; evidenceRef: string; sourceVersion: string; patientLink: string; codeSystem: string; codeVersion: string; conditionCode: string; eventTime: string;
-  state: string; classification: string | null; reasonCode: string | null; ingestedBy: string; ingestedAt: string; notificationId: string | null; notificationState: string | null; episodeId: string | null }
+  state: string; classification: string | null; reasonCode: string | null; ingestedBy: string; ingestedAt: string; notificationId: string | null; notificationState: string | null; episodeId: string | null; notificationProblem?: string | null }
 interface Episode { episodeId: string; patientLink: string; codeSystem?: string; codeVersion?: string; conditionCode: string; signalIds: string[]; derivedClassification: string | null; correctedClassification: string | null; correctionReason: string | null; effectiveClassification: string | null; episodeStart?: string | null; ruleVersions?: number[] }
 interface PersonCheck { status: string; writtenDifferently: { signalId: string; conditionCode: string; eventTime: string; episodeId: string | null }[]; sameEpisodeAdvised: boolean }
 interface EpisodeReport { episodesByEffectiveClassification: Record<string, number>; episodesWithoutActiveSignals: number; corrected: number }
 interface Policy { policyId: string; episodeWindowDays: number; codeSystem: string; codeVersion: string; diseaseCode: string; notifyWithinHours: number; legalBasis: string; proposedBy: string; state: string; definitionVersion: number; criteria: string | null; effective: boolean }
-interface Notification { notificationId: string; signalId: string; recipientRef: string; legalBasis: string; deadline: string; version: number; state: string; route: string | null; receiptRef: string | null; overdue: boolean; facilityEligible?: boolean; sendingConfigured?: boolean; delivery?: Delivery | null }
+interface Notification { notificationId: string; signalId: string; recipientRef: string; legalBasis: string; deadline: string; version: number; state: string; route: string | null; receiptRef: string | null; overdue: boolean; facilityEligible?: boolean; sendingConfigured?: boolean; delivery?: Delivery | null; preparedBySystem?: boolean; sentBy?: string | null; heldBackReason?: string | null; withdrawnReason?: string | null }
 interface Delivery { state: string; attempts: number; maxAttempts: number; nextAttemptAt: string | null; reason: string | null; authorityReason: string | null }
 interface RunResult { attempted: number; delivered: number; held: number; refused: number; unanswered: number; stillWaiting: number }
 interface Report { signalsPendingClassification: number; quarantined: number; classified: number; averageIngestionLatencyMinutes: number | null;
@@ -89,6 +90,7 @@ export function CasesWorkspace() {
       {can('surveillance.cases.read') && <><CaseMessageSection /><SuggestionSection /><EvidenceReviewSection /></>}
       {can('surveillance.one-health.alerts.read') && <OneHealthAlerts />}
       <PolicySection policies={policies} />
+      <NotificationAutomation />
       <LaboratoryLinkSection />
       <OneHealthRules />
     </Page>
@@ -190,7 +192,8 @@ export function CasesRecord({ id }: { id?: string }) {
           <EvidencePanel key={`${v.signalId}-${v.state}-${v.classification}`} signalId={v.signalId} closed={v.state === 'RETRACTED'} />
           <FollowUpPanel key={`${v.signalId}-${v.state}-${v.classification}-messages`} signalId={v.signalId} closed={v.state === 'RETRACTED'} />
           <EpisodePanel signal={v} onChange={setCurrent} />
-          {v.state === 'CLASSIFIED' && !v.notificationId && can('surveillance.notifications.send') && (
+          {v.notificationProblem && <Notice kind="warning">{t('naNotPrepared')} {reasonText(v.notificationProblem, lang)}.</Notice>}
+          {v.state === 'CLASSIFIED' && (!v.notificationId || v.notificationState === 'WITHDRAWN') && can('surveillance.notifications.send') && (
             <Form busy={step.busy} submitLabel={t('notPrepare')} onSubmit={prepare}>
               <Field label={t('notRecipient')}>{(fid) => <input id={fid} value={recipient} onChange={(e) => setRecipient(e.target.value)} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
             </Form>)}
@@ -310,7 +313,7 @@ export function NotificationsWorkspace() {
         <ListFilters filters={configured ? filters : { ...filters, statuses: NOTICE_STATES }} statusText={(s) => (s === 'OVERDUE' ? t('notOverdue') : DELIVERY_FILTERS.includes(s) ? t(`ntd.${s}` as Key) : label(STATE_LABELS, s, lang))} searchLabel={t('notRecipient')} dateHint={t('lfDatePrepared')} />
         <Async load={list}>{(rows) => rows.length === 0 && filters.active ? <p className="muted">{t('filterNoMatch')}</p> : (
           <Table caption={t('notList')} head={[t('notRecipient'), t('status'), t('notDeadline'), t('actions')]}
-            rows={rows.map((n) => [n.recipientRef, <span key="s"><Badge state={n.state} /> {n.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />} {n.delivery && <DeliveryBadge state={n.delivery.state} />}</span>, when(n.deadline, lang),
+            rows={rows.map((n) => [n.recipientRef, <span key="s"><Badge state={n.state} /> {n.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />} {n.preparedBySystem && <StatusBadge text={t('naPrepared')} tone="neutral" />} {n.delivery && <DeliveryBadge state={n.delivery.state} />}</span>, when(n.deadline, lang),
               <Link key={n.notificationId} className="btn small" to={paths.record('surveillanceNotifications', n.notificationId)}>{t('openRecord')}</Link>])} paged />
         )}</Async>
         <Pager list={list} count={list.data?.length ?? 0} />
@@ -344,14 +347,18 @@ export function NotificationsRecord({ id }: { id?: string }) {
       {v && (
         <Section title={v.recipientRef}>
           <dl className="facts">
-            <dt>{t('status')}</dt><dd><Badge state={v.state} /> {v.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />}</dd>
+            <dt>{t('status')}</dt><dd><Badge state={v.state} /> {v.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />} {v.preparedBySystem && <StatusBadge text={t('naPrepared')} tone="neutral" />}</dd>
+            {v.withdrawnReason && <><dt>{t('naWithdrawnWhy')}</dt><dd>{reasonText(v.withdrawnReason, lang)}</dd></>}
             <dt>{t('sigCondition')}</dt><dd>{signal.data ? `${signal.data.conditionCode} (${signal.data.codeSystem} ${signal.data.codeVersion})` : '—'}</dd><dt>{t('notVersion')}</dt><dd>{v.version}</dd>
             <dt>{t('notDeadline')}</dt><dd>{when(v.deadline, lang)}</dd><dt>{t('polLegal')}</dt><dd>{v.legalBasis}</dd>
             <dt>{t('notRoute')}</dt><dd>{v.route ? label(STATE_LABELS, v.route, lang) : '—'}</dd>
+            {v.sentBy && <><dt>{t('naSentBy')}</dt><dd>{isSystem(v.sentBy) ? t('naSystem') : v.sentBy}</dd></>}
             <dt>{t('notReceipt')}</dt><dd>{v.receiptRef ?? t('notNoReceipt')}</dd>
           </dl>
           <p><Link className="btn small" to={paths.record('surveillanceCases', v.signalId)}>{t('sigOpen')}</Link></p>
           {!v.receiptRef && ['DRAFT', 'SENT', 'ESCALATED'].includes(v.state) && <Notice kind={direct ? 'info' : 'warning'}>{t(direct ? 'notDirectHelp' : 'notNotTransmitted')}</Notice>}
+          {v.preparedBySystem && v.state === 'DRAFT' && !d && <Notice kind="info" role="note">{t('naCheck')}</Notice>}
+          {v.heldBackReason && <Notice kind="warning">{t('naHeldBack')} {reasonText(v.heldBackReason, lang)}.</Notice>}
           {v.state === 'SENT' && !v.receiptRef && <Notice kind="info" role="status">{t('notSentNotDone')}</Notice>}
           {d && <><h3>{t('notDeliveryTitle')}</h3><dl className="facts">
             <dt>{t('status')}</dt><dd><DeliveryBadge state={d.state} /></dd>
@@ -482,7 +489,7 @@ function EvidenceSnapshotSection() {
 }
 
 // ---------------------------------------------------------------- overview
-interface WorkItem { kind: 'NOTIFICATION' | 'FACILITY_REPORT'; id: string; facilityRef: string; officialCode: string | null; recipientRef: string | null; period: string | null; deadline: string; overdue: boolean }
+interface WorkItem { kind: 'NOTIFICATION' | 'FACILITY_REPORT' | 'CORRECTION' | 'NOTIFICATION_NOT_PREPARED'; id: string; facilityRef: string; officialCode: string | null; recipientRef: string | null; period: string | null; deadline: string | null; overdue: boolean; since?: string | null; status?: string | null; reason?: string | null; recordRef?: string | null }
 interface Sources { asOf: string; activeFacilities: number; neverSent: number; withReportsOverdue: number; withGaps: number; gaps: { facilityRef: string; officialCode: string | null; lastSignalAt: string | null; reportsOverdue: number }[] }
 
 /** Open notifications and owed facility reports, nearest deadline first; each opens its own record where the person may read it. */
@@ -491,14 +498,18 @@ function DeadlineSection() {
   const list = usePagedList<WorkItem>(`${S}/work`, 50);
   const open = (w: WorkItem) => {
     if (w.kind === 'NOTIFICATION') return can('surveillance.notifications.read') ? paths.record('surveillanceNotifications', w.id) : null;
+    if (w.kind === 'CORRECTION') return can('surveillance.notifications.read') ? paths.record('surveillanceNotifications', w.recordRef ?? '') : null;
+    if (w.kind === 'NOTIFICATION_NOT_PREPARED') return can('surveillance.cases.read') ? paths.record('surveillanceCases', w.id) : null;
     return can('reports.facility-performance.read') ? paths.record('reportsFacilityPerformance', w.id) : null;
   };
+  const what = (w: WorkItem) => (w.kind === 'NOTIFICATION' ? `${t('ovNotification')}: ${w.recipientRef ?? ''}` : w.kind === 'FACILITY_REPORT' ? `${t('ovReport')}: ${w.period ?? ''}`
+    : w.kind === 'CORRECTION' ? <>{t('ovCorrection')}: {w.recipientRef} <CorrectionStatus status={w.status ?? 'TO_SEND'} /></> : <>{t('ovNotPrepared')}: {reasonText(w.reason, lang)}</>);
   return (
     <Section title={t('ovDeadlines')}>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('ovNoDeadlines')}</p> : (
         <Table caption={t('ovDeadlines')} head={[t('ovWork'), t('ovFacility'), t('notDeadline'), t('actions')]}
-          rows={rows.map((w) => { const to = open(w); return [w.kind === 'NOTIFICATION' ? `${t('ovNotification')}: ${w.recipientRef ?? ''}` : `${t('ovReport')}: ${w.period ?? ''}`, w.officialCode ?? '—',
-            <span key="d">{when(w.deadline, lang)} {w.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />}</span>, to ? <Link key={w.id} className="btn small" to={to}>{t('openRecord')}</Link> : '—']; })} paged />
+          rows={rows.map((w) => { const to = open(w); return [<span key="w">{what(w)}</span>, w.officialCode ?? '—',
+            <span key="d">{w.deadline ? when(w.deadline, lang) : `${t('ncSince')} ${when(w.since ?? '', lang)}`} {w.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />}</span>, to ? <Link key={w.id} className="btn small" to={to}>{t('openRecord')}</Link> : '—']; })} paged />
       )}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />
     </Section>

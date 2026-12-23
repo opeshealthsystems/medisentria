@@ -80,6 +80,12 @@ class SurveillanceController {
     @PostMapping("/notification-corrections/{id}/receipt") NotificationCorrectionService.CorrectionView correctionReceipt(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReceiptBody body) { return corrections.acknowledge(Principal.from(jwt), id, body.receiptRef()); }
     @org.springframework.beans.factory.annotation.Autowired private NotificationCorrectionService corrections;
 
+    /** Which notifications the system prepares, and to whom corrections go out, by itself: proposed by one person, approved by another. */
+    @GetMapping("/notification-settings") ResponseEntity<List<NotificationAutomationService.SettingView>> notificationSettings(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return automation.page(Principal.from(jwt), cursor, limit).response(); }
+    @PostMapping("/notification-settings") NotificationAutomationService.SettingView proposeSetting(@AuthenticationPrincipal Jwt jwt, @RequestBody NotificationAutomationService.SettingCommand body) { return automation.propose(Principal.from(jwt), body); }
+    @PostMapping("/notification-settings/{id}/decision") NotificationAutomationService.SettingView decideSetting(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody body) { return automation.decide(Principal.from(jwt), id, body.decision(), body.approvalRef()); }
+    @org.springframework.beans.factory.annotation.Autowired private NotificationAutomationService automation;
+
     @PostMapping("/episodes") EpisodeService.EpisodeView attach(@AuthenticationPrincipal Jwt jwt, @RequestBody EpisodeService.AttachCommand body) { return episodes.attach(Principal.from(jwt), body); }
     @PostMapping("/signals/{id}/split") EpisodeService.EpisodeView split(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SplitBody body) { return episodes.split(Principal.from(jwt), id, body.episodeId(), body.reasonCode()); }
     @GetMapping("/signals/{id}/episode-candidates") List<UUID> candidates(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return episodes.candidateEpisodes(Principal.from(jwt), id); }

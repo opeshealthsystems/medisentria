@@ -45,13 +45,16 @@ public class SurveillanceService {
             this(signalId, evidenceRef, sourceVersion, patientLink, codeSystem, codeVersion, conditionCode, eventTime, null);
         }
     }
+    /** {@code notificationProblem}: why the system could not prepare the notification this case still needs; otherwise null. */
     public record SignalView(UUID signalId, String evidenceRef, String sourceVersion, String patientLink, String codeSystem, String codeVersion, String conditionCode,
                              Instant eventTime, UUID policyId, String state, String classification, String reasonCode, String ingestedBy, Instant ingestedAt,
-                             UUID notificationId, String notificationState, UUID episodeId, Integer casePolicyVersion, java.time.LocalDate onsetDate) {}
+                             UUID notificationId, String notificationState, UUID episodeId, Integer casePolicyVersion, java.time.LocalDate onsetDate,
+                             String notificationProblem) {}
     public record PrepareCommand(UUID notificationId, UUID signalId, String recipientRef) {}
+    /** {@code sentBy}: who decided to send it, or delivered it. {@code heldBackReason}: why the system prepared it but could not send it by itself; {@code withdrawnReason}: why it was withdrawn. */
     public record NotificationView(UUID notificationId, UUID signalId, String recipientRef, String legalBasis, Instant deadline, int version, String state,
                                    String route, String receiptRef, boolean overdue, String createdBy, boolean facilityEligible,
-                                   boolean sendingConfigured, NotificationDeliveryService.Delivery delivery) {}
+                                   boolean sendingConfigured, NotificationDeliveryService.Delivery delivery, boolean preparedBySystem, String sentBy, String heldBackReason, String withdrawnReason) {}
     public record Report(long signalsPendingClassification, long quarantined, long classified, Long averageIngestionLatencyMinutes,
                          long notificationsAcknowledgedOnTime, long notificationsAwaitingReceipt, long notificationsOverdue, long notificationsEscalated) {}
 
@@ -62,9 +65,10 @@ public class SurveillanceService {
     private final OneHealthAlertService oneHealth;
     private final CaseMessageService messages;
     private final NotificationCorrectionService corrections;
+    private final NotificationAutomationService automation;
     /** Looked up when needed: the evidence check reads cases through this service. */
     private final org.springframework.beans.factory.ObjectProvider<CaseEvidenceService> evidence;
-    public SurveillanceService(JdbcTemplate db, Gate gate, AuditService audit, NotificationDeliveryService delivery, OneHealthAlertService oneHealth, CaseMessageService messages, NotificationCorrectionService corrections, org.springframework.beans.factory.ObjectProvider<CaseEvidenceService> evidence) { this.messages = messages; this.corrections = corrections; this.evidence = evidence; this.db = db; this.gate = gate; this.audit = audit; this.delivery = delivery; this.oneHealth = oneHealth; }
+    public SurveillanceService(JdbcTemplate db, Gate gate, AuditService audit, NotificationDeliveryService delivery, OneHealthAlertService oneHealth, CaseMessageService messages, NotificationCorrectionService corrections, NotificationAutomationService automation, org.springframework.beans.factory.ObjectProvider<CaseEvidenceService> evidence) { this.automation = automation; this.messages = messages; this.corrections = corrections; this.evidence = evidence; this.db = db; this.gate = gate; this.audit = audit; this.delivery = delivery; this.oneHealth = oneHealth; }
 
     // ---------- policy ----------
     private static final String POLICY_STATE = "(case when exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='REJECTED') then 'REJECTED'"
@@ -169,6 +173,8 @@ public class SurveillanceService {
     private UUID[] scope(Principal p, String action, Gate.Requirement r) { return arr(gate.requireScoped(p, action, r)); }
 
     // ---------- signals ----------
+    /** Serialises everything that decides on one case: classification, withdrawal, and the notification prepared for it. Taken before the lock of a notification. */
+    private void lockSignal(Principal p, UUID id) { db.queryForList("select pg_advisory_xact_lock(hashtextextended(?, 0))", Object.class, "case_signal|" + p.scope().tenantId() + "|" + id); }
     private static final String SIG_STATE = "(select e.state from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1)";
     private static final String SIG_CLASS = "(select e.classification from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id and e.state='CLASSIFIED' order by e.seq desc limit 1)";
     private static final String SIG_REASON = "(select e.reason_code from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1)";
@@ -179,14 +185,14 @@ public class SurveillanceService {
         + SIG_STATE + " as state," + SIG_CLASS + " as classification," + SIG_REASON + " as reason_code,s.ingested_by,s.ingested_at,"
         + "(select case when l.action='LINKED' then l.episode_id end from episode_signal_link l where l.tenant_id=s.tenant_id and l.signal_id=s.signal_id order by l.seq desc limit 1) as episode_id,"
         + SIG_POLICY_VERSION + " as case_policy_version,"
-        + "n.notification_id," + "(select e.state from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id order by e.seq desc limit 1) as notification_state"
-        + " from case_signal s left join notification n on n.tenant_id=s.tenant_id and n.signal_id=s.signal_id ";
+        + NotificationAutomationService.PROBLEM + " as notification_problem,n.notification_id," + "(select e.state from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id order by e.seq desc limit 1) as notification_state"
+        + " from case_signal s left join lateral (select m.tenant_id,m.notification_id from notification m where m.tenant_id=s.tenant_id and m.signal_id=s.signal_id order by m.notification_version desc limit 1) n on true ";
     private static final RowMapper<SignalView> SIG_MAP = (rs, i) -> new SignalView(rs.getObject("signal_id", UUID.class), rs.getString("evidence_ref"), rs.getString("source_version"),
         rs.getString("patient_link"), rs.getString("code_system"), rs.getString("code_version"), rs.getString("condition_code"),
         rs.getObject("event_time", java.time.OffsetDateTime.class).toInstant(), rs.getObject("policy_id", UUID.class), rs.getString("state"), rs.getString("classification"),
         rs.getString("reason_code"), rs.getString("ingested_by"), rs.getObject("ingested_at", java.time.OffsetDateTime.class).toInstant(),
         rs.getObject("notification_id", UUID.class), rs.getString("notification_state"), rs.getObject("episode_id", UUID.class),
-        (Integer) rs.getObject("case_policy_version"), rs.getObject("onset_date", java.time.LocalDate.class));
+        (Integer) rs.getObject("case_policy_version"), rs.getObject("onset_date", java.time.LocalDate.class), rs.getString("notification_problem"));
 
     @Transactional
     public SignalView ingest(Principal p, IngestCommand c) {
@@ -246,7 +252,8 @@ public class SurveillanceService {
     @Transactional
     public SignalView classify(Principal p, UUID signalId, String classification) {
         UUID[] fac = scope(p, "SIGNAL_CLASSIFY", REVIEW);
-        Check.in(classification, CLASSIFICATIONS, "classification");
+        Check.in(classification, CLASSIFICATIONS, "classification"); Check.required(signalId, "signalId");
+        lockSignal(p, signalId);
         SignalView s = signal(p, signalId, fac);
         if (s.state().equals("CLASSIFIED") && classification.equals(s.classification())) return s;
         if (!s.state().equals("CANDIDATE")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + s.state());
@@ -256,6 +263,7 @@ public class SurveillanceService {
         if (!classification.equals("SUSPECTED") && evidence.getObject().conflictUnreviewed(p, s, fac)) throw gate.reject(p, "SIGNAL_CLASSIFY", "case_signal", signalId.toString(), "disease_surveillance", "CONFLICTING_RESULTS_NOT_REVIEWED");
         db.update("insert into case_signal_event(tenant_id,signal_id,state,classification,policy_id,actor) values (?,?,'CLASSIFIED',?,?,?)", p.scope().tenantId(), signalId, classification, s.policyId(), p.actor());
         audit.record(p, "SIGNAL_CLASSIFY", "case_signal", signalId.toString(), "disease_surveillance", "CLASSIFIED_" + classification, s.sourceVersion());
+        automation.prepare(p, s, policy(p, s.policyId()), false);
         return signal(p, signalId);
     }
 
@@ -263,18 +271,50 @@ public class SurveillanceService {
     @Transactional
     public SignalView retract(Principal p, UUID signalId, String reasonCode) {
         UUID[] fac = scope(p, "SIGNAL_RETRACT", REVIEW);
-        Check.match(reasonCode, Check.CODE, "reasonCode");
+        Check.match(reasonCode, Check.CODE, "reasonCode"); Check.required(signalId, "signalId");
+        lockSignal(p, signalId);
         SignalView s = signal(p, signalId, fac);
         if (s.notificationId() != null) { delivery.lock(p.scope().tenantId(), s.notificationId()); s = signal(p, signalId, fac); }
         if (s.state().equals("RETRACTED")) return s;
         db.update("insert into case_signal_event(tenant_id,signal_id,state,reason_code,policy_id,actor) values (?,?,'RETRACTED',?,?,?)", p.scope().tenantId(), signalId, reasonCode, s.policyId(), p.actor());
         if (s.notificationId() != null && !Set.of("ACKNOWLEDGED", "WITHDRAWN").contains(s.notificationState())) {
-            db.update("insert into notification_event(tenant_id,notification_id,state,reason_code,actor) values (?,?,'WITHDRAWN','SIGNAL_RETRACTED',?)", p.scope().tenantId(), s.notificationId(), p.actor());
+            withdraw(p, s.notificationId(), "SIGNAL_RETRACTED");
         }
         messages.changed(p, signalId, "CASE_WITHDRAWN", reasonCode);
         corrections.owed(p, signalId, "WITHDRAWN", null, reasonCode);
         audit.record(p, "SIGNAL_RETRACT", "case_signal", signalId.toString(), "disease_surveillance", "RETRACTED", s.sourceVersion());
         return signal(p, signalId);
+    }
+
+    private void withdraw(Principal p, UUID notification, String reason) {
+        db.update("insert into notification_event(tenant_id,notification_id,state,reason_code,actor) values (?,?,'WITHDRAWN',?,?)", p.scope().tenantId(), notification, reason, p.actor());
+        audit.record(p, "NOTIFICATION_WITHDRAW", "notification", notification.toString(), "disease_surveillance", reason);
+    }
+
+    /** Every lock a reclassification of these cases needs, before anything is written, so that two people never wait for each other. */
+    void lockForReclassification(Principal p, List<UUID> signals) {
+        List<UUID> ordered = signals.stream().sorted(Comparator.comparing(UUID::toString)).toList();
+        ordered.forEach(s -> lockSignal(p, s));
+        for (UUID s : ordered) db.queryForList("select notification_id from notification where tenant_id=? and signal_id=? order by notification_version desc limit 1", UUID.class, p.scope().tenantId(), s).forEach(n -> delivery.lock(p.scope().tenantId(), n));
+    }
+    /**
+     * A case has a new classification. A draft the system prepared and nobody decided on is withdrawn and prepared again with the new facts; whatever went out, or was put in the queue by a person,
+     * is followed by a correction. A draft an officer prepared stays: it is sent with the classification that holds at that moment.
+     */
+    void reclassified(Principal p, UUID signalId, String before, String classification, String reasonCode) {
+        UUID t = p.scope().tenantId();
+        SignalView s = signal(p, signalId);
+        if (!s.state().equals("CLASSIFIED") || classification.equals(before == null ? s.classification() : before)) return;
+        if (s.notificationId() != null && s.notificationState().equals("DRAFT") && NotificationAutomationService.ACTOR.equals(db.queryForObject("select created_by from notification where tenant_id=? and notification_id=?", String.class, t, s.notificationId()))) {
+            String queued = delivery.queueState(t, NotificationDeliveryService.Queue.NOTIFICATION, s.notificationId());
+            if (queued == null || delivery.untouched(t, s.notificationId(), NotificationAutomationService.ACTOR)) {
+                withdraw(p, s.notificationId(), "SIGNAL_RECLASSIFIED");
+                if (queued != null && !queued.equals("CANCELLED")) delivery.cancel(p, s.notificationId(), "SIGNAL_RECLASSIFIED");
+                automation.prepare(p, s, policy(p, s.policyId()), true);
+                return;
+            }
+        }
+        corrections.owed(p, signalId, "RECLASSIFIED", classification, reasonCode);
     }
 
     /** First page (newest 200), kept for callers that want a plain list. */
@@ -326,7 +366,11 @@ public class SurveillanceService {
         + "(select e.route from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.route is not null order by e.seq desc limit 1) as route,"
         + "(select e.receipt_ref from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.receipt_ref is not null order by e.seq desc limit 1) as receipt_ref,"
         + "(coalesce((select e.state='ACTIVATED' from facility_event e where e.tenant_id=s.tenant_id and e.facility_ref=s.facility_id order by e.revision desc, e.seq desc limit 1),false)"
-        + " and coalesce((select f.licence_expiry>=current_date from facility_submission f where f.tenant_id=s.tenant_id and f.facility_ref=s.facility_id order by f.revision desc limit 1),false)) as facility_eligible," + NotificationDeliveryService.COLUMNS
+        + " and coalesce((select f.licence_expiry>=current_date from facility_submission f where f.tenant_id=s.tenant_id and f.facility_ref=s.facility_id order by f.revision desc limit 1),false)) as facility_eligible,"
+        + "coalesce((select e.actor from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.state='SENT' and e.route<>'DIRECT' limit 1),"
+        + "case when d.state is distinct from 'CANCELLED' then coalesce((select e.actor from notification_transmission_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.state='REQUEUED' order by e.seq desc limit 1),q.queued_by) end) as sent_by,"
+        + "(select e.reason_code from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.state='WITHDRAWN' order by e.seq desc limit 1) as withdrawn_reason,"
+        + "(select y.reason from notification_preparation y where y.tenant_id=n.tenant_id and y.notification_id=n.notification_id and y.outcome='HELD_BACK' order by y.seq desc limit 1) as held_back," + NotificationDeliveryService.COLUMNS
         + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id" + NotificationDeliveryService.JOIN;
     private final RowMapper<NotificationView> N_MAP = this::notificationRow;
     private NotificationView notificationRow(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
@@ -335,7 +379,8 @@ public class SurveillanceService {
         boolean open = !Set.of("ACKNOWLEDGED", "WITHDRAWN").contains(state);
         return new NotificationView(rs.getObject("notification_id", UUID.class), rs.getObject("signal_id", UUID.class), rs.getString("recipient_ref"), rs.getString("legal_basis"),
             deadline, rs.getInt("notification_version"), state, rs.getString("route"), rs.getString("receipt_ref"), open && deadline.isBefore(Instant.now()), rs.getString("created_by"), rs.getBoolean("facility_eligible"),
-            delivery.configured(rs.getObject("n_tenant", UUID.class)), delivery.map(rs));
+            delivery.configured(rs.getObject("n_tenant", UUID.class)), delivery.map(rs), NotificationAutomationService.ACTOR.equals(rs.getString("created_by")), rs.getString("sent_by"),
+            state.equals("DRAFT") && rs.getObject("q_queued_at") == null ? rs.getString("held_back") : null, state.equals("WITHDRAWN") ? rs.getString("withdrawn_reason") : null);
     }
 
     @Transactional
@@ -348,15 +393,13 @@ public class SurveillanceService {
             if (o.signalId().equals(c.signalId()) && o.recipientRef().equals(c.recipientRef())) return o;
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
+        lockSignal(p, c.signalId());
         SignalView s = signal(p, c.signalId(), fac);
         if (!s.state().equals("CLASSIFIED")) throw gate.reject(p, "NOTIFICATION_PREPARE", "case_signal", c.signalId().toString(), "disease_surveillance", "SIGNAL_NOT_CLASSIFIED");
-        if (s.notificationId() != null) throw new FoundationExceptions.Conflict("NOTIFICATION_EXISTS");
+        if (s.notificationId() != null && !s.notificationState().equals("WITHDRAWN")) throw new FoundationExceptions.Conflict("NOTIFICATION_EXISTS");
         PolicyView policy = policy(p, s.policyId());
         Instant deadline = s.eventTime().plus(Duration.ofHours(policy.notifyWithinHours()));
-        db.update("insert into notification(tenant_id,notification_id,signal_id,recipient_ref,legal_basis,deadline,created_by) values (?,?,?,?,?,?,?)",
-            p.scope().tenantId(), c.notificationId(), c.signalId(), c.recipientRef(), policy.legalBasis(), java.sql.Timestamp.from(deadline), p.actor());
-        db.update("insert into notification_event(tenant_id,notification_id,state,actor) values (?,?,'DRAFT',?)", p.scope().tenantId(), c.notificationId(), p.actor());
-        audit.record(p, "NOTIFICATION_PREPARE", "notification", c.notificationId().toString(), "disease_surveillance", "DRAFT", String.valueOf(notification(p, c.notificationId(), fac).version()));
+        if (!automation.draft(p, c.notificationId(), new NotificationAutomationService.Draft(c.signalId(), c.recipientRef(), policy.legalBasis(), deadline))) throw new FoundationExceptions.Conflict("NOTIFICATION_EXISTS");
         return notification(p, c.notificationId(), fac);
     }
 
@@ -407,6 +450,7 @@ public class SurveillanceService {
         if (!Set.of("SENT", "ESCALATED").contains(n.state())) throw new FoundationExceptions.Conflict("INVALID_STATE_" + n.state());
         db.update("insert into notification_event(tenant_id,notification_id,state,receipt_ref,actor) values (?,?,'ACKNOWLEDGED',?,?)", p.scope().tenantId(), id, receiptRef, p.actor());
         audit.record(p, "NOTIFICATION_ACKNOWLEDGE", "notification", id.toString(), "disease_surveillance", "ACKNOWLEDGED", String.valueOf(n.version()));
+        corrections.sendAutomatically(p, id);
         return notification(p, id, fac);
     }
 

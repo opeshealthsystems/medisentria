@@ -28,7 +28,15 @@ District and regional dashboards show the same figures rolled up (open follow-up
 
 ## Landing
 
-`/overview` shows a "Your dashboard" panel with a button to the person's own dashboard page(s) whenever the server reports the matching capability.
+`/overview` is the start page (`apps/web/src/pages/Overview.tsx`):
+
+1. **Your dashboard**: the widest dashboard the person holds (national, region, district, facility) with its key figures and monthly charts, and a button to each.
+2. **Next deadlines**: the five nearest, for people who may read the surveillance overview.
+3. **Every area they may open**, with up to three figures from that area's own report (`homeCards.ts`). The figures are asked for only with `<area>.report.read`, and only when the card comes into view.
+
+## Twelve months
+
+`GET /api/v1/dashboard/trends?level=FACILITY|DISTRICT|REGION&area=<code>` returns monthly totals of case signals, notifications and vaccine doses, never a breakdown. A district or region needs the same area grant as its dashboard, and is rounded and withheld like the national trend. A facility person gets the exact counts of the facilities they hold for each source. Refusals are audited.
 
 ## Cold chain, mortality, civil registration and immunisation
 

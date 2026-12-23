@@ -49,7 +49,7 @@ for d in DOMAIN=$domain CERTIFICATE_EMAIL=technician@example.org "BACKUP_DIR=$wo
   ADMIN2_USERNAME=second.admin "ADMIN2_NAME=Bea O'Invented" ADMIN2_EMAIL=bea@example.org OPERATOR=an.operator WITNESS=first.admin APPROVAL_REFERENCE=verify-1; do set_to decisions.env "${d%%=*}" "${d#*=}"; done
 check "the witness cannot be an administrator" "$(./install.sh install 2>&1 | grep -c 'WITNESS must be someone other' || true)" 1
 set_to decisions.env WITNESS a.witness
-if [ "$(stat -c %d "$work")" = "$(stat -c %d /)" ]; then check "backups on the system disk need an explicit yes" "$(./install.sh install 2>&1 | grep -c 'is on the system disk' || true)" 1; fi
+if [ "$(stat -c %d "$work")" = "$(stat -c %d /)" ]; then said="$(./install.sh install 2>&1 || true)"; check "backups on the system disk need an explicit yes (it said: $(tail -1 <<< "$said"))" "$(grep -c "is on the system disk" <<< "$said" || true)" 1; fi
 set_to decisions.env SAME_DISK_ACCEPTED yes
 
 ./install.sh install

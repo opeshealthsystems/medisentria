@@ -34,7 +34,7 @@ public class MyHealthService {
     public record Dose(String vaccineCode, int doseNumber, Instant givenAt, String batch, String centre, String source) {}
     public record Region(String code, String name) {}
     public record Preferences(String regionCode, boolean due, boolean notices, boolean answers) {}
-    public record Overview(boolean linked, Card me, Instant linkedAt, List<Card> children, List<CertificateView> certificates, int unread, Preferences preferences) {}
+    public record Overview(boolean linked, Card me, Instant linkedAt, List<Card> children, List<CertificateView> certificates, int unread, Preferences preferences, List<HealthTextService.Name> vaccineNames) {}
     public record Preview(String givenName, String familyName, LocalDate birthDate, List<Child> children) {}
     public record Child(String givenName, String familyName, LocalDate birthDate) {}
     public record CodeCommand(String code, LocalDate birthDate) {}
@@ -42,7 +42,7 @@ public class MyHealthService {
     /** level: HIGHER, USUAL, LOWER or TOO_FEW. Never a number. */
     public record Trend(String conditionCode, String level) {}
     public record Notice(UUID noticeId, String titleEn, String titleFr, String bodyEn, String bodyFr, String regionCode, LocalDate publishedOn) {}
-    public record Area(Region region, List<Region> regions, List<Trend> trends, List<Notice> notices) {}
+    public record Area(Region region, List<Region> regions, List<Trend> trends, List<Notice> notices, List<HealthTextService.Advice> advice) {}
     public record ConcernCommand(UUID concernId, String kind, String regionCode, String place, LocalDate since, String howMany, String details, boolean withMyName) {}
     public record Step(String state, Instant at) {}
     public record Concern(UUID concernId, String kind, String place, LocalDate since, String howMany, String details, Instant sentAt, List<Step> steps) {}
@@ -74,14 +74,14 @@ public class MyHealthService {
                 + " and a.seq=(select max(y.seq) from mh_account y where y.tenant_id=a.tenant_id and y.person_id=a.person_id)",
             (rs, i) -> new Account(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getTimestamp(3).toInstant()), p.scope().tenantId(), p.actor()).stream().findFirst();
     }
-    private Account account(Principal p, String action) {
+    Account account(Principal p, String action) {
         gate.requireAuthenticated(p, action);
         return find(p).orElseThrow(() -> gate.reject(p, action, "mh_account", "none", PURPOSE, "NOT_LINKED"));
     }
     /** The newest entry of a link decides; a link ends on the child's 18th birthday. */
     static final String CHILDREN = "select n.person_id,n.given_name,n.family_name,n.birth_date from mh_family f join imm_person n on n.tenant_id=f.tenant_id and n.person_id=f.child_id where f.tenant_id=? and f.guardian_id=? and f.state='LINKED'"
         + " and f.seq=(select max(x.seq) from mh_family x where x.tenant_id=f.tenant_id and x.guardian_id=f.guardian_id and x.child_id=f.child_id) and n.birth_date>current_date-interval '18 years' order by n.birth_date desc,n.person_id";
-    private List<UUID> people(Principal p, Account a) {
+    List<UUID> people(Principal p, Account a) {
         List<UUID> out = new ArrayList<>(List.of(a.person()));
         out.addAll(db.query(CHILDREN, (rs, i) -> rs.getObject(1, UUID.class), p.scope().tenantId(), a.person()));
         return out;
@@ -133,9 +133,9 @@ public class MyHealthService {
     public Overview overview(Principal p) {
         gate.requireAuthenticated(p, "MY_HEALTH_READ");
         var found = find(p);
-        if (found.isEmpty()) return new Overview(false, null, null, List.of(), List.of(), 0, null);
+        if (found.isEmpty()) return new Overview(false, null, null, List.of(), List.of(), 0, null, List.of());
         Account a = found.get(); List<UUID> people = people(p, a);
-        return new Overview(true, card(p, a.person()), a.since(), people.stream().skip(1).map(x -> card(p, x)).toList(), certificates.linkedCertificates(p, people), (int) threads(p, a).stream().filter(Conversation::unread).count(), preferences(p, a));
+        return new Overview(true, card(p, a.person()), a.since(), people.stream().skip(1).map(x -> card(p, x)).toList(), certificates.linkedCertificates(p, people), (int) threads(p, a).stream().filter(Conversation::unread).count(), preferences(p, a), HealthTextService.vaccines(db, p.scope().tenantId()));
     }
     @Transactional
     public CertificateView block(Principal p, UUID certificate, String reason) {
@@ -194,7 +194,7 @@ public class MyHealthService {
         List<Region> regions = units.values().stream().filter(u -> u.level().equals("REGION")).map(u -> new Region(u.code(), u.name())).sorted(Comparator.comparing(Region::name)).toList();
         String code = wanted != null ? wanted : preferences(p, a).regionCode();
         Region region = regions.stream().filter(r -> r.code().equals(code)).findFirst().orElse(null);
-        if (region == null) return new Area(null, regions, List.of(), notices(t, null));
+        if (region == null) return new Area(null, regions, List.of(), notices(t, null), List.of());
         List<UUID> inside = facilities.activeFacilityAreas(p.scope()).stream().filter(f -> region.code().equals(regionOf(units, f.geographyCode()))).map(FacilityService.AreaFacility::facilityRef).toList();
         List<Trend> trends = new ArrayList<>();
         if (!inside.isEmpty()) {
@@ -205,7 +205,7 @@ public class MyHealthService {
                     + " and (select e.state from case_signal_event e where e.tenant_id=x.tenant_id and e.signal_id=x.signal_id order by e.seq desc limit 1)='CLASSIFIED' where r.tenant_id=? group by r.condition_code order by r.condition_code",
                 rs -> { trends.add(new Trend(rs.getString(1), level(rs.getLong(2), rs.getDouble(3), least))); }, args.toArray());
         }
-        return new Area(region, regions, trends, notices(t, region.code()));
+        return new Area(region, regions, trends, notices(t, region.code()), HealthTextService.advice(db, t));
     }
     static String level(long now, double usual, int least) { return now < least || usual < least ? "TOO_FEW" : now >= usual * 1.25 ? "HIGHER" : now <= usual * 0.75 ? "LOWER" : "USUAL"; }
     private static String regionOf(Map<String, UnitView> units, String code) {

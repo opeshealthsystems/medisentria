@@ -80,7 +80,23 @@ public enum Setting {
     ONE_HEALTH_ALERT_DAYS("one-health.alert-window-days", "REPORTING", "DAYS", 14, 1, 60, false,
         "Human and animal alert: days apart", "Alerte humaine et animale : écart en jours",
         "A checked human signal and a checked animal signal in the same district raise an alert when they were observed at most this many days apart.",
-        "Un signal humain et un signal animal vérifiés dans le même district déclenchent une alerte s’ils ont été observés à ce nombre de jours d’écart au plus.");
+        "Un signal humain et un signal animal vérifiés dans le même district déclenchent une alerte s’ils ont été observés à ce nombre de jours d’écart au plus."),
+    TEXT_LEAD_DAYS("citizen-texts.lead-days", "CITIZEN_TEXTS", "DAYS", 3, 0, 30, false,
+        "Text reminder: days before a dose is due", "Rappel par SMS : jours avant l’échéance d’une dose",
+        "A citizen who asked for text messages gets one this many days before a dose is due. The message names nobody and no vaccine.",
+        "Un citoyen qui a demandé les SMS en reçoit un ce nombre de jours avant l’échéance d’une dose. Le message ne nomme ni personne ni vaccin."),
+    TEXTS_A_WEEK("citizen-texts.most-per-week", "CITIZEN_TEXTS", "COUNT", 2, 1, 7, false,
+        "Text reminders: most per person in a week", "Rappels par SMS : maximum par personne et par semaine",
+        "Further reminders wait until the week allows another message.",
+        "Les autres rappels attendent que la semaine permette un nouveau message."),
+    TEXT_QUIET_FROM("citizen-texts.quiet-from-hour", "CITIZEN_TEXTS", "HOUR_OF_DAY", 20, 17, 23, false,
+        "Text reminders: no message from", "Rappels par SMS : aucun message à partir de",
+        "No reminder is sent from this hour of the evening, in the country’s time.",
+        "Aucun rappel n’est envoyé à partir de cette heure du soir, à l’heure du pays."),
+    TEXT_QUIET_UNTIL("citizen-texts.quiet-until-hour", "CITIZEN_TEXTS", "HOUR_OF_DAY", 8, 6, 12, false,
+        "Text reminders: no message before", "Rappels par SMS : aucun message avant",
+        "No reminder is sent before this hour of the morning, in the country’s time.",
+        "Aucun rappel n’est envoyé avant cette heure du matin, à l’heure du pays.");
 
     public final String key, group, unit, nameEn, nameFr, descriptionEn, descriptionFr;
     public final int defaultValue, floor, ceiling;

@@ -5,8 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MEDISENTRIA White Paper</title>
 <!-- Single source of the white paper. Print to PDF with Chromium (A4, backgrounds on, CSS page size preferred).
-     Page numbers in the contents list are written by hand: check them against the PDF after any edit.
-     Places to revise when pending work is merged are marked UPDATE-AFTER-MERGE. -->
+     Page numbers in the contents list are written by hand: check them against the PDF after any edit. -->
 <style>
 /* Inter, copyright The Inter Project Authors, SIL Open Font License 1.1. Subset embedded so the page needs no outside font. */
 @font-face{font-family:"Paper Inter";font-weight:400;src:url(data:font/woff2;base64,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) format("woff2")}
@@ -56,6 +55,7 @@ td:first-child{font-weight:600;color:var(--navy)}
 dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1.6mm 0;border-bottom:1px solid var(--line);break-inside:avoid}dt{font-weight:600;color:var(--navy)}dd{margin:0}
 @media screen{body{max-width:190mm;margin:0 auto;padding:0 8mm 20mm}.cover{margin:0 -8mm 10mm}}
 .plain td:first-child{font-weight:400;color:var(--text)}.plain ul{margin:0;padding-left:4mm}
+nav .toc a{padding-top:3.2pt!important;padding-bottom:3.2pt!important}nav .toc li{margin:0!important}
 </style>
 </head>
 <body>
@@ -90,7 +90,7 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <p class="sub">A national platform for health intelligence and disease surveillance</p>
 <p class="lead">White paper for ministries of health, national programmes, donors, technical evaluators and partners</p>
 <div class="status"><p><b>Status: ready to demonstrate with invented data only.</b></p><p>The platform is not live and holds no real patient information. All eight national release gates are open. No ministry has endorsed it.</p></div>
-<div class="meta"><span>Edition 1, 23 December 2026</span><span>Opes Health Systems, Douala, Cameroon</span></div>
+<div class="meta"><span>Edition 2, 23 December 2026</span><span>Opes Health Systems, Douala, Cameroon</span></div>
 </header>
 <nav aria-label="Contents"><h2 class="top" id="contents">Contents</h2><ol class="toc">
 <li><a href="#summary"><span class="k"></span><span class="t">Executive summary</span><span class="g">3</span></a></li>
@@ -98,30 +98,32 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <li><a href="#what"><span class="k">2</span><span class="t">What the platform is, and is not</span><span class="g">4</span></a></li>
 <li><a href="#how"><span class="k">3</span><span class="t">From report to response</span><span class="g">5</span></a></li>
 <li><a href="#modules"><span class="k">4</span><span class="t">The modules</span><span class="g">6</span></a></li>
-<li><a href="#who"><span class="k">5</span><span class="t">Who it serves</span><span class="g">12</span></a></li>
-<li><a href="#access"><span class="k">6</span><span class="t">Who can access what</span><span class="g">13</span></a></li>
-<li><a href="#figures"><span class="k">7</span><span class="t">Figures people can trust</span><span class="g">14</span></a></li>
-<li><a href="#tech"><span class="k">8</span><span class="t">Architecture and technology</span><span class="g">15</span></a></li>
-<li><a href="#security"><span class="k">9</span><span class="t">Data protection, security and audit</span><span class="g">16</span></a></li>
-<li><a href="#standards"><span class="k">10</span><span class="t">Standards and interoperability</span><span class="g">17</span></a></li>
-<li><a href="#country"><span class="k">11</span><span class="t">Configuring for another country</span><span class="g">18</span></a></li>
-<li><a href="#hosting"><span class="k">12</span><span class="t">Hosting and deployment</span><span class="g">19</span></a></li>
-<li><a href="#status"><span class="k">13</span><span class="t">Current status and limits</span><span class="g">20</span></a></li>
-<li><a href="#roadmap"><span class="k">14</span><span class="t">Roadmap to live use</span><span class="g">21</span></a></li>
-<li><a href="#glossary"><span class="k"></span><span class="t">Glossary</span><span class="g">22</span></a></li>
-<li><a href="#sources"><span class="k"></span><span class="t">Sources</span><span class="g">23</span></a></li>
+<li><a href="#scope"><span class="k">5</span><span class="t">Diseases, animals, plants and the environment</span><span class="g">12</span></a></li>
+<li><a href="#who"><span class="k">6</span><span class="t">Who it serves</span><span class="g">14</span></a></li>
+<li><a href="#access"><span class="k">7</span><span class="t">Who can access what</span><span class="g">15</span></a></li>
+<li><a href="#figures"><span class="k">8</span><span class="t">Figures people can trust</span><span class="g">16</span></a></li>
+<li><a href="#tech"><span class="k">9</span><span class="t">Architecture and technology</span><span class="g">17</span></a></li>
+<li><a href="#security"><span class="k">10</span><span class="t">Data protection, security and audit</span><span class="g">19</span></a></li>
+<li><a href="#standards"><span class="k">11</span><span class="t">Standards and interoperability</span><span class="g">20</span></a></li>
+<li><a href="#country"><span class="k">12</span><span class="t">Configuring for another country</span><span class="g">21</span></a></li>
+<li><a href="#hosting"><span class="k">13</span><span class="t">Hosting and deployment</span><span class="g">22</span></a></li>
+<li><a href="#status"><span class="k">14</span><span class="t">Current status and limits</span><span class="g">23</span></a></li>
+<li><a href="#roadmap"><span class="k">15</span><span class="t">Roadmap to live use</span><span class="g">24</span></a></li>
+<li><a href="#glossary"><span class="k"></span><span class="t">Glossary</span><span class="g">25</span></a></li>
+<li><a href="#sources"><span class="k"></span><span class="t">Sources</span><span class="g">26</span></a></li>
 </ol><h3>Figures</h3><ol class="toc">
 <li><a href="#fig-flow"><span class="k">1</span><span class="t">From report to response</span><span class="g">5</span></a></li>
 <li><a href="#fig-map"><span class="k">2</span><span class="t">Module map</span><span class="g">7</span></a></li>
-<li><a href="#fig-access"><span class="k">3</span><span class="t">Who sees what</span><span class="g">13</span></a></li>
-<li><a href="#fig-arch"><span class="k">4</span><span class="t">System architecture</span><span class="g">15</span></a></li>
-<li><a href="#fig-layers"><span class="k">5</span><span class="t">Protection in layers</span><span class="g">16</span></a></li>
-<li><a href="#fig-host"><span class="k">6</span><span class="t">Hosting options</span><span class="g">19</span></a></li>
-<li><a href="#fig-road"><span class="k">7</span><span class="t">Roadmap</span><span class="g">21</span></a></li>
+<li><a href="#fig-one"><span class="k">3</span><span class="t">One Health early warning</span><span class="g">12</span></a></li>
+<li><a href="#fig-access"><span class="k">4</span><span class="t">Who sees what</span><span class="g">15</span></a></li>
+<li><a href="#fig-arch"><span class="k">5</span><span class="t">System architecture</span><span class="g">17</span></a></li>
+<li><a href="#fig-layers"><span class="k">6</span><span class="t">Protection in layers</span><span class="g">19</span></a></li>
+<li><a href="#fig-host"><span class="k">7</span><span class="t">Hosting options</span><span class="g">22</span></a></li>
+<li><a href="#fig-road"><span class="k">8</span><span class="t">Roadmap</span><span class="g">24</span></a></li>
 </ol></nav>
 <main>
 <section class="new"><h2 id="summary">Executive summary</h2>
-<p class="lede">MEDISENTRIA is a national platform for health intelligence and disease surveillance. It brings reports from health facilities, laboratories and communities into one place, checks them against approved rules, and helps the people responsible see a threat and act on it together.</p>
+<p class="lede">MEDISENTRIA is a national platform for health intelligence and disease surveillance. It brings reports from health facilities, laboratories and communities into one place, checks them against approved rules, and helps the people responsible see a threat and act on it together. It also joins warning signals from animals, plants and the environment, following the One Health approach.</p>
 <p><b>The problem.</b> Health information is often scattered. Reports sit in different systems, arrive late, or are counted in different ways. That makes it hard to see an outbreak forming, or even to know whether the picture is complete.</p>
 <p><b>What the platform does.</b> It follows a report through five steps: report, check, count, alert, respond. Around that core it supports disease and vaccination programmes, laboratory results, supplies, emergency coordination, official reporting and analysis. It has 61 modules in 11 areas, plus dashboards for each level of the health system, in English and French.</p>
 <p><b>What makes it different from a set of spreadsheets.</b></p>
@@ -131,10 +133,11 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <li>Missing information is shown as missing. It is never shown as zero.</li>
 <li>Small numbers are withheld in grouped figures, to make it harder to pick out a person.</li>
 <li>Every important action is recorded in a history that shows if it has been altered.</li>
+<li>An alert is raised automatically when human and animal warning signals meet in the same district.</li>
 </ul>
-<p><b>Where it stands.</b> The platform can be demonstrated with invented data. It is not live and holds no real patient information. All eight national release gates, which cover legal, clinical, security and other approvals, are open. Connections to outside systems, such as government reporting, are test stand-ins today.</p>
-<p><b>What is needed next.</b> A demonstration to agree the first scope, followed by named owners for each approval, official health rules, a real sign-in service, approved hosting and an independent security test. None of these can be supplied by software alone.</p>
-<div class="note"><p><b>How to read this paper.</b> Sections 1 to 7 are for all readers. Sections 8 to 12 give technical detail. Section 13 states plainly what is built, partly built and planned.</p></div>
+<p><b>Where it stands.</b> The platform can be demonstrated with invented data. It is not live and holds no real patient information. All eight national release gates, which cover legal, clinical, security and other approvals, are open. Real connections for disease notifications and for DHIS2, the reporting software many health authorities use, are built but switched off. They have been tested only against stand-ins.</p>
+<p><b>What is needed next.</b> A demonstration to agree the first scope, followed by named owners for each approval, official health rules, agreements with the receiving authorities, approved hosting and an independent security test. None of these can be supplied by software alone.</p>
+<div class="note"><p><b>How to read this paper.</b> Sections 1 to 8 are for all readers. Sections 9 to 13 give technical detail. Section 14 states plainly what is built, partly built and planned.</p></div>
 </section>
 <section class="new"><h2 id="problem">1  The problem</h2>
 <p>Disease surveillance is the continuous collection, checking and use of health information in order to act. When it works, a health worker’s report of an unusual illness reaches someone who can respond while the outbreak is still small. Four weaknesses commonly break that chain.</p>
@@ -152,15 +155,17 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <div class="note"><p>This edition quotes no outside statistics. It describes the problem in general terms and makes no claim about the size of the problem in any particular country.</p></div>
 </section>
 <section class=""><h2 id="what">2  What the platform is, and is not</h2>
-<p>MEDISENTRIA is a web application for the public health side of a health system. It works alongside the systems that facilities already use for patient care. It was first specified for Cameroon and can be configured for another country (section 11).</p>
+<p>MEDISENTRIA is a web application for the public health side of a health system. It works alongside the systems that facilities already use for patient care. It was first specified for Cameroon and can be configured for another country (section 12).</p>
 <div class="cols"><div><h3>It is</h3><ul>
 <li>a place to report, check and count disease events</li>
 <li>a shared view for facility, district, region and country</li>
 <li>a workspace for health programmes and outbreak response</li>
+<li>an early-warning point for human, animal, plant and environmental signals</li>
 <li>a record of who decided what, when and under which rule</li>
 <li>a controlled way to prepare official reports</li></ul></div>
 <div><h3>It is not</h3><ul>
 <li>a hospital or clinic record system</li>
+<li>a full veterinary, plant health or environmental management system</li>
 <li>a diagnostic tool: people classify cases, the system does not</li>
 <li>a source of treatment advice or doses</li>
 <li>billing, insurance or payment software</li>
@@ -243,15 +248,13 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <text x="340" y="271.5" font-size="12" font-weight="600" fill="#FFFFFF" text-anchor="middle">Audit trail: every step records who acted, what they did, when, and whether it was allowed</text>
 </svg><figcaption><b>Figure 1.</b> The five steps of a report. Dashed boxes show what happens when the information is incomplete, uncertain or corrected.</figcaption></figure>
 <ol>
-<!-- UPDATE-AFTER-MERGE: laboratory evidence checks -->
-<li><b>Report.</b> A surveillance officer enters a case signal, meaning a report that a person may have a notifiable condition. Staff enter these reports today. The platform does not yet create them from laboratory results or check them against the laboratory automatically.</li>
-<li><b>Check.</b> The signal is compared with an approved case rule for exactly that condition. If none applies, it is set aside for review. A person then classifies it as suspected, probable or confirmed.</li>
+<li><b>Report.</b> A surveillance officer enters a case signal, meaning a report that a person may have a notifiable condition. A verified laboratory result can also suggest a case, when an approved link says which result points to which condition. An officer accepts or dismisses the suggestion.</li>
+<li><b>Check.</b> The signal is compared with an approved case rule for exactly that condition. If none applies, it is set aside for review. A person then classifies it as suspected, probable or confirmed. The case page shows whether its laboratory evidence is verified, changed, withdrawn or conflicting, and asks for a review when it changes.</li>
 <li><b>Count.</b> Signals about the same person and condition within an approved time window belong to one episode of illness. Episodes are what is counted. If more than one episode could fit, a person must choose.</li>
 <li><b>Alert.</b> An epidemiologist, a specialist in disease patterns, runs the check of cases against an approved threshold. The platform also looks at how completely facilities have reported. If reporting is thin, the result is “inconclusive”, never “no outbreak”.</li>
 <li><b>Respond.</b> A reviewed alert can open an incident. Teams link cases, assign tasks, trace contacts and close with a review. Only an authorised government reviewer, other than the person in command, can confirm an outbreak.</li>
 </ol>
-<!-- UPDATE-AFTER-MERGE: notification delivery -->
-<div class="note"><p><b>Official disease notifications.</b> The platform prepares the notification and tracks its deadline. It does not send it. Staff deliver it by the usual official route, then record the delivery and the receipt. Without a receipt, the notification is not treated as successful.</p></div>
+<div class="note"><p><b>Official disease notifications.</b> The platform prepares the notification and tracks its deadline. As installed, staff deliver it by the usual official route and record the delivery and the receipt. An operator can switch on direct sending to the health authority once there is an agreement: unclear attempts are repeated safely, and only the authority’s own receipt counts as success. The message holds no name and no patient reference. Sending has been tested only against a stand-in.</p></div>
 </section>
 <section class=""><h2 id="modules">4  The modules</h2><p>The modules below use the names shown on screen. A module is a part of the platform with its own screens, rules and permissions. Thirteen of the 61, together with the national dashboard, form the agreed first phase. The others were built ahead of that order and have been checked less.</p>
 <p>The state shown for each module means:</p>
@@ -421,12 +424,9 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 </svg><figcaption><b>Figure 2.</b> The 61 modules grouped by purpose, using their names on screen.</figcaption></figure>
 <table class="mods" aria-label="Table 1. Surveillance"><colgroup><col style="width:23%"><col style="width:35%"><col style="width:13%"><col style="width:29%"></colgroup><thead><tr><th class="cap" colspan="4">Table 1. Surveillance</th></tr><tr><th>Module</th><th>What it does</th><th>State</th><th>Main limit today</th></tr></thead><tbody>
 <tr><td>Surveillance overview<span class="f1">First phase</span></td><td>Shows signals waiting for review, episodes and notifications that need action.</td><td><span class="tag b">Built</span></td><td>Shows recorded data only.</td></tr>
-<!-- UPDATE-AFTER-MERGE: laboratory evidence checks -->
-<tr><td>Case signals<span class="f1">First phase</span></td><td>Records, classifies and corrects case reports.</td><td><span class="tag p">Partly built</span></td><td>No automatic check against laboratory evidence.</td></tr>
-<!-- UPDATE-AFTER-MERGE: notification delivery -->
-<tr><td>Surveillance notifications<span class="f1">First phase</span></td><td>Prepares official notifications and tracks deadlines and receipts.</td><td><span class="tag p">Partly built</span></td><td>Sends nothing. Delivery is recorded by a person.</td></tr>
+<tr><td>Case signals<span class="f1">First phase</span></td><td>Records, classifies and corrects case reports, and checks them against laboratory evidence.</td><td><span class="tag b">Built</span></td><td>The laboratory links need the authority’s approved list. No feed from clinical systems.</td></tr>
+<tr><td>Surveillance notifications<span class="f1">First phase</span></td><td>Prepares official notifications, tracks deadlines and receipts, and can send and receive them.</td><td><span class="tag p">Partly built</span></td><td>Sending is off until an authority agrees. Tested only against a stand-in.</td></tr>
 <tr><td>Outbreak alerts</td><td>Compares cases with approved thresholds and draws the epidemic curve.</td><td><span class="tag b">Built</span></td><td>Run by a person, for the whole organisation, not by district.</td></tr>
-<!-- UPDATE-AFTER-MERGE: laboratory evidence checks -->
 <tr><td>Laboratory results</td><td>Receives results, has a second person verify them and links them to episodes.</td><td><span class="tag p">Partly built</span></td><td>No real laboratory system connected.</td></tr>
 <tr><td>Outbreak response</td><td>Runs an incident from first signal to closing review.</td><td><span class="tag b">Built</span></td><td>Response protocols need official content.</td></tr>
 <tr><td>Contact tracing</td><td>Assigns contacts to tracers and follows them up. Tracers see only their own contacts.</td><td><span class="tag b">Built</span></td><td>Purposes and retention periods need official approval.</td></tr>
@@ -434,10 +434,9 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <tr><td>Medicine safety</td><td>Handles suspected medicine reactions and quality complaints.</td><td><span class="tag p">Partly built</span></td><td>Submissions to a regulator are recorded, not sent.</td></tr>
 <tr><td>Antimicrobial resistance</td><td>Summarises which medicines still work, from verified laboratory results.</td><td><span class="tag b">Built</span></td><td>Some codes are flagged, not enforced.</td></tr>
 <tr><td>Mortality surveillance</td><td>Records, certifies and codes causes of death with separate people.</td><td><span class="tag b">Built</span></td><td>Access is for the whole organisation, not by facility.</td></tr>
-<tr><td>One Health surveillance</td><td>Links human, animal and environmental signals.</td><td><span class="tag p">Partly built</span></td><td>Replies from other authorities are entered by hand.</td></tr>
+<tr><td>One Health surveillance</td><td>Registers and checks human, animal, plant and environmental signals, and raises alerts when they meet.</td><td><span class="tag p">Partly built</span></td><td>No live link to other ministries. Replies are entered by hand.</td></tr>
 </tbody></table><table class="mods" aria-label="Table 2. Programmes"><colgroup><col style="width:23%"><col style="width:35%"><col style="width:13%"><col style="width:29%"></colgroup><thead><tr><th class="cap" colspan="4">Table 2. Programmes</th></tr><tr><th>Module</th><th>What it does</th><th>State</th><th>Main limit today</th></tr></thead><tbody>
-<!-- UPDATE-AFTER-MERGE: faster malaria reports -->
-<tr><td>Malaria programme<span class="f1">First phase</span></td><td>Follows confirmed episodes, tests, treatment evidence and outcomes.</td><td><span class="tag b">Built</span></td><td>Evidence is entered by staff. No live test or treatment feed.</td></tr>
+<tr><td>Malaria programme<span class="f1">First phase</span></td><td>Follows confirmed episodes, tests, treatment and outcomes, with reports by month and place, and by age and sex if allowed.</td><td><span class="tag b">Built</span></td><td>Evidence is entered by staff. No live test or treatment feed.</td></tr>
 <tr><td>Immunisation<span class="f1">First phase</span></td><td>Registers people, records doses, and shows who is due and coverage.</td><td><span class="tag b">Built</span></td><td>Uses an invented vaccine schedule until an official one is supplied.</td></tr>
 <tr><td>Vaccination campaigns</td><td>Plans rounds, sites and teams, and reconciles doses used.</td><td><span class="tag b">Built</span></td><td>Holds totals only, not individual vaccination records.</td></tr>
 <tr><td>Prevention campaigns</td><td>Plans and follows campaigns such as distributions.</td><td><span class="tag b">Built</span></td><td>Stock lots are references, not linked to a stock system.</td></tr>
@@ -453,12 +452,10 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <tr><td>Medical commodities</td><td>Shows stock, shortages and expiry, and requests redistribution.</td><td><span class="tag p">Partly built</span></td><td>No real stock system connected.</td></tr>
 <tr><td>Cold chain monitoring</td><td>Compares storage temperatures with approved limits.</td><td><span class="tag p">Partly built</span></td><td>No direct connection to sensors.</td></tr>
 </tbody></table><table class="mods" aria-label="Table 4. Reports and analytics"><colgroup><col style="width:23%"><col style="width:35%"><col style="width:13%"><col style="width:29%"></colgroup><thead><tr><th class="cap" colspan="4">Table 4. Reports and analytics</th></tr><tr><th>Module</th><th>What it does</th><th>State</th><th>Main limit today</th></tr></thead><tbody>
-<!-- UPDATE-AFTER-MERGE: DHIS2 connection -->
-<tr><td>Government reporting<span class="f1">First phase</span></td><td>Prepares and sends official totals, then checks the receiver’s reply.</td><td><span class="tag p">Partly built</span></td><td>Sends to a test stand-in, not to a real DHIS2 system.</td></tr>
+<tr><td>Government reporting<span class="f1">First phase</span></td><td>Prepares monthly totals for a facility, an area or the country, sends them after approval, and checks what the receiver holds.</td><td><span class="tag p">Partly built</span></td><td>The DHIS2 connection is off by default and has never been used with a real DHIS2.</td></tr>
 <tr><td>Facility performance<span class="f1">First phase</span></td><td>Shows which reports are due, late or incomplete.</td><td><span class="tag b">Built</span></td><td>The calendar needs the authority’s official deadlines.</td></tr>
 <tr><td>Programme definitions</td><td>Bundles approved rules, forms and workflows into a versioned pack.</td><td><span class="tag b">Built</span></td><td>Contains test content only.</td></tr>
-<!-- UPDATE-AFTER-MERGE: list and export work -->
-<tr><td>Report exports</td><td>Creates grouped figures for release after a second approval.</td><td><span class="tag p">Partly built</span></td><td>The delivery route is a test stand-in.</td></tr>
+<tr><td>Report exports</td><td>Creates grouped figures for release after a second approval.</td><td><span class="tag p">Partly built</span></td><td>The delivery route is a test stand-in. Files are downloaded for a named recipient.</td></tr>
 <tr><td>Health indicators</td><td>Defines each indicator as a formula with versions.</td><td><span class="tag b">Built</span></td><td>Official definitions still to be supplied.</td></tr>
 <tr><td>Population denominators</td><td>Keeps approved population figures, used to calculate rates.</td><td><span class="tag b">Built</span></td><td>Contains no official population data.</td></tr>
 <tr><td>Maps</td><td>Shows case rates for whole areas, never for a person or home.</td><td><span class="tag b">Built</span></td><td>Needs official areas and populations.</td></tr>
@@ -475,8 +472,7 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <tr><td>Administrative areas<span class="f1">First phase</span></td><td>Holds versions of regions, districts and health areas.</td><td><span class="tag b">Built</span></td><td>Contains invented areas.</td></tr>
 <tr><td>Health facilities<span class="f1">First phase</span></td><td>Registers facilities and checks their licence and status.</td><td><span class="tag p">Partly built</span></td><td>The link to a national facility register is a stand-in.</td></tr>
 <tr><td>Team access<span class="f1">First phase</span></td><td>Requests, approves and withdraws access.</td><td><span class="tag b">Built</span></td><td>Access must be granted again when it expires.</td></tr>
-<!-- UPDATE-AFTER-MERGE: optional Keycloak sign-in with an installer -->
-<tr><td>Account security<span class="f1">First phase</span></td><td>Invites people, ends sessions and suspends accounts.</td><td><span class="tag p">Partly built</span></td><td>No real sign-in service connected.</td></tr>
+<tr><td>Account security<span class="f1">First phase</span></td><td>Invites people, ends sessions and suspends accounts.</td><td><span class="tag p">Partly built</span></td><td>An optional sign-in service is supplied. It has not been used on real hosting.</td></tr>
 <tr><td>Code sets<span class="f1">First phase</span></td><td>Imports and publishes versions of medical code lists.</td><td><span class="tag b">Built</span></td><td>Releases carry no digital signature.</td></tr>
 <tr><td>Health workers</td><td>Records registration, appointment and assignment.</td><td><span class="tag b">Built</span></td><td>No connection to a professional register.</td></tr>
 <tr><td>Patient identity</td><td>Finds possible duplicates for two people to review.</td><td><span class="tag p">Partly built</span></td><td>No national patient index connected.</td></tr>
@@ -485,7 +481,6 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <tr><td>Imports</td><td>Loads lists from a template, checked row by row and reviewed.</td><td><span class="tag b">Built</span></td><td>Registers and totals only, no patient data.</td></tr>
 <tr><td>Forms and workflows <span class="f1">two modules</span></td><td>Lets authorised staff design forms and approval steps.</td><td><span class="tag b">Built</span></td><td>Each version needs a second person.</td></tr>
 <tr><td>Documents</td><td>Stores evidence files in quarantine until scanned.</td><td><span class="tag p">Partly built</span></td><td>The virus scanner is a test stand-in.</td></tr>
-<!-- UPDATE-AFTER-MERGE: notification delivery -->
 <tr><td>Notification settings</td><td>Manages message templates and channel consent.</td><td><span class="tag p">Partly built</span></td><td>No real SMS or email service connected.</td></tr>
 <tr><td>Languages and calendar</td><td>Prepares labels and national calendar days for approval.</td><td><span class="tag p">Partly built</span></td><td>Approved releases do not yet change the screens.</td></tr>
 <tr><td>Settings</td><td>Changes policy values within safe limits.</td><td><span class="tag b">Built</span></td><td>A first set of values only.</td></tr>
@@ -495,9 +490,76 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <tr><td>Backups and recovery</td><td>Records backups, restores and exercises.</td><td><span class="tag p">Partly built</span></td><td>The backup itself is run by a script outside the screens.</td></tr>
 <tr><td>Support cases</td><td>Handles support requests and time-limited support access.</td><td><span class="tag b">Built</span></td><td>Support contacts still to be named.</td></tr>
 </tbody></table><p>Above the modules sit four dashboards, all built: <b>national</b>, <b>regional</b>, <b>district</b> and <b>facility</b>. The national dashboard can be viewed by period, programme and place, with a monthly trend. Separate home pages gather daily tasks for surveillance officers, clinicians, records staff, approvers, administrators, auditors and national programme staff.</p></section>
-<section class="new"><h2 id="who">5  Who it serves</h2>
-<p>The platform defines 84 roles for people, in 13 groups. The name of a role gives nobody access. Access comes only from a grant that names the person, role, place, purpose and dates (section 6).</p>
-<table class="" aria-label="Table 8. User groups"><colgroup><col style="width:26%"><col style="width:40%"><col style="width:34%"></colgroup><thead><tr><th class="cap" colspan="3">Table 8. User groups</th></tr><tr><th>Group</th><th>What they do</th><th>What they can be granted</th></tr></thead><tbody>
+<section class="new"><h2 id="scope">5  Diseases, animals, plants and the environment</h2>
+<h3>Which diseases can be watched</h3>
+<p>The platform has no fixed list of diseases. It can watch any human condition that has an official code, once the health authority has entered and approved its reporting rule. The rule says what counts as a case and how soon it must be notified. A condition without an approved rule is set aside, never guessed.</p>
+<table class="keep" aria-label="Table 8. Disease coverage"><colgroup><col style="width:30%"><col style="width:70%"></colgroup><thead><tr><th class="cap" colspan="2">Table 8. Disease coverage</th></tr><tr><th>Coverage</th><th>What it includes</th></tr></thead><tbody>
+<tr><td>Programmes with their own module</td><td>Malaria, HIV, tuberculosis, neglected tropical diseases, and noncommunicable diseases such as diabetes and high blood pressure</td></tr>
+<tr><td>Related modules</td><td>Vaccination, maternal and newborn health, child nutrition, antimicrobial resistance, vaccine and medicine safety, and causes of death</td></tr>
+<tr><td>Any notifiable disease</td><td>Cholera, measles, meningitis, yellow fever or mpox, for example, each after its rule is approved</td></tr>
+<tr><td>In the demonstration</td><td>Malaria and cholera only, with invented rules and invented data</td></tr>
+</tbody></table>
+<h3>One Health: more than human illness</h3>
+<p>One Health treats the health of people, animals, plants and the environment as connected. A sign in animals or water can come before the first patient. The platform is built around human health, and it adds early warning from the other three.</p>
+<figure><svg id="fig-one" viewBox="0 0 680 226" role="img" aria-labelledby="fig-one-t fig-one-d"><title id="fig-one-t">One Health early warning</title><desc id="fig-one-d">Signals from people, animals, plants and the environment are checked by a second person. A checked signal can raise an automatic alert or be referred to an authority. People decide what to do.</desc>
+<rect x="2" y="4" width="168" height="46" rx="6" fill="#E8F0FE" stroke="#073656" stroke-width="1.2"/>
+<text x="86" y="24" font-size="13" font-weight="700" fill="#073656" text-anchor="middle">People</text>
+<text x="86" y="40" font-size="11" font-weight="400" fill="#172B4D" text-anchor="middle">unusual illness</text>
+<rect x="2" y="60" width="168" height="46" rx="6" fill="#E8F0FE" stroke="#073656" stroke-width="1.2"/>
+<text x="86" y="80" font-size="13" font-weight="700" fill="#073656" text-anchor="middle">Animals</text>
+<text x="86" y="96" font-size="11" font-weight="400" fill="#172B4D" text-anchor="middle">livestock or wildlife deaths</text>
+<rect x="2" y="116" width="168" height="46" rx="6" fill="#E8F0FE" stroke="#073656" stroke-width="1.2"/>
+<text x="86" y="136" font-size="13" font-weight="700" fill="#073656" text-anchor="middle">Plants</text>
+<text x="86" y="152" font-size="11" font-weight="400" fill="#172B4D" text-anchor="middle">crop disease</text>
+<rect x="2" y="172" width="168" height="46" rx="6" fill="#E8F0FE" stroke="#073656" stroke-width="1.2"/>
+<text x="86" y="192" font-size="13" font-weight="700" fill="#073656" text-anchor="middle">Environment</text>
+<text x="86" y="208" font-size="11" font-weight="400" fill="#172B4D" text-anchor="middle">unsafe water</text>
+<path class="c" d="M170 27H186V195H170M170 83H186M170 139H186" fill="none" stroke="#073656" stroke-width="1.6"/>
+<path class="c" d="M186 111H208" fill="none" stroke="#073656" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="210" y="76" width="130" height="70" rx="6" fill="#E8F0FE" stroke="#073656" stroke-width="1.2"/>
+<text x="275" y="100" font-size="12" font-weight="700" fill="#073656" text-anchor="middle">Independent check</text>
+<text x="275" y="118" font-size="11" font-weight="400" fill="#172B4D" text-anchor="middle">by a second person</text>
+<text x="275" y="134" font-size="11" font-weight="400" fill="#172B4D" text-anchor="middle">or it goes no further</text>
+<path class="c" d="M340 111H358V36M358 111V186" fill="none" stroke="#073656" stroke-width="1.6"/>
+<path class="c" d="M358 36H376" fill="none" stroke="#073656" stroke-width="1.6" marker-end="url(#ah)"/>
+<path class="c" d="M358 186H376" fill="none" stroke="#073656" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="378" y="2" width="140" height="68" rx="6" fill="#E8F0FE" stroke="#073656" stroke-width="1.2"/>
+<text x="448" y="26" font-size="12" font-weight="700" fill="#073656" text-anchor="middle">Automatic alert</text>
+<text x="448" y="44" font-size="11" font-weight="400" fill="#172B4D" text-anchor="middle">people and animals:</text>
+<text x="448" y="59" font-size="11" font-weight="400" fill="#172B4D" text-anchor="middle">same district and time</text>
+<rect x="378" y="152" width="140" height="68" rx="6" fill="#E8F0FE" stroke="#073656" stroke-width="1.2"/>
+<text x="448" y="176" font-size="12" font-weight="700" fill="#073656" text-anchor="middle">Referral</text>
+<text x="448" y="194" font-size="11" font-weight="400" fill="#172B4D" text-anchor="middle">to the responsible</text>
+<text x="448" y="209" font-size="11" font-weight="400" fill="#172B4D" text-anchor="middle">authority</text>
+<path class="c" d="M518 36H546" fill="none" stroke="#073656" stroke-width="1.6" marker-end="url(#ah)"/>
+<path class="c" d="M518 186H546" fill="none" stroke="#073656" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="548" y="2" width="130" height="68" rx="6" fill="#073656" stroke="#073656" stroke-width="1.2"/>
+<text x="613" y="26" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">People decide</text>
+<text x="613" y="44" font-size="11" font-weight="400" fill="#FFFFFF" text-anchor="middle">investigate, or close</text>
+<text x="613" y="59" font-size="11" font-weight="400" fill="#FFFFFF" text-anchor="middle">with a reason</text>
+<rect x="548" y="152" width="130" height="68" rx="6" fill="#FFFFFF" stroke="#64748B" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="613" y="176" font-size="12" font-weight="700" fill="#073656" text-anchor="middle">Reply recorded</text>
+<text x="613" y="194" font-size="11" font-weight="400" fill="#172B4D" text-anchor="middle">entered by hand</text>
+<text x="613" y="209" font-size="11" font-weight="400" fill="#172B4D" text-anchor="middle">today</text>
+<path class="c" d="M613 150V72" fill="none" stroke="#073656" stroke-width="1.6" marker-end="url(#ah)"/>
+</svg><figcaption><b>Figure 3.</b> From a warning signal to a decision. The dashed box is entered by hand today.</figcaption></figure>
+<table class="keep" aria-label="Table 9. What is covered"><colgroup><col style="width:17%"><col style="width:16%"><col style="width:67%"></colgroup><thead><tr><th class="cap" colspan="3">Table 9. What is covered</th></tr><tr><th>Area</th><th>Coverage</th><th>What the platform does</th></tr></thead><tbody>
+<tr><td>People</td><td>Full</td><td>Cases, laboratory results, outbreaks, programmes, alerts and official reports</td></tr>
+<tr><td>Animals</td><td>Warning signals</td><td>Records signals such as unusual deaths, refers them, and raises alerts with human signals. It is not a veterinary system</td></tr>
+<tr><td>Plants</td><td>Warning signals</td><td>Records signals such as crop disease and refers them to the agriculture and plant health authority</td></tr>
+<tr><td>Environment</td><td>Warning signals</td><td>Records signals such as unsafe water and refers them. No sensors are connected</td></tr>
+</tbody></table>
+<h3>Automatic alerts</h3>
+<p>The platform raises an alert by itself in two situations:</p>
+<ul><li>A checked human signal and a checked animal signal were observed in the same district within a set number of days. The default is 14, and an organisation can change it.</li>
+<li>An approved rule links a type of animal, plant or environmental signal to a human disease, and enough people with that disease were reported in the same district around that time.</li></ul>
+<p>One person proposes such a rule and another approves it. The health authority decides which pairs matter. Both the One Health staff and the people who follow human cases see the alert, and small numbers of people are withheld. <b>An alert means “look into this”. It never states that one event caused the other, and it changes no case.</b></p>
+<h3>What One Health still needs</h3>
+<p>Software cannot replace an agreement between the health, livestock, agriculture and environment services on who shares what. There is no live connection to their systems yet. The platform compares place and time only; it does not look for more complex patterns.</p>
+</section>
+<section class="new"><h2 id="who">6  Who it serves</h2>
+<p>The platform defines 84 roles for people, in 13 groups. The name of a role gives nobody access. Access comes only from a grant that names the person, role, place, purpose and dates (section 7).</p>
+<table class="" aria-label="Table 10. User groups"><colgroup><col style="width:26%"><col style="width:40%"><col style="width:34%"></colgroup><thead><tr><th class="cap" colspan="3">Table 10. User groups</th></tr><tr><th>Group</th><th>What they do</th><th>What they can be granted</th></tr></thead><tbody>
 <tr><td>National and ministry teams</td><td>Set rules, follow programmes and review what is sent for approval.</td><td>National totals and reviews. No patient details by default.</td></tr>
 <tr><td>Regions and districts</td><td>Watch reports and completeness in their area.</td><td>Figures for their own area, and cases assigned to them.</td></tr>
 <tr><td>Health facilities</td><td>Register the facility and report on time.</td><td>Their own facility’s reports and assigned cases.</td></tr>
@@ -514,8 +576,8 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 </tbody></table>
 <p>Donors and technical partners are not a user group with special access. They can receive approved grouped reports, or be granted a role like anyone else.</p>
 </section>
-<section class="new"><h2 id="access">6  Who can access what</h2>
-<p>The starting point is no access. A new user who signs in without a grant sees an explanation and nothing else. Figure 3 shows typical grants.</p>
+<section class="new"><h2 id="access">7  Who can access what</h2>
+<p>The starting point is no access. A new user who signs in without a grant sees an explanation and nothing else. Figure 4 shows typical grants.</p>
 <figure><svg id="fig-access" viewBox="0 0 680 358" role="img" aria-labelledby="fig-access-t fig-access-d"><title id="fig-access-t">Who sees what</title><desc id="fig-access-d">A grid of eight example roles against seven kinds of information, showing grouped counts, detail, or none.</desc>
 <rect x="2" y="2" width="676" height="40" rx="6" fill="#073656" stroke="#073656" stroke-width="1.2"/>
 <text x="12" y="27" font-size="12" font-weight="700" fill="#FFFFFF">Example role</text>
@@ -623,7 +685,7 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <text x="41" y="350" font-size="11.3" fill="#172B4D">Grouped counts only, small numbers protected</text>
 <rect x="324" y="339" width="30" height="14" rx="2" fill="#073656" stroke="#073656" stroke-width="1.2"/>
 <text x="361" y="350" font-size="11.3" fill="#172B4D">Detail, only within the work granted</text>
-</svg><figcaption><b>Figure 3.</b> Typical access for eight example roles. “Counts” are grouped figures. “Own area” means only the district or region named in the grant. “Granted” means only the work named in the grant. “Limited” means a named scope that ends after a set time. One person may hold several grants.</figcaption></figure>
+</svg><figcaption><b>Figure 4.</b> Typical access for eight example roles. “Counts” are grouped figures. “Own area” means only the district or region named in the grant. “Granted” means only the work named in the grant. “Limited” means a named scope that ends after a set time. One person may hold several grants.</figcaption></figure>
 <h3>What a grant contains</h3>
 <ul><li><b>Role:</b> the kind of work, such as surveillance officer.</li>
 <li><b>Place:</b> one facility, one district or region, or the whole organisation.</li>
@@ -634,31 +696,31 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <p>The menu hides what a person cannot use, but that is only a convenience. The server makes the decision each time a page or file is requested. It refuses anything outside the grant and records the refusal. If a record exists but belongs to another facility, the person is told it was not found, so that its existence is not revealed.</p>
 <h3>Second-person approval</h3>
 <p>For sensitive decisions, the person who proposes cannot approve. Many approvals also require a two-step sign-in within the last 15 minutes. Certain pairs of roles cannot be held by one person at the same time, for example auditor and security administrator.</p>
-<table class="keep" aria-label="Table 9. Examples of second-person approval"><colgroup><col style="width:28%"><col style="width:24%"><col style="width:48%"></colgroup><thead><tr><th class="cap" colspan="3">Table 9. Examples of second-person approval</th></tr><tr><th>Decision</th><th>Proposed by</th><th>Approved by</th></tr></thead><tbody>
+<table class="keep" aria-label="Table 11. Examples of second-person approval"><colgroup><col style="width:28%"><col style="width:24%"><col style="width:48%"></colgroup><thead><tr><th class="cap" colspan="3">Table 11. Examples of second-person approval</th></tr><tr><th>Decision</th><th>Proposed by</th><th>Approved by</th></tr></thead><tbody>
 <tr><td>Give someone access</td><td>An administrator</td><td>A different security administrator</td></tr>
 <tr><td>Change a case rule</td><td>A government reviewer</td><td>A different government reviewer</td></tr>
 <tr><td>Confirm an outbreak</td><td>The response team</td><td>A government reviewer who is not the commander</td></tr>
 <tr><td>Release an official report</td><td>A reporting officer</td><td>A report reviewer</td></tr>
 <tr><td>Change a policy value</td><td>An administrator</td><td>A different security administrator or a privacy officer</td></tr>
 </tbody></table></section>
-<section class=""><h2 id="figures">7  Figures people can trust</h2>
+<section class=""><h2 id="figures">8  Figures people can trust</h2>
 <h3>No data is never zero</h3>
 <p>If a facility has sent nothing, the platform says “No data”. It also says when a rate has no approved population figure. Zero appears only when zero was actually reported or counted. Dashboards also show how fresh each source is. By default a source is marked out of date after seven silent days.</p>
 <h3>Small numbers are withheld</h3>
 <p>A count of two cases in a small district can point to a person. Any count above zero and below five is therefore withheld in grouped figures. An organisation can raise the limit to as much as 20, but cannot lower it below five.</p>
 <p>Withholding one number is not enough if it can be worked out by subtraction. When a row is withheld, its total is withheld too. On the national dashboard, where readers choose the period and place, counts are also rounded to the nearest multiple of the limit.</p>
-<table class="keep" aria-label="Table 10. How the rules work, with invented numbers"><colgroup><col style="width:24%"><col style="width:32%"><col style="width:44%"></colgroup><thead><tr><th class="cap" colspan="3">Table 10. How the rules work, with invented numbers</th></tr><tr><th>Facility</th><th>What was received</th><th>What a district reader sees</th></tr></thead><tbody>
+<table class="keep" aria-label="Table 12. How the rules work, with invented numbers"><colgroup><col style="width:24%"><col style="width:32%"><col style="width:44%"></colgroup><thead><tr><th class="cap" colspan="3">Table 12. How the rules work, with invented numbers</th></tr><tr><th>Facility</th><th>What was received</th><th>What a district reader sees</th></tr></thead><tbody>
 <tr><td>Facility A</td><td>12 cases</td><td>12</td></tr>
 <tr><td>Facility B</td><td>3 cases</td><td>Withheld, to protect a small count</td></tr>
 <tr><td>Facility C</td><td>A report of no cases</td><td>0</td></tr>
 <tr><td>Facility D</td><td>No report</td><td>No data</td></tr>
 <tr><td>District total</td><td>15 cases so far</td><td>Withheld, because it would reveal Facility B</td></tr>
 </tbody></table>
+<p>The same care applies to files that leave the system. Report files state who they are for, what they cover and when they were made. Exports of the account, access, area and code registers need a second person’s approval.</p>
 <p>These rules lower the risk of identifying someone. They do not remove it. Reports already released are not rewritten if the limit is raised later.</p>
 </section>
-<section class="new"><h2 id="tech">8  Architecture and technology</h2>
+<section class=""><h2 id="tech">9  Architecture and technology</h2>
 <p>MEDISENTRIA is built as one application with clear internal boundaries, rather than many small services. This keeps installation, backup and security review simpler. The trade-off is that the whole application is scaled together. The choice can be revisited when real load has been measured.</p>
-<!-- UPDATE-AFTER-MERGE: optional Keycloak sign-in with an installer -->
 <figure><svg id="fig-arch" viewBox="0 0 680 416" role="img" aria-labelledby="fig-arch-t fig-arch-d"><title id="fig-arch-t">System architecture</title><desc id="fig-arch-d">People use a browser that reaches a web server, then the application, then the database. A sign-in service proves identity. Partner systems are test stand-ins today.</desc>
 <rect x="2" y="4" width="180" height="58" rx="6" fill="#E8F0FE" stroke="#073656" stroke-width="1.2"/>
 <text x="92.0" y="30.8" font-size="12.5" font-weight="700" fill="#073656" text-anchor="middle">People</text>
@@ -668,7 +730,7 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <text x="340.0" y="45.8" font-size="11.5" fill="#172B4D" text-anchor="middle">nginx, HTTPS only</text>
 <rect x="498" y="4" width="180" height="58" rx="6" fill="#FFFFFF" stroke="#073656" stroke-width="1.4" stroke-dasharray="6 4"/>
 <text x="588.0" y="30.8" font-size="12.5" font-weight="700" fill="#073656" text-anchor="middle">Sign-in service</text>
-<text x="588.0" y="45.8" font-size="11.5" fill="#172B4D" text-anchor="middle">chosen by the operator</text>
+<text x="588.0" y="45.8" font-size="11.5" fill="#172B4D" text-anchor="middle">supplied, or your own</text>
 <path class="c" d="M183 33H248" fill="none" stroke="#073656" stroke-width="1.6" marker-start="url(#ah2)" marker-end="url(#ah)"/>
 <path class="c" d="M340 63V96" fill="none" stroke="#073656" stroke-width="1.6" marker-start="url(#ah2)" marker-end="url(#ah)"/>
 <path class="c" d="M588 63V136H512" fill="none" stroke="#073656" stroke-width="1.6" marker-end="url(#ah)"/>
@@ -699,7 +761,7 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <text x="66" y="201" font-size="11.3" fill="#172B4D" text-anchor="middle">Stock systems</text>
 <text x="66" y="218" font-size="11.3" fill="#172B4D" text-anchor="middle">National registers</text>
 <text x="66" y="246" font-size="11.3" font-weight="700" fill="#854D0E" text-anchor="middle">Test stand-ins</text>
-<text x="66" y="261" font-size="11.3" font-weight="700" fill="#854D0E" text-anchor="middle">only, today</text>
+<text x="66" y="261" font-size="11.3" font-weight="700" fill="#854D0E" text-anchor="middle">only, so far</text>
 <path class="c" d="M131 190H168" fill="none" stroke="#073656" stroke-width="1.6" stroke-dasharray="5 4" marker-start="url(#ah2)" marker-end="url(#ah)"/>
 <path class="c" d="M340 285V318" fill="none" stroke="#073656" stroke-width="1.6" marker-start="url(#ah2)" marker-end="url(#ah)"/>
 <rect x="230" y="320" width="220" height="62" rx="6" fill="#FFFFFF" stroke="#64748B" stroke-width="1.2"/>
@@ -718,14 +780,14 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <path class="c" d="M451 351H506" fill="none" stroke="#073656" stroke-width="1.6" marker-end="url(#ah)"/>
 <rect x="4" y="398" width="26" height="12" rx="2" fill="#FFFFFF" stroke="#073656" stroke-width="1.4" stroke-dasharray="6 4"/>
 <text x="37" y="408.5" font-size="11.3" fill="#172B4D">Dashed outline: outside the platform, not yet connected to a real service</text>
-</svg><figcaption><b>Figure 4.</b> Main parts of the system and how they connect.</figcaption></figure>
+</svg><figcaption><b>Figure 5.</b> Main parts of the system and how they connect.</figcaption></figure>
 <ul>
 <li><b>Browser application.</b> Works on computers and phones. It holds no permissions of its own.</li>
 <li><b>Application server.</b> Contains all rules, checks and approvals.</li>
 <li><b>Database.</b> Stores records so that a change is added as a new entry. The running application’s account cannot change the structure of the database.</li>
-<li><b>Sign-in service.</b> The platform stores no passwords. It accepts signed proof of identity from a service that follows the OpenID Connect standard. That service must be supplied and connected by the operator.</li>
+<li><b>Sign-in service.</b> The platform stores no passwords. It accepts signed proof of identity from a service that follows the OpenID Connect standard. The production package includes an optional one, Keycloak, which requires a second factor. A country can use its own instead.</li>
 </ul>
-<table class="" aria-label="Table 11. Technology in use, from the project’s build files"><colgroup><col style="width:28%"><col style="width:48%"><col style="width:24%"></colgroup><thead><tr><th class="cap" colspan="3">Table 11. Technology in use, from the project’s build files</th></tr><tr><th>Part</th><th>Technology</th><th>Version</th></tr></thead><tbody>
+<table class="" aria-label="Table 13. Technology in use, from the project’s build files"><colgroup><col style="width:28%"><col style="width:48%"><col style="width:24%"></colgroup><thead><tr><th class="cap" colspan="3">Table 13. Technology in use, from the project’s build files</th></tr><tr><th>Part</th><th>Technology</th><th>Version</th></tr></thead><tbody>
 <tr><td>Server language</td><td>Java (long-term support release)</td><td>25</td></tr>
 <tr><td>Server framework</td><td>Spring Boot, with Spring Security</td><td>4.0.11</td></tr>
 <tr><td>Database</td><td>PostgreSQL</td><td>18</td></tr>
@@ -733,15 +795,16 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <tr><td>Browser application</td><td>React and React Router</td><td>19.3 and 7.18</td></tr>
 <tr><td>Browser language and build</td><td>TypeScript and Vite</td><td>5.9 and 7.3</td></tr>
 <tr><td>Web server</td><td>nginx, with HTTPS (TLS 1.2 or 1.3)</td><td>1.29</td></tr>
+<tr><td>Sign-in service (optional)</td><td>Keycloak, with password and telephone code</td><td>26.8.4</td></tr>
 <tr><td>Packaging</td><td>Docker containers</td><td>Compose file supplied</td></tr>
 <tr><td>Automated tests</td><td>JUnit; Vitest; Playwright in a real browser</td><td>Vitest 5.1, Playwright 1.65</td></tr>
 <tr><td>Accessibility checks</td><td>axe</td><td>4.14</td></tr>
 <tr><td>Component scanning</td><td>Trivy, for known security flaws</td><td>Run in automated checks</td></tr>
 </tbody></table>
-<p>More than 500 automated server tests, together with browser tests, run on proposed changes. One set drives the browser, server and database together. These tests use invented data. They show that the software behaves as written, not that it is ready for national load or clinical use.</p>
+<p>More than 600 automated server tests, together with browser tests, run on proposed changes. One set drives the browser, server and database together. These tests use invented data. They show that the software behaves as written, not that it is ready for national load or clinical use.</p>
 <p>Not in use today: message queues, separate analytics databases, container clusters or machine-learning services. Some appear in early design proposals and would be added only if measured need justifies them.</p>
 </section>
-<section class=""><h2 id="security">9  Data protection, security and audit</h2>
+<section class=""><h2 id="security">10  Data protection, security and audit</h2>
 <figure><svg id="fig-layers" viewBox="0 0 680 390" role="img" aria-labelledby="fig-layers-t fig-layers-d"><title id="fig-layers-t">Layers that protect health information</title><desc id="fig-layers-d">Five nested layers around health information: secure connection, sign-in, permission check, second person, database separation. An audit trail runs beneath.</desc>
 <rect x="2" y="4" width="676" height="330" rx="6" fill="#FFFFFF" stroke="#073656" stroke-width="1.3"/>
 <text x="16" y="27" font-size="12.2" font-weight="700" fill="#073656">1  Secure connection</text>
@@ -765,7 +828,7 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <path class="c" d="M340 335V352" fill="none" stroke="#073656" stroke-width="1.6" marker-end="url(#ah)"/>
 <rect x="2" y="354" width="676" height="32" rx="6" fill="#073656" stroke="#073656" stroke-width="1.2"/>
 <text x="340" y="374.5" font-size="12" font-weight="600" fill="#FFFFFF" text-anchor="middle">Audit trail: allowed and refused actions, linked so that changes to history can be detected</text>
-</svg><figcaption><b>Figure 5.</b> Protection in layers around health information.</figcaption></figure>
+</svg><figcaption><b>Figure 6.</b> Protection in layers around health information.</figcaption></figure>
 <h3>Personal data</h3>
 <ul><li>Contacts in an outbreak are held as references, not names.</li>
 <li>Maps show whole areas, never coordinates or homes.</li>
@@ -781,31 +844,38 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <h3>What has not been verified</h3>
 <p>There has been no independent security test, no legal review and no certification. The project’s own checks are not a substitute. The platform makes no statement of compliance with any data protection law. That judgement belongs to qualified counsel and the data controller, meaning the organisation legally responsible for the data.</p>
 </section>
-<section class=""><h2 id="standards">10  Standards and interoperability</h2>
+<section class=""><h2 id="standards">11  Standards and interoperability</h2>
 <p>Interoperability means that systems can exchange information and understand it the same way. The platform is prepared for this, but no real outside system is connected today.</p>
-<!-- UPDATE-AFTER-MERGE: DHIS2 connection -->
-<table class="" aria-label="Table 12. Standards and connections"><colgroup><col style="width:23%"><col style="width:61%"><col style="width:16%"></colgroup><thead><tr><th class="cap" colspan="3">Table 12. Standards and connections</th></tr><tr><th>Topic</th><th>What exists</th><th>State</th></tr></thead><tbody>
+<table class="" aria-label="Table 14. Standards and connections"><colgroup><col style="width:23%"><col style="width:61%"><col style="width:16%"></colgroup><thead><tr><th class="cap" colspan="3">Table 14. Standards and connections</th></tr><tr><th>Topic</th><th>What exists</th><th>State</th></tr></thead><tbody>
 <tr><td>Medical codes</td><td>Published versions of code lists, with format checks for ICD-10, ICD-10-CM, ICD-11, LOINC, SNOMED CT, ATC, CVX and RxNorm. The code lists themselves are not supplied; some need a licence.</td><td><span class="tag b">Built</span></td></tr>
-<tr><td>Sign-in</td><td>OpenID Connect sign-in with signed proofs of identity that expire, tested with a stand-in service.</td><td><span class="tag p">Partly built</span></td></tr>
-<tr><td>Official reporting (DHIS2)</td><td>Mapping, approval, sending and reconciliation steps, tested with a stand-in. DHIS2 is software many health authorities use for routine reports.</td><td><span class="tag p">Partly built</span></td></tr>
+<tr><td>Sign-in</td><td>OpenID Connect sign-in with signed proofs of identity that expire. An optional Keycloak service requires a password and a telephone code.</td><td><span class="tag p">Partly built</span></td></tr>
+<tr><td>Official reporting (DHIS2)</td><td>A trial run, then the import, then a read-back: a report is accepted only when DHIS2 holds exactly what was sent. Off by default and tested only with a stand-in.</td><td><span class="tag p">Partly built</span></td></tr>
+<tr><td>Disease notifications</td><td>A published message format, sent over HTTPS with a key or certificate, with safe repeats and receipts. A national installation can also receive it. Off by default and tested only with a stand-in.</td><td><span class="tag p">Partly built</span></td></tr>
 <tr><td>Message exchange</td><td>Repeated messages have no second effect, and gaps in the order are held back until resolved.</td><td><span class="tag p">Partly built</span></td></tr>
 <tr><td>Partner access</td><td>Test area, limited permissions, and second-person approval for live access.</td><td><span class="tag p">Partly built</span></td></tr>
 <tr><td>Files</td><td>CSV templates for loading lists, and CSV downloads of reports.</td><td><span class="tag b">Built</span></td></tr>
 <tr><td>HL7 FHIR</td><td>No FHIR interface exists. FHIR is a widely used format for exchanging health records.</td><td><span class="tag n">Planned</span></td></tr>
 <tr><td>Accessibility</td><td>Automated checks against WCAG A and AA rules on 322 page views found no violations. No manual review has been done.</td><td><span class="tag p">Partly built</span></td></tr>
 </tbody></table>
-<p>An important rule applies to every connection. A message that arrived is not the same as a report that was accepted. The platform treats a report as accepted only when the receiver’s own summary matches what was sent.</p>
+<p>An important rule applies to every connection. A message that arrived is not the same as a report that was accepted. The platform treats a report as accepted only when the receiver confirms what was sent.</p>
+<h3>Working with the systems a country already has</h3>
+<table class="keep" aria-label="Table 15. Fit with existing systems"><colgroup><col style="width:30%"><col style="width:70%"></colgroup><thead><tr><th class="cap" colspan="2">Table 15. Fit with existing systems</th></tr><tr><th>Existing system</th><th>How MEDISENTRIA fits</th></tr></thead><tbody>
+<tr><td>Hospital and clinic records</td><td>They stay the record of patient care. The platform needs only what surveillance requires. No direct connection exists yet.</td></tr>
+<tr><td>Laboratory systems</td><td>They stay the source of results. Results are entered and checked in the platform until a connection is agreed.</td></tr>
+<tr><td>DHIS2</td><td>It stays the home of routine national statistics. The platform can send it approved monthly totals.</td></tr>
+<tr><td>National registers</td><td>The official owner stays in charge of facilities, areas and people. The platform keeps versioned copies.</td></tr>
+<tr><td>Animal, agriculture and environment services</td><td>They keep their own systems. They receive referrals and return their findings.</td></tr>
+</tbody></table>
 </section>
-<section class=""><h2 id="country">11  Configuring for another country</h2>
+<section class=""><h2 id="country">12  Configuring for another country</h2>
 <p>One installation serves one country. The Cameroon profile is the default. An operator can set another country when the system is installed, and the package is tested automatically with a second country profile.</p>
-<table class="keep plain" aria-label="Table 13. What can be configured"><colgroup><col style="width:34%"><col style="width:36%"><col style="width:30%"></colgroup><thead><tr><th class="cap" colspan="3">Table 13. What can be configured</th></tr><tr><th>Set at installation</th><th>Set in the application, with second-person approval</th><th>Fixed on purpose</th></tr></thead><tbody>
+<table class="keep plain" aria-label="Table 16. What can be configured"><colgroup><col style="width:34%"><col style="width:36%"><col style="width:30%"></colgroup><thead><tr><th class="cap" colspan="3">Table 16. What can be configured</th></tr><tr><th>Set at installation</th><th>Set in the application, with second-person approval</th><th>Fixed on purpose</th></tr></thead><tbody>
 <tr><td><ul><li>Country name, time zone and currency</li><li>Organisation responsible for the data, and its contact</li><li>Applicable privacy law and authority names</li><li>Permitted backup locations</li><li>Whether an unlicensed facility’s disease notification is flagged or blocked</li></ul></td><td><ul><li>Regions, districts and health areas</li><li>Case rules and alert thresholds</li><li>Vaccine schedules and programme definitions</li><li>Code sets, forms and workflows</li><li>Policy values, such as when data counts as out of date</li></ul></td><td><ul><li>Separation between organisations</li><li>No self-approval</li><li>Audit trail</li><li>Small-number limit never below five</li><li>No patient-level data in research output</li></ul></td></tr>
 </tbody></table>
 <p>Limits remain. The application is available in English and French only, and the French wording has not been reviewed by a native speaker. Some public pages and samples are written around Cameroon. Entering the name of a law does not make the system comply with it: legal review is needed in each country.</p>
 </section>
-<section class=""><h2 id="hosting">12  Hosting and deployment</h2>
+<section class="new"><h2 id="hosting">13  Hosting and deployment</h2>
 <p>There are three ways to run the platform. They differ in purpose, not only in size.</p>
-<!-- UPDATE-AFTER-MERGE: optional Keycloak sign-in with an installer -->
 <figure><svg id="fig-host" viewBox="0 0 680 268" role="img" aria-labelledby="fig-host-t fig-host-d"><title id="fig-host-t">Hosting options</title><desc id="fig-host-d">Three options: a demonstration, available now; a single server package, built but not used live; and a national two-site design, planned.</desc>
 <rect x="2" y="2" width="216" height="262" rx="6" fill="#FFFFFF" stroke="#073656" stroke-width="1.6"/>
 <text x="16" y="27" font-size="14" font-weight="700" fill="#073656">Demonstration</text>
@@ -832,7 +902,7 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <text x="246" y="27" font-size="14" font-weight="700" fill="#073656">Single server</text>
 <text x="246" y="45" font-size="11.8" font-weight="600" fill="#172B4D">Package built, not used live</text>
 <rect x="246" y="57" width="188" height="24" rx="6" fill="#E8F0FE" stroke="#073656" stroke-width="1"/>
-<text x="340" y="73.3" font-size="11.4" font-weight="600" fill="#073656" text-anchor="middle">Four containers</text>
+<text x="340" y="73.3" font-size="11.4" font-weight="600" fill="#073656" text-anchor="middle">Guided installer</text>
 <rect x="276" y="90" width="128" height="20" rx="3" fill="#F7F5F0" stroke="#64748B" stroke-width="1"/>
 <text x="340" y="104.3" font-size="11.2" fill="#172B4D" text-anchor="middle">Web server</text>
 <rect x="276" y="114" width="128" height="20" rx="3" fill="#F7F5F0" stroke="#64748B" stroke-width="1"/>
@@ -840,13 +910,13 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <rect x="276" y="138" width="128" height="20" rx="3" fill="#F7F5F0" stroke="#64748B" stroke-width="1"/>
 <text x="340" y="152.3" font-size="11.2" fill="#172B4D" text-anchor="middle">Database</text>
 <circle cx="250" cy="176" r="2" fill="#073656"/>
-<text x="259" y="180" font-size="11.4" fill="#172B4D">Real sign-in service needed</text>
+<text x="259" y="180" font-size="11.4" fill="#172B4D">Sign-in service included</text>
 <circle cx="250" cy="193" r="2" fill="#073656"/>
-<text x="259" y="197" font-size="11.4" fill="#172B4D">HTTPS with your certificate</text>
+<text x="259" y="197" font-size="11.4" fill="#172B4D">Automatic certificate</text>
 <circle cx="250" cy="210" r="2" fill="#073656"/>
 <text x="259" y="214" font-size="11.4" fill="#172B4D">Encrypted backups</text>
 <circle cx="250" cy="227" r="2" fill="#073656"/>
-<text x="259" y="231" font-size="11.4" fill="#172B4D">Restore drill script</text>
+<text x="259" y="231" font-size="11.4" fill="#172B4D">Weekly restore test</text>
 <circle cx="250" cy="244" r="2" fill="#073656"/>
 <text x="259" y="248" font-size="11.4" fill="#172B4D">No automatic second site</text>
 <rect x="462" y="2" width="216" height="262" rx="6" fill="#FFFFFF" stroke="#073656" stroke-width="1.6" stroke-dasharray="2 3"/>
@@ -870,26 +940,25 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <text x="489" y="231" font-size="11.4" fill="#172B4D">Measured national load</text>
 <circle cx="480" cy="244" r="2" fill="#073656"/>
 <text x="489" y="248" font-size="11.4" fill="#172B4D">Provider not chosen</text>
-</svg><figcaption><b>Figure 6.</b> Hosting options. Solid outline: available. Dashed outline: built but not used live. Dotted outline: planned.</figcaption></figure>
+</svg><figcaption><b>Figure 7.</b> Hosting options. Solid outline: available. Dashed outline: built but not used live. Dotted outline: planned.</figcaption></figure>
 <p><b>Demonstration.</b> The real application with invented data. Anyone with the secret link can sign in as any invented user, so it must never hold real information. A server with 4 GB of memory and 20 GB of disk is a sensible starting point, not a measured minimum.</p>
-<p><b>Single server.</b> A package with four containers: web server, application, database, and a one-time step that prepares the database. It includes HTTPS, encrypted backup and a script that proves a backup can be restored. It is installed and tested automatically on a temporary machine. It has not been used on real hosting, and it does not provide a sign-in service, monitoring or a second site.</p>
+<p><b>Single server.</b> A guided installer sets up the web server, application, database and an optional sign-in service. It obtains the security certificate, makes an encrypted backup every day, proves every week that a backup can be restored, and returns to the earlier version by itself if an update fails. It is installed and tested automatically on a temporary machine. It has not been used on real hosting, and it does not provide alarms to a telephone or a second site.</p>
 <p><b>National, two sites.</b> The specification calls for a main site and an independent recovery site, both inside the country, with data, backups and keys kept there. The provider and design have not been chosen. The platform has not been tested under national load, and recovery at a second site has not been rehearsed.</p>
-<p>The operator is responsible for the server, certificates, the sign-in service, monitoring, backups at a second location and support staff.</p>
+<p>The operator is responsible for the server, staff accounts, daily checks, backups at a second location and support staff.</p>
 </section>
-<section class="new"><h2 id="status">13  Current status and limits</h2>
+<section class="new"><h2 id="status">14  Current status and limits</h2>
 <p class="lede">The platform is ready to demonstrate with invented data. It is not ready for real patients or official reporting.</p>
-<table class="keep" aria-label="Table 14. Built, partly built and planned"><colgroup><col style="width:18%"><col style="width:82%"></colgroup><thead><tr><th class="cap" colspan="2">Table 14. Built, partly built and planned</th></tr><tr><th>State</th><th>What it covers</th></tr></thead><tbody>
-<tr><td><span class="tag b">Built</span></td><td>Access control and second-person approval. Separation between organisations. Audit trail. Case classification and counting. Small-number protection. Dashboards at four levels. Programme and response workflows. English and French screens. Demonstration installation.</td></tr>
-<tr><td><span class="tag p">Partly built</span></td><td>Disease notifications (prepared, not sent). Government reporting and other outside connections (test stand-ins). Sign-in with a real service. Offline work (server side only). Report filters, details and downloads. Single-server package (tested, not used live).</td></tr>
+<table class="keep" aria-label="Table 17. Built, partly built and planned"><colgroup><col style="width:18%"><col style="width:82%"></colgroup><thead><tr><th class="cap" colspan="2">Table 17. Built, partly built and planned</th></tr><tr><th>State</th><th>What it covers</th></tr></thead><tbody>
+<tr><td><span class="tag b">Built</span></td><td>Access control and second-person approval. Separation between organisations. Audit trail. Case classification and counting. Laboratory evidence checks. Automatic human and animal alerts. Small-number protection. Dashboards at four levels. Programme and response workflows. English and French screens. Demonstration installation.</td></tr>
+<tr><td><span class="tag p">Partly built</span></td><td>Sending disease notifications and DHIS2 reporting (built, switched off, tested against stand-ins). Other outside connections (test stand-ins). Offline work (server side only). Single-server package with sign-in service (tested, not used live).</td></tr>
 <tr><td><span class="tag n">Planned</span></td><td>National two-site hosting and recovery. National load testing. Manual accessibility review. FHIR interface. Digital signing of code releases. Advanced forecasting, only if evidence supports it.</td></tr>
 </tbody></table>
-<!-- UPDATE-AFTER-MERGE: list and export work -->
 <h3>How complete is it?</h3>
 <p>The project tracks 334 formal acceptance items. None is marked as passed. At the time of writing, 260 are partly met, 55 are open and 19 are blocked, often because they need an outside owner.</p>
-<p>A more detailed internal check on 22 December 2026 covered the 14 first-phase modules, counting the national dashboard as one of them. Of 431 requirements, 185 were met with a test, 3 were built but untested, 128 were partly met, 100 were missing and 15 needed an outside owner. Some gaps have been closed since then, but the count has not been repeated. It was an engineering check, not an independent review.</p>
+<p>A more detailed internal check on 22 December 2026 covered the 14 first-phase modules, counting the national dashboard as one of them. Of 431 requirements, 185 were met with a test, 3 were built but untested, 128 were partly met, 100 were missing and 15 needed an outside owner. Many of these gaps have been closed since then, but the count has not been repeated. It was an engineering check, not an independent review.</p>
 <h3>The eight national release gates</h3>
 <p>A release gate is a formal approval that must be given before live use. All eight are open. The people who will decide have not yet been named.</p>
-<table class="" aria-label="Table 15. Release gates"><colgroup><col style="width:21%"><col style="width:37%"><col style="width:31%"><col style="width:11%"></colgroup><thead><tr><th class="cap" colspan="4">Table 15. Release gates</th></tr><tr><th>Gate</th><th>What must be shown</th><th>Who must supply it</th><th>Status</th></tr></thead><tbody>
+<table class="" aria-label="Table 18. Release gates"><colgroup><col style="width:21%"><col style="width:37%"><col style="width:31%"><col style="width:11%"></colgroup><thead><tr><th class="cap" colspan="4">Table 18. Release gates</th></tr><tr><th>Gate</th><th>What must be shown</th><th>Who must supply it</th><th>Status</th></tr></thead><tbody>
 <tr><td>1. Architecture</td><td>Reviewed design, sources and rights to use them</td><td>Architecture lead and legal reviewer</td><td>OPEN</td></tr>
 <tr><td>2. Clinical and public health</td><td>Approved case definitions, rules and vaccine schedule</td><td>Health authority and independent clinical reviewers</td><td>OPEN</td></tr>
 <tr><td>3. Finance</td><td>Scheme rules and controls. These belong to a separate finance product but remain part of the national programme</td><td>Finance leads and independent reviewer</td><td>OPEN</td></tr>
@@ -900,8 +969,10 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <tr><td>8. Completeness</td><td>Every requirement traced to working, tested software</td><td>Product and quality leads, subject reviewers</td><td>OPEN</td></tr>
 </tbody></table>
 <div class="note"><p><b>What this paper does not claim.</b> No ministry has mandated or endorsed MEDISENTRIA. It has no certification. It has no live users, and no health outcome has been measured.</p></div>
+<h3>What this paper leaves out</h3>
+<p>Prices, licence terms, training and support arrangements are not covered here. They depend on the scope a country chooses and belong in a separate proposal. Outside statistics are also left out of this edition.</p>
 </section>
-<section class=""><h2 id="roadmap">14  Roadmap to live use</h2>
+<section class=""><h2 id="roadmap">15  Roadmap to live use</h2>
 <p>The path below shows the order of work. It gives no dates, because the later steps depend on decisions by others.</p>
 <figure><svg id="fig-road" viewBox="0 0 680 194" role="img" aria-labelledby="fig-road-t fig-road-d"><title id="fig-road-t">Roadmap to live use</title><desc id="fig-road-d">Six stages without dates: demonstrate now, name owners, supply content, connect and test, approve, and first live use.</desc>
 <path class="c" d="M4 40H676" fill="none" stroke="#073656" stroke-width="2"/>
@@ -953,12 +1024,12 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <text x="178" y="184" font-size="11.3" fill="#172B4D">still to do</text>
 <path d="M272 172L280 180L272 188L264 180Z" fill="#F0A640" stroke="#08202B" stroke-width="1.5"/>
 <text x="287" y="184" font-size="11.3" fill="#172B4D">decision by outside owners; nothing goes live before it</text>
-</svg><figcaption><b>Figure 7.</b> Order of work from demonstration to first live use.</figcaption></figure>
-<table class="keep" aria-label="Table 16. What each step needs"><colgroup><col style="width:20%"><col style="width:56%"><col style="width:24%"></colgroup><thead><tr><th class="cap" colspan="3">Table 16. What each step needs</th></tr><tr><th>Step</th><th>Main work</th><th>Who leads</th></tr></thead><tbody>
+</svg><figcaption><b>Figure 8.</b> Order of work from demonstration to first live use.</figcaption></figure>
+<table class="keep" aria-label="Table 19. What each step needs"><colgroup><col style="width:20%"><col style="width:56%"><col style="width:24%"></colgroup><thead><tr><th class="cap" colspan="3">Table 19. What each step needs</th></tr><tr><th>Step</th><th>Main work</th><th>Who leads</th></tr></thead><tbody>
 <tr><td>Now: demonstrate</td><td>Show the platform with invented data. Agree which modules come first. The project’s advice is to begin with the first-phase modules only.</td><td>Project owner with interested authorities</td></tr>
 <tr><td>1. Name owners</td><td>Name the data controller, the owner of each gate, and support and incident contacts.</td><td>Government and project owner</td></tr>
 <tr><td>2. Supply content</td><td>Provide official case definitions, thresholds, vaccine schedule, reporting calendar, areas, facilities and populations.</td><td>Health authority</td></tr>
-<tr><td>3. Connect and test</td><td>Connect the sign-in service and reporting route. Set up approved hosting. Run load, recovery and independent security tests. Review the French wording.</td><td>Operator, partners and independent testers</td></tr>
+<tr><td>3. Connect and test</td><td>Set up sign-in, and connect the notification and reporting routes. Set up approved hosting. Run load, recovery and independent security tests. Review the French wording.</td><td>Operator, partners and independent testers</td></tr>
 <tr><td>4. Approve</td><td>Each gate owner records a written decision.</td><td>Eight gate owners</td></tr>
 <tr><td>5. First live use</td><td>Begin with a small, supervised group and written approval. Widen only after review.</td><td>Health authority and operator</td></tr>
 </tbody></table>
@@ -966,6 +1037,7 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <ul><li>Which organisation will be legally responsible for the data?</li>
 <li>Which diseases and districts would come first?</li>
 <li>Which existing systems must be connected, and who owns them?</li>
+<li>Will the animal health, agriculture and environment services take part, and what will each share?</li>
 <li>Where may data and backups be stored?</li>
 <li>Who will train and support users in facilities and districts?</li></ul>
 </section>
@@ -983,26 +1055,26 @@ dl{margin:0}dl div{display:grid;grid-template-columns:44mm 1fr;gap:4mm;padding:1
 <div><dt>HTTPS</dt><dd>The secure form of a web connection.</dd></div>
 <div><dt>ICD, LOINC, SNOMED CT</dt><dd>International code lists for diseases, laboratory tests and clinical terms.</dd></div>
 <div><dt>Interoperability</dt><dd>The ability of systems to exchange information and understand it the same way.</dd></div>
-<div><dt>One Health</dt><dd>An approach that considers human, animal and environmental health together.</dd></div>
+<div><dt>One Health</dt><dd>An approach that treats the health of people, animals, plants and the environment as connected.</dd></div>
 <div><dt>OpenID Connect</dt><dd>A standard that lets one service prove a person’s identity to another.</dd></div>
+<div><dt>Referral</dt><dd>Passing a checked signal to the authority responsible for it.</dd></div>
 <div><dt>Release gate</dt><dd>A formal approval required before live use.</dd></div>
 <div><dt>Stand-in</dt><dd>A labelled test substitute for a real outside system.</dd></div>
+<div><dt>Warning signal</dt><dd>A report of something unusual in people, animals, plants or the environment. It is not a confirmed case.</dd></div>
 <div><dt>Surveillance</dt><dd>Continuous collection, checking and use of health information in order to act.</dd></div>
-<div><dt>Two-step sign-in</dt><dd>A sign-in that needs a second proof, such as a code, as well as a password.</dd></div>
+<div><dt>Two-step sign-in</dt><dd>A sign-in that needs a password and a second proof, such as a code.</dd></div>
 </dl></section>
 <section class=""><h2 id="sources">Sources</h2>
-<p>Statements about the platform come from the project’s own code and documents as they stood on 23 December 2026. The main ones are listed by their location in the project repository.</p>
+<p>Statements about the platform come from the project’s own code and documents as they stood on 23 December 2026. The main ones are listed by their location in the project repository. No outside publication is cited.</p>
 <ul>
-<li>Requirements and phases: docs/specifications/v3.14.0, including the acceptance list in traceability.csv</li>
-<li>Check of first-phase requirements: docs/engineering/current-phase-requirements-2026-12-22.md</li>
-<li>Internal audit: docs/engineering/full-audit-2026-12-22.md</li>
+<li>Requirements and phases: docs/specifications/v3.14.0</li>
+<li>Internal checks: current-phase-requirements and full-audit, 22 December 2026, in docs/engineering</li>
 <li>Release gates and known risks: docs/release/gate-evidence.md and known-risks.md</li>
-<li>Installation: docs/release/demonstration.md, deployment-package.md and country-profile.md</li>
-<li>Access rules and dashboards: docs/ui-ux/permissions.md and dashboards.md</li>
-<li>Policy values: docs/engineering/policy-settings.md</li>
+<li>Installation: DEPLOYMENT-GUIDE.md and country-profile.md in docs/release</li>
+<li>Outside connections: two guides in docs/release</li>
+<li>Access rules and policy values: docs/ui-ux/permissions.md and docs/engineering/policy-settings.md</li>
 <li>Technology versions: build.gradle, apps/web/package-lock.json and the deploy folder</li>
 </ul>
-<p>No outside publication is cited in this edition.</p>
 <h3>Publisher and contact</h3>
 <p><b>Opes Health Systems</b><br>Douala, Cameroon<br>Website: <a href="https://www.opeshealthsystems.com">www.opeshealthsystems.com</a><br>Email: <a href="mailto:medisentria@opeshealthsystems.com">medisentria@opeshealthsystems.com</a><br>Telephone: +237 670 41 62 38</p>
 </section>

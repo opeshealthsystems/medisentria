@@ -274,4 +274,32 @@ class GovernmentReportingServiceIntegrationTest extends FoundationTestBase {
         svc.decide(c.as(c.officer()), full, UUID.randomUUID(), "ZERO_ATTESTATION", "ATTESTED", "check:z");
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.approve(c.as(c.reviewer()), full));
     }
+
+    @Test void figuresBelongToTheNamedMonthAndAreaAndAreasNeverOverlap() {
+        Ctx c = ctx(); configureSources(c); UUID t = c.tenant(), v = UUID.randomUUID();
+        adminSql("insert into geography_version(tenant_id,version_id,country_code,authority_ref,effective_from,source_hash,imported_by) values (?,?,'CM','authority:syn','2024-01-01',repeat('a',64),'fixture')", t, v);
+        for (String[] u : new String[][] { { "R1", "REGION", null }, { "R2", "REGION", null }, { "D1", "DISTRICT", "R1" }, { "D2", "DISTRICT", "R2" } })
+            adminSql("insert into geography_unit(tenant_id,version_id,code,level,name,parent_code,valid_from) values (?,?,?,?,?,?,'2020-01-01')", t, v, u[0], u[1], "Name " + u[0], u[2]);
+        adminSql("insert into geography_event(tenant_id,version_id,state,actor,approval_ref) values (?,?,'PUBLISHED','fixture','fixture:approval')", t, v);
+        UUID person = UUID.randomUUID(); adminSql("insert into imm_person(tenant_id,person_id,given_name,family_name,birth_date,gender,family_key,created_by) values (?,?,'Syn','Person','2020-01-01','unknown','PRSN','fixture')", t, person);
+        UUID[] f = { UUID.randomUUID(), UUID.randomUUID() };
+        for (int i = 0; i < 2; i++) {
+            adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,1,?,'authority:syn','SYNTHETIC','lic:syn',current_date+30,?,'rep:syn','fixture')", t, f[i], code(f[i]), "D" + (i + 1));
+            adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'ACTIVATED','fixture')", t, f[i]);
+            // Seven doses in October at the first facility and nine at the second, and one each in November.
+            for (int n = 0; n < (i == 0 ? 8 : 10); n++)
+                adminSql("insert into imm_dose(tenant_id,dose_id,person_id,schedule_id,vaccine_code,dose_number,administered_at,facility_ref,source,evidence_ref,recorded_by) select ?,?,?,schedule_id,'PENTA',1,?::timestamptz,?,'ADMINISTERED','ev:d','fixture' from imm_schedule where tenant_id=? limit 1",
+                    t, UUID.randomUUID(), person, n == 0 ? "2026-11-10 12:00Z" : "2026-10-10 12:00Z", "facility:" + f[i], t);
+        }
+        UUID m = UUID.randomUUID();
+        svc.proposeMapping(c.as(c.admin()), new MappingCommand(m, "area-v1", "mock:accept", List.of(new Element("IMMUNISATION_ACTIVE_DOSES", "DE_A")))); svc.decideMapping(c.as(c.reviewer()), m, "APPROVE", "approval:map");
+        java.util.function.BiFunction<String, String, ReportView> prepare = (unit, month) -> svc.prepare(c.as(c.officer()), UUID.randomUUID(), m, month, unit, Instant.now().plusSeconds(86400));
+        assertEquals(7L, prepare.apply("area:R1", "2026-10").values().getFirst().value());
+        assertEquals(9L, prepare.apply("area:D2", "2026-10").values().getFirst().value());
+        assertThrows(FoundationExceptions.Conflict.class, () -> prepare.apply("area:D1", "2026-10"), "the region already counts its district");
+        assertThrows(FoundationExceptions.Conflict.class, () -> prepare.apply("area:R2", "2026-10"));
+        assertThrows(FoundationExceptions.Conflict.class, () -> prepare.apply("facility:" + f[0], "2026-10"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> prepare.apply("area:NOWHERE", "2026-09"));
+        assertEquals(2L, prepare.apply("orgunit:n", "2026-11").values().getFirst().value());
+    }
 }

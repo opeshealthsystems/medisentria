@@ -308,14 +308,15 @@ public class SurveillanceService {
         + "(coalesce((select e.state='ACTIVATED' from facility_event e where e.tenant_id=s.tenant_id and e.facility_ref=s.facility_id order by e.revision desc, e.seq desc limit 1),false)"
         + " and coalesce((select f.licence_expiry>=current_date from facility_submission f where f.tenant_id=s.tenant_id and f.facility_ref=s.facility_id order by f.revision desc limit 1),false)) as facility_eligible," + NotificationDeliveryService.COLUMNS
         + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id" + NotificationDeliveryService.JOIN;
-    private final RowMapper<NotificationView> N_MAP = (rs, i) -> {
+    private final RowMapper<NotificationView> N_MAP = this::notificationRow;
+    private NotificationView notificationRow(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
         Instant deadline = rs.getObject("deadline", java.time.OffsetDateTime.class).toInstant();
         String state = rs.getString("state");
         boolean open = !Set.of("ACKNOWLEDGED", "WITHDRAWN").contains(state);
         return new NotificationView(rs.getObject("notification_id", UUID.class), rs.getObject("signal_id", UUID.class), rs.getString("recipient_ref"), rs.getString("legal_basis"),
             deadline, rs.getInt("notification_version"), state, rs.getString("route"), rs.getString("receipt_ref"), open && deadline.isBefore(Instant.now()), rs.getString("created_by"), rs.getBoolean("facility_eligible"),
-            this.delivery.configured(rs.getObject("n_tenant", UUID.class)), this.delivery.map(rs));
-    };
+            delivery.configured(rs.getObject("n_tenant", UUID.class)), delivery.map(rs));
+    }
 
     @Transactional
     public NotificationView prepare(Principal p, PrepareCommand c) {

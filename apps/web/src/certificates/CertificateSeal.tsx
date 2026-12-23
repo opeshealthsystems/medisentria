@@ -19,9 +19,9 @@ export function OfficialEmblem({ x, y, scale, line, field }: { x: number; y: num
  * The seal of the certificate. It fills the width it is given. Below 120 px the tiny text is left out on screens, because it could only blur; paper always has it.
  * live: the woven bands turn against each other and follow the finger or the tilt of the phone, and the 60 beads count the seconds. A screenshot stands still.
  * band: a second ink for the woven bands (UV layer).
- * The words on it are decoration here: the certificate says in ordinary text that it is a test.
+ * test: the tiny ring says so. The words on it are decoration here: the certificate says in ordinary text whether it is a test or who issued it.
  */
-export function CertificateSeal({ ink, paper, lang, number, fingerprint, live = false, band = ink }: { ink: string; paper: string; lang: string; number: string; fingerprint: string; live?: boolean; band?: string }) {
+export function CertificateSeal({ ink, paper, lang, number, fingerprint, live = false, band = ink, test = true }: { ink: string; paper: string; lang: string; number: string; fingerprint: string; live?: boolean; band?: string; test?: boolean }) {
   const id = useId(), box = useRef<HTMLDivElement>(null), [second, setSecond] = useState(() => new Date().getSeconds());
   const pattern = useMemo(() => own(fingerprint), [fingerprint]);
   useEffect(() => {
@@ -46,7 +46,7 @@ export function CertificateSeal({ ink, paper, lang, number, fingerprint, live = 
         <g fill={paper} fontWeight="700" textAnchor="middle"><text fontSize="27" letterSpacing="5"><textPath href={`#${id}a`} startOffset="50%">MEDISENTRIA</textPath></text>
           <text fontSize={lang === 'fr' ? 16 : 17.5} letterSpacing="1"><textPath href={`#${id}b`} startOffset="50%">{certText(lang, 'sealText')}</textPath></text></g>
         <g>{beads.map((b, i) => <circle key={i} cx={b.x} cy={b.y} r={i % 5 ? 2 : 3.2} fill={on(i) ? ink : paper} stroke={ink} strokeWidth=".8" />)}</g>
-        <text className="cert-seal__tiny" fontSize="6" fill={ink}><textPath href={`#${id}c`} textLength="548" lengthAdjust="spacing">{`${number} TEST NOT VALID FOR TRAVEL `.repeat(3)}</textPath></text>
+        <text className="cert-seal__tiny" fontSize="6" fill={ink}><textPath href={`#${id}c`} textLength="548" lengthAdjust="spacing">{`${number} ${test ? 'TEST NOT VALID FOR TRAVEL' : 'CERTIFICATE OF VACCINATION'} `.repeat(3)}</textPath></text>
         <path d={pattern} fill="none" stroke={band} strokeWidth=".6" />
         <circle cx="200" cy="200" r="73" fill={ink} /><circle cx="200" cy="200" r="70" fill="none" stroke={paper} strokeWidth="1.2" />
         <OfficialEmblem x={200} y={200} scale={0.45} line={paper} field={ink} />

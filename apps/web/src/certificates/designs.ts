@@ -20,7 +20,9 @@ export function design(code: string | null | undefined): Design {
 
 /** What a card shows. Null fields are printed as "not stated", never left out. */
 export interface CertificateData { number: string; diseaseCode: string; international: boolean; holderName: string; birthDate: string; sex: string | null; nationality: string | null; documentNumber: string | null; guardianName: string | null; productName: string; manufacturer: string;
-  batchRef: string; doseNumber: number; givenOn: string; clinicianName: string; institutionCode: string; institutionName: string; validFrom: string; validTo: string | null; issuedOn: string; signatureEnds: string; keyId: string; fingerprint: string; signedText: string; state: string }
+  batchRef: string; doseNumber: number; givenOn: string; clinicianName: string; institutionCode: string; institutionName: string; validFrom: string; validTo: string | null; issuedOn: string; signatureEnds: string; keyId: string; fingerprint: string; signedText: string; state: string;
+  /** false only for a live certificate, which names its issuer. Anything else is shown as a test. */
+  test?: boolean; issuerNameEn?: string | null; issuerNameFr?: string | null; issuerCountry?: string | null }
 
 /** Examples for the public page: an invented person, and a code that no check accepts. */
 export function specimen(code: string, i: number): CertificateData {

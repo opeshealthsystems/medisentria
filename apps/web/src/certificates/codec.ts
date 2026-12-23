@@ -1,7 +1,9 @@
 /** Reads and checks a vaccination certificate in the browser. Nothing is sent anywhere: the only input besides the QR text is the public list of keys and cancelled fingerprints. */
-export interface Trust { configured: boolean; test: boolean; asOf: string; keys: { keyId: string; publicKey: string }[]; cancelled: string[]; institutions: { code: string; name: string }[]; products: { productId: string; name: string; manufacturer: string }[] }
+/** test: this key only ever signed tests. The issuer is stated for live keys. */
+export interface TrustedKey { keyId: string; publicKey: string; test?: boolean; issuerNameEn?: string | null; issuerNameFr?: string | null }
+export interface Trust { configured: boolean; test: boolean; asOf: string; keys: TrustedKey[]; cancelled: string[]; institutions: { code: string; name: string }[]; products: { productId: string; name: string; manufacturer: string }[] }
 export interface Reading { name: string; birthDate: string; sex: string | null; nationality: string | null; documentNumber: string | null; guardian: string | null; productId: string; disease: string | null; product: string | null; manufacturer: string | null;
-  givenOn: string; clinician: string | null; institutionCode: string | null; institution: string | null; batch: string; validFrom: string | null; validTo: string | null; signatureEnds: string; test: boolean }
+  givenOn: string; clinician: string | null; institutionCode: string | null; institution: string | null; batch: string; validFrom: string | null; validTo: string | null; signatureEnds: string; test: boolean; issuerNameEn: string | null; issuerNameFr: string | null; issuerCountry: string | null }
 export type Verdict = 'VALID' | 'NOT_YET_VALID' | 'EXPIRED' | 'RENEW' | 'CANCELLED' | 'NOT_GENUINE' | 'NOT_A_CERTIFICATE';
 export interface Result { verdict: Verdict; reading: Reading | null; fingerprint: string | null }
 
@@ -72,6 +74,11 @@ function byteString(b: Uint8Array): number[] { const n = b.length; return [...(n
 const text = (m: Map<number | string, Cbor>, k: string) => { const v = m.get(k); return typeof v === 'string' ? v : null; };
 const isMap = (v: Cbor | undefined): v is Map<number | string, Cbor> => v instanceof Map;
 
+/** Codes ISO 3166 leaves free for private use, "XX" among them: no country ever has one. */
+const NO_COUNTRY = /^(AA|Q[M-Z]|X[A-Z]|ZZ)$/;
+/** The country a certificate says it was issued by, read from its signed content; null for a test. This alone tells a test from a live certificate: the server's word is not asked. */
+export const signedCountry = (iss: unknown): string | null => (typeof iss === 'string' && /^[A-Z]{2}$/.test(iss) && !NO_COUNTRY.test(iss) ? iss : null);
+
 /** today as yyyy-mm-dd on the checker's own clock. */
 export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -89,20 +96,23 @@ export async function check(raw: string, trust: Trust, now = new Date()): Promis
     const kid = header.get(4);
     const keys = trust.keys.filter((k) => kid instanceof Uint8Array && k.keyId === hex(kid));
     const signed = Uint8Array.from([0x84, 0x6a, ...new TextEncoder().encode('Signature1'), ...byteString(guarded), 0x40, ...byteString(payload)]);
-    let genuine = false;
+    let by: TrustedKey | null = null;
     for (const k of keys) {
       const key = await crypto.subtle.importKey('spki', fromBase64(k.publicKey) as BufferSource, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-      if (await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, signature as BufferSource, signed as BufferSource)) genuine = true;
+      if (await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, signature as BufferSource, signed as BufferSource)) by = k;
     }
-    if (!genuine) return no;
+    if (!by) return no;
     const claims = cbor(payload); if (!isMap(claims)) return no;
+    const country = signedCountry(claims.get(1));
+    if (country && (by.test ?? trust.test ?? true)) return no; // a key for tests can never make a live certificate, whatever the content says
     const hcert = claims.get(-260); if (!isMap(hcert)) return no;
     const [kind, body] = [...hcert.entries()][0] ?? []; if (typeof kind !== 'number' || !isMap(body)) return no;
     const list = body.get('v'); const v = Array.isArray(list) ? list[0] : undefined; if (!isMap(v)) return no;
     const productId = text(v, 'vp') ?? '', code = text(v, 'is'), known = trust.products.find((p) => p.productId === productId), ends = Number(claims.get(4) ?? 0);
     const reading: Reading = { name: text(body, 'n') ?? '', birthDate: text(body, 'dob') ?? '', sex: text(body, 's'), nationality: text(body, 'ntl'), documentNumber: text(body, 'nid'), guardian: text(body, 'gn'), productId,
       disease: known?.name.split('|')[0] ?? null, product: known?.name.split('|').slice(1).join('|') ?? null, manufacturer: known?.manufacturer ?? null, givenOn: text(v, 'dt') ?? '', clinician: text(v, 'cn'), institutionCode: code,
-      institution: trust.institutions.find((x) => x.code === code)?.name ?? null, batch: text(v, 'bo') ?? '', validFrom: text(v, 'vls'), validTo: text(v, 'vle'), signatureEnds: new Date(ends * 1000).toISOString(), test: kind < 0 || trust.test };
+      institution: trust.institutions.find((x) => x.code === code)?.name ?? null, batch: text(v, 'bo') ?? '', validFrom: text(v, 'vls'), validTo: text(v, 'vle'), signatureEnds: new Date(ends * 1000).toISOString(), test: !country,
+      issuerNameEn: country ? by.issuerNameEn ?? null : null, issuerNameFr: country ? by.issuerNameFr ?? null : null, issuerCountry: country };
     const fingerprint = await fingerprintOf(qr), today = localDay(now);
     const verdict: Verdict = trust.cancelled.includes(fingerprint.slice(0, 32)) ? 'CANCELLED' : reading.validTo && today > reading.validTo ? 'EXPIRED' : now.getTime() >= ends * 1000 ? 'RENEW' : reading.validFrom && today < reading.validFrom ? 'NOT_YET_VALID' : 'VALID';
     return { verdict, reading, fingerprint };

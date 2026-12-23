@@ -36,6 +36,7 @@
 .cert-page__foot .cert-sign dd { height: 34px; border-bottom: 1px solid #33474F; }
 .cert-page__bar { position: absolute; left: 168px; right: 62px; bottom: 50px; min-height: 34px; background: #fff; display: flex; align-items: center; justify-content: center; gap: 18px; font-size: 14px; color: #33474F; }
 .cert-page__bar b, .cert-phone__bar b { color: #A3200F; }
+.cert-page__bar .cert-issuer, .cert-phone__bar .cert-issuer { color: var(--ink); font-weight: 700; }
 
 .cert-phone { width: 100%; max-width: 430px; border-radius: 14px; }
 .cert-phone__own { position: absolute; width: 160px; right: -46px; top: -34px; z-index: -1; }

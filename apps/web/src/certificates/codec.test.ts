@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fixture from './fixture.json';
-import { check, scanned, type Trust } from './codec';
+import live from './fixture.live.json';
+import { check, scanned, signedCountry, type Trust } from './codec';
 import { design, DISEASES } from './designs';
 import { rosette } from './art';
 
@@ -39,6 +40,29 @@ describe('checking a certificate signed by the server', () => {
     expect(scanned(fixture.text)).toEqual({ certificate: fixture.text });
     expect(scanned('https://demo.medisentria.com/verify#n=vc-7k4q-92xd')).toEqual({ number: 'VC-7K4Q-92XD' });
     expect(scanned('https://example.org/')).toBeNull();
+  });
+});
+
+describe('test or live is read from the signed content', () => {
+  const key = { keyId: live.keyId, publicKey: live.publicKey, test: false, issuerNameEn: 'Invented Ministry of Health', issuerNameFr: 'Ministère inventé de la Santé' };
+  const list = (over: Partial<Trust> = {}) => trust({ test: false, keys: [key, { keyId: fixture.keyId, publicKey: fixture.publicKey, test: true }], ...over });
+  it('names the issuer of a live certificate and does not call it a test', async () => {
+    const r = await check(live.text, list(), now);
+    expect(r.verdict).toBe('VALID');
+    expect(r.reading).toMatchObject({ test: false, issuerCountry: 'CM', issuerNameEn: 'Invented Ministry of Health', issuerNameFr: 'Ministère inventé de la Santé' });
+  });
+  it('still calls a test a test, whatever the server says', async () => {
+    for (const t of [list(), trust({ test: false }), trust({ test: false, keys: [{ keyId: fixture.keyId, publicKey: fixture.publicKey, test: false, issuerNameEn: 'X', issuerNameFr: 'X' }] })]) {
+      const r = await check(fixture.text, t, now);
+      expect(r.verdict).toBe('VALID'); expect(r.reading).toMatchObject({ test: true, issuerNameEn: null, issuerCountry: null });
+    }
+  });
+  it('refuses a certificate that claims to be live but was signed with a key for tests, or one nobody vouches for', async () => {
+    for (const k of [{ ...key, test: true }, { keyId: live.keyId, publicKey: live.publicKey }]) expect((await check(live.text, list({ test: true, keys: [k] }), now)).verdict).toBe('NOT_GENUINE');
+  });
+  it('knows which codes belong to no country', () => {
+    for (const c of ['XX', 'AA', 'QM', 'QZ', 'XA', 'ZZ', 'cm', 'CMR', '', null, undefined, 7]) expect(signedCountry(c), String(c)).toBeNull();
+    for (const c of ['CM', 'FR', 'QA', 'ZA']) expect(signedCountry(c)).toBe(c);
   });
 });
 

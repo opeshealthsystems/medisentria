@@ -31,19 +31,21 @@ export function Germ({ k, ink, size }: { k: GermKey; ink: string; size: number }
 function LiveSeal({ c, lang }: { c: CertificateData; lang: string }) {
   const [now, setNow] = useState(() => new Date()), d = design(c.diseaseCode);
   useEffect(() => { const h = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(h); }, []);
-  return <><CertificateSeal ink={d.ink} paper={d.paper} lang={lang} number={c.number} fingerprint={c.fingerprint} live /><p className="cert-live"><span>{certText(lang, 'liveNow')}</span><b className="cert-num">{now.toLocaleTimeString(lang === 'fr' ? 'fr-FR' : 'en-GB')}</b></p></>;
+  return <><CertificateSeal ink={d.ink} paper={d.paper} lang={lang} number={c.number} fingerprint={c.fingerprint} test={isTest(c)} live /><p className="cert-live"><span>{certText(lang, 'liveNow')}</span><b className="cert-num">{now.toLocaleTimeString(lang === 'fr' ? 'fr-FR' : 'en-GB')}</b></p></>;
 }
 
-const TINY = 'MEDISENTRIA TEST CERTIFICATE NOT VALID FOR TRAVEL ';
-const tiny = (width: number) => <text x="0" y="5.4" fontSize="3.4" letterSpacing=".25" textLength={width} lengthAdjust="spacing">{TINY.repeat(Math.round(width / 126))}</text>;
+/** Only a certificate that is plainly marked as live is shown without the test words. */
+const isTest = (c: CertificateData) => c.test !== false || c.state === 'SPECIMEN';
+const TINY = 'MEDISENTRIA TEST CERTIFICATE NOT VALID FOR TRAVEL ', TINY_LIVE = 'MEDISENTRIA CERTIFICATE OF VACCINATION ';
+const tiny = (width: number, test: boolean) => { const words = test ? TINY : TINY_LIVE; return <text x="0" y="5.4" fontSize="3.4" letterSpacing=".25" textLength={width} lengthAdjust="spacing">{words.repeat(Math.round(width / (words.length * 2.52)))}</text>; };
 /** The address people check at: the one this page is served from, so the demonstration and the live site each point to themselves. */
 export const checkAddress = () => `${window.location.host}/verify`;
 const numberLink = (n: string) => `${window.location.origin}/verify#n=${n}`;
 
 function useWords(lang: string, c: CertificateData) {
-  const t = (k: CertKey) => certText(lang, k), other = lang === 'fr' ? 'en' : 'fr', isTest = c.state !== 'SPECIMEN';
+  const t = (k: CertKey) => certText(lang, k), other = lang === 'fr' ? 'en' : 'fr';
   const sexKey = (c.sex ?? 'unknown').toLowerCase();
-  return { t, o: (k: CertKey) => (certText('en', k) === certText('fr', k) ? '' : certText(other, k)), warning: t(isTest ? 'test' : 'specimen'), sex: t(isCertKey(sexKey) ? sexKey : 'unknown'), from: c.validFrom || t('byRule'), until: c.validFrom ? c.validTo ?? t('life') : t('byRule') };
+  return { t, o: (k: CertKey) => (certText('en', k) === certText('fr', k) ? '' : certText(other, k)), foot: isTest(c) ? <b>{t(c.state === 'SPECIMEN' ? 'specimen' : 'test')}</b> : <span className="cert-issuer">{t('issuer')} {(lang === 'fr' ? c.issuerNameFr : c.issuerNameEn) ?? c.issuerCountry}</span>, sex: t(isCertKey(sexKey) ? sexKey : 'unknown'), from: c.validFrom || t('byRule'), until: c.validFrom ? c.validTo ?? t('life') : t('byRule') };
 }
 function Field({ k, value, lang, wide }: { k: CertKey; value: ReactNode; lang: string; wide?: boolean }) {
   const other = certText('en', k) === certText('fr', k) ? '' : certText(lang === 'fr' ? 'en' : 'fr', k);
@@ -71,19 +73,19 @@ export function CertificatePage({ c, lang }: { c: CertificateData; lang: string 
           <path d={art.own} strokeWidth=".5" opacity=".34" /><path d={art.beat} transform="translate(174 112)" opacity=".36" />
           <g transform="translate(300 220) scale(4.1)" strokeWidth="1.3" opacity=".08" dangerouslySetInnerHTML={{ __html: germ(d.key, d.ink) }} />
         </g>
-        <g transform="translate(174 150)" fill={d.ink}><path d="M0 0h881M0 8h881" stroke={d.ink} strokeWidth=".7" />{tiny(881)}</g>
+        <g transform="translate(174 150)" fill={d.ink}><path d="M0 0h881M0 8h881" stroke={d.ink} strokeWidth=".7" />{tiny(881, isTest(c))}</g>
       </svg>
       <div className="cert-page__in">
         <header><img src="/mark.svg" alt="" width="50" height="50" /><div><p className="cert-page__title">{w.t('title')}</p><p lang={lang === 'fr' ? 'en' : 'fr'}>{w.o('title')}</p></div><div className="cert-page__no"><span>{w.t('number')}</span><b className="cert-num">{c.number}</b></div></header>
         <div className="cert-page__name"><p className="cert-disease">{lang === 'fr' ? d.fr : d.en}{d.en !== d.fr && <small lang={lang === 'fr' ? 'en' : 'fr'}>{lang === 'fr' ? d.en : d.fr}</small>}</p><p className="cert-scope">{w.t(c.international ? 'intl' : 'natl')}</p></div>
         <div className="cert-page__body">
           <div><h3>{w.t('person')}</h3><dl>{f.person}</dl><h3>{w.t('vaccination')}</h3><dl>{f.vaccination}</dl></div>
-          <aside><QrCode text={c.signedText} size={174} label={w.t('v.title')} /><p>{w.t('scan')} <b>{checkAddress()}</b></p><div className="cert-germ"><Germ k={d.key} ink={d.ink} size={60} />{d.germEn && <span>{lang === 'fr' ? d.germFr : d.germEn}</span>}</div><div className="cert-page__seal"><CertificateSeal ink={d.ink} paper={d.paper} lang={lang} number={c.number} fingerprint={c.fingerprint} /></div></aside>
+          <aside><QrCode text={c.signedText} size={174} label={w.t('v.title')} /><p>{w.t('scan')} <b>{checkAddress()}</b></p><div className="cert-germ"><Germ k={d.key} ink={d.ink} size={60} />{d.germEn && <span>{lang === 'fr' ? d.germFr : d.germEn}</span>}</div><div className="cert-page__seal"><CertificateSeal ink={d.ink} paper={d.paper} lang={lang} number={c.number} fingerprint={c.fingerprint} test={isTest(c)} /></div></aside>
         </div>
         <div className="cert-page__foot"><dl><Field k="from" value={w.from} lang={lang} /><Field k="until" value={w.until} lang={lang} /><Field k="clinician" value={c.clinicianName} lang={lang} /><div className="cert-field cert-sign"><dt>{w.t('holder')}<i lang={lang === 'fr' ? 'en' : 'fr'}>{w.o('holder')}</i></dt><dd aria-hidden="true" /></div></dl>
           <div className="cert-small"><QrCode text={numberLink(c.number)} size={78} logo={false} label={w.t('phoneCode')} /></div></div>
       </div>
-      <p className="cert-page__bar"><b>{w.warning}</b>{c.keyId && <span className="cert-num">{w.t('issued')} {c.issuedOn} · {w.t('signedKey')} {c.keyId.slice(0, 4).toUpperCase()} · {w.t('codeEnds')} {c.signatureEnds}</span>}</p>
+      <p className="cert-page__bar">{w.foot}{c.keyId && <span className="cert-num">{w.t('issued')} {c.issuedOn} · {w.t('signedKey')} {c.keyId.slice(0, 4).toUpperCase()} · {w.t('codeEnds')} {c.signatureEnds}</span>}</p>
     </article>
   );
 }
@@ -98,15 +100,15 @@ export function CertificatePhone({ c, lang, live = false }: { c: CertificateData
       <svg className="cert-phone__own" aria-hidden="true" focusable="false" viewBox="0 0 160 160"><path d={art.own} fill="none" stroke={d.ink} strokeWidth=".6" opacity=".34" /></svg>
       <svg className="cert-phone__dna" aria-hidden="true" focusable="false" viewBox="0 0 48 1000" preserveAspectRatio="xMidYMin slice"><g fill="none" stroke={d.ink} strokeWidth=".6"><path d={art.strand.rungs} opacity=".32" /><path d={art.strand.sides} opacity=".5" /></g></svg>
       <header><img src="/mark.svg" alt="" width="34" height="34" /><p><b>{w.t('title')}</b><span>{w.t(c.international ? 'intl' : 'natl')}</span></p></header>
-      <svg className="cert-phone__line" aria-hidden="true" focusable="false" viewBox="0 0 390 36" preserveAspectRatio="xMidYMid slice"><path d={art.beat} fill="none" stroke={d.ink} strokeWidth=".6" opacity=".4" /><g transform="translate(0 28)" fill={d.ink}><path d="M0 0h390M0 8h390" stroke={d.ink} strokeWidth=".7" />{tiny(390)}</g></svg>
+      <svg className="cert-phone__line" aria-hidden="true" focusable="false" viewBox="0 0 390 36" preserveAspectRatio="xMidYMid slice"><path d={art.beat} fill="none" stroke={d.ink} strokeWidth=".6" opacity=".4" /><g transform="translate(0 28)" fill={d.ink}><path d="M0 0h390M0 8h390" stroke={d.ink} strokeWidth=".7" />{tiny(390, isTest(c))}</g></svg>
       <div className="cert-phone__in">
         <div className="cert-phone__name"><p className="cert-disease">{lang === 'fr' ? d.fr : d.en}{d.en !== d.fr && <small lang={lang === 'fr' ? 'en' : 'fr'}>{lang === 'fr' ? d.en : d.fr}</small>}</p><Germ k={d.key} ink={d.ink} size={76} /></div>
         <QrCode text={c.signedText} size={260} label={w.t('v.title')} /><p className="cert-num cert-phone__no">{c.number}</p>
         <dl className="cert-phone__valid"><div><dt>{w.t('from')}</dt><dd>{w.from}</dd></div><div><dt>{w.t('until')}</dt><dd>{w.until}</dd></div></dl>
         <H>{w.t('person')}</H><dl className="cert-phone__fields">{f.person}</dl><H>{w.t('vaccination')}</H><dl className="cert-phone__fields">{f.vaccination}<Field k="clinician" value={c.clinicianName} lang={lang} /></dl>
-        <div className="cert-phone__seal">{live ? <LiveSeal c={c} lang={lang} /> : <CertificateSeal ink={d.ink} paper={d.paper} lang={lang} number={c.number} fingerprint={c.fingerprint} />}</div>
+        <div className="cert-phone__seal">{live ? <LiveSeal c={c} lang={lang} /> : <CertificateSeal ink={d.ink} paper={d.paper} lang={lang} number={c.number} fingerprint={c.fingerprint} test={isTest(c)} />}</div>
       </div>
-      <p className="cert-phone__bar"><b>{w.warning}</b><span>{w.t('scan')} {checkAddress()}</span></p>
+      <p className="cert-phone__bar">{w.foot}<span>{w.t('scan')} {checkAddress()}</span></p>
     </article>
   );
 }

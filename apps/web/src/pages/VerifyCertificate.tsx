@@ -15,7 +15,8 @@ const saved = (): Trust | null => { try { const v = JSON.parse(localStorage.getI
 
 const TONE: Record<string, 'good' | 'wait' | 'bad'> = { VALID: 'good', NOT_YET_VALID: 'wait', EXPIRED: 'wait', RENEW: 'wait', UNKNOWN: 'wait', NOT_A_CERTIFICATE: 'wait', CANCELLED: 'bad', NOT_GENUINE: 'bad' };
 const ICON = { good: CircleCheck, wait: Clock, bad: CircleX };
-type Shown = Result | { verdict: Verdict | 'UNKNOWN'; number: string };
+/** test, for a number: said by the server only once the installation issues live certificates; before that the public list says it for all. */
+type Shown = Result | { verdict: Verdict | 'UNKNOWN'; number: string; test?: boolean };
 
 /** Finds a code in a picture. A small or a very large picture is tried at more than one size: a screenshot holds a small, dense code. */
 async function decode(source: CanvasImageSource, w: number, h: number, sizes: number[]): Promise<string | null> {
@@ -46,7 +47,7 @@ export function VerifyCertificate() {
   const byNumber = useCallback(async (n: string) => {
     setError(null);
     if (!NUMBER.test(n)) { setError('v.badNumber'); return; }
-    try { const r = await fetch(open(`certificate-status/${encodeURIComponent(n)}`)); if (!r.ok) throw new Error(); show({ verdict: ((await r.json()) as { state: Verdict | 'UNKNOWN' }).state, number: n }); } catch { setError('v.failed'); }
+    try { const r = await fetch(open(`certificate-status/${encodeURIComponent(n)}`)); if (!r.ok) throw new Error(); const v = (await r.json()) as { state: Verdict | 'UNKNOWN'; test?: boolean }; show({ verdict: v.state, number: n, test: v.test }); } catch { setError('v.failed'); }
   }, [show]);
   const take = useCallback(async (value: string) => {
     const s = scanned(value);
@@ -94,10 +95,11 @@ export function VerifyCertificate() {
         {error && <p className="ck__error" role="alert">{t(error)}</p>}
         {shown ? (<>
           <div className="ck__result" data-tone={tone}><Icon size={48} strokeWidth={2} aria-hidden="true" focusable="false" /><div><h2 ref={result} tabIndex={-1}>{t(`state.${shown.verdict}` as CertKey)}</h2><p>{t(`say.${shown.verdict}` as CertKey)}</p></div></div>
+          {'number' in shown && shown.verdict !== 'UNKNOWN' && (shown.test ?? trust?.test ?? true) && <p className="ck__test">{t('test')}</p>}
           {'number' in shown && <p><b className="cert-num">{shown.number}</b><br />{t('numberOnly')}</p>}
           {reading && (<>
             {reading.test && <p className="ck__test">{t('test')}</p>}
-            <dl className="ck__facts">{fact('name', reading.name)}{fact('birth', reading.birthDate)}{fact('document', reading.documentNumber)}{fact('vaccination', lang === 'fr' ? d.fr : d.en)}{fact('vaccine', reading.product ?? reading.productId)}{fact('batch', reading.batch)}{fact('given', reading.givenOn)}{fact('institution', [reading.institution, reading.institutionCode].filter(Boolean).join(', '))}{fact('from', reading.validFrom)}{fact('until', reading.validTo ?? t('life'))}</dl>
+            <dl className="ck__facts">{!reading.test && fact('issuer', [lang === 'fr' ? reading.issuerNameFr : reading.issuerNameEn, reading.issuerCountry].filter(Boolean).join(', '))}{fact('name', reading.name)}{fact('birth', reading.birthDate)}{fact('document', reading.documentNumber)}{fact('vaccination', lang === 'fr' ? d.fr : d.en)}{fact('vaccine', reading.product ?? reading.productId)}{fact('batch', reading.batch)}{fact('given', reading.givenOn)}{fact('institution', [reading.institution, reading.institutionCode].filter(Boolean).join(', '))}{fact('from', reading.validFrom)}{fact('until', reading.validTo ?? t('life'))}</dl>
             {shown && 'fingerprint' in shown && shown.fingerprint && <div className="ck__own"><svg viewBox="0 0 160 160" role="img" aria-label={t('v.rosette')}><path d={rosette(80, 80, 78, shown.fingerprint)} fill="none" stroke={d.ink} strokeWidth=".9" /></svg><p><b>{t('v.rosette')}</b><br />{t('v.rosetteSay')}</p></div>}
           </>)}
           <p><button type="button" className="p-btn p-btn--primary" onClick={again}>{t('v.again')}</button></p>

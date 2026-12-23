@@ -29,6 +29,7 @@ const TEXT = {
   'phoneCode': ['Open the checking page', 'Ouvrir la page de vérification'],
   'test': ['Test certificate: not valid for travel', 'Certificat d’essai : non valable pour voyager'],
   'specimen': ['Specimen: not valid for travel', 'Spécimen : non valable pour voyager'],
+  'issuer': ['Issued by', 'Délivré par'],
   'issued': ['Issued', 'Délivré le'],
   'signedKey': ['Digitally signed, key', 'Signé numériquement, clé'],
   'codeEnds': ['code to renew after', 'code à renouveler après le'],

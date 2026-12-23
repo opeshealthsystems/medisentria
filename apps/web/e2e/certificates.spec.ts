@@ -6,6 +6,7 @@ import jsQR from 'jsqr';
 
 // Vaccination certificates in the browser. The certificate below was signed by the real server code (its integration test writes the fixture).
 const fixture = JSON.parse(readFileSync(fileURLToPath(new URL('../src/certificates/fixture.json', import.meta.url)), 'utf8')) as { text: string; publicKey: string; keyId: string; fingerprint: string };
+const liveFixture = JSON.parse(readFileSync(fileURLToPath(new URL('../src/certificates/fixture.live.json', import.meta.url)), 'utf8')) as typeof fixture;
 const ID = '3f0c8a52-7c4e-4f0a-9d53-0b6f3a1c2d11', DOSE = '7a1c8a52-7c4e-4f0a-9d53-0b6f3a1c2d22', PERSON = '9b2c8a52-7c4e-4f0a-9d53-0b6f3a1c2d33';
 const certificate = {
   certificateId: ID, number: 'VC-7K4Q-92XD', personId: PERSON, doseId: DOSE, diseaseCode: 'YELLOW_FEVER', international: true, holderName: 'EXEMPLE Amina', birthDate: '1994-05-04', sex: 'female', nationality: 'CMR', documentType: 'PASSPORT', documentNumber: 'P-000123', guardianName: null,
@@ -157,4 +158,49 @@ test('all eight designs are shown, each one marked as a specimen', async ({ page
   await page.goto('/certificates');
   await expect(page.locator('.vc-grid .cert-phone')).toHaveCount(8);
   await expect(page.locator('.vc-grid .cert-phone__bar b', { hasText: /specimen/i })).toHaveCount(8);
+});
+
+test.describe('a live certificate', () => {
+  test.use({ viewport: { width: 1440, height: 1100 }, deviceScaleFactor: 2 });
+  const EN = 'Invented Ministry of Public Health and Prevention, Department of Immunisation Prog', FR = 'Ministère inventé de la Santé publique et de la Prévention, Direction des vaccins'; // the longest names allowed: 80 letters
+  const live = { ...certificate, keyId: liveFixture.keyId, fingerprint: liveFixture.fingerprint, signedText: liveFixture.text, test: false, issuerNameEn: EN.slice(0, 80), issuerNameFr: FR.slice(0, 80), issuerCountry: 'CM' };
+  const keys = [{ keyId: liveFixture.keyId, publicKey: liveFixture.publicKey, test: false, issuerNameEn: live.issuerNameEn, issuerNameFr: live.issuerNameFr }, { keyId: fixture.keyId, publicKey: fixture.publicKey, test: true }];
+  const openLive = async (page: Page, over: object = {}) => { await page.route(`**/vaccination-certificates/${ID}`, (r) => r.fulfill({ json: { ...live, ...over } })); await page.goto(`/programmes/vaccination-certificates/records/${ID}`); };
+  test('live: names its issuer on the page, the phone and paper, and says test nowhere', async ({ page }) => {
+    await staff(page, [`${N}.read`], '/overview'); await openLive(page);
+    for (const [lang, issuer] of [['FR', live.issuerNameFr], ['EN', live.issuerNameEn]]) {
+      await page.getByRole('button', { name: lang, exact: true }).first().click();
+      await page.getByRole('group', { name: /View|Affichage/ }).getByRole('button').first().click();
+      for (const where of ['.cert-fit .cert-page', '.cert-print .cert-page']) { await expect(page.locator(`${where} .cert-page__bar`)).toContainText(issuer); expect(await page.locator(where).textContent()).not.toMatch(/test|essai|specimen|travel|voyager/i); }
+      const inside = await page.locator('.cert-fit .cert-page').evaluate((el) => { const p = el.getBoundingClientRect(), b = el.querySelector('.cert-page__bar')!.getBoundingClientRect(), hit = [...el.querySelectorAll('.cert-page__foot dt, .cert-page__foot dd, .cert-page__foot .cert-qr, .cert-page__seal')].filter((x) => { const q = x.getBoundingClientRect(); return q.width > 0 && q.bottom > b.top + 2 && q.top < b.bottom && q.right > b.left && q.left < b.right; }); return { in: b.right <= p.right && b.bottom <= p.bottom, hit: hit.map((x) => x.textContent) }; });
+      expect(inside).toEqual({ in: true, hit: [] });
+      await page.getByRole('group', { name: /View|Affichage/ }).getByRole('button', { name: /Phone|Téléphone/ }).click();
+      await expect(page.locator('.cert-phone__bar')).toContainText(issuer); expect(await page.locator('.cert-phone').textContent()).not.toMatch(/test|essai|specimen|travel|voyager/i);
+    }
+  });
+  test('live: an unclear or missing stage is shown as a test', async ({ page }) => {
+    await staff(page, [`${N}.read`], '/overview'); await openLive(page, { test: undefined });
+    await expect(page.locator('.cert-fit .cert-page__bar')).toContainText('Test certificate: not valid for travel'); await expect(page.locator('.cert-fit .cert-issuer')).toHaveCount(0);
+    expect(await page.locator('.cert-fit .cert-seal__tiny').textContent()).toContain('TEST NOT VALID FOR TRAVEL');
+  });
+  test('live: the check names the issuer, and refuses the same code when its key is for tests', async ({ page }) => {
+    await staff(page, [`${N}.read`], '/overview'); await openLive(page); await page.getByRole('button', { name: 'Phone', exact: true }).click();
+    const picture = await page.locator('.cert-phone .cert-qr').screenshot(), upload = () => page.locator('input[type=file]').setInputFiles({ name: 'c.png', mimeType: 'image/png', buffer: picture });
+    await page.unrouteAll(); await serve(page, { test: false, keys }); await page.goto('/verify'); await upload();
+    await expect(page.locator('.ck__result')).toHaveAttribute('data-tone', 'good'); await expect(page.locator('.ck__facts')).toContainText(live.issuerNameEn); await expect(page.locator('.ck__facts')).toContainText('CM'); await expect(page.locator('.ck__test')).toHaveCount(0);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await page.unrouteAll(); await serve(page, { test: false, keys: [{ ...keys[0], test: true }] }); await page.goto('/verify'); await upload(); await expect(page.locator('.ck__result h2')).toHaveText('Not genuine');
+  });
+  test('live: a number says when it belongs to a test', async ({ page }) => {
+    await serve(page, { test: false, keys });
+    for (const [state, test, marks] of [['VALID', true, 1], ['VALID', false, 0], ['UNKNOWN', undefined, 0]] as const) {
+      await page.unroute('**/api/v1/public/certificate-status/*'); await page.route('**/api/v1/public/certificate-status/*', (r) => r.fulfill({ json: { state, test } }));
+      await page.goto('/verify'); await page.locator('#ck-number').fill('VC-7K4Q-92XD'); await page.getByRole('button', { name: 'Check the number' }).click();
+      await expect(page.locator('.ck__result')).toBeVisible(); await expect(page.locator('.ck__test')).toHaveCount(marks);
+    }
+  });
+  test('live: while everything is a test, a number says so too', async ({ page }) => {
+    await serve(page); await page.goto('/verify'); await page.locator('#ck-number').fill('VC-7K4Q-92XD'); await page.getByRole('button', { name: 'Check the number' }).click();
+    await expect(page.locator('.ck__test')).toHaveText('Test certificate: not valid for travel');
+  });
 });

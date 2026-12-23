@@ -60,7 +60,7 @@ public final class Capabilities {
         "surveillance.overview.read", "surveillance.overview.report.read",
         "surveillance.cases.read", "surveillance.cases.report.read", "surveillance.cases.ingest", "surveillance.cases.review",
         "surveillance.notifications.read", "surveillance.notifications.report.read", "surveillance.notifications.send", "surveillance.notifications.receipt",
-        "surveillance.one-health.read", "surveillance.one-health.report.read", "surveillance.one-health.capture",
+        "surveillance.one-health.read", "surveillance.one-health.report.read", "surveillance.one-health.capture", "surveillance.one-health.alerts.read", "surveillance.one-health.alerts.decide",
         "programmes.maternal-health.read", "programmes.maternal-health.report.read", "programmes.maternal-health.register", "programmes.maternal-health.record", "programmes.maternal-health.review",
         "integrations.civil-registration.read", "integrations.civil-registration.report.read", "integrations.civil-registration.prepare", "integrations.civil-registration.send");
     public static final Map<String, Gate.Requirement> ALL = new LinkedHashMap<>();
@@ -399,6 +399,8 @@ public final class Capabilities {
         ALL.put("surveillance.one-health.capture", com.opeshealth.medisentria.surveillance.OneHealthService.CAPTURE);
         ALL.put("surveillance.one-health.validate", com.opeshealth.medisentria.surveillance.OneHealthService.VALIDATE);
         ALL.put("surveillance.one-health.refer", com.opeshealth.medisentria.surveillance.OneHealthService.REFER);
+        ALL.put("surveillance.one-health.alerts.read", com.opeshealth.medisentria.surveillance.OneHealthAlertService.READ);
+        ALL.put("surveillance.one-health.alerts.decide", com.opeshealth.medisentria.surveillance.OneHealthAlertService.DECIDE);
         ALL.put("surveillance.one-health.link", com.opeshealth.medisentria.surveillance.OneHealthService.LINK);
         ALL.put("support.incidents.read", SupportCaseService.READ);
         ALL.put("support.incidents.report.read", SupportCaseService.READ);

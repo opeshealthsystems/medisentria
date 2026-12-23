@@ -114,7 +114,8 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertEquals("REJECTED", rej.status());
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.refer(c.as(c.officer()), s.signalId(), UUID.randomUUID(), "ANIMAL_HEALTH", "authority:vet"), "a rejected signal cannot be referred");
         assertThrows(Exception.class, () -> adminSql("update oh_signal set confidence='HIGH' where tenant_id=?", c.tenant()), "append-only");
-        assertEquals(0, adminCount("select count(*) from information_schema.columns where table_name like 'oh\\_%' and (column_name like '%patient%' or column_name like '%case%')"), "no human case attribution column exists");
+        assertEquals(0, adminCount("select count(*) from information_schema.columns where table_name like 'oh\\_%' and (column_name like '%patient%' or column_name like '%case%') and not (column_name in ('human_cases','min_cases') and data_type='integer')"), "no human case attribution column exists");
+        assertEquals(0, adminCount("select count(*) from pg_constraint where contype='f' and conrelid::regclass::text like 'oh\\_%' and confrelid in ('case_signal'::regclass,'disease_episode'::regclass)"), "an alert may count reported cases but never points to one");
     }
 
     @Test void replaysConflictsRolesAndTenantIsolation() { // MS-26-T03

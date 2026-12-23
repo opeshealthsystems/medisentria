@@ -3334,6 +3334,27 @@ test.describe('one health surveillance pages (stubbed API; real-API evidence is 
     await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByText('Végétaux et cultures').first()).toBeVisible();
   });
+  const alertRow = { alertId: ID, kind: 'CASES', districtCode: 'D1', districtName: 'Synthetic district one', signalId: ID, signalRef: 'OH-STUB-1', sector: 'ANIMAL', signalType: 'LIVESTOCK_DIE_OFF', observedAt: '2026-12-05T08:00:00Z', humanSignalId: null, humanSignalRef: null,
+    conditionCode: 'A22', humanCases: { value: null, status: 'SUPPRESSED' }, windowDays: 14, createdAt: '2026-12-06T09:00:00Z', state: 'OPEN', reasonCode: null };
+  test('an automatic human and animal alert is shown, handled, and never claims a cause', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const sent: unknown[] = []; let state = 'OPEN';
+    await stub(page, ['surveillance.one-health.read', 'surveillance.one-health.alerts.read', 'surveillance.one-health.alerts.decide'], { ...handlers,
+      '/api/v1/surveillance/one-health/alerts$': (r: Route) => r.fulfill({ json: state === new URL(r.request().url()).searchParams.get('state') ? [{ ...alertRow, state }] : [] }),
+      '/api/v1/surveillance/one-health/alerts/[0-9a-f-]{36}/decision$': (r: Route) => { sent.push(r.request().postDataJSON()); state = 'INVESTIGATING'; return r.fulfill({ json: { ...alertRow, state } }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/one-health');
+    const table = page.getByRole('table', { name: 'Automatic alerts: people and animals' });
+    await expect(table).toContainText('Synthetic district one'); await expect(table).toContainText('Reported cases of A22: a small number');
+    await page.getByRole('button', { name: 'Handle alert' }).click();
+    await expect(page.getByText('This is not proof that one caused the other.')).toBeVisible();
+    await page.getByLabel('Reason for the alert decision').fill('JOINT_VISIT');
+    await page.getByRole('button', { name: 'Save alert decision' }).click();
+    await expect(page.getByText('No alert in this list.')).toBeVisible();
+    expect(sent).toEqual([{ decision: 'INVESTIGATE', reasonCode: 'JOINT_VISIT' }]);
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Alertes automatiques : humains et animaux' })).toBeVisible();
+  });
   test('one health pages in French', async ({ page }) => {
     await stub(page, ['surveillance.one-health.read', 'surveillance.one-health.report.read'], handlers);
     await signIn(page, '/sign-in');

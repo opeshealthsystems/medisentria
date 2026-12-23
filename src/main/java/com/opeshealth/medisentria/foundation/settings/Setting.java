@@ -76,7 +76,11 @@ public enum Setting {
     MALARIA_AGE_SEX("malaria.age-sex-from-patient-register", "REPORTING", "YESNO", 0, 0, 1, false,
         "Malaria report: use the patient register for age and sex", "Rapport paludisme : utiliser le registre des patients pour l’âge et le sexe",
         "When allowed, reports count cases by age group and sex using the patient register. Only grouped, rounded counts are shown. Agree this use of identity data with your privacy officer first.",
-        "Si autorisé, les rapports comptent les cas par groupe d’âge et par sexe à l’aide du registre des patients. Seuls des effectifs groupés et arrondis sont affichés. Convenez d’abord de cet usage avec votre responsable de la vie privée.");
+        "Si autorisé, les rapports comptent les cas par groupe d’âge et par sexe à l’aide du registre des patients. Seuls des effectifs groupés et arrondis sont affichés. Convenez d’abord de cet usage avec votre responsable de la vie privée."),
+    ONE_HEALTH_ALERT_DAYS("one-health.alert-window-days", "REPORTING", "DAYS", 14, 1, 60, false,
+        "Human and animal alert: days apart", "Alerte humaine et animale : écart en jours",
+        "A checked human signal and a checked animal signal in the same district raise an alert when they were observed at most this many days apart.",
+        "Un signal humain et un signal animal vérifiés dans le même district déclenchent une alerte s’ils ont été observés à ce nombre de jours d’écart au plus.");
 
     public final String key, group, unit, nameEn, nameFr, descriptionEn, descriptionFr;
     public final int defaultValue, floor, ceiling;

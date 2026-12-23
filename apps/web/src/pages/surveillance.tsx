@@ -10,6 +10,7 @@ import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { EvidencePanel, EvidenceReviewSection, LaboratoryLinkSection, SuggestionSection } from './caseEvidence';
+import { OneHealthAlerts, OneHealthRules } from './oneHealthAlerts';
 import { ReportExport } from '../components/ReportExport';
 import { reasonText } from '../codes';
 import { NotificationIntake } from './notificationIntake';
@@ -83,8 +84,10 @@ export function CasesWorkspace() {
         <Pager list={signals} count={signals.data?.length ?? 0} />
       </Section>
       {can('surveillance.cases.read') && <><SuggestionSection /><EvidenceReviewSection /></>}
+      {can('surveillance.one-health.alerts.read') && <OneHealthAlerts />}
       <PolicySection policies={policies} />
       <LaboratoryLinkSection />
+      <OneHealthRules />
     </Page>
   );
 }

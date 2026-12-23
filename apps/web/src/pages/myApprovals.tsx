@@ -25,6 +25,7 @@ const DEFS: Def[] = [
   { key: 'grant', area: 'teamAccess', cap: 'team-access.decide', path: '/access/grants', pending: 'REQUESTED', who: 'requestedBy', idKey: 'grantId', label: (r) => `${s(r.subject)} · ${s(r.role)} · ${s(r.resourceScope)}` },
   { key: 'export', area: 'auditTrail', cap: 'audit-trail.export.decide', path: '/audit/exports', pending: 'REQUESTED', who: 'requestedBy', idKey: 'exportId', label: (r) => s(r.recipientRef) },
   { key: 'labLink', area: 'surveillanceCases', cap: 'surveillance.cases.policies.decide', path: '/surveillance/laboratory-links', pending: 'PROPOSED', who: 'proposedBy', idKey: 'linkId', label: (r) => `${s(r.testCode)} · ${s(r.conditionCode)}` },
+  { key: 'ohRule', area: 'surveillanceCases', cap: 'surveillance.cases.policies.decide', path: '/surveillance/one-health/alert-rules', pending: 'PROPOSED', who: 'proposedBy', idKey: 'ruleId', label: (r) => `${s(r.signalType)} · ${s(r.conditionCode)}` },
 ];
 export const APPROVAL_CAPS = DEFS.map((d) => d.cap);
 
@@ -42,7 +43,7 @@ function useSource(d: Def, can: (k: string) => boolean) {
 export function MyApprovals() {
   const { t, subject, can, capabilities } = useSession();
   useEffect(() => { document.title = `${t('nav.myApprovals')} · ${t('appName')}`; }, [t]);
-  const sources = [useSource(DEFS[0], can), useSource(DEFS[1], can), useSource(DEFS[2], can), useSource(DEFS[3], can), useSource(DEFS[4], can), useSource(DEFS[5], can), useSource(DEFS[6], can), useSource(DEFS[7], can), useSource(DEFS[8], can)];
+  const sources = [useSource(DEFS[0], can), useSource(DEFS[1], can), useSource(DEFS[2], can), useSource(DEFS[3], can), useSource(DEFS[4], can), useSource(DEFS[5], can), useSource(DEFS[6], can), useSource(DEFS[7], can), useSource(DEFS[8], can), useSource(DEFS[9], can)];
   const active = sources.filter((x) => x.enabled);
   const loading = active.some((x) => x.list.loading);
   const failed = active.filter((x) => x.list.error);

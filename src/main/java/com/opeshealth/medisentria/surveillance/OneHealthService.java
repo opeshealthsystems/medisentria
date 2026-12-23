@@ -56,8 +56,9 @@ public class OneHealthService {
     private final Gate gate;
     private final AuditService audit;
     private final List<OneHealthAuthorityTransport> transports;
+    private final OneHealthAlertService alerts;
     public static final String AUTHORITY_CONTRACT = "one-health-referral-v1";
-    public OneHealthService(JdbcTemplate db, Gate gate, AuditService audit, List<OneHealthAuthorityTransport> transports) { this.db = db; this.gate = gate; this.audit = audit; this.transports = transports; }
+    public OneHealthService(JdbcTemplate db, Gate gate, AuditService audit, List<OneHealthAuthorityTransport> transports, OneHealthAlertService alerts) { this.db = db; this.gate = gate; this.audit = audit; this.transports = transports; this.alerts = alerts; }
 
     private static boolean same(Instant a, Instant b) { return a.truncatedTo(ChronoUnit.MICROS).equals(b.truncatedTo(ChronoUnit.MICROS)); }
     private static Instant ts(java.sql.Timestamp t) { return t == null ? null : t.toInstant(); }
@@ -155,6 +156,7 @@ public class OneHealthService {
         if ("HIGH".equals(confidence) && v.labResultId() == null) throw reject(p, "ONE_HEALTH_VALIDATE", id, "ONE_HEALTH_HIGH_CONFIDENCE_NEEDS_LAB");
         db.update("insert into oh_validation(tenant_id,signal_id,decision,confidence,reason_code,actor) values (?,?,?,?,?,?)", t, id, decision, confidence, reasonCode, p.actor());
         audit.record(p, "ONE_HEALTH_VALIDATE", "oh_signal", id.toString(), PURPOSE_NAME, decision);
+        if (decision.equals("VALIDATED")) alerts.onSignalValidated(p, id);
         return view(t, id);
     }
 

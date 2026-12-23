@@ -59,7 +59,8 @@ public class SurveillanceService {
     private final Gate gate;
     private final AuditService audit;
     private final NotificationDeliveryService delivery;
-    public SurveillanceService(JdbcTemplate db, Gate gate, AuditService audit, NotificationDeliveryService delivery) { this.db = db; this.gate = gate; this.audit = audit; this.delivery = delivery; }
+    private final OneHealthAlertService oneHealth;
+    public SurveillanceService(JdbcTemplate db, Gate gate, AuditService audit, NotificationDeliveryService delivery, OneHealthAlertService oneHealth) { this.db = db; this.gate = gate; this.audit = audit; this.delivery = delivery; this.oneHealth = oneHealth; }
 
     // ---------- policy ----------
     private static final String POLICY_STATE = "(case when exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='REJECTED') then 'REJECTED'"
@@ -220,6 +221,7 @@ public class SurveillanceService {
         db.update("insert into case_signal_event(tenant_id,signal_id,state,reason_code,policy_id,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), c.signalId(),
             policy.isPresent() ? "CANDIDATE" : "QUARANTINED", policy.isPresent() ? null : "NO_APPROVED_POLICY", policy.orElse(null), p.actor());
         audit.record(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", policy.isPresent() ? "CANDIDATE" : "QUARANTINED_NO_APPROVED_POLICY", c.sourceVersion());
+        if (policy.isPresent()) oneHealth.onHumanCase(p, c.codeSystem(), c.codeVersion(), c.conditionCode());
         return signal(p, c.signalId(), fac);
     }
 
@@ -233,6 +235,7 @@ public class SurveillanceService {
         if (policy.isEmpty()) throw gate.reject(p, "SIGNAL_REEVALUATE", "case_signal", signalId.toString(), "disease_surveillance", "NO_APPROVED_POLICY");
         db.update("insert into case_signal_event(tenant_id,signal_id,state,policy_id,actor) values (?,?,'CANDIDATE',?,?)", p.scope().tenantId(), signalId, policy.get(), p.actor());
         audit.record(p, "SIGNAL_REEVALUATE", "case_signal", signalId.toString(), "disease_surveillance", "CANDIDATE", s.sourceVersion());
+        oneHealth.onHumanCase(p, s.codeSystem(), s.codeVersion(), s.conditionCode());
         return signal(p, signalId);
     }
 

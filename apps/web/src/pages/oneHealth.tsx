@@ -8,6 +8,7 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ExportCsv } from '../components/ExportCsv';
+import { OneHealthAlerts } from './oneHealthAlerts';
 
 interface Validation { decision: string; confidence: string | null; reasonCode: string; actor: string; at: string }
 interface Referral { referralId: string; authority: string; authorityRef: string; actor: string; at: string; dispatch: string | null; dispatchAttempts: number }
@@ -77,6 +78,7 @@ export function OneHealthWorkspace() {
   return (
     <Page areaKey={AREA} kind="workspace" title={t('nav.surveillanceOneHealth')} description={t('desc.surveillanceOneHealth')}>
       <Notice kind="info" role="note">{t('ohNote')}</Notice>
+      {can('surveillance.one-health.alerts.read') && <OneHealthAlerts />}
       {can('surveillance.one-health.capture') && <Section title={t('ohCaptureTitle')}><CaptureForm onDone={(id) => nav(paths.record(AREA, id))} /></Section>}
       <Section title={t('ohFilter')}>
         <Form busy={false} submitLabel={t('ohFilterDo')} onSubmit={() => setQ(flt)}>

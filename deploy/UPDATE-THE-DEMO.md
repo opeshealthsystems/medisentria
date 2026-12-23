@@ -19,12 +19,13 @@ The demonstration already runs. This replaces the application and the invented d
 3. **Check.**
    ```
    deploy/demo.sh link                                                                            # the same link
-   curl -s -o /dev/null -w '%{http_code}\n' https://demo.medisentria.com/sign-in                  # 403 without the link
+   deploy/demo.sh open                                                                            # the owner's decision: anyone may visit
+   curl -s -o /dev/null -w '%{http_code}\n' https://demo.medisentria.com/sign-in                  # 200
    curl -s https://demo.medisentria.com/healthz                                                   # "UP" (also open without the link)
    ```
    Then in a browser: open the link, choose **Dr Grace Ekani**. The start page shows charts, deadlines and figures. Choose **Samuel Ondoa**: the regional dashboard has no "No data". On a phone, open the link and choose **Amina**.
 
-**The site is open to everyone today.** On 23 December `/sign-in` answered 200 without the link, so something in front of the demonstration (the server's own nginx) lets visitors past it. Look for a rule there that sends the `demo_access` cookie or replaces the demonstration's own rules, and remove it, unless the owner has said that the demonstration is meant to be public. The proxy in front must pass the visitor's `Host` header and cookies unchanged, and must not remove `Set-Cookie`.
+**The owner has decided that this demonstration is open to everyone** (23 December 2026). `deploy/demo.sh open` does that properly: the banner, the request limits and the rule for search engines stay. `deploy/demo.sh close` asks for the link again. If the server's own nginx in front had a rule of its own to let visitors past the link, remove that rule: it is no longer needed. That front server must pass the visitor's `Host` header and cookies unchanged, and must not remove `Set-Cookie`.
 
 If something fails: `docker compose -p medisentria-demo logs --tail 80 app migrate seed` shows why. Never use this for a real installation, and never enter information about a real person.
 

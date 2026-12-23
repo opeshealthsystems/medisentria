@@ -11,7 +11,14 @@ import './components.css';
 import { loc } from '../format';
 
 export function PageHeader({ title, description }: { title: string; description?: string }) {
-  return <header className="page-header"><h1 tabIndex={-1} id="page-title">{title}</h1>{description && <p className="muted" title={description}>{description}</p>}</header>;
+  return <header className="page-header"><h1 tabIndex={-1} id="page-title">{title}</h1>{description && <About text={description} />}</header>;
+}
+
+/** What a page is for, one tap away beside its title, so the page itself starts with its content. */
+export function About({ text }: { text: string }) {
+  const { t } = useSession();
+  return <details className="page-about" onKeyDown={(e) => { if (e.key === 'Escape') { e.currentTarget.open = false; e.currentTarget.querySelector('summary')?.focus(); } }}>
+    <summary aria-label={t('aboutPage')} title={t('aboutPage')}><Info size={20} aria-hidden="true" focusable="false" /></summary><p>{text}</p></details>;
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {

@@ -4,6 +4,7 @@
 #   deploy/demo.sh link | renew | stop | refresh | reset
 #     start    also updates a running demonstration to the files in this folder and keeps what visitors entered
 #     refresh  the same, but loads the invented data again from the beginning; the address, link and certificate stay
+#     open     lets anyone in without the link; close asks for the link again (the owner's decision; the demonstration holds invented data only)
 #     reset    deletes everything; renew runs by itself twice a day when CERT_EMAIL was given
 # CERT_EMAIL=you@example.org  free certificate from Let's Encrypt, obtained and renewed automatically (giving the address accepts their terms of service).
 # CERT_DIR=/path  or your own folder with fullchain.pem and privkey.pem. With neither, a self-signed certificate is made and browsers show a warning.
@@ -46,7 +47,13 @@ web_rules() {
   local key url part; url="$(of DEMO_URL)"; key="$(link)"; key="${key##*/}"
   [[ "$key" =~ ^[0-9a-f]{32}$ ]] || { echo "The access link in $settings is damaged" >&2; exit 1; }
   for part in http server; do sed -e "s#@KEY@#$key#g" -e "s#@URL@#$url#g" "demo/$part-demo.conf.in" > "$data/nginx/$part-demo.conf"; done
+  # An open demonstration skips the link, never the banner, the limits on requests or the instruction to search engines to stay away.
+  if [ "$(of DEMO_OPEN)" = yes ]; then sed -i 's#^if ($demo_closed) { return 403; }$#\# open to everyone#' "$data/nginx/server-demo.conf"; ! grep -q 'demo_closed' "$data/nginx/server-demo.conf"; fi
   chmod 644 "$data/nginx/"*.conf
+}
+access() { # yes or no; the web server alone starts again
+  if grep -q '^DEMO_OPEN=' "$settings"; then sed -i "s/^DEMO_OPEN=.*/DEMO_OPEN=$1/" "$settings"; else echo "DEMO_OPEN=$1" >> "$settings"; fi
+  web_rules; dc restart web >/dev/null
 }
 
 # The first data quality check, run by an invented data steward through the normal address, so its record and its result are real. Once only; the demonstration works without it.
@@ -119,7 +126,9 @@ case "${1:-}" in
   link) need; link ;;
   renew) need; renew; schedule ;;
   stop) need; dc down ;;
+  open) need; access yes; echo "Open to everyone at $(of DEMO_URL)" ;;
+  close) need; access no; echo "Only people with the link get in: $(link)" ;;
   refresh) need; dc down -v; rm -f "$data/checked"; start ;;
   reset) need; dc down -v; if [ -f "$timer.timer" ]; then systemctl disable -q --now medisentria-demo-certificate.timer || true; rm -f "$timer.timer" "$timer.service"; fi; rm -rf "$data" ;;
-  *) echo "Usage: deploy/demo.sh start https://your-address | link | renew | stop | refresh | reset" >&2; exit 2 ;;
+  *) echo "Usage: deploy/demo.sh start https://your-address | link | renew | open | close | stop | refresh | reset" >&2; exit 2 ;;
 esac

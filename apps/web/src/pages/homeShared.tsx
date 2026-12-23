@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Banner, ErrorLine, NotAvailable, Skeleton, StatusPill, type Tone } from '../components/pattern/kit';
 import { useSession } from '../session';
 import { loc } from '../format';
+import { About } from '../components/ui';
 
 /** Building blocks shared by the Administrator and Auditor homes. Same frame and classes as My work (.mw-*). */
 export interface LoadState { loading: boolean; error: string | null; reload: () => void }
@@ -83,7 +84,7 @@ export function HomeFrame({ title, lead, anyAllowed, partial, onRefresh, updated
   return (
     <div className="mw">
       <header className="mw-head">
-        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{title}</h1><p className="mc-muted mw-lead" title={lead}>{lead}</p></div>
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{title}</h1><About text={lead} /></div>
         <div className="mw-tools">
           <span className="mc-small mc-muted" role="status">{busy ? t('mwRefreshing') : time ? t('mwUpdated', { time }) : ''}</span>
           <button type="button" className="mc-btn" disabled={busy} onClick={() => { setBusy(true); onRefresh(); window.setTimeout(() => setBusy(false), 1500); }}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button>

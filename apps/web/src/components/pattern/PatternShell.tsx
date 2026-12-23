@@ -131,7 +131,7 @@ export function PatternShell() {
           <SealMark size={40} decorative />
           <span className="mc-brand-word">{t('appName')}</span>
         </Link>
-        <div className="mc-brand-scope" aria-label={t('scopeLabel')}><strong>{t('scopeValue')}</strong><span>{roleText}</span></div>
+        <div className="mc-brand-scope" aria-label={t('scopeLabel')}><strong>{t('scopeValue')}</strong><span title={roleNames.join(', ')}>{roleText}</span></div>
         <div className="mc-spacer" />
         <div className="mc-search mc-rel" data-pop>
           <Search className="mc-search-icon" size={20} aria-hidden="true" focusable="false" />

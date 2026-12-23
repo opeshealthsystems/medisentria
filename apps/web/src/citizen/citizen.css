@@ -1,5 +1,7 @@
 /* Citizen app. Measures and colours: docs/design/citizen-app.md. Flat: no shadow, gradient or glow. */
 html:has(.ca) { background: #E9EDF1; }
+/* The demonstration server adds its warning to every page. The app carries the same warning in its own first line, so it must not cover the title and the way back. */
+body:has(.ca) > #demo-note { display: none; }
 .ca { --ink: #073656; --blue: #0B4AA2; --text: #0B222D; --soft: #47606B; --line: #DDE4EA; --edge: #7B8D98; --page: #F4F6F8; position: fixed; inset: 0; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; background: var(--page); color: var(--text); font: 400 17px/1.4 'Inter Variable', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; overflow: hidden; }
 @media (min-width: 481px) { .ca { border-inline: 1px solid #C9D3DB; } }
 :where(.ca) :is(h1, h2, p, dl, dd, ul, ol, fieldset) { margin: 0; padding: 0; border: 0; min-width: 0; } :where(.ca) :is(ul, ol) { list-style: none; } .ca :is(h1, h2) { color: var(--text); letter-spacing: 0; font-family: inherit; } .ca h1:focus { outline: none; }

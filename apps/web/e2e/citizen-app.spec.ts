@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { calls, CENTRE, CERT, citizen, JUNIOR, overview, PAGES, TALK } from './citizenStub';
@@ -95,4 +97,18 @@ test('someone without children, doses or certificates sees what to do, never an 
   await citizen(page, { over: { children: [], certificates: [], unread: 0, me: { ...overview.me, doses: [] } } }); await page.goto('/my-health/vaccines');
   await expect(page.getByText('No certificate yet', { exact: false })).toBeVisible(); await expect(page.getByText('Bring your paper card', { exact: false })).toBeVisible();
   await page.goto('/my-health/family'); await expect(page.getByText('No child linked')).toBeVisible(); await page.goto('/my-health/nothing-here'); await expect(page.getByRole('heading', { level: 1, name: 'This page does not exist' })).toBeVisible();
+});
+
+test('the warning that the demonstration server adds never covers the app, and the app says it itself', async ({ page }) => {
+  const conf = readFileSync(fileURLToPath(new URL('../../../deploy/demo/server-demo.conf.in', import.meta.url)), 'utf8'), note = conf.match(/<div id="demo-note".*?<\/div>/)![0];
+  await citizen(page); await page.route(/\/my-health(\/|$)/, async (r) => { if (r.request().resourceType() !== 'document') return r.fallback(); const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace('</body>', `${note}</body>`) }); });
+  await page.goto('/about'); await page.goto('/my-health/me/access'); await expect(page.locator('#demo-note')).toBeAttached();
+  await expect(page.getByText('Never enter details of a real person.', { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Who looked at my record' })).toBeVisible();
+  for (const target of [page.getByRole('heading', { level: 1 }), page.getByRole('button', { name: 'Back' })]) expect(await target.evaluate((e) => { const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e.contains(hit) ? 'reachable' : `under ${hit?.tagName}.${hit?.className} #${hit?.id} at ${r.top}`; })).toBe('reachable');
+  await page.getByRole('button', { name: 'Back' }).click();
+});
+test('no plan a century away and no raw disease code reaches a family', async ({ page }) => {
+  await citizen(page); await page.goto(`/my-health/family/${JUNIOR}`); await expect(page.getByText('Measles and rubella, dose 1')).toBeVisible(); await expect(page.getByText(/\b21\d\d\b/)).toHaveCount(0);
+  await page.goto('/my-health/area'); await expect(page.getByText('Other monitored disease')).toBeVisible(); await expect(page.getByText('Z99')).toHaveCount(0);
 });

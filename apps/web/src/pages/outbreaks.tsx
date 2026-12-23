@@ -9,6 +9,7 @@ import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { conditionText } from '../format';
 
 interface Ref { ref: string; at: string }
 interface Task { taskId: string; title: string; actionOwner: string; dueAt: string; done: boolean; overdue: boolean; outcomeRef: string | null; doneAt: string | null }
@@ -48,7 +49,7 @@ function OpenForm({ taken, onDone }: { taken: Set<string>; onDone: (id: string) 
 }
 
 export function OutbreaksWorkspace() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const nav = useNavigate();
   const list = usePagedList<Incident>(`${O}/incidents`);
   return (
@@ -60,7 +61,7 @@ export function OutbreaksWorkspace() {
         <Section title={t('obIncidents')}>
           {rows.length === 0 ? <p className="muted">{t('obNone')}</p> : (
             <Table paged caption={t('obIncidents')} head={[t('obRef'), t('obCondition'), t('obStatus'), t('obCommanderIs'), t('actions')]}
-              rows={rows.map((x) => [x.incidentRef, x.conditionCode, <Stage key="s" s={x.status} />, x.commander, <Link key={x.incidentId} className="btn small" to={paths.record('surveillanceOutbreaks', x.incidentId)}>{t('openRecord')}</Link>])} />)}
+              rows={rows.map((x) => [x.incidentRef, conditionText(x.conditionCode, lang), <Stage key="s" s={x.status} />, x.commander, <Link key={x.incidentId} className="btn small" to={paths.record('surveillanceOutbreaks', x.incidentId)}>{t('openRecord')}</Link>])} />)}
         </Section>
       </>)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       <ProtocolSection />
@@ -70,7 +71,7 @@ export function OutbreaksWorkspace() {
 
 interface Protocol { protocolId: string; protocolRef: string; version: number; conditionCode: string; title: string; steps: string; proposedBy: string; state: string; inForce: boolean }
 function ProtocolSection() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const list = usePagedList<Protocol>(`${O}/protocols`);
   const propose = useAction();
   const decide = useAction();
@@ -98,7 +99,7 @@ function ProtocolSection() {
       {can('surveillance.outbreaks.protocols.decide') && <Field label={t('obProtoApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={list}>{(rows) => (
         <Table paged caption={t('obProtoTitle')} head={[t('obProtoRef'), t('obCondition'), t('obProtoVersion'), t('obProtoName'), t('obProtoSteps'), t('obStatus'), t('actions')]}
-          rows={rows.map((p) => [p.protocolRef, p.conditionCode,
+          rows={rows.map((p) => [p.protocolRef, conditionText(p.conditionCode, lang),
             <span key="v">{`v${p.version}`}{p.inForce ? <> <strong>{t('obProtoInForce')}</strong></> : p.state === 'APPROVED' ? <span className="muted"> {t('obProtoReplaced')}</span> : null}</span>,
             p.title, p.steps, <StatusBadge key="s" text={t(`obProto${p.state}` as 'obProtoPROPOSED')} tone={p.state === 'APPROVED' ? 'success' : p.state === 'REJECTED' ? 'danger' : 'warning'} />,
             p.state === 'PROPOSED' && can('surveillance.outbreaks.protocols.decide')
@@ -130,7 +131,7 @@ export function OutbreaksRecordPage({ id }: { id?: string }) {
     <Page areaKey="surveillanceOutbreaks" kind="record" title={t('recordTitle', { area: t('nav.surveillanceOutbreaks') })} recordLabel={v ? `${v.incidentRef} ${v.conditionCode}` : undefined}>
       <Async load={inc}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.incidentRef} · ${v.conditionCode}`}>
+        <Section title={`${v.incidentRef} · ${conditionText(v.conditionCode, lang)}`}>
           {v.status === 'CONFIRMED' && <Notice kind="warning" role="status">{t('obs.CONFIRMED')}</Notice>}
           <dl className="facts">
             <dt>{t('obStatus')}</dt><dd><Stage s={v.status} /></dd><dt>{t('obCommanderIs')}</dt><dd>{v.commander}</dd><dt>{t('obOpenedAt')}</dt><dd>{when(v.createdAt, lang)}</dd>

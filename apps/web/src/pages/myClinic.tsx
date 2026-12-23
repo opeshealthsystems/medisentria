@@ -7,6 +7,7 @@ import { ErrorLine, NotAvailable, Skeleton, StatusPill } from '../components/pat
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
 import { HomeFigure, KpiStrip, num, type HomeKpi, calendarDate } from './homeParts';
+import { loc } from '../format';
 
 /** Shapes of the existing server replies (see pages/childHealth.tsx, pages/maternal.tsx, pages/surveillance.tsx). The server limits every list to the facilities this person is granted. */
 interface Referral { referralId: string; referralRef: string; assignee: string; dueOn: string; outcome: string | null; overdue: boolean }
@@ -34,7 +35,7 @@ interface Signal { signalId: string; state: string }
 type Filter = 'all' | 'overdue';
 
 export function MyClinic() {
-  const { t, lang, subject, can, capabilities } = useSession();
+  const { t, lang, displayName, can, capabilities } = useSession();
   const canChild = can('programmes.child-health.read');
   // The figures come from the maternal report, which needs its own permission: reading records alone is refused by the server.
   const canMaternal = can('programmes.maternal-health.report.read');
@@ -71,7 +72,7 @@ export function MyClinic() {
   if (canCases) kpis.push({ key: 'sig', icon: <Inbox {...si} />, tone: 'warning', label: t('mclKpiSignals'), value: fig(waiting, signals), to: toCases });
 
   const reload = () => { child.reload(); maternal.reload(); signals.reload(); };
-  const dateText = new Date().toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const dateText = new Date().toLocaleDateString(loc(lang), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const attention: { key: string; label: string; n: number; to?: string }[] = [];
   const unverified = num(child.data?.unverifiedMeasurements);
   if (unverified) attention.push({ key: 'm', label: t('mclAttMeasurements'), n: unverified, to: toChild });
@@ -92,7 +93,7 @@ export function MyClinic() {
       <section className="mw-hero" aria-label={t('mwWelcome')}>
         <div className="mw-welcome">
           <p className="mc-small">{t('mwWelcome')}</p>
-          <p className="mw-name">{subject}</p>
+          <p className="mw-name">{displayName}</p>
           <p className="mc-small mc-muted">{dateText}</p>
           <p className="mc-small mc-muted">{t('mwScopeLine')}</p>
         </div>

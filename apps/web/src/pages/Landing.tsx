@@ -9,6 +9,7 @@ import { AUDIENCE_GROUP_IDS, audienceRoleCount } from '../audience';
 import { landingDictionaries, useLanding, type LandingKey } from '../landingText';
 import { AREAS, PUBLIC_PATHS, SIGN_IN_PATH } from '../routes';
 import { useSession } from '../session';
+import { loc } from '../format';
 
 const ACCESS_PATH = (PUBLIC_PATHS as Record<string, string>).access ?? '/request-access';
 const FIGURES = [FigEarly, FigPicture, FigProgrammes, FigRecords] as const;
@@ -25,7 +26,7 @@ export function Landing(): ReactElement {
   const l = useLanding();
   const { lang } = useSession();
   const counts = useCounts();
-  const n = (v: number) => v.toLocaleString(lang);
+  const n = (v: number) => v.toLocaleString(loc(lang));
   usePublicTitle(`${l('hero.titleA')}${l('hero.titleEm')}${l('hero.titleB')}`);
   const k = (key: string) => key as LandingKey;
 

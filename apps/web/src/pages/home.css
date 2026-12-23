@@ -1,0 +1,42 @@
+/* Start page. Tokens only; no effects; one column on narrow screens. */
+.home-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin: 0 0 var(--space-4); }
+.home-head h2 { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
+.home-open, .home-go { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.home-go { justify-content: flex-end; }
+.home-place { margin: 0 0 var(--space-3); font-weight: 600; color: var(--color-heading); }
+.home-list { list-style: none; margin: 0; padding: 0; }
+.home-list > li { border-top: 1px solid var(--color-border); }
+.home-list > li > * { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-4); min-height: 56px; padding: var(--space-2) var(--space-2); color: inherit; text-decoration: none; border-radius: var(--radius-control); }
+.home-list a:hover { background: var(--color-hover); }
+.home-list a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: var(--focus-offset); }
+.home-list-main { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.home-list-main strong { color: var(--color-heading); }
+.home-list-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-variant-numeric: tabular-nums; }
+/* Three columns of cards; a group with one or two areas takes only that much, so groups stand next to each other instead of leaving half a page empty. */
+.home-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6) var(--space-3); }
+.home-groups .tile-group { margin: 0; min-width: 0; display: flex; flex-direction: column; }
+.home-groups .tile-group .grid { flex: 1; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); margin: 0; }
+@media (min-width: 768px) {
+  .home-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-groups .span-2, .home-groups .span-3 { grid-column: span 2; }
+  .home-groups .span-2 .grid, .home-groups .span-3 .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+  .home-groups { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; }
+  .home-groups .span-3 { grid-column: span 3; }
+  .home-groups .span-3 .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.card.tile.home-card { display: flex; flex-direction: column; gap: var(--space-3); }
+.home-card h3 { margin: 0; }
+.home-card .tile-text { margin-top: 0; font-size: var(--font-size-sm); }
+.home-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0; min-height: 4.25rem; }
+.home-figs > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; min-width: 0; padding-left: var(--space-3); border-left: 3px solid var(--color-border-strong); }
+.home-figs dt { font-size: var(--font-size-sm); line-height: 1.3; color: var(--color-muted); overflow-wrap: break-word; hyphens: auto; }
+.home-figs dd { margin: 0; font-size: 1.5rem; line-height: 1.25; font-weight: 700; color: var(--color-heading); font-variant-numeric: tabular-nums; }
+.home-figs .is-act { border-left-color: var(--color-danger-text); } .home-figs .is-act dd { color: var(--color-danger-text); }
+.home-figs .is-wait { border-left-color: var(--color-warning-border); }
+/* An area without figures says what it is for, in up to three lines. */
+.home-card.is-plain .tile-text { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.home-na { font-size: var(--font-size-sm); font-weight: 500; color: var(--color-muted); }
+.home-figs.is-loading { background: var(--color-subtle); border-radius: var(--radius-control); }
+@media (max-width: 767px) { .home-go { justify-content: flex-start; width: 100%; } }

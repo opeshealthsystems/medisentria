@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Banner, ErrorLine, NotAvailable, Skeleton, StatusPill, type Tone } from '../components/pattern/kit';
 import { useSession } from '../session';
+import { loc } from '../format';
 
 /** Building blocks shared by the Administrator and Auditor homes. Same frame and classes as My work (.mw-*). */
 export interface LoadState { loading: boolean; error: string | null; reload: () => void }
@@ -78,7 +79,7 @@ export function HomeFrame({ title, lead, anyAllowed, partial, onRefresh, updated
   useEffect(() => { document.title = `${title} · ${t('appName')}`; }, [title, t]);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setBusy(false); }, [updated]);
-  const time = updated ? updated.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : null;
+  const time = updated ? updated.toLocaleTimeString(loc(lang), { hour: '2-digit', minute: '2-digit' }) : null;
   return (
     <div className="mw">
       <header className="mw-head">

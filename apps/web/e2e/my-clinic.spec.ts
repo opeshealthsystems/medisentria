@@ -117,7 +117,7 @@ test.describe('calendar dates do not shift in a browser behind UTC', () => {
     await page.reload();
     await page.getByRole('heading', { level: 1 }).waitFor();
     await expect(page.getByText('REF-DATE')).toBeVisible();
-    await expect(page.getByRole('cell', { name: /Jan 5, 2026/ })).toBeVisible();
+    await expect(page.getByRole('cell', { name: /5 Jan 2026/ })).toBeVisible();
   });
 });
 

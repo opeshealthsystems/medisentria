@@ -44,6 +44,45 @@ public class Gate {
         return sessionProblem(p, null, r.purposes()) == null && (hasGrant(p, r) || !facilityGrants(p, r).isEmpty());
     }
 
+    /**
+     * Everything the caller holds now, read once: for listing capabilities, where asking {@link #can} for each one would repeat the same queries hundreds of times.
+     * Same rules as {@link #can}, {@link #canScoped}, {@link #heldScopes} and {@link #heldAreas}. Display only: never an authorisation decision, not audited, and never kept beyond the request.
+     */
+    public Held held(Principal p) {
+        DatabaseScope.bind(db, p.scope());
+        // Without an action, a session problem does not depend on the purpose (TenantSuspension.problem), so one check answers for all.
+        if (sessionProblem(p, null, Set.of()) != null) return new Held(List.of());
+        return new Held(db.query("select distinct g.role,g.resource_scope,g.purpose from access_grant g where g.tenant_id=? and g.subject=?"
+            + " and g.valid_from<=clock_timestamp() and g.valid_to>clock_timestamp()"
+            + " and exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED')"
+            + " and not exists(select 1 from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state in ('REVOKED','REJECTED'))",
+            (rs, i) -> new HeldGrant(rs.getString(1), rs.getString(2), rs.getString(3)), p.scope().tenantId(), p.actor()));
+    }
+    public record HeldGrant(String role, String scope, String purpose) {}
+    public static final class Held {
+        private final List<HeldGrant> grants;
+        Held(List<HeldGrant> grants) { this.grants = List.copyOf(grants); }
+        private java.util.stream.Stream<String> scopes(Requirement r) {
+            return grants.stream().filter(g -> r.roles().contains(g.role()) && r.purposes().contains(g.purpose())).map(HeldGrant::scope);
+        }
+        public boolean can(Requirement r) { return scopes(r).anyMatch(r.resourceScope()::equals); }
+        public boolean canScoped(Requirement r) { return can(r) || scopes(r).anyMatch(Held::facility); }
+        public Set<String> scopesFor(Requirement r) {
+            Set<String> out = new TreeSet<>();
+            scopes(r).filter(s -> s.equals(TENANT) || s.startsWith("facility:")).forEach(out::add);
+            return out.contains(TENANT) ? Set.of(TENANT) : out;
+        }
+        public Set<String> areasFor(Requirement r) {
+            Set<String> out = new TreeSet<>();
+            scopes(r).filter(s -> s.startsWith("area:")).forEach(s -> out.add(s.substring("area:".length())));
+            return out;
+        }
+        private static boolean facility(String s) {
+            if (!s.startsWith("facility:")) return false;
+            try { UUID.fromString(s.substring("facility:".length())); return true; } catch (IllegalArgumentException notAFacility) { return false; }
+        }
+    }
+
     public void require(Principal p, String action, Requirement r) {
         DatabaseScope.bind(db, p.scope());
         String reason = sessionProblem(p, action, r.purposes());

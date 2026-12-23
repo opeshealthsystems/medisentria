@@ -105,6 +105,62 @@ public class DashboardExploreService {
         return new Explore(from.toString(), to.toString(), only, path.isEmpty() ? null : path.getLast(), path, regions, places.rowLevel, measures, rows, threshold, at);
     }
 
+    /** Months for a facility, district or region page: totals of the caller's own facilities or area, never a breakdown. */
+    public record Trends(String from, String to, String areaCode, List<Measure> measures) {}
+
+    /**
+     * The same monthly trend for people without the national view. A district or region needs the same area grant as its dashboard and is rounded like the national one. A facility person gets
+     * exact counts of the facilities held for each source, exactly as on the facility dashboard. Only the sources those dashboards already show are included.
+     */
+    @Transactional(readOnly = true)
+    public Trends trends(Principal p, String level, String requested) {
+        Check.in(level, Set.of("FACILITY", "DISTRICT", "REGION"), "level");
+        YearMonth to = YearMonth.now(), from = to.minusMonths(DEFAULT_MONTHS - 1);
+        Map<String, Set<UUID>> allowed = new LinkedHashMap<>();
+        String areaCode = null;
+        boolean exact = level.equals("FACILITY");
+        if (exact) {
+            gate.requireAuthenticated(p, "FACILITY_DASHBOARD_READ");
+            for (String s : List.of("SURVEILLANCE", "IMMUNISATION")) {
+                Set<UUID> mine = AreaDashboardService.facilityScopes(gate.heldScopes(p, AreaDashboardService.SOURCES.get(s)));
+                if (!mine.isEmpty()) allowed.put(s, mine);
+            }
+            if (AreaDashboardService.SOURCES.values().stream().allMatch(r -> AreaDashboardService.facilityScopes(gate.heldScopes(p, r)).isEmpty()))
+                throw gate.deny(p, "FACILITY_DASHBOARD_READ", "dashboard_facility", "NO_ACTIVE_GRANT", "area_dashboard");
+        } else {
+            boolean district = level.equals("DISTRICT");
+            String action = district ? "DISTRICT_DASHBOARD_READ" : "REGION_DASHBOARD_READ";
+            Set<String> held = gate.requireAreas(p, action, district ? AreaDashboardService.DISTRICT : AreaDashboardService.REGION);
+            Check.match(requested, AreaDashboardService.AREA, "area");
+            if (!held.contains(requested)) throw gate.deny(p, action, "area:" + requested, "AREA_NOT_GRANTED", "area_dashboard");
+            areaCode = requested;
+            Set<UUID> inside = new HashSet<>();
+            var places = new PlaceGroups(p.scope(), geography, areaCode);
+            places.place(p.scope(), facilities, Set.of());
+            inside.addAll(places.inside);
+            allowed.put("SURVEILLANCE", inside); allowed.put("IMMUNISATION", inside);
+        }
+        Set<String> on = indicators.configured(p);
+        int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
+        Instant at = Instant.now(); Duration stale = Settings.feedStaleAfter(db, p.scope().tenantId());
+        Map<String, Instant> marks = indicators.watermarks(p);
+        List<Measure> measures = new ArrayList<>();
+        allowed.forEach((s, mine) -> {
+            if (!on.contains(s)) return;
+            boolean cases = s.equals("SURVEILLANCE");
+            List<PeriodCount> counts = (cases ? surveillance.monthly(p, from, to) : immunisation.monthly(p, from, to)).stream().filter(c -> mine.contains(c.facility())).toList();
+            boolean any = !Collections.disjoint(cases ? surveillance.reportingFacilities(p) : immunisation.reportingFacilities(p), mine);
+            for (String key : KEYS.get(s)) {
+                Map<YearMonth, Long> byMonth = counts.stream().filter(c -> c.key().equals(key)).collect(Collectors.groupingBy(PeriodCount::month, Collectors.summingLong(PeriodCount::count)));
+                List<Point> trend = new ArrayList<>();
+                for (YearMonth m = from; !m.isAfter(to); m = m.plusMonths(1)) { Cell c = own(exact, any, byMonth.getOrDefault(m, 0L), threshold); trend.add(new Point(m.toString(), c.value(), c.status())); }
+                measures.add(new Measure(key, s, Disclosure.freshness(marks.get(s), at, stale), own(exact, any, byMonth.values().stream().mapToLong(Long::longValue).sum(), threshold), trend));
+            }
+        });
+        return new Trends(from.toString(), to.toString(), areaCode, measures);
+    }
+    private static Cell own(boolean exact, boolean reported, long n, int threshold) { return exact && reported ? new Cell(n, AreaDisclosure.OK) : cell(true, reported, n, threshold); }
+
     private static List<AreaRef> refs(List<PlaceGroups.AreaRef> l) { return l.stream().map(a -> new AreaRef(a.code(), a.name(), a.level())).toList(); }
     private static Cell cell(boolean configured, boolean reported, long n, int threshold) {
         return !configured ? new Cell(null, "NOT_CONFIGURED") : AreaDisclosure.rounded(reported ? (Long) n : null, threshold);

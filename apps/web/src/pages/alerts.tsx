@@ -10,6 +10,7 @@ import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { conditionText } from '../format';
 
 interface Threshold { thresholdId: string; conditionCode: string; windowDays: number; minCases: number; minCompletenessPercent: number; versionLabel: string; state: string; proposedBy: string }
 interface Evaluation { evaluationId: string; thresholdId: string; conditionCode: string; asOf: string; windowStart: string; caseCount: number; completenessPercent: number | null; outcome: string; review: string | null; reviewReason: string | null; note: string; createdAt: string }
@@ -22,7 +23,7 @@ function Outcome({ s }: { s: string }) { const { t } = useSession(); return <Sta
 const pct = (v: number | null) => (v === null ? '—' : `${v} %`);
 
 export function AlertsWorkspace() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
   const ths = usePagedList<Threshold>(`${A}/thresholds`);
@@ -52,7 +53,7 @@ export function AlertsWorkspace() {
         <Async load={ths}>{(rows) => (<>
           {rows.length === 0 ? <p className="muted">{t('alNone')}</p> : (
             <Table paged caption={t('alThresholds')} head={[t('alCondition'), t('alWindow'), t('alMinCases'), t('alMinComp'), t('status'), t('actions')]}
-              rows={rows.map((x) => [`${x.conditionCode} ${x.versionLabel}`, String(x.windowDays), String(x.minCases), `${x.minCompletenessPercent} %`, <StatusBadge key="s" text={t(`alts.${x.state}` as Key)} tone={x.state === 'APPROVED' ? 'success' : x.state === 'REJECTED' ? 'danger' : 'info'} />,
+              rows={rows.map((x) => [`${conditionText(x.conditionCode, lang)} ${x.versionLabel}`, String(x.windowDays), String(x.minCases), `${x.minCompletenessPercent} %`, <StatusBadge key="s" text={t(`alts.${x.state}` as Key)} tone={x.state === 'APPROVED' ? 'success' : x.state === 'REJECTED' ? 'danger' : 'info'} />,
                 x.state === 'PROPOSED' && can('surveillance.alerts.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.thresholdId, 'APPROVE')}>{t('approve')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.thresholdId, 'REJECT')}>{t('reject')}</button></span> : ''])} />)}
           {can('surveillance.alerts.evaluate') && (
             <Form busy={evalA.busy} submitLabel={t('alEvaluateDo')} onSubmit={doEval}>
@@ -64,7 +65,7 @@ export function AlertsWorkspace() {
       <Section title={t('alEvaluations')}>
         <Async load={evs}>{(rows) => rows.length === 0 ? <p className="muted">{t('alNone')}</p> : (
           <Table paged caption={t('alEvaluations')} head={[t('alCondition'), t('alAsOf'), t('alCases'), t('alCompleteness'), t('status'), t('actions')]}
-            rows={rows.map((x) => [x.conditionCode, x.asOf, String(x.caseCount), pct(x.completenessPercent), <Outcome key="o" s={x.outcome} />, <Link key={x.evaluationId} className="btn small" to={paths.record('surveillanceAlerts', x.evaluationId)}>{t('openRecord')}</Link>])} />
+            rows={rows.map((x) => [conditionText(x.conditionCode, lang), x.asOf, String(x.caseCount), pct(x.completenessPercent), <Outcome key="o" s={x.outcome} />, <Link key={x.evaluationId} className="btn small" to={paths.record('surveillanceAlerts', x.evaluationId)}>{t('openRecord')}</Link>])} />
         )}</Async>
         <Pager list={evs} count={evs.data?.length ?? 0} />
       </Section>
@@ -84,7 +85,7 @@ export function AlertsRecordPage({ id }: { id?: string }) {
     <Page areaKey="surveillanceAlerts" kind="record" title={t('recordTitle', { area: t('nav.surveillanceAlerts') })} recordLabel={v ? `${v.conditionCode} ${v.asOf}` : undefined}>
       <Async load={ev}>{() => null}</Async>
       {v && (
-        <Section title={`${v.conditionCode} · ${v.asOf}`}>
+        <Section title={`${conditionText(v.conditionCode, lang)} · ${v.asOf}`}>
           <p role="status" className={`notice ${v.outcome === 'THRESHOLD_EXCEEDED' ? 'warning' : 'info'}`}>{t(`aln.${v.note}` as Key)}</p>
           <dl className="facts">
             <dt>{t('status')}</dt><dd><Outcome s={v.outcome} /></dd><dt>{t('alCases')}</dt><dd>{v.caseCount}</dd><dt>{t('alCompleteness')}</dt><dd>{pct(v.completenessPercent)}</dd>

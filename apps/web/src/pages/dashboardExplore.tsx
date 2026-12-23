@@ -1,5 +1,4 @@
-import { useMemo, useState } from 'react';
-import type { KeyboardEvent, PointerEvent } from 'react';
+import { useMemo } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -7,6 +6,8 @@ import { Async, Field, Notice, Section, Table } from '../components/ui';
 import { useLoad } from '../components/useLoad';
 import { isoMonth, oneOf, registerCode, useUrlFilters, writeFilters } from '../hooks/useUrlFilters';
 import { useSession } from '../session';
+import { loc } from '../format';
+import { Trend, monthName } from '../components/Trend';
 
 interface Cell { value: number | null; status: string }
 interface Point extends Cell { month: string }
@@ -32,44 +33,6 @@ export function period(from: string, to: string, months: string[]): { from: stri
   const start = months.includes(from) ? from : months[Math.min(months.indexOf(end) + DEFAULT_MONTHS - 1, months.length - 1)];
   return start > end ? { from: end, to: end } : { from: start, to: end };
 }
-export const monthName = (m: string, lang: string, style: 'short' | 'long' = 'short') => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(lang, { month: style, year: 'numeric', timeZone: 'UTC' });
-
-/** One measure by month: a single series, so no legend. The line above always reads one month out; arrow keys and pointer choose it. */
-function Trend({ m, name }: { m: Measure; name: string }) {
-  const { t, lang } = useSession();
-  const trend = m.trend ?? [];
-  const [picked, setPicked] = useState<number | null>(null);
-  const at = Math.min(picked ?? trend.length - 1, trend.length - 1);
-  const max = Math.max(0, ...trend.map((p) => p.value ?? 0));
-  const cell = trend[at];
-  if (!cell) return null;
-  const onKeyDown = (e: KeyboardEvent) => {
-    const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: trend.length - 1 }[e.key];
-    if (next === undefined) return;
-    e.preventDefault(); setPicked(Math.min(Math.max(next, 0), trend.length - 1));
-  };
-  const onPointer = (e: PointerEvent<HTMLDivElement>) => {
-    const box = e.currentTarget.getBoundingClientRect();
-    setPicked(Math.min(trend.length - 1, Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * trend.length))));
-  };
-  return (
-    <figure className="trend">
-      <figcaption>{name}</figcaption>
-      <p className="trend-read" aria-live="polite">{cell.status === 'OK' ? <strong>{(cell.value ?? 0).toLocaleString(lang)}</strong> : <span>{t(`dashs.${cell.status}` as Key)}</span>} <span className="muted">{monthName(cell.month, lang)}</span></p>
-      <div className="trend-plot" role="group" tabIndex={0} aria-label={t('dashx.trendLabel', { name })} onKeyDown={onKeyDown} onPointerMove={onPointer} onPointerDown={onPointer} onPointerLeave={() => setPicked(null)}>
-        <span className="trend-max" aria-hidden="true">{max > 0 ? max.toLocaleString(lang) : ''}</span>
-        <div className="trend-bars" aria-hidden="true">
-          {trend.map((p, i) => (
-            <span key={p.month} className={`trend-slot${i === at && picked !== null ? ' on' : ''}`}>
-              {p.status === 'OK' ? (p.value ? <i className="trend-bar" style={{ height: `${Math.max(2, (100 * p.value) / max)}%` }} /> : null) : <i className="trend-gap" />}
-            </span>
-          ))}
-        </div>
-      </div>
-      <div className="trend-axis muted" aria-hidden="true"><span>{monthName(trend[0].month, lang)}</span>{trend.length > 1 && <span>{monthName(trend[trend.length - 1].month, lang)}</span>}</div>
-    </figure>
-  );
-}
 
 /** National figures by period, programme and place, with a monthly trend and drill-down from country to facility. The choices live in the address bar. */
 export function DashboardExplore() {
@@ -79,7 +42,7 @@ export function DashboardExplore() {
   const { from, to } = period(f.from, f.to, months);
   const query = writeFilters(SPEC, { from, to, programme: f.programme, area: f.area }).toString();
   const load = useLoad(() => api<Explore>('GET', `/dashboard/explore?${query}`), [query]);
-  const cellText = (c: Cell | undefined) => (!c ? '' : c.status === 'OK' ? (c.value ?? 0).toLocaleString(lang) : <span className="muted">{t(`dashs.${c.status}` as Key)}</span>); // never a zero for something missing or withheld
+  const cellText = (c: Cell | undefined) => (!c ? '' : c.status === 'OK' ? (c.value ?? 0).toLocaleString(loc(lang)) : <span className="muted">{t(`dashs.${c.status}` as Key)}</span>); // never a zero for something missing or withheld
   const label = (key: string) => t((key === 'IMMUNISATION_ACTIVE_DOSES' ? 'dashx.IMMUNISATION_ACTIVE_DOSES' : `gri.${key}`) as Key);
   const toArea = (code: string) => ({ search: `?${writeFilters(SPEC, { ...f, area: code }).toString()}` });
   const data = load.data;
@@ -107,7 +70,7 @@ export function DashboardExplore() {
           )}
           <Notice kind="info" role="note">{x.smallCellThreshold > 1 ? t('dashx.note', { n: String(x.smallCellThreshold) }) : t('dashx.noteExact')}</Notice>
           <h3>{t('dashx.trends')}</h3>
-          <div className="trend-grid">{measures.map((m) => <Trend key={m.key} m={m} name={label(m.key)} />)}</div>
+          <div className="trend-grid">{measures.map((m) => <Trend key={m.key} trend={m.trend ?? []} name={label(m.key)} />)}</div>
           <p className="muted trend-key"><i className="trend-gap" aria-hidden="true" />{t('dashx.withheldMark')}</p>
           <details className="trend-numbers"><summary>{t('dashx.numbers')}</summary>
             <Table caption={t('dashx.trends')} head={[t('dashx.month'), ...measures.map((m) => label(m.key))]} numeric={measures.map((_, i) => i + 1)}

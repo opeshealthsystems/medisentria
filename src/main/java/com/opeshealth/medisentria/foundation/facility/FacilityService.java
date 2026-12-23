@@ -152,23 +152,25 @@ public class FacilityService {
         return view(p, facilityRef);
     }
 
-    public record AreaFacility(UUID facilityRef, String officialCode, String geographyCode) {}
+    /** {@code name}: the name the facility is published under for citizens, or its official code when none was published. */
+    public record AreaFacility(UUID facilityRef, String officialCode, String geographyCode, String name) {}
+    private static final String AREA_FACILITY = "select s.facility_ref,s.official_code,s.geography_code,coalesce((select c.name from mh_centre c where c.tenant_id=s.tenant_id and c.facility_id=s.facility_ref order by c.seq desc limit 1),s.official_code) from facility_submission s";
 
     /** Internal (not exposed over HTTP): activated facilities with the administrative area each is registered in, for roll-up hierarchies. Authorisation is the caller's. */
     @Transactional(readOnly = true)
     public List<AreaFacility> activeFacilityAreas(com.opeshealth.medisentria.Scope scope) {
         DatabaseScope.bind(db, scope);
-        return db.query("select s.facility_ref,s.official_code,s.geography_code from facility_submission s where s.tenant_id=? and s.revision=(select max(x.revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref)"
+        return db.query(AREA_FACILITY + " where s.tenant_id=? and s.revision=(select max(x.revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref)"
             + " and (select e.state from facility_event e where e.tenant_id=s.tenant_id and e.facility_ref=s.facility_ref order by e.revision desc, e.seq desc limit 1)='ACTIVATED' order by s.official_code",
-            (rs, i) -> new AreaFacility(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3)), scope.tenantId());
+            (rs, i) -> new AreaFacility(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4)), scope.tenantId());
     }
 
     /** Internal (not exposed over HTTP): the latest registered code and area of the named facilities in any state. Authorisation is the caller's. */
     @Transactional(readOnly = true)
     public List<AreaFacility> facilityAreas(com.opeshealth.medisentria.Scope scope, Collection<UUID> refs) {
         DatabaseScope.bind(db, scope);
-        return db.query("select s.facility_ref,s.official_code,s.geography_code from facility_submission s where s.tenant_id=? and s.facility_ref = any(?::uuid[]) and s.revision=(select max(x.revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref) order by s.official_code",
-            (rs, i) -> new AreaFacility(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3)), scope.tenantId(), refs.toArray(UUID[]::new));
+        return db.query(AREA_FACILITY + " where s.tenant_id=? and s.facility_ref = any(?::uuid[]) and s.revision=(select max(x.revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref) order by s.official_code",
+            (rs, i) -> new AreaFacility(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4)), scope.tenantId(), refs.toArray(UUID[]::new));
     }
 
     public static final int MAX_PAGE_SIZE = 500;

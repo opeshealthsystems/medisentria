@@ -8,6 +8,7 @@ import type { Key } from '../i18n';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { conditionText } from '../format';
 
 interface ResultRevision { resultId: string | null; testCode: string; version: number; state: string; interpretation: string | null; value: string | null; methodCode: string | null; receivedAt: string; verifiedAt: string | null; cited: boolean; changed: string[] }
 interface CaseRevision { signalId: string; sourceVersion: string; conditionCode: string; patientLink: string; eventTime: string; onsetDate: string | null; state: string; classification: string | null; reportedAt: string; changed: string[] }
@@ -87,7 +88,7 @@ export function EvidenceReviewSection() {
       <p className="muted">{t('evcQueueHelp')}</p>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('evcQueueNone')}</p> : (
         <Table paged caption={t('evcQueue')} head={[t('sigCondition'), t('sigEventTime'), t('evcReason'), t('actions')]}
-          rows={rows.map((r) => [r.conditionCode, when(r.eventTime, lang), why(r), <Link key="o" className="btn small" to={paths.record('surveillanceCases', r.signalId)}>{t('openRecord')}</Link>])} />)}</Async>
+          rows={rows.map((r) => [conditionText(r.conditionCode, lang), when(r.eventTime, lang), why(r), <Link key="o" className="btn small" to={paths.record('surveillanceCases', r.signalId)}>{t('openRecord')}</Link>])} />)}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />
     </Section>
   );
@@ -117,7 +118,7 @@ export function SuggestionSection() {
       <Field label={t('sugShow')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setChosen(null); }}>{['OPEN', 'LAPSED', 'ACCEPTED', 'DISMISSED'].map((s) => <option key={s} value={s}>{t(`sugs.${s}` as Key)}</option>)}</select>}</Field>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('sugNone')}</p> : (
         <Table paged caption={t('sugTitle')} head={[t('sigCondition'), t('lbSpecimen'), t('sugResult'), t('lbReceivedAt'), t('actions')]}
-          rows={rows.map((g) => [g.conditionCode, g.specimenRef, `${g.testCode}: ${t(`lbi.${g.interpretation}` as Key)} (${t('evcVersion')} ${g.resultVersion})`, when(g.receivedAt, lang),
+          rows={rows.map((g) => [conditionText(g.conditionCode, lang), g.specimenRef, `${g.testCode}: ${t(`lbi.${g.interpretation}` as Key)} (${t('evcVersion')} ${g.resultVersion})`, when(g.receivedAt, lang),
             g.signalId ? <Link key="o" className="btn small" to={paths.record('surveillanceCases', g.signalId)}>{t('sigOpen')}</Link>
               : g.state === 'OPEN' && can('surveillance.cases.ingest') ? <button key="p" className="btn small" type="button" onClick={() => pick(g)}>{t('sugHandle')}</button> : t(`sugs.${g.state}` as Key)])} />)}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />

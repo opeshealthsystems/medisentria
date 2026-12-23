@@ -9,6 +9,7 @@ import { dictionaries, type Key } from '../i18n';
 import { label, ROLE_LABELS } from '../labels';
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
+import { conditionText, loc } from '../format';
 
 /** Shapes of the existing server replies (see pages/surveillance.tsx). Every call is limited by the server to the facilities this person is granted. */
 interface Signal { signalId: string; conditionCode: string; eventTime: string; evidenceRef: string; state: string; classification: string | null; ingestedAt: string; notificationId: string | null; notificationState: string | null }
@@ -48,7 +49,7 @@ function Figure({ value, loading, error, na }: { value: number | undefined; load
 }
 
 export function MyWork() {
-  const { t, lang, subject, roles, can, capabilities } = useSession();
+  const { t, lang, displayName, roles, can, capabilities } = useSession();
   const { notifications } = usePattern();
   const canOverview = can('surveillance.overview.read');
   const canCases = can('surveillance.cases.read');
@@ -99,9 +100,9 @@ export function MyWork() {
   const openOutbreaks = outbreaks.data ? outbreaks.data.filter((i) => i.status !== 'CLOSED' && i.status !== 'RULED_OUT').length : undefined;
   const partial = [canOverview && report.error, canCases && signals.error, canNotif && notifications.error, canLab && lab.error, canOutbreaks && outbreaks.error].some(Boolean);
   const NA = t('mwNA');
-  const time = updated ? updated.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : null;
+  const time = updated ? updated.toLocaleTimeString(loc(lang), { hour: '2-digit', minute: '2-digit' }) : null;
   const roleText = roles.length ? roles.map((x) => label(ROLE_LABELS, x, lang)).join(', ') : t('noRoles');
-  const dateText = new Date().toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const dateText = new Date().toLocaleDateString(loc(lang), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const canReports = allowed(area('surveillanceCases'), 'reports', capabilities);
   const ok = (key: 'surveillanceCases' | 'surveillanceNotifications' | 'surveillanceOutbreaks' | 'surveillanceLaboratory') => allowed(area(key), 'workspace', capabilities);
   const toNotif = ok('surveillanceNotifications') ? paths.area('surveillanceNotifications') : undefined;
@@ -157,7 +158,7 @@ export function MyWork() {
       <section className="mw-hero" aria-label={t('mwWelcome')}>
         <div className="mw-welcome">
           <p className="mc-small">{t('mwWelcome')}</p>
-          <p className="mw-name">{subject}</p>
+          <p className="mw-name">{displayName}</p>
           <p className="mc-small mc-muted">{roleText} · {dateText}</p>
           <p className="mc-small mc-muted">{t('mwScopeLine')}</p>
         </div>
@@ -220,8 +221,8 @@ export function MyWork() {
                         const od = overdueBySignal.has(s.signalId); const nt = notificationOf.get(s.signalId);
                         return (
                           <tr key={s.signalId} className={od || s.notificationState === 'ESCALATED' ? 'is-urgent' : undefined}>
-                            <td data-label={t('mwColCondition')}><strong>{s.conditionCode}</strong></td>
-                            <td data-label={t('mwColReported')}>{new Date(s.eventTime).toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+                            <td data-label={t('mwColCondition')}><strong>{conditionText(s.conditionCode, lang)}</strong></td>
+                            <td data-label={t('mwColReported')}>{new Date(s.eventTime).toLocaleString(loc(lang), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                             <td data-label={t('mwColSource')} className="mw-mono">{s.evidenceRef}</td>
                             <td data-label={t('mwColStatus')}><StatusPill tone={toneOfSignal(s, od)}>{pillText(s, od)}</StatusPill></td>
                             <td data-label={t('mwColAction')}><div className="mw-act">
@@ -270,7 +271,7 @@ export function MyWork() {
             <div className="mc-card-head"><h2 id="mw-rec-h" className="mc-h2">{t('mwRecent')}</h2></div>
             {!canCases ? <p className="mc-muted">{t('mwForbidden')}</p> : signals.error ? <p><NotAvailable>{NA}</NotAvailable></p> : signals.loading ? <Skeleton h={80} /> : sorted.length === 0 ? <p className="mc-muted">{t('mwRecentNone')}</p> : (
               <ol className="mw-timeline">{sorted.slice(0, 5).map((s) => (
-                <li key={s.signalId}><span className="mw-tl-dot" aria-hidden="true" /><div><span>{t('mwRecentItem', { code: s.conditionCode })}</span><span className="mc-small mc-muted">{new Date(s.ingestedAt).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })}</span></div></li>
+                <li key={s.signalId}><span className="mw-tl-dot" aria-hidden="true" /><div><span>{t('mwRecentItem', { code: conditionText(s.conditionCode, lang) })}</span><span className="mc-small mc-muted">{new Date(s.ingestedAt).toLocaleString(loc(lang), { dateStyle: 'medium', timeStyle: 'short' })}</span></div></li>
               ))}</ol>
             )}
           </section>

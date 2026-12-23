@@ -67,6 +67,6 @@ test.describe('calendar dates do not shift in a browser behind UTC', () => {
   test.use({ timezoneId: 'America/Los_Angeles' });
   test('a birth date of 1990-03-04 reads 4 Mar, not 3 Mar', async ({ page }) => {
     await open(page);
-    await expect(page.getByRole('cell', { name: /Mar 4, 1990/ })).toBeVisible();
+    await expect(page.getByRole('cell', { name: /4 Mar 1990/ })).toBeVisible();
   });
 });

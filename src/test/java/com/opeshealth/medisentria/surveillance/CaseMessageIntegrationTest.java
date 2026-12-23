@@ -16,6 +16,7 @@ class CaseMessageIntegrationTest extends FoundationTestBase {
     @Autowired CaseMessageService messages;
     @Autowired SurveillanceService surveillance;
     @Autowired EpisodeService episodes;
+    @Autowired NotificationCorrectionService corrections;
     static final String DS = "disease_surveillance";
 
     private record Ctx(UUID t, UUID f1, UUID f2, String officer, String district, String local, String other) {
@@ -82,6 +83,54 @@ class CaseMessageIntegrationTest extends FoundationTestBase {
         assertEquals(1, messages.waiting(c.as(c.officer), null, null).items().size());
         UUID mine = signal(c); surveillance.retract(c.as(c.officer), mine, "ENTERED_TWICE");
         assertTrue(messages.followUp(c.as(c.officer), mine).messages().isEmpty(), "no notice about one's own change");
+    }
+
+    private static Principal from(Ctx c, String who, UUID facility) { Instant n = Instant.now(); return new Principal(new Scope(c.t, facility, who), "jti-" + UUID.randomUUID(), n.minusSeconds(5), n, Set.of("pwd", "mfa"), null); }
+
+    @Test void joiningCasesOfTwoFacilitiesTellsBothSides() { // MAL-N-P03-T1
+        Ctx c = ctx(); UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        surveillance.ingest(from(c, c.local, c.f1), new IngestCommand(a, "evidence:" + a, "v1", "link:p1", "ICD-10-WHO", "2019", "B50", Instant.now().minusSeconds(7200)));
+        surveillance.ingest(from(c, c.other, c.f2), new IngestCommand(b, "evidence:" + b, "v1", "link:p1", "ICD-10-WHO", "2019", "B50", Instant.now().minusSeconds(3600)));
+        surveillance.classify(c.as(c.district), a, "CONFIRMED"); surveillance.classify(c.as(c.district), b, "CONFIRMED");
+        var ep = episodes.attach(c.as(c.district), new EpisodeService.AttachCommand(UUID.randomUUID(), a, null));
+        assertTrue(messages.followUp(c.as(c.district), a).messages().isEmpty(), "opening an episode tells nobody");
+        assertThrows(IllegalArgumentException.class, () -> episodes.attach(c.as(c.district), new EpisodeService.AttachCommand(UUID.randomUUID(), b, ep.episodeId(), "GUESS")));
+        var join = new EpisodeService.AttachCommand(UUID.randomUUID(), b, ep.episodeId(), "TRANSFER");
+        episodes.attach(c.as(c.district), join); episodes.attach(c.as(c.district), join);
+        var origin = messages.waiting(from(c, c.local, c.f1), null, null).items();
+        assertEquals(1, origin.size(), "the facility of origin is told once, about its own case only");
+        assertEquals(a, origin.getFirst().signalId()); assertEquals("CASE_JOINED", origin.getFirst().kind()); assertEquals("TRANSFER", origin.getFirst().reasonCode());
+        assertEquals(List.of(b), messages.waiting(from(c, c.other, c.f2), null, null).items().stream().map(MessageView::signalId).toList());
+        episodes.split(c.as(c.district), b, UUID.randomUUID(), "TWO_ILLNESSES");
+        assertEquals("CASE_SEPARATED", messages.waiting(from(c, c.local, c.f1), null, null).items().getFirst().kind());
+        assertThrows(FoundationExceptions.Denied.class, () -> episodes.attach(from(c, c.local, c.f1), join), "a facility does not join cases itself");
+    }
+
+    @Test void aChangeAfterTheNotificationWentOutOwesTheAuthorityACorrection() { // SUR-F-P04-T1
+        Ctx c = ctx(); UUID s = signal(c), n = UUID.randomUUID();
+        surveillance.classify(c.as(c.district), s, "SUSPECTED");
+        var ep = episodes.attach(c.as(c.district), new EpisodeService.AttachCommand(UUID.randomUUID(), s, null));
+        surveillance.prepare(c.as(c.officer), new PrepareCommand(n, s, "authority:d1"));
+        episodes.correct(c.as(c.district), ep.episodeId(), "PROBABLE", "LAB_REVIEW");
+        assertTrue(corrections.page(c.as(c.officer), n, null, null).items().isEmpty(), "nothing went out yet, so nothing is owed");
+        surveillance.send(c.as(c.officer), n, "FACILITY"); surveillance.acknowledge(c.as(c.district), n, "receipt:1");
+        episodes.correct(c.as(c.district), ep.episodeId(), "CONFIRMED", "LAB_REVIEW");
+        UUID first = corrections.page(c.as(c.officer), null, null, null).items().getFirst().correctionId();
+        surveillance.retract(c.as(c.district), s, "SOURCE_RETRACTED");
+        var open = corrections.page(c.as(c.officer), null, null, null).items();
+        assertEquals(1, open.size(), "the later change replaces the one that was never sent"); assertEquals("WITHDRAWN", open.getFirst().kind()); assertEquals("TO_SEND", open.getFirst().state());
+        assertThrows(FoundationExceptions.Conflict.class, () -> corrections.send(c.as(c.officer), first, "FACILITY"));
+        UUID id = open.getFirst().correctionId();
+        assertThrows(FoundationExceptions.Conflict.class, () -> corrections.acknowledge(c.as(c.district), id, "receipt:2"), "not sent yet");
+        assertThrows(FoundationExceptions.Denied.class, () -> corrections.send(c.as(c.district), id, "FACILITY"));
+        assertThrows(FoundationExceptions.Missing.class, () -> corrections.send(from(c, c.other, c.f2), id, "FACILITY"), "another facility's correction reads as not found");
+        var sent = corrections.send(c.as(c.officer), id, "FACILITY");
+        assertEquals(sent, corrections.send(c.as(c.officer), id, "FACILITY")); assertThrows(FoundationExceptions.Conflict.class, () -> corrections.send(c.as(c.officer), id, "OHN"));
+        assertEquals("ACKNOWLEDGED", corrections.acknowledge(c.as(c.district), id, "receipt:2").state());
+        assertThrows(FoundationExceptions.Conflict.class, () -> corrections.acknowledge(c.as(c.district), id, "receipt:3"));
+        assertTrue(corrections.page(c.as(c.officer), null, null, null).items().isEmpty());
+        assertEquals(2, corrections.page(c.as(c.officer), n, null, null).items().size(), "the history stays");
+        assertEquals("receipt:1", surveillance.notificationDetail(c.as(c.officer), n).receiptRef());
     }
 
     @Test void anotherFacilityOrOrganisationSeesNothing() {

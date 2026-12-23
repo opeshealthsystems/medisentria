@@ -1,4 +1,5 @@
 import './pageWidgets.css';
+import { GovernanceRequestSection } from './governanceRequests';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, apiText } from '../api';
@@ -112,6 +113,7 @@ export function AuditWorkspace() {
           {page.status}
         </>); }}</Async>
       </Section>
+      <GovernanceRequestSection />
     </Page>
   );
 }

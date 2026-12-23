@@ -92,6 +92,31 @@ class PortalServiceIntegrationTest extends FoundationTestBase {
         assertEquals(2L, rep.usageByOutcome().get("CLIENT_NOT_ACTIVE"), "one after the agreement ended, one after revocation"); assertTrue(rep.liveReadiness().containsKey("CONFORMANT_AWAITING_APPROVAL"));
     }
 
+    private UUID facility(Ctx c, String code, String state) {
+        UUID f = UUID.randomUUID();
+        adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,1,?,'authority:syn','SYNTHETIC','lic:syn',current_date+365,'geo:syn','rep:syn','fixture')", c.tenant(), f, code);
+        if (state != null) adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,?,'fixture')", c.tenant(), f, state);
+        return f;
+    }
+
+    @Test void aFacilitySystemKeepsLiveAccessOnlyWhileItsFacilityIsOpen() { // X-F-P01-T1
+        Ctx c = ctx(); UUID open = facility(c, "SYN-P1", "ACTIVATED"), id = UUID.randomUUID(); facility(c, "SYN-P2", null);
+        for (String code : List.of("SYN-P2", "SYN-UNKNOWN"))
+            assertThrows(FoundationExceptions.Rejected.class, () -> svc.register(c.as(c.partner()), UUID.randomUUID(), "Hospital system", "LIVE", "v1", FP, 60, List.of("exchange.send"), code));
+        assertEquals(2, denials(c.tenant(), "FACILITY_NOT_ACTIVE"), "unknown and not open read the same");
+        var v = svc.register(c.as(c.partner()), id, "Hospital system", "LIVE", "v1", FP, 60, List.of("exchange.send"), "SYN-P1");
+        assertEquals("SYN-P1", v.facilityCode()); assertEquals(v, svc.register(c.as(c.partner()), id, "Hospital system", "LIVE", "v1", FP, 60, List.of("exchange.send"), "SYN-P1"));
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.register(c.as(c.partner()), id, "Hospital system", "LIVE", "v1", FP, 60, List.of("exchange.send"), null), "the facility is part of the registration");
+        svc.recordConformance(c.as(c.admin()), id, true, "suite:1"); svc.decide(c.as(c.admin()), id, "APPROVE", "approval:1", "agreement:1", java.time.LocalDate.now().plusYears(1));
+        var secret = svc.issue(c.as(c.partner()), id, UUID.randomUUID()).secret();
+        assertTrue(svc.verify(c.as(c.gateway()), id, secret).allowed());
+        adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'SUSPENDED','fixture')", c.tenant(), open);
+        assertFalse(svc.verify(c.as(c.gateway()), id, secret).allowed(), "access stops with the facility"); assertEquals(Boolean.FALSE, svc.detail(c.as(c.admin()), id).facilityActive());
+        UUID late = UUID.randomUUID(), shut = facility(c, "SYN-P3", "ACTIVATED"); svc.register(c.as(c.partner()), late, "Second system", "LIVE", "v1", FP.replace('a', 'd'), 60, List.of("exchange.send"), "SYN-P3"); svc.recordConformance(c.as(c.admin()), late, true, "suite:2");
+        adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'SUSPENDED','fixture')", c.tenant(), shut);
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.decide(c.as(c.admin()), late, "APPROVE", "approval:2", "agreement:2", java.time.LocalDate.now().plusYears(1)), "a facility that closed meanwhile gets no access");
+    }
+
     @Test void replaysAreIdempotentRolesAreSeparatedAndTenantsAreIsolated() { // CORE-15-T03
         Ctx a = ctx(), b = ctx(); UUID id = UUID.randomUUID();
         svc.register(a.as(a.partner()), id, "Synthetic sandbox", "SANDBOX", "v1", null, 10, List.of("sandbox.read"));

@@ -14,6 +14,7 @@ import { OneHealthAlerts, OneHealthRules } from './oneHealthAlerts';
 import { ReportExport } from '../components/ReportExport';
 import { PeriodBar, usePeriod } from '../components/ReportPeriod';
 import { CaseMessageSection, FollowUpPanel } from './caseMessages';
+import { CorrectionPanel, CorrectionSection } from './notificationCorrections';
 import { reasonText } from '../codes';
 import { NotificationIntake } from './notificationIntake';
 
@@ -208,12 +209,13 @@ function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Sign
   const ep = useLoad<Episode | null>(() => (signal.episodeId ? api<Episode>('GET', `${S}/episodes/${signal.episodeId}`) : Promise.resolve(null)), [signal.episodeId]);
   const [choices, setChoices] = useState<string[]>([]);
   const [target, setTarget] = useState('');
+  const [relation, setRelation] = useState('');
   const [reason, setReason] = useState('LAB_REVIEW');
   const [cls, setCls] = useState('PROBABLE');
   const refresh = async () => { const s = await api<Signal>('GET', `${S}/signals/${signal.signalId}`); onChange(s); ep.reload(); };
   const link = async () => {
-    const episodeId = key.forContent({ s: signal.signalId, target });
-    const r = await act.run(async () => { try { return await api<Episode>('POST', `${S}/episodes`, { episodeId, signalId: signal.signalId, targetEpisodeId: target || null }); }
+    const episodeId = key.forContent({ s: signal.signalId, target, relation });
+    const r = await act.run(async () => { try { return await api<Episode>('POST', `${S}/episodes`, { episodeId, signalId: signal.signalId, targetEpisodeId: target || null, ...(relation ? { relation } : {}) }); }
       catch (e) { if (e instanceof ApiError && e.reason === 'AMBIGUOUS_EPISODES') setChoices(await api<string[]>('GET', `${S}/signals/${signal.signalId}/episode-candidates`)); throw e; } });
     if (r) { key.done(); setChoices([]); await refresh(); }
   };
@@ -233,6 +235,7 @@ function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Sign
       {can('surveillance.cases.review') && <div className="row-actions" aria-live="polite">
         {!signal.episodeId && signal.state === 'CLASSIFIED' && <>
           {choices.length > 0 && <Field label={t('epChoose')}>{(fid) => <select id={fid} value={target} onChange={(e) => setTarget(e.target.value)}><option value="">—</option>{choices.map((c, i) => <option key={c} value={c}>{t('epCandidate', { n: String(i + 1), ref: c.slice(0, 8) })}</option>)}</select>}</Field>}
+          <Field label={t('epRelation')}>{(fid) => <select id={fid} value={relation} onChange={(e) => setRelation(e.target.value)}><option value="">{t('epRelationNone')}</option>{['TRANSFER', 'SAME_CASE'].map((r) => <option key={r} value={r}>{reasonText(r, lang)}</option>)}</select>}</Field>
           <button className="btn small" disabled={act.busy} onClick={link}>{t('epLink')}</button></>}
         {signal.episodeId && <>
           <Field label={t('sigReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
@@ -312,6 +315,7 @@ export function NotificationsWorkspace() {
         )}</Async>
         <Pager list={list} count={list.data?.length ?? 0} />
       </Section>
+      <CorrectionSection />
       {can('surveillance.notifications.intake') && <NotificationIntake />}
     </Page>
   );
@@ -373,6 +377,7 @@ export function NotificationsRecord({ id }: { id?: string }) {
           {step.status}
         </Section>
       )}
+      {v && <CorrectionPanel notificationId={v.notificationId} />}
     </Page>
   );
 }

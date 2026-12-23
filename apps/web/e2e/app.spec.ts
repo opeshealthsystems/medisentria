@@ -413,7 +413,7 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await signIn(page);
     await page.goto('/audit-trail');
     await page.getByRole('button', { name: 'Verify the record' }).click();
-    await expect(page.getByRole('alert')).toContainText('two-step sign-in');
+    await expect(page.getByRole('region', { name: 'Verify the record' }).getByRole('alert')).toContainText('two-step sign-in');
     await expect(page.getByRole('button', { name: 'Verify the record' })).toBeEnabled();
   });
 
@@ -766,6 +766,21 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     '/api/v1/episodes/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: [{ episodeId: ID, actor: 'clerk-1', command: { eventId: ID, revision: 1, codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', recordedClassification: 'SUSPECTED', evidenceRef: ID, retracted: false } }] }),
     '/api/v1/snapshot$': (r: Route) => r.fulfill({ json: { counts: [{ codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', recordedCases: 3, recordedConfirmedClassifications: 1 }], evidenceStatus: 'VALID' } }),
   };
+  test('a correction owed to an authority is listed, sent and stays open until its receipt', async ({ page }) => {
+    let c: Record<string, unknown> = { correctionId: EP2, notificationId: ID, signalId: ID, conditionCode: 'A00', recipientRef: 'authority:d1', kind: 'WITHDRAWN', classification: null, reasonCode: 'SOURCE_RETRACTED', state: 'TO_SEND', route: null, receiptRef: null, createdBy: 'reviewer-1', createdAt: '2026-01-03T09:00:00Z' };
+    const sent: unknown[] = [];
+    await stub(page, [...caps, 'surveillance.notifications.send'], { ...handlers, '/api/v1/surveillance/notification-corrections$': (r: Route) => r.fulfill({ json: [c] }),
+      '/api/v1/surveillance/notification-corrections/[0-9a-f-]{36}/dispatch$': (r: Route) => { sent.push(r.request().postDataJSON()); c = { ...c, state: 'SENT', route: 'FACILITY' }; return r.fulfill({ json: c }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/notifications');
+    const list = page.getByRole('table', { name: 'Corrections to send' });
+    await expect(list).toContainText('Case withdrawn');
+    await list.getByRole('link', { name: 'Open' }).click();
+    await page.getByRole('button', { name: 'Mark correction as sent' }).click();
+    await expect(page.getByRole('table', { name: 'Corrections of this notification' })).toContainText('Sent, no receipt yet');
+    await expect(page.getByRole('button', { name: 'Record receipt of the correction' })).toBeDisabled();
+    expect(sent).toEqual([{ route: 'FACILITY' }]);
+  });
   test('the overview leads to work by deadline and names missing data without calling it zero', async ({ page }) => {
     await stub(page, [...caps, 'surveillance.overview.read'], handlers);
     await signIn(page, '/sign-in');
@@ -1312,6 +1327,26 @@ test.describe('government reporting pages (stubbed API; real-API evidence is in 
   });
 });
 
+test('a request about a record is opened by one reviewer and decided by another, who states what happens to copies and backups', async ({ page }) => {
+  const sent: unknown[] = [];
+  const row = { requestId: ID, kind: 'LEGAL_HOLD', resourceType: 'doc_document', resourceRef: 'doc:1', auditSeq: null, reasonCode: 'COURT_ORDER', openedBy: 'reviewer-2', createdAt: '2026-01-03T09:00:00Z', state: 'OPEN', decisionRef: null, copiesHandling: null, backupHandling: null, decidedBy: null, decidedAt: null, onHold: false };
+  await stub(page, ['audit-trail.read', 'audit-trail.export.decide'], { '/api/v1/foundation/audit/governance-requests$': (r: Route) => { if (r.request().method() === 'POST') { sent.push(r.request().postDataJSON()); return r.fulfill({ json: row }); } return r.fulfill({ json: [row] }); },
+    '/api/v1/foundation/audit/governance-requests/[0-9a-f-]{36}/decision$': (r: Route) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: { ...row, state: 'APPLIED' } }); } });
+  await signIn(page, '/sign-in');
+  await page.goto('/audit-trail');
+  await page.getByLabel('Kind of request').selectOption('INCIDENT');
+  await page.getByLabel('Type of record').fill('case_signal');
+  await page.getByLabel('Reference of the record').fill('signal:1');
+  await page.getByLabel('Why it is asked').fill('WRONG_ACCESS');
+  await page.getByRole('button', { name: 'Open request' }).click();
+  await expect.poll(() => sent[0]).toMatchObject({ kind: 'INCIDENT', resourceType: 'case_signal', resourceRef: 'signal:1', reasonCode: 'WRONG_ACCESS' });
+  await expect(page.getByRole('button', { name: 'Approve request' })).toBeDisabled();
+  await page.getByLabel('Reference of the decision').fill('decision:1');
+  await page.getByLabel('Copies elsewhere').selectOption('CLEARED');
+  await page.getByRole('button', { name: 'Approve request' }).click();
+  await expect.poll(() => sent[1]).toEqual({ outcome: 'APPLIED', decisionRef: 'decision:1', copiesHandling: 'CLEARED', backupHandling: 'EXPIRES' });
+});
+
 test.describe('facility performance pages (stubbed API; real-API evidence is in the real-stack run)', () => {
   const ob = { obligationId: ID, facilityRef: ID, officialCode: 'SYN-001', period: '2026-11', expected: 2, dueAt: '2026-12-05T10:00:00Z', eligible: true, receipts: [], status: 'NO_REPORT_RECEIVED', tasks: [] };
   const handlers = {
@@ -1367,6 +1402,26 @@ test.describe('facility performance pages (stubbed API; real-API evidence is in 
     await page.getByLabel('The facility reported zero').check();
     await page.getByRole('button', { name: 'Record report received' }).click();
     await expect.poll(() => sent).toMatchObject({ reportedCases: 0, zeroConfirmed: true });
+  });
+  test('a facility replaces a shortened report with a corrected version, or explains', async ({ page }) => {
+    const sent: Record<string, unknown>[] = [];
+    const cut = { ...ob, status: 'INCOMPLETE', receipts: [{ receiptId: '00000000-0000-4000-8000-0000000000e2', reportRef: 'report:v1', reportedCases: 12, quality: 'COMPLETE', receivedAt: '2026-12-01T10:00:00Z', onTime: true, statedRecords: 40, receivedRecords: 25, revisions: 0 }], tasks: [{ taskId: ID, reasonCode: 'SHORTENED_REPORT', assignedTo: 'tester', state: 'OPEN', createdBy: 'district-1' }] };
+    const keep = (r: Route) => { sent.push({ path: new URL(r.request().url()).pathname, ...r.request().postDataJSON() }); return r.fulfill({ json: cut }); };
+    await stub(page, ['reports.facility-performance.read', 'reports.facility-performance.receive', 'reports.facility-performance.complete'], { ...handlers, '/api/v1/reports/performance/obligations/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: cut }),
+      '/api/v1/reports/performance/receipts/[0-9a-f-]{36}/revisions$': keep, '/api/v1/reports/performance/tasks/[0-9a-f-]{36}/completion$': keep });
+    await signIn(page, '/sign-in');
+    await page.goto(`/reports/facility-performance/records/${ID}`);
+    await expect(page.getByText('25 of 40 records arrived')).toBeVisible();
+    await page.getByLabel('New report, or corrected version of').selectOption({ label: 'report:v1' });
+    await page.getByLabel('Why it is corrected').fill('FILE_CUT_SHORT');
+    await page.getByLabel('Report reference').fill('report:v2');
+    await page.getByLabel('Cases reported', { exact: true }).fill('19');
+    await page.getByRole('button', { name: 'Record report received' }).click();
+    await expect.poll(() => sent[0]).toMatchObject({ path: expect.stringContaining('/receipts/00000000-0000-4000-8000-0000000000e2/revisions'), reportRef: 'report:v2', reportedCases: 19, reasonCode: 'FILE_CUT_SHORT' });
+    await page.getByLabel('Evidence reference').fill('letter:1');
+    await page.getByLabel('Or a reason code, if it cannot be corrected').fill('REGISTER_LOST');
+    await page.getByRole('button', { name: 'Mark done' }).click();
+    await expect.poll(() => sent[1]).toMatchObject({ evidenceRef: 'letter:1', explanation: 'REGISTER_LOST' });
   });
   test('French labels', async ({ page }) => {
     await stub(page, ['reports.facility-performance.read'], handlers);
@@ -1732,6 +1787,19 @@ test.describe('developer portal pages (stubbed API; real-API evidence is in the 
     '/api/v1/integrations/developer-portal/clients/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: client }),
     '/api/v1/integrations/developer-portal/report$': (r: Route) => r.fulfill({ json: { clientsByState: { 'LIVE PENDING': 1 }, liveReadiness: { NOT_CONFORMANT: 1 }, usageByOutcome: { BAD_SECRET: 2 } } }),
   };
+  test('a facility system names its facility, and a closed facility is shown', async ({ page }) => {
+    let sent: Record<string, unknown> | null = null;
+    await stub(page, ['integrations.developer-portal.read', 'integrations.developer-portal.register'], { ...handlers, '/api/v1/integrations/developer-portal/clients$': (r: Route) => { if (r.request().method() === 'POST') { sent = r.request().postDataJSON(); return r.fulfill({ json: client }); } return r.fulfill({ json: [client] }); },
+      '/api/v1/integrations/developer-portal/clients/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { ...client, facilityCode: 'SYN-001', facilityActive: false } }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/integrations/developer-portal');
+    await page.getByLabel('Client name').fill('Hospital system');
+    await page.getByLabel('Health facility it sends for').fill('SYN-001');
+    await page.getByLabel('sandbox.read').check();
+    await page.getByRole('button', { name: 'Register client' }).click();
+    await expect.poll(() => sent).toMatchObject({ facilityCode: 'SYN-001' });
+    await expect(page.getByText('Not open: live access is refused')).toBeVisible();
+  });
   test('a live client gets no credential before conformance and approval, and the portal offers only fixed scopes', async ({ page }) => {
     await stub(page, ['integrations.developer-portal.read', 'integrations.developer-portal.report.read', 'integrations.developer-portal.register', 'integrations.developer-portal.decide'], handlers);
     await signIn(page, '/sign-in');

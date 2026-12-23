@@ -126,6 +126,34 @@ class PerformanceServiceIntegrationTest extends FoundationTestBase {
         assertThrows(IllegalArgumentException.class, () -> svc.report(c.as(c.analyst()), "2025-01", "2026-01"), "more than twelve months is refused, not cut off");
     }
 
+    @Test void aFacilityAnswersFeedbackWithACorrectedReportOrAnExplanation() { // SUR-F-P11-T1
+        Ctx a = ctx(); UUID f = facility(a, "SYN-R", true);
+        var o = obligation(a, f, "2026-09", 1, future()); UUID receipt = UUID.randomUUID();
+        svc.receive(a.as(a.admin()), receipt, o.obligationId(), new ReceiptCommand("report:v1", 12, "COMPLETE", false, 40, 25));
+        assertThrows(IllegalArgumentException.class, () -> svc.receive(a.as(a.admin()), UUID.randomUUID(), o.obligationId(), new ReceiptCommand("report:x", 1, "COMPLETE", false, 40, null)), "the two record counts go together");
+        UUID task = UUID.randomUUID();
+        assertEquals("OPEN", svc.assignTask(a.as(a.district()), task, o.obligationId(), "SHORTENED_REPORT", a.admin()).tasks().getFirst().state(), "a shortened report can be questioned although it arrived on time");
+        UUID rev = UUID.randomUUID(); var better = new ReceiptCommand("report:v2", 19, "COMPLETE", false, 40, 40);
+        var revised = svc.revise(a.as(a.admin()), receipt, rev, better, "FILE_CUT_SHORT");
+        assertEquals(revised, svc.revise(a.as(a.admin()), receipt, rev, better, "FILE_CUT_SHORT"), "replay changes nothing");
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.revise(a.as(a.admin()), receipt, rev, better, "OTHER"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.revise(a.as(a.admin()), receipt, UUID.randomUUID(), better, "AGAIN"), "a version that changes nothing is refused");
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.revise(a.as(a.analyst()), receipt, UUID.randomUUID(), better, "X"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.revise(a.as(a.admin()), receipt, UUID.randomUUID(), new ReceiptCommand("report:v3", 0, "COMPLETE", false, null, null), "X"), "zero must be stated in a new version too");
+        assertEquals(1, revised.receipts().size(), "still one report"); assertEquals(19, revised.receipts().getFirst().reportedCases()); assertEquals(1, revised.receipts().getFirst().revisions()); assertTrue(revised.receipts().getFirst().onTime());
+        assertEquals(19L, svc.report(a.as(a.analyst()), "2026-09").rows().getFirst().casesReported(), "the report counts the corrected figure once");
+        assertEquals(12, adminCount("select reported_cases from perf_receipt where tenant_id=? and receipt_id=?", a.tenant(), receipt), "the first version is kept");
+        svc.completeTask(a.as(a.admin()), task, "report:v2"); assertEquals("VERIFIED", svc.verifyTask(a.as(a.district()), task, true).tasks().getFirst().state());
+        // Nothing can be sent for a month the facility was flooded: it explains, and a second person accepts the explanation. The report stays missing.
+        var lost = obligation(a, facility(a, "SYN-S", true), "2026-09", 1, past()); UUID ask = UUID.randomUUID();
+        svc.assignTask(a.as(a.district()), ask, lost.obligationId(), "MISSING_REPORT", a.admin());
+        assertThrows(IllegalArgumentException.class, () -> svc.completeTask(a.as(a.admin()), ask, "letter:1", "not a code!"));
+        assertEquals("REGISTER_LOST", svc.completeTask(a.as(a.admin()), ask, "letter:1", "REGISTER_LOST").tasks().getFirst().explanation());
+        var accepted = svc.verifyTask(a.as(a.district()), ask, true);
+        assertEquals("VERIFIED", accepted.tasks().getFirst().state()); assertEquals("NO_REPORT_RECEIVED", accepted.status());
+        Ctx b = ctx(); assertThrows(FoundationExceptions.Missing.class, () -> svc.revise(b.as(b.admin()), receipt, UUID.randomUUID(), better, "X"));
+    }
+
     @Test void correctiveTasksNeedIndependentVerificationAndTenantsAreIsolated() { // MS-36-T03
         Ctx a = ctx(), b = ctx();
         UUID f = facility(a, "SYN-T", true);

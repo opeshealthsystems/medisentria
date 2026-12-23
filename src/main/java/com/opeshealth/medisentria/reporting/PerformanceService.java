@@ -29,8 +29,13 @@ public class PerformanceService {
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("facility_admin", "district_officer", "analyst"), PURPOSE, false);
 
     public record Facility(UUID facilityRef, String officialCode) {}
-    public record Receipt(UUID receiptId, String reportRef, int reportedCases, String quality, Instant receivedAt, boolean onTime, Boolean zeroConfirmed) {}
-    public record TaskView(UUID taskId, UUID obligationId, String reasonCode, String assignedTo, String state, String createdBy) {}
+    public record Receipt(UUID receiptId, String reportRef, int reportedCases, String quality, Instant receivedAt, boolean onTime, Boolean zeroConfirmed, Integer statedRecords, Integer receivedRecords, int revisions) {
+        /** Fewer records arrived than the sender says the report holds. */
+        public boolean isShortened() { return statedRecords != null && receivedRecords != null && receivedRecords < statedRecords; }
+    }
+    /** What a report says. The two record counts are optional and go together: what the sender states, and what arrived. */
+    public record ReceiptCommand(String reportRef, int reportedCases, String quality, boolean zeroConfirmed, Integer statedRecords, Integer receivedRecords) {}
+    public record TaskView(UUID taskId, UUID obligationId, String reasonCode, String assignedTo, String state, String createdBy, String explanation) {}
     public record ObligationView(UUID obligationId, UUID facilityRef, String officialCode, String period, int expected, Instant dueAt, boolean eligible, List<Receipt> receipts, String status, List<TaskView> tasks, boolean unusual, Long usualCases) {}
     public record Row(UUID facilityRef, String officialCode, int expected, int received, String completenessPercent, int onTime, String timelinessPercent, Long casesReported, String status, long openTasks, boolean unusual, String month) {
         /** A row of a report on one month needs no month of its own. */
@@ -98,29 +103,76 @@ public class PerformanceService {
     @Transactional
     public ObligationView receive(Principal p, UUID receiptId, UUID obligationId, String reportRef, int reportedCases, String quality) { return receive(p, receiptId, obligationId, reportRef, reportedCases, quality, false); }
 
-    /** A report of zero cases must be stated as such (zeroConfirmed): an empty or forgotten box must never be recorded as no cases. */
     @Transactional
     public ObligationView receive(Principal p, UUID receiptId, UUID obligationId, String reportRef, int reportedCases, String quality, boolean zeroConfirmed) {
+        return receive(p, receiptId, obligationId, new ReceiptCommand(reportRef, reportedCases, quality, zeroConfirmed, null, null));
+    }
+    /** A report of zero cases must be stated as such (zeroConfirmed): an empty or forgotten box must never be recorded as no cases. */
+    private void check(Principal p, String action, UUID obligationId, ReceiptCommand c) {
+        Check.required(c, "command"); Check.match(c.reportRef(), Check.REF, "reportRef"); Check.in(c.quality(), QUALITY, "quality");
+        if (c.reportedCases() < 0 || c.reportedCases() > 10_000_000) throw new IllegalArgumentException("Invalid reportedCases");
+        if ((c.statedRecords() == null) != (c.receivedRecords() == null)) throw new IllegalArgumentException("Invalid receivedRecords");
+        if (c.statedRecords() != null && (c.statedRecords() < 0 || c.receivedRecords() < 0)) throw new IllegalArgumentException("Invalid statedRecords");
+        if (c.reportedCases() == 0 && !c.zeroConfirmed()) throw gate.reject(p, action, "perf_obligation", obligationId.toString(), "facility_performance", "ZERO_NOT_CONFIRMED");
+    }
+    private void lock(Principal p, UUID obligation) { db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))::text", String.class, "perf_obligation:" + p.scope().tenantId() + ":" + obligation); }
+    private static ReceiptCommand command(java.sql.ResultSet rs) throws java.sql.SQLException {
+        int cases = rs.getInt("reported_cases");
+        return new ReceiptCommand(rs.getString("report_ref"), cases, rs.getString("quality"), cases == 0, (Integer) rs.getObject("stated_records"), (Integer) rs.getObject("received_records"));
+    }
+    private static boolean same(ReceiptCommand a, ReceiptCommand b) {
+        return a.reportRef().equals(b.reportRef()) && a.reportedCases() == b.reportedCases() && a.quality().equals(b.quality()) && Objects.equals(a.statedRecords(), b.statedRecords()) && Objects.equals(a.receivedRecords(), b.receivedRecords());
+    }
+
+    @Transactional
+    public ObligationView receive(Principal p, UUID receiptId, UUID obligationId, ReceiptCommand c) {
         gate.require(p, "PERFORMANCE_RECEIVE", RECEIVE);
-        Check.required(receiptId, "receiptId"); Check.required(obligationId, "obligationId"); Check.match(reportRef, Check.REF, "reportRef"); Check.in(quality, QUALITY, "quality");
-        if (reportedCases < 0 || reportedCases > 10_000_000) throw new IllegalArgumentException("Invalid reportedCases");
+        Check.required(receiptId, "receiptId"); Check.required(obligationId, "obligationId");
+        lock(p, obligationId);
         ObligationView o = view(p, obligationId);
-        var prior = db.query("select obligation_id,report_ref,reported_cases,quality from perf_receipt where tenant_id=? and receipt_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getString(4) }, p.scope().tenantId(), receiptId);
+        record Prior(UUID obligation, ReceiptCommand content) {}
+        var prior = db.query("select obligation_id,report_ref,reported_cases,quality,stated_records,received_records from perf_receipt where tenant_id=? and receipt_id=?", (rs, i) -> new Prior(rs.getObject(1, UUID.class), command(rs)), p.scope().tenantId(), receiptId);
         if (!prior.isEmpty()) {
-            Object[] r = prior.getFirst();
-            if (r[0].equals(obligationId) && r[1].equals(reportRef) && r[2].equals(reportedCases) && r[3].equals(quality)) return o;
+            if (c != null && prior.getFirst().obligation().equals(obligationId) && same(prior.getFirst().content(), c)) return o;
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
-        if (reportedCases == 0 && !zeroConfirmed) throw gate.reject(p, "PERFORMANCE_RECEIVE", "perf_obligation", obligationId.toString(), "facility_performance", "ZERO_NOT_CONFIRMED");
+        check(p, "PERFORMANCE_RECEIVE", obligationId, c);
         if (!o.eligible()) throw gate.reject(p, "PERFORMANCE_RECEIVE", "perf_obligation", obligationId.toString(), "facility_performance", "FACILITY_NOT_ACTIVE");
-        if (o.receipts().stream().anyMatch(r -> r.reportRef().equals(reportRef))) throw new FoundationExceptions.Conflict("DUPLICATE_REPORT"); // one report is never counted twice
+        if (o.receipts().stream().anyMatch(r -> r.reportRef().equals(c.reportRef()))) throw new FoundationExceptions.Conflict("DUPLICATE_REPORT"); // one report is never counted twice
         if (o.receipts().size() >= o.expected()) throw gate.reject(p, "PERFORMANCE_RECEIVE", "perf_obligation", obligationId.toString(), "facility_performance", "EXPECTED_COUNT_REACHED");
-        db.update("insert into perf_receipt(tenant_id,receipt_id,obligation_id,report_ref,reported_cases,quality,recorded_by,zero_confirmed) values (?,?,?,?,?,?,?,?)", p.scope().tenantId(), receiptId, obligationId, reportRef, reportedCases, quality, p.actor(), reportedCases == 0 ? Boolean.TRUE : null);
-        audit.record(p, "PERFORMANCE_RECEIVE", "perf_obligation", obligationId.toString(), "facility_performance", quality);
+        db.update("insert into perf_receipt(tenant_id,receipt_id,obligation_id,report_ref,reported_cases,quality,recorded_by,zero_confirmed,stated_records,received_records) values (?,?,?,?,?,?,?,?,?,?)", p.scope().tenantId(), receiptId, obligationId, c.reportRef(), c.reportedCases(), c.quality(), p.actor(),
+            c.reportedCases() == 0 ? Boolean.TRUE : null, c.statedRecords(), c.receivedRecords());
+        audit.record(p, "PERFORMANCE_RECEIVE", "perf_obligation", obligationId.toString(), "facility_performance", c.quality());
         return view(p, obligationId);
     }
 
-    /** A corrective task may only be raised for an obligation that is actually behind: incomplete, late or incomplete in quality. */
+    /** A corrected version of a report already received. It replaces the content in every figure; the earlier version is kept, and it stays one report. */
+    @Transactional
+    public ObligationView revise(Principal p, UUID receiptId, UUID revisionId, ReceiptCommand c, String reasonCode) {
+        gate.require(p, "PERFORMANCE_REVISE", RECEIVE);
+        Check.required(receiptId, "receiptId"); Check.required(revisionId, "revisionId"); Check.match(reasonCode, Check.CODE, "reasonCode");
+        var of = db.queryForList("select obligation_id from perf_receipt where tenant_id=? and receipt_id=?", UUID.class, p.scope().tenantId(), receiptId);
+        if (of.isEmpty()) throw new FoundationExceptions.Missing();
+        UUID obligation = of.getFirst();
+        lock(p, obligation);
+        record Prior(UUID receipt, String reason, ReceiptCommand content) {}
+        var prior = db.query("select receipt_id,reason_code,report_ref,reported_cases,quality,stated_records,received_records from perf_receipt_revision where tenant_id=? and revision_id=?", (rs, i) -> new Prior(rs.getObject(1, UUID.class), rs.getString(2), command(rs)), p.scope().tenantId(), revisionId);
+        if (!prior.isEmpty()) {
+            if (c != null && prior.getFirst().receipt().equals(receiptId) && prior.getFirst().reason().equals(reasonCode) && same(prior.getFirst().content(), c)) return view(p, obligation);
+            throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
+        }
+        check(p, "PERFORMANCE_REVISE", obligation, c);
+        List<Receipt> now = view(p, obligation).receipts();
+        if (now.stream().anyMatch(r -> !r.receiptId().equals(receiptId) && r.reportRef().equals(c.reportRef()))) throw new FoundationExceptions.Conflict("DUPLICATE_REPORT");
+        Receipt old = now.stream().filter(r -> r.receiptId().equals(receiptId)).findFirst().orElseThrow();
+        if (same(new ReceiptCommand(old.reportRef(), old.reportedCases(), old.quality(), true, old.statedRecords(), old.receivedRecords()), c)) throw gate.reject(p, "PERFORMANCE_REVISE", "perf_obligation", obligation.toString(), "facility_performance", "NOTHING_CHANGED");
+        db.update("insert into perf_receipt_revision(tenant_id,revision_id,receipt_id,report_ref,reported_cases,quality,zero_confirmed,stated_records,received_records,reason_code,recorded_by) values (?,?,?,?,?,?,?,?,?,?,?)", p.scope().tenantId(), revisionId, receiptId, c.reportRef(), c.reportedCases(), c.quality(),
+            c.reportedCases() == 0 ? Boolean.TRUE : null, c.statedRecords(), c.receivedRecords(), reasonCode, p.actor());
+        audit.record(p, "PERFORMANCE_REVISE", "perf_obligation", obligation.toString(), "facility_performance", reasonCode);
+        return view(p, obligation);
+    }
+
+    /** Feedback may only be sent about an obligation that is actually behind (incomplete, late or incomplete in quality), or whose figures are unusual or shortened. */
     @Transactional
     public ObligationView assignTask(Principal p, UUID taskId, UUID obligationId, String reasonCode, String assignedTo) {
         gate.require(p, "PERFORMANCE_TASK", TASK);
@@ -128,34 +180,38 @@ public class PerformanceService {
         ObligationView o = view(p, obligationId);
         var prior = db.query("select obligation_id,reason_code,assigned_to from perf_task where tenant_id=? and task_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3) }, p.scope().tenantId(), taskId);
         if (!prior.isEmpty()) { Object[] t = prior.getFirst(); if (t[0].equals(obligationId) && t[1].equals(reasonCode) && t[2].equals(assignedTo)) return o; throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED"); }
-        if (Set.of("ON_TRACK", "NOT_YET_DUE").contains(o.status())) throw gate.reject(p, "PERFORMANCE_TASK", "perf_obligation", obligationId.toString(), "facility_performance", "NOT_BEHIND");
+        if (Set.of("ON_TRACK", "NOT_YET_DUE").contains(o.status()) && !o.unusual() && o.receipts().stream().noneMatch(Receipt::isShortened)) throw gate.reject(p, "PERFORMANCE_TASK", "perf_obligation", obligationId.toString(), "facility_performance", "NOT_BEHIND");
         db.update("insert into perf_task(tenant_id,task_id,obligation_id,reason_code,assigned_to,created_by) values (?,?,?,?,?,?)", p.scope().tenantId(), taskId, obligationId, reasonCode, assignedTo, p.actor());
         audit.record(p, "PERFORMANCE_TASK", "perf_obligation", obligationId.toString(), "facility_performance", "ASSIGNED");
         return view(p, obligationId);
     }
 
-    private record TaskRow(UUID obligation, String assignee, String state, String doneBy) {}
+    private record TaskRow(UUID obligation, String assignee, String state, String doneBy, String explanation) {}
     private TaskRow task(Principal p, UUID id) {
         var r = db.query("select t.obligation_id,t.assigned_to,coalesce((select e.state from perf_task_event e where e.tenant_id=t.tenant_id and e.task_id=t.task_id order by e.seq desc limit 1),'OPEN') as st,"
-            + "(select e.actor from perf_task_event e where e.tenant_id=t.tenant_id and e.task_id=t.task_id and e.state='DONE' order by e.seq desc limit 1) as by from perf_task t where t.tenant_id=? and t.task_id=?",
-            (rs, i) -> new TaskRow(rs.getObject(1, UUID.class), rs.getString(2), rs.getString("st"), rs.getString("by")), p.scope().tenantId(), id);
+            + "(select e.actor from perf_task_event e where e.tenant_id=t.tenant_id and e.task_id=t.task_id and e.state='DONE' order by e.seq desc limit 1) as by,"
+            + "(select e.explanation from perf_task_event e where e.tenant_id=t.tenant_id and e.task_id=t.task_id and e.state='DONE' order by e.seq desc limit 1) as why from perf_task t where t.tenant_id=? and t.task_id=?",
+            (rs, i) -> new TaskRow(rs.getObject(1, UUID.class), rs.getString(2), rs.getString("st"), rs.getString("by"), rs.getString("why")), p.scope().tenantId(), id);
         if (r.isEmpty()) throw new FoundationExceptions.Missing();
         return r.getFirst();
     }
 
     @Transactional
-    public ObligationView completeTask(Principal p, UUID taskId, String evidenceRef) {
+    public ObligationView completeTask(Principal p, UUID taskId, String evidenceRef) { return completeTask(p, taskId, evidenceRef, null); }
+    /** The facility answers the feedback: corrected at its source, or (with a reason) explained and left as it is. Nothing here changes the facility's own records. */
+    @Transactional
+    public ObligationView completeTask(Principal p, UUID taskId, String evidenceRef, String explanation) {
         gate.require(p, "PERFORMANCE_COMPLETE", COMPLETE);
-        Check.required(taskId, "taskId"); Check.match(evidenceRef, Check.REF, "evidenceRef");
+        Check.required(taskId, "taskId"); Check.match(evidenceRef, Check.REF, "evidenceRef"); if (explanation != null) Check.match(explanation, Check.CODE, "explanation");
         TaskRow t = task(p, taskId);
         if (t.state().equals("DONE") || t.state().equals("VERIFIED")) return view(p, t.obligation());
         if (!t.assignee().equals(p.actor())) throw gate.reject(p, "PERFORMANCE_COMPLETE", "perf_task", taskId.toString(), "facility_performance", "NOT_ASSIGNED_TO_YOU");
-        db.update("insert into perf_task_event(tenant_id,task_id,state,evidence_ref,actor) values (?,?,'DONE',?,?)", p.scope().tenantId(), taskId, evidenceRef, p.actor());
-        audit.record(p, "PERFORMANCE_COMPLETE", "perf_task", taskId.toString(), "facility_performance", "DONE");
+        db.update("insert into perf_task_event(tenant_id,task_id,state,evidence_ref,actor,explanation) values (?,?,'DONE',?,?,?)", p.scope().tenantId(), taskId, evidenceRef, p.actor(), explanation);
+        audit.record(p, "PERFORMANCE_COMPLETE", "perf_task", taskId.toString(), "facility_performance", explanation == null ? "DONE" : "EXPLAINED");
         return view(p, t.obligation());
     }
 
-    /** Remediation is verified by someone other than the person who did it, and only when the obligation is no longer behind. */
+    /** Verified by someone other than the person who answered. A correction needs the obligation to be no longer behind; an explanation may be accepted, and the report still counts as missing. */
     @Transactional
     public ObligationView verifyTask(Principal p, UUID taskId, boolean accept) {
         gate.require(p, "PERFORMANCE_VERIFY", VERIFY);
@@ -165,7 +221,7 @@ public class PerformanceService {
         if (t.state().equals(target)) return view(p, t.obligation());
         if (!t.state().equals("DONE")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + t.state());
         if (p.actor().equals(t.doneBy())) throw gate.reject(p, "PERFORMANCE_VERIFY", "perf_task", taskId.toString(), "facility_performance", "SELF_VERIFY");
-        if (accept && Set.of("INCOMPLETE", "NO_REPORT_RECEIVED").contains(view(p, t.obligation()).status())) throw gate.reject(p, "PERFORMANCE_VERIFY", "perf_task", taskId.toString(), "facility_performance", "STILL_BEHIND");
+        if (accept && t.explanation() == null && Set.of("INCOMPLETE", "NO_REPORT_RECEIVED").contains(view(p, t.obligation()).status())) throw gate.reject(p, "PERFORMANCE_VERIFY", "perf_task", taskId.toString(), "facility_performance", "STILL_BEHIND");
         db.update("insert into perf_task_event(tenant_id,task_id,state,actor) values (?,?,?,?)", p.scope().tenantId(), taskId, target, p.actor());
         audit.record(p, "PERFORMANCE_VERIFY", "perf_task", taskId.toString(), "facility_performance", target);
         return view(p, t.obligation());
@@ -192,13 +248,13 @@ public class PerformanceService {
         var h = db.query("select facility_ref,period,expected_count,due_at from perf_obligation where tenant_id=? and obligation_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getTimestamp(4).toInstant() }, p.scope().tenantId(), id);
         if (h.isEmpty()) throw new FoundationExceptions.Missing();
         UUID fac = (UUID) h.getFirst()[0]; Instant due = (Instant) h.getFirst()[3]; int expected = (Integer) h.getFirst()[2];
-        List<Receipt> rec = db.query("select receipt_id,report_ref,reported_cases,quality,received_at,zero_confirmed from perf_receipt where tenant_id=? and obligation_id=? order by seq",
-            (rs, i) -> { Instant at = rs.getTimestamp(5).toInstant(); return new Receipt(rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getString(4), at, !at.isAfter(due), (Boolean) rs.getObject(6)); }, p.scope().tenantId(), id);
+        List<Receipt> rec = db.query("select receipt_id,report_ref,reported_cases,quality,received_at,zero_confirmed,stated_records,received_records,revisions from perf_receipt_now where tenant_id=? and obligation_id=? order by seq",
+            (rs, i) -> { Instant at = rs.getTimestamp(5).toInstant(); return new Receipt(rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getString(4), at, !at.isAfter(due), (Boolean) rs.getObject(6), (Integer) rs.getObject(7), (Integer) rs.getObject(8), rs.getInt(9)); }, p.scope().tenantId(), id);
         var code = db.queryForList("select official_code from facility_submission where tenant_id=? and facility_ref=? order by revision desc limit 1", String.class, p.scope().tenantId(), fac);
         List<TaskView> tasks = db.queryForList("select task_id from perf_task where tenant_id=? and obligation_id=? order by created_at", UUID.class, p.scope().tenantId(), id).stream().map(t -> {
             TaskRow r = task(p, t);
             var tv = db.query("select reason_code,created_by from perf_task where tenant_id=? and task_id=?", (rs, i) -> new String[] { rs.getString(1), rs.getString(2) }, p.scope().tenantId(), t).getFirst();
-            return new TaskView(t, id, tv[0], r.assignee(), r.state(), tv[1]);
+            return new TaskView(t, id, tv[0], r.assignee(), r.state(), tv[1], r.explanation());
         }).toList();
         return assemble(new Facts(id, fac, code.isEmpty() ? null : code.getFirst(), (String) h.getFirst()[1], expected, due, eligible(p.scope().tenantId(), fac, (String) h.getFirst()[1]), rec, tasks, usualCases(p.scope().tenantId(), fac, (String) h.getFirst()[1])),
             Settings.value(db, p.scope().tenantId(), Setting.UNUSUAL_REPORT_FACTOR), Settings.value(db, p.scope().tenantId(), Setting.UNUSUAL_REPORT_MIN_CASES));
@@ -228,17 +284,17 @@ public class PerformanceService {
             (rs, i) -> new Head(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getInt(3), rs.getTimestamp(4).toInstant(), rs.getString(5), rs.getBoolean(6)), endOf(period), t, period);
         Map<UUID, Instant> due = new HashMap<>(); heads.forEach(h -> due.put(h.id(), h.due()));
         Map<UUID, List<Receipt>> receipts = new HashMap<>();
-        db.query("select obligation_id,receipt_id,report_ref,reported_cases,quality,received_at,zero_confirmed from perf_receipt where tenant_id=? and obligation_id" + of + "order by seq", rs -> {
+        db.query("select obligation_id,receipt_id,report_ref,reported_cases,quality,received_at,zero_confirmed,stated_records,received_records,revisions from perf_receipt_now where tenant_id=? and obligation_id" + of + "order by seq", rs -> {
             UUID id = rs.getObject(1, UUID.class); Instant at = rs.getTimestamp(6).toInstant();
-            receipts.computeIfAbsent(id, k -> new ArrayList<>()).add(new Receipt(rs.getObject(2, UUID.class), rs.getString(3), rs.getInt(4), rs.getString(5), at, !at.isAfter(due.get(id)), (Boolean) rs.getObject(7)));
+            receipts.computeIfAbsent(id, k -> new ArrayList<>()).add(new Receipt(rs.getObject(2, UUID.class), rs.getString(3), rs.getInt(4), rs.getString(5), at, !at.isAfter(due.get(id)), (Boolean) rs.getObject(7), (Integer) rs.getObject(8), (Integer) rs.getObject(9), rs.getInt(10)));
         }, t, t, period);
         Map<UUID, List<TaskView>> tasks = new HashMap<>();
-        db.query("select k.obligation_id,k.task_id,k.reason_code,k.assigned_to,coalesce((select e.state from perf_task_event e where e.tenant_id=k.tenant_id and e.task_id=k.task_id order by e.seq desc limit 1),'OPEN'),k.created_by from perf_task k where k.tenant_id=? and k.obligation_id" + of + "order by k.created_at", rs -> {
+        db.query("select k.obligation_id,k.task_id,k.reason_code,k.assigned_to,coalesce((select e.state from perf_task_event e where e.tenant_id=k.tenant_id and e.task_id=k.task_id order by e.seq desc limit 1),'OPEN'),k.created_by,(select e.explanation from perf_task_event e where e.tenant_id=k.tenant_id and e.task_id=k.task_id and e.state='DONE' order by e.seq desc limit 1) from perf_task k where k.tenant_id=? and k.obligation_id" + of + "order by k.created_at", rs -> {
             UUID id = rs.getObject(1, UUID.class);
-            tasks.computeIfAbsent(id, x -> new ArrayList<>()).add(new TaskView(rs.getObject(2, UUID.class), id, rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6)));
+            tasks.computeIfAbsent(id, x -> new ArrayList<>()).add(new TaskView(rs.getObject(2, UUID.class), id, rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7)));
         }, t, t, period);
         Map<UUID, List<Long>> past = new HashMap<>();
-        db.query("select facility_ref,total from (select o.facility_ref,sum(r.reported_cases)::bigint as total,row_number() over (partition by o.facility_ref order by o.period desc) as n from perf_obligation o join perf_receipt r on r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id"
+        db.query("select facility_ref,total from (select o.facility_ref,sum(r.reported_cases)::bigint as total,row_number() over (partition by o.facility_ref order by o.period desc) as n from perf_obligation o join perf_receipt_now r on r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id"
             + " where o.tenant_id=? and o.period<? group by o.facility_ref,o.period,o.expected_count having count(*)>=o.expected_count) x where n<=" + HISTORY, rs -> { past.computeIfAbsent(rs.getObject(1, UUID.class), k -> new ArrayList<>()).add(rs.getLong(2)); }, t, period);
         int factor = Settings.value(db, t, Setting.UNUSUAL_REPORT_FACTOR), min = Settings.value(db, t, Setting.UNUSUAL_REPORT_MIN_CASES);
         return heads.stream().map(h -> assemble(new Facts(h.id(), h.facility(), h.code(), period, h.expected(), h.due(), h.eligible(), receipts.getOrDefault(h.id(), List.of()), tasks.getOrDefault(h.id(), List.of()), median(past.getOrDefault(h.facility(), List.of()))), factor, min)).toList();
@@ -260,7 +316,7 @@ public class PerformanceService {
     static final int MIN_HISTORY = 3, HISTORY = 12;
     /** The median monthly cases of the facility's last 12 fully reported months before this one; null when there are too few to judge. */
     private Long usualCases(UUID tenant, UUID facility, String period) {
-        List<Long> past = db.queryForList("select sum(r.reported_cases)::bigint from perf_obligation o join perf_receipt r on r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id where o.tenant_id=? and o.facility_ref=? and o.period<?"
+        List<Long> past = db.queryForList("select sum(r.reported_cases)::bigint from perf_obligation o join perf_receipt_now r on r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id where o.tenant_id=? and o.facility_ref=? and o.period<?"
             + " group by o.period,o.expected_count having count(*)>=o.expected_count order by o.period desc limit " + HISTORY, Long.class, tenant, facility, period);
         return median(past);
     }

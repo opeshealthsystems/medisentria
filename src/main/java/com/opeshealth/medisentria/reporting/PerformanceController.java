@@ -15,9 +15,12 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/reports/performance")
 class PerformanceController {
     record RegisterBody(UUID obligationId, UUID facilityRef, String period, int expectedCount, Instant dueAt) {}
-    record ReceiveBody(UUID receiptId, String reportRef, int reportedCases, String quality, boolean zeroConfirmed) {}
+    record ReceiveBody(UUID receiptId, String reportRef, int reportedCases, String quality, boolean zeroConfirmed, Integer statedRecords, Integer receivedRecords) {
+        ReceiptCommand command() { return new ReceiptCommand(reportRef, reportedCases, quality, zeroConfirmed, statedRecords, receivedRecords); }
+    }
+    record ReviseBody(UUID revisionId, String reportRef, int reportedCases, String quality, boolean zeroConfirmed, Integer statedRecords, Integer receivedRecords, String reasonCode) {}
     record TaskBody(UUID taskId, String reasonCode, String assignedTo) {}
-    record CompleteBody(String evidenceRef) {}
+    record CompleteBody(String evidenceRef, String explanation) {}
     record VerifyBody(boolean accept) {}
 
     record DecisionBody(String decision, String approvalRef) {}
@@ -36,9 +39,10 @@ class PerformanceController {
     @PostMapping("/obligations") ObligationView register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.register(Principal.from(jwt), b.obligationId(), b.facilityRef(), b.period(), b.expectedCount(), b.dueAt()); }
     @GetMapping("/obligations") ResponseEntity<List<ObligationView>> list(@AuthenticationPrincipal Jwt jwt, com.opeshealth.medisentria.foundation.ListFilter filter, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), filter, cursor, limit).response(); }
     @GetMapping("/obligations/{id}") ObligationView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
-    @PostMapping("/obligations/{id}/receipts") ObligationView receive(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReceiveBody b) { return service.receive(Principal.from(jwt), b.receiptId(), id, b.reportRef(), b.reportedCases(), b.quality(), b.zeroConfirmed()); }
+    @PostMapping("/obligations/{id}/receipts") ObligationView receive(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReceiveBody b) { return service.receive(Principal.from(jwt), b.receiptId(), id, b.command()); }
+    @PostMapping("/receipts/{id}/revisions") ObligationView revise(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReviseBody b) { return service.revise(Principal.from(jwt), id, b.revisionId(), new ReceiptCommand(b.reportRef(), b.reportedCases(), b.quality(), b.zeroConfirmed(), b.statedRecords(), b.receivedRecords()), b.reasonCode()); }
     @PostMapping("/obligations/{id}/tasks") ObligationView task(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody TaskBody b) { return service.assignTask(Principal.from(jwt), b.taskId(), id, b.reasonCode(), b.assignedTo()); }
-    @PostMapping("/tasks/{id}/completion") ObligationView complete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CompleteBody b) { return service.completeTask(Principal.from(jwt), id, b.evidenceRef()); }
+    @PostMapping("/tasks/{id}/completion") ObligationView complete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CompleteBody b) { return service.completeTask(Principal.from(jwt), id, b.evidenceRef(), b.explanation()); }
     @PostMapping("/tasks/{id}/verification") ObligationView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody VerifyBody b) { return service.verifyTask(Principal.from(jwt), id, b.accept()); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam String period, @RequestParam(required = false) String periodEnd) { return service.report(Principal.from(jwt), period, periodEnd); }
     /** Governed aggregate CSV of the same report: gate and scope apply, then a REPORT_EXPORT audit event is appended (fail closed). */

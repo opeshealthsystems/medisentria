@@ -56,7 +56,7 @@ class OfficialFigures {
         Set<UUID> scope = only;
 
         Set<UUID> listed = new HashSet<>(), complete = new HashSet<>();
-        db.query("select o.facility_ref,(select count(*) from perf_receipt r where r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id and r.quality='COMPLETE')>=o.expected_count from perf_obligation o where o.tenant_id=? and o.period=?",
+        db.query("select o.facility_ref,(select count(*) from perf_receipt_now r where r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id and r.quality='COMPLETE')>=o.expected_count from perf_obligation o where o.tenant_id=? and o.period=?",
             rs -> { UUID f = rs.getObject(1, UUID.class); listed.add(f); if (rs.getBoolean(2)) complete.add(f); }, tenant, month.toString());
         List<AreaFacility> expected = active.stream().filter(f -> scope == null || scope.contains(f.facilityRef())).toList();
         List<String> missing = expected.stream().filter(f -> !complete.contains(f.facilityRef())).map(AreaFacility::officialCode).toList();

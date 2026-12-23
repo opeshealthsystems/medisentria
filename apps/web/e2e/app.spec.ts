@@ -1941,6 +1941,16 @@ test.describe('programme definition pages (stubbed API; real-API evidence is in 
     await expect(page.getByRole('heading', { name: 'Active packs' })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test.describe('just after midnight in Cameroon', () => {
+    test.use({ timezoneId: 'Africa/Douala' });
+    test('a date field offers the user’s own day, not the international one', async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2026-12-23T23:30:00Z'));
+      await stub(page, ['reports.programme-definitions.read'], handlers);
+      await signIn(page, '/sign-in');
+      await page.goto('/reports/programme-definitions');
+      await expect(page.locator('input[type=date]').first()).toHaveValue('2026-12-24');
+    });
+  });
   test('French labels', async ({ page }) => {
     await stub(page, ['reports.programme-definitions.read'], handlers);
     await signIn(page, '/sign-in');

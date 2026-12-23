@@ -10,6 +10,7 @@ import { parseLines } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { today } from '../format';
 
 interface Fixture { fixtureId: string; label: string; codeSystem: string; codeVersion: string; conditionCode: string; hoursToNotify: number | null; expectMatch: boolean; expectOnTime: boolean | null; passed: boolean | null }
 interface RunSummary { runId: string; total: number; failed: number; passed: boolean; at: string }
@@ -33,7 +34,6 @@ const P = '/reports/programme-definitions';
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const sTone = (s: string) => (s === 'ACTIVE' ? 'success' : s === 'RETIRED' ? 'neutral' : s === 'DRAFT' ? 'info' : 'warning') as 'success' | 'neutral' | 'info' | 'warning';
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`pks.${s}` as Key)} tone={sTone(s)} />; }
-const today = () => new Date().toISOString().slice(0, 10);
 const yn = (v: boolean | null, t: (k: Key) => string) => (v === null ? '—' : v ? t('pkYes') : t('pkNo'));
 
 export function PacksWorkspace() {

@@ -51,7 +51,16 @@ class GovernmentReportingServiceIntegrationTest extends FoundationTestBase {
         UUID id = UUID.randomUUID();
         svc.prepare(c.as(c.officer()), id, mapping, period, "orgunit:national-synthetic", Instant.now().plus(Duration.ofDays(5)));
         svc.validate(c.as(c.officer()), id);
+        decideAll(c, id);
         return svc.approve(c.as(c.reviewer()), id);
+    }
+    /** Every decision approval now needs, made by the right people: zeros by the preparer, the rest by the reviewer. */
+    private void decideAll(Ctx c, UUID id) {
+        for (String open : svc.detail(c.as(c.reviewer()), id).review().outstanding()) switch (open) {
+            case "ZEROS_NOT_ATTESTED" -> svc.decide(c.as(c.officer()), id, UUID.randomUUID(), "ZERO_ATTESTATION", "ATTESTED", "check:zeros");
+            case "SMALL_COUNTS_UNDECIDED" -> svc.decide(c.as(c.reviewer()), id, UUID.randomUUID(), "SMALL_COUNTS", "WITHHOLD", "policy:small");
+            default -> svc.decide(c.as(c.reviewer()), id, UUID.randomUUID(), "ROSTER", "SEND_PARTIAL", "policy:partial");
+        }
     }
 
     private UUID registeredFacility(UUID t, int licenceDays) {
@@ -168,4 +177,129 @@ class GovernmentReportingServiceIntegrationTest extends FoundationTestBase {
         assertEquals(draft.reportId(), svc.prepare(c.as(c.officer()), id, m, "2026-11", "orgunit:n", due).reportId(), "identical replay is accepted unchanged");
     }
 
+    private void obligation(UUID t, UUID facility, String period, boolean received) {
+        UUID o = UUID.randomUUID();
+        adminSql("insert into perf_obligation(tenant_id,obligation_id,facility_ref,period,expected_count,due_at,registered_by) values (?,?,?,?,1,now(),'fixture')", t, o, facility, period);
+        if (received) adminSql("insert into perf_receipt(tenant_id,receipt_id,obligation_id,report_ref,reported_cases,quality,recorded_by) values (?,?,?,'r:1',0,'COMPLETE','fixture')", t, UUID.randomUUID(), o);
+    }
+    private String code(UUID facility) { return "SYN-" + facility.toString().substring(0, 6); }
+    private UUID unit(Ctx c, String recipient, String facilityCode, String source, String external) {
+        UUID id = UUID.randomUUID();
+        svc.proposeOrgUnit(c.as(c.admin()), new OrgUnitCommand(id, recipient, source, facilityCode, external, "basis:list"));
+        svc.decideOrgUnit(c.as(c.reviewer()), id, "APPROVE", "approval:unit");
+        return id;
+    }
+
+    @Test void organisationUnitsComeFromAnApprovedVersionedMap() {
+        Ctx c = ctx(), other = ctx(); configureSources(c); UUID m = mapping(c, "mock:accept", "ou-v1");
+        UUID f = registeredFacility(c.tenant(), 30), lapsed = registeredFacility(c.tenant(), -1);
+        obligation(c.tenant(), f, "2026-10", true);
+        UUID id = UUID.randomUUID(); var cmd = new OrgUnitCommand(id, "mock:accept", null, code(f), "OU-1", "basis:list");
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.proposeOrgUnit(c.as(c.officer()), cmd));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.proposeOrgUnit(c.as(c.admin()), new OrgUnitCommand(UUID.randomUUID(), "mock:accept", null, "NO-SUCH", "OU-1", "basis:list")));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.proposeOrgUnit(c.as(c.admin()), new OrgUnitCommand(UUID.randomUUID(), "mock:accept", null, code(lapsed), "OU-1", "basis:list")));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.proposeOrgUnit(other.as(other.admin()), cmd), "another organisation's facility is unknown here");
+        assertThrows(IllegalArgumentException.class, () -> svc.proposeOrgUnit(c.as(c.admin()), new OrgUnitCommand(UUID.randomUUID(), "mock:accept", "orgunit:n", code(f), "OU-1", "basis:list")));
+        var v = svc.proposeOrgUnit(c.as(c.admin()), cmd);
+        assertEquals(v, svc.proposeOrgUnit(c.as(c.admin()), cmd)); assertEquals(1, v.version()); assertFalse(v.inForce());
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.proposeOrgUnit(c.as(c.admin()), new OrgUnitCommand(id, "mock:accept", null, code(f), "OU-2", "basis:list")));
+        assertNull(svc.prepare(c.as(c.officer()), UUID.randomUUID(), m, "2026-09", "facility:" + f, Instant.now().plusSeconds(86400)).externalOrgUnit(), "nothing approved yet");
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.decideOrgUnit(other.as(other.reviewer()), id, "APPROVE", "approval:x"));
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.decideOrgUnit(principal(c.tenant(), c.reviewer(), false), id, "APPROVE", "approval:x"));
+        grant(c.tenant(), c.admin(), "report_reviewer", "government_reporting");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.decideOrgUnit(c.as(c.admin()), id, "APPROVE", "approval:self"));
+        assertTrue(svc.decideOrgUnit(c.as(c.reviewer()), id, "APPROVE", "approval:x").inForce());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(c.officer()), UUID.randomUUID(), m, "2026-10", "orgunit:n", Instant.now().plusSeconds(86400)), "free text is over once a map exists");
+        assertEquals(1, denials(c.tenant(), "ORG_UNIT_NOT_MAPPED"));
+        var rep = svc.prepare(c.as(c.officer()), UUID.randomUUID(), m, "2026-10", "facility:" + f, Instant.now().plusSeconds(86400));
+        assertEquals("OU-1", rep.externalOrgUnit());
+        UUID clash = UUID.randomUUID();
+        svc.proposeOrgUnit(c.as(c.admin()), new OrgUnitCommand(clash, "mock:accept", "orgunit:n", null, "OU-1", "basis:list"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.decideOrgUnit(c.as(c.reviewer()), clash, "APPROVE", "approval:x"), "one unit at the receiver, one source here");
+        UUID second = unit(c, "mock:accept", code(f), null, "OU-9");
+        var usable = svc.orgUnitsPage(c.as(c.officer()), "mock:accept", true, null, null).items();
+        assertEquals(List.of(second), usable.stream().map(OrgUnitView::mapId).toList()); assertEquals(2, usable.getFirst().version());
+        assertEquals(3, svc.orgUnitsPage(c.as(c.officer()), null, false, null, null).items().size());
+        assertEquals("OU-1", svc.detail(c.as(c.officer()), rep.reportId()).externalOrgUnit(), "a prepared report keeps the unit it was prepared with");
+        assertTrue(svc.orgUnitsPage(other.as(other.officer()), null, false, null, null).items().isEmpty());
+    }
+
+    @Test void approvalNeedsNamedDecisionsOnZerosSmallTotalsAndMissingFacilities() {
+        Ctx c = ctx(), other = ctx(); configureSources(c); UUID m = mapping(c, "mock:accept", "privacy-v1");
+        UUID in = registeredFacility(c.tenant(), 30), late = registeredFacility(c.tenant(), 30), unlisted = registeredFacility(c.tenant(), 30);
+        obligation(c.tenant(), in, "2026-10", true); obligation(c.tenant(), late, "2026-10", false);
+        for (int i = 0; i < 2; i++) adminSql("insert into imm_person(tenant_id,person_id,family_name,given_name,birth_date,gender,family_key,created_by,created_at) values (?,?,'Syn','Thetic',date '2020-01-01','FEMALE','S530','fixture',timestamptz '2026-10-05 12:00Z')", c.tenant(), UUID.randomUUID());
+        adminSql("insert into imm_person(tenant_id,person_id,family_name,given_name,birth_date,gender,family_key,created_by,created_at) values (?,?,'Syn','Later',date '2020-01-01','FEMALE','S530','fixture',timestamptz '2026-11-05 12:00Z')", c.tenant(), UUID.randomUUID());
+        UUID id = UUID.randomUUID();
+        svc.prepare(c.as(c.officer()), id, m, "2026-10", "orgunit:n", Instant.now().plusSeconds(86400));
+        var v = svc.validate(c.as(c.officer()), id);
+        assertEquals(2L, v.values().stream().filter(x -> x.indicatorKey().equals("IMMUNISATION_PEOPLE")).findFirst().orElseThrow().value(), "only what existed by the end of the month");
+        assertEquals(List.of("IMMUNISATION_PEOPLE"), v.review().smallCounts()); assertEquals(8, v.review().zeros().size());
+        assertEquals(3, v.review().roster().expected()); assertEquals(1, v.review().roster().complete()); assertEquals(1, v.review().roster().notRegistered());
+        assertEquals(new java.util.TreeSet<>(List.of(code(late), code(unlisted))), new java.util.TreeSet<>(v.review().roster().missing()));
+        assertEquals(List.of("ZEROS_NOT_ATTESTED", "SMALL_COUNTS_UNDECIDED", "ROSTER_UNDECIDED"), v.review().outstanding());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.approve(c.as(c.reviewer()), id)); assertEquals(1, denials(c.tenant(), "ZEROS_NOT_ATTESTED"));
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.decide(c.as(c.reviewer()), id, UUID.randomUUID(), "ZERO_ATTESTATION", "ATTESTED", "check:z"));
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.decide(c.as(c.officer()), id, UUID.randomUUID(), "SMALL_COUNTS", "SEND_WITH_BASIS", "law:x"));
+        assertThrows(FoundationExceptions.Missing.class, () -> svc.decide(other.as(other.reviewer()), id, UUID.randomUUID(), "ROSTER", "SEND_PARTIAL", "law:x"));
+        assertThrows(IllegalArgumentException.class, () -> svc.decide(c.as(c.reviewer()), id, UUID.randomUUID(), "ROSTER", "WITHHOLD", "law:x"));
+        assertThrows(IllegalArgumentException.class, () -> svc.decide(c.as(c.reviewer()), id, UUID.randomUUID(), "SMALL_COUNTS", "SEND_WITH_BASIS", " "), "a basis is always needed");
+        svc.decide(c.as(c.officer()), id, UUID.randomUUID(), "ZERO_ATTESTATION", "ATTESTED", "check:z");
+        UUID d = UUID.randomUUID();
+        var once = svc.decide(c.as(c.reviewer()), id, d, "SMALL_COUNTS", "WITHHOLD", "law:x");
+        assertEquals(once, svc.decide(c.as(c.reviewer()), id, d, "SMALL_COUNTS", "WITHHOLD", "law:x"));
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.decide(c.as(c.reviewer()), id, d, "SMALL_COUNTS", "SEND_WITH_BASIS", "law:x"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.approve(c.as(c.reviewer()), id)); assertEquals(1, denials(c.tenant(), "ROSTER_UNDECIDED"));
+        svc.decide(c.as(c.reviewer()), id, UUID.randomUUID(), "ROSTER", "SEND_PARTIAL", "law:y");
+        var ok = svc.approve(c.as(c.reviewer()), id);
+        assertTrue(ok.partial()); assertEquals(List.of("IMMUNISATION_PEOPLE"), ok.withheld());
+        assertEquals(c.reviewer(), ok.review().decisions().getLast().actor());
+        assertEquals(8, svc.send(c.as(c.officer()), id, UUID.randomUUID()).attempts().getFirst().imported(), "the withheld total never leaves");
+        assertEquals("ACCEPTED", svc.reconcile(c.as(c.officer()), id).state());
+        // A full roster needs no partial decision; a facility report counts only its own month, and nothing overlaps.
+        UUID full = UUID.randomUUID(), m2 = UUID.randomUUID();
+        svc.proposeMapping(c.as(c.admin()), new MappingCommand(m2, "fac-v1", "mock:accept", List.of(new Element("MALARIA_DEATHS", "DE_D"))));
+        svc.decideMapping(c.as(c.reviewer()), m2, "APPROVE", "approval:map");
+        obligation(c.tenant(), in, "2026-09", true);
+        svc.prepare(c.as(c.officer()), full, m2, "2026-09", "facility:" + in, Instant.now().plusSeconds(86400));
+        var fv = svc.validate(c.as(c.officer()), full);
+        assertEquals(List.of("ZEROS_NOT_ATTESTED"), fv.review().outstanding()); assertFalse(fv.partial());
+        UUID silent = UUID.randomUUID();
+        svc.prepare(c.as(c.officer()), silent, m2, "2026-09", "facility:" + late, Instant.now().plusSeconds(86400));
+        assertEquals("VALIDATION_FAILED", svc.validate(c.as(c.officer()), silent).state(), "a facility that never sent anything is missing, not zero");
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.prepare(c.as(c.officer()), UUID.randomUUID(), m2, "2026-09", "orgunit:n", Instant.now().plusSeconds(86400)), "a national total would count these facilities twice");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.prepare(c.as(c.officer()), UUID.randomUUID(), m2, java.time.YearMonth.now().toString(), "orgunit:n", Instant.now().plusSeconds(86400)), "the month is not over");
+        // A validated report can be replaced; the old version can then no longer be approved.
+        svc.revise(c.as(c.officer()), UUID.randomUUID(), full);
+        svc.decide(c.as(c.officer()), full, UUID.randomUUID(), "ZERO_ATTESTATION", "ATTESTED", "check:z");
+        assertThrows(FoundationExceptions.Conflict.class, () -> svc.approve(c.as(c.reviewer()), full));
+    }
+
+    @Test void figuresBelongToTheNamedMonthAndAreaAndAreasNeverOverlap() {
+        Ctx c = ctx(); configureSources(c); UUID t = c.tenant(), v = UUID.randomUUID();
+        adminSql("insert into geography_version(tenant_id,version_id,country_code,authority_ref,effective_from,source_hash,imported_by) values (?,?,'CM','authority:syn','2024-01-01',repeat('a',64),'fixture')", t, v);
+        for (String[] u : new String[][] { { "R1", "REGION", null }, { "R2", "REGION", null }, { "D1", "DISTRICT", "R1" }, { "D2", "DISTRICT", "R2" } })
+            adminSql("insert into geography_unit(tenant_id,version_id,code,level,name,parent_code,valid_from) values (?,?,?,?,?,?,'2020-01-01')", t, v, u[0], u[1], "Name " + u[0], u[2]);
+        adminSql("insert into geography_event(tenant_id,version_id,state,actor,approval_ref) values (?,?,'PUBLISHED','fixture','fixture:approval')", t, v);
+        UUID person = UUID.randomUUID(); adminSql("insert into imm_person(tenant_id,person_id,given_name,family_name,birth_date,gender,family_key,created_by) values (?,?,'Syn','Person','2020-01-01','unknown','PRSN','fixture')", t, person);
+        UUID[] f = { UUID.randomUUID(), UUID.randomUUID() };
+        for (int i = 0; i < 2; i++) {
+            adminSql("insert into facility_submission(tenant_id,facility_ref,revision,official_code,authority_ref,registry_basis,licence_ref,licence_expiry,geography_code,representative_ref,submitted_by) values (?,?,1,?,'authority:syn','SYNTHETIC','lic:syn',current_date+30,?,'rep:syn','fixture')", t, f[i], code(f[i]), "D" + (i + 1));
+            adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor) values (?,?,1,'ACTIVATED','fixture')", t, f[i]);
+            // Seven doses in October at the first facility and nine at the second, and one each in November.
+            for (int n = 0; n < (i == 0 ? 8 : 10); n++)
+                adminSql("insert into imm_dose(tenant_id,dose_id,person_id,schedule_id,vaccine_code,dose_number,administered_at,facility_ref,source,evidence_ref,recorded_by) select ?,?,?,schedule_id,'PENTA',1,?::timestamptz,?,'ADMINISTERED','ev:d','fixture' from imm_schedule where tenant_id=? limit 1",
+                    t, UUID.randomUUID(), person, n == 0 ? "2026-11-10 12:00Z" : "2026-10-10 12:00Z", "facility:" + f[i], t);
+        }
+        UUID m = UUID.randomUUID();
+        svc.proposeMapping(c.as(c.admin()), new MappingCommand(m, "area-v1", "mock:accept", List.of(new Element("IMMUNISATION_ACTIVE_DOSES", "DE_A")))); svc.decideMapping(c.as(c.reviewer()), m, "APPROVE", "approval:map");
+        java.util.function.BiFunction<String, String, ReportView> prepare = (unit, month) -> svc.prepare(c.as(c.officer()), UUID.randomUUID(), m, month, unit, Instant.now().plusSeconds(86400));
+        assertEquals(7L, prepare.apply("area:R1", "2026-10").values().getFirst().value());
+        assertEquals(9L, prepare.apply("area:D2", "2026-10").values().getFirst().value());
+        assertThrows(FoundationExceptions.Conflict.class, () -> prepare.apply("area:D1", "2026-10"), "the region already counts its district");
+        assertThrows(FoundationExceptions.Conflict.class, () -> prepare.apply("area:R2", "2026-10"));
+        assertThrows(FoundationExceptions.Conflict.class, () -> prepare.apply("facility:" + f[0], "2026-10"));
+        assertThrows(FoundationExceptions.Rejected.class, () -> prepare.apply("area:NOWHERE", "2026-09"));
+        assertEquals(2L, prepare.apply("orgunit:n", "2026-11").values().getFirst().value());
+    }
 }

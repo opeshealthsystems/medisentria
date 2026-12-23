@@ -2,10 +2,10 @@ import { PeriodBar, usePeriod } from '../components/ReportPeriod';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api } from '../api';
+import { api, apiText } from '../api';
 import { ListFilters, useListFilters } from '../components/ListFilters';
 import { DataExport } from '../components/DataExport';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Pager } from '../components/ui';
+import { Async, Field, Form, Notice, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { oneOf } from '../hooks/useUrlFilters';
 import { HeldRows } from '../components/HeldRows';
@@ -30,6 +30,46 @@ const editionName = (edition: string, lang: Lang): string => dictionaries[lang][
 const editionOf = (system: string) => (system.endsWith('/icd-10') ? 'WHO_ICD10' : system.endsWith('/icd-10-cm') ? 'ICD10_CM' : 'STANDARD');
 
 interface Pointer { seq: number; action: string; releaseId: string; previousReleaseId: string | null; approvalRef: string; actor: string; occurredAt: string }
+
+interface Signature { mode: 'OFF' | 'PLATFORM' | 'EXTERNAL'; trustedKeyId: string | null; keyId: string | null; signature: string | null; signedBy: string | null; signedAt: string | null; result: 'VALID' | 'NOT_SIGNED' | 'INVALID' | 'CONTENT_CHANGED' | 'EARLIER_KEY' | null }
+/** A signature file as base64 text: openssl writes bytes, some signing devices write base64 already. */
+export function signatureText(bytes: Uint8Array): string {
+  const plain = String.fromCharCode(...bytes);
+  return /^[A-Za-z0-9+/=\s]+$/.test(plain) ? plain.replace(/\s+/g, '') : btoa(plain);
+}
+
+function ReleaseSignature({ release, sig, reload }: { release: Release; sig: Signature; reload: () => void }) {
+  const { t, lang, can } = useSession(), check = useAction(), step = useAction();
+  const [result, setResult] = useState<Signature['result']>(null), [file, setFile] = useState<File | null>(null);
+  const path = `/terminology/releases/${encodeURIComponent(release.releaseId)}`, current = !!sig.keyId && sig.keyId === sig.trustedKeyId, publisher = can('code-sets.publish');
+  const send = async (signature: string | null) => { if (await step.run(() => api<Signature>('POST', `${path}/signature`, { signature }))) { setResult(null); setFile(null); reload(); } };
+  const download = async () => {
+    const text = await step.run(() => apiText(`/foundation${path}/statement`)); if (text === undefined) return;
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' })), a = document.createElement('a'); a.href = url; a.download = `code-set-${release.releaseId}.txt`; a.click(); URL.revokeObjectURL(url);
+  };
+  return (
+    <Section title={t('csSig')}>
+      <p className="muted">{t(sig.mode === 'PLATFORM' ? 'csSigPlatform' : sig.mode === 'EXTERNAL' ? 'csSigExternal' : 'csSigOff')}</p>
+      <dl className="facts">
+        <dt>{t('status')}</dt><dd><StatusBadge text={t(sig.keyId ? 'csSigYes' : 'csSigNone')} tone={sig.keyId ? 'info' : 'neutral'} /></dd>
+        {sig.keyId && <><dt>{t('csSigKey')}</dt><dd className="mono">{sig.keyId}</dd><dt>{t('csSigWhen')}</dt><dd>{sig.signedAt && when(sig.signedAt, lang)}</dd><dt>{t('csSigBy')}</dt><dd>{sig.signedBy}</dd><dt>{t('csSigValue')}</dt><dd className="mono">{sig.signature}</dd></>}
+        {sig.trustedKeyId && !current && <><dt>{t('csSigTrusted')}</dt><dd className="mono">{sig.trustedKeyId}</dd></>}
+      </dl>
+      {sig.keyId && sig.trustedKeyId && !current && <p>{t('csSigEarlier')}</p>}
+      <div className="row-actions">
+        {sig.keyId && <button type="button" className="btn" disabled={check.busy} onClick={async () => { setResult(null); const v = await check.run(() => api<Signature>('POST', `${path}/signature/verification`)); if (v) setResult(v.result); }}>{t('csSigVerify')}</button>}
+        {(sig.keyId || sig.mode === 'EXTERNAL') && <button type="button" className="btn" disabled={step.busy} onClick={() => void download()}>{t('csSigFile')}</button>}
+        {sig.mode === 'PLATFORM' && publisher && !current && release.status !== 'IMPORTED' && <button type="button" className="btn" disabled={step.busy} onClick={() => void send(null)}>{t('csSigNow')}</button>}
+      </div>
+      {result ? <Notice kind={result === 'VALID' ? 'success' : result === 'INVALID' || result === 'CONTENT_CHANGED' ? 'error' : 'warning'}>{t(`csSigRes.${result}`)}</Notice> : check.status}
+      {sig.mode === 'EXTERNAL' && publisher && !current && (
+        <Form busy={step.busy} submitLabel={t('csSigAdd')} onSubmit={async () => { if (file) await send(signatureText(new Uint8Array(await file.arrayBuffer()))); }}>
+          <Field label={t('csSigUpload')} hint={t('csSigUploadHint')}>{(id) => <input id={id} type="file" required onChange={(e) => setFile(e.target.files?.[0] ?? null)} />}</Field>
+        </Form>)}
+      {step.status}
+    </Section>
+  );
+}
 
 const RELEASE_STATUSES = ['ACTIVE', 'IMPORTED', 'SUPERSEDED'] as const;
 const SYSTEM_FILTER = { system: oneOf(SYSTEMS.map(([u]) => u)) };
@@ -95,7 +135,9 @@ export function CodeSetsRecord({ id }: { id?: string }) {
   const [approval, setApproval] = useState('');
   const r = rel.data;
   const history = useLoad(() => (r ? api<Pointer[]>('GET', `/terminology/history?system=${encodeURIComponent(r.systemUri)}`) : Promise.resolve([] as Pointer[])), [r?.systemUri]);
-  const post = async (path: string, body: unknown) => { await act.run(() => api('POST', path, body)); rel.reload(); impact.reload(); history.reload(); };
+  const sig = useLoad(() => api<Signature>('GET', `/terminology/releases/${encodeURIComponent(id ?? '')}/signature`), [id]);
+  const unsigned = sig.data?.mode === 'EXTERNAL' && (!sig.data.keyId || sig.data.keyId !== sig.data.trustedKeyId);
+  const post = async (path: string, body: unknown) => { await act.run(() => api('POST', path, body)); rel.reload(); impact.reload(); history.reload(); sig.reload(); };
   return (
     <Page areaKey="codeSets" kind="record" title={t('recordTitle', { area: t('nav.codeSets') })} recordLabel={r ? `${systemName(r.systemUri)} ${r.version}` : undefined}>
       <Async load={rel}>{() => null}</Async>
@@ -108,6 +150,7 @@ export function CodeSetsRecord({ id }: { id?: string }) {
           </dl>
         </Section>
       )}
+      {r && <Async load={sig}>{(s) => <ReleaseSignature release={r} sig={s} reload={sig.reload} />}</Async>}
       {r && <HeldRows<Concept> title={t('csHeld')} path={`/terminology/releases/${encodeURIComponent(r.releaseId)}/concepts`} head={[t('csHeldCode'), t('csHeldText'), t('csHeldLang')]} row={(c) => [c.code, c.display, c.language ?? '—']} />}
       <Section title={t('csImpact')}>
         <Async load={impact}>{(i) => <><p>{t('added')}: {(i.added ?? []).join(', ') || '–'}</p><p>{t('removed')}: {(i.removed ?? []).join(', ') || '–'}</p>
@@ -124,8 +167,9 @@ export function CodeSetsRecord({ id }: { id?: string }) {
         <Section title={t('csPublish')}>
           <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>
           {!approval && <p className="muted">{t('decisionNeedsRef')}</p>}
+          {r.status === 'IMPORTED' && unsigned && <p>{t('csSigNeeded')}</p>}
           <div className="row-actions">
-            {r.status === 'IMPORTED' && <button className="btn primary" disabled={!approval || act.busy} onClick={() => post(`/terminology/releases/${encodeURIComponent(r.releaseId)}/publication`, { approvalRef: approval })}>{t('csPublish')}</button>}
+            {r.status === 'IMPORTED' && <button className="btn primary" disabled={!approval || unsigned || act.busy} onClick={() => post(`/terminology/releases/${encodeURIComponent(r.releaseId)}/publication`, { approvalRef: approval })}>{t('csPublish')}</button>}
             {r.status === 'ACTIVE' && <ConfirmButton className="btn" label={t('csRollback')} disabled={!approval || act.busy} onConfirm={() => post('/terminology/rollbacks', { systemUri: r.systemUri, approvalRef: approval })} />}
           </div>
           {act.status}

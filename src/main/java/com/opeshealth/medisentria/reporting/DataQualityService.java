@@ -45,6 +45,15 @@ public class DataQualityService {
             (rs, i) -> new Found("TIMELINESS_REPORT_OVERDUE", rs.getString(1), rs.getInt("got") == 0 ? "HIGH" : "MEDIUM", rs.getInt("got") + "/" + rs.getInt("expected_count")), t).forEach(out::add);
         db.query("select s.facility_ref,s.licence_expiry from facility_submission s where s.tenant_id=? and s.revision=(select max(x.revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref) and s.licence_expiry < current_date and "
             + String.format(ELIGIBLE, "s"), (rs, i) -> new Found("VALIDITY_LICENCE_EXPIRED", rs.getString(1), "HIGH", rs.getString(2)), t).forEach(out::add);
+        // The sender states how many records the report holds, and fewer arrived.
+        db.query("select r.obligation_id,r.received_records,r.stated_records from perf_receipt_now r where r.tenant_id=? and r.received_records<r.stated_records order by r.seq",
+            (rs, i) -> new Found("COMPLETENESS_REPORT_SHORTENED", rs.getString(1), "HIGH", rs.getInt(2) + "/" + rs.getInt(3)), t).forEach(out::add);
+        // A case still waiting for a decision under a case definition that a newer approved version has replaced.
+        db.query("select s.signal_id,c.definition_version as was,max(x.definition_version) as now from case_signal s join case_policy c on c.tenant_id=s.tenant_id and c.policy_id=s.policy_id"
+            + " join case_policy x on x.tenant_id=c.tenant_id and x.code_system=c.code_system and x.code_version=c.code_version and x.disease_code=c.disease_code and x.proposed_at>c.proposed_at"
+            + " where s.tenant_id=? and (select e.state from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1)='CANDIDATE'"
+            + " and exists(select 1 from case_policy_event e where e.tenant_id=x.tenant_id and e.policy_id=x.policy_id and e.state='APPROVED') and not exists(select 1 from case_policy_event e where e.tenant_id=x.tenant_id and e.policy_id=x.policy_id and e.state='REJECTED')"
+            + " group by s.signal_id,c.definition_version order by s.signal_id", (rs, i) -> new Found("VALIDITY_OUTDATED_DEFINITION", rs.getString(1), "MEDIUM", rs.getString(2) + "<" + rs.getString(3)), t).forEach(out::add);
         return out;
     }
 
@@ -135,11 +144,13 @@ public class DataQualityService {
 
     @Transactional(readOnly = true)
     public AreaFigures figuresForFacilities(Principal p, Set<UUID> facilities) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
         UUID t = p.scope().tenantId();
         UUID[] fac = (facilities == null ? Set.<UUID>of() : facilities).toArray(UUID[]::new);
         long open = db.queryForObject("select count(*) from dq_issue i where i.tenant_id=? and " + STATE + " <> 'RESOLVED' and ((i.rule_code='VALIDITY_LICENCE_EXPIRED' and i.source_ref = any(?::text[]))"
-            + " or (i.rule_code='TIMELINESS_REPORT_OVERDUE' and i.source_ref in (select o.obligation_id::text from perf_obligation o where o.tenant_id=i.tenant_id and o.facility_ref = any(?::uuid[]))))",
-            Long.class, t, java.util.Arrays.stream(fac).map(UUID::toString).toArray(String[]::new), fac);
+            + " or (i.rule_code in ('TIMELINESS_REPORT_OVERDUE','COMPLETENESS_REPORT_SHORTENED') and i.source_ref in (select o.obligation_id::text from perf_obligation o where o.tenant_id=i.tenant_id and o.facility_ref = any(?::uuid[])))"
+            + " or (i.rule_code='VALIDITY_OUTDATED_DEFINITION' and i.source_ref in (select s.signal_id::text from case_signal s where s.tenant_id=i.tenant_id and s.facility_id = any(?::uuid[]))))",
+            Long.class, t, java.util.Arrays.stream(fac).map(UUID::toString).toArray(String[]::new), fac, fac);
         java.sql.Timestamp last = db.queryForObject("select max(occurred_at) from audit_event where tenant_id=? and action='DQ_DETECT' and decision='ALLOW'", java.sql.Timestamp.class, t);
         return new AreaFigures(open, last == null ? null : last.toInstant());
     }

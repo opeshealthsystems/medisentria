@@ -37,6 +37,26 @@ class DataQualityServiceIntegrationTest extends FoundationTestBase {
         adminSql("insert into perf_receipt(tenant_id,receipt_id,obligation_id,report_ref,reported_cases,quality,recorded_by) values (?,?,?,?,1,'COMPLETE','fixture')", c.tenant(), UUID.randomUUID(), obligation, ref);
     }
 
+    @Test void shortenedReportsAndReplacedCaseDefinitionsAreFoundUntilFixed() { // SUR-N-P13-T1
+        Ctx c = ctx(); UUID f = facility(c, "SYN-Q9", "current_date+100"), o = overdue(c, f, "2026-10", 1), receipt = UUID.randomUUID();
+        adminSql("insert into perf_receipt(tenant_id,receipt_id,obligation_id,report_ref,reported_cases,quality,recorded_by,stated_records,received_records) values (?,?,?,'report:s',3,'COMPLETE','fixture',40,25)", c.tenant(), receipt, o);
+        UUID old = UUID.randomUUID(), now = UUID.randomUUID(), waiting = UUID.randomUUID();
+        for (UUID pol : List.of(old, now)) {
+            adminSql("insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,episode_window_days,proposed_by,definition_version) values (?,?,'ICD-10-WHO','2019','A00',24,'basis:syn',21,'fixture',?)", c.tenant(), pol, pol.equals(old) ? 1 : 2);
+            adminSql("insert into case_policy_event(tenant_id,policy_id,state,approval_ref,actor) values (?,?,'APPROVED','approval:syn','fixture')", c.tenant(), pol);
+        }
+        adminSql("insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,policy_id,ingested_by) values (?,?,?,'evidence:w','v1','link:syn','ICD-10-WHO','2019','A00',now()-interval '1 day',?,'fixture')", c.tenant(), waiting, f, old);
+        adminSql("insert into case_signal_event(tenant_id,signal_id,state,policy_id,actor) values (?,?,'CANDIDATE',?,'fixture')", c.tenant(), waiting, old);
+        assertEquals(2, svc.detect(c.as(c.steward())).newIssues());
+        var cut = svc.list(c.as(c.steward())).stream().filter(i -> i.ruleCode().equals("COMPLETENESS_REPORT_SHORTENED")).findFirst().orElseThrow(); assertEquals("25/40", cut.observed());
+        var stale = svc.list(c.as(c.steward())).stream().filter(i -> i.ruleCode().equals("VALIDITY_OUTDATED_DEFINITION")).findFirst().orElseThrow(); assertEquals("1<2", stale.observed()); assertEquals(waiting.toString(), stale.sourceRef());
+        svc.assign(c.as(c.steward()), cut.issueId(), c.owner()); svc.reportCorrection(c.as(c.owner()), cut.issueId(), "fix:1");
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.verify(c.as(c.steward()), cut.issueId(), true), "the shortened report is still the one in force");
+        adminSql("insert into perf_receipt_revision(tenant_id,revision_id,receipt_id,report_ref,reported_cases,quality,stated_records,received_records,reason_code,recorded_by) values (?,?,?,'report:t',5,'COMPLETE',40,40,'FILE_CUT_SHORT','fixture')", c.tenant(), UUID.randomUUID(), receipt);
+        assertEquals("RESOLVED", svc.verify(c.as(c.steward()), cut.issueId(), true).state());
+        assertEquals(1, svc.figuresForFacilities(c.as(c.steward()), java.util.Set.of(f)).unresolved()); assertEquals(0, svc.figuresForFacilities(c.as(c.steward()), java.util.Set.of(UUID.randomUUID())).unresolved());
+    }
+
     @Test void checksFindOverdueReportsAndExpiredLicencesWithoutDuplicatingOrOverwriting() { // CORE-20-T01
         Ctx c = ctx();
         UUID f1 = facility(c, "SYN-Q1", "current_date+100"), f2 = facility(c, "SYN-Q2", "current_date+100"), f3 = facility(c, "SYN-Q3", "current_date-5");

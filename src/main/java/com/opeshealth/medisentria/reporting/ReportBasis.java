@@ -39,7 +39,7 @@ public class ReportBasis {
             "select max(occurred_at) from gr_report_event where tenant_id=?")),
         Map.entry("facility-performance-report", new Source("reports.facility-performance.report.read",
             "select string_agg(x.basis_ref||' from '||x.first_period||' ('||x.expected_count||' a month, due after '||x.due_days||' days)','; ' order by x.first_period) from perf_calendar_rule x where x.tenant_id=? and " + APPROVED.formatted("perf_calendar", "rule_id"),
-            "select greatest((select max(received_at) from perf_receipt where tenant_id=?),(select max(created_at) from perf_obligation where tenant_id=?))")),
+            "select greatest((select max(greatest(r.received_at,(select max(v.received_at) from perf_receipt_revision v where v.tenant_id=r.tenant_id and v.receipt_id=r.receipt_id))) from perf_receipt r where r.tenant_id=?),(select max(created_at) from perf_obligation where tenant_id=?))")),
         Map.entry("facilities-report", new Source("facilities.report.read", AREAS, "select max(occurred_at) from facility_event where tenant_id=?")),
         Map.entry("facility-register", new Source("facilities.read", AREAS, "select max(occurred_at) from facility_event where tenant_id=?")),
         Map.entry("administrative-areas", new Source("administrative-areas.read", AREAS, "select max(occurred_at) from geography_event where tenant_id=?")),

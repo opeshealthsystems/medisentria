@@ -6,6 +6,7 @@ import { usePagedList } from '../components/usePagedList';
 import { ListFilters, useListFilters } from '../components/ListFilters';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { reasonText } from '../codes';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -14,15 +15,15 @@ import { ReportExport } from '../components/ReportExport';
 interface Rule { ruleId: string; firstPeriod: string; expectedCount: number; dueDays: number; basisRef: string; proposedBy: string; state: string; decidedBy: string | null }
 interface Opening { period: string; created: number; alreadyThere: number; dueAt: string }
 interface Facility { facilityRef: string; officialCode: string }
-interface Receipt { receiptId: string; reportRef: string; reportedCases: number; quality: string; receivedAt: string; onTime: boolean; zeroConfirmed?: boolean | null }
-interface Task { taskId: string; reasonCode: string; assignedTo: string; state: string; createdBy: string }
+interface Receipt { receiptId: string; reportRef: string; reportedCases: number; quality: string; receivedAt: string; onTime: boolean; zeroConfirmed?: boolean | null; statedRecords?: number | null; receivedRecords?: number | null; revisions?: number }
+interface Task { taskId: string; reasonCode: string; assignedTo: string; state: string; createdBy: string; explanation?: string | null }
 interface Obligation { obligationId: string; facilityRef: string; officialCode: string | null; period: string; expected: number; dueAt: string; eligible: boolean; receipts: Receipt[]; status: string; tasks: Task[]; unusual?: boolean; usualCases?: number | null }
 interface Row { facilityRef: string; officialCode: string | null; expected: number; received: number; completenessPercent: string; onTime: number; timelinessPercent: string | null; casesReported: number | null; status: string; openTasks: number; unusual?: boolean; month?: string | null }
 interface Report { period: string; rows: Row[]; facilitiesNoReport: number; excludedIneligible: number; overallCompletenessPercent: string | null }
 
 const P = '/reports/performance';
 const OBLIGATION_STATES = ['NO_REPORT_RECEIVED', 'NOT_YET_DUE', 'INCOMPLETE', 'COMPLETE_BUT_LATE_OR_POOR', 'ON_TRACK'] as const;
-const REASONS = ['MISSING_REPORT', 'LATE_REPORT', 'INCOMPLETE_REPORT'];
+const REASONS = ['MISSING_REPORT', 'LATE_REPORT', 'INCOMPLETE_REPORT', 'UNUSUAL_FIGURE', 'SHORTENED_REPORT'];
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const tone = (s: string) => (s === 'ON_TRACK' || s === 'VERIFIED' ? 'success' : s === 'NO_REPORT_RECEIVED' ? 'danger' : s === 'NOT_YET_DUE' ? 'neutral' : s === 'OPEN' || s === 'DONE' ? 'info' : 'warning') as 'success' | 'danger' | 'neutral' | 'info' | 'warning';
 function Status({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`perfs.${s}` as Key)} tone={tone(s)} />; }
@@ -117,13 +118,22 @@ export function PerformanceRecordPage({ id }: { id?: string }) {
   const step = useAction();
   const key = useRequestKey();
   const [cur, setCur] = useState<Obligation | null>(null);
-  const [r, setR] = useState({ reportRef: '', reportedCases: '', quality: 'COMPLETE' });
+  const [r, setR] = useState({ reportRef: '', reportedCases: '', quality: 'COMPLETE', stated: '', received: '' });
+  const [replaces, setReplaces] = useState('');
+  const [why, setWhy] = useState('');
+  const [explanation, setExplanation] = useState('');
   const [zero, setZero] = useState(false);
   const isZero = r.reportedCases !== '' && Number(r.reportedCases) === 0;
   const [tk, setTk] = useState({ reasonCode: REASONS[0], assignedTo: '' });
   const [evidence, setEvidence] = useState('');
   const v = cur ?? o.data;
-  const post = async (path: string, body: unknown) => { const x = await step.run(() => api<Obligation>('POST', path, body)); if (x) { setCur(x); key.done(); } };
+  const post = async (path: string, body: unknown) => { const x = await step.run(() => api<Obligation>('POST', path, body)); if (x) { setCur(x); key.done(); } return x; };
+  const sendReport = async () => {
+    const id2 = key.forContent({ id, ...r, replaces, why });
+    const body = { reportRef: r.reportRef, reportedCases: Number(r.reportedCases), quality: r.quality, zeroConfirmed: isZero && zero, ...(r.stated !== '' && r.received !== '' ? { statedRecords: Number(r.stated), receivedRecords: Number(r.received) } : {}) };
+    const done = await (replaces ? post(`${P}/receipts/${encodeURIComponent(replaces)}/revisions`, { revisionId: id2, ...body, reasonCode: why }) : post(`${base}/receipts`, { receiptId: id2, ...body }));
+    if (done && replaces) { setReplaces(''); setWhy(''); }
+  };
   const base = `${P}/obligations/${encodeURIComponent(id ?? '')}`;
   return (
     <Page areaKey="reportsFacilityPerformance" kind="record" title={t('recordTitle', { area: t('nav.reportsFacilityPerformance') })} recordLabel={v ? `${v.officialCode ?? ''} ${v.period}` : undefined}>
@@ -142,23 +152,28 @@ export function PerformanceRecordPage({ id }: { id?: string }) {
         <Section title={t('perfReceipts')}>
           {(v.receipts ?? []).length === 0 ? <p className="muted">{t('perfNone')}</p> : (
             <Table caption={t('perfReceipts')} head={[t('perfReportRef'), t('perfCases'), t('perfQuality'), t('perfTiming')]}
-              rows={(v.receipts ?? []).map((x) => [x.reportRef, x.reportedCases === 0 ? t(x.zeroConfirmed ? 'perfZeroStated' : 'perfZeroUnknown') : String(x.reportedCases), t(`perfq.${x.quality}` as Key), x.onTime ? t('perfOnTime') : t('perfLate')])} />)}
+              rows={(v.receipts ?? []).map((x) => [x.reportRef, x.reportedCases === 0 ? t(x.zeroConfirmed ? 'perfZeroStated' : 'perfZeroUnknown') : String(x.reportedCases), <span key="q">{t(`perfq.${x.quality}` as Key)}{(x.receivedRecords ?? 0) < (x.statedRecords ?? 0) && <> <StatusBadge text={t('perfShortened', { got: String(x.receivedRecords), stated: String(x.statedRecords) })} tone="warning" /></>}{(x.revisions ?? 0) > 0 && ` (${t('perfRevised', { n: String((x.revisions ?? 0) + 1) })})`}</span>, x.onTime ? t('perfOnTime') : t('perfLate')])} />)}
           {can('reports.facility-performance.receive') && v.eligible && (
-            <Form busy={step.busy} submitLabel={t('perfReceiveDo')} onSubmit={() => post(`${base}/receipts`, { receiptId: key.forContent({ id, ...r }), ...r, reportedCases: Number(r.reportedCases), zeroConfirmed: isZero && zero })}>
+            <Form busy={step.busy} submitLabel={t('perfReceiveDo')} onSubmit={sendReport}>
+              {(v.receipts ?? []).length > 0 && <Field label={t('perfReplaces')}>{(fid) => <select id={fid} value={replaces} onChange={(e) => setReplaces(e.target.value)}><option value="">{t('perfReplacesNone')}</option>{(v.receipts ?? []).map((x) => <option key={x.receiptId} value={x.receiptId}>{x.reportRef}</option>)}</select>}</Field>}
+              {replaces && <Field label={t('perfReviseWhy')} hint={t('cmWhyHint')}>{(fid) => <input id={fid} value={why} onChange={(e) => setWhy(e.target.value)} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>}
               <Field label={t('perfReportRef')}>{(fid) => <input id={fid} value={r.reportRef} onChange={(e) => setR({ ...r, reportRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
               <Field label={t('perfCases')}>{(fid) => <input id={fid} type="number" min={0} value={r.reportedCases} onChange={(e) => setR({ ...r, reportedCases: e.target.value })} required />}</Field>
               {isZero && <CheckboxField label={t('perfZeroConfirm')} checked={zero} onChange={setZero} />}
               <Field label={t('perfQuality')}>{(fid) => <select id={fid} value={r.quality} onChange={(e) => setR({ ...r, quality: e.target.value })}><option value="COMPLETE">{t('perfq.COMPLETE')}</option><option value="INCOMPLETE">{t('perfq.INCOMPLETE')}</option></select>}</Field>
+              <Field label={t('perfStated')} hint={t('perfStatedHint')}>{(fid) => <input id={fid} type="number" min={0} value={r.stated} onChange={(e) => setR({ ...r, stated: e.target.value })} required={r.received !== ''} />}</Field>
+              <Field label={t('perfArrived')}>{(fid) => <input id={fid} type="number" min={0} value={r.received} onChange={(e) => setR({ ...r, received: e.target.value })} required={r.stated !== ''} />}</Field>
             </Form>)}
         </Section>
         <Section title={t('perfTasks')}>
           {(v.tasks ?? []).length === 0 ? <p className="muted">{t('perfNone')}</p> : (
             <Table caption={t('perfTasks')} head={[t('perfReason'), t('perfAssignee'), t('status'), t('actions')]}
-              rows={(v.tasks ?? []).map((x) => [t(`perfr.${x.reasonCode}` as Key), x.assignedTo, <Status key="s" s={x.state} />,
+              rows={(v.tasks ?? []).map((x) => [t(`perfr.${x.reasonCode}` as Key), x.assignedTo, <span key="s"><Status s={x.state} />{x.explanation && ` ${t('perfExplained')}: ${reasonText(x.explanation, lang)}`}</span>,
                 <span key="a" className="row-actions">
                   {['OPEN', 'REOPENED'].includes(x.state) && can('reports.facility-performance.complete') && (<>
                     <input aria-label={t('perfEvidence')} value={evidence} onChange={(e) => setEvidence(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />
-                    <button className="btn small" disabled={!evidence || step.busy} onClick={() => post(`${P}/tasks/${x.taskId}/completion`, { evidenceRef: evidence })}>{t('perfCompleteDo')}</button></>)}
+                    <button className="btn small" disabled={!evidence || step.busy} onClick={() => post(`${P}/tasks/${x.taskId}/completion`, { evidenceRef: evidence, ...(explanation ? { explanation } : {}) })}>{t('perfCompleteDo')}</button>
+                    <input aria-label={t('perfExplain')} placeholder={t('perfExplain')} value={explanation} onChange={(e) => setExplanation(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" /></>)}
                   {x.state === 'DONE' && can('reports.facility-performance.verify') && (<>
                     <button className="btn small" disabled={step.busy} onClick={() => post(`${P}/tasks/${x.taskId}/verification`, { accept: true })}>{t('perfVerify')}</button>
                     <button className="btn small" disabled={step.busy} onClick={() => post(`${P}/tasks/${x.taskId}/verification`, { accept: false })}>{t('perfReopen')}</button></>)}

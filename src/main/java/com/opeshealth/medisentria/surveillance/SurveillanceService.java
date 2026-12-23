@@ -61,7 +61,10 @@ public class SurveillanceService {
     private final NotificationDeliveryService delivery;
     private final OneHealthAlertService oneHealth;
     private final CaseMessageService messages;
-    public SurveillanceService(JdbcTemplate db, Gate gate, AuditService audit, NotificationDeliveryService delivery, OneHealthAlertService oneHealth, CaseMessageService messages) { this.messages = messages; this.db = db; this.gate = gate; this.audit = audit; this.delivery = delivery; this.oneHealth = oneHealth; }
+    private final NotificationCorrectionService corrections;
+    /** Looked up when needed: the evidence check reads cases through this service. */
+    private final org.springframework.beans.factory.ObjectProvider<CaseEvidenceService> evidence;
+    public SurveillanceService(JdbcTemplate db, Gate gate, AuditService audit, NotificationDeliveryService delivery, OneHealthAlertService oneHealth, CaseMessageService messages, NotificationCorrectionService corrections, org.springframework.beans.factory.ObjectProvider<CaseEvidenceService> evidence) { this.messages = messages; this.corrections = corrections; this.evidence = evidence; this.db = db; this.gate = gate; this.audit = audit; this.delivery = delivery; this.oneHealth = oneHealth; }
 
     // ---------- policy ----------
     private static final String POLICY_STATE = "(case when exists(select 1 from case_policy_event e where e.tenant_id=c.tenant_id and e.policy_id=c.policy_id and e.state='REJECTED') then 'REJECTED'"
@@ -249,6 +252,8 @@ public class SurveillanceService {
         if (!s.state().equals("CANDIDATE")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + s.state());
         // A person decides: the officer who ingested the evidence may not also classify it.
         if (s.ingestedBy().equals(p.actor())) throw gate.reject(p, "SIGNAL_CLASSIFY", "case_signal", signalId.toString(), "disease_surveillance", "SELF_REVIEW");
+        // Results that contradict each other hold the case back until a reviewer has decided with a reason. A suspected case is never held back, so urgent reporting goes on.
+        if (!classification.equals("SUSPECTED") && evidence.getObject().conflictUnreviewed(p, s, fac)) throw gate.reject(p, "SIGNAL_CLASSIFY", "case_signal", signalId.toString(), "disease_surveillance", "CONFLICTING_RESULTS_NOT_REVIEWED");
         db.update("insert into case_signal_event(tenant_id,signal_id,state,classification,policy_id,actor) values (?,?,'CLASSIFIED',?,?,?)", p.scope().tenantId(), signalId, classification, s.policyId(), p.actor());
         audit.record(p, "SIGNAL_CLASSIFY", "case_signal", signalId.toString(), "disease_surveillance", "CLASSIFIED_" + classification, s.sourceVersion());
         return signal(p, signalId);
@@ -267,6 +272,7 @@ public class SurveillanceService {
             db.update("insert into notification_event(tenant_id,notification_id,state,reason_code,actor) values (?,?,'WITHDRAWN','SIGNAL_RETRACTED',?)", p.scope().tenantId(), s.notificationId(), p.actor());
         }
         messages.changed(p, signalId, "CASE_WITHDRAWN", reasonCode);
+        corrections.owed(p, signalId, "WITHDRAWN", null, reasonCode);
         audit.record(p, "SIGNAL_RETRACT", "case_signal", signalId.toString(), "disease_surveillance", "RETRACTED", s.sourceVersion());
         return signal(p, signalId);
     }

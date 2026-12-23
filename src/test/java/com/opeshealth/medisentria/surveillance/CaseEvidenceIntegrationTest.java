@@ -130,6 +130,17 @@ class CaseEvidenceIntegrationTest extends FoundationTestBase {
         assertFalse(evidence.evidence(c.as(c.officer), a).conflictingResults());
     }
 
+    @Test void contradictingResultsHoldACaseBackUntilAReviewerDecidesButNeverASuspectedOne() { // MAL-F-P06-T2
+        Ctx c = ctx();
+        verified(c, c.f1, "spec:a", "POSITIVE", 1); verified(c, c.f2, "spec:b", "NEGATIVE", 1);
+        UUID a = signal(c, c.f1, "spec:a", "v1", "link:one"), b = signal(c, c.f2, "spec:b", "v1", "link:one");
+        assertThrows(FoundationExceptions.Rejected.class, () -> surveillance.classify(c.as(c.district), a, "CONFIRMED"));
+        assertEquals(1, denials(c.t, "CONFLICTING_RESULTS_NOT_REVIEWED")); assertEquals("CANDIDATE", surveillance.signalDetail(c.as(c.officer), a).state());
+        assertEquals("CLASSIFIED", surveillance.classify(c.as(c.district), b, "SUSPECTED").state(), "urgent reporting is never held back");
+        evidence.review(c.as(c.district), a, new ReviewCommand(UUID.randomUUID(), evidence.evidence(c.as(c.district), a).basis(), "CASE_STANDS", "CLINICAL_PICTURE"));
+        assertEquals("CONFIRMED", surveillance.classify(c.as(c.district), a, "CONFIRMED").classification());
+    }
+
     @Test void onlyAnApprovedLinkSuggestsAndEachResultSuggestsOnce() {
         Ctx c = ctx();
         verified(c, c.f1, "spec:before", "POSITIVE", 1);

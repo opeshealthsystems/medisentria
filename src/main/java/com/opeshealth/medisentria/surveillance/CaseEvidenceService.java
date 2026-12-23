@@ -103,6 +103,12 @@ public class CaseEvidenceService {
         }), ReviewItem::reviewNeeded);
     }
 
+    /** Whether results of this person contradict each other and nobody has decided about it yet, as far as the caller may know. */
+    boolean conflictUnreviewed(Principal p, SignalView s, UUID[] facilities) {
+        Assessment a = assess(p, s, reader(p, facilities == null ? null : Set.of(facilities)));
+        return a.mixed() && needed(p, s, a);
+    }
+
     // ---------- assessment ----------
     /** All versions, oldest first, of the results a reference names, as far as the reader may know of them. */
     private List<ResultView> chain(UUID tenant, String reference, Reader reader) {

@@ -111,7 +111,9 @@ public class DocumentService {
         Check.match(approvalRef, Check.REF, "approvalRef");
         DocumentView d = view(p, docId);
         if (d.state().equals("DISPOSED")) return d;
-        if (d.legalHold()) throw gate.reject(p, "DOCUMENT_DISPOSE", "doc_document", docId.toString(), "document_management", "LEGAL_HOLD");
+        // A hold decided in the audit area counts the same as one placed on the document itself.
+        boolean held = d.legalHold() || Boolean.TRUE.equals(db.queryForObject("select " + com.opeshealth.medisentria.foundation.audit.GovernanceRequestService.ON_HOLD.formatted("?", "'doc_document'", "?"), Boolean.class, p.scope().tenantId(), docId.toString()));
+        if (held) throw gate.reject(p, "DOCUMENT_DISPOSE", "doc_document", docId.toString(), "document_management", "LEGAL_HOLD");
         if (d.retentionUntil().isAfter(today)) throw gate.reject(p, "DOCUMENT_DISPOSE", "doc_document", docId.toString(), "document_management", "RETENTION_NOT_EXPIRED");
         db.update("insert into doc_event(tenant_id,doc_id,state,reference,actor) values (?,?,'DISPOSED',?,?)", p.scope().tenantId(), docId, approvalRef, p.actor());
         audit.record(p, "DOCUMENT_DISPOSE", "doc_document", docId.toString(), "document_management", "DISPOSED");

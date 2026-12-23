@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/integrations/developer-portal")
 class PortalController {
-    record RegisterBody(UUID clientId, String name, String environment, String contractVersion, String certFingerprint, int rateLimitPerMinute, List<String> scopes) {}
+    record RegisterBody(UUID clientId, String name, String environment, String contractVersion, String certFingerprint, int rateLimitPerMinute, List<String> scopes, String facilityCode) {}
     record ConformanceBody(boolean passed, String suiteRef) {}
     record DecideBody(String decision, String approvalRef, String agreementRef, java.time.LocalDate agreementEnds) {}
     record AgreementBody(String agreementRef, java.time.LocalDate agreementEnds) {}
@@ -22,7 +22,7 @@ class PortalController {
     private final PortalService service;
     PortalController(PortalService service) { this.service = service; }
 
-    @PostMapping("/clients") ClientView register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.register(Principal.from(jwt), b.clientId(), b.name(), b.environment(), b.contractVersion(), b.certFingerprint(), b.rateLimitPerMinute(), b.scopes()); }
+    @PostMapping("/clients") ClientView register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.register(Principal.from(jwt), b.clientId(), b.name(), b.environment(), b.contractVersion(), b.certFingerprint(), b.rateLimitPerMinute(), b.scopes(), b.facilityCode()); }
     @GetMapping("/clients") ResponseEntity<List<ClientView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/clients/{id}") ClientView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/clients/{id}/conformance") ClientView conformance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ConformanceBody b) { return service.recordConformance(Principal.from(jwt), id, b.passed(), b.suiteRef()); }

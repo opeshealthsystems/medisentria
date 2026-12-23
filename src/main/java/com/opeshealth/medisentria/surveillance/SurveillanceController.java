@@ -74,6 +74,12 @@ class SurveillanceController {
     @GetMapping("/sources") SurveillanceWorkService.Sources sources(@AuthenticationPrincipal Jwt jwt) { return work.sources(Principal.from(jwt)); }
     @org.springframework.beans.factory.annotation.Autowired private SurveillanceWorkService work;
 
+    /** Corrections owed to an authority that nobody has finished; with a notification id, all of that notification's corrections. */
+    @GetMapping("/notification-corrections") ResponseEntity<List<NotificationCorrectionService.CorrectionView>> corrections(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) UUID notificationId, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return corrections.page(Principal.from(jwt), notificationId, cursor, limit).response(); }
+    @PostMapping("/notification-corrections/{id}/dispatch") NotificationCorrectionService.CorrectionView sendCorrection(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SendBody body) { return corrections.send(Principal.from(jwt), id, body.route()); }
+    @PostMapping("/notification-corrections/{id}/receipt") NotificationCorrectionService.CorrectionView correctionReceipt(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReceiptBody body) { return corrections.acknowledge(Principal.from(jwt), id, body.receiptRef()); }
+    @org.springframework.beans.factory.annotation.Autowired private NotificationCorrectionService corrections;
+
     @PostMapping("/episodes") EpisodeService.EpisodeView attach(@AuthenticationPrincipal Jwt jwt, @RequestBody EpisodeService.AttachCommand body) { return episodes.attach(Principal.from(jwt), body); }
     @PostMapping("/signals/{id}/split") EpisodeService.EpisodeView split(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SplitBody body) { return episodes.split(Principal.from(jwt), id, body.episodeId(), body.reasonCode()); }
     @GetMapping("/signals/{id}/episode-candidates") List<UUID> candidates(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return episodes.candidateEpisodes(Principal.from(jwt), id); }

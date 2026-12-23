@@ -17,7 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
 public class EpisodeService {
-    public record AttachCommand(UUID episodeId, UUID signalId, UUID targetEpisodeId) {}
+    /** {@code relation}: why a case of another facility is joined, SAME_CASE (reported twice) or TRANSFER (the person moved); optional. */
+    public record AttachCommand(UUID episodeId, UUID signalId, UUID targetEpisodeId, String relation) {
+        public AttachCommand(UUID episodeId, UUID signalId, UUID targetEpisodeId) { this(episodeId, signalId, targetEpisodeId, null); }
+    }
     public record EpisodeView(UUID episodeId, String patientLink, String codeSystem, String codeVersion, String conditionCode, List<UUID> signalIds,
                               String derivedClassification, String correctedClassification, String correctionReason, String effectiveClassification, String openedBy,
                               java.time.LocalDate episodeStart, List<Integer> ruleVersions) {}
@@ -28,7 +31,8 @@ public class EpisodeService {
     private final AuditService audit;
     private final SurveillanceService signals;
     private final CaseMessageService messages;
-    public EpisodeService(JdbcTemplate db, Gate gate, AuditService audit, SurveillanceService signals, CaseMessageService messages) { this.messages = messages; this.db = db; this.gate = gate; this.audit = audit; this.signals = signals; }
+    private final NotificationCorrectionService corrections;
+    public EpisodeService(JdbcTemplate db, Gate gate, AuditService audit, SurveillanceService signals, CaseMessageService messages, NotificationCorrectionService corrections) { this.messages = messages; this.corrections = corrections; this.db = db; this.gate = gate; this.audit = audit; this.signals = signals; }
 
     private static final String CURRENT_LINKS = "select l.episode_id, l.signal_id from episode_signal_link l where l.tenant_id=? and l.action='LINKED'"
         + " and not exists (select 1 from episode_signal_link u where u.tenant_id=l.tenant_id and u.signal_id=l.signal_id and u.seq>l.seq)";
@@ -72,6 +76,7 @@ public class EpisodeService {
     public EpisodeView attach(Principal p, AttachCommand c) {
         gate.require(p, "EPISODE_ATTACH", SurveillanceService.REVIEW);
         Check.required(c, "command"); Check.required(c.episodeId(), "episodeId"); Check.required(c.signalId(), "signalId");
+        if (c.relation() != null) Check.in(c.relation(), Set.of("SAME_CASE", "TRANSFER"), "relation");
         SignalView s = signals.signal(p, c.signalId());
         if (s.episodeId() != null) {
             if (c.targetEpisodeId() == null || c.targetEpisodeId().equals(s.episodeId())) return episode(p, s.episodeId()); // idempotent replay
@@ -90,7 +95,8 @@ public class EpisodeService {
         } else {
             target = open(p, c.episodeId(), s);
         }
-        link(p, target, c.signalId(), "LINKED", null);
+        tellOtherFacilities(p, target, c.signalId(), "CASE_JOINED", c.relation() == null ? "OTHER_FACILITY" : c.relation());
+        link(p, target, c.signalId(), "LINKED", c.relation());
         audit.record(p, "EPISODE_ATTACH", "disease_episode", target.toString(), "disease_surveillance", found.isEmpty() ? "OPENED" : "LINKED");
         return episode(p, target);
     }
@@ -106,6 +112,7 @@ public class EpisodeService {
         EpisodeView old = episode(p, s.episodeId());
         if (old.signalIds().size() < 2) throw gate.reject(p, "EPISODE_SPLIT", "case_signal", signalId.toString(), "disease_surveillance", "NOTHING_TO_SPLIT");
         link(p, s.episodeId(), signalId, "UNLINKED", reasonCode);
+        tellOtherFacilities(p, s.episodeId(), signalId, "CASE_SEPARATED", reasonCode);
         UUID created = open(p, newEpisodeId, s);
         link(p, created, signalId, "LINKED", reasonCode);
         audit.record(p, "EPISODE_SPLIT", "disease_episode", created.toString(), "disease_surveillance", "SPLIT");
@@ -119,7 +126,7 @@ public class EpisodeService {
         EpisodeView v = episode(p, episodeId);
         if (classification.equals(v.correctedClassification()) && reasonCode.equals(v.correctionReason())) return v;
         db.update("insert into episode_correction(tenant_id,episode_id,classification,reason_code,actor) values (?,?,?,?,?)", p.scope().tenantId(), episodeId, classification, reasonCode, p.actor());
-        if (!classification.equals(v.effectiveClassification())) v.signalIds().forEach(s -> messages.changed(p, s, "CASE_RECLASSIFIED", reasonCode));
+        if (!classification.equals(v.effectiveClassification())) v.signalIds().forEach(s -> { messages.changed(p, s, "CASE_RECLASSIFIED", reasonCode); if (!signals.signal(p, s).state().equals("RETRACTED")) corrections.owed(p, s, "RECLASSIFIED", classification, reasonCode); });
         audit.record(p, "EPISODE_CORRECT", "disease_episode", episodeId.toString(), "disease_surveillance", "CORRECTED_" + classification);
         return episode(p, episodeId);
     }
@@ -162,6 +169,14 @@ public class EpisodeService {
         db.update("insert into disease_episode(tenant_id,episode_id,patient_link,code_system,code_version,condition_code,opened_by) values (?,?,?,?,?,?,?)",
             p.scope().tenantId(), id, s.patientLink(), s.codeSystem(), s.codeVersion(), s.conditionCode(), p.actor());
         return id;
+    }
+    /** Called while the case is not linked: when the episode holds cases of another facility, whoever reported those cases and this one is told. */
+    private void tellOtherFacilities(Principal p, UUID episode, UUID signal, String kind, String reason) {
+        List<UUID> others = db.queryForList("select cl.signal_id from (" + CURRENT_LINKS + " and l.episode_id=?) cl join case_signal o on o.tenant_id=? and o.signal_id=cl.signal_id join case_signal s on s.tenant_id=o.tenant_id and s.signal_id=?"
+            + " where o.facility_id<>s.facility_id order by cl.signal_id", UUID.class, p.scope().tenantId(), episode, p.scope().tenantId(), signal);
+        if (others.isEmpty()) return;
+        others.forEach(o -> messages.changed(p, o, kind, reason));
+        messages.changed(p, signal, kind, reason);
     }
     private void link(Principal p, UUID episode, UUID signal, String action, String reason) {
         db.update("insert into episode_signal_link(tenant_id,episode_id,signal_id,action,reason_code,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), episode, signal, action, reason, p.actor());

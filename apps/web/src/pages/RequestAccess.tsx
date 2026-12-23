@@ -3,7 +3,8 @@ import { ArrowRight } from 'lucide-react';
 import { PublicShell, usePublicTitle } from '../components/PublicShell';
 import { PageHero, RingLines } from '../components/PageHero';
 import { useSession } from '../session';
-import { PUBLIC_PATHS, SIGN_IN_PATH } from '../routes';
+import { SignInLink } from '../components/SignInLink';
+import { PUBLIC_PATHS } from '../routes';
 import { accessText, type AccessKey } from '../accessText';
 import './access.css';
 
@@ -70,7 +71,7 @@ export function RequestAccess() {
             <h2 id="ra-have" className="p-h2">{a('ra.haveTitle')}</h2>
             <p className="p-lead p-muted">{a('ra.haveBody')}</p>
           </div>
-          <Link className="p-btn p-btn--primary p-on-ink" to={SIGN_IN_PATH}>{a('ra.signIn')} <ArrowRight size={18} aria-hidden="true" focusable="false" /></Link>
+          <SignInLink className="p-btn p-btn--primary p-on-ink" arrow>{a('ra.signIn')}</SignInLink>
         </div>
       </section>
     </PublicShell>

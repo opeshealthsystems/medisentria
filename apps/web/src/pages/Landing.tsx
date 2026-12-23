@@ -7,7 +7,9 @@ import { HeroCarousel } from '../components/HeroCarousel';
 import { PublicShell, usePublicTitle } from '../components/PublicShell';
 import { AUDIENCE_GROUP_IDS, audienceRoleCount } from '../audience';
 import { landingDictionaries, useLanding, type LandingKey } from '../landingText';
-import { AREAS, PUBLIC_PATHS, SIGN_IN_PATH } from '../routes';
+import { SignInLink } from '../components/SignInLink';
+import { AREAS, PUBLIC_PATHS } from '../routes';
+import { getConfig } from '../runtimeConfig';
 import { useSession } from '../session';
 
 const ACCESS_PATH = (PUBLIC_PATHS as Record<string, string>).access ?? '/request-access';
@@ -25,6 +27,7 @@ export function Landing(): ReactElement {
   const l = useLanding();
   const { lang } = useSession();
   const counts = useCounts();
+  const demo = getConfig().demoUrl !== '';
   const n = (v: number) => v.toLocaleString(lang);
   usePublicTitle(`${l('hero.titleA')}${l('hero.titleEm')}${l('hero.titleB')}`);
   const k = (key: string) => key as LandingKey;
@@ -40,10 +43,10 @@ export function Landing(): ReactElement {
                 <h1 id="hm-title" className="p-display">{l('hero.titleA')}<em>{l('hero.titleEm')}</em>{l('hero.titleB')}</h1>
                 <p className="p-lead p-muted">{l('hero.lead')}</p>
                 <div className="hm-actions">
-                  <Link className="p-btn p-btn--primary p-on-ink" to={SIGN_IN_PATH}>{l('hero.cta')}<ArrowRight size={18} aria-hidden="true" focusable="false" /></Link>
+                  <SignInLink className="p-btn p-btn--primary p-on-ink" arrow>{l('hero.cta')}</SignInLink>
                   <a className="p-btn p-btn--ghost p-on-ink" href="#how">{l('hero.more')}</a>
                 </div>
-                <p className="hm-note p-small p-muted">{l('hero.note')}</p>
+                <p className="hm-note p-small p-muted">{l(demo ? 'hero.noteDemo' : 'hero.note')}</p>
               </div>
               <HeroCarousel />
             </div>
@@ -107,9 +110,9 @@ export function Landing(): ReactElement {
 
         <section className="hm-cta p-surface-ink p-section" aria-labelledby="cta-title">
           <div className="p-container hm-cta-grid">
-            <div><h2 id="cta-title" className="p-h2">{l('cta.title')}</h2><p className="p-lead p-muted">{l('cta.body')}</p></div>
+            <div><h2 id="cta-title" className="p-h2">{l(demo ? 'cta.titleDemo' : 'cta.title')}</h2><p className="p-lead p-muted">{l(demo ? 'cta.bodyDemo' : 'cta.body')}</p></div>
             <div className="hm-actions">
-              <Link className="p-btn p-btn--primary p-on-ink" to={SIGN_IN_PATH}>{l('cta.signin')}<ArrowRight size={18} aria-hidden="true" focusable="false" /></Link>
+              <SignInLink className="p-btn p-btn--primary p-on-ink" arrow>{l('cta.signin')}</SignInLink>
               <Link className="p-btn p-btn--ghost p-on-ink" to={ACCESS_PATH}>{l('cta.request')}</Link>
             </div>
           </div>

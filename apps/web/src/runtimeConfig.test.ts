@@ -18,6 +18,9 @@ describe('resolveConfig', () => {
     expect(resolveConfig({ oidcIssuer: 'http://localhost:9000' }).config.oidcIssuer).toBe('http://localhost:9000');
     expect(resolveConfig({ apiBase: 'https://api.example.test/' }).config.apiBase).toBe('https://api.example.test');
   });
+  it('accepts a demonstration address with a path', () => {
+    expect(resolveConfig({ demoUrl: 'https://www.example.test/demo' }).config.demoUrl).toBe('https://www.example.test/demo');
+  });
   it.each([
     ['http on a public host', { oidcIssuer: 'http://idp.example.test' }],
     ['a script address', { oidcIssuer: 'javascript:alert(1)' }],
@@ -26,6 +29,8 @@ describe('resolveConfig', () => {
     ['not an address', { oidcIssuer: 'idp' }],
     ['an apiBase with a path', { apiBase: 'https://api.example.test/v1' }],
     ['an apiBase over http on a public host', { apiBase: 'http://api.example.test' }],
+    ['a demoUrl that is a script', { demoUrl: 'javascript:alert(1)' }],
+    ['a demoUrl over http on a public host', { demoUrl: 'http://demo.example.test' }],
     ['a client id with spaces or symbols', { oidcClientId: 'a b;c' }],
   ])('rejects %s, keeps the default and reports it', (_n, file) => {
     const { config, problems } = resolveConfig(file);

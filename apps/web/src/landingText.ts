@@ -12,6 +12,7 @@ const en = {
   'hero.cta': 'Sign in to your workspace',
   'hero.more': 'See how it works',
   'hero.note': 'For authorised health staff. No health data is shown on this page.',
+  'hero.noteDemo': 'The demo uses invented data only. Never enter details of a real person.',
 
   'stat.areas': 'Areas monitored',
   'stat.groups': 'Topic groups',
@@ -95,6 +96,8 @@ const en = {
   'cta.title': 'Ready to sign in?',
   'cta.body': 'Accounts are issued by your organisation. If you do not have one yet, here is how to ask for access.',
   'cta.signin': 'Sign in',
+  'cta.titleDemo': 'See it for yourself',
+  'cta.bodyDemo': 'Open the demonstration, choose an invented user and look around. No account or password is needed. Never enter details of a real person.',
   'cta.request': 'Request access',
 } as const;
 
@@ -109,6 +112,7 @@ const fr: Record<LandingKey, string> = {
   'hero.cta': 'Accéder à votre espace',
   'hero.more': 'Voir comment cela fonctionne',
   'hero.note': 'Réservé au personnel de santé autorisé. Aucune donnée de santé n’est affichée sur cette page.',
+  'hero.noteDemo': 'La démonstration n’utilise que des données fictives. Ne saisissez jamais les données d’une personne réelle.',
 
   'stat.areas': 'Domaines suivis',
   'stat.groups': 'Groupes thématiques',
@@ -192,6 +196,8 @@ const fr: Record<LandingKey, string> = {
   'cta.title': 'Prêt à vous connecter ?',
   'cta.body': 'Les comptes sont créés par votre organisation. Si vous n’en avez pas encore, voici comment demander l’accès.',
   'cta.signin': 'Se connecter',
+  'cta.titleDemo': 'Découvrez-la par vous-même',
+  'cta.bodyDemo': 'Ouvrez la démonstration, choisissez un utilisateur fictif et parcourez la plateforme. Ni compte ni mot de passe. Ne saisissez jamais les données d’une personne réelle.',
   'cta.request': 'Demander l’accès',
 };
 

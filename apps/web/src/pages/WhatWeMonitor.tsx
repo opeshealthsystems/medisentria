@@ -1,11 +1,11 @@
 import { useId, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { PublicShell, usePublicTitle, usePub } from '../components/PublicShell';
 import { PageHero, RingLines } from '../components/PageHero';
 import { Icon } from '../components/icons';
 import { monitorText, type MonitorKey } from '../monitorText';
-import { AREAS, GROUP_ORDER, SIGN_IN_PATH, type AreaDef, type GroupKey } from '../routes';
+import { SignInLink } from '../components/SignInLink';
+import { AREAS, GROUP_ORDER, type AreaDef, type GroupKey } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
 import './monitor.css';
@@ -97,7 +97,7 @@ export function WhatWeMonitor() {
       <section className="p-surface-ink" aria-labelledby="mon-cta">
         <div className="p-section p-container mon-cta">
           <div><h2 id="mon-cta" className="p-h2">{m('mon.ctaTitle')}</h2><p className="p-muted mon-cta-body">{m('mon.ctaBody')}</p></div>
-          <Link className="p-btn p-btn--primary p-on-ink" to={SIGN_IN_PATH}>{p('pub.signIn')} <ArrowRight size={18} aria-hidden="true" focusable="false" /></Link>
+          <SignInLink className="p-btn p-btn--primary p-on-ink" arrow>{p('pub.signIn')}</SignInLink>
         </div>
       </section>
     </PublicShell>

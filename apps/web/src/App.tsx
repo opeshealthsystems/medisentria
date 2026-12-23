@@ -3,6 +3,7 @@ import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams 
 import { PageHeader, Notice } from './components/ui';
 import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, CITIZEN_PATH, PUBLIC_PATHS, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
 import { useSession } from './session';
+import { DemoOr } from './components/SignInLink';
 import { SignIn } from './pages/SignIn';
 import { Landing as PublicLanding } from './pages/Landing';
 import { About } from './pages/About';
@@ -238,15 +239,15 @@ export function App() {
   if (canonical) return <Navigate to={canonical} replace />;
   return (
     <Routes>
-      <Route path={SIGN_IN_PATH} element={<SignInRoute />} />
+      <Route path={SIGN_IN_PATH} element={<DemoOr><SignInRoute /></DemoOr>} />
       <Route path="/" element={<Landing />} />
       <Route path={PUBLIC_PATHS.about} element={<About />} />
       <Route path={PUBLIC_PATHS.monitor} element={<WhatWeMonitor />} />
       <Route path={PUBLIC_PATHS.audience} element={<WhoItIsFor />} />
       <Route path={PUBLIC_PATHS.access} element={<RequestAccess />} />
       <Route path={PUBLIC_PATHS.certificates} element={<VaccineCertificates />} />
-      <Route path={PUBLIC_PATHS.verify} element={<VerifyCertificate />} />
-      <Route path={`${CITIZEN_PATH}/*`} element={<Suspense fallback={null}><CitizenApp /></Suspense>} />
+      <Route path={PUBLIC_PATHS.verify} element={<DemoOr><VerifyCertificate /></DemoOr>} />
+      <Route path={`${CITIZEN_PATH}/*`} element={<DemoOr><Suspense fallback={null}><CitizenApp /></Suspense></DemoOr>} />
       <Route element={<Shell />}>
         {AREAS.flatMap((a) => [
           <Route key={a.key} path={a.base} element={<Guard areaKey={a.key} kind="workspace" />} />,

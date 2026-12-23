@@ -5,7 +5,8 @@ import '../public.css';
 import '../public-header.css';
 import { pubText, type PubKey } from '../publicText';
 import { useSession } from '../session';
-import { PUBLIC_PATHS, SIGN_IN_PATH } from '../routes';
+import { PUBLIC_PATHS } from '../routes';
+import { SignInLink } from './SignInLink';
 import { Logo } from './Seal';
 
 /** Request-access page path. Agent 5 registers it in routes.ts; kept local so this shell has no dependency on that edit. */
@@ -70,7 +71,7 @@ export function PublicShell({ children, showSignIn = true, tone = 'light' }: { c
             {links.map(([to, key]) => <NavLink key={to} to={to}>{p(key)}</NavLink>)}
           </nav>
           <div className="public-header__lang"><LanguageSwitch /></div>
-          {showSignIn && <Link className="p-btn p-btn--ghost public-header__cta" to={SIGN_IN_PATH}>{p('pub.signIn')}</Link>}
+          {showSignIn && <SignInLink className="p-btn p-btn--ghost public-header__cta">{p('pub.signIn')}</SignInLink>}
           <button ref={button} type="button" className="public-header__menu" aria-expanded={open} aria-controls="public-menu" onClick={() => setOpen(!open)}>
             {open ? <X size={22} aria-hidden="true" focusable="false" /> : <Menu size={22} aria-hidden="true" focusable="false" />}
             <span className="sr-only">{open ? p('pub.menuClose') : p('pub.menuOpen')}</span>
@@ -86,7 +87,7 @@ export function PublicShell({ children, showSignIn = true, tone = 'light' }: { c
           </div>
           <nav className="public-footer__nav" aria-label={p('pub.footerNav')}>
             {more.map(([to, key]) => <Link key={to} to={to}>{p(key)}</Link>)}
-            {showSignIn && <Link to={SIGN_IN_PATH}>{p('pub.signIn')}</Link>}
+            {showSignIn && <SignInLink>{p('pub.signIn')}</SignInLink>}
           </nav>
           <div className="public-footer__notice p-small">
             <p>{p('pub.footerPilot')}</p>

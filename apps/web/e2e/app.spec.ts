@@ -3244,6 +3244,16 @@ test.describe('one health surveillance pages (stubbed API; real-API evidence is 
     await expect(page.getByText('Not known').first()).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test('a plant signal is shown and can be captured, in English and French', async ({ page }) => {
+    await stub(page, ['surveillance.one-health.read', 'surveillance.one-health.capture'], { ...handlers, '/api/v1/surveillance/one-health/signals/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { ...sig, sector: 'PLANT', signalType: 'CROP_DISEASE' } }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/one-health');
+    await expect(page.locator('option[value="PLANT"]').first()).toHaveText('Plants and crops');
+    await page.goto(`/surveillance/one-health/records/${ID}`);
+    await expect(page.getByText('Plants and crops').first()).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByText('Végétaux et cultures').first()).toBeVisible();
+  });
   test('one health pages in French', async ({ page }) => {
     await stub(page, ['surveillance.one-health.read', 'surveillance.one-health.report.read'], handlers);
     await signIn(page, '/sign-in');

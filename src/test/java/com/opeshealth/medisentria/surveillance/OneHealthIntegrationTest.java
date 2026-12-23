@@ -61,6 +61,19 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertTrue(rep.bySectorAndStatus().getFirst().suppressed());
     }
 
+    @Test void plantSignalIsReferredToAgricultureAndNeverAttributedToAPerson() { // MS-26, owner decision 2026-12-23
+        Ctx c = ctx();
+        UUID id = UUID.randomUUID();
+        var s = svc.capture(c.as(c.officer()), id, ref(), "PLANT", "source:crop-inspector-1", "CROP_DISEASE", "OH-D1", SEEN, "MEDIUM", "evidence:field-report", null);
+        assertEquals("PLANT", s.sector()); assertEquals("NONE", s.humanCaseAttribution());
+        svc.validate(c.as(c.officer2()), id, "VALIDATED", "MEDIUM", "FIELD_VERIFIED");
+        var r = svc.refer(c.as(c.officer()), id, UUID.randomUUID(), "AGRICULTURE", "authority:agriculture-1");
+        assertEquals("REFERRED", r.status()); assertEquals("AGRICULTURE", r.referrals().getFirst().authority());
+        bulkSignals(c, 5, "PLANT");
+        assertTrue(svc.report(c.as(c.commander()), null, null).bySectorAndStatus().stream().anyMatch(x -> x.sector().equals("PLANT")));
+        assertThrows(IllegalArgumentException.class, () -> svc.capture(c.as(c.officer()), UUID.randomUUID(), ref(), "MINERAL", "source:x-1", "OTHER", "OH-D1", SEEN, "LOW", "evidence:x-1", null));
+    }
+
     @Test void reportNeverShowsMissingAsZero() { // MS-26-T01 (report)
         Ctx c = ctx();
         var empty = svc.report(c.as(c.officer()), null, null);

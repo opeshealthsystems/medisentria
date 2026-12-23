@@ -34,7 +34,7 @@ public class OneHealthService {
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("one_health_officer", "incident_commander"), PURPOSE, false);
     public static final Gate.Requirement REPORT = Gate.Requirement.of(Set.of("one_health_officer", "incident_commander"), PURPOSE, false);
 
-    public static final Set<String> SECTORS = Set.of("HUMAN", "ANIMAL", "ENVIRONMENT");
+    public static final Set<String> SECTORS = Set.of("HUMAN", "ANIMAL", "PLANT", "ENVIRONMENT");
     public static final Set<String> CONFIDENCE = Set.of("LOW", "MEDIUM", "HIGH");
     public static final Set<String> AUTHORITIES = Set.of("ANIMAL_HEALTH", "ENVIRONMENT", "AGRICULTURE", "WILDLIFE", "HUMAN_HEALTH", "WATER");
     public static final Set<String> FEEDBACK = Set.of("CONFIRMED", "NOT_CONFIRMED", "ACTION_TAKEN", "NO_ACTION_NEEDED");
@@ -95,7 +95,7 @@ public class OneHealthService {
     private RuntimeException reject(Principal p, String action, UUID id, String reason) { return gate.reject(p, action, "oh_signal", id.toString(), PURPOSE_NAME, reason); }
 
     /**
-     * Captures an approved human, animal or environmental signal. The area must be a DISTRICT or HEALTH_AREA unit of a published geography version valid on the observation date; a lab
+     * Captures an approved human, animal, plant or environmental signal. The area must be a DISTRICT or HEALTH_AREA unit of a published geography version valid on the observation date; a lab
      * result, when given, must exist in this tenant. Nothing links the signal to a person or human case.
      */
     @Transactional

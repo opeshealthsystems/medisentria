@@ -19,13 +19,13 @@ const foundation = (): string => v1() + '/foundation';
 
 /** Top-level API families served at /api/v1/<family>/...; everything else (including account security at /identity/report etc.) is a foundation endpoint. */
 const TOP_LEVEL = ['/surveillance/', '/episodes/', '/snapshot', '/support/', '/emergencies/', '/logistics/', '/programmes/', '/reports/', '/dashboard/', '/synchronisation/',
-  '/administration/', '/integrations/', '/documents', '/analytics/', '/governance/', '/community/', '/operations/', '/imports/',
+  '/administration/', '/integrations/', '/documents', '/analytics/', '/governance/', '/community/', '/my-health', '/operations/', '/imports/',
   // Only patient identity lives under /api/v1/identity; account security (/identity/report, /identity/invitations, ...) is /api/v1/foundation/identity.
   '/identity/patients'];
 
 /** Resolves a page-relative API path to the server URL. */
 export function apiUrl(path: string): string {
-  const top = TOP_LEVEL.some((p) => path.startsWith(p) && (p.endsWith('/') || p === '/documents' || path.length === p.length || '/?'.includes(path[p.length])));
+  const top = TOP_LEVEL.some((p) => path.startsWith(p) && (p.endsWith('/') || p === '/documents' || p === '/my-health' || path.length === p.length || '/?'.includes(path[p.length])));
   return (top ? v1() : foundation()) + path;
 }
 

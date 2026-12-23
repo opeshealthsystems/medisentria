@@ -208,8 +208,23 @@ public class VaccinationCertificateService {
         audit.record(p, "CERTIFICATE_CANCEL", TYPE, id.toString(), PURPOSE, reasonCode);
         return one(p, id);
     }
-    @Transactional(readOnly = true)
-    public CertificateView detail(Principal p, UUID id) { gate.require(p, "CERTIFICATE_READ", READ); return one(p, id); }
+    @Transactional
+    public CertificateView detail(Principal p, UUID id) { gate.require(p, "CERTIFICATE_READ", READ); CertificateView v = one(p, id); audit.record(p, "CERTIFICATE_READ", TYPE, id.toString(), PURPOSE, "READ"); return v; }
+    /** For the citizen app only: the caller has already proved which people are theirs. */
+    public List<CertificateView> linkedCertificates(Principal p, Collection<UUID> people) {
+        List<Object> args = new ArrayList<>(List.of(p.scope().tenantId())); args.addAll(people);
+        return db.query(SELECT + "and c.person_id in (" + Check.placeholders(people.size()) + ") order by c.created_at desc limit 100", MAP, args.toArray());
+    }
+    /** The holder blocks a lost or misused certificate. people: whose certificates the caller may block, already proved. */
+    public CertificateView blockOwn(Principal p, UUID id, Collection<UUID> people, String reasonCode) {
+        CertificateView v = one(p, id);
+        if (!people.contains(v.personId())) throw new FoundationExceptions.Missing();
+        lock("cert_dose:" + p.scope().tenantId() + ":" + v.doseId());
+        v = one(p, id);
+        if (v.state().equals("CANCELLED")) return v;
+        db.update("insert into cert_cancellation(tenant_id,certificate_id,reason_code,actor) values (?,?,?,?)", p.scope().tenantId(), id, reasonCode, p.actor());
+        return one(p, id);
+    }
     /** Newest first; with a person, only theirs. */
     @Transactional(readOnly = true)
     public Keyset.Page<CertificateView> page(Principal p, UUID person, String cursor, Integer limit) {

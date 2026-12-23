@@ -113,7 +113,7 @@ class TenantSuspensionIntegrationTest extends FoundationTestBase {
         try {
             var claims = new JWTClaimsSet.Builder().issuer(ISSUER).audience("medisentria").subject(subject).jwtID("jti-" + UUID.randomUUID())
                 .issueTime(Date.from(Instant.now().minusSeconds(5))).expirationTime(Date.from(Instant.now().plusSeconds(300)))
-                .claim("scope", "surveillance:read surveillance:write foundation:read foundation:write")
+                .claim("scope", "surveillance:read surveillance:write foundation:read foundation:write citizen:self")
                 .claim("tenant_id", tenant.toString()).claim("facility_id", FACILITY.toString())
                 .claim("amr", List.of("pwd", "mfa")).claim("auth_time", Instant.now().getEpochSecond()).build();
             var jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(KEY.getKeyID()).build(), claims);

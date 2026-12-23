@@ -33,12 +33,12 @@ async function discover(): Promise<{ authorization_endpoint: string; token_endpo
  * Starts the redirect to the identity provider. With reauth, the provider is asked to verify the person again now
  * (standard max_age=0 and prompt=login), which is how a recent two-step sign-in is obtained for a sensitive action.
  */
-export async function beginSignIn(opts: { reauth?: boolean } = {}): Promise<void> {
+export async function beginSignIn(opts: { reauth?: boolean; citizen?: boolean } = {}): Promise<void> {
   const config = await discover();
   const verifier = random(); const state = random();
   sessionStorage.setItem(KEY, JSON.stringify({ verifier, state }));
   const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  const q = new URLSearchParams({ response_type: 'code', client_id: clientOf(), redirect_uri: redirectUri(), scope: 'openid foundation:read foundation:write surveillance:read surveillance:write', state, code_challenge: challenge, code_challenge_method: 'S256' });
+  const q = new URLSearchParams({ response_type: 'code', client_id: clientOf(), redirect_uri: redirectUri(), scope: opts.citizen ? 'openid foundation:read citizen:self' : 'openid foundation:read foundation:write surveillance:read surveillance:write', state, code_challenge: challenge, code_challenge_method: 'S256' });
   if (opts.reauth) { q.set('max_age', '0'); q.set('prompt', 'login'); }
   window.location.assign(`${config.authorization_endpoint}?${q}`);
 }

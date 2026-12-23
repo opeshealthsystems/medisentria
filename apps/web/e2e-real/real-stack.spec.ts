@@ -376,6 +376,51 @@ test.describe.serial('immunisation on the real stack', () => {
     await scan();
     await expect(anyone.locator('.ck__result h2')).toHaveText('Cancelled');
   });
+
+  test('a citizen links the phone with a code, sees only their own record, asks, and reads the answer', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const epi = await asUser(browser, 'epi.synthetic', '/programmes/immunisation');
+    await epi.getByRole('row').filter({ hasText: 'Amina' }).getByRole('link', { name: 'Open' }).click();
+    await epi.getByLabel('Identity document seen').fill('ID:123456');
+    await epi.getByRole('button', { name: 'Give a code' }).click();
+    const code = (await epi.getByRole('status').filter({ hasText: 'Code:' }).locator('b').innerText()).trim();
+    expect(code).toMatch(/^[2-9A-Z]{4}-[2-9A-Z]{4}$/);
+
+    const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'en-GB' })).newPage();
+    await phone.goto('/my-health');
+    await phone.getByRole('button', { name: 'Sign in' }).click();
+    await phone.getByRole('button', { name: /paul\.citizen/ }).click();
+    await expect(phone).toHaveURL(/\/my-health$/);
+    await phone.getByLabel('Code from the health centre').fill(code);
+    await phone.getByLabel('Your date of birth').fill(born);
+    await phone.getByRole('button', { name: 'Continue' }).click();
+    await expect(phone.getByText('Amina Mbarga')).toBeVisible();
+    await phone.getByRole('button', { name: 'Yes, this is me' }).click();
+    await expect(phone.getByRole('heading', { level: 1, name: 'Hello, Amina' })).toBeVisible();
+    await phone.screenshot({ path: `${SHOTS}/citizen-home.png` });
+    await phone.getByRole('navigation', { name: 'App sections' }).getByRole('link', { name: 'Vaccines' }).click();
+    await expect(phone.getByText('Five-in-one vaccine, dose 2')).toBeVisible();
+    await phone.getByRole('navigation', { name: 'App sections' }).getByRole('link', { name: 'Me', exact: true }).click();
+    await phone.getByRole('link', { name: 'Who looked at my record' }).click();
+    await expect(phone.getByText('Gave you a code for this app')).toBeVisible();
+    await expect(phone.getByText('epi.synthetic')).toHaveCount(0);
+    await phone.goto('/my-health/me/correction');
+    await phone.getByLabel('Tell us what it should be').fill('Aminatou Mbarga');
+    await phone.getByLabel('Proof you can show').fill('identity card');
+    await phone.getByRole('button', { name: 'Send request' }).click();
+    await expect(phone.getByText('Being checked')).toBeVisible();
+
+    await epi.goto('/community/citizen-requests');
+    await epi.getByRole('row', { name: /Amina Mbarga/ }).getByRole('button', { name: 'Open' }).click();
+    await epi.getByLabel('Your answer').first().fill('Please bring your identity card on Monday.');
+    await epi.getByRole('button', { name: 'Answer and mark as corrected' }).click();
+    await expect(epi.getByRole('row', { name: /Amina Mbarga/ }).getByText('Done')).toBeVisible();
+    await epi.screenshot({ path: `${SHOTS}/citizen-requests-en-desktop.png`, fullPage: true });
+    await phone.goto('/my-health/messages');
+    await phone.getByRole('link', { name: /Vaccination office/ }).click();
+    await expect(phone.getByText('Please bring your identity card on Monday.')).toBeVisible();
+    await phone.screenshot({ path: `${SHOTS}/citizen-conversation.png` });
+  });
 });
 
 // ---------------------------------------------------------------------------------------------

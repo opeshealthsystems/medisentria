@@ -90,6 +90,7 @@ export function CertificatePage({ c, lang }: { c: CertificateData; lang: string 
 
 /** The same certificate for a phone. {@code live}: the seal turns and shows the time. */
 export function CertificatePhone({ c, lang, live = false }: { c: CertificateData; lang: string; live?: boolean }) {
+  const H = live ? 'h2' : 'h3'; // under the page title when it is the page, under a section title in a list
   const d = design(c.diseaseCode), w = useWords(lang, c), f = fields(c, lang, w);
   const art = useMemo(() => ({ strand: dna(48, 1000, 6), beat: heartbeat(390, 20, 13, 3, 4), own: rosette(80, 80, 78, c.fingerprint) }), [c.fingerprint]);
   return (
@@ -102,7 +103,7 @@ export function CertificatePhone({ c, lang, live = false }: { c: CertificateData
         <div className="cert-phone__name"><p className="cert-disease">{lang === 'fr' ? d.fr : d.en}{d.en !== d.fr && <small lang={lang === 'fr' ? 'en' : 'fr'}>{lang === 'fr' ? d.en : d.fr}</small>}</p><Germ k={d.key} ink={d.ink} size={76} /></div>
         <QrCode text={c.signedText} size={260} label={w.t('v.title')} /><p className="cert-num cert-phone__no">{c.number}</p>
         <dl className="cert-phone__valid"><div><dt>{w.t('from')}</dt><dd>{w.from}</dd></div><div><dt>{w.t('until')}</dt><dd>{w.until}</dd></div></dl>
-        <h3>{w.t('person')}</h3><dl className="cert-phone__fields">{f.person}</dl><h3>{w.t('vaccination')}</h3><dl className="cert-phone__fields">{f.vaccination}<Field k="clinician" value={c.clinicianName} lang={lang} /></dl>
+        <H>{w.t('person')}</H><dl className="cert-phone__fields">{f.person}</dl><H>{w.t('vaccination')}</H><dl className="cert-phone__fields">{f.vaccination}<Field k="clinician" value={c.clinicianName} lang={lang} /></dl>
         <div className="cert-phone__seal">{live ? <LiveSeal c={c} lang={lang} /> : <CertificateSeal ink={d.ink} paper={d.paper} lang={lang} number={c.number} fingerprint={c.fingerprint} />}</div>
       </div>
       <p className="cert-phone__bar"><b>{w.warning}</b><span>{w.t('scan')} {checkAddress()}</span></p>

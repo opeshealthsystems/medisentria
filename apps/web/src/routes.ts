@@ -3,7 +3,7 @@
 // docs/ui-ux/routes.json and docs/specifications/v3.14.0/traceability.csv. No URL is generated from a code.
 // A route being listed here means it is implemented and enabled; deferred areas are deliberately absent.
 
-export type AreaKey = 'overview' | 'myWork' | 'myAdmin' | 'myAudit' | 'nationalOverview' | 'myApprovals' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'administrationSettings' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceOverview' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'programmesCertificates' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'dashboardFacility' | 'dashboardDistrict' | 'dashboardRegion' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'programmesNtd' | 'operationsBackups' | 'administrationLanguages' | 'surveillanceMortality' | 'programmesTuberculosis' | 'programmesHiv' | 'operationsMonitoring' | 'supportIncidents' | 'subscriptions' | 'analyticsForecasting' | 'communityHealthWorkers' | 'programmesMaternal' | 'programmesNcd' | 'surveillanceOneHealth' | 'programmesChildHealth' | 'surveillanceAntimicrobialResistance' | 'integrationsCivilRegistration' | 'logisticsCommodities' | 'programmesPreventionCampaigns' | 'administrationImports' | 'myClinic' | 'myRecords';
+export type AreaKey = 'overview' | 'myWork' | 'myAdmin' | 'myAudit' | 'nationalOverview' | 'myApprovals' | 'account' | 'regions' | 'facilities' | 'codeSets' | 'administrationSettings' | 'teamAccess' | 'accountSecurity' | 'auditTrail' | 'surveillanceOverview' | 'surveillanceCases' | 'surveillanceNotifications' | 'programmesMalaria' | 'programmesImmunisation' | 'programmesCertificates' | 'communityCitizenRequests' | 'reportsFacility' | 'reportsFacilityPerformance' | 'dashboard' | 'dashboardFacility' | 'dashboardDistrict' | 'dashboardRegion' | 'synchronisation' | 'reportsDataQuality' | 'notificationsAdmin' | 'workflows' | 'forms' | 'integrationsExchanges' | 'documents' | 'integrationsPortal' | 'reportsExports' | 'surveillanceAlerts' | 'surveillanceLaboratory' | 'surveillanceOutbreaks' | 'reportsProgrammeDefinitions' | 'surveillanceContacts' | 'analyticsIndicators' | 'analyticsPopulation' | 'emergenciesCoordination' | 'programmesVaccinationCampaigns' | 'logisticsColdChain' | 'surveillanceVaccineSafety' | 'surveillancePharmacovigilance' | 'analyticsResearch' | 'analyticsMaps' | 'identityPatients' | 'healthWorkers' | 'organisations' | 'governanceConsent' | 'programmesNtd' | 'operationsBackups' | 'administrationLanguages' | 'surveillanceMortality' | 'programmesTuberculosis' | 'programmesHiv' | 'operationsMonitoring' | 'supportIncidents' | 'subscriptions' | 'analyticsForecasting' | 'communityHealthWorkers' | 'programmesMaternal' | 'programmesNcd' | 'surveillanceOneHealth' | 'programmesChildHealth' | 'surveillanceAntimicrobialResistance' | 'integrationsCivilRegistration' | 'logisticsCommodities' | 'programmesPreventionCampaigns' | 'administrationImports' | 'myClinic' | 'myRecords';
 
 
 
@@ -35,6 +35,8 @@ export interface AreaDef {
 
 export const SIGN_IN_PATH = '/sign-in';
 /** Public pages anyone can open without signing in. They show no health data and are never part of the signed-in shell. */
+/** The citizen app: its own frame, sign-in permission and pages (docs/design/citizen-app.md). */
+export const CITIZEN_PATH = '/my-health';
 export const PUBLIC_PATHS = { about: '/about', monitor: '/what-we-monitor', audience: '/who-it-is-for', access: '/request-access', certificates: '/certificates', verify: '/verify' } as const;
 export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'programmes', 'reports', 'analytics', 'community', 'logistics', 'emergencies', 'governance', 'integrations', 'administration', 'operations'];
 
@@ -95,6 +97,7 @@ const REGISTERED: readonly AreaDef[] = [
   { key: 'administrationLanguages', base: '/administration/languages', group: 'administration', icon: 'languages', namespace: 'administration.languages', requires: cap('administration.languages', 'read', 'report.read', 'draft', 'decide', 'activate'), inSidebar: true, hasRecords: true, hasReports: true },
 
   { key: 'communityHealthWorkers', base: '/community/health-workers', group: 'community', icon: 'smartphone', namespace: 'community.health-workers', requires: cap('community.health-workers', 'read', 'report.read', 'assign', 'capture', 'refer', 'review'), inSidebar: true, hasRecords: true, hasReports: true },
+  { key: 'communityCitizenRequests', base: '/community/citizen-requests', group: 'community', icon: 'users', namespace: 'community.citizen-requests', requires: cap('community.citizen-requests', 'read', 'concerns', 'notices.propose', 'notices.decide'), inSidebar: true, hasRecords: false, hasReports: false },
   { key: 'healthWorkers', base: '/administration/health-workers', group: 'administration', icon: 'users', namespace: 'administration.health-workers', requires: cap('administration.health-workers', 'read', 'report.read', 'invite', 'verify'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'subscriptions', base: '/administration/subscriptions', group: 'administration', icon: 'mail', namespace: 'administration.subscriptions', requires: cap('administration.subscriptions', 'read', 'report.read', 'select', 'approve'), inSidebar: true, hasRecords: true, hasReports: true },
   { key: 'workflows', base: '/administration/workflows', group: 'administration', icon: 'workflow', namespace: 'administration.workflows', requires: cap('administration.workflows', 'read', 'report.read', 'design', 'decide', 'start'), inSidebar: true, hasRecords: true, hasReports: true },
@@ -174,6 +177,7 @@ export const AVAILABILITY: Readonly<Record<AreaKey, AreaAvailability>> = {
   programmesTuberculosis: { stage: 'deferred', enabled: true },
   programmesHiv: { stage: 'deferred', enabled: true },
   programmesImmunisation: { stage: 'increment-2', enabled: true },
+  communityCitizenRequests: { stage: 'cross-cutting', enabled: true },
   programmesCertificates: { stage: 'cross-cutting', enabled: true },
   programmesVaccinationCampaigns: { stage: 'deferred', enabled: true },
   programmesPreventionCampaigns: { stage: 'deferred', enabled: true },
@@ -286,7 +290,7 @@ export function matchPath(pathname: string): Match | null {
 export function safeReturnTo(raw: string | null | undefined): string | null {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\') || /[\u0000-\u001f]/.test(raw)) return null;
   const [path] = raw.split(/[?#]/);
-  return matchPath(path) ? path : null;
+  return matchPath(path) || path === CITIZEN_PATH || path.startsWith(`${CITIZEN_PATH}/`) ? path : null;
 }
 
 export interface SidebarGroup { group: GroupKey; items: AreaDef[] }

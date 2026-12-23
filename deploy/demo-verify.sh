@@ -33,6 +33,11 @@ one="$(issue 1 | number)"; six="$(issue 6 | number)"
 check "a test certificate is issued and its number checks as valid" "$(state "$one")" '{"state":"VALID"}'
 check "a dose given three days ago does not count yet" "$(state "$six")" '{"state":"NOT_YET_VALID"}'
 key() { curl -sk -b "$jar" "$url/api/v1/public/certificate-trust" | sed -n 's/.*"keyId":"\([^"]*\)".*/\1/p'; }
+# The citizen app: Amina sees her own record; a staff sign-in and a citizen sign-in cannot use each other's addresses.
+amina="$(token_for amina.citizen)"; as() { code -b "$jar" -H "Authorization: Bearer $1" "$url/api/v1/$2"; }
+check "a citizen sees her own record and children" "$(curl -sk -b "$jar" -H "Authorization: Bearer $amina" "$url/api/v1/my-health" | grep -c '"linked":true.*"givenName":"Amina".*"givenName":"Junior"')" 1
+for path in programmes/immunisation/people community/citizen-requests/inbox dashboard/explore; do check "a citizen cannot reach staff pages: $path" "$(as "$amina" "$path")" 403; done
+check "staff cannot use the citizen app" "$(as "$epi" my-health)" 403
 before="$(key)"; check "the key for checking is published" "${#before}" 16
 ./demo.sh stop >/dev/null 2>&1; ./demo.sh start >/dev/null
 check "a restart keeps the data and the link" "$(code -b "$jar" "$url/sign-in")" 200

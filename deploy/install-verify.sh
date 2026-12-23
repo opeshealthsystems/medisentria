@@ -38,6 +38,8 @@ export CERTBOT_DOCKER_ARGS="--network verify-acme" CERTBOT_ARGS="--server https:
 ./install.sh prepare >/dev/null
 refusal="$(./install.sh install 2>&1 || true)"
 for missing in DOMAIN "DATA_CONTROLLER_NAME" BACKUP_DIR AUDIT_COPY_DIR ADMIN1_USERNAME OPERATOR WITNESS; do check "refuses to install without: $missing" "$(grep -c -m1 "^  - .*$missing" <<< "$refusal" || true)" 1; done
+python3 -m http.server 18099 --bind "$(hostname -I | cut -d" " -f1)" >/dev/null 2>&1 & busy=$!; sleep 1
+check "a port used on one network address only is noticed" "$(. ./ports.sh; [ -n "$(port_user 18099)" ] && [ -z "$(port_user 18098)" ] && echo yes)" yes; kill "$busy"; wait "$busy" 2>/dev/null || true
 check "nothing was started" "$(docker ps -aq -f name=medisentria-verify- | wc -l)" 0
 set_to() { sed -i "s|^$2=.*|$2=$3|" "$h/$1"; }
 set_to country-profile.env MEDISENTRIA_COUNTRY_CODE ""

@@ -11,6 +11,7 @@ export COMPOSE_PROJECT_NAME=medisentria-demo
 data="$PWD/demo-data"; settings="$data/demo.env"
 dc() { docker compose --env-file "$settings" -f compose.yaml -f demo/compose.demo.yaml "$@"; }
 need() { [ -f "$settings" ] || { echo "Not started yet: deploy/demo.sh start https://your-address" >&2; exit 1; }; }
+. ./ports.sh
 link() { sed -n 's/^DEMO_LINK=//p' "$settings"; }
 
 of() { sed -n "s/^$1=//p" "$settings"; }
@@ -30,6 +31,9 @@ schedule() { # needs root; otherwise the owner of the server runs "renew" from i
 
 start() {
   local url="${1:-}"
+  if [ -z "$(docker ps -q -f "name=^$COMPOSE_PROJECT_NAME-web-1\$")" ]; then # before anything is built or written
+    if [ -f "$settings" ]; then ports_free "$(of HTTP_PORT)" "$(of HTTPS_PORT)"; else ports_free "${HTTP_PORT:-80}" "${HTTPS_PORT:-443}"; fi
+  fi
   if [ ! -f "$settings" ]; then
     [[ "$url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "Usage: deploy/demo.sh start https://your-address" >&2; exit 2; }
     umask 077; mkdir -p "$data/nginx" "$data/certs"

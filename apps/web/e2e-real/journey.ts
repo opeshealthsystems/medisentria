@@ -65,7 +65,7 @@ export async function confirmedEpisode(browser: Browser, code: string, link: str
   await press(officer, 'Report a case signal');
   await expect(officer.getByText('Awaiting classification').first()).toBeVisible();
   const district = await asUser(browser, 'district.synthetic', '/surveillance/cases');
-  await district.getByRole('row').filter({ hasText: code }).filter({ has: district.getByRole('link', { name: 'Open' }) }).first().getByRole('link', { name: 'Open' }).click();
+  await district.getByRole('table', { name: 'Case signals' }).getByRole('row').filter({ hasText: code }).filter({ has: district.getByRole('link', { name: 'Open' }) }).first().getByRole('link', { name: 'Open' }).click();
   await field(district, 'Classification').selectOption('CONFIRMED');
   await press(district, 'Classify');
   await expect(district.getByText('Classified').first()).toBeVisible();

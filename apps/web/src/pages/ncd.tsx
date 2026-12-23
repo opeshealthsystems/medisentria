@@ -55,7 +55,7 @@ export function NcdWorkspace() {
       <AreaStrip areaKey="programmesNcd" />
       <div className="pg-cols">
         {report && <Section title={t('ncdRepTitle')}><Bars label={t('ncdRepTitle')} bars={cellBars(report.cells, (c) => t(`ncdc.${c}` as Key), t('ncdRepWithheld'), ['FOLLOW_UP_OVERDUE'])} /></Section>}
-        {report && (report.activeByCondition ?? []).length > 0 && <Section title={t('ncdRepByCondition')}><Bars label={t('ncdRepByCondition')} bars={cellBars(report.activeByCondition, (c) => conditionName(c, lang), t('ncdRepWithheld'))} /></Section>}
+        {report && (report.activeByCondition ?? []).length > 0 && <Section title={t('ncdRepByCondition')}><Bars label={t('ncdRepByCondition')} bars={cellBars((report.activeByCondition ?? []).filter((c) => c.suppressed || c.value), (c) => conditionName(c, lang), t('ncdRepWithheld'))} /></Section>}
         <DueSoon areaKey="programmesNcd" url={`${N}/records`} of={care} />
       </div>
       <CareList areaKey="programmesNcd" url={`${N}/records`} of={care} title={t('ncdList')} refLabel={t('ncdEnrolRef')} emptyTitle={t('pgx.noPeople')} emptyText={t('pgx.noPeopleSay')} />

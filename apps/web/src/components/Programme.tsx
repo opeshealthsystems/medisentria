@@ -60,7 +60,8 @@ export function Facts({ items }: { items: ([string, ReactNode] | false | null | 
 export function Clip({ children }: { children: string | null | undefined }) { return children ? <span className="pg-clip" title={children}>{children}</span> : <>—</>; }
 /** A main value with a small second line. */
 export function Two({ main, sub }: { main: ReactNode; sub?: ReactNode }) { return <span className="pg-cell"><span>{main}</span>{sub ? <small>{sub}</small> : null}</span>; }
-export function useDay() { const { lang } = useSession(); return (iso: string | null | undefined) => dayText(iso, lang); }
+/** A day in one piece: it never breaks over two lines. */
+export function useDay() { const { lang } = useSession(); return (iso: string | null | undefined) => dayText(iso, lang).replaceAll(' ', '\u00a0'); }
 export function Person({ children }: { children: string | null | undefined }) { return children ? <span className="pg-clip" title={children}>{personText(children)}</span> : <>—</>; }
 /** What to do next on a record, in one line. */
 export function NextStep({ children }: { children: ReactNode }) { const { t } = useSession(); return <p className="pg-next"><strong>{t('pgx.next')}</strong><span>{children}</span></p>; }
@@ -77,6 +78,14 @@ export function usePlaces(): (ref: string | null | undefined) => ReactNode {
     const code = Array.isArray(known.data) ? known.data.find((o) => o.facilityRef === ref || o.facilityRef === `facility:${ref}`)?? null : null;
     return <span title={ref}>{code?.name ?? code?.officialCode ?? placeText(ref, t('pgx.facility'))}</span>;
   };
+}
+
+/** Reads an area code as its name in the administrative register when the person may read that register; otherwise the code stays. */
+export function useAreas(): (code: string | null | undefined) => string {
+  const { can } = useSession();
+  const ask = can('administrative-areas.read');
+  const known = useLoad<{ code: string; name: string }[]>(() => (ask ? api<{ code: string; name: string }[]>('GET', `/geography/units?asOf=${new Date().toISOString().slice(0, 10)}`) : Promise.resolve([])), [ask]);
+  return (code) => (code ? (Array.isArray(known.data) ? known.data.find((u) => u.code === code)?.name : undefined) ?? code : '—');
 }
 
 export interface Remote { show: string; search: string; set: (v: { show?: string; search?: string }) => void }

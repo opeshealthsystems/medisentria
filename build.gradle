@@ -4,7 +4,7 @@ plugins {
 }
 group = 'com.opeshealth'
 version = '0.1.0-SNAPSHOT'
-java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
 repositories { mavenCentral() }
 // Separate tooling classpath: migration code and Flyway never enter bootJar.
 sourceSets {
@@ -46,7 +46,7 @@ tasks.register('migrateSchema', JavaExec) {
     dependsOn tasks.named('migrationClasses')
     classpath = sourceSets.migration.runtimeClasspath
     mainClass = 'com.opeshealth.medisentria.migration.SchemaMigration'
-    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }
 
 // Run once per new tenant, by a named operator with a named witness (docs/release/first-administrator.md).
@@ -55,7 +55,7 @@ tasks.register('bootstrapFirstAdmin', JavaExec) {
     description = 'Create the first two administrators of a tenant that has no access grants'
     classpath = sourceSets.bootstrap.runtimeClasspath
     mainClass = 'com.opeshealth.medisentria.bootstrap.FirstAdminBootstrap'
-    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
 }
 
 // Everything a server needs, in one folder, for deploy/ (container images). Builds nothing that bootJar does not already build.

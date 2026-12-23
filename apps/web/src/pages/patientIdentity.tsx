@@ -9,7 +9,7 @@ import { useLoad } from '../components/useLoad';
 import { reasonText } from '../codes';
 import { paths } from '../routes';
 import { useSession } from '../session';
-import { loc } from '../format';
+import { codeText, loc } from '../format';
 import { ReportExport } from '../components/ReportExport';
 
 interface Rec { recordId: string; sourceNamespace: string; sourcePatientRef: string; identifierIssuer: string; identifierValue: string; familyName: string; givenName: string; birthDate: string; gender: string; linkId: string; linkVersion: number; status: string; nationalLinked: boolean; registeredBy: string; createdAt: string }
@@ -36,7 +36,7 @@ function RecTable({ rows, caption }: { rows: Rec[]; caption: string }) {
   const { t } = useSession();
   const day = useDay();
   return <Table paged caption={caption} head={[t('piName'), t('piBirth'), t('piGender'), t('piSource'), t('piIdentifier'), t('status'), t('pgx.next'), t('actions')]}
-    rows={rows.map((x) => [<strong key="n">{name(x)}</strong>, day(x.birthDate), t(`pig.${x.gender}` as Key), <Two key="o" main={x.sourceNamespace} sub={x.sourcePatientRef} />, <Two key="i" main={x.identifierValue} sub={x.identifierIssuer} />, <St key="s" s={x.status} />, t(nextStep(x)),
+    rows={rows.map((x) => [<strong key="n">{name(x)}</strong>, day(x.birthDate), t(`pig.${x.gender}` as Key), <Two key="o" main={codeText(x.sourceNamespace)} sub={x.sourcePatientRef} />, <Two key="i" main={x.identifierValue} sub={codeText(x.identifierIssuer)} />, <St key="s" s={x.status} />, t(nextStep(x)),
       <Link key={x.recordId} className="btn small" to={paths.record('identityPatients', x.recordId)}>{t('openRecord')}</Link>])} />;
 }
 
@@ -62,7 +62,7 @@ export function PatientIdentityWorkspace() {
       <AreaStrip areaKey="identityPatients" />
       {report && (report.byNamespace ?? []).length > 0 && <div className="pg-cols">
         <Section title={t('pgx.piQuality')}><Bars label={t('pgx.piQuality')} bars={[{ name: t('piRepLinked'), value: report.linkedRecords }, { name: t('piRepUnmatched'), value: report.unmatchedSources }, { name: t('piRepOpen'), value: report.openCandidates, act: true }, { name: t('piRepDismissed'), value: report.dismissedCandidates }]} /></Section>
-        <Section title={t('piBySource')}><Bars label={t('piBySource')} bars={report.byNamespace.slice(0, 8).map((n) => ({ name: n.sourceNamespace, value: n.records, text: `${n.records.toLocaleString(loc(lang))} (${t('piRepUnmatched').toLowerCase()}: ${n.unmatched.toLocaleString(loc(lang))})` }))} /></Section>
+        <Section title={t('piBySource')}><Bars label={t('piBySource')} bars={report.byNamespace.slice(0, 8).map((n) => ({ name: codeText(n.sourceNamespace), value: n.records, text: `${n.records.toLocaleString(loc(lang))} (${t('piRepUnmatched').toLowerCase()}: ${n.unmatched.toLocaleString(loc(lang))})` }))} /></Section>
       </div>}
       <Section title={t('piRecords')}>
         <FilterBar>
@@ -124,7 +124,7 @@ export function PatientIdentityRecordPage({ id }: { id?: string }) {
         if (!r) return <p className="muted" role="status">{t('none')}</p>;
         return (<>
           <Section title={name(r)}>
-            <Facts items={[[t('status'), <St key="s" s={r.status} />], [t('piBirth'), day(r.birthDate)], [t('piGender'), t(`pig.${r.gender}` as Key)], [t('piSource'), <Two key="o" main={r.sourceNamespace} sub={r.sourcePatientRef} />], [t('piIdentifier'), <Two key="i" main={r.identifierValue} sub={r.identifierIssuer} />],
+            <Facts items={[[t('status'), <St key="s" s={r.status} />], [t('piBirth'), day(r.birthDate)], [t('piGender'), t(`pig.${r.gender}` as Key)], [t('piSource'), <Two key="o" main={codeText(r.sourceNamespace)} sub={r.sourcePatientRef} />], [t('piIdentifier'), <Two key="i" main={r.identifierValue} sub={codeText(r.identifierIssuer)} />],
               [t('piNational'), r.nationalLinked ? t('piYes') : t('piNo')], [t('piVersion'), String(r.linkVersion)], [t('piRegistered'), when(r.createdAt, lang)], [t('piAsOf'), when(x.asOf, lang)]]} />
             <NextStep>{t((x.changes ?? []).some((c) => c.state === 'PROPOSED') ? 'pgx.piDecide' : (x.candidates ?? []).some((c) => c.state === 'OPEN') ? 'pgx.piCompare' : 'pgx.nothing')}</NextStep>
           </Section>
@@ -154,7 +154,7 @@ export function PatientIdentityRecordPage({ id }: { id?: string }) {
           </Section>
           <Section title={t('piMembers')}>
             <Table caption={t('piMembers')} head={[t('piName'), t('piSource'), t('piIdentifier'), t('actions')]}
-              rows={(x.linkMembers ?? []).map((m) => [name(m), <Two key="o" main={m.sourceNamespace} sub={m.sourcePatientRef} />, <Two key="i" main={m.identifierValue} sub={m.identifierIssuer} />,
+              rows={(x.linkMembers ?? []).map((m) => [name(m), <Two key="o" main={codeText(m.sourceNamespace)} sub={m.sourcePatientRef} />, <Two key="i" main={m.identifierValue} sub={codeText(m.identifierIssuer)} />,
                 (x.linkMembers ?? []).length > 1 && can('identity.patients.review') ? <button key="u" className="btn small" disabled={!reason || !evidence || act.busy} onClick={() => unmerge(m)}>{t('piUnmerge')}</button> : ''])} />
           </Section>
           {(x.corrections ?? []).length > 0 && <Section title={t('piCorrections')}>

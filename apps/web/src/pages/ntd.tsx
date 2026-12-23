@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Pager, Section, StatusBadge, Table, toneOf, useAction, useRequestKey } from '../components/ui';
 import { AreaStrip, Entry } from '../components/AreaBoard';
-import { Bars, Clip, Facts, NextStep, Person, Two, useAreaReport, useDay, WorkList, type Bar } from '../components/Programme';
+import { Bars, Clip, Facts, NextStep, Person, Two, useAreaReport, useAreas, useDay, WorkList, type Bar } from '../components/Programme';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { FacilityPicker } from '../components/FacilityPicker';
@@ -122,7 +122,7 @@ export function NtdRecordPage({ id }: { id?: string }) {
     const reviewId = reviewKey.forContent({ eventId, decision, reason });
     if (done(await reviewAct.run(() => api<Programme>('POST', `${N}/records/${rid}/events/${encodeURIComponent(eventId)}/review`, { reviewId, decision, reasonCode: reason })))) reviewKey.done();
   };
-  const day = useDay();
+  const day = useDay(), area = useAreas();
   const [shown, setShown] = useState(25);
   const allEvents = (v?.cohorts ?? []).reduce((n, x) => n + (x.events ?? []).length, 0);
   const waiting = (v?.cohorts ?? []).reduce((n, x) => n + (x.events ?? []).filter((y) => !y.review).length, 0);
@@ -172,7 +172,7 @@ export function NtdRecordPage({ id }: { id?: string }) {
         <Section title={t('ntdCohorts')}>
           {(v.cohorts ?? []).length === 0 ? <p className="muted">{t('ntdNoCohorts')}</p> : (
             <Table caption={t('ntdCohorts')} head={[t('ntdCohortRef'), t('ntdCohortKind'), t('ntdCases'), t('ntdTreated'), t('ntdDenominator'), t('ntdCoverage')]}
-              rows={(v.cohorts ?? []).map((x) => [<Two key="r" main={x.cohortRef} sub={[x.areaCode, x.ageBand === 'all' ? t('pgx.allAges') : x.ageBand, x.referenceYear].filter(Boolean).join(' · ')} />, label(STATE_LABELS, x.kind, lang), x.kind === 'CASE' ? String((x.cases ?? []).filter((y) => y.stillConfirmed).length) : '—',
+              rows={(v.cohorts ?? []).map((x) => [<Two key="r" main={x.cohortRef} sub={[x.areaCode && area(x.areaCode), x.ageBand === 'all' ? t('pgx.allAges') : x.ageBand, x.referenceYear].filter(Boolean).join(' · ')} />, label(STATE_LABELS, x.kind, lang), x.kind === 'CASE' ? String((x.cases ?? []).filter((y) => y.stillConfirmed).length) : '—',
                 x.kind === 'INTERVENTION' ? String(x.verifiedTreated) : '—', x.kind === 'INTERVENTION' ? (x.approvedDenominator == null ? t('ntdNoDenominator') : String(x.approvedDenominator)) : '—',
                 x.kind === 'INTERVENTION' ? (x.coveragePercent ? `${x.coveragePercent} %` : t('repNoData')) : '—'])} />)}
           <p className="muted pg-note">{t('ntdSeparate')}</p>

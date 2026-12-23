@@ -2300,6 +2300,8 @@ test.describe('vaccination campaign pages (stubbed API; real-API evidence is in 
     await page.goto(`/programmes/vaccination-campaigns/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Reconcile this lot' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Close campaign' })).toHaveCount(0); // folded: other steps come first
+    await page.getByRole('button', { name: 'Approve the close' }).click();
     await expect(page.getByRole('button', { name: 'Close campaign' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Assign site and lot' })).toHaveCount(0);
     await page.getByRole('button', { name: 'FR' }).first().click();
@@ -2586,19 +2588,21 @@ test.describe('child health pages (stubbed API; real-API evidence is in the real
     await page.goto('/programmes/child-health');
     await expect(page.getByRole('heading', { name: 'Growth criteria' })).toBeVisible();
     await expect(page.getByText('Proposed by officer.synthetic')).toBeVisible();
+    await expect(page.getByLabel('Upper bound')).toBeHidden(); // forms never come before the list
     const approve = page.getByRole('button', { name: 'Approve', exact: true });
     await expect(approve).toBeDisabled();
     await page.getByLabel('Approval reference').fill('approval:syn-ch-2');
     await approve.click();
     await expect.poll(() => posted.length).toBe(1);
     expect(posted[0]).toEqual({ path: `/api/v1/programmes/child-health/criteria/${ID}/decision`, body: { decision: 'APPROVE', approvalRef: 'approval:syn-ch-2' } });
+    await page.locator('.entry-toggle', { hasText: 'Propose criteria' }).click(); // the form is folded below the list
     await page.getByLabel('Version').fill('CH-SYN-3');
     await page.getByLabel('Method').fill('TAPE');
     await page.getByLabel('Minimum age (months)').fill('6');
     await page.getByLabel('Maximum age (months)').fill('59');
     await page.getByLabel('Upper bound').fill('115');
     await page.getByLabel('Result against approved criteria').fill('SAM');
-    await page.getByRole('button', { name: 'Propose criteria' }).click();
+    await page.locator('form').getByRole('button', { name: 'Propose criteria' }).click();
     await expect.poll(() => posted.length).toBe(2);
     expect(posted[1].body).toMatchObject({ versionLabel: 'CH-SYN-3', rules: [{ measurementCode: 'MUAC', unit: 'mm', method: 'TAPE', minAgeMonths: 6, maxAgeMonths: 59, lowerBound: null, upperBound: 115, classification: 'SAM' }] });
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
@@ -2659,6 +2663,25 @@ test.describe('HIV programme pages (stubbed API; real-API evidence is in the rea
     await page.getByRole('button', { name: 'Download report as CSV' }).click();
     expect((await download).suggestedFilename()).toBe('hiv-report.csv');
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('the working list is narrowed by the server and says the next step; the enrolment form is folded below it', async ({ page }) => {
+    const asked: string[] = [];
+    await stub(page, ['programmes.hiv.read', 'programmes.hiv.report.read', 'programmes.hiv.enrol'], { ...handlers,
+      '/api/v1/programmes/hiv/records$': (r: Route) => { const q = new URL(r.request().url()).searchParams; asked.push(`${q.get('show') ?? ''}|${q.get('search') ?? ''}|${q.get('limit') ?? ''}`); return r.fulfill({ json: q.get('show') === 'END' ? [] : [rec] }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/hiv');
+    await expect(page.getByRole('row', { name: /enrolment:stub-1/ }).getByText('Entries to check: 1')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'HIV cascade (protected)' }).getByText('Withheld (small number)')).toBeVisible(); // a word, never a bar
+    await page.getByRole('button', { name: 'Ended', exact: true }).click();
+    await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
+    await page.getByRole('button', { name: 'To check', exact: true }).click();
+    await page.getByLabel('Search by reference').fill('stub');
+    await page.getByLabel('Search by reference').press('Enter');
+    await expect.poll(() => asked.at(-1)).toBe('CHECK|stub|15');
+    expect(asked).toContain('END||15');
+    await expect(page.getByText('No confirmed episode is waiting for enrolment')).toBeHidden();
+    await page.locator('.entry-toggle', { hasText: 'Enrol a confirmed episode' }).click();
+    await expect(page.getByText('No confirmed episode is waiting for enrolment')).toBeVisible();
   });
   test('a clinician can verify; French labels', async ({ page }) => {
     await stub(page, ['programmes.hiv.read', 'programmes.hiv.milestone', 'programmes.hiv.verify'], handlers);
@@ -2880,7 +2903,8 @@ test.describe('maternal and newborn health pages (stubbed API; real-API evidence
     await signIn(page, '/sign-in');
     await page.goto('/programmes/maternal-health');
     await expect(page.getByRole('heading', { level: 1, name: 'Maternal and newborn health' })).toBeVisible();
-    await expect(page.getByRole('row', { name: /episode:stub-1/ }).getByText(/Expected date unknown/)).toBeVisible();
+    await expect(page.getByRole('row', { name: /episode:stub-1/ }).getByText('Unknown (not assumed)')).toBeVisible();
+    await expect(page.getByRole('row', { name: /episode:stub-1/ }).getByText('Verify a service')).toBeVisible(); // the next step is said in the list
     await page.goto(`/programmes/maternal-health/records/${ID}`);
     await expect(page.getByText('visit:anc-stub')).toBeVisible();
     await expect(page.getByText('Unknown (not assumed)')).toBeVisible();
@@ -2911,10 +2935,12 @@ test.describe('maternal and newborn health pages (stubbed API; real-API evidence
     await stub(page, ['programmes.maternal-health.read', 'programmes.maternal-health.register', 'programmes.maternal-health.record', 'programmes.maternal-health.review'], people);
     await signIn(page, '/sign-in');
     await page.goto('/programmes/maternal-health');
+    await expect(page.getByLabel('Family name')).toBeHidden();
+    await page.locator('.entry-toggle', { hasText: 'Register a mother' }).click();
     await page.getByLabel('Family name').fill('Abena');
     await page.getByLabel('Given name').fill('Alice');
     await page.getByLabel('Date of birth').fill('1985-01-01');
-    await page.getByRole('button', { name: 'Register a mother' }).last().click();
+    await page.locator('form').getByRole('button', { name: 'Register a mother' }).click();
     await expect(page.getByRole('heading', { name: 'Possible existing people' })).toBeVisible();
     await page.getByRole('button', { name: 'This is the same person' }).click();
     await expect(page.getByText('Already registered: this is the existing person.')).toBeVisible();

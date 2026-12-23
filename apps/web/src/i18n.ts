@@ -4871,6 +4871,10 @@ const en = {
   "apType.grant": "Access request",
   "apType.export": "Evidence export",
   // Health programme and community pages.
+  'pgx.area': 'Area',
+  'pgx.worker': 'Health worker',
+  'pgx.waiting': 'Waiting: {n}',
+  'pgx.chAssign': 'Assign a referral',
   'pgx.chwVisits': 'Visits',
   'pgx.chwNone': 'No household visit yet',
   'pgx.chwNoneSay': 'Visits appear here once a supervisor assigns them with the form below the list.',
@@ -9848,6 +9852,10 @@ const fr: Record<Key, string> = {
   "apType.grant": "Demande d’accès",
   "apType.export": "Export de preuves",
   // Health programme and community pages.
+  'pgx.area': 'Zone',
+  'pgx.worker': 'Agent de santé',
+  'pgx.waiting': 'En attente : {n}',
+  'pgx.chAssign': 'Confier une orientation',
   'pgx.chwVisits': 'Visites',
   'pgx.chwNone': 'Aucune visite de ménage',
   'pgx.chwNoneSay': 'Les visites apparaissent ici dès qu’un superviseur les confie avec le formulaire sous la liste.',

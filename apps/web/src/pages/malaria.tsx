@@ -191,7 +191,6 @@ export function MalariaRecordPage({ id }: { id?: string }) {
               <Field label={t('malDate')}>{(fid) => <input id={fid} type="datetime-local" value={f.occurredOn} onChange={(e) => setF({ ...f, occurredOn: e.target.value })} required />}</Field>
             </Form>
           {add.status}
-          <p className="muted pg-note">{t('malNoDose')}</p>
         </Entry>}
         {can('programmes.malaria.reconcile') && <Entry title={t('malReconcile')} open={nextFor(v) === 'pgx.malCompare'}>
             <Form busy={review.busy} submitLabel={t('malReconcileDo')} onSubmit={submitReview}>
@@ -205,6 +204,7 @@ export function MalariaRecordPage({ id }: { id?: string }) {
           {(v.evidence ?? []).length === 0 ? <p className="muted">{t('malNoEvidence')}</p> : (
             <Table caption={t('malEvidence')} head={[t('malKind'), t('malRef'), t('malResult'), t('malDate')]}
               rows={[...(v.evidence ?? [])].reverse().map((e) => [label(STATE_LABELS, e.kind, lang), <Clip key="r">{e.evidenceRef}</Clip>, label(STATE_LABELS, e.resultCode, lang), when(e.occurredOn, lang)])} />)}
+          <p className="muted pg-note">{t('malNoDose')}</p>
         </Section>
         {(v.reconciliations ?? []).length > 0 && <Section title={t('malReviews')}>
           {(v.reconciliations ?? []).length > 0 && <Table caption={t('malReviews')} head={[t('malDecision'), t('sigReason')]} rows={(v.reconciliations ?? []).map((x) => [label(STATE_LABELS, x.decision, lang), x.reasonCode])} />}

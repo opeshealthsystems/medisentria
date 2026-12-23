@@ -4,7 +4,7 @@ import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, FilterBar, Notice, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { AreaStrip, Entry } from '../components/AreaBoard';
-import { Bars, cellBars, Clip, Facts, NextStep, Person, Two, useAreaReport, useDay, WorkList } from '../components/Programme';
+import { Bars, cellBars, Clip, Facts, NextStep, Person, Two, useAreaReport, useAreas, useDay, WorkList } from '../components/Programme';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
@@ -37,10 +37,13 @@ const UNITS: Record<string, string[]> = { WEIGHT: ['kg', 'g'], LENGTH_HEIGHT: ['
 const STATUSES = ['REGISTERED', 'AWAITING_VERIFICATION', 'SCREENED', 'REFERRAL_OPEN', 'REFERRAL_CLOSED'];
 const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
 const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
-const st = (lang: 'en' | 'fr', v: string) => label(STATE_LABELS, v, lang);
+const st = (lang: 'en' | 'fr', v: string) => { const s = label(STATE_LABELS, v, lang); return s[0].toUpperCase() + s.slice(1); };
 
 const chTone = (s: string) => (s === 'REFERRAL_OPEN' || s === 'AWAITING_VERIFICATION' ? 'warning' : s === 'REGISTERED' ? 'info' : 'success');
 const CH_NEXT: Record<string, Key> = { REGISTERED: 'pgx.chMeasure', AWAITING_VERIFICATION: 'pgx.chVerify', SCREENED: 'pgx.chEvaluate', REFERRAL_OPEN: 'pgx.chRefer' };
+
+/** The next step of one child: a verified result that meets a criterion needs a referral, one that meets none needs nothing. */
+const chNext = (r: ChildRecord): Key => { const m = (r.measurements ?? []).filter((x) => x.verification === 'VERIFIED').at(-1); return r.status === 'SCREENED' && m?.classification ? (m.classification === 'NO_CRITERION_MET' ? 'pgx.nothing' : 'pgx.chAssign') : CH_NEXT[r.status] ?? 'pgx.nothing'; };
 
 export function ChildHealthWorkspace() {
   const { t, lang, can } = useSession();
@@ -64,7 +67,7 @@ export function ChildHealthWorkspace() {
     }
   };
   const report = useAreaReport<ChReport>('programmesChildHealth');
-  const day = useDay();
+  const day = useDay(), area = useAreas();
   const reviewer = can('programmes.child-health.criteria.propose');
   return (
     <Page areaKey="programmesChildHealth" kind="workspace" title={t('nav.programmesChildHealth')} description={t('desc.programmesChildHealth')}>
@@ -82,9 +85,9 @@ export function ChildHealthWorkspace() {
         </FilterBar>
         </div>
         <WorkList list={records} caption={t('chList')} filtered={!!qs} emptyTitle={t('pgx.chNone')} emptyText={t('pgx.chNoneSay')}
-          head={[t('chChild'), t('chBirth'), t('chArea'), t('pgx.lastMeasure'), t('status'), t('pgx.next'), t('actions')]}
-          row={(r) => { const m = (r.measurements ?? []).at(-1); return [<strong key="n">{`${r.familyName} ${r.givenName}`}</strong>, day(r.birthDate), r.areaCode, m ? <Two key="m" main={`${st(lang, m.measurementCode)}: ${m.measurement.toLocaleString(loc(lang))} ${m.unit}`} sub={day(m.measuredOn)} /> : <span key="m" className="muted">{t('pgx.noEntry')}</span>,
-            <StatusBadge key="s" text={st(lang, r.status)} tone={chTone(r.status)} />, t(CH_NEXT[r.status] ?? 'pgx.nothing'), <Link key={r.childId} className="btn small" to={paths.record('programmesChildHealth', r.childId)}>{t('openRecord')}</Link>]; }} />
+          head={[t('chChild'), t('chBirth'), t('pgx.area'), t('pgx.lastMeasure'), t('status'), t('pgx.next'), t('actions')]}
+          row={(r) => { const m = (r.measurements ?? []).at(-1); return [<strong key="n">{`${r.familyName} ${r.givenName}`}</strong>, day(r.birthDate), area(r.areaCode), m ? <Two key="m" main={`${st(lang, m.measurementCode)}: ${m.measurement.toLocaleString(loc(lang))} ${m.unit}`} sub={day(m.measuredOn)} /> : <span key="m" className="muted">{t('pgx.noEntry')}</span>,
+            <StatusBadge key="s" text={st(lang, r.status)} tone={chTone(r.status)} />, t(chNext(r)), <Link key={r.childId} className="btn small" to={paths.record('programmesChildHealth', r.childId)}>{t('openRecord')}</Link>]; }} />
         {records.head && <p className="muted pg-note">{t('chFreshness', { when: when(records.head.asOf, lang), unverified: String(records.head.unverifiedMeasurements), open: String(records.head.openReferrals) })}</p>}
       </Section>
       {can('programmes.child-health.register') && (
@@ -133,13 +136,13 @@ function ChildHealthCriteria() {
     if (x) { key.done(); setVersion(''); setRules([{ ...EMPTY_RULE }]); list.reload(); }
   };
   const doDecide = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<CriteriaSet>('POST', `${C}/criteria/${encodeURIComponent(id)}/decision`, { decision, approvalRef }))) list.reload(); };
-  const bound = (r: Rule) => `${r.lowerBound ?? '—'} – ${r.upperBound ?? '—'} ${r.unit}`;
+  const bound = (r: Rule) => (r.lowerBound === null ? `< ${r.upperBound} ${r.unit}` : r.upperBound === null ? `≥ ${r.lowerBound} ${r.unit}` : `${r.lowerBound} – ${r.upperBound} ${r.unit}`);
   return (<>
     <Section title={t('chCriteria')}>
       <Async load={list}>{(sets) => sets.length === 0 ? <p className="muted">{t('chCriteriaNone')}</p> : (<>
         {can('programmes.child-health.criteria.decide') && sets.some((c) => c.state === 'PROPOSED' && c.proposedBy !== subject) && <>
           <Notice kind="info" role="note">{t('chDecideStepUp')}</Notice>
-          <Field label={t('chApprovalRef')}>{(id) => <input id={id} value={approvalRef} onChange={(e) => setApprovalRef(e.target.value)} pattern={REF} />}</Field></>}
+          <div className="pg-reason"><Field label={t('chApprovalRef')}>{(id) => <input id={id} value={approvalRef} onChange={(e) => setApprovalRef(e.target.value)} pattern={REF} />}</Field></div></>}
         {sets.map((c) => (<div key={c.criteriaId}><p className="pg-set"><strong>{c.versionLabel}</strong> <StatusBadge text={st(lang, c.state)} tone={toneOf(c.state)} /></p>
           <Table paged caption={`${c.versionLabel} · ${st(lang, c.state)}${c.packVersion ? ` · ${c.packVersion}` : ''}`}
             head={[t('chMeasureCode'), t('chMethod'), t('chAgeRange'), t('chBounds'), t('chClassification')]}
@@ -179,7 +182,7 @@ function ChildHealthCriteria() {
 
 export function ChildHealthRecordPage({ id }: { id?: string }) {
   const { t, lang, can, subject } = useSession();
-  const day = useDay();
+  const day = useDay(), area = useAreas();
   const rid = encodeURIComponent(id ?? '');
   const rec = useLoad(() => api<ChildRecord>('GET', `${C}/records/${rid}`), [id]);
   const add = useAction(), verify = useAction(), evaluate = useAction(), refer = useAction(), outcome = useAction();
@@ -218,9 +221,9 @@ export function ChildHealthRecordPage({ id }: { id?: string }) {
       <Async load={rec}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.familyName} ${v.givenName}`}>
-          <Facts items={[[t('status'), <StatusBadge key="s" text={st(lang, v.status)} tone={chTone(v.status)} />], [t('chBirth'), day(v.birthDate)], [t('chGender'), t(`chg.${v.gender}` as Key)], [t('chArea'), v.areaCode],
+          <Facts items={[[t('status'), <StatusBadge key="s" text={st(lang, v.status)} tone={chTone(v.status)} />], [t('chBirth'), day(v.birthDate)], [t('chGender'), t(`chg.${v.gender}` as Key)], [t('pgx.area'), area(v.areaCode)],
             [t('chImmunisation'), v.immunisation?.linked ? t('chImmSummary', { overdue: String(v.immunisation?.overdue), due: String(v.immunisation?.due), given: String(v.immunisation?.given) }) : t('chImmNotLinked')]]} />
-          <NextStep>{t(CH_NEXT[v.status] ?? 'pgx.nothing')}</NextStep>
+          <NextStep>{t(chNext(v))}</NextStep>
         </Section>
         {can('programmes.child-health.measure') && <Entry title={t('chAddMeasurement')} open={!(v.measurements ?? []).some((x) => !x.verification)}>
             <Form busy={add.busy} submitLabel={t('chAddMeasurement')} onSubmit={submitMeasurement}>

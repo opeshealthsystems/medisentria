@@ -36,8 +36,10 @@ const Badge = ({ state }: { state: string }) => { const { lang } = useSession();
 
 const FOLLOW_UP = ['OVERDUE', 'DUE', 'NOT_YET_DUE', 'WAITING_PREVIOUS_DOSE', 'UNKNOWN_HISTORY', 'GIVEN'] as const;
 
+/** Vaccines given only on demand carry a date decades away in the schedule: they are not a next step. */
+const farAway = (f: FollowUp) => !!f.dueOn && new Date(f.dueOn).getTime() > Date.now() + 20 * 365 * 864e5;
 /** The dose that matters now: an overdue one first, then a due one, then the next one in the calendar. */
-const nextDose = (p: PersonView): FollowUp | undefined => ['OVERDUE', 'DUE', 'UNKNOWN_HISTORY', 'NOT_YET_DUE', 'WAITING_PREVIOUS_DOSE'].map((s) => (p.followUp ?? []).find((f) => f.status === s)).find(Boolean);
+const nextDose = (p: PersonView): FollowUp | undefined => ['OVERDUE', 'DUE', 'UNKNOWN_HISTORY', 'NOT_YET_DUE'].map((s) => (p.followUp ?? []).filter((f) => f.status === s && !farAway(f)).sort((a, b) => (a.dueOn ?? '').localeCompare(b.dueOn ?? ''))[0]).find(Boolean);
 /** Coverage by dose as bars out of 100; a dose whose coverage cannot be computed says so in words. */
 function DoseBars({ coverage, word }: { coverage: CoverageRow[]; word?: string }) {
   const { t, lang } = useSession();

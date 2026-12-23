@@ -14,7 +14,7 @@ begin
     insert into cp_campaign(tenant_id,campaign_id,campaign_ref,name,vaccine_code,schedule_version,round_label,starts_on,ends_on,planner,created_at) values (t,c,'VAC-2026-0' || i,names[i],vac[i],'demo-1',rounds[i],st,st + 9,'samuel.ondoa',now() - make_interval(days => 210 - i * 40));
     for k in 1..(case when i = 4 then 1 else 2 end) loop
       g := gen_random_uuid();
-      insert into cp_target(tenant_id,target_id,campaign_id,area_ref,target_size,source_ref,proposed_by) values (t,g,c,(array['area:baobab-district','area:harbour-district'])[k],(array[4200,3900,5200,2600])[i] - k * 350,'demo:population-2026','samuel.ondoa');
+      insert into cp_target(tenant_id,target_id,campaign_id,area_ref,target_size,source_ref,proposed_by) values (t,g,c,(array['area:baobab-district','area:harbour-district'])[k],(array[4800,4650,5200,2600])[i] - k * 250,'demo:population-2026','samuel.ondoa');
       if i < 4 then insert into cp_target_decision(tenant_id,target_id,decision,approval_ref,actor) values (t,g,'APPROVED','demo:approval','fatima.oumarou'); end if;
     end loop;
     continue when i = 4;

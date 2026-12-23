@@ -6,10 +6,10 @@ import { reasonText } from '../codes';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { AreaStrip, Entry } from '../components/AreaBoard';
-import { Bars, Clip, Facts, NextStep, Person, Two, useAreaReport, useDay, usePlaces, WorkList, type Bar } from '../components/Programme';
+import { Bars, Clip, Facts, NextStep, Person, Two, useAreaReport, useAreas, useDay, usePlaces, WorkList, type Bar } from '../components/Programme';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
-import { loc, placeText, refText } from '../format';
+import { codeText, loc, placeText, refText } from '../format';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
@@ -67,8 +67,6 @@ function PlanForm({ onDone }: { onDone: (id: string) => void }) {
 
 const sum = (rows: Round[], k: 'allocated' | 'delivered' | 'unusedReturned' | 'unaccounted') => rows.reduce((a, r) => a + r[k], 0);
 const pctBar = (name: string, v: string | null, na: string, lang: string): Bar => ({ name, value: v === null ? null : Number(v), word: na, text: v === null ? undefined : `${Number(v).toLocaleString(loc(lang))} %` });
-/** An intervention code in sentence form: "BED_NET" reads "Bed net". */
-const codeText = (c: string) => (/^[A-Z][A-Z0-9_]+$/.test(c) ? c[0] + c.slice(1).toLowerCase().replaceAll('_', ' ') : c);
 const PC_NEXT: Record<string, Key> = { PLANNED: 'pgx.pcDecide', APPROVED: 'pgx.pcRun', CLOSED: 'pgx.campDone', REJECTED: 'pgx.nothing' };
 /** The next allowed step of one campaign, from what is recorded on it. */
 const nextStep = (v: Campaign): Key => (v.status !== 'APPROVED' ? PC_NEXT[v.status] ?? 'pgx.nothing' : (v.allocations ?? []).length === 0 ? 'pgx.pcAllocate' : (v.deliveries ?? []).length === 0 ? 'pgx.pcDeliver' : (v.allocations ?? []).some((a) => !a.reconciled) ? 'pgx.pcReconcile' : 'pgx.campClose');
@@ -101,7 +99,7 @@ export function PreventionWorkspace() {
 
 export function PreventionRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
-  const day = useDay(), place = usePlaces();
+  const day = useDay(), place = usePlaces(), area = useAreas();
   const cid = encodeURIComponent(id ?? '');
   const camp = useLoad(() => api<Campaign>('GET', `${C}/campaigns/${cid}`), [id]);
   const step = useAction();
@@ -125,7 +123,7 @@ export function PreventionRecordPage({ id }: { id?: string }) {
       {v && (<>
         <Section title={`${v.campaignRef} · ${v.name}`}>
           <Facts items={[[t('pcStatus'), <State key="s" s={v.status} />], [t('pcIntervention'), codeText(v.interventionCode)], [t('pcRound'), v.roundRef], [t('pgx.period'), `${day(v.startsOn)} – ${day(v.endsOn)}`],
-            [t('pcCohort'), `${v.areaCode} · ${v.ageBand === 'all' ? t('pgx.allAges') : v.ageBand} · ${t(v.sex === 'female' ? 'pcSexFemale' : v.sex === 'male' ? 'pcSexMale' : 'pgx.bothSexes')} · ${v.populationYear}`],
+            [t('pcCohort'), `${area(v.areaCode)} · ${v.ageBand === 'all' ? t('pgx.allAges') : v.ageBand} · ${t(v.sex === 'female' ? 'pcSexFemale' : v.sex === 'male' ? 'pcSexMale' : 'pgx.bothSexes')} · ${v.populationYear}`],
             [t('pcDenominator'), v.denominator === null ? na : v.denominator.toLocaleString(loc(lang))], [t('pcReachedAggregate'), v.personsAggregate.toLocaleString(loc(lang))], [t('pcReachedIndividual'), v.personsIndividual.toLocaleString(loc(lang))], [t('pcCoverage'), pct(v.coveragePercent, na)],
             [t('pcPlanner'), <Person key="p">{v.plannedBy}</Person>], [t('pcApprovedBy'), <Person key="a">{v.approvedBy}</Person>], !!v.reviewRef && [t('pcReviewIs'), <Clip key="r">{v.reviewRef}</Clip>]]} />
           <NextStep>{t(nextStep(v))}</NextStep>

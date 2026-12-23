@@ -4,7 +4,7 @@ import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, FilterBar, Notice } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { AreaStrip, Entry } from '../components/AreaBoard';
-import { Bars, Clip, Facts, NextStep, Person, useAreaReport, useDay, WorkList } from '../components/Programme';
+import { Bars, Clip, Facts, NextStep, Person, Two, useAreaReport, useDay, WorkList } from '../components/Programme';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -62,9 +62,9 @@ export function CommunityHealthWorkspace() {
           <div className="row-actions"><button type="submit" className="btn small">{t('chwFilterDo')}</button></div>
         </FilterBar>
         <WorkList list={list} caption={t('chwList')} filtered={!!(applied.status || applied.search)} emptyTitle={t('pgx.chwNone')} emptyText={t('pgx.chwNoneSay')}
-          head={[t('chwHousehold'), t('chwCatchment'), t('chwWorker'), t('chwDue'), t('status'), t('chwReferrals'), t('pgx.next'), t('actions')]}
-          row={(x) => { const open = (x.referrals ?? []).filter((r) => !r.acknowledged).length; return [<strong key="h">{refText(x.householdLink)}</strong>, refText(x.catchmentRef), <Person key="w">{x.workerRef}</Person>, day(x.dueDate),
-            late(x) ? <StatusBadge key="s" text={t('pgx.chwLate')} tone="danger" /> : <TStatus key="s" s={x.status} />, open > 0 ? <StatusBadge key="r" text={`${t('chwAwaiting')}: ${open}`} tone="danger" /> : (x.referrals ?? []).length > 0 ? t('chwAcknowledged') : '—', t(nextStep(x)),
+          head={[t('chwHousehold'), t('pgx.worker'), t('chwDue'), t('status'), t('chwReferrals'), t('pgx.next'), t('actions')]}
+          row={(x) => { const open = (x.referrals ?? []).filter((r) => !r.acknowledged).length; return [<Two key="h" main={<strong>{refText(x.householdLink)}</strong>} sub={refText(x.catchmentRef)} />, <Person key="w">{x.workerRef}</Person>, day(x.dueDate),
+            late(x) ? <StatusBadge key="s" text={t('pgx.chwLate')} tone="danger" /> : <TStatus key="s" s={x.status} />, open > 0 ? <StatusBadge key="r" text={t('pgx.waiting', { n: open })} tone="danger" /> : (x.referrals ?? []).length > 0 ? t('chwAcknowledged') : '—', t(nextStep(x)),
             <Link key={x.taskId} className="btn small" to={paths.record('communityHealthWorkers', x.taskId)}>{t('openRecord')}</Link>]; }} />
         <p className="muted pg-note">{t('chwNote')}</p>
       </Section>

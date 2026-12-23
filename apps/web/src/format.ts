@@ -50,3 +50,10 @@ export function linkText(ref: string | null | undefined): string {
   if (!ref) return '—';
   return ref.replace(/^link:/, '').replace(/([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, '$1');
 }
+
+/** A code in sentence form when it is plain words: "BED_NET" reads "Bed net", "district-hospital" reads "District hospital". Anything else stays as it is. */
+export function codeText(code: string): string {
+  if (!/^([A-Z]{2,}[A-Z]*(_[A-Z]+)+|[A-Z]{4,}|[a-z]{2,}(-[a-z]+)+)$/.test(code)) return code;
+  const s = code.toLowerCase().replaceAll(/[_-]/g, ' ');
+  return s[0].toUpperCase() + s.slice(1);
+}

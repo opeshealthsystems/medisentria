@@ -61,7 +61,7 @@ test('a concern takes three steps, and sending without a name says what that mea
   await page.getByLabel('Where exactly?').fill('The lake'); await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByText('Go to the nearest hospital.', { exact: false })).toBeVisible();
   await page.getByText('No, send without my name').click(); await expect(page.getByText('nobody can answer you', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'Send report' }).click(); await expect(page.getByRole('status')).toContainText('Your report was sent');
+  await page.getByRole('button', { name: 'Send report' }).click(); await expect(page.getByRole('status').filter({ hasText: 'Your report was sent' })).toBeVisible(); // the list below may still say that it is loading
   expect(sent('/concerns')[0]).toMatchObject({ kind: 'BIRDS', regionCode: 'R1', place: 'The lake', withMyName: false, details: null });
 });
 test('a message is written, sent once and shown at once', async ({ page }) => {

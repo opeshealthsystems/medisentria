@@ -68,7 +68,6 @@ class PerformanceServiceIntegrationTest extends FoundationTestBase {
         assertTrue(late.eligible());
         assertEquals(1, svc.receive(c.as(c.admin()), UUID.randomUUID(), late.obligationId(), "report:late", 2, "COMPLETE").receipts().size(), "the outstanding February report can still arrive");
     }
-    @Autowired ReportingCalendarService calendar;
     private void at(Ctx c, UUID f, String state, String day) { adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor,occurred_at) values (?,?,1,?,'fixture',?::timestamptz)", c.tenant(), f, state, day + " 12:00:00+01"); }
 
     @Test void zeroCasesMustBeStatedNotAssumed() {
@@ -193,7 +192,7 @@ class PerformanceServiceIntegrationTest extends FoundationTestBase {
         var high = svc.receive(c.as(c.admin()), UUID.randomUUID(), obligation(c, f, "2026-04", 1, past()).obligationId(), "report:u4", 60, "COMPLETE");
         assertTrue(high.unusual()); assertEquals(20L, high.usualCases());
         var row = svc.report(c.as(c.analyst()), "2026-04").rows().getFirst(); assertTrue(row.unusual()); assertEquals(60L, row.casesReported(), "kept and counted");
-        assertTrue(svc.receive(c.as(c.admin()), UUID.randomUUID(), obligation(c, f, "2026-05", 1, past()).obligationId(), "report:u5", 0, "COMPLETE").unusual(), "a sudden zero is a question too");
+        assertTrue(svc.receive(c.as(c.admin()), UUID.randomUUID(), obligation(c, f, "2026-05", 1, past()).obligationId(), "report:u5", 0, "COMPLETE", true).unusual(), "a sudden zero is a question too");
         assertFalse(PerformanceService.unusual(59, 20, 3, 10)); assertFalse(PerformanceService.unusual(9, 1, 3, 10), "a small difference is never flagged"); assertFalse(PerformanceService.unusual(7, 20, 3, 14));
     }
 }

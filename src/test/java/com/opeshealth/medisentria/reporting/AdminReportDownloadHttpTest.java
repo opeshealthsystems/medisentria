@@ -139,7 +139,7 @@ class AdminReportDownloadHttpTest extends FoundationTestBase {
         String ignored = get("/surveillance/episode-report/export?from=2026-11-01", t, officer).body();
         assertTrue(ignored.contains("\"about.period\",\"All dates\"") && !ignored.contains("2026-11-01"), "a parameter the report ignores is never claimed: " + ignored);
         assertEquals(400, get("/surveillance/report/export?from=2026-11-30&to=2026-11-01", t, officer).statusCode());
-        String performance = get("/reports/facility-performance/report/export?period=2026-10", t, analyst).body();
+        String performance = get("/reports/performance/report/export?period=2026-10", t, analyst).body();
         assertTrue(performance.contains("\"about.period\",\"2026-10\"") && performance.contains("No approved rule in force"), performance);
         String register = subject("steward"); grant(t, register, "registry_steward", "registry_management");
         assertTrue(get("/foundation/facilities/export", t, register).body().startsWith("# report: facility-register\n# recipient: recipient:synthetic\n"));

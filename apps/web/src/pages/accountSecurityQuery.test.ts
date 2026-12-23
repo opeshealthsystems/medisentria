@@ -3,8 +3,8 @@ import { accountRecordId, accountsPath, parseRecordId, periodQuery, periodValid 
 
 describe('account security queries', () => {
   it('builds a filtered, paged account register path', () => {
-    expect(accountsPath({ status: '', search: '' })).toBe('/identity/accounts?limit=50');
-    expect(accountsPath({ status: 'SUSPENDED', search: ' alpha ', cursor: 'beta-1' }, 20)).toBe('/identity/accounts?status=SUSPENDED&search=alpha&cursor=beta-1&limit=20');
+    expect(accountsPath('')).toBe('/identity/accounts?limit=50');
+    expect(accountsPath('?status=SUSPENDED&search=alpha', 'beta-1', 20)).toBe('/identity/accounts?status=SUSPENDED&search=alpha&cursor=beta-1&limit=20');
   });
   it('turns a day range into an exclusive ISO period', () => {
     expect(periodQuery('', '')).toBe('');
@@ -15,7 +15,7 @@ describe('account security queries', () => {
     expect(periodValid('2026-12-01', '')).toBe(true);
   });
   it('never puts a module code in a path', () => {
-    expect(accountsPath({ status: '', search: '' })).not.toMatch(/core-0|CORE/i);
+    expect(accountsPath('')).not.toMatch(/core-0|CORE/i);
   });
   it('keeps account and event record ids distinct, even for numeric account ids', () => {
     expect(parseRecordId(accountRecordId('3'))).toEqual({ kind: 'account', subject: '3' });

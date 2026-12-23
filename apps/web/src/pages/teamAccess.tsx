@@ -1,7 +1,10 @@
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, downloadCsv } from '../api';
+import { api } from '../api';
+import { ListFilters, useListFilters } from '../components/ListFilters';
+import { oneOf } from '../hooks/useUrlFilters';
+import { DataExport } from '../components/DataExport';
 import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -18,6 +21,9 @@ interface GrantDetail { grant: Grant; requestedAt: string; decisions: Decision[]
 interface Report { expiringWithin30Days: Grant[]; deniedAccessesByReason: Record<string, number> }
 const PURPOSES = ['foundation_administration', 'registry_management', 'terminology_management', 'audit_review', 'disease_surveillance', 'malaria_programme', 'immunisation_programme', 'government_reporting', 'facility_performance', 'national_dashboard', 'offline_operations', 'data_quality', 'communication', 'workflow_operations', 'form_collection', 'data_exchange', 'document_management', 'api_access', 'report_export', 'outbreak_detection', 'laboratory_surveillance', 'outbreak_response', 'programme_definitions', 'contact_tracing', 'national_indicators', 'emergency_coordination', 'population_denominators', 'vaccination_campaigns', 'cold_chain_monitoring', 'vaccine_safety', 'pharmacovigilance', 'research_evaluation', 'geospatial_analysis', 'patient_identity', 'workforce_registry', 'tenant_lifecycle', 'information_governance', 'ntd_programme', 'backup_recovery', 'localisation', 'mortality_surveillance', 'tb_programme', 'hiv_programme', 'system_monitoring', 'support_operations', 'subscription_licensing', 'forecasting', 'community_health', 'maternal_health', 'ncd_programme', 'one_health_surveillance', 'child_health_programme', 'antimicrobial_resistance', 'civil_registration', 'commodity_monitoring', 'prevention_campaigns', 'area_dashboard'];
 
+const GRANT_STATES = ['REQUESTED', 'APPROVED', 'REJECTED', 'REVOKED', 'EXPIRED'] as const;
+const ROLE_FILTER = { role: oneOf(KNOWN_ROLES) };
+
 /** What a grant opens, in words: an approver must see this before deciding. */
 export function scopeText(scope: string | undefined, t: (k: 'scopeTenant' | 'scopeFacility' | 'scopeArea', v?: Record<string, string>) => string): string {
   if (!scope) return '–';
@@ -29,7 +35,8 @@ export function scopeText(scope: string | undefined, t: (k: 'scopeTenant' | 'sco
 
 export function TeamAccessWorkspace() {
   const { t, lang, can } = useSession();
-  const grants = usePagedList<Grant>('/access/grants');
+  const filters = useListFilters(GRANT_STATES, ROLE_FILTER);
+  const grants = usePagedList<Grant>(`/access/grants${filters.query}`);
   const create = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ subject: '', role: 'auditor', purpose: 'audit_review', scope: 'tenant', from: '', to: '' });
@@ -60,7 +67,10 @@ export function TeamAccessWorkspace() {
       )}
       {can('team-access.read') && (
         <Section title={t('grants')}>
-          <Async load={grants}>{(list) => (
+          <ListFilters filters={filters} statusText={(s) => label(STATE_LABELS, s, lang)} searchLabel={t('lfSearchAccount')} dateHint={t('lfDateRequested')}>
+            <Field label={t('lfRole')}>{(id) => <select id={id} value={filters.v.role} onChange={(e) => filters.set({ role: e.target.value })}><option value="">{t('filterAll')}</option>{KNOWN_ROLES.map((r) => <option key={r} value={r}>{label(ROLE_LABELS, r, lang)}</option>)}</select>}</Field>
+          </ListFilters>
+          <Async load={grants}>{(list) => list.length === 0 && filters.active ? <p className="muted">{t('filterNoMatch')}</p> : (
           <Table caption={t('grants')} head={[t('grantSubject'), t('grantRole'), t('grantPurpose'), t('grantScope'), t('grantTo'), t('status'), t('actions')]}
             rows={list.map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), label(PURPOSE_LABELS, g.purpose, lang), scopeText(g.resourceScope, t), when(g.validTo, lang),
               <StatusBadge key="s" text={label(STATE_LABELS, g.state, lang)} tone={toneOf(g.state)} />,
@@ -120,19 +130,15 @@ export function TeamAccessRecord({ id }: { id?: string }) {
 export function TeamAccessReports() {
   const { t, lang, can } = useSession();
   const report = useLoad(() => api<Report>('GET', '/access/report'));
-  const exp = useAction();
   return (
     <Page areaKey="teamAccess" kind="reports" title={t('reportsTitle', { area: t('nav.teamAccess') })}>
       <p className="muted">{t('sourceNote')}</p>
-      {can('team-access.export') && <p>
-        <button className="btn small" disabled={exp.busy} onClick={() => exp.run(() => downloadCsv('/access/register/export', 'team-access-grants.csv'))}>{t('downloadCsvLabel')}</button>
-        {exp.status}
-      </p>}
       <Async load={report}>{(r) => <>
         <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), t('sumCount')]} numeric={[1]} rows={Object.entries(r.deniedAccessesByReason ?? {}).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
         <Section title={t('expiring')}><Table caption={t('expiring')} head={[t('grantSubject'), t('grantRole'), t('grantScope'), t('grantTo')]}
           rows={(r.expiringWithin30Days ?? []).map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), scopeText(g.resourceScope, t), when(g.validTo, lang)])} /></Section>
       </>}</Async>
+      <DataExport kind="TEAM_ACCESS" canRequest={can('team-access.export')} canDecide={can('team-access.export')} selection={{}} />
     </Page>
   );
 }

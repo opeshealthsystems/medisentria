@@ -1,10 +1,12 @@
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, downloadCsv } from '../api';
-import { Async, Field, FilterBar, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Pager } from '../components/ui';
+import { api } from '../api';
+import { ListFilters, useListFilters } from '../components/ListFilters';
+import { DataExport } from '../components/DataExport';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
-import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
+import { oneOf } from '../hooks/useUrlFilters';
 import { HeldRows } from '../components/HeldRows';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -29,17 +31,11 @@ const editionOf = (system: string) => (system.endsWith('/icd-10') ? 'WHO_ICD10' 
 interface Pointer { seq: number; action: string; releaseId: string; previousReleaseId: string | null; approvalRef: string; actor: string; occurredAt: string }
 
 const RELEASE_STATUSES = ['ACTIVE', 'IMPORTED', 'SUPERSEDED'] as const;
-const CODE_SET_FILTERS = { system: oneOf(SYSTEMS.map(([u]) => u)), status: oneOf(RELEASE_STATUSES) };
-/** Server-side release filter query (system and status are filtered in SQL before the limit). */
-export function releaseQuery(system: string, status: string): string {
-  const qs = new URLSearchParams({ ...(system ? { system } : {}), ...(status ? { status } : {}) }).toString();
-  return `/terminology/releases${qs ? `?${qs}` : ''}`;
-}
-
+const SYSTEM_FILTER = { system: oneOf(SYSTEMS.map(([u]) => u)) };
 export function CodeSetsWorkspace() {
   const { t, lang, can } = useSession();
-  const [{ system, status }, setFilters] = useUrlFilters(CODE_SET_FILTERS);
-  const releases = usePagedList<Release>(releaseQuery(system, status));
+  const filters = useListFilters(RELEASE_STATUSES, SYSTEM_FILTER);
+  const releases = usePagedList<Release>(`/terminology/releases${filters.query}`);
   const imp = useAction(); const look = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ system: SYSTEMS[0][0], version: '', licence: '', concepts: '' });
@@ -69,10 +65,9 @@ export function CodeSetsWorkspace() {
         </Section>
       )}
       <Section title={t('csReleases')}>
-        <FilterBar>
-          <Field label={t('csSystem')}>{(id) => <select id={id} value={system} onChange={(e) => setFilters({ system: e.target.value })}><option value="">{t('filterAll')}</option>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
-          <Field label={t('status')}>{(id) => <select id={id} value={status} onChange={(e) => setFilters({ status: e.target.value })}><option value="">{t('filterAll')}</option>{RELEASE_STATUSES.map((s) => <option key={s} value={s}>{label(STATE_LABELS, s, lang)}</option>)}</select>}</Field>
-        </FilterBar>
+        <ListFilters filters={filters} statusText={(x) => label(STATE_LABELS, x, lang)} searchLabel={t('lfSearchRelease')} dateHint={t('lfDateImported')}>
+          <Field label={t('csSystem')}>{(id) => <select id={id} value={filters.v.system} onChange={(e) => filters.set({ system: e.target.value })}><option value="">{t('filterAll')}</option>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
+        </ListFilters>
         <Async load={releases}>{(list) => list.length === 0 ? <p className="muted">{t('filterNoMatch')}</p> : (
         <Table paged caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('actions')]}
           rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), <StatusBadge key="s" text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} />,
@@ -99,7 +94,6 @@ export function CodeSetsRecord({ id }: { id?: string }) {
   const [approval, setApproval] = useState('');
   const r = rel.data;
   const history = useLoad(() => (r ? api<Pointer[]>('GET', `/terminology/history?system=${encodeURIComponent(r.systemUri)}`) : Promise.resolve([] as Pointer[])), [r?.systemUri]);
-  const exp = useAction();
   const post = async (path: string, body: unknown) => { await act.run(() => api('POST', path, body)); rel.reload(); impact.reload(); history.reload(); };
   return (
     <Page areaKey="codeSets" kind="record" title={t('recordTitle', { area: t('nav.codeSets') })} recordLabel={r ? `${systemName(r.systemUri)} ${r.version}` : undefined}>
@@ -117,10 +111,7 @@ export function CodeSetsRecord({ id }: { id?: string }) {
       <Section title={t('csImpact')}>
         <Async load={impact}>{(i) => <><p>{t('added')}: {(i.added ?? []).join(', ') || '–'}</p><p>{t('removed')}: {(i.removed ?? []).join(', ') || '–'}</p>
           <p>{t('displayChanged')}: {(i.displayChanged ?? []).join(', ') || '–'}</p><p>{t('unmappedCodes')}: {(i.unmappedCodes ?? []).join(', ') || '–'}</p></>}</Async>
-        {can('code-sets.export') && <p>
-          <button className="btn small" disabled={exp.busy} onClick={() => exp.run(() => downloadCsv(`/terminology/releases/${encodeURIComponent(id ?? '')}/impact/export`, 'code-set-release-impact.csv'))}>{t('downloadCsvLabel')}</button>
-          {exp.status}
-        </p>}
+        {can('code-sets.export') && can('code-sets.report.read') && <p><Link className="btn small" to={paths.reports('codeSets')}>{t('dxGo')}</Link></p>}
       </Section>
       {r && history.data && (history.data ?? []).length > 0 && (
         <Section title={t('csHistory')}>
@@ -146,21 +137,21 @@ export function CodeSetsRecord({ id }: { id?: string }) {
 export function CodeSetsReports() {
   const { t, lang, can } = useSession();
   const releases = usePagedList<Release>('/terminology/releases');
-  const exp = useAction();
-  const canExport = can('code-sets.export');
+  const [release, setRelease] = useState('');
+  const named = (r: Release) => `${systemName(r.systemUri)} ${r.version}`;
   return (
     <Page areaKey="codeSets" kind="reports" title={t('reportsTitle', { area: t('nav.codeSets') })}>
       <p className="muted">{t('sourceNote')}</p>
       <Section title={t('csReleases')}>
         <Async load={releases}>{(list) => (
-        <Table paged caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('sumCount'), t('integrityDigest'), ...(canExport ? [t('actions')] : [])]} numeric={[4]}
-          rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256?.slice(0, 12)}…</span>,
-            ...(canExport ? [<button key="x" type="button" className="btn small" disabled={exp.busy} aria-label={`${t('downloadCsvLabel')} ${systemName(r.systemUri)} ${r.version}`}
-              onClick={() => exp.run(() => downloadCsv(`/terminology/releases/${encodeURIComponent(r.releaseId)}/impact/export`, `code-set-release-impact-${r.version}.csv`))}>{t('downloadCsvLabel')}</button>] : [])])} />
+        <Table paged caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('sumCount'), t('integrityDigest')]} numeric={[4]}
+          rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), label(STATE_LABELS, r.status, lang), String(r.conceptCount), <span className="mono" key="d">{r.contentSha256?.slice(0, 12)}…</span>])} />
         )}</Async><Pager list={releases} count={releases.data?.length ?? 0} />
-        {canExport && <p className="muted">{t('repExportHelp')}</p>}
-        {exp.status}
       </Section>
+      <DataExport kind="CODE_SETS" canRequest={can('code-sets.export')} canDecide={can('code-sets.publish')} selection={release ? { releaseId: release } : null}
+        named={(ref) => { const r = (releases.data ?? []).find((x) => x.releaseId === ref); return r && named(r); }}>
+        <Field label={t('dxRelease')}>{(id) => <select id={id} value={release} onChange={(e) => setRelease(e.target.value)} required><option value="">–</option>{(releases.data ?? []).map((r) => <option key={r.releaseId} value={r.releaseId}>{named(r)}</option>)}</select>}</Field>
+      </DataExport>
     </Page>
   );
 }

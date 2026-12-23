@@ -5,6 +5,7 @@ import { api, ApiError } from '../api';
 import { Async, Pager, Field, Form, Notice, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { ListFilters, useListFilters } from '../components/ListFilters';
 import { usePagedList, type PagedList } from '../components/usePagedList';
 import { label, parseLines, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
@@ -26,8 +27,10 @@ const I = '/programmes/immunisation';
 const tone = (s: string) => (['APPROVED', 'GIVEN'].includes(s) ? 'success' : ['REJECTED', 'OVERDUE'].includes(s) ? 'danger' : ['PROPOSED', 'DUE', 'UNKNOWN_HISTORY'].includes(s) ? 'info' : toneOf(s));
 const Badge = ({ state }: { state: string }) => { const { lang } = useSession(); return <StatusBadge text={label(STATE_LABELS, state, lang)} tone={tone(state)} />; };
 
+const FOLLOW_UP = ['OVERDUE', 'DUE', 'NOT_YET_DUE', 'WAITING_PREVIOUS_DOSE', 'UNKNOWN_HISTORY', 'GIVEN'] as const;
+
 export function ImmunisationWorkspace() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const reg = useAction();
   const check = useAction();
   const key = useRequestKey();
@@ -35,7 +38,10 @@ export function ImmunisationWorkspace() {
   const [reason, setReason] = useState('REVIEWED');
   const [matches, setMatches] = useState<Candidate[] | null>(null);
   const [result, setResult] = useState<Registration | null>(null);
-  const people = usePagedList<PersonView>(`${I}/people`);
+  const filters = useListFilters(FOLLOW_UP);
+  // A filter may hold a name: it is sent in the body of a search, never in the address.
+  const people = usePagedList<PersonView>(filters.active ? `${I}/people/search` : `${I}/people`, undefined, undefined, undefined,
+    filters.active ? JSON.stringify({ from: filters.v.from || null, to: filters.v.to || null, status: filters.v.status || null, search: filters.search.trim() || null }) : undefined);
   const schedules = usePagedList<Schedule>(`${I}/schedules`);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const body = (decision?: unknown) => ({ ...f, phone: f.phone || null, requestId: key.forContent({ f, decision }), decision: decision ?? null });
@@ -76,7 +82,8 @@ export function ImmunisationWorkspace() {
         </Section>
       )}
       <Section title={t('imList')}>
-        <Async load={people}>{(rows) => (
+        <ListFilters filters={filters} statusLabel={t('imFollowFilter')} statusText={(s) => label(STATE_LABELS, s, lang)} searchLabel={t('lfSearchPeople')} dateHint={t('lfDateRegistered')} />
+        <Async load={people}>{(rows) => rows.length === 0 && filters.active ? <p className="muted">{t('filterNoMatch')}</p> : (
           <Table paged caption={t('imList')} head={[t('imFamily'), t('imGiven'), t('imBirth'), t('actions')]}
             rows={rows.map((p) => [p.familyName, p.givenName, p.birthDate, <Link key={p.personId} className="btn small" to={paths.record('programmesImmunisation', p.personId)}>{t('openRecord')}</Link>])} />
         )}</Async>

@@ -3,7 +3,6 @@ package com.opeshealth.medisentria.programmes;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.programmes.VaccinationCertificateService.*;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -29,5 +28,5 @@ class VaccinationCertificateController {
 
     /** Open to everyone: keys and cancelled fingerprints, no personal data. */
     @GetMapping("/api/v1/public/certificate-trust") ResponseEntity<Trust> trust() { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.trust()); }
-    @GetMapping("/api/v1/public/certificate-status/{number}") ResponseEntity<Map<String, String>> status(@PathVariable String number) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("state", service.status(number))); }
+    @GetMapping("/api/v1/public/certificate-status/{number}") ResponseEntity<NumberState> status(@PathVariable String number) { return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.numberState(number)); }
 }

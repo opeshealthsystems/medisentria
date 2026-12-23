@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * MS-11 vaccination certificates, test stage. Invariants: a certificate rests on a dose that is recorded and not withdrawn, has a batch and was given at a registered, open facility; how long it
+ * MS-11 vaccination certificates. The stage (test or live) comes from the configuration when a certificate is issued and never changes afterwards. Invariants: a certificate rests on a dose that is recorded and not withdrawn, has a batch and was given at a registered, open facility; how long it
  * counts comes from an approved rule; whoever recorded the dose cannot issue it; it is cancelled, never edited; and withdrawing the dose cancels it. Checking needs no personal data from here:
  * the public list holds keys and the fingerprints of cancelled certificates only.
  */
@@ -28,10 +28,8 @@ public class VaccinationCertificateService {
     public static final Gate.Requirement ISSUE = Gate.Requirement.of(Set.of("epi_officer"), Set.of(PURPOSE), false);
     public static final Gate.Requirement PROPOSE = ImmunisationService.SCHEDULE_PROPOSE;
     public static final Gate.Requirement DECIDE = ImmunisationService.SCHEDULE_DECIDE;
-    /** How long a signature lasts; the vaccination itself may count for longer, and the holder then gets a fresh code. */
-    static final Period SIGNATURE_LASTS = Period.ofYears(2);
+    /** The place of the vaccination fields inside WHO's container, from the range left free for development. No number for real use is known here, so both stages use it (docs/release/vaccination-certificates.md). */
     static final int DEVELOPMENT_CLAIM = -1;
-    static final String TEST_COUNTRY = "XX";
     private static final String LETTERS = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -43,8 +41,12 @@ public class VaccinationCertificateService {
     /** state: VALID, NOT_YET_VALID, EXPIRED or CANCELLED. {@code signedText} is the content of the QR code. */
     public record CertificateView(UUID certificateId, String number, UUID personId, UUID doseId, String diseaseCode, boolean international, String holderName, LocalDate birthDate, String sex, String nationality, String documentType,
                                   String documentNumber, String guardianName, String productName, String manufacturer, String batchRef, int doseNumber, LocalDate givenOn, String clinicianName, String institutionCode, String institutionName,
-                                  LocalDate validFrom, LocalDate validTo, LocalDate issuedOn, LocalDate signatureEnds, String keyId, String fingerprint, String signedText, String state, String cancelReason, boolean test) {}
-    public record Key(String keyId, String publicKey) {}
+                                  LocalDate validFrom, LocalDate validTo, LocalDate issuedOn, LocalDate signatureEnds, String keyId, String fingerprint, String signedText, String state, String cancelReason, boolean test, String issuerNameEn, String issuerNameFr, String issuerCountry) {}
+    /** test: this key only ever signed tests. The issuer is null for a test key. */
+    public record Key(String keyId, String publicKey, boolean test, String issuerNameEn, String issuerNameFr) {}
+    /** test is null while the whole installation is in the test stage: the public list says so already. */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public record NumberState(String state, Boolean test) {}
     public record Institution(String code, String name) {}
     /** Everything a checker needs, and nothing about any person. cancelled: the first 32 characters of the fingerprint of each cancelled certificate whose signature has not ended. */
     public record Trust(boolean configured, boolean test, Instant asOf, List<Key> keys, List<String> cancelled, List<Institution> institutions, List<Product> products) {}
@@ -121,7 +123,8 @@ public class VaccinationCertificateService {
         return new CertificateView(rs.getObject("certificate_id", UUID.class), rs.getString("number"), rs.getObject("person_id", UUID.class), rs.getObject("dose_id", UUID.class), rs.getString("disease_code"), rs.getBoolean("international"), rs.getString("holder_name"),
             rs.getObject("birth_date", LocalDate.class), rs.getString("sex"), rs.getString("nationality"), rs.getString("document_type"), rs.getString("document_number"), rs.getString("guardian_name"), rs.getString("product_name"), rs.getString("manufacturer"),
             rs.getString("batch_ref"), rs.getInt("dose_number"), rs.getObject("given_on", LocalDate.class), rs.getString("clinician_name"), rs.getString("institution_code"), rs.getString("institution_name"), from, to, rs.getObject("issued_on", LocalDate.class),
-            rs.getObject("signature_ends", LocalDate.class), rs.getString("key_id"), rs.getString("fingerprint"), rs.getString("signed_text"), state(rs.getBoolean("cancelled"), from, to), rs.getString("cancel_reason"), true);
+            rs.getObject("signature_ends", LocalDate.class), rs.getString("key_id"), rs.getString("fingerprint"), rs.getString("signed_text"), state(rs.getBoolean("cancelled"), from, to), rs.getString("cancel_reason"), !"LIVE".equals(rs.getString("stage")),
+            rs.getString("issuer_name_en"), rs.getString("issuer_name_fr"), rs.getString("issuer_country"));
     };
     static String state(boolean cancelled, LocalDate from, LocalDate to) {
         LocalDate today = LocalDate.now();
@@ -162,9 +165,9 @@ public class VaccinationCertificateService {
         Product product = r.products().stream().filter(x -> x.productId().equals(c.productId())).findFirst().orElseThrow(() -> no.apply("PRODUCT_NOT_IN_RULE"));
         if (d.number() < r.dosesRequired()) throw no.apply("DOSES_INCOMPLETE");
         String institution = institution(t, d.facility()).orElseThrow(() -> no.apply("INSTITUTION_NOT_REGISTERED"));
-        if (!db.queryForList("select 1 from cert_certificate c where c.tenant_id=? and c.dose_id=? and not " + CANCELLED, Integer.class, t, c.doseId()).isEmpty()) throw new FoundationExceptions.Conflict("CERTIFICATE_EXISTS");
+        if (!db.queryForList("select 1 from cert_certificate c where c.tenant_id=? and c.dose_id=? and c.stage=? and not " + CANCELLED, Integer.class, t, c.doseId(), signer.stage().name()).isEmpty()) throw new FoundationExceptions.Conflict("CERTIFICATE_EXISTS");
 
-        LocalDate from = d.given().plusDays(r.validAfterDays()), to = r.validDays() == null ? null : from.plusDays(r.validDays() - 1), today = LocalDate.now(), ends = today.plus(SIGNATURE_LASTS);
+        LocalDate from = d.given().plusDays(r.validAfterDays()), to = r.validDays() == null ? null : from.plusDays(r.validDays() - 1), today = LocalDate.now(), ends = today.plus(signer.signatureLasts());
         if (to != null && to.isBefore(today)) throw no.apply("VACCINATION_NO_LONGER_COUNTS");
         if (to != null && to.isBefore(ends)) ends = to;
         String holder = d.family().trim().toUpperCase(Locale.ROOT) + " " + d.givenName().trim();
@@ -177,12 +180,14 @@ public class VaccinationCertificateService {
         body.put("v", List.of(vaccine));
         var claims = new LinkedHashMap<Object, Object>();
         ZoneId zone = ZoneId.systemDefault();
-        claims.put(1, TEST_COUNTRY); claims.put(6, Instant.now().getEpochSecond()); claims.put(4, ends.plusDays(1).atStartOfDay(zone).toEpochSecond()); claims.put(-260, Map.of(DEVELOPMENT_CLAIM, body));
+        claims.put(1, signer.signedCountry()); claims.put(6, Instant.now().getEpochSecond()); claims.put(4, ends.plusDays(1).atStartOfDay(zone).toEpochSecond()); claims.put(-260, Map.of(DEVELOPMENT_CLAIM, body));
         String text = CertificateCodec.encode(claims, signer.kid(), signer::sign), fingerprint = sha256(text);
+        CertificateSigner.Issuer issuer = signer.issuer();
         db.update("insert into cert_certificate(tenant_id,certificate_id,number,person_id,dose_id,rule_id,product_id,holder_name,birth_date,sex,nationality,document_type,document_number,guardian_name,clinician_name,institution_code,institution_name,given_on,batch_ref,dose_number,"
-            + "valid_from,valid_to,signed_text,fingerprint,key_id,signature_ends,issued_by) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            + "valid_from,valid_to,signed_text,fingerprint,key_id,signature_ends,issued_by,stage,issuer_name_en,issuer_name_fr,issuer_country,issuer_approval_ref) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             t, c.certificateId(), number(), d.person(), c.doseId(), r.ruleId(), product.productId(), holder, d.birth(), d.gender(), nationality, type, number, guardian, c.clinicianName().trim(), institution, c.institutionName().trim(), d.given(), d.batch(), d.number(),
-            from, to, text, fingerprint, signer.keyId(), ends, p.actor());
+            from, to, text, fingerprint, signer.keyId(), ends, p.actor(),
+            signer.stage().name(), issuer == null ? null : issuer.nameEn(), issuer == null ? null : issuer.nameFr(), issuer == null ? null : issuer.country(), issuer == null ? null : issuer.approvalRef());
         audit.record(p, "CERTIFICATE_ISSUE", TYPE, c.certificateId().toString(), PURPOSE, r.diseaseCode());
         return one(p, c.certificateId());
     }
@@ -244,13 +249,22 @@ public class VaccinationCertificateService {
         var institutions = db.query("select distinct on (institution_code) institution_code,institution_name from cert_certificate where tenant_id=? order by institution_code,created_at desc", (rs, i) -> new Institution(rs.getString(1), rs.getString(2)), t);
         var products = db.query("select distinct on (q.product_id) q.product_id,r.disease_code||'|'||q.product_name,q.manufacturer from cert_rule_product q join cert_rule r on r.tenant_id=q.tenant_id and r.rule_id=q.rule_id join cert_rule_event e on e.tenant_id=q.tenant_id and e.rule_id=q.rule_id and e.state='APPROVED' where q.tenant_id=? order by q.product_id,e.seq desc",
             (rs, i) -> new Product(rs.getString(1), rs.getString(2), rs.getString(3)), t);
-        return new Trust(true, true, Instant.now(), List.of(new Key(signer.keyId(), signer.publicKey())), cancelled, institutions, products);
+        var issuer = signer.issuer(); var keys = new ArrayList<Key>();
+        keys.add(new Key(signer.keyId(), signer.publicKey(), !signer.live(), issuer == null ? null : issuer.nameEn(), issuer == null ? null : issuer.nameFr()));
+        for (var k : signer.earlier()) { // a key nobody signed live certificates with here stays a test key
+            var names = db.query("select issuer_name_en,issuer_name_fr from cert_certificate where tenant_id=? and key_id=? and stage='LIVE' order by created_at desc limit 1", (rs, i) -> new String[]{rs.getString(1), rs.getString(2)}, t, k.keyId()).stream().findFirst();
+            keys.add(new Key(k.keyId(), k.publicKey(), names.isEmpty(), names.map(n -> n[0]).orElse(null), names.map(n -> n[1]).orElse(null)));
+        }
+        return new Trust(true, !signer.live(), Instant.now(), keys, cancelled, institutions, products);
     }
-    /** What a number alone may tell anyone: the state, and nothing about the holder. */
+    /** What a number alone may tell anyone: the state, whether it is a test, and nothing about the holder. */
     @Transactional(readOnly = true)
-    public String status(String number) {
-        if (number == null || !number.toUpperCase(Locale.ROOT).matches("VC-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}") || !signer.configured()) return "UNKNOWN";
-        return db.query("select " + CANCELLED + ",c.valid_from,c.valid_to from cert_certificate c where c.tenant_id=? and c.number=?", (rs, i) -> state(rs.getBoolean(1), rs.getObject(2, LocalDate.class), rs.getObject(3, LocalDate.class)), bindIssuer(), number.toUpperCase(Locale.ROOT))
-            .stream().findFirst().orElse("UNKNOWN");
+    public NumberState numberState(String number) {
+        var unknown = new NumberState("UNKNOWN", null);
+        if (number == null || !number.toUpperCase(Locale.ROOT).matches("VC-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}") || !signer.configured()) return unknown;
+        return db.query("select " + CANCELLED + ",c.valid_from,c.valid_to,c.stage from cert_certificate c where c.tenant_id=? and c.number=?", (rs, i) -> new NumberState(state(rs.getBoolean(1), rs.getObject(2, LocalDate.class), rs.getObject(3, LocalDate.class)),
+            signer.live() ? (Boolean) !"LIVE".equals(rs.getString(4)) : null), bindIssuer(), number.toUpperCase(Locale.ROOT)).stream().findFirst().orElse(unknown);
     }
+    @Transactional(readOnly = true)
+    public String status(String number) { return numberState(number).state(); }
 }

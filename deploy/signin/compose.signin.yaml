@@ -1,0 +1,36 @@
+# Adds the sign-in service (Keycloak) to an installation that has no provider of its own. Used by deploy/install.sh when SIGN_IN=package.
+services:
+  signin-db:
+    image: postgres:18
+    environment:
+      PGPASSWORD: ${DB_ADMIN_PASSWORD:?}
+      SIGNIN_DB_PASSWORD: ${SIGNIN_DB_PASSWORD:?}
+    entrypoint: ["bash", "/signin-db.sh"]
+    volumes: ["./signin/signin-db.sh:/signin-db.sh:ro"]
+    depends_on:
+      db: { condition: service_healthy }
+  signin:
+    image: ${SIGNIN_IMAGE:-keycloak/keycloak:26.8.4@sha256:2fb894a2f22d48cecaf538fa7c552e6cbd8958dbd4f39f5c2718fbdf37778b17}
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://db:5432/signin
+      KC_DB_USERNAME: signin
+      KC_DB_PASSWORD: ${SIGNIN_DB_PASSWORD:?}
+      KC_HTTP_ENABLED: "true" # only inside the private container network; the web server in front is HTTPS
+      KC_HTTP_RELATIVE_PATH: /auth
+      KC_HOSTNAME: ${PUBLIC_URL:?}/auth
+      KC_PROXY_HEADERS: xforwarded
+      KC_CACHE: local
+      # No administration or account web pages at all: accounts are managed with deploy/accounts.sh on the server.
+      KC_FEATURES_DISABLED: admin,account
+      KC_BOOTSTRAP_ADMIN_CLIENT_ID: medisentria-installer
+      KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: ${SIGNIN_ADMIN_SECRET:?}
+    volumes: ["${SIGNIN_REALM_DIR:?}:/opt/keycloak/data/import:ro"]
+    depends_on:
+      signin-db: { condition: service_completed_successfully }
+    restart: unless-stopped
+  web:
+    volumes: ["./signin/nginx:/etc/nginx/extra:ro"]
+    depends_on:
+      signin: { condition: service_started, restart: true }

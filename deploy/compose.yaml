@@ -52,7 +52,10 @@ services:
     volumes:
       - ${CERT_DIR:?set in .env}:/etc/nginx/certs:ro
       - ${WEB_CONFIG:?set in .env}:/usr/share/nginx/html/config.js:ro
-    depends_on: [app]
+      - acme:/var/www/acme:ro
+    depends_on:
+      app: { condition: service_started, restart: true } # a replaced application gets a new internal address
     restart: unless-stopped
 volumes:
   dbdata: {}
+  acme: {}

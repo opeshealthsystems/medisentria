@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Demonstration installation on one server: the real application with invented data, a test sign-in page and a secret access link.
 #   deploy/demo.sh start https://demo.example.org      (needs only Docker; the first start builds everything)
-#   deploy/demo.sh link | stop | reset                 (reset deletes the demonstration data)
-# CERT_DIR=/path  folder with fullchain.pem and privkey.pem; without it a self-signed certificate is made and browsers show a warning.
+#   deploy/demo.sh link | renew | stop | reset          (reset deletes the demonstration data; renew runs by itself twice a day when CERT_EMAIL was given)
+# CERT_EMAIL=you@example.org  free certificate from Let's Encrypt, obtained and renewed automatically (giving the address accepts their terms of service).
+# CERT_DIR=/path  or your own folder with fullchain.pem and privkey.pem. With neither, a self-signed certificate is made and browsers show a warning.
 # Anyone with the link can sign in as any invented user. Never put real information in it. This is not a production installation.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -12,10 +13,19 @@ dc() { docker compose --env-file "$settings" -f compose.yaml -f demo/compose.dem
 need() { [ -f "$settings" ] || { echo "Not started yet: deploy/demo.sh start https://your-address" >&2; exit 1; }; }
 link() { sed -n 's/^DEMO_LINK=//p' "$settings"; }
 
-build() {
-  local me; me="$(id -u):$(id -g)"
-  [ -f ../build/deploy/app.jar ] || docker run --rm -u "$me" -e GRADLE_USER_HOME=/src/.gradle/demo-home -v "$PWD/..:/src" -w /src gradle:9.2.1-jdk25 gradle --no-daemon deployBundle
-  [ -f ../apps/web/dist/index.html ] || docker run --rm -u "$me" -e HOME=/tmp -v "$PWD/..:/src" -w /src/apps/web node:22 sh -c 'npm ci && npm run build'
+of() { sed -n "s/^$1=//p" "$settings"; }
+
+renew() {
+  [ -n "$(of CERT_EMAIL)" ] || { echo "This demonstration does not use an automatic certificate" >&2; return 0; }
+  local host; host="$(of DEMO_URL)"; host="${host#https://}"
+  DOMAIN="${host%%:*}" CERT_EMAIL="$(of CERT_EMAIL)" CERT_STORE="$data/letsencrypt" CERT_DIR="$(of CERT_DIR)" ./certificate.sh
+}
+timer=/etc/systemd/system/medisentria-demo-certificate
+schedule() { # needs root; otherwise the owner of the server runs "renew" from its own scheduler
+  if [ "$(id -u)" != 0 ] || [ ! -d /run/systemd/system ]; then echo "Automatic renewal was not scheduled: run 'deploy/demo.sh renew' every day" >&2; return 0; fi
+  printf '[Unit]\nDescription=MEDISENTRIA demonstration certificate\nAfter=docker.service\n[Service]\nType=oneshot\nExecStart=%s/demo.sh renew\n' "$PWD" > "$timer.service"
+  printf '[Unit]\nDescription=MEDISENTRIA demonstration certificate\n[Timer]\nOnCalendar=*-*-* 04,16:29:00\nRandomizedDelaySec=600\nPersistent=true\n[Install]\nWantedBy=timers.target\n' > "$timer.timer"
+  systemctl daemon-reload; systemctl enable -q --now medisentria-demo-certificate.timer
 }
 
 start() {
@@ -24,7 +34,7 @@ start() {
     [[ "$url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "Usage: deploy/demo.sh start https://your-address" >&2; exit 2; }
     umask 077; mkdir -p "$data/nginx" "$data/certs"
     local key; key="$(openssl rand -hex 16)"
-    local certs="${CERT_DIR:-}"
+    local certs="${CERT_DIR:-}"; [ -z "${CERT_EMAIL:-}" ] || certs=""
     if [ -z "$certs" ]; then
       certs="$data/certs"; local host="${url#https://}"; host="${host%%:*}"
       openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj "/CN=$host" -addext "subjectAltName=DNS:$host" -keyout "$certs/privkey.pem" -out "$certs/fullchain.pem" 2>/dev/null
@@ -48,13 +58,20 @@ HTTPS_PORT=${HTTPS_PORT:-443}
 DEMO_URL=$url
 DEMO_NGINX=$data/nginx
 DEMO_LINK=$url/enter/$key
+CERT_EMAIL=${CERT_EMAIL:-}
 EOF
+  elif [ -n "${CERT_EMAIL:-}" ] && [ -z "$(of CERT_EMAIL)" ] && [ "$(of CERT_DIR)" = "$data/certs" ]; then echo "CERT_EMAIL=$CERT_EMAIL" >> "$settings" # an earlier demonstration gets the automatic certificate
   fi
-  build
+  ./build.sh
   dc up -d --build
   local port; port="$(sed -n 's/^HTTPS_PORT=//p' "$settings")"
   for _ in $(seq 1 90); do
-    if curl -fsSk "https://localhost:$port/healthz" 2>/dev/null | grep -q '"status":"UP"'; then echo "Demonstration is running. Access link (share only with people you invite):"; link; return; fi
+    if curl -fsSk "https://localhost:$port/healthz" 2>/dev/null | grep -q '"status":"UP"'; then
+      if [ -n "$(of CERT_EMAIL)" ]; then
+        if renew; then schedule; else echo "WARNING: no certificate was obtained: does the address point to this server and is port 80 open? Run 'deploy/demo.sh renew' afterwards" >&2; fi
+      fi
+      echo "Demonstration is running. Access link (share only with people you invite):"; link; return
+    fi
     sleep 2
   done
   echo "The application did not start. Last messages:" >&2; dc logs --no-color --tail 40 app migrate seed >&2; exit 1
@@ -63,7 +80,8 @@ EOF
 case "${1:-}" in
   start) start "${2:-}" ;;
   link) need; link ;;
+  renew) need; renew; schedule ;;
   stop) need; dc down ;;
-  reset) need; dc down -v; rm -rf "$data" ;;
-  *) echo "Usage: deploy/demo.sh start https://your-address | link | stop | reset" >&2; exit 2 ;;
+  reset) need; dc down -v; if [ -f "$timer.timer" ]; then systemctl disable -q --now medisentria-demo-certificate.timer || true; rm -f "$timer.timer" "$timer.service"; fi; rm -rf "$data" ;;
+  *) echo "Usage: deploy/demo.sh start https://your-address | link | renew | stop | reset" >&2; exit 2 ;;
 esac

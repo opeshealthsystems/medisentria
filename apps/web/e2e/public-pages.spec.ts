@@ -7,6 +7,8 @@ const PAGES = [
   { path: '/about', nav: { en: 'About', fr: 'À propos' } },
   { path: '/what-we-monitor', nav: { en: 'What we monitor', fr: 'Ce que nous surveillons' } },
   { path: '/who-it-is-for', nav: { en: 'Who it is for', fr: 'À qui cela s’adresse' } },
+  { path: '/certificates', nav: null },
+  { path: '/verify', nav: null },
   { path: '/request-access', nav: { en: 'Request access', fr: /demander l.acc[eè]s/i } },
 ];
 type NavLabel = string | RegExp;
@@ -24,7 +26,9 @@ const CODE = /\b(CORE|MS|MF)[-_ ]?\d+|\b[MS]\d{2}\b/;
 const jwt = `x.${Buffer.from(JSON.stringify({ sub: 'tester' })).toString('base64url')}.y`;
 
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-const smallText = (page: Page) => page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => `${e.tagName}:${e.textContent!.trim().slice(0, 20)}`));
+const smallText = (page: Page) => page.evaluate(() => [...document.querySelectorAll('body *')]
+  // The microprinting and the lettering of a drawn seal are engraving, hidden from screen readers and repeated as ordinary text on the certificate.
+  .filter((e) => !e.closest('.cert-seal svg, .cert-phone__line, .cert-art')).filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14).map((e) => `${e.tagName}:${e.textContent!.trim().slice(0, 20)}`));
 const overlaps = (page: Page) => page.evaluate(() => {
   const els = [...document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex="0"]')].filter((e) => e.offsetParent !== null && !e.closest('[inert]') && getComputedStyle(e).visibility !== 'hidden' && !e.classList.contains('skip'));
   const rects = els.map((e) => ({ t: (e.textContent ?? '').trim().slice(0, 18), r: e.getBoundingClientRect() })).filter((x) => x.r.width > 0 && x.r.height > 0);

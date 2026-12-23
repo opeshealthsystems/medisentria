@@ -69,6 +69,9 @@ import { DashboardWorkspace, DashboardRecordPage, DashboardReports } from './pag
 import { DashboardFacilityWorkspace, DashboardDistrictWorkspace, DashboardRegionWorkspace } from './pages/dashboards';
 import { PerformanceWorkspace, PerformanceRecordPage, PerformanceReports } from './pages/performance';
 import { ReportsWorkspace, ReportsRecordPage, ReportsReports } from './pages/reporting';
+import { CertificatesWorkspace, CertificateRecordPage } from './pages/vaccinationCertificates';
+import { VaccineCertificates } from './pages/VaccineCertificates';
+import { VerifyCertificate } from './pages/VerifyCertificate';
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
 import { ChildHealthWorkspace, ChildHealthRecordPage, ChildHealthReports } from './pages/childHealth';
 import { MalariaWorkspace, MalariaRecordPage, MalariaReports } from './pages/malaria';
@@ -150,6 +153,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   reportsFacilityPerformance: { workspace: PerformanceWorkspace, record: PerformanceRecordPage, reports: PerformanceReports },
   programmesVaccinationCampaigns: { workspace: CampaignsWorkspace, record: CampaignsRecordPage, reports: CampaignsReports },
   programmesPreventionCampaigns: { workspace: PreventionWorkspace, record: PreventionRecordPage, reports: PreventionReports },
+  programmesCertificates: { workspace: CertificatesWorkspace, record: CertificateRecordPage },
   programmesImmunisation: { workspace: ImmunisationWorkspace, record: ImmunisationRecordPage, reports: ImmunisationReports },
   programmesChildHealth: { workspace: ChildHealthWorkspace, record: ChildHealthRecordPage, reports: ChildHealthReports },
   programmesMalaria: { workspace: MalariaWorkspace, record: MalariaRecordPage, reports: MalariaReports },
@@ -237,6 +241,8 @@ export function App() {
       <Route path={PUBLIC_PATHS.monitor} element={<WhatWeMonitor />} />
       <Route path={PUBLIC_PATHS.audience} element={<WhoItIsFor />} />
       <Route path={PUBLIC_PATHS.access} element={<RequestAccess />} />
+      <Route path={PUBLIC_PATHS.certificates} element={<VaccineCertificates />} />
+      <Route path={PUBLIC_PATHS.verify} element={<VerifyCertificate />} />
       <Route element={<Shell />}>
         {AREAS.flatMap((a) => [
           <Route key={a.key} path={a.base} element={<Guard areaKey={a.key} kind="workspace" />} />,

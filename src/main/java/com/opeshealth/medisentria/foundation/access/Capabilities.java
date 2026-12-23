@@ -177,6 +177,10 @@ public final class Capabilities {
         ALL.put("programmes.immunisation.register", ImmunisationService.REGISTER);
         ALL.put("programmes.immunisation.record", ImmunisationService.RECORD);
         ALL.put("programmes.immunisation.review", ImmunisationService.REVIEW);
+        ALL.put("programmes.vaccination-certificates.read", com.opeshealth.medisentria.programmes.VaccinationCertificateService.READ);
+        ALL.put("programmes.vaccination-certificates.issue", com.opeshealth.medisentria.programmes.VaccinationCertificateService.ISSUE);
+        ALL.put("programmes.vaccination-certificates.rules.propose", com.opeshealth.medisentria.programmes.VaccinationCertificateService.PROPOSE);
+        ALL.put("programmes.vaccination-certificates.rules.decide", com.opeshealth.medisentria.programmes.VaccinationCertificateService.DECIDE);
         ALL.put("programmes.immunisation.schedules.propose", ImmunisationService.SCHEDULE_PROPOSE);
         ALL.put("programmes.immunisation.schedules.decide", ImmunisationService.SCHEDULE_DECIDE);
         ALL.put("reports.facility.read", GovernmentReportingService.READ);

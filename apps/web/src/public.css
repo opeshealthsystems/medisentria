@@ -95,8 +95,8 @@
 /* Actions (flat, 44px+, no shadows) */
 .p-btn { display:inline-flex; align-items:center; justify-content:center; gap:var(--p-s-2); min-height:var(--p-target); padding:var(--p-s-3) var(--p-s-6); border:1px solid transparent; border-radius:var(--p-radius);
   font:600 1rem/1.2 var(--p-font-sans); text-decoration:none; cursor:pointer; white-space:normal; text-align:center; transition:background-color .15s ease, color .15s ease, border-color .15s ease; }
-.p-btn--primary { background:var(--p-ink); color:var(--p-bone); border-color:var(--p-ink); }
-.p-btn--primary:hover { background:var(--p-ink-2); }
+.p-btn.p-btn--primary { background:var(--p-ink); color:var(--p-bone); border-color:var(--p-ink); }
+.p-btn.p-btn--primary:hover { background:var(--p-ink-2); }
 .p-btn--ghost { background:transparent; color:var(--p-text); border-color:var(--p-text); }
 .p-btn--ghost:hover { background:var(--p-bone); }
 .p-btn.p-on-ink.p-btn--primary { background:var(--p-amber); color:var(--p-ink); border-color:var(--p-amber); }

@@ -60,7 +60,7 @@ async function audit(page: Page) {
   });
 }
 
-const PUBLIC = ['/', '/about', '/what-we-monitor', '/who-it-is-for', '/request-access', '/sign-in'];
+const PUBLIC = ['/', '/about', '/what-we-monitor', '/who-it-is-for', '/request-access', '/certificates', '/verify', '/sign-in'];
 for (const lang of ['en', 'fr'] as const) for (const w of SIZES) {
   test(`public pages ${lang} ${w}px: no distortion, collision, clipping, glow or sideways scroll`, async ({ page }) => {
     await page.addInitScript((l) => { try { localStorage.setItem('medisentria.lang', l); } catch { /* ignore */ } }, lang);

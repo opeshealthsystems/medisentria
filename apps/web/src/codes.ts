@@ -1173,6 +1173,7 @@ const REASONS: Record<string, [string, string]> = {
   DEFINITION_MISMATCH: ['the episode does not match the definition’s exact code and version', 'l’épisode ne correspond pas au code et à la version exacts de la définition'],
   EPISODE_NOT_CONFIRMED: ['the episode is not currently confirmed', 'l’épisode n’est pas confirmé actuellement'],
   FUTURE_DATE: ['the date is in the future', 'la date est dans le futur'],
+  NO_DEATH_RECORDED: ['no death is recorded for this case', 'aucun décès n’est enregistré pour ce cas'],
   RECURRENCE_NOT_SAME_PERSON: ['that record belongs to a different person', 'ce dossier concerne une autre personne'],
   SELF_RECONCILE: ['the person who linked the record cannot review it', 'la personne qui a rattaché le dossier ne peut pas l’examiner'],
   AMBIGUOUS_EPISODES: ['more than one episode could match; choose one', 'plusieurs épisodes peuvent correspondre ; choisissez-en un'],

@@ -192,7 +192,7 @@ class ReportEquivalenceIntegrationTest extends FoundationTestBase {
                 w.add("insert into gr_report(tenant_id,report_id,mapping_id,recipient_ref,period,org_unit_ref,due_at,version,prepared_by) values (?,?,?,'rec:1','2026-01','ou:1',?,?,'f')", t, g, map, Timestamp.from(Instant.now().plusSeconds((r.nextInt(5) - 2) * 86400L)), i + 1);
                 w.add("insert into gr_report_event(tenant_id,report_id,state,actor) values (?,?,'DRAFT','f')", t, g);
                 if (r.nextInt(8) > 0) w.add("insert into gr_report_event(tenant_id,report_id,state,actor) values (?,?,?,'f')", t, g, any(r, List.of("VALIDATED", "VALIDATION_FAILED", "APPROVED", "SEND_FAILED", "SENT", "ACCEPTED", "ACCEPTED", "ACCEPTED", "RECONCILIATION_ERROR")));
-                for (int k = r.nextInt(3); k > 0; k--) w.add("insert into gr_attempt(tenant_id,attempt_id,report_id,http_status,occurred_at,actor) values (?,?,?,200,?,'f')", t, UUID.randomUUID(), g, ago(r, 3));
+                for (int k = r.nextInt(3); k > 0; k--) w.add("insert into gr_attempt(tenant_id,attempt_id,report_id,http_status,occurred_at,sent_by) values (?,?,?,200,?,'f')", t, UUID.randomUUID(), g, ago(r, 3));
             }
         }
         Principal p = reader(t);

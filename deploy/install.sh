@@ -73,7 +73,7 @@ check_server() {
   v="$(docker compose version --short 2>/dev/null | sed 's/^v//')"
   [ "$(printf '%s\n' 2.24.0 "$v" | sort -V | head -1)" = 2.24.0 ] || stop "Docker Compose 2.24 or newer is needed, found '$v'"
   gb=$(( $(sed -n 's/^MemTotal: *\([0-9]*\).*/\1/p' /proc/meminfo) / 1000000 )); [ "$gb" -ge 7 ] || echo "WARNING: $gb GB of memory; 8 GB is the suggested start" >&2
-  gb=$(( $(df -Pk . | awk 'NR==2 {print $4}') / 1000000 )); [ "$gb" -ge 15 ] || stop "only $gb GB of disk is free here; at least 15 are needed"
+  gb=$(( $(df -Pk . | awk 'NR==2 {print $4}') / 1000000 )); [ "$gb" -ge 10 ] || stop "only $gb GB of disk is free here; at least 10 are needed"
   if [ -z "$(docker ps -q -f "name=^$COMPOSE_PROJECT_NAME-web-1\$")" ]; then
     for v in 80 443; do ! (exec 3<>"/dev/tcp/127.0.0.1/$v") 2>/dev/null || stop "another program already uses port $v on this server"; done
   fi

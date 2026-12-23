@@ -118,6 +118,7 @@ Then go through [go-live-checklist.md](go-live-checklist.md). Until its section 
 | When | Do |
 |---|---|
 | Every working day | `deploy/install.sh status`. The server does **not** send alarms by itself; a line starting with `PROBLEM` needs action that day |
+| Always | On a shared computer, choose **Sign out** and then confirm with **Logout** on the next page; without the second step the next person could get in |
 | Every week | Check that the backup folder is also copied to a second place |
 | Every month | `apt-get update && apt-get -y upgrade`, restart, `status` |
 | Every three months | Restore a backup on a spare server (part 7) and write down how long it took |

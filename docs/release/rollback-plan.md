@@ -1,6 +1,8 @@
 # Rollback plan
 
-Applies only once a go-live is authorised (see `go-live-checklist.md`). Nothing here has been rehearsed: a restore and rollback drill is part of REL-07 and is MISSING.
+Applies only once a go-live is authorised (see `go-live-checklist.md`). Return after a failed update, return on request and restore are rehearsed automatically on a throwaway machine (`deploy/install-verify.sh`), never on real hosting: that drill is part of REL-07 and is MISSING.
+
+**With the installation package:** `deploy/install.sh update` stops people, backs up, starts the new version and goes back by itself if it does not start. `deploy/install.sh rollback` undoes the last update, `deploy/install.sh restore <file>` returns to a backup. All three return the data together with the version, so later entries are lost from the running system (kept as database `medisentria_replaced`). The manual steps below are for installations made another way.
 
 ## Key facts from the repo
 - Database migrations are forward-only Flyway files (`src/main/resources/db/migration`, run by `SchemaMigration`); there are no undo scripts. `dev/db/init/00-roles.sql` says "forward-only migrations".
@@ -17,7 +19,7 @@ Applies only once a go-live is authorised (see `go-live-checklist.md`). Nothing 
 - Default is **roll forward**: fix and release a new migration.
 - If data is damaged or the schema is incompatible: restore the pre-release backup into a fresh database, point the previous jar at it, and accept the loss of everything entered since the backup. This needs the business owner to accept that loss in writing.
 - Never edit or delete rows to undo; never disable row-level security or triggers.
-- Backup before every migration: take a verified snapshot, record time and restore-test result. Point-in-time recovery: DECISION NEEDED (hosting not chosen).
+- Backup before every migration: take a verified snapshot, record time and restore-test result. Point-in-time recovery is not included; DECISION NEEDED (hosting not chosen).
 
 ## Data safeguards
 - Access to production data during an incident only through audited break-glass, with two people.

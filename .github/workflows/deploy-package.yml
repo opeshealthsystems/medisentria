@@ -1,5 +1,5 @@
 name: deploy-package
-# Builds the installation package and boots it: HTTPS, access refusal, least-privilege database login, encrypted backup and a restore drill. Nothing is deployed.
+# Builds the installation package and boots it three ways: with an outside sign-in provider, as the demonstration, and as a full production installation. Nothing is deployed.
 on:
   pull_request:
     paths: ['deploy/**', 'dev/synthetic-idp.mjs', 'dev/seed/**', 'apps/web/**', 'src/**', 'build.gradle', '.dockerignore', '.github/workflows/deploy-package.yml']
@@ -30,3 +30,11 @@ jobs:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - run: deploy/demo-verify.sh
+  # Production with its own sign-in service, from a bare checkout: refusals, certificate, password and one-time code, closed pages, update and return, restore.
+  installation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: sudo CI=true deploy/install-verify.sh

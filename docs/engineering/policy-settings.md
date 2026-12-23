@@ -23,6 +23,7 @@ Approval is refused if the value is out of range or the value in force changed s
 | Offline reference data life (days) | 7 | 1 to 7 |
 | Longest device enrolment (days) | 366 | 1 to 366 |
 | Longest access grant (days) | 366 | 1 to 366 |
+| Received notifications: accept version 1.0 / version 1.1 (corrections) | yes / yes | yes or no |
 
 Deployment only (operator, stricter only; a bad value stops start-up): `MEDISENTRIA_STEP_UP_WINDOW_SECONDS` (60 to 900), `MEDISENTRIA_SUPPORT_MAX_ACCESS_MINUTES` (15 to 480).
 

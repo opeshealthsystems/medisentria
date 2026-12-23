@@ -19,5 +19,7 @@ class NotificationIntakeController {
     @GetMapping ResponseEntity<List<NotificationIntakeService.IntakeView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String state, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
         return service.page(Principal.from(jwt), state, cursor, limit).response();
     }
+    /** Each accepted notification once, with the facts that hold after its corrections. */
+    @GetMapping("/summary") NotificationIntakeService.Summary summary(@AuthenticationPrincipal Jwt jwt) { return service.summary(Principal.from(jwt)); }
     @PostMapping("/{id}/decision") NotificationIntakeService.IntakeView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody NotificationIntakeService.DecisionCommand body) { return service.decide(Principal.from(jwt), id, body); }
 }

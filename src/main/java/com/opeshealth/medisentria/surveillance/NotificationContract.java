@@ -9,7 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The disease notification contract, version 1.0 (docs/release/notification-delivery.md): what is sent to the authority, and the answer it gives. The same contract is received by
- * the national intake. Version 1.1 is a correction of a notification that was already received; the national intake does not take those yet.
+ * the national intake. Version 1.1 is a correction of a notification that was already received: our own proposal, which each authority must agree to.
  * No person is named or linked: condition, facility, time, classification, deadline and legal basis only.
  */
 final class NotificationContract {
@@ -20,6 +20,8 @@ final class NotificationContract {
     static final int MAX_BYTES = 16_384;
     static final List<String> FIELDS = List.of("contractVersion", "idempotencyKey", "notificationReference", "codeSystem", "codeVersion", "conditionCode", "facilityOfficialCode",
         "eventTime", "classification", "deadline", "legalBasis");
+    static final List<String> CORRECTION_FIELDS = List.of("contractVersion", "messageType", "idempotencyKey", "correctionReference", "correctionNumber", "correctionKind", "originalIdempotencyKey", "originalReceiptRef",
+        "notificationReference", "codeSystem", "codeVersion", "conditionCode", "facilityOfficialCode", "eventTime", "classification");
     private static final JsonMapper JSON = JsonMapper.builder().enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION)
         .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
 

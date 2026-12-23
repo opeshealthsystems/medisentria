@@ -1045,6 +1045,20 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('table', { name: 'Recorded evidence history' })).toBeVisible();
     await expect(page.getByRole('heading', { name: /^Episode · / })).toHaveCount(0);
   });
+  test('a received notification shows what counts after its corrections, and keeps the first message', async ({ page }) => {
+    const item = { intakeId: ID, sender: 'client-1', notificationReference: 'ref-9', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'A00', facilityOfficialCode: 'SYN-A', eventTime: '2026-01-02T10:00:00Z', classification: 'CONFIRMED', deadline: '2026-01-03T10:00:00Z', legalBasis: 'basis',
+      facilityVerified: true, state: 'ACCEPTED', problems: [], correctable: true, receiptRef: 'receipt:1', receivedAt: '2026-01-02T11:00:00Z', decisionReason: null, classificationNow: 'PROBABLE', withdrawn: false, corrections: [{ number: 1, kind: 'RECLASSIFIED', classification: 'PROBABLE', receivedAt: '2026-01-04T11:00:00Z', receiptRef: 'receipt:2' }] };
+    await stub(page, [...caps, 'surveillance.notifications.intake'], { ...handlers, '/api/v1/surveillance/notification-intake$': (r: Route) => r.fulfill({ json: [item, { ...item, intakeId: EP2, notificationReference: 'ref-10', classificationNow: null, withdrawn: true }] }),
+      '/api/v1/surveillance/notification-intake/summary$': (r: Route) => r.fulfill({ json: { counted: 1, byClassification: { PROBABLE: 1 }, corrected: 1, withdrawn: 1, held: 0 } }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/notifications');
+    await expect(page.getByText('1 accepted notifications count.')).toContainText('Probable: 1.');
+    const table = page.getByRole('table', { name: 'Received from other systems' });
+    await expect(table.getByRole('row', { name: /ref-9/ })).toContainText('Corrected'); await expect(table.getByRole('row', { name: /ref-10/ })).toContainText('Withdrawn by the sender');
+    await table.getByRole('row', { name: /ref-9/ }).getByRole('button', { name: 'Show corrections' }).click();
+    const history = page.getByRole('table', { name: 'Notification and its corrections' });
+    await expect(history.getByRole('row').nth(1)).toContainText('Confirmed'); await expect(history.getByRole('row').nth(2)).toContainText('receipt:2');
+  });
   test('surveillance overview is hidden without its capability', async ({ page }) => {
     await stub(page, ['surveillance.cases.read'], handlers);
     await signIn(page, '/sign-in');

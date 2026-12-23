@@ -129,9 +129,9 @@ The answer, with HTTP status 200, 201 or 202 and at most 16 KB:
 - `REJECTED`: final, with a `reason` in capital letters and underscores.
 - HTTP 400, 409, 410, 413, 415 or 422 is a final refusal. Every other status, a redirect, a timeout, or an answer that does not repeat the same key is treated as "not known", and the message is sent again with the same key.
 
-### Corrections (contract version 1.1)
+### Corrections (contract version 1.1, our proposal)
 
-Ask the authority whether it accepts this message before you choose *Sent by the system*. If it does not, it should refuse it (HTTP 422), and staff then see the correction as refused. It goes to the same address, with the same key rules and the same answer. The answer may say version `1.0` or `1.1`.
+Version 1.1 is our own proposal. No authority has agreed to it yet, and each one must do so. Ask the authority whether it accepts this message before you choose *Sent by the system*. If it does not, it should refuse it (HTTP 422), and staff then see the correction as refused. It goes to the same address, with the same key rules and the same answer. The answer may say version `1.0` or `1.1`.
 
 ```json
 {
@@ -166,9 +166,27 @@ A valid message gets a receipt at once. A message with an unknown facility, an u
 
 A disease code is known when the national organisation has an approved reporting rule for it. A facility is known when it is approved in the facility register.
 
+### Corrections received here
+
+The intake also takes corrections (version 1.1) at the same address. It keeps the correction beside the first message and changes neither. The list shows one line for each notification, with what counts now and **Show corrections** for the history. The totals count each notification once, by its corrected classification; a withdrawn one no longer counts.
+
+A repeat of the same correction gets the same receipt. A correction is refused (HTTP 422) with one of these reasons:
+
+| Reason | Meaning |
+|---|---|
+| `ORIGINAL_UNKNOWN` | `originalReceiptRef` is not our receipt for an accepted notification |
+| `ORIGINAL_FROM_ANOTHER_SENDER` | Another system sent that notification |
+| `ORIGINAL_DIFFERENT` | The key, reference, codes, facility or event time are not those of the original |
+| `CORRECTION_OUT_OF_ORDER` | This number or a higher one was already received. Missing numbers are allowed |
+| `INVALID_CORRECTION` | A value is missing or not valid |
+| `FACILITY_NOT_ALLOWED_FOR_SENDER` | The sender may no longer speak for this facility |
+| `UNSUPPORTED_CONTRACT` | This organisation does not accept the version |
+
+Both versions are accepted as installed. In **Policy settings**, each version can be switched off (1 = yes, 0 = no), with approval by a second person. A message received before that still gets its answer when it is repeated.
+
 ## Limits
 
 - One authority address per installation.
 - A correction is sent by the system only where that was approved for the recipient (see *Corrections*). Otherwise tell the authority yourself.
-- Our own national intake does not take corrections (version 1.1) yet: it refuses them. Between two installations of this system, keep corrections *Sent by a person*.
+- Version 1.1 works between two installations of this system. Any other recipient must first agree to it.
 - Receiving a notification does not open a case, because the message identifies no person.

@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { Async, Field, Notice, Pager, Section, StatusBadge, Table, useAction, when } from '../components/ui';
+import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
 import { reasonText } from '../codes';
 import { label, STATE_LABELS } from '../labels';
 import { useSession } from '../session';
 
 interface Intake { intakeId: string; sender: string; notificationReference: string | null; codeSystem: string | null; codeVersion: string | null; conditionCode: string | null; facilityOfficialCode: string | null; eventTime: string | null;
-  classification: string | null; deadline: string | null; legalBasis: string | null; facilityVerified: boolean; state: string; problems: string[]; correctable: boolean; receiptRef: string | null; receivedAt: string; decisionReason: string | null }
+  classification: string | null; deadline: string | null; legalBasis: string | null; facilityVerified: boolean; state: string; problems: string[]; correctable: boolean; receiptRef: string | null; receivedAt: string; decisionReason: string | null;
+  classificationNow?: string | null; withdrawn?: boolean; corrections?: Correction[] }
+interface Correction { number: number; kind: string; classification: string | null; receivedAt: string; receiptRef: string }
+interface Summary { counted: number; byClassification: Record<string, number>; corrected: number; withdrawn: number; held: number }
 
 const I = '/surveillance/notification-intake';
 const STATES = ['HELD', 'ACCEPTED', 'REJECTED'] as const;
@@ -18,19 +22,27 @@ export function NotificationIntake() {
   const { t, lang } = useSession();
   const [state, setState] = useState('HELD');
   const [open, setOpen] = useState<Intake | null>(null);
+  const [shown, setShown] = useState<Intake | null>(null);
+  const totals = useLoad(() => api<Summary>('GET', `${I}/summary`), []);
+  const now = (i: Intake) => (i.withdrawn ? <StatusBadge text={t('niWithdrawn')} tone="neutral" /> : <>{i.classificationNow ?? i.classification ? label(STATE_LABELS, i.classificationNow ?? i.classification ?? '', lang) : '—'}{i.corrections?.length ? <> <StatusBadge text={t('niCorrected')} tone="info" /></> : null}</>);
   const list = usePagedList<Intake>(`${I}${state ? `?state=${state}` : ''}`);
   return (
     <Section title={t('niTitle')}>
       <p className="muted">{t('niHelp')}</p>
-      <Field label={t('niShow')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setOpen(null); }}><option value="">{t('filterAll')}</option>{STATES.map((s) => <option key={s} value={s}>{t(`nis.${s}` as Key)}</option>)}</select>}</Field>
+      {totals.data?.byClassification && <p>{t('niTotals', { n: String(totals.data.counted), corrected: String(totals.data.corrected), withdrawn: String(totals.data.withdrawn) })}{Object.entries(totals.data.byClassification).map(([k, n]) => ` ${label(STATE_LABELS, k, lang)}: ${n}.`)}</p>}
+      <Field label={t('niShow')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setOpen(null); setShown(null); }}><option value="">{t('filterAll')}</option>{STATES.map((s) => <option key={s} value={s}>{t(`nis.${s}` as Key)}</option>)}</select>}</Field>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('niNone')}</p> : (
-        <Table paged caption={t('niTitle')} head={[t('niReference'), t('sigCondition'), t('niFacility'), t('niReceived'), t('status'), t('niProblems'), t('actions')]}
-          rows={rows.map((i) => [i.notificationReference ?? '—', i.conditionCode ?? '—', <span key="f">{i.facilityOfficialCode ?? '—'}{!i.facilityVerified && i.facilityOfficialCode && !i.problems.includes('FACILITY_UNKNOWN') && <> <StatusBadge text={t('niUnverified')} tone="warning" /></>}</span>, when(i.receivedAt, lang),
+        <Table paged caption={t('niTitle')} head={[t('niReference'), t('sigCondition'), t('niFacility'), t('niReceived'), t('niNow'), t('status'), t('niProblems'), t('actions')]}
+          rows={rows.map((i) => [i.notificationReference ?? '—', i.conditionCode ?? '—', <span key="f">{i.facilityOfficialCode ?? '—'}{!i.facilityVerified && i.facilityOfficialCode && !i.problems.includes('FACILITY_UNKNOWN') && <> <StatusBadge text={t('niUnverified')} tone="warning" /></>}</span>, when(i.receivedAt, lang), <span key="n">{now(i)}</span>,
             <StatusBadge key="s" text={t(`nis.${i.state}` as Key)} tone={i.state === 'ACCEPTED' ? 'success' : i.state === 'HELD' ? 'warning' : 'danger'} />,
             i.problems.map((x) => reasonText(x, lang)).join('; ') || '—',
-            i.state === 'HELD' ? <button key="a" type="button" className="btn small" onClick={() => setOpen(i)}>{t('niReview')}</button> : i.receiptRef ?? ''])} />)}</Async>
+            i.state === 'HELD' ? <button key="a" type="button" className="btn small" onClick={() => setOpen(i)}>{t('niReview')}</button> : <span key="r">{i.receiptRef ?? ''}{i.corrections?.length ? <> <button type="button" className="btn small" onClick={() => setShown(i)}>{t('niHistory')}</button></> : null}</span>])} />)}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />
-      {open && <Review key={open.intakeId} item={open} onDone={() => { setOpen(null); list.reload(); }} />}
+      {open && <Review key={open.intakeId} item={open} onDone={() => { setOpen(null); list.reload(); totals.reload(); }} />}
+      {shown && <div role="group" aria-label={t('niHistoryOf')}><h3>{t('niHistoryOf')}: {shown.notificationReference}</h3>
+        <Table caption={t('niHistoryOf')} head={[t('niMessage'), t('niSaid'), t('niReceived'), t('notReceipt')]}
+          rows={[[t('niFirst'), shown.classification ? label(STATE_LABELS, shown.classification, lang) : '—', when(shown.receivedAt, lang), shown.receiptRef ?? '—'],
+            ...(shown.corrections ?? []).map((c) => [`${t('ncWhat')} ${c.number}`, c.classification ? label(STATE_LABELS, c.classification, lang) : t('niWithdrawn'), when(c.receivedAt, lang), c.receiptRef])]} /></div>}
     </Section>
   );
 }

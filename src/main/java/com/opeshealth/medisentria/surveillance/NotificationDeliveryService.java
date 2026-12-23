@@ -122,7 +122,7 @@ public class NotificationDeliveryService {
             Claim c = tx.execute(s -> claim(p, id));
             if (c == null) continue;
             NotificationSender.Outcome o;
-            try { o = sender.send(c.key(), c.payload()); } catch (RuntimeException ex) { o = NotificationSender.Outcome.retry(null, "UNREACHABLE"); }
+            try { o = sender.send(c.key(), c.payload()); } catch (RuntimeException ex) { o = NotificationSender.Outcome.retry(null, "AUTHORITY_UNREACHABLE"); }
             NotificationSender.Outcome result = o;
             tx.executeWithoutResult(s -> complete(p, c, result));
             attempted++;

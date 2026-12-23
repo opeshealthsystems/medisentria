@@ -42,6 +42,9 @@ services:
       APP_AUTH_ISSUER: ${AUTH_ISSUER:?set in .env}
       APP_AUTH_JWKS_URI: ${AUTH_JWKS_URI:?set in .env}
       APP_PLATFORM_REGISTER_TENANT_ID: ${PLATFORM_REGISTER_TENANT_ID:-}
+    # Keys for sending disease notifications (docs/release/notification-delivery.md); an empty folder unless sending is set up.
+    volumes:
+      - ${NOTIFY_SECRETS_DIR:-./notify-secrets}:/run/notify:ro
     depends_on:
       migrate: { condition: service_completed_successfully }
     restart: unless-stopped

@@ -851,6 +851,71 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(page.getByText('No data yet')).toBeVisible(); // missing latency is never shown as zero
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test('where sending is set up, a notification is queued, sent and shown with its receipt; where it is not, the page stays manual', async ({ page }) => {
+    const draft = { ...notification, state: 'DRAFT', route: null, overdue: false, sendingConfigured: true, delivery: null as unknown };
+    const queued = { state: 'QUEUED', attempts: 0, maxAttempts: 8, nextAttemptAt: null, reason: null, authorityReason: null };
+    let now: Record<string, unknown> = draft; const posted: unknown[] = [];
+    const send = { ...handlers,
+      '/api/v1/surveillance/notifications$': (r: Route) => r.fulfill({ json: [now] }),
+      '/api/v1/surveillance/notifications/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: now }),
+      '/api/v1/surveillance/notifications/[0-9a-f-]{36}/dispatch$': (r: Route) => { posted.push(r.request().postDataJSON()); now = { ...draft, delivery: queued }; return r.fulfill({ json: now }); },
+      '/api/v1/surveillance/notification-deliveries$': (r: Route) => { now = { ...draft, state: 'ACKNOWLEDGED', route: 'DIRECT', receiptRef: 'NAT-77', delivery: { ...queued, state: 'DELIVERED', attempts: 1 } }; return r.fulfill({ json: { attempted: 1, delivered: 1, held: 0, refused: 0, unanswered: 0, stillWaiting: 0 } }); } };
+    await stub(page, [...caps, 'surveillance.notifications.send'], send);
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/notifications/records/${ID}`);
+    await expect(page.getByText('This system does not transmit notifications.')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Record as sent' })).toBeVisible(); // by hand stays possible
+    await page.getByRole('button', { name: 'Send to the authority' }).click();
+    await expect(page.getByText('Queued to send')).toBeVisible();
+    expect(posted).toEqual([{ route: 'DIRECT' }]);
+    await page.getByRole('button', { name: 'Send waiting messages now' }).click();
+    await expect(page.getByText('Delivered, receipt received')).toBeVisible();
+    await expect(page.getByText('NAT-77')).toBeVisible();
+    now = { ...draft, delivery: { ...queued, state: 'REFUSED', attempts: 1, reason: 'REFUSED_BY_AUTHORITY', authorityReason: 'FACILITY_UNKNOWN' } };
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.reload();
+    await expect(page.getByText('the facility code is not in the register')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Try sending again' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.goto('/surveillance/notifications');
+    await expect(page.getByRole('table', { name: 'Notifications' })).toContainText('Refused by the authority');
+    await expect(page.getByLabel('Status').locator('option', { hasText: 'Refused or not delivered' })).toHaveCount(1);
+    now = { ...draft, sendingConfigured: false };
+    await page.reload();
+    await expect(page.getByText('This system does not transmit them.')).toBeVisible();
+    await expect(page.getByLabel('Status').locator('option', { hasText: 'Refused or not delivered' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Send waiting messages now' })).toHaveCount(0);
+    await page.goto(`/surveillance/notifications/records/${ID}`);
+    await expect(page.getByText('This system does not transmit notifications.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Record as sent' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send to the authority' })).toHaveCount(0);
+  });
+  test('a reviewer accepts a held message from another system with a corrected facility, and can only reject an unusable one', async ({ page }) => {
+    const held = { intakeId: ID, sender: 'client-1', notificationReference: 'ref-1', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'A00', facilityOfficialCode: 'OLD-1', eventTime: '2026-01-02T10:00:00Z', classification: 'CONFIRMED',
+      deadline: '2026-01-03T10:00:00Z', legalBasis: 'basis', facilityVerified: false, state: 'HELD', problems: ['FACILITY_UNKNOWN'], correctable: true, receiptRef: null, receivedAt: '2026-01-02T11:00:00Z', decisionReason: null };
+    const bad = { ...held, intakeId: EP2, notificationReference: 'ref-2', conditionCode: null, problems: ['INVALID_CONDITION'], correctable: false };
+    let sent: unknown = null; const asked: string[] = [];
+    const intake = { ...handlers,
+      '/api/v1/surveillance/notification-intake$': (r: Route) => { asked.push(new URL(r.request().url()).search); return r.fulfill({ json: sent ? [bad] : [held, bad] }); },
+      '/api/v1/surveillance/notification-intake/[0-9a-f-]{36}/decision$': (r: Route) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { ...held, state: 'ACCEPTED', receiptRef: 'receipt:1' } }); } };
+    await stub(page, [...caps, 'surveillance.notifications.intake'], intake);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/notifications');
+    const table = page.getByRole('table', { name: 'Received from other systems' });
+    await expect(table).toContainText('the facility code is not in the register');
+    expect(asked[0]).toContain('state=HELD');
+    await table.getByRole('row', { name: /ref-2/ }).getByRole('button', { name: 'Review' }).click();
+    await expect(page.getByText('it can only be rejected')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Accept and give a receipt' })).toHaveCount(0);
+    await table.getByRole('row', { name: /ref-1/ }).getByRole('button', { name: 'Review' }).click();
+    await page.getByLabel('Correct facility code').fill('NEW-1');
+    await expect(page.getByRole('button', { name: 'Accept and give a receipt' })).toBeDisabled(); // a reason is needed
+    await page.getByLabel('Reason for the decision').fill('FACILITY_CONFIRMED');
+    await page.getByRole('button', { name: 'Accept and give a receipt' }).click();
+    await expect(table.getByRole('row', { name: /ref-1/ })).toHaveCount(0);
+    expect(sent).toEqual({ decision: 'ACCEPT', reasonCode: 'FACILITY_CONFIRMED', facilityOfficialCode: 'NEW-1', conditionCode: null });
+    expect(new URL(page.url()).search).toBe('');
+  });
   test('case definitions are versioned: the version in force is marked and a proposal carries its criteria', async ({ page }) => {
     const pol = (v: number, state: string, effective: boolean) => ({ policyId: `00000000-0000-4000-8000-00000000000${v}`, codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', notifyWithinHours: 24,
       legalBasis: 'basis', episodeWindowDays: 21, proposedBy: 'author', state, definitionVersion: v, criteria: `Criteria version ${v}`, effective });

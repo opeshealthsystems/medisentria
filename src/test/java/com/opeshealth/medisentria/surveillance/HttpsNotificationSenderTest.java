@@ -75,7 +75,7 @@ class HttpsNotificationSenderTest {
         assertEquals("CREDENTIAL_REFUSED", answer(401, "", Map.of()).reason());
         assertEquals("UNEXPECTED_ANSWER", answer(404, "", Map.of()).reason());
         assertEquals("REDIRECTED", answer(307, "", Map.of("Location", "http://127.0.0.1:1/elsewhere")).reason());
-        assertEquals("UNREACHABLE", sender("http://127.0.0.1:1/x", TOKEN, true).send(KEY, "{}").reason());
+        assertEquals("AUTHORITY_UNREACHABLE", sender("http://127.0.0.1:1/x", TOKEN, true).send(KEY, "{}").reason());
     }
 
     @Test void aSlowAnswerIsCutOffEvenWhenItTricklesIn(@TempDir Path dir) throws Exception {

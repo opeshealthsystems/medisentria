@@ -80,7 +80,7 @@ final class HttpsNotificationSender implements NotificationSender {
         if (!blank(credentials.bearer()) || !blank(credentials.bearerFile())) {
             try { request.header("Authorization", "Bearer " + bearer()); } catch (IOException ex) { return Outcome.retry(null, "CREDENTIAL_MISSING"); }
         }
-        try { if (!allowPrivate && !OutboundAddress.isPublic(endpoint.getHost())) return Outcome.retry(null, "ADDRESS_NOT_ALLOWED"); } catch (UnknownHostException ex) { return Outcome.retry(null, "UNREACHABLE"); }
+        try { if (!allowPrivate && !OutboundAddress.isPublic(endpoint.getHost())) return Outcome.retry(null, "ADDRESS_NOT_ALLOWED"); } catch (UnknownHostException ex) { return Outcome.retry(null, "AUTHORITY_UNREACHABLE"); }
         // The request timeout stops at the answer's headers; the wait on the future also bounds an answer that trickles in.
         CompletableFuture<HttpResponse<byte[]>> call = http.sendAsync(request.build(), info -> new Bounded());
         try { return read(call.get(timeout.toMillis() + 500, TimeUnit.MILLISECONDS), key);
@@ -92,7 +92,7 @@ final class HttpsNotificationSender implements NotificationSender {
                 if (t instanceof TooLarge) return Outcome.retry(null, "INVALID_RECEIPT");
                 if (t instanceof SSLException) return Outcome.retry(null, "SECURE_CONNECTION_FAILED");
             }
-            return Outcome.retry(null, "UNREACHABLE");
+            return Outcome.retry(null, "AUTHORITY_UNREACHABLE");
         }
     }
 

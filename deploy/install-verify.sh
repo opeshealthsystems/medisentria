@@ -69,6 +69,17 @@ check "only the web server is reachable from outside" "$(docker ps -f name=medis
 check "the API refuses an unsigned caller" "$(code "$url/api/v1/foundation/access/me")" 401
 check "plain http is redirected" "$(code "http://$domain/")" 301
 
+# Accounts for citizens: refused while undecided, then switched on in the running installation, tried like a person would, and closed again.
+set_to decisions.env CITIZEN_SIGN_IN package
+check "citizens' accounts need two decisions" "$(./install.sh install 2>&1 | grep -Ec '^  - CITIZEN_(SELF_REGISTRATION|SECOND_FACTOR)' || true)" 2
+set_to decisions.env CITIZEN_SELF_REGISTRATION yes; set_to decisions.env CITIZEN_SECOND_FACTOR required; ./install.sh install >/dev/null
+python3 signin/verify-signin.py citizen "$work/citizen.json" "$url"
+check "the web app knows the citizens' own sign-in" "$(curl -sk --noproxy '*' --resolve "$domain:443:127.0.0.1" "$url/config.js" | grep -c 'citizenOidcIssuer: "https://medisentria.test/auth/realms/medisentria-citizens"')" 1
+check "a citizen is not among the staff accounts" "$(./accounts.sh list | grep -c invented.citizen || true) $(./accounts.sh --citizens list | grep -c '^invented.citizen,.*,true,true')" "0 1"
+set_to decisions.env CITIZEN_SELF_REGISTRATION no; ./install.sh install >/dev/null
+python3 signin/verify-signin.py citizen-closed "$work/citizen.json" "$url"
+for path in admin account registrations; do check "closed for citizens too: $path" "$(code "$url/auth/realms/medisentria-citizens/$path")" 404; done
+
 settings_before="$(sha256sum < "$h/medisentria.env")"; grants_before="$(sql medisentria 'select count(*) from access_grant')"
 ./install.sh install >/dev/null
 check "installing again changes no secret" "$(sha256sum < "$h/medisentria.env")" "$settings_before"

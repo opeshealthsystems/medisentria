@@ -1,13 +1,12 @@
 package com.opeshealth.medisentria.surveillance;
 
+import com.opeshealth.medisentria.foundation.BoundedBody;
 import com.opeshealth.medisentria.foundation.OutboundAddress;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.net.http.*;
-import java.nio.ByteBuffer;
 import java.nio.file.*;
 import java.security.KeyStore;
 import java.time.Duration;
@@ -82,14 +81,14 @@ final class HttpsNotificationSender implements NotificationSender {
         }
         try { if (!allowPrivate && !OutboundAddress.isPublic(endpoint.getHost())) return Outcome.retry(null, "ADDRESS_NOT_ALLOWED"); } catch (UnknownHostException ex) { return Outcome.retry(null, "AUTHORITY_UNREACHABLE"); }
         // The request timeout stops at the answer's headers; the wait on the future also bounds an answer that trickles in.
-        CompletableFuture<HttpResponse<byte[]>> call = http.sendAsync(request.build(), info -> new Bounded());
+        CompletableFuture<HttpResponse<byte[]>> call = http.sendAsync(request.build(), info -> new BoundedBody(NotificationContract.MAX_BYTES));
         try { return read(call.get(timeout.toMillis() + 500, TimeUnit.MILLISECONDS), key);
         } catch (TimeoutException ex) { call.cancel(true); return Outcome.retry(null, "TIMED_OUT");
         } catch (InterruptedException ex) { call.cancel(true); Thread.currentThread().interrupt(); return Outcome.retry(null, "NO_ANSWER");
         } catch (ExecutionException ex) {
             for (Throwable t = ex.getCause(); t != null; t = t.getCause()) {
                 if (t instanceof HttpTimeoutException) return Outcome.retry(null, "TIMED_OUT");
-                if (t instanceof TooLarge) return Outcome.retry(null, "INVALID_RECEIPT");
+                if (t instanceof BoundedBody.TooLarge) return Outcome.retry(null, "INVALID_RECEIPT");
                 if (t instanceof SSLException) return Outcome.retry(null, "SECURE_CONNECTION_FAILED");
             }
             return Outcome.retry(null, "AUTHORITY_UNREACHABLE");
@@ -111,24 +110,5 @@ final class HttpsNotificationSender implements NotificationSender {
         if (s == 401 || s == 403) return Outcome.retry(s, "CREDENTIAL_REFUSED");
         if (REFUSED.contains(s)) return new Outcome(Kind.REFUSED, s, null, "REFUSED_BY_AUTHORITY", NotificationContract.refusalReason(r.body()));
         return Outcome.retry(s, s >= 500 || s == 408 || s == 425 || s == 429 ? "AUTHORITY_UNAVAILABLE" : "UNEXPECTED_ANSWER");
-    }
-
-    private static final class TooLarge extends IOException { TooLarge() { super("Answer too large"); } }
-    /** Collects at most MAX_BYTES of the answer, then gives up. */
-    private static final class Bounded implements HttpResponse.BodySubscriber<byte[]> {
-        private final CompletableFuture<byte[]> done = new CompletableFuture<>();
-        private final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        private Flow.Subscription subscription;
-        @Override public CompletionStage<byte[]> getBody() { return done; }
-        @Override public void onSubscribe(Flow.Subscription s) { subscription = s; s.request(Long.MAX_VALUE); }
-        @Override public void onNext(List<ByteBuffer> items) {
-            for (ByteBuffer b : items) {
-                if (done.isDone()) return;
-                if (out.size() + b.remaining() > NotificationContract.MAX_BYTES) { subscription.cancel(); done.completeExceptionally(new TooLarge()); return; }
-                byte[] chunk = new byte[b.remaining()]; b.get(chunk); out.write(chunk, 0, chunk.length);
-            }
-        }
-        @Override public void onError(Throwable t) { done.completeExceptionally(t); }
-        @Override public void onComplete() { done.complete(out.toByteArray()); }
     }
 }

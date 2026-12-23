@@ -53,6 +53,7 @@ Lucide, 24, stroke 1.8. Home, shield with tick (vaccines), speech bubble (messag
 | Messages, one conversation, new | `/my-health/messages`, `/my-health/messages/:id`, `/my-health/messages/new` | write |
 | My area, one notice | `/my-health/area`, `/my-health/area/notices/:id` | read |
 | Me, who looked, correction, reminders, block | `/my-health/me` and below | |
+| Text messages: number, code, on or off | `/my-health/me/texts` | send me a code |
 | Checking a certificate | `/verify` (public) | |
 
 Staff work on the other side in "Citizen requests" and on the person's immunisation record (code, children).
@@ -62,17 +63,19 @@ Staff work on the other side in "Citizen requests" and on the person's immunisat
 | Risk | Decision |
 |---|---|
 | Someone else links to my record | A health centre checks the person, then gives a code: 8 characters, once, 7 days, stored only as a fingerprint. The date of birth must match. Five wrong tries lock the account for 24 hours |
-| A citizen account reaches staff functions | Its sign-in carries only the citizen permission; staff addresses refuse it before any check of roles |
+| A citizen account reaches staff functions | Its sign-in carries only the mark of a citizen; staff addresses refuse it before any check of roles, and one that is both staff and citizen is refused everywhere |
 | Reading another person | Everything is looked up from the linked person; an id that is not theirs reads as not found |
 | A lost phone | A new code replaces the old link at once; the person can block a certificate |
 | Data left on a phone | Nothing is kept unless the person turns on "Keep on this phone"; only certificates are kept; signing out removes them |
+| A stranger's telephone is entered, or someone else reads the message | The number counts only after its code is typed; three codes a day per person and per number; the message names nobody and nothing about health |
+| Advice nobody checked | Only advice approved by a second person is shown, with its date |
 | Staff names shown to citizens | Role and place only |
 
 ## 7. Gap audit of the drawings, with decisions
 
 | # | Gap | Decision |
 |---|---|---|
-| 1 | "Reminders by SMS": there is no SMS service yet | Reminders in the app only. SMS is not offered until a service is connected |
+| 1 | "Reminders by SMS": there is no SMS service yet | Reminders in the app. Text messages are offered only where the operator configured a service; they say that a reminder waits, nothing about health |
 | 2 | "Send without my name" could not also appear under "My reports" | Said on the form: you will not see it in your list and nobody can answer |
 | 3 | "Compared with usual" could reveal small numbers | Words only, never a number; "Too few to show" below the platform's small-number limit |
 | 4 | Registered facilities have a code but no public name | A directory of centres kept by the immunisation officer |

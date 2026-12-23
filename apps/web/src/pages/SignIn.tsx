@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical, KeyRound, LifeBuoy, LogIn, LogOut, ShieldCheck, UserPlus, XCircle } from 'lucide-react';
 import { Field, Form, Notice, type NoticeKind } from '../components/ui';
 import { LanguageSwitch, usePub, usePublicTitle } from '../components/PublicShell';
@@ -7,7 +7,8 @@ import { Logo } from '../components/Seal';
 import { SentinelScene } from '../components/SentinelScene';
 import { useAuthText } from '../authText';
 import { useSession } from '../session';
-import { RETURN_KEY, beginSignIn, completeSignIn, isLocalTestIssuer, oidcConfigured, tokenPasteAllowed } from '../oidc';
+import { RETURN_KEY, beginSignIn, completeSignIn, isLocalTestIssuer, oidcConfigured, oidcIssuer, setCitizenSession, tokenPasteAllowed } from '../oidc';
+import { CITIZEN_PATH, inCitizenApp } from '../routes';
 import '../auth.css';
 
 /** One-shot message left for the sign-in page by an earlier action (session expiry or sign-out). Read once, then cleared. */
@@ -37,16 +38,21 @@ export function SignIn({ onCallbackDone }: { onCallbackDone?: () => void } = {})
   const [bad, setBad] = useState(false);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const oidc = oidcConfigured();
+  // Where the person was going decides which sign-in starts: citizens may have their own.
+  const [asked] = useState(() => new URLSearchParams(window.location.search)), back = asked.get('returnTo'), citizen = inCitizenApp((back ?? '').split('?')[0]);
+  // Back from the citizens' own sign-out, or from a sign-in they gave up: this page is for staff, so take them home to their app.
+  const [home] = useState(() => !back && !asked.has('code') && inCitizenApp(sessionStorage.getItem(RETURN_KEY) ?? ''));
+  useEffect(() => { if (home) sessionStorage.removeItem(RETURN_KEY); }, [home]);
+  const oidc = oidcConfigured(citizen);
   const tokenPaste = !oidc && tokenPasteAllowed();
-  const testProvider = oidc && isLocalTestIssuer();
+  const testProvider = oidc && isLocalTestIssuer(oidcIssuer(citizen));
   usePublicTitle(t('signInTitle'));
   const [notice] = useState<Notice1>(readNotice);
   useEffect(() => { sessionStorage.removeItem('medisentria.notice'); }, []);
   useEffect(() => {
     // Returning from the identity provider: exchange the one-time code once, then drop it from the address bar.
     const params = new URLSearchParams(window.location.search);
-    if (!oidc || !params.has('code')) return;
+    if (!(oidc || oidcConfigured(true)) || !params.has('code')) return;
     window.history.replaceState(null, '', window.location.pathname);
     setBusy(true);
     completeSignIn(params).then((tok) => { if (signIn(tok)) onCallbackDone?.(); else setFailed(true); }).catch(() => setFailed(true)).finally(() => setBusy(false));
@@ -54,10 +60,10 @@ export function SignIn({ onCallbackDone }: { onCallbackDone?: () => void } = {})
   }, []);
   const start = () => {
     setFailed(false); setBusy(true);
-    const back = new URLSearchParams(window.location.search).get('returnTo');
     if (back) sessionStorage.setItem(RETURN_KEY, back);
-    beginSignIn().catch(() => { setFailed(true); setBusy(false); });
+    beginSignIn({ citizen }).catch(() => { setFailed(true); setBusy(false); });
   };
+  if (home) return <Navigate to={CITIZEN_PATH} replace />;
   const icon = { size: 20, 'aria-hidden': true, focusable: false } as const;
   return (
     <div className="auth">
@@ -92,7 +98,7 @@ export function SignIn({ onCallbackDone }: { onCallbackDone?: () => void } = {})
             <div className="test-box">
               <span className="auth-tag"><KeyRound size={14} aria-hidden="true" focusable="false" /> {a('auth.testOnly')}</span>
               <p className="auth-lead"><strong>{p('pub.siTokenTitle')}.</strong> {a('auth.tokenLead')}</p>
-              <Form busy={false} submitLabel={t('signIn')} onSubmit={() => setBad(!signIn(token))}>
+              <Form busy={false} submitLabel={t('signIn')} onSubmit={() => { setCitizenSession(citizen); setBad(!signIn(token)); }}>
                 <Field label={t('token')}>{(id) => <textarea id={id} rows={4} value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} required />}</Field>
               </Form>
             </div>

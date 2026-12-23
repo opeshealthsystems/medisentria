@@ -10,11 +10,17 @@ export interface RuntimeConfig {
   oidcIssuer: string;
   /** The public client id registered with that issuer (no secret: sign-in uses PKCE). */
   oidcClientId: string;
+  /** Citizens only (the app at /my-health): their own issuer, when it is not the staff one. Empty means the same issuer. */
+  citizenOidcIssuer: string;
+  /** Citizens only: the client id. Empty means medisentria-citizen with a separate issuer, otherwise the staff client. */
+  citizenOidcClientId: string;
+  /** Citizens only: what is asked of the issuer. A provider that marks citizens by a role or group may know no citizen permission. */
+  citizenOidcScope: string;
   /** Where the server API lives. Empty means the same address as the app (the usual case, behind one reverse proxy). Otherwise an https address with no trailing slash. */
   apiBase: string;
 }
 
-export const DEFAULT_CONFIG: RuntimeConfig = { oidcIssuer: '', oidcClientId: 'medisentria-web', apiBase: '' };
+export const DEFAULT_CONFIG: RuntimeConfig = { oidcIssuer: '', oidcClientId: 'medisentria-web', citizenOidcIssuer: '', citizenOidcClientId: '', citizenOidcScope: 'openid citizen:self', apiBase: '' };
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** An https address, or http only on this machine; no query, fragment or credentials; no trailing slash. */
@@ -27,6 +33,8 @@ function cleanOrigin(value: string, allowPath: boolean): string | null {
   return (allowPath ? u.origin + u.pathname : u.origin).replace(/\/+$/, '');
 }
 
+/** Staff permissions are never asked for a citizen, whatever the file says. */
+const SCOPE = /^openid( [A-Za-z0-9._~:/-]{1,100}){0,10}$/, STAFF = /(^| )(foundation|surveillance):(read|write)( |$)/;
 const CLIENT_ID = /^[A-Za-z0-9._~:-]{1,128}$/;
 
 export interface Resolved { config: RuntimeConfig; problems: string[] }
@@ -46,6 +54,19 @@ export function resolveConfig(file: unknown, env: Record<string, unknown> = {}):
   const client = pick('oidcClientId', 'VITE_OIDC_CLIENT_ID');
   if (typeof client === 'string' && client.trim() !== '') {
     if (CLIENT_ID.test(client.trim())) config.oidcClientId = client.trim(); else problems.push('oidcClientId has characters that are not allowed');
+  }
+  const own = pick('citizenOidcIssuer', 'VITE_CITIZEN_OIDC_ISSUER');
+  if (typeof own === 'string' && own.trim() !== '') {
+    const ok = cleanOrigin(own.trim(), true);
+    if (ok) config.citizenOidcIssuer = ok; else problems.push('citizenOidcIssuer must be an https address (http only on this machine) with no query or credentials');
+  }
+  const app = pick('citizenOidcClientId', 'VITE_CITIZEN_OIDC_CLIENT_ID');
+  if (typeof app === 'string' && app.trim() !== '') {
+    if (CLIENT_ID.test(app.trim())) config.citizenOidcClientId = app.trim(); else problems.push('citizenOidcClientId has characters that are not allowed');
+  }
+  const scope = pick('citizenOidcScope', 'VITE_CITIZEN_OIDC_SCOPE');
+  if (typeof scope === 'string' && scope.trim() !== '') {
+    if (SCOPE.test(scope.trim()) && !STAFF.test(scope.trim())) config.citizenOidcScope = scope.trim(); else problems.push('citizenOidcScope must start with openid and hold no staff permission');
   }
   const base = f.apiBase;
   if (typeof base === 'string' && base.trim() !== '') {

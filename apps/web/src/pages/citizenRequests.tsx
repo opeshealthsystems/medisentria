@@ -7,6 +7,7 @@ import { useSession } from '../session';
 import type { Centre, Conversation } from '../citizen/model';
 import { vaccine, weekday, words as citizenWords, type Word } from '../citizen/words';
 import type { Key } from '../i18n';
+import { reasonText } from '../codes';
 
 const R = '/community/citizen-requests', NS = 'community.citizen-requests';
 type Message = Conversation['messages'][number];
@@ -24,7 +25,7 @@ export function CitizenRequestsWorkspace() {
   const { can } = useSession(), { t } = useBoth();
   return (
     <Page areaKey="communityCitizenRequests" kind="workspace" title={t('nav.communityCitizenRequests')} description={t('desc.communityCitizenRequests')}>
-      {can(`${NS}.read`) && <Inbox />}{can(`${NS}.concerns`) && <Concerns />}{can(`${NS}.read`) && <Centres />}{(can(`${NS}.notices.propose`) || can(`${NS}.notices.decide`)) && <Notices />}
+      {can(`${NS}.read`) && <Inbox />}{can(`${NS}.concerns`) && <Concerns />}{can(`${NS}.read`) && <Centres />}{can(`${NS}.read`) && <Texts />}{(can(`${NS}.notices.propose`) || can(`${NS}.notices.decide`)) && <><Notices /><HealthTexts /></>}
     </Page>
   );
 }
@@ -81,6 +82,37 @@ function Notices() {
       {decide && <Field label={t('grantApproval')}>{(id) => <input id={id} value={ref} pattern={REF} onChange={(e) => setRef(e.target.value)} />}</Field>}
       <Async load={list}>{(d) => (rowsOf(d).length === 0 ? <p className="muted">{t('crNone')}</p> : <Table paged caption={t('crNotices')} head={[t('crTitle'), t('crText'), t('crUntil'), t('status'), t('actions')]} rows={rowsOf(d).map((n) => [lang === 'fr' ? n.titleFr : n.titleEn, lang === 'fr' ? n.bodyFr : n.bodyEn, n.validUntil, <StatusBadge key="s" text={t(`crN${n.state}` as Key)} tone={n.state === 'APPROVED' ? 'success' : n.state === 'PROPOSED' ? 'info' : 'neutral'} />, decide ? <span key="a" className="row-actions">{n.state === 'PROPOSED' && n.proposedBy !== subject && <><button type="button" className="btn small" disabled={!ref || step.busy} onClick={() => void act(n.noticeId, 'APPROVED')}>{t('approve')}</button><button type="button" className="btn small" disabled={!ref || step.busy} onClick={() => void act(n.noticeId, 'REJECTED')}>{t('reject')}</button></>}{n.state === 'APPROVED' && <button type="button" className="btn small" disabled={!ref || step.busy} onClick={() => void act(n.noticeId, 'WITHDRAWN')}>{t('crWithdraw')}</button>}</span> : ''])} />)}</Async>
       {can(`${NS}.notices.propose`) && <Form busy={step.busy} submitLabel={t('crProposeNotice')} onSubmit={() => void save()}>{text('titleEn', 'crTitleEn')}{text('titleFr', 'crTitleFr')}{text('bodyEn', 'crBodyEn', true)}{text('bodyFr', 'crBodyFr', true)}<Field label={t('crRegion')} hint={t('crRegionHint')}>{(id) => <input id={id} value={f.regionCode} onChange={(e) => setF({ ...f, regionCode: e.target.value })} />}</Field><Field label={t('crUntil')}>{(id) => <input id={id} type="date" required value={f.validUntil} onChange={(e) => setF({ ...f, validUntil: e.target.value })} />}</Field></Form>}
+      {step.status}</Section>
+  );
+}
+interface HealthText { textId: string; kind: 'DISEASE' | 'VACCINE'; code: string; version: number; nameEn: string; nameFr: string; tipsEn: string[]; tipsFr: string[]; specimen: boolean; proposedBy: string; proposedAt: string; state: string }
+const HT_TONE: Record<string, 'success' | 'info' | 'neutral'> = { IN_FORCE: 'success', PROPOSED: 'info' }, linesOf = (s: string) => s.split('\n').map((x) => x.trim()).filter(Boolean);
+/** Health advice and the names of diseases and vaccines, as citizens read them. */
+function HealthTexts() {
+  const { t, lang } = useBoth(), { can, subject } = useSession(), list = useLoad(() => api<HealthText[]>('GET', `${R}/advice`)), step = useAction(), key = useRequestKey(), empty = { kind: 'DISEASE' as HealthText['kind'], code: '', nameEn: '', nameFr: '', tipsEn: '', tipsFr: '' }, [f, setF] = useState(empty), [ref, setRef] = useState(''), fr = lang === 'fr', decide = can(`${NS}.notices.decide`), sick = f.kind === 'DISEASE';
+  const body = { ...f, tipsEn: sick ? linesOf(f.tipsEn) : [], tipsFr: sick ? linesOf(f.tipsFr) : [] }, uneven = body.tipsEn.length !== body.tipsFr.length;
+  const save = async () => { if (await step.run(() => api<HealthText[]>('POST', `${R}/advice`, { textId: key.forContent(f), ...body }))) { key.done(); setF(empty); list.reload(); } };
+  const act = async (id: string, state: string) => { if (await step.run(() => api<HealthText[]>('POST', `${R}/advice/${encodeURIComponent(id)}/decision`, { state, approvalRef: ref }))) list.reload(); };
+  const text = (k: 'code' | 'nameEn' | 'nameFr', label: Key, hint?: Key) => <Field label={t(label)} hint={hint && t(hint)}>{(id) => <input id={id} required maxLength={k === 'code' ? 60 : 80} pattern={k === 'code' ? '[A-Za-z0-9][A-Za-z0-9_.\\-]*' : undefined} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />}</Field>, tips = (k: 'tipsEn' | 'tipsFr', label: Key) => <Field label={t(label)} hint={t('crTipsHint')}>{(id) => <textarea id={id} rows={4} maxLength={1000} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />}</Field>;
+  return (
+    <Section title={t('crAdvice')}><p className="muted">{t('crAdviceSay')}</p>
+      {decide && <Field label={t('crAdviceApproval')}>{(id) => <input id={id} value={ref} pattern={REF} onChange={(e) => setRef(e.target.value)} />}</Field>}
+      <Async load={list}>{(d) => (rowsOf(d).length === 0 ? <p className="muted">{t('crNone')}</p> : <Table paged caption={t('crAdviceList')} head={[t('crCode2'), t('crShownName'), t('crTips'), t('status'), t('actions')]} rows={rowsOf(d).map((h) => [`${h.code} (${t(`crK${h.kind}` as Key)}, ${t('crVersion', { n: h.version })})`, fr ? h.nameFr : h.nameEn, <>{(fr ? h.tipsFr : h.tipsEn).map((x) => <div key={x}>{x}</div>)}{h.specimen && <b>{t('crSpecimen')}</b>}</>, <StatusBadge key="s" text={t(`crH${h.state}` as Key)} tone={HT_TONE[h.state] ?? 'neutral'} />,
+        <span key="a" className="row-actions">{decide && h.state === 'PROPOSED' && h.proposedBy !== subject && <><button type="button" className="btn small" disabled={!ref || step.busy} onClick={() => void act(h.textId, 'APPROVED')}>{t('approve')}</button><button type="button" className="btn small" disabled={!ref || step.busy} onClick={() => void act(h.textId, 'REJECTED')}>{t('reject')}</button></>}{decide && h.state === 'IN_FORCE' && <button type="button" className="btn small" disabled={!ref || step.busy} onClick={() => void act(h.textId, 'WITHDRAWN')}>{t('crWithdraw')}</button>}
+          {can(`${NS}.notices.propose`) && <button type="button" className="btn small" onClick={() => setF({ kind: h.kind, code: h.code, nameEn: h.nameEn, nameFr: h.nameFr, tipsEn: h.tipsEn.join('\n'), tipsFr: h.tipsFr.join('\n') })}>{t('crChange')}</button>}</span>])} />)}</Async>
+      {can(`${NS}.notices.propose`) && <Form busy={step.busy || uneven} submitLabel={t('crProposeText')} onSubmit={() => void save()}><Field label={t('crKind')}>{(id) => <select id={id} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as HealthText['kind'] })}>{(['DISEASE', 'VACCINE'] as const).map((k) => <option key={k} value={k}>{t(`crK${k}` as Key)}</option>)}</select>}</Field>{text('code', 'crCode2', 'crCodeHint')}{text('nameEn', 'crNameEn')}{text('nameFr', 'crNameFr')}{sick && <>{tips('tipsEn', 'crTipsEn')}{tips('tipsFr', 'crTipsFr')}{uneven && <p role="status">{t('crUneven')}</p>}</>}</Form>}
+      {step.status}</Section>
+  );
+}
+interface Delivery { available: boolean; sent: number; waiting: number; failures: { textId: string; at: string; reason: string; httpStatus: number | null }[] }
+/** Is the sending of text messages working? Counts and failures only: no number and no person. */
+function Texts() {
+  const { t, lang, when } = useBoth(), list = useLoad(() => api<Delivery>('GET', `${R}/texts`)), step = useAction();
+  const again = async (id: string) => { if (await step.run(() => api<Delivery>('POST', `${R}/texts/${encodeURIComponent(id)}/retry`, {}))) list.reload(); };
+  return (
+    <Section title={t('crTexts')}>
+      <Async load={list}>{(d) => <>{d.available ? <p>{t('crTextsCount', { sent: d.sent, waiting: d.waiting })}</p> : <p className="muted">{t('crTextsOff')}</p>}
+        {rowsOf(d.failures).length > 0 && <Table paged caption={t('crTextsFailed')} head={[t('crWhen'), t('crReason'), t('actions')]} rows={rowsOf(d.failures).map((x) => [when(x.at), `${reasonText(x.reason, lang)}${x.httpStatus ? ` (${x.httpStatus})` : ''}`, d.available ? <button key="a" type="button" className="btn small" disabled={step.busy} onClick={() => void again(x.textId)}>{t('crTryAgain')}</button> : ''])} />}</>}</Async>
       {step.status}</Section>
   );
 }

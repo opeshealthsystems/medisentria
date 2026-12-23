@@ -100,7 +100,23 @@ public enum Setting {
     FACILITY_MALARIA_WEEKLY("malaria.facility-report-weekly", "REPORTING", "YESNO", 0, 0, 1, false,
         "Facility malaria report: by week", "Rapport paludisme de la formation : par semaine",
         "When yes, facility malaria reports cover one ISO week (Monday to Sunday). When no, they cover one month. Reports already prepared do not change. Only monthly reports can become a government report.",
-        "Si oui, les rapports paludisme des formations couvrent une semaine ISO (du lundi au dimanche). Si non, ils couvrent un mois. Les rapports déjà préparés ne changent pas. Seuls les rapports mensuels peuvent devenir un rapport officiel.");
+        "Si oui, les rapports paludisme des formations couvrent une semaine ISO (du lundi au dimanche). Si non, ils couvrent un mois. Les rapports déjà préparés ne changent pas. Seuls les rapports mensuels peuvent devenir un rapport officiel."),
+    TEXT_LEAD_DAYS("citizen-texts.lead-days", "CITIZEN_TEXTS", "DAYS", 3, 0, 30, false,
+        "Text reminder: days before a dose is due", "Rappel par SMS : jours avant l’échéance d’une dose",
+        "A citizen who asked for text messages gets one this many days before a dose is due. The message names nobody and no vaccine.",
+        "Un citoyen qui a demandé les SMS en reçoit un ce nombre de jours avant l’échéance d’une dose. Le message ne nomme ni personne ni vaccin."),
+    TEXTS_A_WEEK("citizen-texts.most-per-week", "CITIZEN_TEXTS", "COUNT", 2, 1, 7, false,
+        "Text reminders: most per person in a week", "Rappels par SMS : maximum par personne et par semaine",
+        "Further reminders wait until the week allows another message.",
+        "Les autres rappels attendent que la semaine permette un nouveau message."),
+    TEXT_QUIET_FROM("citizen-texts.quiet-from-hour", "CITIZEN_TEXTS", "HOUR_OF_DAY", 20, 17, 23, false,
+        "Text reminders: no message from", "Rappels par SMS : aucun message à partir de",
+        "No reminder is sent from this hour of the evening, in the country’s time.",
+        "Aucun rappel n’est envoyé à partir de cette heure du soir, à l’heure du pays."),
+    TEXT_QUIET_UNTIL("citizen-texts.quiet-until-hour", "CITIZEN_TEXTS", "HOUR_OF_DAY", 8, 6, 12, false,
+        "Text reminders: no message before", "Rappels par SMS : aucun message avant",
+        "No reminder is sent before this hour of the morning, in the country’s time.",
+        "Aucun rappel n’est envoyé avant cette heure du matin, à l’heure du pays.");
 
     public final String key, group, unit, nameEn, nameFr, descriptionEn, descriptionFr;
     public final int defaultValue, floor, ceiling;

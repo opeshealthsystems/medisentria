@@ -17,7 +17,9 @@ class CitizenOfficeController {
     record ActBody(String state, String reference, UUID messageId, String body) { MessageCommand message() { return new MessageCommand(messageId, body); } }
     record NoticeDecision(String state, String approvalRef) {}
     private final CitizenOfficeService s;
-    CitizenOfficeController(CitizenOfficeService s) { this.s = s; }
+    private final HealthTextService health;
+    private final TextMessageService texts;
+    CitizenOfficeController(CitizenOfficeService s, HealthTextService health, TextMessageService texts) { this.s = s; this.health = health; this.texts = texts; }
 
     @GetMapping("/people/{id}") Link link(@AuthenticationPrincipal Jwt j, @PathVariable UUID id) { return s.link(Principal.from(j), id); }
     @PostMapping("/people/{id}/code") Code code(@AuthenticationPrincipal Jwt j, @PathVariable UUID id, @RequestBody CodeBody b) { return s.code(Principal.from(j), id, b.identityRef()); }
@@ -34,4 +36,9 @@ class CitizenOfficeController {
     @GetMapping("/notices") List<NoticeItem> notices(@AuthenticationPrincipal Jwt j) { return s.notices(Principal.from(j)); }
     @PostMapping("/notices") List<NoticeItem> propose(@AuthenticationPrincipal Jwt j, @RequestBody NoticeCommand b) { return s.propose(Principal.from(j), b); }
     @PostMapping("/notices/{id}/decision") List<NoticeItem> decideNotice(@AuthenticationPrincipal Jwt j, @PathVariable UUID id, @RequestBody NoticeDecision b) { return s.decideNotice(Principal.from(j), id, b.state(), b.approvalRef()); }
+    @GetMapping("/advice") List<HealthTextService.Version> advice(@AuthenticationPrincipal Jwt j) { return health.list(Principal.from(j)); }
+    @PostMapping("/advice") List<HealthTextService.Version> proposeAdvice(@AuthenticationPrincipal Jwt j, @RequestBody HealthTextService.Command b) { return health.propose(Principal.from(j), b); }
+    @PostMapping("/advice/{id}/decision") List<HealthTextService.Version> decideAdvice(@AuthenticationPrincipal Jwt j, @PathVariable UUID id, @RequestBody NoticeDecision b) { return health.decide(Principal.from(j), id, b.state(), b.approvalRef()); }
+    @GetMapping("/texts") TextMessageService.Delivery texts(@AuthenticationPrincipal Jwt j) { return texts.delivery(Principal.from(j)); }
+    @PostMapping("/texts/{id}/retry") TextMessageService.Delivery again(@AuthenticationPrincipal Jwt j, @PathVariable UUID id) { return texts.again(Principal.from(j), id); }
 }

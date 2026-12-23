@@ -65,6 +65,7 @@ The installer refuses to start while any of these is missing. Agree them in writ
 | Country profile (Cameroon is the default) and allowed backup regions | Owner with counsel |
 | Where encrypted backups and the outside copy of the audit trail are kept: another disk or a mounted remote folder, in an allowed country | Owner with the hosting provider |
 | Sign-in: the service in this package, or a provider you already have. **Cannot be changed later** | Owner |
+| Accounts for citizens: none, packaged or your own provider; self-registration and second factor ([citizen-sign-in.md](citizen-sign-in.md)). Can be changed later | Owner with the data protection officer |
 | Certificate: automatic (Let's Encrypt) or supplied by you | Technician |
 | The first two administrators: two different real people, each with a telephone and an authenticator application | Owner |
 | An operator (types) and a witness (watches; not one of the administrators), and the reference of the written decision | Owner |
@@ -137,6 +138,8 @@ There is no web page for accounts, on purpose. On the server:
 | Lost or new telephone | `deploy/accounts.sh new-code jean.dupont` |
 | Person leaves | `deploy/accounts.sh disable jean.dupont`, and an administrator revokes their access in the application |
 | Person changes facility | `deploy/accounts.sh move jean.dupont --facility FACILITY-NUMBER` |
+
+Accounts for the citizen app are separate: `deploy/accounts.sh --citizens ...`, see [citizen-sign-in.md](citizen-sign-in.md). Text messages to citizens are off unless set up: [text-messages.md](text-messages.md).
 
 Before a new password or code, confirm it is really that person by calling a number you already know. An account alone opens nothing: an administrator requests the role in the application with the **account ID** that `add` prints, and the other administrator approves. The facility number is the identifier of the facility in the application's facility register; staff without one facility (administrators, national staff) can be added without `--facility`.
 

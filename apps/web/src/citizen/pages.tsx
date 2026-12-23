@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Baby, Ban, Bell, CalendarDays, CircleCheck, CircleHelp, Eye, FileText, Flag, IdCard, LogOut, MapPin, MessageCircle, Pencil, Printer, ScanLine, SendHorizontal, ShieldCheck, Smartphone, Syringe, Users, ChevronRight } from 'lucide-react';
+import { Baby, Ban, Bell, CalendarDays, CircleCheck, CircleHelp, Eye, FileText, Flag, IdCard, LogOut, MapPin, MessageCircle, Pencil, Phone, Printer, ScanLine, SendHorizontal, ShieldCheck, Smartphone, Syringe, Users, ChevronRight } from 'lucide-react';
 import { explain } from '../api';
 import { useLoad } from '../components/useLoad';
 import { uuid } from '../components/ui';
@@ -9,7 +9,7 @@ import { CertificatePage, CertificatePhone, Germ } from '../certificates/Certifi
 import { design } from '../certificates/designs';
 import { useSession } from '../session';
 import { PUBLIC_PATHS } from '../routes';
-import { BASE, dueNow, get, isKeeping, keep, list, post, soon, useCitizen, type Access, type AreaData, type Card, type Centre, type Certificate, type Concern, type Conversation, type Correction, type Overview, type Preferences } from './model';
+import { BASE, dueNow, get, isKeeping, keep, list, post, soon, useCitizen, type Access, type AreaData, type Card, type Centre, type Certificate, type Concern, type Conversation, type Correction, type Overview, type Preferences, type Texts } from './model';
 import { Button, Choices, Fact, Field, Group, Icon, LinkButton, Loaded, Note, Row, Say, Screen, Sheet, Switch, useWords } from './kit';
 import { act, age, clock, day, disease, job, vaccine, weekday, type Word } from './words';
 
@@ -226,16 +226,16 @@ export function Area() {
       <Loaded of={load}>{(d) => <>
         {list(d.notices).slice(0, 1).map((n) => <Link key={n.noticeId} to={`${BASE}/area/notices/${n.noticeId}`} className="ca-notelink"><Note title={lang === 'fr' ? n.titleFr : n.titleEn}>{w('noticeOf', { d: day(n.publishedOn, lang) })}</Note></Link>)}
         <Field label={w('chooseRegion')}>{(p) => <select {...p} disabled={send.busy} value={d.region?.code ?? ''} onChange={(e) => void choose(e.target.value)}><option value="">{w('choose')}</option>{list(d.regions).map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}</select>}</Field>{send.note}
-        {d.region && <><Group title={w('thisMonth')}>{list(d.trends).map((t) => <Row key={t.conditionCode} title={disease(t.conditionCode, lang).name} tag={w(t.level as Word)} tone={t.level === 'HIGHER' ? 'wait' : t.level === 'LOWER' ? 'good' : 'plain'} to={`${BASE}/area/diseases/${encodeURIComponent(t.conditionCode)}`} />)}</Group><Say>{w('hidden')}</Say></>}
+        {d.region && <><Group title={w('thisMonth')}>{list(d.trends).map((t) => <Row key={t.conditionCode} title={disease(t.conditionCode, lang, d.advice).name} tag={w(t.level as Word)} tone={t.level === 'HIGHER' ? 'wait' : t.level === 'LOWER' ? 'good' : 'plain'} to={`${BASE}/area/diseases/${encodeURIComponent(t.conditionCode)}`} />)}</Group><Say>{w('hidden')}</Say></>}
         <Group title={w('notices')} plain>{list(d.notices).length === 0 ? <Say>{w('noNotices')}</Say> : <ul className="ca-list">{list(d.notices).map((n) => <Row key={n.noticeId} icon={Bell} title={lang === 'fr' ? n.titleFr : n.titleEn} say={day(n.publishedOn, lang)} to={`${BASE}/area/notices/${n.noticeId}`} />)}</ul>}</Group>
       </>}</Loaded>
     </Screen>
   );
 }
 export function DiseasePage() {
-  const w = useWords(), { lang } = useSession(), { code = '' } = useParams(), load = useLoad(() => get<AreaData>('/area')), t = list(load.data?.trends).find((x) => x.conditionCode === code), d = disease(code, lang);
+  const w = useWords(), { lang } = useSession(), { code = '' } = useParams(), load = useLoad(() => get<AreaData>('/area')), t = list(load.data?.trends).find((x) => x.conditionCode === code), d = disease(code, lang, load.data?.advice);
   if (load.data && !t) return <Missing />;
-  return <Screen title={d.name} up={`${BASE}/area`} foot={<LinkButton to={`${BASE}/reports/new`} kind="line">{w('report')}</LinkButton>}><Loaded of={load}>{(a) => t && <><div className="ca-box"><b>{w(`h${t.level}` as Word)}</b><p>{a.region?.name}. {w('thisMonth')}</p></div>{d.tips.length > 0 && <><Group title={w('protect')}>{d.tips.map((x) => <Row key={x} icon={CircleCheck} title={x} />)}</Group><Say>{w('adviceSay')}</Say></>}<Say>{w('hidden')}</Say></>}</Loaded></Screen>;
+  return <Screen title={d.name} up={`${BASE}/area`} foot={<LinkButton to={`${BASE}/reports/new`} kind="line">{w('report')}</LinkButton>}><Loaded of={load}>{(a) => t && <><div className="ca-box"><b>{w(`h${t.level}` as Word)}</b><p>{a.region?.name}. {w('thisMonth')}</p></div>{d.tips.length > 0 && <><Group title={w('protect')}>{d.tips.map((x) => <Row key={x} icon={CircleCheck} title={x} />)}</Group><Say>{d.from!.specimen ? w('adviceSay') : w('adviceOf', { d: day(d.from!.approvedOn, lang) })}</Say></>}{d.tips.length === 0 && <Say>{w('noAdvice')}</Say>}<Say>{w('hidden')}</Say></>}</Loaded></Screen>;
 }
 export function NoticePage() {
   const w = useWords(), { lang } = useSession(), { id } = useParams(), load = useLoad(() => get<AreaData>('/area')), n = list(load.data?.notices).find((x) => x.noticeId === id);
@@ -290,9 +290,25 @@ export function Block() {
   );
 }
 export function Reminders() {
-  const w = useWords(), { data, set } = useCitizen(), p = data.preferences ?? { regionCode: null, due: true, notices: true, answers: true }, [f, setF] = useState(p), [done, setDone] = useState(false), send = useSend();
+  const w = useWords(), { data, set } = useCitizen(), p = data.preferences ?? { regionCode: null, due: true, notices: true, answers: true }, [f, setF] = useState(p), [done, setDone] = useState(false), send = useSend(), texts = useLoad(() => get<Texts>('/texts'));
   const save = async () => { const r = await send.run(() => post<Preferences>('/preferences', f)); if (r) { set({ ...data, preferences: r } as Overview); setDone(true); } }, put = (x: Partial<Preferences>) => { setDone(false); setF({ ...f, ...x }); };
-  return <Screen title={w('remind')} up={`${BASE}/me`} foot={<Button disabled={send.busy} onClick={() => void save()}>{w('save')}</Button>}><Switch label={w('rDue')} on={f.due} onChange={(due) => put({ due })} /><Switch label={w('rNotices')} on={f.notices} onChange={(notices) => put({ notices })} /><Switch label={w('rAnswers')} on={f.answers} onChange={(answers) => put({ answers })} /><Say>{w('remindSay')}</Say>{done && <Note tone="good" title={w('saved')} role="status" />}{send.note}</Screen>;
+  return <Screen title={w('remind')} up={`${BASE}/me`} foot={<Button disabled={send.busy} onClick={() => void save()}>{w('save')}</Button>}><Switch label={w('rDue')} on={f.due} onChange={(due) => put({ due })} /><Switch label={w('rNotices')} on={f.notices} onChange={(notices) => put({ notices })} /><Switch label={w('rAnswers')} on={f.answers} onChange={(answers) => put({ answers })} />{texts.data?.available || texts.data?.state === 'ON' ? <><Group><Row icon={Phone} title={w('txTitle')} tag={w(texts.data.state === 'ON' ? 'txOn' : 'txOff')} tone={texts.data.state === 'ON' ? 'good' : 'plain'} to={`${BASE}/me/texts`} /></Group><Say>{w('remindOn')}</Say></> : <Say>{w('remindSay')}</Say>}{done && <Note tone="good" title={w('saved')} role="status" />}{send.note}</Screen>;
+}
+/** Text messages: the number counts only after the code sent to it was typed here. */
+export function TextMessages() {
+  const w = useWords(), load = useLoad(() => get<Texts>('/texts')), [newer, setNewer] = useState<Texts | null>(null), send = useSend(), [typed, setTyped] = useState<string | null>(null), [code, setCode] = useState(''), [stopped, setStopped] = useState(false);
+  const x = newer ?? load.data, number = typed ?? `${x?.prefix ?? '+'} `, end = (x?.number ?? '').slice(-3), { lang } = useSession();
+  const go = async (path: string, body: unknown) => { const r = await send.run(() => post<Texts>(path, body)); if (r) { setNewer(r); setCode(''); setStopped(path === '/texts/stop' && x?.state === 'ON'); } };
+  const foot = !x ? undefined : x.state === 'ON' ? <Button kind="line" disabled={send.busy} onClick={() => void go('/texts/stop', {})}>{w('txStop')}</Button> : !x.available ? undefined
+    : x.state === 'WAITING' ? <><Button disabled={code.length !== 6 || send.busy} onClick={() => void go('/texts/confirm', { code })}>{w('txConfirm')}</Button><Button kind="line" disabled={send.busy} onClick={() => void go('/texts/stop', {})}>{w('txOther')}</Button></>
+    : <Button disabled={number.replace(/\D/g, '').length < 8 || send.busy} onClick={() => void go('/texts', { number, language: lang })}>{w('txSend')}</Button>;
+  return (
+    <Screen title={w('txTitle')} up={`${BASE}/me/reminders`} foot={foot}>
+      <Loaded of={load}>{() => x && (x.state === 'ON' ? <Note tone="good" title={w('txIsOn')} role="status">{w('txTo', { n: end })}</Note> : !x.available ? <Note title={w('txNone')} />
+        : x.state === 'WAITING' ? <><Say>{w('txSent', { n: end })}</Say><Field label={w('txCode')}>{(p) => <input {...p} className="ca-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />}</Field></>
+        : <>{stopped && <Note tone="good" title={w('txStopped')} role="status" />}<Say>{w('txLead')}</Say><Field label={w('txNumber')} hint={w('txNumberHint', { p: x.prefix })}>{(p) => <input {...p} type="tel" autoComplete="tel" maxLength={24} value={number} onChange={(e) => setTyped(e.target.value)} />}</Field></>)}</Loaded>{send.note}
+    </Screen>
+  );
 }
 
 export const Empty = ({ icon, title, children }: { icon: typeof Eye; title: string; children?: ReactNode }) => <div className="ca-empty"><Icon of={icon} size={40} /><b>{title}</b>{children && <p>{children}</p>}</div>;

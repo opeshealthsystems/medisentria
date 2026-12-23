@@ -27,6 +27,9 @@ Approval is refused if the value is out of range or the value in force changed s
 | Government reports: facilities without a recipient code stop the report | no (left out and listed) | yes or no |
 | Facility malaria report: by week | no (by month) | yes or no |
 | Received notifications: accept version 1.0 / version 1.1 (corrections) | yes / yes | yes or no |
+| Text reminder: days before a dose is due | 3 | 0 to 30 |
+| Text reminders: most per person in a week | 2 | 1 to 7 |
+| Text reminders: no message from / before (hour, country's time) | 20 / 8 | 17 to 23 / 6 to 12 |
 
 Deployment only (operator, stricter only; a bad value stops start-up): `MEDISENTRIA_STEP_UP_WINDOW_SECONDS` (60 to 900), `MEDISENTRIA_SUPPORT_MAX_ACCESS_MINUTES` (15 to 480).
 

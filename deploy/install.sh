@@ -57,6 +57,18 @@ check_decisions() {
     external) for p in EXTERNAL_ISSUER EXTERNAL_JWKS_URI EXTERNAL_CLIENT_ID ORGANISATION_ID ADMIN1_ACCOUNT_ID ADMIN2_ACCOUNT_ID; do need "$(decision "$p")" "$p"; done ;;
     *) problems+=("SIGN_IN: package or external") ;;
   esac
+  case "$(decision CITIZEN_SIGN_IN)" in
+    ''|off) ;;
+    package) [ "$(decision SIGN_IN)" = package ] || problems+=("CITIZEN_SIGN_IN: package needs SIGN_IN=package")
+      [[ "$(decision CITIZEN_SELF_REGISTRATION)" =~ ^(yes|no)$ ]] || problems+=("CITIZEN_SELF_REGISTRATION: yes or no")
+      [[ "$(decision CITIZEN_SECOND_FACTOR)" =~ ^(required|none)$ ]] || problems+=("CITIZEN_SECOND_FACTOR: required or none") ;;
+    external) need "$(decision CITIZEN_EXTERNAL_CLIENT_ID)" "CITIZEN_EXTERNAL_CLIENT_ID"
+      for p in ISSUER:JWKS_URI CLAIM:VALUE; do
+        [ -z "$(decision "CITIZEN_EXTERNAL_${p%:*}")" ] && [ -z "$(decision "CITIZEN_EXTERNAL_${p#*:}")" ] || { [ -n "$(decision "CITIZEN_EXTERNAL_${p%:*}")" ] && [ -n "$(decision "CITIZEN_EXTERNAL_${p#*:}")" ]; } || problems+=("CITIZEN_EXTERNAL_${p%:*} and CITIZEN_EXTERNAL_${p#*:}: both or neither")
+      done
+      for p in ISSUER JWKS_URI CLIENT_ID CLAIM VALUE SCOPE; do [[ "$(decision "CITIZEN_EXTERNAL_$p")" != *[\"\\\$\`]* ]] || problems+=("CITIZEN_EXTERNAL_$p: no quotation marks, backslashes or dollar signs"); done ;;
+    *) problems+=("CITIZEN_SIGN_IN: off, package or external") ;;
+  esac
   v="$(decision ORGANISATION_ID)"; [ -z "$v" ] || is_uuid "$v" || problems+=("ORGANISATION_ID: not a valid number (small letters)")
   for p in BACKUP_DIR AUDIT_COPY_DIR; do v="$(decision "$p")"; need "$v" "$p: where it is kept"; [ -z "$v" ] || [[ "$v" = /* ]] || problems+=("$p: write the full path, starting with /"); done
   [[ "$(decision BACKUP_KEEP_DAYS)" =~ ^[1-9][0-9]*$ ]] || problems+=("BACKUP_KEEP_DAYS: a number of days")
@@ -123,6 +135,31 @@ COUNTRY_PROFILE=$profile
 EOF
   mv "$settings.new" "$settings"
 }
+citizen_realm=medisentria-citizens
+citizens() { # every time: the decisions about citizens may change, and an installation made before they existed gets them too
+  local mode issuer="" jwks="" client="" claim="" mark="" scope="" staff_client file="$home/realm/$citizen_realm-realm.json" registration=false flow="password only" code_first=false entry
+  mode="$(decision CITIZEN_SIGN_IN)"; new_realm=no
+  case "$mode" in
+    package) issuer="$(setting PUBLIC_URL)/auth/realms/$citizen_realm"; jwks="http://signin:8080/auth/realms/$citizen_realm/protocol/openid-connect/certs"; client=medisentria-citizen
+      if [ ! -f "$file" ]; then
+        [ "$(decision CITIZEN_SELF_REGISTRATION)" != yes ] || registration=true
+        [ "$(decision CITIZEN_SECOND_FACTOR)" != required ] || { flow="password and code"; code_first=true; }
+        sed -e "s#@URL@#$(setting PUBLIC_URL)#g" -e "s#@TOKEN_SECONDS@#$(setting TOKEN_SECONDS)#" -e "s#@LOCALE@#$(l="$(decision DEFAULT_LANGUAGE)"; echo "${l:-en}")#" -e "s#@ORGANISATION@#$(setting ORGANISATION_ID)#" -e "s#@FACILITY@#$(setting HEAD_OFFICE_ID)#" \
+          -e "s#@REGISTRATION@#$registration#" -e "s#@FLOW@#$flow#" -e "s#@CODE_FIRST@#$code_first#" signin/realm-citizens.json.in > "$file"
+        chmod 644 "$file" # holds no secret
+        [ -z "$(docker ps -q -f "name=^$COMPOSE_PROJECT_NAME-signin-1\$")" ] || new_realm=yes
+      fi ;;
+    external) issuer="$(decision CITIZEN_EXTERNAL_ISSUER)"; jwks="$(decision CITIZEN_EXTERNAL_JWKS_URI)"; client="$(decision CITIZEN_EXTERNAL_CLIENT_ID)"; claim="$(decision CITIZEN_EXTERNAL_CLAIM)"; mark="$(decision CITIZEN_EXTERNAL_VALUE)"; scope="$(decision CITIZEN_EXTERNAL_SCOPE)" ;;
+  esac
+  for entry in "CITIZEN_ISSUER=$issuer" "CITIZEN_JWKS_URI=$jwks" "CITIZEN_CLAIM=$claim" "CITIZEN_VALUE=$mark"; do [ "$(setting "${entry%%=*}")" = "${entry#*=}" ] || put "${entry%%=*}" "${entry#*=}"; done
+  staff_client=medisentria-web; packaged || staff_client="$(decision EXTERNAL_CLIENT_ID)"
+  # Written into the same file, not replaced: the web server has this very file open.
+  printf 'window.__MEDISENTRIA_CONFIG__ = { oidcIssuer: "%s", oidcClientId: "%s", citizenOidcIssuer: "%s", citizenOidcClientId: "%s", citizenOidcScope: "%s", apiBase: "" };\n' "$(setting AUTH_ISSUER)" "$staff_client" "$issuer" "$client" "$scope" > "$home/config.js"; chmod 644 "$home/config.js"
+}
+citizen_choices() { # once the sign-in service runs: the decisions in force, also for accounts that exist already
+  [ -f "$home/realm/$citizen_realm-realm.json" ] || return 0
+  if [ "$(decision CITIZEN_SIGN_IN)" = package ]; then ./accounts.sh --citizens choices "$(decision CITIZEN_SELF_REGISTRATION)" "$(decision CITIZEN_SECOND_FACTOR)" </dev/null; else ./accounts.sh --citizens choices off </dev/null; fi
+}
 token_seconds() { local m; m="$(decision ACCESS_MINUTES)"; echo $(( ${m:-30} * 60 )); }
 release_name() { date -u +r%Y%m%dt%H%M%S; }
 
@@ -147,7 +184,8 @@ certificate() {
 local_curl() { curl -sk --noproxy '*' --max-time 10 --resolve "$(decision DOMAIN):443:127.0.0.1" "$@"; }
 healthy() {
   local_curl "$(setting PUBLIC_URL)/healthz" | grep -q '"status":"UP"' || return 1
-  ! packaged || local_curl "$(setting AUTH_ISSUER)/.well-known/openid-configuration" | grep -q "\"issuer\":\"$(setting AUTH_ISSUER)\""
+  ! packaged || local_curl "$(setting AUTH_ISSUER)/.well-known/openid-configuration" | grep -q "\"issuer\":\"$(setting AUTH_ISSUER)\"" || return 1
+  [ "$(setting CITIZEN_ISSUER)" != "$(setting PUBLIC_URL)/auth/realms/$citizen_realm" ] || local_curl "$(setting CITIZEN_ISSUER)/.well-known/openid-configuration" | grep -q "\"issuer\":\"$(setting CITIZEN_ISSUER)\""
 }
 wait_healthy() { local _; for _ in $(seq 1 "${MEDISENTRIA_WAIT:-120}"); do ! healthy || return 0; sleep 2; done; return 1; }
 
@@ -251,11 +289,13 @@ go_back() {
 case "${1:-}" in
   prepare) root "$@"; prepare ;;
   install)
-    root "$@"; check_decisions; check_server; exclusive; generate; first_certificate
+    root "$@"; check_decisions; check_server; exclusive; generate; citizens; first_certificate
     say "Building (the first time takes several minutes)"; ./build.sh
     say "Starting"; dc build; [ -n "$(docker ps -q -f "name=^$COMPOSE_PROJECT_NAME-web-1\$")" ] || ports_free 80 443 # building takes minutes: look again
     dc up -d --no-build --remove-orphans
+    [ "$new_realm" = no ] || dc restart signin # it reads new account types only when it starts
     wait_healthy || { dc logs --no-color --tail 40 app migrate >&2; ! packaged || dc logs --no-color --tail 40 signin signin-db >&2; stop "the system did not start; the last messages are above"; }
+    citizen_choices || stop "the system runs, but the decisions about citizens' accounts were not applied: run install again"
     say "Certificate"; certificate || stop "the system runs, but the certificate was not obtained: does $(decision DOMAIN) point to this server and is port 80 open? Then run install again"
     first_administrators
     say "First backup, audit copy and restore drill"; exec 9>&-
@@ -270,9 +310,10 @@ case "${1:-}" in
     # People are stopped before the backup, so that going back loses nothing they entered.
     say "Stopping and backing up"; stop_people; trap 'dc up -d --no-build >/dev/null 2>&1 || true' EXIT; file="$(backup_now)"; trap - EXIT
     printf 'RELEASE=%s\nBACKUP=%s\n' "$old" "$file" > "$previous"
-    put RELEASE "$new"
+    put RELEASE "$new"; citizens
     say "Starting the new version"
     if ! start_release; then dc logs --no-color --tail 40 app migrate >&2 || true; echo "The new version did not start." >&2; go_back; exit 1; fi
+    citizen_choices || echo "WARNING: the decisions about citizens' accounts were not applied: run install again" >&2
     docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^medisentria-(app|web|signin):r[0-9]' | grep -vE ":($old|$new)\$" | xargs -r docker rmi >/dev/null 2>&1 || true
     schedule; echo "Updated. To go back: deploy/install.sh rollback" ;;
   rollback) root "$@"; installed; [ -f "$previous" ] || stop "there is no earlier version to go back to"

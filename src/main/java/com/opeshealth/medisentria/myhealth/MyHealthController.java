@@ -15,13 +15,18 @@ import org.springframework.web.bind.annotation.*;
 class MyHealthController {
     record BlockBody(String reasonCode) {}
     private final MyHealthService s;
-    MyHealthController(MyHealthService s) { this.s = s; }
+    private final TextMessageService texts;
+    MyHealthController(MyHealthService s, TextMessageService texts) { this.s = s; this.texts = texts; }
 
     @GetMapping Overview overview(@AuthenticationPrincipal Jwt j) { return s.overview(Principal.from(j)); }
     @PostMapping("/link/preview") Preview preview(@AuthenticationPrincipal Jwt j, @RequestBody CodeCommand b) { return s.preview(Principal.from(j), b); }
     @PostMapping("/link") Overview link(@AuthenticationPrincipal Jwt j, @RequestBody CodeCommand b) { return s.link(Principal.from(j), b); }
     @PostMapping("/certificates/{id}/block") CertificateView block(@AuthenticationPrincipal Jwt j, @PathVariable UUID id, @RequestBody BlockBody b) { return s.block(Principal.from(j), id, b.reasonCode()); }
     @PostMapping("/preferences") Preferences prefer(@AuthenticationPrincipal Jwt j, @RequestBody Preferences b) { return s.prefer(Principal.from(j), b); }
+    @GetMapping("/texts") TextMessageService.Texts texts(@AuthenticationPrincipal Jwt j) { return texts.texts(Principal.from(j)); }
+    @PostMapping("/texts") TextMessageService.Texts startTexts(@AuthenticationPrincipal Jwt j, @RequestBody TextMessageService.NumberCommand b) { return texts.start(Principal.from(j), b); }
+    @PostMapping("/texts/confirm") TextMessageService.Texts confirmTexts(@AuthenticationPrincipal Jwt j, @RequestBody TextMessageService.CodeCommand b) { return texts.confirm(Principal.from(j), b); }
+    @PostMapping("/texts/stop") TextMessageService.Texts stopTexts(@AuthenticationPrincipal Jwt j) { return texts.stop(Principal.from(j)); }
     @GetMapping("/access") List<Access> access(@AuthenticationPrincipal Jwt j) { return s.whoLooked(Principal.from(j)); }
     @GetMapping("/centres") List<Centre> centres(@AuthenticationPrincipal Jwt j) { return s.centres(Principal.from(j)); }
     @GetMapping("/area") Area area(@AuthenticationPrincipal Jwt j, @RequestParam(required = false) String region) { return s.area(Principal.from(j), region); }

@@ -9,7 +9,7 @@ import { About } from './pages/About';
 import { WhatWeMonitor } from './pages/WhatWeMonitor';
 import { WhoItIsFor } from './pages/WhoItIsFor';
 import { RequestAccess } from './pages/RequestAccess';
-import { RETURN_KEY } from './oidc';
+import { isCitizenSession, RETURN_KEY } from './oidc';
 import { canonicalRedirect } from './redirects';
 import { Overview } from './pages/Overview';
 import { MyWork } from './pages/myWork';
@@ -228,6 +228,7 @@ function SignInRoute() {
 function Shell() {
   const { token, signedOut } = useSession();
   const location = useLocation();
+  if (token && isCitizenSession()) return <Navigate to={CITIZEN_PATH} replace />;
   if (!token && signedOut) return <Navigate to={SIGN_IN_PATH} replace />;
   if (!token) return <Navigate to={`${SIGN_IN_PATH}?returnTo=${encodeURIComponent(location.pathname)}`} replace />;
   // Every signed-in page sits in the Medicuria pattern frame (navy sidebar, white top bar).

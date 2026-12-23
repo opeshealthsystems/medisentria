@@ -1,0 +1,377 @@
+{
+ "realm": "medisentria-citizens",
+ "displayName": "MEDISENTRIA",
+ "enabled": true,
+ "sslRequired": "external",
+ "registrationAllowed": @REGISTRATION@,
+ "resetPasswordAllowed": false,
+ "rememberMe": false,
+ "verifyEmail": false,
+ "loginWithEmailAllowed": false,
+ "duplicateEmailsAllowed": false,
+ "editUsernameAllowed": false,
+ "userManagedAccessAllowed": false,
+ "bruteForceProtected": true,
+ "permanentLockout": false,
+ "failureFactor": 5,
+ "waitIncrementSeconds": 60,
+ "maxFailureWaitSeconds": 900,
+ "maxDeltaTimeSeconds": 43200,
+ "quickLoginCheckMilliSeconds": 1000,
+ "minimumQuickLoginWaitSeconds": 60,
+ "passwordPolicy": "length(12) and maxLength(128) and notUsername(undefined) and notEmail(undefined) and passwordHistory(5)",
+ "otpPolicyType": "totp",
+ "otpPolicyAlgorithm": "HmacSHA1",
+ "otpPolicyDigits": 6,
+ "otpPolicyPeriod": 30,
+ "otpPolicyLookAheadWindow": 1,
+ "otpPolicyCodeReusable": false,
+ "accessTokenLifespan": @TOKEN_SECONDS@,
+ "ssoSessionIdleTimeout": 1800,
+ "ssoSessionMaxLifespan": 36000,
+ "accessCodeLifespan": 60,
+ "accessCodeLifespanUserAction": 300,
+ "accessCodeLifespanLogin": 900,
+ "defaultSignatureAlgorithm": "RS256",
+ "internationalizationEnabled": true,
+ "supportedLocales": [
+  "en",
+  "fr"
+ ],
+ "defaultLocale": "@LOCALE@",
+ "eventsEnabled": true,
+ "eventsExpiration": 7776000,
+ "eventsListeners": [
+  "jboss-logging"
+ ],
+ "adminEventsEnabled": true,
+ "adminEventsDetailsEnabled": false,
+ "clientScopes": [
+  {
+   "name": "medisentria-identity",
+   "description": "Who is signing in and for which organisation; nothing here comes from the person",
+   "protocol": "openid-connect",
+   "attributes": {
+    "include.in.token.scope": "false",
+    "display.on.consent.screen": "false"
+   },
+   "protocolMappers": [
+    {
+     "name": "subject",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-sub-mapper",
+     "consentRequired": false,
+     "config": {
+      "access.token.claim": "true",
+      "introspection.token.claim": "true"
+     }
+    },
+    {
+     "name": "time of sign-in",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-usersessionmodel-note-mapper",
+     "consentRequired": false,
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "user.session.note": "AUTH_TIME",
+      "claim.name": "auth_time",
+      "jsonType.label": "long"
+     }
+    },
+    {
+     "name": "methods used",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-amr-mapper",
+     "consentRequired": false,
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "true"
+     }
+    },
+    {
+     "name": "audience",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-audience-mapper",
+     "consentRequired": false,
+     "config": {
+      "included.custom.audience": "medisentria",
+      "access.token.claim": "true",
+      "id.token.claim": "false"
+     }
+    },
+    {
+     "name": "tenant_id",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-hardcoded-claim-mapper",
+     "consentRequired": false,
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "userinfo.token.claim": "false",
+      "claim.name": "tenant_id",
+      "claim.value": "@ORGANISATION@",
+      "jsonType.label": "String"
+     }
+    },
+    {
+     "name": "facility_id",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-hardcoded-claim-mapper",
+     "consentRequired": false,
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "userinfo.token.claim": "false",
+      "claim.name": "facility_id",
+      "claim.value": "@FACILITY@",
+      "jsonType.label": "String"
+     }
+    }
+   ]
+  },
+  {
+   "name": "citizen:self",
+   "description": "The citizen app only",
+   "protocol": "openid-connect",
+   "attributes": {
+    "include.in.token.scope": "true",
+    "display.on.consent.screen": "false"
+   },
+   "protocolMappers": []
+  }
+ ],
+ "clients": [
+  {
+   "clientId": "medisentria-citizen",
+   "name": "MEDISENTRIA",
+   "enabled": true,
+   "protocol": "openid-connect",
+   "publicClient": true,
+   "standardFlowEnabled": true,
+   "implicitFlowEnabled": false,
+   "directAccessGrantsEnabled": false,
+   "serviceAccountsEnabled": false,
+   "fullScopeAllowed": false,
+   "consentRequired": false,
+   "frontchannelLogout": false,
+   "rootUrl": "@URL@",
+   "baseUrl": "@URL@/my-health",
+   "redirectUris": [
+    "@URL@/sign-in"
+   ],
+   "webOrigins": [
+    "@URL@"
+   ],
+   "attributes": {
+    "pkce.code.challenge.method": "S256",
+    "post.logout.redirect.uris": "@URL@/sign-in",
+    "use.refresh.tokens": "false",
+    "oauth2.device.authorization.grant.enabled": "false",
+    "oidc.ciba.grant.enabled": "false"
+   },
+   "defaultClientScopes": [
+    "medisentria-identity",
+    "citizen:self"
+   ],
+   "optionalClientScopes": []
+  },
+  {
+   "clientId": "admin-cli",
+   "name": "Closed",
+   "enabled": false,
+   "protocol": "openid-connect",
+   "publicClient": true,
+   "standardFlowEnabled": false,
+   "directAccessGrantsEnabled": false
+  }
+ ],
+ "authenticationFlows": [
+  {
+   "alias": "password and code",
+   "description": "Every sign-in needs a password and a one-time code; an account without a code must set one up before it gets in",
+   "providerId": "basic-flow",
+   "topLevel": true,
+   "builtIn": false,
+   "authenticationExecutions": [
+    {
+     "requirement": "ALTERNATIVE",
+     "priority": 10,
+     "autheticatorFlow": false,
+     "userSetupAllowed": false,
+     "authenticator": "auth-cookie"
+    },
+    {
+     "requirement": "ALTERNATIVE",
+     "priority": 20,
+     "autheticatorFlow": true,
+     "userSetupAllowed": false,
+     "flowAlias": "password then code"
+    }
+   ]
+  },
+  {
+   "alias": "password then code",
+   "description": "Both are compulsory",
+   "providerId": "basic-flow",
+   "topLevel": false,
+   "builtIn": false,
+   "authenticationExecutions": [
+    {
+     "requirement": "REQUIRED",
+     "priority": 10,
+     "autheticatorFlow": false,
+     "userSetupAllowed": false,
+     "authenticator": "auth-username-password-form",
+     "authenticatorConfig": "password used"
+    },
+    {
+     "requirement": "REQUIRED",
+     "priority": 20,
+     "autheticatorFlow": false,
+     "userSetupAllowed": false,
+     "authenticator": "auth-otp-form",
+     "authenticatorConfig": "code used"
+    }
+   ]
+  },
+  {
+   "alias": "password only",
+   "description": "A password; used when the installation decided against a second factor for citizens",
+   "providerId": "basic-flow",
+   "topLevel": true,
+   "builtIn": false,
+   "authenticationExecutions": [
+    {
+     "requirement": "ALTERNATIVE",
+     "priority": 10,
+     "autheticatorFlow": false,
+     "userSetupAllowed": false,
+     "authenticator": "auth-cookie"
+    },
+    {
+     "requirement": "ALTERNATIVE",
+     "priority": 20,
+     "autheticatorFlow": true,
+     "userSetupAllowed": false,
+     "flowAlias": "password alone"
+    }
+   ]
+  },
+  {
+   "alias": "password alone",
+   "description": "One step",
+   "providerId": "basic-flow",
+   "topLevel": false,
+   "builtIn": false,
+   "authenticationExecutions": [
+    {
+     "requirement": "REQUIRED",
+     "priority": 10,
+     "autheticatorFlow": false,
+     "userSetupAllowed": false,
+     "authenticator": "auth-username-password-form",
+     "authenticatorConfig": "password used alone"
+    }
+   ]
+  },
+  {
+   "alias": "open an account",
+   "description": "Used only while self-registration is allowed",
+   "providerId": "basic-flow",
+   "topLevel": true,
+   "builtIn": false,
+   "authenticationExecutions": [
+    {
+     "requirement": "REQUIRED",
+     "priority": 10,
+     "autheticatorFlow": true,
+     "userSetupAllowed": false,
+     "authenticator": "registration-page-form",
+     "flowAlias": "account form"
+    }
+   ]
+  },
+  {
+   "alias": "account form",
+   "description": "A user name and a password; nothing else is asked",
+   "providerId": "form-flow",
+   "topLevel": false,
+   "builtIn": false,
+   "authenticationExecutions": [
+    {
+     "requirement": "REQUIRED",
+     "priority": 20,
+     "autheticatorFlow": false,
+     "userSetupAllowed": false,
+     "authenticator": "registration-user-creation"
+    },
+    {
+     "requirement": "REQUIRED",
+     "priority": 50,
+     "autheticatorFlow": false,
+     "userSetupAllowed": false,
+     "authenticator": "registration-password-action"
+    }
+   ]
+  }
+ ],
+ "authenticatorConfig": [
+  {
+   "alias": "password used",
+   "config": {
+    "default.reference.value": "pwd",
+    "default.reference.maxAge": "36000"
+   }
+  },
+  {
+   "alias": "code used",
+   "config": {
+    "default.reference.value": "mfa",
+    "default.reference.maxAge": "36000"
+   }
+  },
+  {
+   "alias": "password used alone",
+   "config": {
+    "default.reference.value": "pwd",
+    "default.reference.maxAge": "36000"
+   }
+  }
+ ],
+ "browserFlow": "@FLOW@",
+ "components": {
+  "org.keycloak.userprofile.UserProfileProvider": [
+   {
+    "providerId": "declarative-user-profile",
+    "subComponents": {},
+    "config": {
+     "kc.user.profile.config": [
+      "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"Username\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"validations\":{\"length\":{\"min\":3,\"max\":60},\"username-prohibited-characters\":{}},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"Email\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]},\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"multivalued\":false}],\"groups\":[]}"
+     ]
+    }
+   }
+  ]
+ },
+ "registrationFlow": "open an account",
+ "requiredActions": [
+  {
+   "alias": "CONFIGURE_TOTP",
+   "name": "Set up the code",
+   "providerId": "CONFIGURE_TOTP",
+   "enabled": true,
+   "defaultAction": @CODE_FIRST@,
+   "priority": 10,
+   "config": {}
+  },
+  {
+   "alias": "UPDATE_PASSWORD",
+   "name": "Choose a password",
+   "providerId": "UPDATE_PASSWORD",
+   "enabled": true,
+   "defaultAction": false,
+   "priority": 30,
+   "config": {}
+  }
+ ]
+}

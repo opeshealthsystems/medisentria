@@ -44,27 +44,30 @@ public class LaboratoryService {
     private final Gate gate;
     private final AuditService audit;
     private final EpisodeService episodes;
-    public LaboratoryService(JdbcTemplate db, Gate gate, AuditService audit, EpisodeService episodes) { this.db = db; this.gate = gate; this.audit = audit; this.episodes = episodes; }
+    private final CaseSuggestionService suggestions;
+    public LaboratoryService(JdbcTemplate db, Gate gate, AuditService audit, EpisodeService episodes, CaseSuggestionService suggestions) { this.db = db; this.gate = gate; this.audit = audit; this.episodes = episodes; this.suggestions = suggestions; }
 
     private static final String VERIFIED = "exists(select 1 from lab_result_event v where v.tenant_id=r.tenant_id and v.result_id=r.result_id and v.state='VERIFIED')";
     /** The latest verified version for the specimen and test is the effective one. */
     /** Package-visible so consuming surveillance services (MS-22) apply the same effectiveness rule in SQL; expects the lab_result alias {@code r}. */
-    static final String EFFECTIVE = VERIFIED + " and not exists(select 1 from lab_result r2 join lab_result_event v2 on v2.tenant_id=r2.tenant_id and v2.result_id=r2.result_id and v2.state='VERIFIED'"
+    static final String EFFECTIVE = VERIFIED + " and not exists(select 1 from lab_result_withdrawal w where w.tenant_id=r.tenant_id and w.result_id=r.result_id) and not exists(select 1 from lab_result r2 join lab_result_event v2 on v2.tenant_id=r2.tenant_id and v2.result_id=r2.result_id and v2.state='VERIFIED'"
         + " where r2.tenant_id=r.tenant_id and r2.specimen_ref=r.specimen_ref and r2.test_code=r.test_code and r2.source_version>r.source_version)";
-    private static final String SELECT = "select r.result_id,r.specimen_ref,r.test_code,r.system_uri,r.method_code,r.result_value,r.interpretation,r.result_kind,r.source_version,r.received_by,r.received_at,"
+    /** Package-visible with MAP so the case evidence check reads results the same way. */
+    static final String SELECT = "select r.result_id,r.specimen_ref,r.test_code,r.system_uri,r.method_code,r.result_value,r.interpretation,r.result_kind,r.source_version,r.received_by,r.received_at,"
         + "(select v.state from lab_result_event v where v.tenant_id=r.tenant_id and v.result_id=r.result_id) as st,(select v.reason_code from lab_result_event v where v.tenant_id=r.tenant_id and v.result_id=r.result_id) as rc,"
         + "(select v.actor from lab_result_event v where v.tenant_id=r.tenant_id and v.result_id=r.result_id) as va,(select v.occurred_at from lab_result_event v where v.tenant_id=r.tenant_id and v.result_id=r.result_id) as vt,"
         + "(" + EFFECTIVE + ") as eff,(select min(r3.source_version) from lab_result r3 join lab_result_event v3 on v3.tenant_id=r3.tenant_id and v3.result_id=r3.result_id and v3.state='VERIFIED'"
         + " where r3.tenant_id=r.tenant_id and r3.specimen_ref=r.specimen_ref and r3.test_code=r.test_code and r3.source_version>r.source_version) as sup,"
+        + "(select w.reason_code from lab_result_withdrawal w where w.tenant_id=r.tenant_id and w.result_id=r.result_id) as wd,"
         + "(select l.episode_id from lab_episode_link l where l.tenant_id=r.tenant_id and l.result_id=r.result_id) as ep from lab_result r ";
 
-    private static final org.springframework.jdbc.core.RowMapper<ResultView> MAP = (rs, i) -> {
-        String st = rs.getString("st"); boolean eff = rs.getBoolean("eff"); String interp = rs.getString("interpretation");
-        String state = st == null ? "UNVERIFIED" : st.equals("REJECTED") ? "REJECTED" : eff ? "VERIFIED" : "SUPERSEDED";
+    static final org.springframework.jdbc.core.RowMapper<ResultView> MAP = (rs, i) -> {
+        String st = rs.getString("st"), wd = rs.getString("wd"); boolean eff = rs.getBoolean("eff"); String interp = rs.getString("interpretation");
+        String state = st == null ? "UNVERIFIED" : st.equals("REJECTED") ? "REJECTED" : wd != null ? "WITHDRAWN" : eff ? "VERIFIED" : "SUPERSEDED";
         boolean confirms = eff && interp.equals("POSITIVE");
         Object sup = rs.getObject("sup");
         return new ResultView(rs.getObject("result_id", UUID.class), rs.getString("specimen_ref"), rs.getString("test_code"), rs.getString("system_uri"), rs.getString("method_code"), rs.getString("result_value"), interp,
-            rs.getString("result_kind"), rs.getInt("source_version"), state, rs.getString("rc"), eff, confirms, sup == null ? null : ((Number) sup).intValue(), rs.getObject("ep", UUID.class), rs.getObject("ep") != null && confirms,
+            rs.getString("result_kind"), rs.getInt("source_version"), state, wd != null ? wd : rs.getString("rc"), eff, confirms, sup == null ? null : ((Number) sup).intValue(), rs.getObject("ep", UUID.class), rs.getObject("ep") != null && confirms,
             rs.getString("received_by"), rs.getString("va"), rs.getTimestamp("received_at").toInstant(), rs.getTimestamp("vt") == null ? null : rs.getTimestamp("vt").toInstant());
     };
 
@@ -100,8 +103,8 @@ public class LaboratoryService {
         Integer latest = db.queryForObject("select max(source_version) from lab_result where tenant_id=? and specimen_ref=? and test_code=?", Integer.class, t, c.specimenRef(), c.testCode());
         if (c.resultKind().equals("FINAL") && latest != null) throw new FoundationExceptions.Conflict("FINAL_RESULT_EXISTS_USE_AMENDED");
         if (c.resultKind().equals("AMENDED") && (latest == null || c.sourceVersion() <= latest)) throw new FoundationExceptions.Conflict(latest == null ? "NO_RESULT_TO_AMEND" : "SOURCE_VERSION_NOT_NEWER");
-        db.update("insert into lab_result(tenant_id,result_id,specimen_ref,test_code,system_uri,method_code,result_value,interpretation,result_kind,source_version,received_by) values (?,?,?,?,?,?,?,?,?,?,?)",
-            t, c.resultId(), c.specimenRef(), c.testCode(), c.systemUri(), c.methodCode(), c.resultValue().trim(), c.interpretation(), c.resultKind(), c.sourceVersion(), p.actor());
+        db.update("insert into lab_result(tenant_id,result_id,specimen_ref,test_code,system_uri,method_code,result_value,interpretation,result_kind,source_version,received_by,facility_id) values (?,?,?,?,?,?,?,?,?,?,?,?)",
+            t, c.resultId(), c.specimenRef(), c.testCode(), c.systemUri(), c.methodCode(), c.resultValue().trim(), c.interpretation(), c.resultKind(), c.sourceVersion(), p.actor(), p.scope().facilityId());
         audit.record(p, "LAB_RESULT_RECEIVE", "lab_result", c.resultId().toString(), "laboratory_surveillance", c.resultKind());
         return result(p, c.resultId());
     }
@@ -115,13 +118,27 @@ public class LaboratoryService {
         ResultView r = result(p, resultId);
         String target = decision.equals("VERIFY") ? "VERIFIED" : "REJECTED";
         if (!r.state().equals("UNVERIFIED")) {
-            boolean same = target.equals("VERIFIED") ? (r.state().equals("VERIFIED") || r.state().equals("SUPERSEDED")) : r.state().equals("REJECTED");
+            boolean same = target.equals("VERIFIED") ? (r.state().equals("VERIFIED") || r.state().equals("SUPERSEDED") || r.state().equals("WITHDRAWN")) : r.state().equals("REJECTED");
             if (same) return r;
             throw new FoundationExceptions.Conflict("INVALID_STATE_" + r.state());
         }
         if (p.actor().equals(r.receivedBy())) throw gate.reject(p, "LAB_RESULT_VERIFY", "lab_result", resultId.toString(), "laboratory_surveillance", "SELF_VERIFICATION");
         db.update("insert into lab_result_event(tenant_id,result_id,state,reason_code,actor) values (?,?,?,?,?)", p.scope().tenantId(), resultId, target, decision.equals("REJECT") ? reasonCode : null, p.actor());
         audit.record(p, "LAB_RESULT_VERIFY", "lab_result", resultId.toString(), "laboratory_surveillance", target);
+        if (target.equals("VERIFIED")) suggestions.onVerified(p, resultId);
+        return result(p, resultId);
+    }
+
+    /** The laboratory takes back the verified result in force. It stops being evidence at once; cases that rest on it ask for review, and nothing about them is changed here. */
+    @Transactional
+    public ResultView withdraw(Principal p, UUID resultId, String reasonCode) {
+        gate.require(p, "LAB_RESULT_WITHDRAW", VERIFY);
+        Check.required(resultId, "resultId"); Check.match(reasonCode, Check.CODE, "reasonCode");
+        ResultView r = result(p, resultId);
+        if (r.state().equals("WITHDRAWN")) { if (reasonCode.equals(r.reasonCode())) return r; throw new FoundationExceptions.Conflict("INVALID_STATE_WITHDRAWN"); }
+        if (!r.state().equals("VERIFIED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + r.state());
+        db.update("insert into lab_result_withdrawal(tenant_id,result_id,reason_code,actor) values (?,?,?,?)", p.scope().tenantId(), resultId, reasonCode, p.actor());
+        audit.record(p, "LAB_RESULT_WITHDRAW", "lab_result", resultId.toString(), "laboratory_surveillance", "WITHDRAWN");
         return result(p, resultId);
     }
 
@@ -133,6 +150,7 @@ public class LaboratoryService {
         ResultView r = result(p, resultId);
         if (r.episodeId() != null) { if (r.episodeId().equals(episodeId)) return r; throw new FoundationExceptions.Conflict("ALREADY_LINKED"); }
         episodes.episodeFor(p, episodeId); // another tenant's or unknown episode: not found
+        if (r.state().equals("WITHDRAWN")) throw gate.reject(p, "LAB_RESULT_LINK", "lab_result", resultId.toString(), "laboratory_surveillance", "RESULT_WITHDRAWN");
         if (r.state().equals("SUPERSEDED")) throw gate.reject(p, "LAB_RESULT_LINK", "lab_result", resultId.toString(), "laboratory_surveillance", "RESULT_SUPERSEDED");
         if (!r.state().equals("VERIFIED")) throw gate.reject(p, "LAB_RESULT_LINK", "lab_result", resultId.toString(), "laboratory_surveillance", "UNVERIFIED_RESULT_CANNOT_CONFIRM");
         db.update("insert into lab_episode_link(tenant_id,result_id,episode_id,actor) values (?,?,?,?)", p.scope().tenantId(), resultId, episodeId, p.actor());

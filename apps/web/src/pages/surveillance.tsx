@@ -9,6 +9,7 @@ import { ListFilters, useListFilters } from '../components/ListFilters';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { EvidencePanel, EvidenceReviewSection, LaboratoryLinkSection, SuggestionSection } from './caseEvidence';
 import { ReportExport } from '../components/ReportExport';
 
 interface Signal { signalId: string; evidenceRef: string; sourceVersion: string; patientLink: string; codeSystem: string; codeVersion: string; conditionCode: string; eventTime: string;
@@ -22,7 +23,7 @@ interface Report { signalsPendingClassification: number; quarantined: number; cl
   notificationsAcknowledgedOnTime: number; notificationsAwaitingReceipt: number; notificationsOverdue: number; notificationsEscalated: number }
 
 const S = '/surveillance';
-const SIGNAL_STATES = ['CANDIDATE', 'QUARANTINED', 'CLASSIFIED', 'RETRACTED'] as const;
+const SIGNAL_STATES = ['CANDIDATE', 'QUARANTINED', 'CLASSIFIED', 'SUSPECTED', 'PROBABLE', 'CONFIRMED', 'RETRACTED'] as const;
 const NOTICE_STATES = ['DRAFT', 'SENT', 'ACKNOWLEDGED', 'ESCALATED', 'WITHDRAWN', 'OVERDUE'] as const;
 const EPISODE_CLASSES = ['SUSPECTED', 'PROBABLE', 'CONFIRMED', 'NONE'] as const;
 const CLASSES = ['SUSPECTED', 'PROBABLE', 'CONFIRMED'];
@@ -67,7 +68,7 @@ export function CasesWorkspace() {
         </Section>
       )}
       <Section title={t('sigList')}>
-        <ListFilters filters={filters} statusLabel={t('sigFilter')} statusText={(s) => label(STATE_LABELS, s, lang)} searchLabel={t('lfSearchSignals')} dateHint={t('lfDateEvent')} />
+        <ListFilters filters={filters} statusLabel={t('sigFilter')} statusText={(s) => (s === 'RETRACTED' ? t('sigDiscarded') : label(STATE_LABELS, s, lang))} searchLabel={t('lfSearchSignals')} dateHint={t('lfDateEvent')} />
         <Async load={signals}>{(rows) => rows.length === 0 && filters.active ? <p className="muted">{t('filterNoMatch')}</p> : (
           <Table caption={t('sigList')} head={[t('sigCondition'), t('status'), t('sigEventTime'), t('sigIngested'), t('actions')]}
             rows={rows.map((s) => [s.conditionCode, <Badge key="b" state={s.state} />, when(s.eventTime, lang), when(s.ingestedAt, lang),
@@ -75,7 +76,9 @@ export function CasesWorkspace() {
         )}</Async>
         <Pager list={signals} count={signals.data?.length ?? 0} />
       </Section>
+      {can('surveillance.cases.read') && <><SuggestionSection /><EvidenceReviewSection /></>}
       <PolicySection policies={policies} />
+      <LaboratoryLinkSection />
     </Page>
   );
 }
@@ -172,6 +175,7 @@ export function CasesRecord({ id }: { id?: string }) {
               <Field label={t('sigReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
               <button className="btn small" disabled={step.busy || !reason} onClick={() => run('retraction', { reasonCode: reason })}>{t('sigRetract')}</button></>}
           </div>
+          <EvidencePanel key={`${v.signalId}-${v.state}-${v.classification}`} signalId={v.signalId} closed={v.state === 'RETRACTED'} />
           <EpisodePanel signal={v} onChange={setCurrent} />
           {v.state === 'CLASSIFIED' && !v.notificationId && can('surveillance.notifications.send') && (
             <Form busy={step.busy} submitLabel={t('notPrepare')} onSubmit={prepare}>

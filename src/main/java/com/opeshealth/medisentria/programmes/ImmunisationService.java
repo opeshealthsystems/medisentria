@@ -330,8 +330,16 @@ public class ImmunisationService {
         return person(p, personId);
     }
 
+    @Transactional
+    public PersonView detail(Principal p, UUID personId) {
+        gate.require(p, "IMMUNISATION_PERSON_READ", READ);
+        PersonView v = person(p, personId);
+        audit.record(p, "IMMUNISATION_PERSON_READ", "imm_person", personId.toString(), "immunisation_programme", "READ"); // the person can see in the app who opened their record
+        return v;
+    }
+    /** For the citizen app only: the caller has already proved that the record is the person's own or their child's. */
     @Transactional(readOnly = true)
-    public PersonView detail(Principal p, UUID personId) { gate.require(p, "IMMUNISATION_PERSON_READ", READ); return person(p, personId); }
+    public PersonView linkedRecord(Principal p, UUID personId) { return person(p, personId); }
 
     @Transactional(readOnly = true)
     public List<PersonView> people(Principal p) { return peoplePage(p, null, null).items(); }

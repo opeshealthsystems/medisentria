@@ -35,6 +35,8 @@ class SecurityConfiguration {
                 // Foundation modules (Increment 1) use their own token scopes; per-operation grants are enforced in the service layer.
                 .requestMatchers(HttpMethod.GET, "/api/v1/foundation/**").hasAuthority("SCOPE_foundation:read")
                 .requestMatchers(HttpMethod.POST, "/api/v1/foundation/**").hasAuthority("SCOPE_foundation:write")
+                // A citizen's sign-in carries only this permission, so it cannot reach any staff address, and staff cannot use the citizen addresses.
+                .requestMatchers("/api/v1/my-health", "/api/v1/my-health/**").hasAuthority("SCOPE_citizen:self")
                 .requestMatchers(HttpMethod.GET, "/api/v1/**").hasAuthority("SCOPE_surveillance:read")
                 .requestMatchers(HttpMethod.POST, "/api/v1/**").hasAuthority("SCOPE_surveillance:write")
                 .anyRequest().denyAll())

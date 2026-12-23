@@ -134,6 +134,8 @@ const USERS = {
   'districtdash.synthetic': 'Synthetic district data officer (district one)',
   'districtdash2.synthetic': 'Synthetic district data officer (district two)',
   'regiondash.synthetic': 'Synthetic regional data officer (region one)',
+  'amina.citizen': 'Invented citizen: Amina (app already linked)',
+  'paul.citizen': 'Invented citizen: Paul (needs a code from a health centre)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -190,7 +192,8 @@ http.createServer(async (req, res) => {
       && b64(crypto.createHash('sha256').update(verifier).digest()) === entry.challenge;
     if (!ok) return send(res, 400, { error: 'invalid_grant' });
     const now = Math.floor(Date.now() / 1000);
-    const claims = { iss: ISSUER, aud: ['medisentria'], sub: entry.user, tenant_id: TENANT, facility_id: FACILITY, scope: 'foundation:read foundation:write surveillance:read surveillance:write',
+    const claims = { iss: ISSUER, aud: ['medisentria'], sub: entry.user, tenant_id: TENANT, facility_id: FACILITY, // A citizen's sign-in carries the citizen permission only, so it cannot reach any staff address.
+      scope: entry.user.endsWith('.citizen') ? 'foundation:read citizen:self' : 'foundation:read foundation:write surveillance:read surveillance:write',
       iat: now, exp: now + 1800, auth_time: now, amr: ['pwd', 'mfa'], jti: crypto.randomUUID() };
     return send(res, 200, { access_token: sign(claims), token_type: 'Bearer', expires_in: 1800 });
   }

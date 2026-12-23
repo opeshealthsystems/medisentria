@@ -1,0 +1,56 @@
+# Connecting government reporting to DHIS2
+
+**Plain answer: the connection is built and tested against a stand-in server on our own machine. It has not been tried with a real DHIS2, and it is switched off until you turn it on.** While it is off, reports go only to the built-in test receiver and the screens say so. Turning it on sends real figures to a government system: do that only with the health authority's written agreement and after a trial on their DHIS2 test server. The release gates stay open.
+
+## What you need from the health authority
+- The address of their DHIS2 (it must start with `https://`), first a test server, later the live one.
+- A user account in DHIS2 made for this platform, allowed only to enter and read data for the agreed data set and organisation units, and a **personal access token** created for that account.
+- The identifier of the data set. DHIS2 identifiers are 11 letters and digits, for example `pBOMPrpg1QX`.
+- The list of data elements (with category option combinations) and the organisation unit identifier of each facility, area or the country.
+
+## Settings (once per installation, read at start-up)
+Put them in `country-profile.env` next to the other installation settings, then restart. A missing or wrong value stops the application with a message; it never falls back silently.
+
+| Setting | Meaning | If not set |
+|---|---|---|
+| `APP_DHIS2_ENABLED` | `true` turns the connection on | off |
+| `APP_DHIS2_BASE_URL` | DHIS2 address without `/api`, for example `https://dhis2.example.org/dhis` | needed when on |
+| `APP_DHIS2_TOKEN_FILE` | Path, inside the application container, of a file holding only the token. Preferred: the operator must make the file available there | needed when on, this or the next |
+| `APP_DHIS2_TOKEN` | The token itself. Use one of the two, not both | |
+| `APP_DHIS2_DATA_SET` | Data set identifier | needed when on |
+| `APP_DHIS2_TENANT_ID` | The one organisation on this installation allowed to use the connection. Others never see it | needed when on |
+| `APP_DHIS2_TIMEOUT_SECONDS` | How long to wait for each answer, at most 60 | 30 |
+| `APP_DHIS2_ALLOW_PRIVATE_ADDRESS` | `true` allows an address inside a private network. Meant for tests; `https` is still required | not allowed |
+
+The token is never shown on screen, written to the log or stored in the database. If it may have leaked, delete it in DHIS2 and create a new one. Redirects are not followed.
+
+## Setting it up in the application
+1. The integration administrator proposes a **mapping**: which of our figures is which DHIS2 data element (`element` or `element.category`, joined by a full stop). A report reviewer approves it.
+2. The integration administrator proposes the **code at the recipient** for each facility, area or the whole organisation. A report reviewer approves each one. A change is a new version. Without an approved code no report can be prepared for DHIS2. Codes are entered one at a time; there is no bulk upload yet.
+
+## What happens to a report
+1. **Prepare.** Only for a month that is over. The figures are those of that month, for that facility, area or the whole organisation. "People registered for immunisation" is the total up to the end of the month and exists only for the whole organisation.
+2. **Checks before approval.** The page shows what must be settled, and records who decided and on what basis:
+   - *Zeros:* the person who prepared the report confirms they are true zeros. Missing figures are never zero and block the report.
+   - *Small totals:* a reviewer withholds them or sends them with a legal basis. "Small" follows the small-count setting of the organisation (5 unless raised).
+   - *Expected facilities:* if some did not send a complete report, a reviewer may allow a **partial report**. The label is sent with every figure as a comment.
+3. **Approve** by someone other than the person who prepared it, then **send**. DHIS2 first checks the report in a trial run that stores nothing. Any problem there stops the sending and is shown. Only then are the figures stored.
+4. **Reconcile.** The platform reads back what DHIS2 holds. The report is "accepted" only if every figure is the same.
+
+## What the states mean
+| Shown | Meaning | What to do |
+|---|---|---|
+| Send failed | Nothing was stored | Read the receiver's message. Send again, or prepare a new version (a newer approved mapping can be chosen) |
+| Sent, not yet reconciled | DHIS2 answered, perhaps with conflicts | Reconcile |
+| No clear answer, reconcile | The answer never came or was unreadable. The figures may or may not be there | Reconcile. If DHIS2 holds none of them, the report can be sent again |
+| Reconciliation error | DHIS2 holds something different, or refused part of it | Correct the cause and prepare a new version |
+
+## Limits to know
+- DHIS2 gives no receipt number. The reference shown is a fingerprint of what was sent.
+- The platform never marks a data set "complete" in DHIS2; the authority's staff do that.
+- If an earlier version sent a figure and a later one withholds it, the earlier figure stays in DHIS2 until someone removes it there.
+- The platform cannot see what other systems upload to the same data set. Agree with the authority which system is the single source.
+- Report comments and the receiver's messages are shown as received, not translated.
+
+## First trial, on the authority's test server
+Send one report and check in DHIS2 that the figures, month and organisation unit are right; send one with a wrong data element and see it refused; withdraw the token and see "Send failed"; put it back. Keep the results as evidence for the release gates.

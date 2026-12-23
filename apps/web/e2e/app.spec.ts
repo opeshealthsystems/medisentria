@@ -964,6 +964,8 @@ test.describe('government reporting pages (stubbed API; real-API evidence is in 
     '/api/v1/reports/government/submissions$': (r: Route) => r.fulfill({ json: [report] }),
     '/api/v1/reports/government/submissions/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: report }),
     '/api/v1/reports/government/mappings$': (r: Route) => r.fulfill({ json: [] }),
+    '/api/v1/reports/government/routes$': (r: Route) => r.fulfill({ json: [{ recipientRef: 'mock:accept', test: true, requiresOrgUnitMap: false }] }),
+    '/api/v1/reports/government/org-units$': (r: Route) => r.fulfill({ json: [] }),
     '/api/v1/reports/government/summary$': (r: Route) => r.fulfill({ json: { drafts: 0, validated: 0, validationFailed: 0, approved: 0, sendFailed: 0, awaitingReconciliation: 1, accepted: 0, acceptedOnTime: 0, reconciliationErrors: 0 } }),
   };
   test('a sent report is not accepted, a missing figure is not zero, and the route is labelled as a test', async ({ page }) => {
@@ -980,6 +982,63 @@ test.describe('government reporting pages (stubbed API; real-API evidence is in 
     await page.goto('/reports/facility/reports');
     await expect(page.getByText('Sent, awaiting reconciliation')).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  const review = (outstanding: string[], decisions: unknown[] = []) => ({ smallCountThreshold: 5, smallCounts: ['MALARIA_DEATHS'], zeros: ['IMMUNISATION_PEOPLE'], roster: { expected: 10, complete: 3, notRegistered: 2, missing: ['SYN-004'] }, decisions, outstanding });
+  const validated = { ...report, state: 'VALIDATED', detail: null, attempts: [], values: [{ indicatorKey: 'MALARIA_DEATHS', elementRef: 'DE_1', value: 2 }, { indicatorKey: 'IMMUNISATION_PEOPLE', elementRef: 'DE_2', value: 0 }] };
+  test('checks before approval: small totals, zeros and missing facilities each need a named decision', async ({ page }) => {
+    const sent: Record<string, unknown>[] = [];
+    let now = { ...validated, partial: false, withheld: [] as string[], review: review(['ZEROS_NOT_ATTESTED', 'SMALL_COUNTS_UNDECIDED', 'ROSTER_UNDECIDED']) };
+    await stub(page, ['reports.facility.read', 'reports.facility.prepare', 'reports.facility.review'], { ...handlers,
+      '/api/v1/reports/government/submissions/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: now }),
+      '/api/v1/reports/government/submissions/[0-9a-f-]{36}/review-decisions$': (r: Route) => {
+        const b = r.request().postDataJSON(); sent.push(b);
+        const reason = { ZERO_ATTESTATION: 'ZEROS_NOT_ATTESTED', SMALL_COUNTS: 'SMALL_COUNTS_UNDECIDED', ROSTER: 'ROSTER_UNDECIDED' }[b.kind as 'ROSTER'];
+        now = { ...now, partial: true, withheld: b.decision === 'WITHHOLD' ? ['MALARIA_DEATHS'] : now.withheld, review: review(now.review.outstanding.filter((o) => o !== reason), [...now.review.decisions, { ...b, indicatorKeys: [], actor: 'tester', occurredAt: '2026-12-01T10:00:00Z' }]) };
+        return r.fulfill({ json: now });
+      } });
+    await signIn(page, '/sign-in');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/reports/facility/records/${ID}`);
+    const checks = page.getByRole('region', { name: 'Checks before approval', exact: true });
+    await expect(checks.getByText('3 of 10 expected facilities')).toBeVisible();
+    await expect(checks.getByText('Malaria deaths: 2')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve report' })).toBeDisabled();
+    await expect(checks.getByRole('button', { name: 'Withhold them' })).toBeDisabled();
+    await checks.getByLabel('Legal basis or evidence reference').fill('law:1');
+    await checks.getByRole('button', { name: 'Confirm true zeros' }).click();
+    await checks.getByRole('button', { name: 'Withhold them' }).click();
+    await checks.getByRole('button', { name: 'Allow as a partial report' }).click();
+    await expect(checks.getByText('Every check is settled.')).toBeVisible();
+    expect(sent.map((b) => [b.kind, b.decision, b.basisRef])).toEqual([['ZERO_ATTESTATION', 'ATTESTED', 'law:1'], ['SMALL_COUNTS', 'WITHHOLD', 'law:1'], ['ROSTER', 'SEND_PARTIAL', 'law:1']]);
+    await expect(page.getByText('2 (withheld, not sent)')).toBeVisible();
+    await expect(page.getByText('This is a partial report.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve report' })).toBeEnabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+  test('a real connection is said to be real, and an unclear send must be reconciled', async ({ page }) => {
+    const unit = { mapId: ID, recipientRef: 'dhis2:national', sourceRef: `facility:${ID}`, facilityCode: 'SYN-001', externalOrgUnit: 'DiszpKrYNg8', version: 2, state: 'APPROVED', inForce: true, basisRef: 'basis:1', proposedBy: 'someone' };
+    let proposed: Record<string, unknown> | null = null;
+    await stub(page, ['reports.facility.read', 'reports.facility.prepare', 'reports.facility.send', 'reports.facility.mappings.propose'], { ...handlers,
+      '/api/v1/reports/government/routes$': (r: Route) => r.fulfill({ json: [{ recipientRef: 'dhis2:national', test: false, requiresOrgUnitMap: true }, { recipientRef: 'mock:accept', test: true, requiresOrgUnitMap: false }] }),
+      '/api/v1/reports/government/mappings$': (r: Route) => r.fulfill({ json: [{ mappingId: ID, versionLabel: 'v1', recipientRef: 'dhis2:national', state: 'APPROVED', proposedBy: 'x', elements: [] }] }),
+      '/api/v1/reports/government/org-units$': (r: Route) => { if (r.request().method() === 'POST') { proposed = r.request().postDataJSON(); return r.fulfill({ json: { ...unit, state: 'PROPOSED', inForce: false } }); } return r.fulfill({ json: [unit] }); },
+      '/api/v1/reports/government/submissions/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { ...report, recipientRef: 'dhis2:national', state: 'OUTCOME_UNKNOWN', detail: null, attempts: [{ ...report.attempts[0], httpStatus: 0, receiptRef: null, imported: null, updated: null, ignored: null, conflicts: null, notes: ['No answer within the time limit'] }] } }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/reports/facility');
+    await expect(page.getByText('A real connection to DHIS2 is set up.')).toBeVisible();
+    await expect(page.getByText('Test route, not DHIS2')).toHaveCount(0);
+    await page.getByLabel('Approved mapping', { exact: true }).selectOption(ID);
+    await page.getByLabel('Organisation unit reference', { exact: true }).selectOption(`facility:${ID}`);
+    await page.getByLabel('Official facility code', { exact: true }).fill('SYN-002');
+    await page.getByLabel('Code at the recipient', { exact: true }).fill('ImspTQPwCqd');
+    await page.getByLabel('Where the code comes from (reference)', { exact: true }).fill('basis:2');
+    await page.getByRole('button', { name: 'Propose code' }).click();
+    await expect.poll(() => proposed).toMatchObject({ recipientRef: 'dhis2:national', facilityCode: 'SYN-002', externalOrgUnit: 'ImspTQPwCqd', basisRef: 'basis:2' });
+    await page.goto(`/reports/facility/records/${ID}`);
+    await expect(page.getByText('It is not known whether the receiver stored the figures.')).toBeVisible();
+    await expect(page.getByText('No answer within the time limit')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reconcile with the receiver' })).toBeVisible();
   });
   test('French labels', async ({ page }) => {
     await stub(page, ['reports.facility.read'], handlers);

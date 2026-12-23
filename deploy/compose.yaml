@@ -45,6 +45,8 @@ services:
     # Keys for sending disease notifications and for DHIS2 (docs/release/notification-delivery.md, government-reporting-connection.md); an empty folder unless one is set up.
     volumes:
       - ${NOTIFY_SECRETS_DIR:-./notify-secrets}:/run/notify:ro
+      # Keys for signing vaccination certificates and code-set releases (docs/release/vaccination-certificates.md, code-set-signing.md); an empty folder unless one is set up.
+      - ${SIGNING_KEYS_DIR:-./signing-keys}:/run/signing:ro
     depends_on:
       migrate: { condition: service_completed_successfully }
     restart: unless-stopped

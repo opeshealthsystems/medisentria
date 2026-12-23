@@ -13,3 +13,4 @@ apps/web/playwright-report/
 docs/screenshots-stubbed/
 .claude/worktrees/
 deploy/notify-secrets/
+deploy/signing-keys/

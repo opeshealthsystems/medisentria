@@ -413,7 +413,7 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await signIn(page);
     await page.goto('/audit-trail');
     await page.getByRole('button', { name: 'Verify the record' }).click();
-    await expect(page.getByRole('alert')).toContainText('two-step sign-in');
+    await expect(page.getByRole('region', { name: 'Verify the record' }).getByRole('alert')).toContainText('two-step sign-in');
     await expect(page.getByRole('button', { name: 'Verify the record' })).toBeEnabled();
   });
 

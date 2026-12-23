@@ -4,7 +4,7 @@
 # that means someone with database access altered history. Store the folder where the database administrator cannot write.
 set -euo pipefail
 out="${1:?usage: audit-copy.sh <directory>}"; mkdir -p "$out"; umask 077
-db="${DB_CONTAINER:-medisentria-db-1}"
+db="${DB_CONTAINER:-${COMPOSE_PROJECT_NAME:-medisentria}-db-1}"
 sql() { docker exec -i "$db" psql -U postgres -d medisentria -X -q -At -v ON_ERROR_STOP=1 "$@"; }
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"; bad=0
 state="$out/last-copied.txt"; touch "$state"

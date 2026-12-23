@@ -23,4 +23,5 @@ services:
       idp: { condition: service_started }
   web:
     volumes: ["${DEMO_NGINX:?}:/etc/nginx/extra:ro"]
-    depends_on: [idp]
+    depends_on:
+      idp: { condition: service_started }

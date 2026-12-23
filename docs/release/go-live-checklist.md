@@ -2,6 +2,8 @@
 
 **Do not start while any item in section 0 is unticked. This pack does not authorise deployment; CLAUDE.md says no deployment and all eight gates are OPEN.** Values come from the repo with file paths; anything the repo does not say is marked DECISION NEEDED.
 
+With the installation package, `deploy/install.sh` does the technical parts of sections 2, 3, 5, 6 and 7, and section 4 when the packaged sign-in service is used ([DEPLOYMENT-GUIDE.md](DEPLOYMENT-GUIDE.md)); check the results rather than repeating them by hand. The hand-made steps are for other installations.
+
 ## 0. Authorisation
 - [ ] Written go/no-go from all eight gate owners (`gate-evidence.md`). 
 - [ ] Owner has lifted the CLAUDE.md "No deployment" rule in writing.
@@ -25,32 +27,32 @@
 ## 3. Database
 - [ ] Take a verified backup/snapshot first; record restore test time: ______ (see `rollback-plan.md`).
 - [ ] Create roles `medisentria_migrator` (owner of database and schema, NOSUPERUSER NOBYPASSRLS) and `medisentria_runtime` (LOGIN, NOSUPERUSER, NOBYPASSRLS, NOCREATEDB, NOCREATEROLE, NOINHERIT, no DDL). Model: `dev/db/init/00-roles.sql`. Use new strong passwords.
-- [ ] Run migrations once, in a separate process, before the app starts: `./gradlew --no-daemon clean migrateSchema` with `APP_DB_URL`, `APP_MIGRATION_DB_USER`, `APP_MIGRATION_DB_PASSWORD` only. Flyway applies the 82 files in `src/main/resources/db/migration` (V7..V2026121396) in version order. They are forward-only: there are no undo scripts.
-- [ ] Verify Flyway history table count matches 82 and no migration failed.
+- [ ] Run migrations once, in a separate process, before the app starts: `./gradlew --no-daemon clean migrateSchema` with `APP_DB_URL`, `APP_MIGRATION_DB_USER`, `APP_MIGRATION_DB_PASSWORD` only. Flyway applies every file in `src/main/resources/db/migration` (86 on 2026-12-23) in version order. They are forward-only: there are no undo scripts.
+- [ ] Verify Flyway history table count matches the number of files and no migration failed.
 - [ ] Confirm the runtime login is not the owner and cannot bypass row-level security.
 
 ## 4. Identity provider (OIDC)
 - [ ] Register a public client with PKCE (S256), authorisation-code flow. Client id: web build default is `medisentria-web`; override with `VITE_OIDC_CLIENT_ID` (`apps/web/src/oidc.ts`).
-- [ ] Redirect URI: `<site origin>/sign-in` (`oidc.ts` redirectUri). Post-logout URI: DECISION NEEDED.
+- [ ] Redirect URI: `<site origin>/sign-in` (`oidc.ts` redirectUri). Post-logout URI: the same address.
 - [ ] Scopes requested: `openid foundation:read foundation:write surveillance:read surveillance:write`.
 - [ ] Access tokens must carry: issuer = `APP_AUTH_ISSUER`; audience contains `medisentria`; `exp`; `sub`; `tenant_id` and `facility_id` as canonical non-nil UUID strings; scope claim. Otherwise every request is denied (`SecurityConfiguration.java`, `Scope.java`). How the national IdP produces `tenant_id`/`facility_id`: DECISION NEEDED.
-- [ ] Step-up: IdP must honour `max_age=0` + `prompt=login` and emit `amr` containing `mfa` and `auth_time` within 900 seconds (`foundation/Principal.java`). Untested against a real IdP.
+- [ ] Step-up: IdP must honour `max_age=0` + `prompt=login` and emit `amr` containing `mfa` and `auth_time` within 900 seconds (`foundation/Principal.java`). Tested with the packaged service; untested with an outside provider.
 - [ ] Optional claim `device_id` (Principal).
 - [ ] IdP discovery at `<issuer>/.well-known/openid-configuration` must be reachable from users' browsers (CORS).
 
 ## 5. Tenant and first administrator
-- [ ] Create the first two administrators with `./gradlew bootstrapFirstAdmin` under a named operator and witness ([first-administrator.md](first-administrator.md)). Keep a signed record. Do not run `dev/seed`.
+- [ ] Create the first two administrators with `./gradlew bootstrapFirstAdmin` under a named operator and witness or `deploy/install.sh` ([first-administrator.md](first-administrator.md)). Keep a signed record. Do not run `dev/seed`.
 - [ ] After bootstrap, the first administrator signs in via the real IdP and creates other grants through the app.
 
 ## 6. Web build and serving
-- [ ] Build: `cd apps/web && npm ci && VITE_OIDC_ISSUER=<real issuer> npm run build`.
+- [ ] Build: `cd apps/web && npm ci && npm run build`; the sign-in address goes into `config.js` on the server, not into the build.
 - [ ] Confirm `VITE_ALLOW_TOKEN_SIGNIN` is NOT set (token-paste form must not exist; `oidc.ts`). Confirm the issuer is not localhost (the sign-in page shows a "test environment" notice otherwise).
 - [ ] `VITE_DEMO_DATA`: no such flag exists in the repo (searched `apps`, `dev`, `docs`). Nothing to switch; the "no demo data" check is: no `VITE_*` other than `VITE_OIDC_ISSUER` / `VITE_OIDC_CLIENT_ID`.
-- [ ] Serve the static `apps/web/dist` and route `/api/` to the app. The repo only has the Vite dev/preview proxy (`apps/web/vite.config.ts`); production proxy: DECISION NEEDED. Only `GET /actuator/health` is open without a token (`SecurityConfiguration.java`); do not expose other actuator paths (only `health` is enabled).
+- [ ] Serve the static `apps/web/dist` and route `/api/` to the app. The package's web server does this (`deploy/nginx.conf`). Only `GET /actuator/health` is open without a token (`SecurityConfiguration.java`); do not expose other actuator paths (only `health` is enabled).
 - [ ] Synthetic identity provider (`dev/synthetic-idp.mjs`) must not run or be reachable.
 
 ## 7. DNS and TLS
-- [ ] Domain name: DECISION NEEDED. TLS certificate and HSTS: DECISION NEEDED (not in repo). In-country termination if required by REL-04.
+- [ ] Domain name: medisentria.com. Certificate and HSTS: provided by the package. In-country termination if required by REL-04.
 
 ## 8. Smoke test (read-only first, with a test account issued by the real IdP)
 - [ ] `GET /actuator/health` returns `{"status":"UP"}`.
@@ -58,7 +60,7 @@
 - [ ] Sign-in round trip works; wrong-tenant token sees nothing of another tenant.
 - [ ] Step-up action (e.g. export approval) prompts for re-verification and succeeds.
 - [ ] Overview, facilities list, audit-trail verify page load; audit entry is written for a read.
-- [ ] App restart keeps data (CI does this in `real-stack-smoke.yml`).
+- [ ] `deploy/install.sh status` shows only `ok`. App restart keeps data (CI does this in `real-stack-smoke.yml`).
 - [ ] No test account (`*.synthetic`) can sign in.
 
 ## 9. Monitoring and alerts

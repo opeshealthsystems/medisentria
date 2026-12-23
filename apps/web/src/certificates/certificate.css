@@ -1,7 +1,7 @@
 /* Vaccination certificates: one ink and one paper each, flat, no shadow (docs/design/vaccination-certificates.md). */
 .cert-page, .cert-phone { position: relative; isolation: isolate; overflow: hidden; background: var(--paper); color: #0B222D; font-family: 'Inter Variable', system-ui, sans-serif; line-height: 1.3; text-align: left; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .cert-page p, .cert-phone p, .cert-page dl, .cert-phone dl, .cert-page dd, .cert-phone dd { margin: 0; }
-.cert-page h3, .cert-phone h3 { margin: 0 0 6px; font: 700 14px/1.3 'Inter Variable', system-ui, sans-serif; color: var(--ink); letter-spacing: 0; }
+.cert-page h3, .cert-phone h3, .cert-phone.cert-phone h2 { margin: 0 0 6px; font: 700 14px/1.3 'Inter Variable', system-ui, sans-serif; color: var(--ink); letter-spacing: 0; }
 .cert-num { font-variant-numeric: tabular-nums; }
 .cert-qr { display: block; flex: none; } .cert-germ svg, .cert-phone__name svg { flex: none; }
 .cert-field dt { font-size: 14px; line-height: 1.25; color: #33474F; font-weight: 400; }

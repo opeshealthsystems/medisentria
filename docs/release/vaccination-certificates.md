@@ -32,6 +32,7 @@ The demonstration makes its own key in `deploy/demo-data/certificates` and keeps
 2. Issue a certificate for the yellow fever dose, then open it: full page, phone view, print.
 3. Open "Check a certificate" at the bottom of a public page and scan it. A phone must have opened the demonstration link once, because the whole demonstration is closed to others.
 4. Cancel it and check it again.
+5. Citizen app: open `/my-health`, sign in as "Invented citizen: Amina". To show the code, give one to Paul Exemple on his immunisation record, then sign in as "Invented citizen: Paul".
 
 ## Before real certificates
 

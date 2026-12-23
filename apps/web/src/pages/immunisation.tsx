@@ -1,3 +1,4 @@
+import { CitizenLink } from './citizenRequests';
 import { PersonCertificates } from './vaccinationCertificates';
 import { PeriodBar, usePeriod } from '../components/ReportPeriod';
 import { ConfirmButton } from '../components/ConfirmButton';
@@ -194,6 +195,7 @@ export function ImmunisationRecordPage({ id }: { id?: string }) {
             </Form>)}
           {add.status}
         </Section>
+        <CitizenLink personId={v.personId} />
         <PersonCertificates personId={v.personId} doses={v.doses ?? []} />
         {can('programmes.immunisation.register') && (
           <Section title={t('imUnknown')}>

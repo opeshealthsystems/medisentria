@@ -43,10 +43,10 @@ T2|x|signing and encoding, checked against fixed examples|C1,C2,V3
 T3|x|rules, issue, cancel, trust list|V1,V2,V4,I.trust,I.keys
 T4|x|`/verify` and `/certificates`, scanning, picture upload, typed code|V3,V6,V7,V8,V9,I.public
 T5|x|certificate card, wallet view, print and PDF|V7,V9,C3
-T6|.|citizen account, activation code, family links|V5,I.api
-T7|.|citizen home, vaccines, family, centres, area, me|V5,V12,I.citizen
-T8|.|concerns, corrections, messages, with the staff inbox|V10,V11,I.staff
-T9|.|demonstration data, whole-system journey, accessibility and phone checks|C5,V1,V2,V5
+T6|x|citizen account, activation code, family links|V5,I.api
+T7|x|citizen home, vaccines, family, centres, area, me|V5,V12,I.citizen
+T8|x|concerns, corrections, messages, with the staff inbox|V10,V11,I.staff
+T9|x|demonstration data, whole-system journey, accessibility and phone checks|C5,V1,V2,V5
 
 ## §B Bugs
 id|date|cause|fix

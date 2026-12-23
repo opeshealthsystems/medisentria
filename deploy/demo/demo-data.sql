@@ -69,6 +69,29 @@ begin
         (t,gen_random_uuid(),child,sch,'PENTA',k,date '1980-03-14' + i * 900 + 40 + k * 30,'facility:' || f,'SOURCE_EVIDENCE','demo:childhood-card','demo',at);
     end loop;
   end loop;
+  -- Citizen app: Amina is already linked, with two children; Paul (the second adult) needs a code from a health centre. Centres, one conversation, one concern and one notice.
+  s := '66666666-6666-4666-8666-666666661001'; -- Amina
+  insert into mh_code(tenant_id,code_id,person_id,code_hash,expires_at,issued_by) values (t,'66666666-6666-4666-8666-666666664001',s,repeat('0',64),now(),'demo');
+  insert into mh_account(tenant_id,account_id,subject,person_id,code_id) values (t,'66666666-6666-4666-8666-666666664002','amina.citizen',s,'66666666-6666-4666-8666-666666664001');
+  for i in 1..2 loop
+    child := ('66666666-6666-4666-8666-66666666300' || i)::uuid; at := now() - case when i = 1 then interval '80 days' else interval '3 years' end;
+    insert into imm_person(tenant_id,person_id,family_name,given_name,birth_date,gender,family_key,created_by,created_at) values (t,child,'Exemple',(array['Junior','Grace'])[i],at::date,(array['male','female'])[i],'EXEMPLE','demo',at);
+    insert into mh_family(tenant_id,guardian_id,child_id,state,evidence_ref,actor) values (t,s,child,'LINKED','demo:birth-act','demo');
+    for k in 1..i loop -- Junior still needs the second dose, Grace has both
+      insert into imm_dose(tenant_id,dose_id,person_id,schedule_id,vaccine_code,dose_number,administered_at,batch_ref,facility_ref,source,evidence_ref,recorded_by,created_at) values (t,gen_random_uuid(),child,sch,'PENTA',k,least(at + make_interval(days => 12 + 30 * k),now() - interval '2 days'),'DEMO-LOT-P','facility:55555555-5555-4555-8555-555555550001','ADMINISTERED','demo:dose','demo',at);
+    end loop;
+  end loop;
+  insert into mh_preference(tenant_id,account_id,region_code,due,notices,answers) values (t,'66666666-6666-4666-8666-666666664002','SYN-DASH-R1',true,true,true);
+  for i in 1..4 loop
+    insert into mh_centre(tenant_id,facility_id,name,place,days,opens,closes,vaccines,listed,actor) values (t,('55555555-5555-4555-8555-55555555000' || i)::uuid,'Demonstration Health Centre ' || i,'Demonstration district ' || (array['one','one','two','three'])[i],(array['MON,THU','TUE','MON,WED,FRI','SAT'])[i],'08:00','13:00',(array['YF,PENTA','PENTA','YF,PENTA,OCV','PENTA'])[i],true,'demo');
+  end loop;
+  insert into mh_thread(tenant_id,thread_id,account_id,about,facility_id,topic,created_at) values (t,'66666666-6666-4666-8666-666666664003','66666666-6666-4666-8666-666666664002','CENTRE','55555555-5555-4555-8555-555555550001','VACCINE_CHILD',now() - interval '1 day');
+  insert into mh_message(tenant_id,message_id,thread_id,from_staff,author,body,created_at) values (t,gen_random_uuid(),'66666666-6666-4666-8666-666666664003',false,'amina.citizen','Junior lost his vaccination card. Can he still have dose 2?',now() - interval '1 day');
+  insert into mh_message(tenant_id,message_id,thread_id,from_staff,author,body,created_at) values (t,gen_random_uuid(),'66666666-6666-4666-8666-666666664003',true,'demo','Yes. His first dose is in the register. Bring him on Monday or Thursday.',now() - interval '20 hours');
+  insert into mh_concern(tenant_id,concern_id,account_id,kind,region_code,place,since,how_many,details,created_at) values (t,'66666666-6666-4666-8666-666666664004','66666666-6666-4666-8666-666666664002','PEOPLE_SICK','SYN-DASH-R1','Near the well, demonstration quarter',current_date - 3,'5_TO_10','Vomiting and diarrhoea in three houses.',now() - interval '2 days');
+  insert into mh_thread(tenant_id,thread_id,account_id,about,topic,created_at) values (t,'66666666-6666-4666-8666-666666664004','66666666-6666-4666-8666-666666664002','CONCERN','PEOPLE_SICK',now() - interval '2 days');
+  insert into mh_notice(tenant_id,notice_id,title_en,title_fr,body_en,body_fr,region_code,valid_until,proposed_by) values (t,'66666666-6666-4666-8666-666666664005','Cholera: what to do','Choléra : que faire',E'Specimen notice for the demonstration.\n\nDrink boiled or treated water.\nWash your hands with soap.\nSevere diarrhoea: go to a hospital now.',E'Avis d’exemple pour la démonstration.\n\nBuvez de l’eau bouillie ou traitée.\nLavez-vous les mains au savon.\nDiarrhée grave : allez tout de suite à l’hôpital.',null,current_date + 300,'demo');
+  insert into mh_notice_event(tenant_id,notice_id,state,actor,approval_ref) values (t,'66666666-6666-4666-8666-666666664005','APPROVED','demo-checker','demo:approval');
   -- Early warning across people, animals and the environment: two alerts the system would have raised itself. Everything here is invented.
   s := gen_random_uuid(); n := gen_random_uuid(); d := gen_random_uuid(); r := gen_random_uuid(); at := now() - interval '4 days';
   insert into oh_signal(tenant_id,signal_id,signal_ref,sector,source_ref,signal_type,geography_version_id,area_code,area_level,observed_at,confidence,evidence_ref,captured_by,created_at)

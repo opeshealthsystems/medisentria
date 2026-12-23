@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactElement } from 'react';
 import { Link, Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeader, Notice } from './components/ui';
-import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, PUBLIC_PATHS, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
+import { allowed, AREAS, area, LAST_ROUTE_KEY, matchPath, paths, CITIZEN_PATH, PUBLIC_PATHS, safeReturnTo, SIGN_IN_PATH, type AreaKey, type PageKind } from './routes';
 import { useSession } from './session';
 import { SignIn } from './pages/SignIn';
 import { Landing as PublicLanding } from './pages/Landing';
@@ -70,6 +70,7 @@ import { DashboardFacilityWorkspace, DashboardDistrictWorkspace, DashboardRegion
 import { PerformanceWorkspace, PerformanceRecordPage, PerformanceReports } from './pages/performance';
 import { ReportsWorkspace, ReportsRecordPage, ReportsReports } from './pages/reporting';
 import { CertificatesWorkspace, CertificateRecordPage } from './pages/vaccinationCertificates';
+import { CitizenRequestsWorkspace } from './pages/citizenRequests';
 import { VaccineCertificates } from './pages/VaccineCertificates';
 import { VerifyCertificate } from './pages/VerifyCertificate';
 import { ImmunisationWorkspace, ImmunisationRecordPage, ImmunisationReports } from './pages/immunisation';
@@ -86,6 +87,7 @@ import { ImportsWorkspace, ImportsRecordPage } from './pages/imports';
 import { SettingsWorkspace } from './pages/settings';
 import { AuditWorkspace, AuditRecord, AuditReports } from './pages/audit';
 
+const CitizenApp = lazy(() => import('./citizen/CitizenApp').then((m) => ({ default: m.CitizenApp })));
 type PageFn = (props: { id?: string }) => ReactElement;
 const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   overview: { workspace: Overview },
@@ -153,6 +155,7 @@ const PAGES: Record<AreaKey, Partial<Record<PageKind, PageFn>>> = {
   reportsFacilityPerformance: { workspace: PerformanceWorkspace, record: PerformanceRecordPage, reports: PerformanceReports },
   programmesVaccinationCampaigns: { workspace: CampaignsWorkspace, record: CampaignsRecordPage, reports: CampaignsReports },
   programmesPreventionCampaigns: { workspace: PreventionWorkspace, record: PreventionRecordPage, reports: PreventionReports },
+  communityCitizenRequests: { workspace: CitizenRequestsWorkspace },
   programmesCertificates: { workspace: CertificatesWorkspace, record: CertificateRecordPage },
   programmesImmunisation: { workspace: ImmunisationWorkspace, record: ImmunisationRecordPage, reports: ImmunisationReports },
   programmesChildHealth: { workspace: ChildHealthWorkspace, record: ChildHealthRecordPage, reports: ChildHealthReports },
@@ -243,6 +246,7 @@ export function App() {
       <Route path={PUBLIC_PATHS.access} element={<RequestAccess />} />
       <Route path={PUBLIC_PATHS.certificates} element={<VaccineCertificates />} />
       <Route path={PUBLIC_PATHS.verify} element={<VerifyCertificate />} />
+      <Route path={`${CITIZEN_PATH}/*`} element={<Suspense fallback={null}><CitizenApp /></Suspense>} />
       <Route element={<Shell />}>
         {AREAS.flatMap((a) => [
           <Route key={a.key} path={a.base} element={<Guard areaKey={a.key} kind="workspace" />} />,

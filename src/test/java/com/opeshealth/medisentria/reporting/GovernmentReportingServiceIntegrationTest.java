@@ -112,6 +112,15 @@ class GovernmentReportingServiceIntegrationTest extends FoundationTestBase {
         assertEquals("VALIDATED", svc.validate(c.as(c.officer()), v2).state());
     }
 
+    @Test void submissionsArePagedWithoutLossOrRepeat() { // MS-34-P01 cursor
+        Ctx c = ctx(); configureSources(c);
+        UUID map = mapping(c, "mock:accept", "accept-v1");
+        for (String month : java.util.List.of("2026-06", "2026-07", "2026-08", "2026-09", "2026-10")) svc.prepare(c.as(c.officer()), UUID.randomUUID(), map, month, "orgunit:n", Instant.now().plusSeconds(86400));
+        java.util.Set<UUID> seen = new java.util.HashSet<>(); String cursor = null; int pages = 0;
+        do { var page = svc.listPage(c.as(c.officer()), cursor, 2); page.items().forEach(r -> assertTrue(seen.add(r.reportId()))); cursor = page.nextCursor(); pages++; } while (cursor != null);
+        assertEquals(5, seen.size()); assertEquals(3, pages);
+    }
+
     @Test void httpSuccessIsNotAcceptanceAndFailuresAreRetriedWithoutDuplicates() { // MS-34-T02
         Ctx c = ctx(); configureSources(c);
         UUID okMap = mapping(c, "mock:accept", "accept-v1"), partial = mapping(c, "mock:partial", "partial-v1"), down = mapping(c, "mock:down", "down-v1"), conflict = mapping(c, "mock:conflict", "conflict-v1");

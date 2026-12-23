@@ -80,6 +80,15 @@ class PerformanceServiceIntegrationTest extends FoundationTestBase {
         assertNull(svc.receive(c.as(c.admin()), UUID.randomUUID(), o.obligationId(), "report:z-2", 3, "COMPLETE", false).receipts().getLast().zeroConfirmed());
     }
 
+    @Test void obligationsArePagedWithoutLossOrRepeat() { // MS-36-P01 cursor
+        Ctx c = ctx();
+        for (int i = 0; i < 5; i++) obligation(c, facility(c, "SYN-P" + i, true), "2026-10", 1, future());
+        java.util.Set<UUID> seen = new java.util.HashSet<>(); String cursor = null; int pages = 0;
+        do { var page = svc.listPage(c.as(c.analyst()), cursor, 2); page.items().forEach(o -> assertTrue(seen.add(o.obligationId()))); cursor = page.nextCursor(); pages++; } while (cursor != null);
+        assertEquals(5, seen.size()); assertEquals(3, pages);
+        assertThrows(IllegalArgumentException.class, () -> svc.listPage(c.as(c.analyst()), "broken", 2));
+    }
+
     @Test void completenessTimelinessAndNoReportIsNeverZero() { // MS-36-T02
         Ctx c = ctx();
         UUID a = facility(c, "SYN-A", true), b = facility(c, "SYN-B", true), d = facility(c, "SYN-D", true), gone = facility(c, "SYN-G", true);

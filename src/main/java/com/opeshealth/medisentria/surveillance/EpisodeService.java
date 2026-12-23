@@ -27,7 +27,8 @@ public class EpisodeService {
     private final Gate gate;
     private final AuditService audit;
     private final SurveillanceService signals;
-    public EpisodeService(JdbcTemplate db, Gate gate, AuditService audit, SurveillanceService signals) { this.db = db; this.gate = gate; this.audit = audit; this.signals = signals; }
+    private final CaseMessageService messages;
+    public EpisodeService(JdbcTemplate db, Gate gate, AuditService audit, SurveillanceService signals, CaseMessageService messages) { this.messages = messages; this.db = db; this.gate = gate; this.audit = audit; this.signals = signals; }
 
     private static final String CURRENT_LINKS = "select l.episode_id, l.signal_id from episode_signal_link l where l.tenant_id=? and l.action='LINKED'"
         + " and not exists (select 1 from episode_signal_link u where u.tenant_id=l.tenant_id and u.signal_id=l.signal_id and u.seq>l.seq)";
@@ -118,6 +119,7 @@ public class EpisodeService {
         EpisodeView v = episode(p, episodeId);
         if (classification.equals(v.correctedClassification()) && reasonCode.equals(v.correctionReason())) return v;
         db.update("insert into episode_correction(tenant_id,episode_id,classification,reason_code,actor) values (?,?,?,?,?)", p.scope().tenantId(), episodeId, classification, reasonCode, p.actor());
+        if (!classification.equals(v.effectiveClassification())) v.signalIds().forEach(s -> messages.changed(p, s, "CASE_RECLASSIFIED", reasonCode));
         audit.record(p, "EPISODE_CORRECT", "disease_episode", episodeId.toString(), "disease_surveillance", "CORRECTED_" + classification);
         return episode(p, episodeId);
     }

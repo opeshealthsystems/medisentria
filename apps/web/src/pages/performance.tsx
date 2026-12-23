@@ -185,7 +185,7 @@ export function PerformanceReports() {
     <Page areaKey="reportsFacilityPerformance" kind="reports" title={t('reportsTitle', { area: t('nav.reportsFacilityPerformance') })}>
       <Section title={t('perfReportFor')}>
         <Form busy={false} submitLabel={t('perfShow')} onSubmit={() => setAsked(new URLSearchParams({ period, ...(last ? { periodEnd: last } : {}) }).toString())}>
-          <Field label={t('repMonthFrom')}>{(id) => <input id={id} type="month" value={period} onChange={(e) => setPeriod(e.target.value)} required />}</Field>
+          <Field label={t('perfPeriod')}>{(id) => <input id={id} type="month" value={period} onChange={(e) => setPeriod(e.target.value)} required />}</Field>
           <Field label={t('repMonthTo')} hint={t('repHintYear')}>{(id) => <input id={id} type="month" value={last} min={period || undefined} onChange={(e) => setLast(e.target.value)} />}</Field>
         </Form>
       </Section>

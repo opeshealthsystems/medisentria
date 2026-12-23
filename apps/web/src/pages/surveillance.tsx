@@ -13,6 +13,7 @@ import { EvidencePanel, EvidenceReviewSection, LaboratoryLinkSection, Suggestion
 import { OneHealthAlerts, OneHealthRules } from './oneHealthAlerts';
 import { ReportExport } from '../components/ReportExport';
 import { PeriodBar, usePeriod } from '../components/ReportPeriod';
+import { CaseMessageSection, FollowUpPanel } from './caseMessages';
 import { reasonText } from '../codes';
 import { NotificationIntake } from './notificationIntake';
 
@@ -84,7 +85,7 @@ export function CasesWorkspace() {
         )}</Async>
         <Pager list={signals} count={signals.data?.length ?? 0} />
       </Section>
-      {can('surveillance.cases.read') && <><SuggestionSection /><EvidenceReviewSection /></>}
+      {can('surveillance.cases.read') && <><CaseMessageSection /><SuggestionSection /><EvidenceReviewSection /></>}
       {can('surveillance.one-health.alerts.read') && <OneHealthAlerts />}
       <PolicySection policies={policies} />
       <LaboratoryLinkSection />
@@ -186,6 +187,7 @@ export function CasesRecord({ id }: { id?: string }) {
               <button className="btn small" disabled={step.busy || !reason} onClick={() => run('retraction', { reasonCode: reason })}>{t('sigRetract')}</button></>}
           </div>
           <EvidencePanel key={`${v.signalId}-${v.state}-${v.classification}`} signalId={v.signalId} closed={v.state === 'RETRACTED'} />
+          <FollowUpPanel key={`${v.signalId}-${v.state}-${v.classification}-messages`} signalId={v.signalId} closed={v.state === 'RETRACTED'} />
           <EpisodePanel signal={v} onChange={setCurrent} />
           {v.state === 'CLASSIFIED' && !v.notificationId && can('surveillance.notifications.send') && (
             <Form busy={step.busy} submitLabel={t('notPrepare')} onSubmit={prepare}>

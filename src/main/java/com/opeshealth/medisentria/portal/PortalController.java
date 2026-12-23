@@ -14,7 +14,8 @@ import org.springframework.web.bind.annotation.*;
 class PortalController {
     record RegisterBody(UUID clientId, String name, String environment, String contractVersion, String certFingerprint, int rateLimitPerMinute, List<String> scopes) {}
     record ConformanceBody(boolean passed, String suiteRef) {}
-    record DecideBody(String decision, String approvalRef) {}
+    record DecideBody(String decision, String approvalRef, String agreementRef, java.time.LocalDate agreementEnds) {}
+    record AgreementBody(String agreementRef, java.time.LocalDate agreementEnds) {}
     record IssueBody(UUID credentialId) {}
     record RevokeBody(String reference) {}
     record VerifyBody(UUID clientId, String secret) {}
@@ -25,7 +26,8 @@ class PortalController {
     @GetMapping("/clients") ResponseEntity<List<ClientView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
     @GetMapping("/clients/{id}") ClientView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/clients/{id}/conformance") ClientView conformance(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ConformanceBody b) { return service.recordConformance(Principal.from(jwt), id, b.passed(), b.suiteRef()); }
-    @PostMapping("/clients/{id}/decision") ClientView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
+    @PostMapping("/clients/{id}/decision") ClientView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecideBody b) { return service.decide(Principal.from(jwt), id, b.decision(), b.approvalRef(), b.agreementRef(), b.agreementEnds()); }
+    @PostMapping("/clients/{id}/agreement") ClientView agreement(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AgreementBody b) { return service.renewAgreement(Principal.from(jwt), id, b.agreementRef(), b.agreementEnds()); }
     @PostMapping("/clients/{id}/credentials") Issued issue(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody IssueBody b) { return service.issue(Principal.from(jwt), id, b.credentialId()); }
     @PostMapping("/credentials/{id}/revocation") ClientView revoke(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody RevokeBody b) { return service.revokeCredential(Principal.from(jwt), id, b.reference()); }
     @PostMapping("/verification") Verification verify(@AuthenticationPrincipal Jwt jwt, @RequestBody VerifyBody b) { return service.verify(Principal.from(jwt), b.clientId(), b.secret()); }

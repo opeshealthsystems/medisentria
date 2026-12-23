@@ -10,7 +10,7 @@ import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
 
-interface Client { clientId: string; name: string; environment: string; contractVersion: string; certFingerprint: string | null; rateLimitPerMinute: number; scopes: string[]; state: string; requestedBy: string; activeCredentials: number; conformancePassed: boolean }
+interface Client { clientId: string; name: string; environment: string; contractVersion: string; certFingerprint: string | null; rateLimitPerMinute: number; scopes: string[]; state: string; requestedBy: string; activeCredentials: number; agreementRef?: string | null; agreementEnds?: string | null; conformancePassed: boolean }
 interface Rep { clientsByState: Record<string, number>; liveReadiness: Record<string, number>; usageByOutcome: Record<string, number> }
 
 const P = '/integrations/developer-portal';
@@ -64,6 +64,7 @@ export function PortalRecordPage({ id }: { id?: string }) {
   const [cur, setCur] = useState<Client | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [text, setText] = useState('');
+  const [agreement, setAgreement] = useState({ ref: '', ends: '' });
   const v = cur ?? client.data;
   const base = `${P}/clients/${encodeURIComponent(id ?? '')}`;
   const run = async (path: string, body: unknown) => { const r = await step.run(() => api<Client>('POST', `${base}/${path}`, body)); if (r) setCur(r); };
@@ -76,14 +77,21 @@ export function PortalRecordPage({ id }: { id?: string }) {
           <dl className="facts">
             <dt>{t('status')}</dt><dd><State s={v.state} /></dd><dt>{t('ptEnv')}</dt><dd>{t(`ptenv.${v.environment}` as Key)}</dd><dt>{t('ptScopes')}</dt><dd>{(v.scopes ?? []).join(', ')}</dd>
             <dt>{t('ptRate')}</dt><dd>{v.rateLimitPerMinute}</dd><dt>{t('ptCredentials')}</dt><dd>{v.activeCredentials}</dd><dt>{t('ptConformance')}</dt><dd>{v.conformancePassed ? t('ptPassed') : t('ptNotPassed')}</dd>
+            {v.environment === 'LIVE' && <><dt>{t('ptAgreement')}</dt><dd>{v.agreementRef ? `${v.agreementRef} · ${t('ptAgreementEnds')} ${v.agreementEnds}` : t('ptNoAgreement')}</dd></>}
           </dl>
           {secret && <Notice kind="warning" role="alert">{t('ptSecretOnce')} <code>{secret}</code></Notice>}
           <Field label={t('ptReference')}>{(fid) => <input id={fid} value={text} onChange={(e) => setText(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+          {can('integrations.developer-portal.decide') && v.environment === 'LIVE' && ['PENDING', 'APPROVED'].includes(v.state) && (
+            <div className="row-actions">
+              <Field label={t('ptAgreementRef')} hint={t('ptAgreementHint')}>{(fid) => <input id={fid} value={agreement.ref} onChange={(e) => setAgreement({ ...agreement, ref: e.target.value })} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+              <Field label={t('ptAgreementLast')}>{(fid) => <input id={fid} type="date" value={agreement.ends} onChange={(e) => setAgreement({ ...agreement, ends: e.target.value })} />}</Field>
+              {v.state === 'APPROVED' && <button className="btn small" disabled={!agreement.ref || !agreement.ends || step.busy} onClick={() => run('agreement', { agreementRef: agreement.ref, agreementEnds: agreement.ends })}>{t('ptRenew')}</button>}
+            </div>)}
           <div className="row-actions" aria-live="polite">
             {can('integrations.developer-portal.register') && ['SANDBOX_ACTIVE', 'APPROVED'].includes(v.state) && <button className="btn small" disabled={step.busy} onClick={issue}>{t('ptIssue')}</button>}
             {can('integrations.developer-portal.decide') && v.environment === 'LIVE' && v.state === 'PENDING' && (<>
               <button className="btn small" disabled={!text || step.busy} onClick={() => run('conformance', { passed: true, suiteRef: text })}>{t('ptRecordPass')}</button>
-              <button className="btn small" disabled={!text || step.busy} onClick={() => run('decision', { decision: 'APPROVE', approvalRef: text })}>{t('approve')}</button>
+              <button className="btn small" disabled={!text || step.busy} onClick={() => run('decision', { decision: 'APPROVE', approvalRef: text, agreementRef: agreement.ref || null, agreementEnds: agreement.ends || null })}>{t('approve')}</button>
               <button className="btn small" disabled={!text || step.busy} onClick={() => run('decision', { decision: 'REJECT', approvalRef: text })}>{t('reject')}</button></>)}
             {can('integrations.developer-portal.decide') && ['SANDBOX_ACTIVE', 'APPROVED'].includes(v.state) && <ConfirmButton label={t('ptRevoke')} disabled={!text || step.busy} onConfirm={() => run('decision', { decision: 'REVOKE', approvalRef: text })} />}
           </div>

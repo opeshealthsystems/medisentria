@@ -30,7 +30,11 @@ public class PortalService {
     static final Pattern FINGERPRINT = Pattern.compile("[0-9a-f]{64}");
     static final SecureRandom RANDOM = new SecureRandom();
 
-    public record ClientView(UUID clientId, String name, String environment, String contractVersion, String certFingerprint, int rateLimitPerMinute, List<String> scopes, String state, String requestedBy, int activeCredentials, boolean conformancePassed) {}
+    public record ClientView(UUID clientId, String name, String environment, String contractVersion, String certFingerprint, int rateLimitPerMinute, List<String> scopes, String state, String requestedBy, int activeCredentials, boolean conformancePassed,
+                             String agreementRef, java.time.LocalDate agreementEnds) {
+        /** In force through its last day, on the country's clock. */
+        boolean agreementInForce() { return agreementEnds != null && !agreementEnds.isBefore(java.time.LocalDate.now()); }
+    }
     public record Issued(UUID credentialId, UUID clientId, String secret, String note) {}
     public record Verification(boolean allowed, String environment, List<String> scopes, int rateLimitPerMinute) {}
     public record Report(Map<String, Long> clientsByState, Map<String, Long> liveReadiness, Map<String, Long> usageByOutcome) {}
@@ -53,9 +57,12 @@ public class PortalService {
         if (r.isEmpty()) throw new FoundationExceptions.Missing();
         Object[] o = r.getFirst();
         List<String> scopes = db.queryForList("select scope from api_client_scope where tenant_id=? and client_id=? order by scope", String.class, p.scope().tenantId(), id);
+        var agreement = db.query("select agreement_ref,valid_to from api_client_agreement where tenant_id=? and client_id=? order by seq desc limit 1",
+            (rs, i) -> new Object[] { rs.getString(1), rs.getObject(2, java.time.LocalDate.class) }, p.scope().tenantId(), id);
         String env = (String) o[1]; String st = (String) o[6];
         if (env.equals("SANDBOX") && st.equals("PENDING")) st = "SANDBOX_ACTIVE"; // sandbox needs no approval: synthetic data only
-        return new ClientView(id, (String) o[0], env, (String) o[2], (String) o[3], (Integer) o[4], scopes, st, (String) o[5], (Integer) o[7], (Boolean) o[8]);
+        return new ClientView(id, (String) o[0], env, (String) o[2], (String) o[3], (Integer) o[4], scopes, st, (String) o[5], (Integer) o[7], (Boolean) o[8],
+            agreement.isEmpty() ? null : (String) agreement.getFirst()[0], agreement.isEmpty() ? null : (java.time.LocalDate) agreement.getFirst()[1]);
     }
 
     @Transactional
@@ -89,7 +96,10 @@ public class PortalService {
     }
 
     @Transactional
-    public ClientView decide(Principal p, UUID id, String decision, String approvalRef) {
+    public ClientView decide(Principal p, UUID id, String decision, String approvalRef) { return decide(p, id, decision, approvalRef, null, null); }
+    /** Approving live access names the signed agreement and its last day. */
+    @Transactional
+    public ClientView decide(Principal p, UUID id, String decision, String approvalRef, String agreementRef, java.time.LocalDate agreementEnds) {
         gate.require(p, "PORTAL_DECIDE", DECIDE);
         Check.in(decision, Set.of("APPROVE", "REJECT", "REVOKE"), "decision"); Check.match(approvalRef, Check.REF, "approvalRef");
         ClientView c = client(p, id);
@@ -101,9 +111,30 @@ public class PortalService {
             if (c.environment().equals("SANDBOX")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + c.state());
             if (p.actor().equals(c.requestedBy())) throw gate.reject(p, "PORTAL_DECIDE", "api_client", id.toString(), "api_access", "SELF_APPROVAL_OF_CLIENT");
             if (!c.conformancePassed()) throw gate.reject(p, "PORTAL_DECIDE", "api_client", id.toString(), "api_access", "CONFORMANCE_NOT_PASSED");
+            agreement(p, "PORTAL_DECIDE", id, agreementRef, agreementEnds);
         }
         db.update("insert into api_client_event(tenant_id,client_id,state,reference,actor) values (?,?,?,?,?)", p.scope().tenantId(), id, target, approvalRef, p.actor());
         audit.record(p, "PORTAL_DECIDE", "api_client", id.toString(), "api_access", target);
+        return client(p, id);
+    }
+
+    private void agreement(Principal p, String action, UUID id, String ref, java.time.LocalDate ends) {
+        if (ref == null || ref.isBlank() || ends == null) throw gate.reject(p, action, "api_client", id.toString(), "api_access", "AGREEMENT_REQUIRED");
+        Check.match(ref, Check.REF, "agreementRef");
+        if (ends.isBefore(java.time.LocalDate.now())) throw gate.reject(p, action, "api_client", id.toString(), "api_access", "AGREEMENT_ENDED");
+        db.update("insert into api_client_agreement(tenant_id,client_id,agreement_ref,valid_to,actor) values (?,?,?,?,?)", p.scope().tenantId(), id, ref, java.sql.Date.valueOf(ends), p.actor());
+    }
+
+    /** Records a renewed agreement for approved live access; never by the person who asked for the access. */
+    @Transactional
+    public ClientView renewAgreement(Principal p, UUID id, String agreementRef, java.time.LocalDate agreementEnds) {
+        gate.require(p, "PORTAL_AGREEMENT", DECIDE);
+        ClientView c = client(p, id);
+        if (!c.environment().equals("LIVE") || !c.state().equals("APPROVED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + c.state());
+        if (p.actor().equals(c.requestedBy())) throw gate.reject(p, "PORTAL_AGREEMENT", "api_client", id.toString(), "api_access", "SELF_APPROVAL_OF_CLIENT");
+        if (agreementRef != null && agreementRef.equals(c.agreementRef()) && Objects.equals(agreementEnds, c.agreementEnds())) return c;
+        agreement(p, "PORTAL_AGREEMENT", id, agreementRef, agreementEnds);
+        audit.record(p, "PORTAL_AGREEMENT", "api_client", id.toString(), "api_access", "RENEWED");
         return client(p, id);
     }
 
@@ -147,7 +178,7 @@ public class PortalService {
         ClientView c = client(p, clientId);
         String hash = sha256(secret);
         var cred = db.queryForList("select k.credential_id from api_credential k where k.tenant_id=? and k.client_id=? and k.secret_hash=? and not exists(select 1 from api_credential_event e where e.tenant_id=k.tenant_id and e.credential_id=k.credential_id)", UUID.class, t, clientId, hash);
-        boolean clientOk = c.environment().equals("SANDBOX") ? c.state().equals("SANDBOX_ACTIVE") : c.state().equals("APPROVED");
+        boolean clientOk = c.environment().equals("SANDBOX") ? c.state().equals("SANDBOX_ACTIVE") : c.state().equals("APPROVED") && c.agreementInForce();
         boolean ok = !cred.isEmpty() && clientOk;
         String outcome = ok ? "ALLOWED" : cred.isEmpty() ? "BAD_SECRET" : "CLIENT_NOT_ACTIVE";
         db.update("insert into api_usage(tenant_id,client_id,outcome) values (?,?,?)", t, clientId, outcome);

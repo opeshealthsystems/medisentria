@@ -772,6 +772,10 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await admin.getByRole('button', { name: 'Record conformance pass' }).click();
     await expect(admin.getByText('Passed').first()).toBeVisible();
     await admin.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(admin.getByRole('alert')).toContainText('needs a signed agreement');
+    await admin.getByLabel('Reference of the signed agreement').fill('agreement:real-1');
+    await admin.getByLabel('Last day of the agreement').fill('2099-12-31');
+    await admin.getByRole('button', { name: 'Approve', exact: true }).click();
     await expect(admin.getByText('Approved').first()).toBeVisible();
     await partner.reload();
     await partner.getByRole('button', { name: 'Issue a credential' }).click();

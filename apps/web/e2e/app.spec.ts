@@ -1413,6 +1413,25 @@ test.describe('national dashboard pages (stubbed API; real-API evidence is in th
     await expect(page.getByRole('table', { name: 'Snapshots' })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  test('a snapshot can be drawn up for chosen months, one programme and one region', async ({ page }) => {
+    const sent: unknown[] = [];
+    const chosen = { ...snap, selection: { from: '2026-10', to: '2026-11', programme: 'MALARIA', area: 'CM-CE', areaName: 'Centre' }, indicatorVersion: 'national-figures-1' };
+    await stub(page, ['dashboard.read', 'dashboard.report.read', 'dashboard.snapshot.generate'], { ...handlers, '/api/v1/dashboard/snapshots$': (r: Route) => { if (r.request().method() === 'POST') { sent.push(r.request().postDataJSON()); return r.fulfill({ json: chosen }); } return r.fulfill({ json: [snap, { ...chosen, snapshotId: '00000000-0000-4000-8000-0000000000c1' }] }); },
+      '/api/v1/dashboard/snapshots/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: chosen }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/dashboard/reports');
+    await expect(page.getByRole('table', { name: 'Snapshots' }).getByRole('row').nth(1)).toContainText('All dates');
+    await expect(page.getByRole('table', { name: 'Snapshots' }).getByRole('row').nth(2)).toContainText('2026-10 – 2026-11 · Malaria programme · Centre');
+    await page.getByLabel('Recipient reference').fill('recipient:ministry');
+    await page.getByLabel('From month').fill('2026-10');
+    await page.getByLabel('To month').fill('2026-11');
+    await page.getByLabel('Programme', { exact: true }).selectOption('MALARIA');
+    await page.getByLabel('Region', { exact: true }).selectOption('CM-CE');
+    await page.getByRole('button', { name: 'Prepare snapshot' }).click();
+    await expect(page.getByText('2026-10 – 2026-11')).toBeVisible();
+    await expect(page.getByText('national-figures-1')).toBeVisible();
+    expect(sent[0]).toMatchObject({ from: '2026-10', to: '2026-11', programme: 'MALARIA', area: 'CM-CE' });
+  });
   test('period, programme and region can be chosen, places drill down, and the trend reads out by keyboard', async ({ page }) => {
     await stub(page, ['dashboard.read'], handlers);
     await signIn(page, '/sign-in');

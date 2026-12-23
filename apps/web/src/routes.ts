@@ -37,6 +37,7 @@ export const SIGN_IN_PATH = '/sign-in';
 /** Public pages anyone can open without signing in. They show no health data and are never part of the signed-in shell. */
 /** The citizen app: its own frame, sign-in permission and pages (docs/design/citizen-app.md). */
 export const CITIZEN_PATH = '/my-health';
+export const inCitizenApp = (path: string): boolean => path === CITIZEN_PATH || path.startsWith(`${CITIZEN_PATH}/`);
 export const PUBLIC_PATHS = { about: '/about', monitor: '/what-we-monitor', audience: '/who-it-is-for', access: '/request-access', certificates: '/certificates', verify: '/verify' } as const;
 export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'programmes', 'reports', 'analytics', 'community', 'logistics', 'emergencies', 'governance', 'integrations', 'administration', 'operations'];
 
@@ -290,7 +291,7 @@ export function matchPath(pathname: string): Match | null {
 export function safeReturnTo(raw: string | null | undefined): string | null {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\') || /[\u0000-\u001f]/.test(raw)) return null;
   const [path] = raw.split(/[?#]/);
-  return matchPath(path) || path === CITIZEN_PATH || path.startsWith(`${CITIZEN_PATH}/`) ? path : null;
+  return matchPath(path) || inCitizenApp(path) ? path : null;
 }
 
 export interface SidebarGroup { group: GroupKey; items: AreaDef[] }

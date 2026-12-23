@@ -3,12 +3,12 @@ import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-do
 import { Baby, MessageCircle, ShieldCheck, Users } from 'lucide-react';
 import { useLoad } from '../components/useLoad';
 import { useSession } from '../session';
-import { beginSignIn, oidcConfigured, RETURN_KEY } from '../oidc';
+import { beginSignIn, oidcConfigured, RETURN_KEY, setCitizenSession } from '../oidc';
 import { SIGN_IN_PATH } from '../routes';
 import { CertificatePhone } from '../certificates/CertificateCard';
 import { ApiError, BASE, Citizen, get, isKeeping, keep, kept, list, post, type Overview } from './model';
 import { Button, Field, Group, Icon, LinkButton, Loaded, Note, Row, Say, Screen, Sheet, useWords } from './kit';
-import { day } from './words';
+import { day, nameVaccines } from './words';
 import * as P from './pages';
 import './citizen.css';
 
@@ -34,7 +34,7 @@ function Outside() {
 }
 function Welcome({ offline = false }: { offline?: boolean }) {
   const w = useWords(), { lang, setLang } = useSession(), go = useNavigate(), [help, setHelp] = useState(false), [bad, setBad] = useState(false), mine = useMemo(kept, []);
-  const start = () => { sessionStorage.setItem(RETURN_KEY, BASE); if (oidcConfigured()) beginSignIn({ citizen: true }).catch(() => setBad(true)); else go(`${SIGN_IN_PATH}?returnTo=${BASE}`); };
+  const start = () => { sessionStorage.setItem(RETURN_KEY, BASE); if (oidcConfigured(true)) beginSignIn({ citizen: true }).catch(() => setBad(true)); else go(`${SIGN_IN_PATH}?returnTo=${BASE}`); };
   return (
     <Screen title={w('welcome')} big top={<div className="ca-hero"><img src="/mark.svg" alt="MEDISENTRIA" width="52" height="52" /><P.Lang2 lang={lang} set={setLang} short /></div>} foot={<><Button onClick={start}>{w('signIn')}</Button><Button kind="line" onClick={() => setHelp(true)}>{w('noCode')}</Button></>}>
       {(offline || bad) && <Note tone="bad" title={w('offline')} role="alert">{mine.length > 0 ? w('offlineSay') : undefined}</Note>}
@@ -53,9 +53,11 @@ function Kept() {
 // ------------------------------------------------------------------ after sign-in
 function Linked() {
   const w = useWords(), [wrongDoor, setWrongDoor] = useState(false), { signOut } = useSession();
-  const load = useLoad(() => get<Overview>().catch((e) => { if (e instanceof ApiError && e.status === 403) setWrongDoor(true); throw e; }), [], { keepPrevious: true }), [mine, setMine] = useState<Overview | null>(null);
+  const load = useLoad(() => get<Overview>().catch((e) => { if (e instanceof ApiError && e.status === 403) { setCitizenSession(false); setWrongDoor(true); }; throw e; }), [], { keepPrevious: true }), [mine, setMine] = useState<Overview | null>(null);
   useEffect(() => { if (load.data) { setMine(load.data); if (load.data.linked && isKeeping()) keep(list(load.data.certificates).filter((c) => c.state !== 'CANCELLED')); } }, [load.data]);
-  const data = mine ?? load.data, value = useMemo(() => (data && data.linked && data.me ? { data: { ...data, children: list(data.children), certificates: list(data.certificates) }, reload: load.reload, set: setMine } : null), [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const data = mine ?? load.data;
+  useMemo(() => nameVaccines(data?.vaccineNames), [data]); // before any page writes a vaccine's name
+  const value = useMemo(() => (data && data.linked && data.me ? { data: { ...data, children: list(data.children), certificates: list(data.certificates) }, reload: load.reload, set: setMine } : null), [data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (wrongDoor) return <Screen title={w('staff')} foot={<><LinkButton to="/overview">{w('toStaff')}</LinkButton><Button kind="line" onClick={signOut}>{w('out')}</Button></>}><Say>{w('staffSay')}</Say></Screen>;
   if (!data) return load.error && kept().length > 0 ? <Outside2 /> : <Screen title={w('app')} big><Loaded of={load}>{() => null}</Loaded></Screen>;
   if (!value) return <Activate done={setMine} />;
@@ -67,7 +69,7 @@ function Linked() {
         <Route path="family" element={<P.Family />} /><Route path="family/:id" element={<P.Child />} /><Route path="centres" element={<P.Centres />} /><Route path="centres/:id" element={<P.CentrePage />} />
         <Route path="reports" element={<P.Reports />} /><Route path="reports/new" element={<P.NewReport />} /><Route path="messages" element={<P.Messages />} /><Route path="messages/new" element={<P.NewMessage />} /><Route path="messages/:id" element={<P.Talk />} />
         <Route path="area" element={<P.Area />} /><Route path="area/notices/:id" element={<P.NoticePage />} /><Route path="area/diseases/:code" element={<P.DiseasePage />} />
-        <Route path="me" element={<P.Me />} /><Route path="me/access" element={<P.WhoLooked />} /><Route path="me/correction" element={<P.CorrectionPage />} /><Route path="me/block" element={<P.Block />} /><Route path="me/reminders" element={<P.Reminders />} />
+        <Route path="me" element={<P.Me />} /><Route path="me/access" element={<P.WhoLooked />} /><Route path="me/correction" element={<P.CorrectionPage />} /><Route path="me/block" element={<P.Block />} /><Route path="me/reminders" element={<P.Reminders />} /><Route path="me/texts" element={<P.TextMessages />} />
         <Route path="*" element={<P.Missing />} />
       </Routes>
     </Citizen.Provider>

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { calls, CENTRE, CERT, citizen, JUNIOR, overview, PAGES, TALK } from './citizenStub';
+import { calls, CENTRE, CERT, citizen, jwt, JUNIOR, overview, PAGES, TALK } from './citizenStub';
 
 // The citizen app on phones (invented family, stubbed API). The same journey against the real server is in e2e-real.
 test.use({ viewport: { width: 390, height: 844 } });
@@ -31,6 +31,16 @@ for (const [width, lang] of [[360, 'fr'], [390, 'en'], [430, 'fr']] as const) fo
   for (const [i, p] of PAGES.entries()) {
     if (i % 2 !== part) continue;
     await page.goto(`/my-health${p}`); await expect(page.locator('.ca h1')).toBeVisible(); await expect(page.locator('.ca-wait')).toHaveCount(0);
+    bad.push(...(await sloppy(page)).map((x) => `${p}: ${x}`), ...(await new AxeBuilder({ page }).analyze()).violations.map((v) => `${p}: ${v.id} ${v.nodes.slice(0, 2).map((n) => n.target)}`));
+  }
+  expect(bad).toEqual([]);
+});
+
+for (const texts of ['WAITING', 'ON', 'NONE'] as const) test(`text messages, ${texts}: precise, readable and accessible in both languages`, async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 }); await page.emulateMedia({ reducedMotion: 'reduce' }); await citizen(page, { texts, lang: 'fr' });
+  const bad: string[] = [];
+  for (const lang of ['fr', 'en']) for (const p of ['/me/texts', '/me/reminders']) {
+    await page.goto('/my-health/me'); await page.evaluate((l) => localStorage.setItem('medisentria.lang', l), lang); await page.goto(`/my-health${p}`); await expect(page.locator('.ca h1')).toBeVisible(); await expect(page.locator('.ca-wait')).toHaveCount(0); await page.waitForLoadState('networkidle');
     bad.push(...(await sloppy(page)).map((x) => `${p}: ${x}`), ...(await new AxeBuilder({ page }).analyze()).violations.map((v) => `${p}: ${v.id} ${v.nodes.slice(0, 2).map((n) => n.target)}`));
   }
   expect(bad).toEqual([]);
@@ -111,4 +121,46 @@ test('the warning that the demonstration server adds never covers the app, and t
 test('no plan a century away and no raw disease code reaches a family', async ({ page }) => {
   await citizen(page); await page.goto(`/my-health/family/${JUNIOR}`); await expect(page.getByText('Measles and rubella, dose 1')).toBeVisible(); await expect(page.getByText(/\b21\d\d\b/)).toHaveCount(0);
   await page.goto('/my-health/area'); await expect(page.getByText('Other monitored disease')).toBeVisible(); await expect(page.getByText('Z99')).toHaveCount(0);
+});
+test('text messages: the number counts after its code, a wrong code keeps the page, and one tap turns them off', async ({ page }) => {
+  await citizen(page); await page.goto('/my-health/me/reminders'); await page.getByRole('link', { name: /Text messages/ }).click();
+  await expect(page.getByText('never says a name, an illness or a vaccine', { exact: false })).toBeVisible();
+  const number = page.getByLabel('Your mobile number'); await expect(number).toHaveValue('+237 '); await expect(page.getByRole('button', { name: 'Send me a code' })).toBeDisabled();
+  await number.fill('+237 670 00 01 23'); await page.getByRole('button', { name: 'Send me a code' }).click(); await expect(page.getByText('ending in 123', { exact: false })).toBeVisible();
+  expect(sent('/texts')).toEqual([{ number: '+237 670 00 01 23', language: 'en' }]);
+  await page.getByLabel('Code of 6 digits').fill('111111'); await page.getByRole('button', { name: 'Turn on' }).click(); await expect(page.getByRole('alert')).toContainText('the code is not right');
+  await page.getByLabel('Code of 6 digits').fill('123456'); await page.getByRole('button', { name: 'Turn on' }).click(); await expect(page.getByRole('status')).toContainText('Text messages are on');
+  await page.getByRole('button', { name: 'Turn off' }).click(); await expect(page.getByRole('status')).toContainText('Text messages are off'); expect(sent('/texts/stop')).toHaveLength(1);
+});
+test('without a provider the app says that text messages are not available', async ({ page }) => {
+  await citizen(page, { texts: 'NONE' }); await page.goto('/my-health/me/reminders'); await expect(page.getByText('Text messages are not available yet.', { exact: false })).toBeVisible(); await expect(page.getByRole('link', { name: /Text messages/ })).toHaveCount(0);
+  await page.goto('/my-health/me/texts'); await expect(page.getByText('Text messages are not available yet')).toBeVisible(); await expect(page.getByRole('button', { name: 'Send me a code' })).toHaveCount(0);
+});
+test('only approved advice is shown: with its date, as a specimen when it is one, and none otherwise', async ({ page }) => {
+  await citizen(page); await page.goto('/my-health/area/diseases/A39'); await expect(page.getByText('Approved advice, 1 December 2026')).toBeVisible(); await expect(page.getByText('Ask your health centre about the vaccine')).toBeVisible();
+  await page.goto('/my-health/area/diseases/B50'); await expect(page.getByText('Specimen advice', { exact: false })).toBeVisible();
+  await page.goto('/my-health/area/diseases/A00'); await expect(page.getByRole('heading', { level: 1, name: 'Cholera' })).toBeVisible(); await expect(page.getByText('no approved advice yet', { exact: false })).toBeVisible(); await expect(page.getByText('Protect yourself')).toHaveCount(0);
+  await page.goto('/my-health/vaccines'); await expect(page.getByText('Cholera (oral), dose 1')).toBeVisible(); await expect(page.getByText('Yellow fever, dose 1')).toBeVisible(); // an approved name, and the standing list for the rest
+});
+test.describe('two sign-ins', () => {
+  test.use({ serviceWorkers: 'block' }); // a page under the app's own worker would reach past the stubs
+test('citizens start their own sign-in and return to their app; staff start theirs', async ({ page }) => {
+  const js = (o: object) => `window.__MEDISENTRIA_CONFIG__ = ${JSON.stringify(o)};`, seen: URL[] = [], tokens: string[] = [], open = { 'access-control-allow-origin': '*' };
+  await page.route('**/config.js', (r) => r.fulfill({ contentType: 'application/javascript', body: js({ oidcIssuer: 'https://staff.example.test', oidcClientId: 'staff-web', citizenOidcIssuer: 'https://people.example.test', citizenOidcClientId: 'people-web', citizenOidcScope: 'openid people' }) }));
+  for (const who of ['staff', 'people']) await page.route(`https://${who}.example.test/**`, (r) => {
+    const u = new URL(r.request().url());
+    if (u.pathname.endsWith('openid-configuration')) return r.fulfill({ headers: open, json: { authorization_endpoint: `https://${who}.example.test/authorize`, token_endpoint: `https://${who}.example.test/token`, end_session_endpoint: `https://${who}.example.test/logout` } });
+    if (u.pathname === '/authorize') { seen.push(u); return r.fulfill({ status: 302, headers: { location: `${u.searchParams.get('redirect_uri')}?code=c1&state=${u.searchParams.get('state')}` } }); }
+    if (u.pathname === '/token') { tokens.push(`${who} ${new URLSearchParams(r.request().postData() ?? '').get('client_id')}`); return r.fulfill({ headers: open, json: { access_token: jwt } }); }
+    seen.push(u); return r.fulfill({ status: 302, headers: { location: u.searchParams.get('post_logout_redirect_uri')! } });
+  });
+  await citizen(page, { signedIn: false }); await page.goto('/my-health'); await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Hello, Amina' })).toBeVisible(); expect(tokens).toEqual(['people people-web']);
+  expect([seen[0].host, seen[0].searchParams.get('client_id'), seen[0].searchParams.get('scope')]).toEqual(['people.example.test', 'people-web', 'openid people']);
+  expect(calls.filter((c) => c.path.endsWith('/access/me'))).toEqual([]); // a citizen's sign-in is never shown to a staff address
+  await page.goto('/overview'); await expect(page).toHaveURL(/\/my-health$/);
+  await page.goto('/my-health/me'); await page.getByRole('button', { name: 'Sign out' }).click(); await expect.poll(() => seen.at(-1)?.pathname).toBe('/logout'); expect(seen.at(-1)!.host).toBe('people.example.test');
+  await expect(page).toHaveURL(/\/my-health$/); await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await page.goto('/sign-in'); await page.getByRole('button', { name: /organisation/i }).first().click(); await expect.poll(() => tokens.at(-1)).toBe('staff staff-web'); expect(seen.at(-1)!.searchParams.get('scope')).toContain('surveillance:read');
+});
 });

@@ -3,5 +3,9 @@
 window.__MEDISENTRIA_CONFIG__ = {
   oidcIssuer: "",
   oidcClientId: "",
+  // Only when citizens sign in elsewhere, or with another client, than staff:
+  citizenOidcIssuer: "",
+  citizenOidcClientId: "",
+  citizenOidcScope: "",
   apiBase: ""
 };

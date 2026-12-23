@@ -32,6 +32,10 @@ describe('resolveConfig', () => {
     expect(config).toEqual(DEFAULT_CONFIG);
     expect(problems).toHaveLength(1);
   });
+  it('citizens may have their own issuer, client and request; a staff permission is never asked for them', () => {
+    expect(resolveConfig({ citizenOidcIssuer: 'https://people.example.test/', citizenOidcClientId: 'people', citizenOidcScope: 'openid roles' }).config).toMatchObject({ oidcIssuer: '', citizenOidcIssuer: 'https://people.example.test', citizenOidcClientId: 'people', citizenOidcScope: 'openid roles' });
+    for (const bad of [{ citizenOidcIssuer: 'http://people.example.test' }, { citizenOidcClientId: 'a b' }, { citizenOidcScope: 'citizen:self' }, { citizenOidcScope: 'openid surveillance:read citizen:self' }]) { const r = resolveConfig(bad); expect(r.config).toEqual(DEFAULT_CONFIG); expect(r.problems).toHaveLength(1); }
+  });
   it('ignores unknown keys, wrong types and non-objects (nothing else can be injected)', () => {
     expect(resolveConfig({ evil: 'x', oidcIssuer: 5, apiBase: ['https://a.example.test'] }).config).toEqual(DEFAULT_CONFIG);
     for (const bad of ['text', 7, [], null, undefined]) expect(resolveConfig(bad).config).toEqual(DEFAULT_CONFIG);

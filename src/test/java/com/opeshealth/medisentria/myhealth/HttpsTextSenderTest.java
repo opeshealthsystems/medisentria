@@ -60,13 +60,13 @@ class HttpsTextSenderTest {
         for (int s : new int[] {500, 503, 408, 429, 401}) { STATUS.set(s); assertEquals(Kind.RETRY, json().send("+237670000001", "x", id).kind(), "" + s); }
         for (int s : new int[] {400, 404, 422, 201}) { STATUS.set(s); assertEquals(Kind.FAILED, json().send("+237670000001", "x", id).kind(), "" + s); }
         STATUS.set(200); answer = "{\"error\":\"bad number\"}"; assertEquals("NO_MESSAGE_ID", json().send("+237670000001", "x", id).reason());
-        answer = "x".repeat(20_000); assertEquals("UNEXPECTED_ANSWER", json().send("+237670000001", "x", id).reason());
-        STATUS.set(307); answer = ""; assertEquals("REDIRECTED", json().send("+237670000001", "x", id).reason()); assertEquals(0, ELSEWHERE.get());
-        STATUS.set(200); wait = "yes"; assertEquals("TIMED_OUT", json().send("+237670000001", "x", id).reason());
+        answer = "x".repeat(20_000); assertEquals("SMS_UNEXPECTED_ANSWER", json().send("+237670000001", "x", id).reason());
+        STATUS.set(307); answer = ""; assertEquals("SMS_REDIRECTED", json().send("+237670000001", "x", id).reason()); assertEquals(0, ELSEWHERE.get());
+        STATUS.set(200); wait = "yes"; assertEquals("SMS_TIMED_OUT", json().send("+237670000001", "x", id).reason());
     }
     @Test void aPrivateAddressIsRefusedUnlessAllowed() {
         var o = new HttpsTextSender(new Provider("https://127.0.0.1:9/x", "POST", "X-Key", secret.toString(), "json", JSON, "200", "", "H"), Set.of(org), Duration.ofSeconds(1), false, false).send("+237670000001", "x", id);
-        assertEquals("ADDRESS_NOT_ALLOWED", o.reason());
+        assertEquals("SMS_ADDRESS_NOT_ALLOWED", o.reason());
     }
     @Test void anUnusableSettingStopsStartUp() {
         String s = secret.toString(), u = url();

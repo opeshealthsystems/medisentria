@@ -77,16 +77,16 @@ final class HttpsTextSender implements TextSender {
         try {
             request = HttpRequest.newBuilder(endpoint).timeout(timeout).header("Content-Type", form ? "application/x-www-form-urlencoded" : "application/json").header("Accept", "application/json")
                 .header(p.headerName(), secret()).method(p.method(), HttpRequest.BodyPublishers.ofString(body(number, text, id))).build();
-        } catch (IOException ex) { return Outcome.retry(null, "CREDENTIAL_MISSING"); }
-        try { if (!allowPrivate && !loopbackTest() && !OutboundAddress.isPublic(endpoint.getHost())) return Outcome.retry(null, "ADDRESS_NOT_ALLOWED"); } catch (UnknownHostException ex) { return Outcome.retry(null, "PROVIDER_UNREACHABLE"); }
+        } catch (IOException ex) { return Outcome.retry(null, "SMS_KEY_MISSING"); }
+        try { if (!allowPrivate && !loopbackTest() && !OutboundAddress.isPublic(endpoint.getHost())) return Outcome.retry(null, "SMS_ADDRESS_NOT_ALLOWED"); } catch (UnknownHostException ex) { return Outcome.retry(null, "PROVIDER_UNREACHABLE"); }
         CompletableFuture<HttpResponse<byte[]>> call = http.sendAsync(request, info -> new BoundedBody(LARGEST_ANSWER));
         try { return read(call.get(timeout.toMillis() + 500, TimeUnit.MILLISECONDS));
-        } catch (TimeoutException ex) { call.cancel(true); return Outcome.retry(null, "TIMED_OUT");
-        } catch (InterruptedException ex) { call.cancel(true); Thread.currentThread().interrupt(); return Outcome.retry(null, "NO_ANSWER");
+        } catch (TimeoutException ex) { call.cancel(true); return Outcome.retry(null, "SMS_TIMED_OUT");
+        } catch (InterruptedException ex) { call.cancel(true); Thread.currentThread().interrupt(); return Outcome.retry(null, "SMS_NO_ANSWER");
         } catch (ExecutionException ex) {
             for (Throwable t = ex.getCause(); t != null; t = t.getCause()) {
-                if (t instanceof HttpTimeoutException) return Outcome.retry(null, "TIMED_OUT");
-                if (t instanceof BoundedBody.TooLarge) return Outcome.failed(null, "UNEXPECTED_ANSWER");
+                if (t instanceof HttpTimeoutException) return Outcome.retry(null, "SMS_TIMED_OUT");
+                if (t instanceof BoundedBody.TooLarge) return Outcome.failed(null, "SMS_UNEXPECTED_ANSWER");
             }
             return Outcome.retry(null, "PROVIDER_UNREACHABLE");
         }
@@ -105,8 +105,8 @@ final class HttpsTextSender implements TextSender {
             // Some providers answer 200 to a refusal. Not repeated: the message may have gone.
             return Outcome.failed(s, "NO_MESSAGE_ID");
         }
-        if (s == 401 || s == 403) return Outcome.retry(s, "CREDENTIAL_REFUSED");
+        if (s == 401 || s == 403) return Outcome.retry(s, "SMS_KEY_REFUSED");
         if (s >= 500 || s == 408 || s == 425 || s == 429) return Outcome.retry(s, "PROVIDER_UNAVAILABLE");
-        return Outcome.failed(s, s >= 300 && s < 400 ? "REDIRECTED" : "REFUSED_BY_PROVIDER");
+        return Outcome.failed(s, s >= 300 && s < 400 ? "SMS_REDIRECTED" : "REFUSED_BY_PROVIDER");
     }
 }

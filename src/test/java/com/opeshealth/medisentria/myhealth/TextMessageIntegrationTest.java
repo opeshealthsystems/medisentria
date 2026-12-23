@@ -122,7 +122,7 @@ class TextMessageIntegrationTest extends FoundationTestBase {
     private void due() { adminSql("alter table mh_text_event disable trigger immutable_mh_text_event"); adminSql("update mh_text_event set next_at=now()-interval '1 second' where tenant_id=? and next_at is not null", t); adminSql("alter table mh_text_event enable trigger immutable_mh_text_event"); }
 
     @Test void aMessageStillWaitingIsNotSentAfterThePersonStops() {
-        schedule(); linked(amina); on(amina, "en"); fake.next = TextSender.Outcome.retry(null, "TIMED_OUT"); round(); fake.next = null;
+        schedule(); linked(amina); on(amina, "en"); fake.next = TextSender.Outcome.retry(null, "SMS_TIMED_OUT"); round(); fake.next = null;
         texts.stop(as(amina)); due(); fake.sent.clear();
         assertEquals(0, texts.sendWaiting(self(), 50)); assertTrue(fake.sent.isEmpty()); assertEquals(1, events("CANCELLED"));
         adminSql("insert into identity_event(tenant_id,event_type,subject,actor) values (?,'SUSPENDED','system:reminder-sender','fixture')", t);

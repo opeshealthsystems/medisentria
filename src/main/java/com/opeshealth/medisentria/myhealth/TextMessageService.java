@@ -197,7 +197,7 @@ public class TextMessageService {
         // The person may have stopped, changed the number or linked another phone since: then this message is never sent.
         var to = db.query("select u.phone,u.language " + READY + " and a.person_id=(select m.recipient_id from mh_text m where m.tenant_id=a.tenant_id and m.text_id=?) and u.request_id=(select m.request_id from mh_text m where m.tenant_id=a.tenant_id and m.text_id=?)", (rs, i) -> new String[] {rs.getString(1), rs.getString(2)}, t, id, id);
         if (to.isEmpty()) { end(self, id, "CANCELLED", "NO_LONGER_WANTED"); return null; }
-        if (used(t, id) >= settings.maxAttempts()) { end(self, id, "FAILED", "NO_ANSWER"); return null; }
+        if (used(t, id) >= settings.maxAttempts()) { end(self, id, "FAILED", "SMS_NO_ANSWER"); return null; }
         UUID attempt = UUID.randomUUID(); event(self, id, attempt, "STARTED", null, null, null, Instant.now().plus(settings.lease()));
         return new Claim(id, attempt, to.getFirst()[0], to.getFirst()[1]);
     }

@@ -27,7 +27,7 @@ interface Summary { drafts: number; validated: number; validationFailed: number;
 const REVISABLE = ['ACCEPTED', 'RECONCILIATION_ERROR', 'VALIDATION_FAILED', 'VALIDATED', 'SEND_FAILED'];
 const G = '/reports/government';
 const KEYS = ['SURVEILLANCE_SIGNALS_CLASSIFIED', 'SURVEILLANCE_NOTIFICATIONS_ON_TIME', 'SURVEILLANCE_NOTIFICATIONS_OVERDUE', 'MALARIA_CONFIRMED_CASES', 'MALARIA_TESTED', 'MALARIA_TESTED_POSITIVE', 'MALARIA_DEATHS', 'IMMUNISATION_PEOPLE', 'IMMUNISATION_ACTIVE_DOSES'];
-const isTest = (recipientRef: string) => recipientRef.startsWith('mock:');
+const isTest = (recipientRef?: string | null) => (recipientRef ?? '').startsWith('mock:');
 const stateTone = (s: string) => (['ACCEPTED', 'APPROVED', 'VALIDATED'].includes(s) ? 'success' : ['VALIDATION_FAILED', 'SEND_FAILED', 'RECONCILIATION_ERROR', 'REJECTED'].includes(s) ? 'danger' : s === 'OUTCOME_UNKNOWN' ? 'warning' : ['SENT', 'PROPOSED'].includes(s) ? 'info' : toneOf(s));
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const REPORT_STATES = ['DRAFT', 'VALIDATED', 'VALIDATION_FAILED', 'APPROVED', 'SEND_FAILED', 'SENT', 'OUTCOME_UNKNOWN', 'ACCEPTED', 'RECONCILIATION_ERROR'];

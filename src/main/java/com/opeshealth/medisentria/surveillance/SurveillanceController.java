@@ -38,6 +38,9 @@ class SurveillanceController {
 
     @PostMapping("/notifications") SurveillanceService.NotificationView prepare(@AuthenticationPrincipal Jwt jwt, @RequestBody SurveillanceService.PrepareCommand body) { return service.prepare(Principal.from(jwt), body); }
     @PostMapping("/notifications/{id}/dispatch") SurveillanceService.NotificationView send(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SendBody body) { return service.send(Principal.from(jwt), id, body.route()); }
+    /** Sends what is queued and due now. Its own path word, so it can never be taken for a notification id. */
+    @PostMapping("/notification-deliveries") NotificationDeliveryService.RunResult sendWaiting(@AuthenticationPrincipal Jwt jwt) { return deliveries.sendWaiting(Principal.from(jwt)); }
+    @org.springframework.beans.factory.annotation.Autowired private NotificationDeliveryService deliveries;
     @PostMapping("/notifications/{id}/receipt") SurveillanceService.NotificationView acknowledge(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReceiptBody body) { return service.acknowledge(Principal.from(jwt), id, body.receiptRef()); }
     @PostMapping("/notifications/{id}/escalation") SurveillanceService.NotificationView escalate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReasonBody body) { return service.escalate(Principal.from(jwt), id, body.reasonCode()); }
     @GetMapping("/signals/{id}/person") PersonCheckService.PersonCheck person(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return persons.check(Principal.from(jwt), id); }

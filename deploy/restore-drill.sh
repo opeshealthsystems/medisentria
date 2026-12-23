@@ -5,7 +5,7 @@ set -euo pipefail
 file="${1:?usage: restore-drill.sh <backup file>}"; name="$(basename "$file")"
 db="${DB_CONTAINER:-${COMPOSE_PROJECT_NAME:-medisentria}-db-1}"
 case "$name" in signin-*) owner=signin; least=50;; *) owner=medisentria_migrator; least=100;; esac
-sql() { docker exec -i "$db" psql -U postgres -v ON_ERROR_STOP=1 -X -At "$@"; }
+sql() { docker exec -i -e PGOPTIONS=--client-min-messages=warning "$db" psql -U postgres -v ON_ERROR_STOP=1 -X -At "$@"; }
 plain() { case "$1" in *.gpg) gpg --batch --quiet --decrypt --passphrase-file "${BACKUP_PASSPHRASE_FILE:?needed for an encrypted backup}" "$1";; *) cat "$1";; esac; }
 counts="$(dirname "$file")/${name/.dump/.counts}"
 [ -f "$counts" ] || { echo "RESTORE DRILL FAILED: $counts is missing (it is written with every backup)" >&2; exit 1; }

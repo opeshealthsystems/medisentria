@@ -66,8 +66,8 @@ Evidence so far and what is missing: [gate-evidence.md](gate-evidence.md). Only 
 | REL-04 | Privacy and legal | OPEN |
 | REL-05 | Security | OPEN |
 | REL-06 | Interoperability | OPEN |
-| REL-07 | Infrastructure and resilience | OPEN |
-| REL-08 | Completeness and acceptance | OPEN |
+| REL-07 | Reliability | OPEN |
+| REL-08 | Implementation completeness | OPEN |
 
 ## Draft checklist for the data protection officer
 

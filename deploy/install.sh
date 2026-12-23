@@ -144,7 +144,7 @@ certificate() {
   DOMAIN="$(decision DOMAIN)" CERT_EMAIL="$(decision CERTIFICATE_EMAIL)" CERT_STORE="$home/letsencrypt" CERT_DIR="$certs" ./certificate.sh
 }
 
-local_curl() { curl -sk --max-time 10 --resolve "$(decision DOMAIN):443:127.0.0.1" "$@"; }
+local_curl() { curl -sk --noproxy '*' --max-time 10 --resolve "$(decision DOMAIN):443:127.0.0.1" "$@"; }
 healthy() {
   local_curl "$(setting PUBLIC_URL)/healthz" | grep -q '"status":"UP"' || return 1
   ! packaged || local_curl "$(setting AUTH_ISSUER)/.well-known/openid-configuration" | grep -q "\"issuer\":\"$(setting AUTH_ISSUER)\""
@@ -243,7 +243,7 @@ go_back() {
   [ -f "$previous" ] || stop "there is no earlier version to go back to"
   say "Going back to the previous version and its data"
   restore_files "$(value "$previous" BACKUP)"
-  put RELEASE "$(value "$previous" RELEASE)"; [ -z "$(value "$previous" SIGNIN_IMAGE)" ] || put SIGNIN_IMAGE "$(value "$previous" SIGNIN_IMAGE)"
+  put RELEASE "$(value "$previous" RELEASE)"
   start_release || stop "the previous version did not start either: deploy/install.sh logs, and keep $home and the backups untouched"
   rm -f "$previous"; echo "The previous version is running again. The data of the failed version is kept as database medisentria_replaced."
 }
@@ -253,7 +253,7 @@ case "${1:-}" in
   install)
     root "$@"; check_decisions; check_server; exclusive; generate; first_certificate
     say "Building (the first time takes several minutes)"; ./build.sh
-    say "Starting"; dc up -d --build --remove-orphans
+    say "Starting"; dc build; dc up -d --no-build --remove-orphans
     wait_healthy || { dc logs --no-color --tail 40 app migrate >&2; ! packaged || dc logs --no-color --tail 40 signin signin-db >&2; stop "the system did not start; the last messages are above"; }
     say "Certificate"; certificate || stop "the system runs, but the certificate was not obtained: does $(decision DOMAIN) point to this server and is port 80 open? Then run install again"
     first_administrators
@@ -265,15 +265,14 @@ case "${1:-}" in
     root "$@"; installed; check_decisions; check_server; exclusive
     old="$(setting RELEASE)"; docker image inspect "medisentria-app:$old" "medisentria-web:$old" >/dev/null 2>&1 || stop "the running version is not on this server any more, so there would be no way back: run install"
     say "Building the new version (people can keep working)"; [ "${MEDISENTRIA_KEEP_BUILD:-}" = yes ] || ./build.sh --fresh
-    old_signin="$(docker inspect -f '{{.Config.Image}}' "$COMPOSE_PROJECT_NAME-signin-1" 2>/dev/null || true)"
-    new="$(release_name)"; RELEASE="$new" SIGNIN_IMAGE= dc build
+    new="$(release_name)"; RELEASE="$new" dc build
     # People are stopped before the backup, so that going back loses nothing they entered.
     say "Stopping and backing up"; stop_people; trap 'dc up -d --no-build >/dev/null 2>&1 || true' EXIT; file="$(backup_now)"; trap - EXIT
-    printf 'RELEASE=%s\nSIGNIN_IMAGE=%s\nBACKUP=%s\n' "$old" "$old_signin" "$file" > "$previous"
-    put RELEASE "$new"; put SIGNIN_IMAGE ""
+    printf 'RELEASE=%s\nBACKUP=%s\n' "$old" "$file" > "$previous"
+    put RELEASE "$new"
     say "Starting the new version"
     if ! start_release; then dc logs --no-color --tail 40 app migrate >&2 || true; echo "The new version did not start." >&2; go_back; exit 1; fi
-    docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^medisentria-(app|web):r[0-9]' | grep -vE ":($old|$new)\$" | xargs -r docker rmi >/dev/null 2>&1 || true
+    docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^medisentria-(app|web|signin):r[0-9]' | grep -vE ":($old|$new)\$" | xargs -r docker rmi >/dev/null 2>&1 || true
     schedule; echo "Updated. To go back: deploy/install.sh rollback" ;;
   rollback) root "$@"; installed; [ -f "$previous" ] || stop "there is no earlier version to go back to"
     confirm "Everything entered since the last update will be lost."; exclusive; go_back; echo "Also put the downloaded code back to that version before the next install or update." ;;

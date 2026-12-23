@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote, usePlaceNames } from '../components/OpsBoard';
+import { dayText, personText, productText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { reasonText } from '../codes';
 import { ReportExport } from '../components/ReportExport';
 
 interface Sensor { sensorRef: string; locationRef: string; calibrationRef: string | null; calibratedUntil: string | null; calibrationState: string; lastReadingAt: string | null; freshness: string }
@@ -130,47 +134,90 @@ function LinkForm({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** Each fridge's latest readings against the approved limits of its product. The limits are drawn only when an approved policy exists; nothing is assumed. */
+function Temperatures({ readings, policies, lots, name }: { readings: Reading[]; policies: Policy[]; lots: Lot[]; name: (sensorRef: string) => string }) {
+  const { t, lang } = useSession();
+  const by = new Map<string, Reading[]>();
+  for (const r of readings) by.set(r.sensorRef, [...(by.get(r.sensorRef) ?? []), r]);
+  const fridges = [...by].filter(([, rows]) => rows.length > 1).sort((a, b) => a[0].localeCompare(b[0])).slice(0, 8);
+  if (fridges.length === 0) return null;
+  return (
+    <Section title={t('opsTemps')}>
+      <div className="ops-temps">{fridges.map(([sensor, newest]) => {
+        const rows = [...newest].sort((a, b) => a.observedAt.localeCompare(b.observedAt));
+        const product = lots.find((l) => l.lotRef === rows[rows.length - 1].lotRef)?.productRef;
+        const limit = policies.find((p) => p.state === 'APPROVED' && p.productRef === product);
+        const values = rows.map((r) => Number(r.reading));
+        const lo = Math.min(...values, limit?.minC ?? Infinity) - 1, hi = Math.max(...values, limit?.maxC ?? -Infinity) + 1;
+        const x = (i: number) => (300 * i) / (rows.length - 1), y = (v: number) => 100 - (100 * (v - lo)) / (hi - lo);
+        const out = (v: number) => !!limit && ((limit.minC !== null && v < limit.minC) || (limit.maxC !== null && v > limit.maxC));
+        const last = values[values.length - 1], outside = values.filter(out).length;
+        return (
+          <figure key={sensor} className="ops-temp">
+            <figcaption><strong title={sensor}>{name(sensor)}</strong><span className={out(last) ? 'bad' : undefined}>{last.toLocaleString(lang === 'fr' ? 'fr-FR' : 'en-GB', { maximumFractionDigits: 1 })} °C</span></figcaption>
+            <svg viewBox="0 0 300 100" preserveAspectRatio="none" role="img" aria-label={t('opsTempLabel', { name: name(sensor), last, n: outside, limits: limit ? limits(limit.minC, limit.maxC) : t('opsNoLimits') })}>
+              {limit && limit.minC !== null && limit.maxC !== null && <rect className="band" x="0" width="300" y={y(limit.maxC)} height={y(limit.minC) - y(limit.maxC)} />}
+              {limit && [limit.minC, limit.maxC].map((v, i) => v !== null && <line key={i} className="limit" x1="0" x2="300" y1={y(v)} y2={y(v)} />)}
+              <polyline className="line" points={rows.map((_, i) => `${x(i).toFixed(1)},${y(values[i]).toFixed(1)}`).join(' ')} />
+            </svg>
+            <p className="muted"><span>{limit ? limits(limit.minC, limit.maxC) : t('opsNoLimits')}</span><span className={outside ? 'bad' : undefined}>{limit ? t('opsOutside', { n: outside }) : ''}</span></p>
+          </figure>);
+      })}</div>
+      <p className="muted">{t('opsTempsNote', { from: when(readings[readings.length - 1]?.observedAt, lang), to: when(readings[0]?.observedAt, lang) })}</p>
+    </Section>
+  );
+}
+
 export function ColdChainWorkspace() {
+  const place = usePlaceNames('logistics.cold-chain.read');
   const { t, lang, can } = useSession();
   const alerts = useLoad(() => api<Alert[]>('GET', `${C}/alerts`));
-  const excursions = usePagedList<Excursion>(`${C}/excursions`);
-  const sensors = usePagedList<Sensor>(`${C}/sensors`);
+  const excursions = usePagedList<Excursion>(`${C}/excursions`, 10);
+  const sensors = usePagedList<Sensor>(`${C}/sensors`, 10);
   const lots = usePagedList<Lot>(`${C}/lots`);
   const policies = usePagedList<Policy>(`${C}/policies`);
   const readings = usePagedList<Reading>(`${C}/readings`);
   const links = usePagedList<Link>(`${C}/links`);
+  const spot = (ref: string) => { const l = (links.data ?? []).find((k) => k.locationRef === ref && k.state === 'APPROVED' && k.facilityRef); return l ? place(l.facilityRef) : readable(ref); };
+  /** A sensor is named by the facility its place belongs to, once that link is approved. */
+  const fridge = (sensorRef: string) => { const at = (lots.data ?? []).find((l) => l.lotRef === (readings.data ?? []).find((r) => r.sensorRef === sensorRef)?.lotRef)?.locationRef; const n = at ? spot(at) : ''; return n && n !== at ? `${n} · ${sensorRef}` : sensorRef; };
   const decide = useAction();
   const [approval, setApproval] = useState('');
+  const [shownReadings, setShownReadings] = useState(10);
   const [linkApproval, setLinkApproval] = useState('');
   const all = () => { alerts.reload(); excursions.reload(); sensors.reload(); lots.reload(); policies.reload(); readings.reload(); links.reload(); };
   const judgeLink = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<Link>('POST', `${C}/links/${id}/decision`, { decision, approvalRef: linkApproval }))) links.reload(); };
   const judge = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<Policy>('POST', `${C}/policies/${id}/decision`, { decision, approvalRef: approval }))) policies.reload(); };
   return (
     <Page areaKey="logisticsColdChain" kind="workspace" title={t('nav.logisticsColdChain')} description={t('desc.logisticsColdChain')}>
-      <Notice kind="info" role="note">{t('ccNote')}</Notice>
-      <Section title={t('ccAlerts')}>
-        <Async load={alerts}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ccNoAlerts')}</p> : (
-          <Table caption={t('ccAlerts')} head={[t('ccSensor'), t('ccStatus'), t('ccLastReading'), t('ccAlertReadings')]}
-            rows={rows.map((a) => [a.sensorRef, <State key="s" s={a.assessment} />, when(a.lastObservedAt, lang), String(a.readings)])} />))}</Async>
-      </Section>
+      <ReportBoard<Rep> areaKey="logisticsColdChain" charts={(r) => [{ title: t('opsColdOutcome'), rows: [
+        { label: t('ccRepAwaiting'), value: r.awaitingQuarantineRequest, tone: 'act' }, { label: t('ccRepOpenQuarantines'), value: r.openQuarantines, tone: 'wait' }, { label: t('ccRepRetest'), value: r.retestPending, tone: 'wait' },
+        { label: t('ccRepReleased'), value: r.released, tone: 'ok' }, { label: t('ccRepDiscarded'), value: r.discarded }] }]} />
+      <Temperatures readings={readings.data ?? []} policies={policies.data ?? []} lots={lots.data ?? []} name={fridge} />
       <Section title={t('ccExcursions')}>
         <Async load={excursions}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ccNoExcursions')}</p> : (
           <Table paged caption={t('ccExcursions')} head={[t('ccLot'), t('ccProduct'), t('ccSensor'), t('ccDetected'), t('ccStatus'), t('actions')]}
-            rows={rows.map((e) => [e.lotRef, e.productRef, e.sensorRef, when(e.detectedAt, lang), <State key="s" s={e.state} />, <Link key={e.excursionId} className="btn small" to={paths.record('logisticsColdChain', e.excursionId)}>{t('openRecord')}</Link>])} />))}</Async>
+            rows={rows.map((e) => [e.lotRef, productText(e.productRef, lang), fridge(e.sensorRef), when(e.detectedAt, lang), <State key="s" s={e.state} />, <Link key={e.excursionId} className="btn small" to={paths.record('logisticsColdChain', e.excursionId)}>{t('openRecord')}</Link>])} />))}</Async>
         <Pager list={excursions} count={excursions.data?.length ?? 0} />
       </Section>
-      {can('logistics.cold-chain.ingest') && <Section title={t('ccIngest')}><IngestForm onDone={all} /></Section>}
+      <Section title={t('ccAlerts')}>
+        <Async load={alerts}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ccNoAlerts')}</p> : (
+          <Table caption={t('ccAlerts')} head={[t('ccSensor'), t('ccStatus'), t('ccLastReading'), t('ccAlertReadings')]}
+            rows={rows.map((a) => [fridge(a.sensorRef), <State key="s" s={a.assessment} />, when(a.lastObservedAt, lang), String(a.readings)])} />))}</Async>
+      </Section>
       <Section title={t('ccReadings')}>
         <Async load={readings}>{(rows) => (
           <Table paged caption={t('ccReadings')} head={[t('ccSensor'), t('ccLot'), t('ccReading'), t('ccObservedAt'), t('ccAssessment')]}
-            rows={rows.map((r) => [r.sensorRef, r.lotRef, `${r.reading} °C`, when(r.observedAt, lang), <State key="s" s={r.assessment} />])} />)}</Async>
-        <Pager list={readings} count={readings.data?.length ?? 0} />
+            rows={rows.slice(0, shownReadings).map((r) => [fridge(r.sensorRef), r.lotRef, `${r.reading} °C`, when(r.observedAt, lang), <State key="s" s={r.assessment} />])} />)}</Async>
+        {(readings.data?.length ?? 0) > shownReadings
+          ? <div className="pager"><p className="muted" role="status">{t('pagerShown', { n: shownReadings })}</p><button type="button" className="btn" onClick={() => setShownReadings(shownReadings + 20)}>{t('cmdMore')}</button></div>
+          : <Pager list={readings} count={readings.data?.length ?? 0} />}
       </Section>
       <Section title={t('ccPolicies')}>
-        <Notice kind="info" role="note">{t('ccPolicyNote')}</Notice>
+        <p className="muted">{t('ccPolicyNote')}</p>
         <Async load={policies}>{(rows) => (<>
           <Table paged caption={t('ccPolicies')} head={[t('ccProduct'), t('ccVersion'), t('ccLimits'), t('ccTolerance'), t('ccStatus'), t('actions')]}
-            rows={rows.map((p) => [p.productRef, p.versionLabel, limits(p.minC, p.maxC), String(p.maxMinutesOutside), <State key="s" s={p.state} />,
+            rows={rows.map((p) => [productText(p.productRef, lang), p.versionLabel, limits(p.minC, p.maxC), String(p.maxMinutesOutside), <State key="s" s={p.state} />,
               p.state === 'PROPOSED' && can('logistics.cold-chain.decide') ? (<span key="a" className="row-actions">
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => judge(p.policyId, 'APPROVE')}>{t('ccApprove')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => judge(p.policyId, 'REJECT')}>{t('ccReject')}</button>
@@ -179,19 +226,17 @@ export function ColdChainWorkspace() {
           {decide.status}
         </>)}</Async>
         <Pager list={policies} count={policies.data?.length ?? 0} />
-        {can('logistics.cold-chain.register') && <PolicyForm onDone={policies.reload} />}
       </Section>
       <Section title={t('ccSensors')}>
         <Async load={sensors}>{(rows) => (
           <Table paged caption={t('ccSensors')} head={[t('ccSensor'), t('ccLocation'), t('ccCalibration'), t('ccStatus'), t('ccFreshness')]}
-            rows={rows.map((s) => [s.sensorRef, s.locationRef, s.calibrationRef ? `${s.calibrationRef} (${s.calibratedUntil})` : '—', <State key="c" s={s.calibrationState} />, <State key="f" s={s.freshness} />])} />)}</Async><Pager list={sensors} count={sensors.data?.length ?? 0} />
-        {can('logistics.cold-chain.register') && <SensorForm onDone={all} />}
+            rows={rows.map((s) => [s.sensorRef, spot(s.locationRef), s.calibrationRef ? `${s.calibrationRef} (${dayText(s.calibratedUntil, lang)})` : '—', <State key="c" s={s.calibrationState} />, <State key="f" s={s.freshness} />])} />)}</Async><Pager list={sensors} count={sensors.data?.length ?? 0} />
       </Section>
       <Section title={t('ccLinks')}>
-        <Notice kind="info" role="note">{t('ccLinksNote')}</Notice>
+        <p className="muted">{t('ccLinksNote')}</p>
         <Async load={links}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ccLinkNone')}</p> : (<>
           <Table paged caption={t('ccLinks')} head={[t('ccLocation'), t('ccLinkFacility'), t('ccStatus'), t('actions')]}
-            rows={rows.map((l) => [l.locationRef, l.facilityRef ?? t('ccLinkWithdrawn'), <State key="s" s={l.state} />,
+            rows={rows.map((l) => [readable(l.locationRef), l.facilityRef ? place(l.facilityRef) : t('ccLinkWithdrawn'), <State key="s" s={l.state} />,
               l.state === 'PROPOSED' && can('logistics.cold-chain.decide') ? (<span key="a" className="row-actions">
                 <button className="btn small" disabled={!linkApproval || decide.busy} onClick={() => judgeLink(l.linkId, 'APPROVE')}>{t('ccLinkApprove')}</button>
                 <button className="btn small" disabled={!linkApproval || decide.busy} onClick={() => judgeLink(l.linkId, 'REJECT')}>{t('ccLinkReject')}</button>
@@ -199,14 +244,18 @@ export function ColdChainWorkspace() {
           {can('logistics.cold-chain.decide') && rows.some((l) => l.state === 'PROPOSED') && <Text label={t('ccApprovalRef')} value={linkApproval} set={setLinkApproval} pattern={NOTE} required={false} />}
         </>))}</Async>
         <Pager list={links} count={links.data?.length ?? 0} />
-        {can('logistics.cold-chain.register') && <LinkForm onDone={links.reload} />}
       </Section>
       <Section title={t('ccLots')}>
         <Async load={lots}>{(rows) => (
-          <Table paged caption={t('ccLots')} head={[t('ccLot'), t('ccProduct'), t('ccLocation'), t('ccOwner')]} rows={rows.map((l) => [l.lotRef, l.productRef, l.locationRef, l.sourceOwner])} />)}</Async>
+          <Table paged caption={t('ccLots')} head={[t('ccLot'), t('ccProduct'), t('ccLocation'), t('ccOwner')]} rows={rows.map((l) => [l.lotRef, productText(l.productRef, lang), spot(l.locationRef), personText(l.sourceOwner)])} />)}</Async>
         <Pager list={lots} count={lots.data?.length ?? 0} />
-        {can('logistics.cold-chain.stock') && <LotForm onDone={lots.reload} />}
       </Section>
+      {can('logistics.cold-chain.ingest') && <Entry title={t('ccIngest')}><IngestForm onDone={all} /></Entry>}
+      {can('logistics.cold-chain.register') && <Entry title={t('opsNewLimits')}><PolicyForm onDone={policies.reload} /></Entry>}
+      {can('logistics.cold-chain.register') && <Entry title={t('opsNewSensor')}><SensorForm onDone={all} /></Entry>}
+      {can('logistics.cold-chain.stock') && <Entry title={t('opsNewLot')}><LotForm onDone={lots.reload} /></Entry>}
+      {can('logistics.cold-chain.register') && <Entry title={t('opsNewLink')}><LinkForm onDone={links.reload} /></Entry>}
+      <PageNote>{t('ccNote')}</PageNote>
     </Page>
   );
 }
@@ -225,22 +274,18 @@ export function ColdChainRecordPage({ id }: { id?: string }) {
     <Page areaKey="logisticsColdChain" kind="record" title={t('recordTitle', { area: t('nav.logisticsColdChain') })} recordLabel={v ? `${v.lotRef} · ${v.sensorRef}` : undefined}>
       <Async load={ex}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.lotRef} · ${v.productRef}`}>
-          <dl className="facts">
-            <dt>{t('ccStatus')}</dt><dd><State s={v.state} /></dd><dt>{t('ccSensor')}</dt><dd>{v.sensorRef}</dd><dt>{t('ccLocation')}</dt><dd>{v.locationRef}</dd><dt>{t('ccOwner')}</dt><dd>{v.sourceOwner}</dd>
-            <dt>{t('ccPolicyUsed')}</dt><dd>{v.policyVersion} · {limits(v.minC, v.maxC)} · {t('ccTolerance')} {v.maxMinutesOutside}</dd><dt>{t('ccDetected')}</dt><dd>{when(v.detectedAt, lang)}</dd>
-            <dt>{t('ccTimeToDisposition')}</dt><dd>{v.minutesToDisposition === null ? t('ccNotYet') : `${v.minutesToDisposition} min`}</dd><dt>{t('ccExecution')}</dt><dd>{v.executionRef ?? '—'}</dd>
+        <Section title={`${v.lotRef} · ${productText(v.productRef, lang)}`}>
+          <dl className="facts across">
+            <div><dt>{t('ccStatus')}</dt><dd><State s={v.state} /></dd></div><div><dt>{t('ccSensor')}</dt><dd>{v.sensorRef}</dd></div><div><dt>{t('ccLocation')}</dt><dd>{readable(v.locationRef)}</dd></div><div><dt>{t('ccOwner')}</dt><dd>{personText(v.sourceOwner)}</dd></div>
+            <div><dt>{t('ccPolicyUsed')}</dt><dd>{v.policyVersion} · {limits(v.minC, v.maxC)} · {t('ccTolerance')} {v.maxMinutesOutside}</dd></div><div><dt>{t('ccDetected')}</dt><dd>{when(v.detectedAt, lang)}</dd></div>
+            <div><dt>{t('ccTimeToDisposition')}</dt><dd>{v.minutesToDisposition === null ? t('ccNotYet') : `${v.minutesToDisposition} min`}</dd></div><div><dt>{t('ccExecution')}</dt><dd>{v.executionRef ?? '—'}</dd></div>
           </dl>
           {step.status}
         </Section>
-        <Section title={t('ccEvidence')}>
-          <Table caption={t('ccEvidence')} head={[t('ccObservedAt'), t('ccReading'), t('ccCalibration'), t('ccAssessment')]}
-            rows={(v.readings ?? []).map((r) => [when(r.observedAt, lang), `${r.reading} °C`, r.calibrationRef ?? '—', <State key="s" s={r.assessment} />])} />
-        </Section>
         <Section title={t('ccQuarantine')}>
-          <Notice kind="info" role="note">{t('ccQuarantineNote')}</Notice>
+          <p className="muted">{t('ccQuarantineNote')}</p>
           <Table caption={t('ccQuarantine')} head={[t('ccReason'), t('ccRequestedBy'), t('ccAddressedTo'), t('ccStatus'), t('ccReference')]}
-            rows={(v.quarantines ?? []).map((q) => [q.reasonCode, q.requestedBy, q.addressedTo, <State key="s" s={q.state} />, q.ref ?? q.reasonOfDecline ?? ''])} />
+            rows={(v.quarantines ?? []).map((q) => [reasonText(q.reasonCode, lang), personText(q.requestedBy), personText(q.addressedTo), <State key="s" s={q.state} />, q.ref ?? q.reasonOfDecline ?? ''])} />
           {can('logistics.cold-chain.quarantine') && (v.state === 'DETECTED' || v.state === 'QUARANTINE_DECLINED') && (
             <Form busy={step.busy} submitLabel={t('ccRequestDo')} onSubmit={() => send('quarantine-requests', { requestId: key.forContent({ reason }), reasonCode: reason }, () => { key.done(); setReason(''); })}>
               <Text label={t('ccReason')} value={reason} set={setReason} pattern={CODE} />
@@ -256,7 +301,7 @@ export function ColdChainRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('ccDisposition')}>
           <Table caption={t('ccDisposition')} head={[t('ccDecision'), t('ccBasis'), t('ccBy'), t('ccAt')]}
-            rows={(v.dispositions ?? []).map((d) => [t(`ccd.${d.decision}` as Key), d.basisRef, d.actor, when(d.at, lang)])} />
+            rows={(v.dispositions ?? []).map((d) => [t(`ccd.${d.decision}` as Key), d.basisRef, personText(d.actor), when(d.at, lang)])} />
           {can('logistics.cold-chain.dispose') && (v.state === 'QUARANTINED' || v.state === 'RETEST_PENDING') && (<>
             <Text label={t('ccBasisRef')} value={basis} set={setBasis} pattern={NOTE} required={false} />
             <div className="row-actions">
@@ -267,6 +312,10 @@ export function ColdChainRecordPage({ id }: { id?: string }) {
             <Text label={t('ccExecutionRef')} value={exec} set={setExec} pattern={NOTE} required={false} />
             <div className="row-actions"><button className="btn small" disabled={!exec || step.busy} onClick={() => send('reconcile', { executionRef: exec })}>{t('ccReconcile')}</button></div>
           </>)}
+        </Section>
+        <Section title={t('ccEvidence')}>
+          <Table caption={t('ccEvidence')} head={[t('ccObservedAt'), t('ccReading'), t('ccCalibration'), t('ccAssessment')]}
+            rows={(v.readings ?? []).map((r) => [when(r.observedAt, lang), `${r.reading} °C`, r.calibrationRef ?? '—', <State key="s" s={r.assessment} />])} />
         </Section>
       </>)}
     </Page>

@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when, Notice, FilterBar, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, ChartCard, PageNote, usePlaceNames } from '../components/OpsBoard';
+import { dayText, personText, productText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { isoDate, oneOf, useUrlFilters } from '../hooks/useUrlFilters';
@@ -86,7 +89,19 @@ function ConversionForm({ onDone }: { onDone: () => void }) {
 }
 
 const FILTERS = { status: oneOf(STATUSES), periodStart: isoDate, periodEnd: isoDate };
+/** The place with the fewest days left of each product, shortest first: where the next stockout will be. */
+function DaysOfStock() {
+  const { t, lang } = useSession();
+  const all = useLoad(() => api<PageData>('GET', `${C}/positions`));
+  const least = new Map<string, number>();
+  for (const s of all.data?.items ?? []) if (s.daysOfStock !== null && s.daysOfStock !== undefined) least.set(s.productCode, Math.min(least.get(s.productCode) ?? Infinity, s.daysOfStock));
+  if (!all.data) return null;
+  const rows = [...least].sort((a, b) => a[1] - b[1]).map(([code, days]) => ({ label: productText(code, lang), value: days, text: t('opsDays', { n: days }), tone: days < 30 ? 'act' as const : days < 60 ? 'wait' as const : undefined }));
+  return <ChartCard chart={{ title: t('opsDaysOfStock'), note: all.data.nextCursor === null ? t('opsDaysNote') : t('opsDaysPartNote', { n: (all.data.items ?? []).length }), rows, empty: t('cmdUnknown') }} />;
+}
+
 export function CommoditiesWorkspace() {
+  const place = usePlaceNames('logistics.commodities.read');
   const { t, lang, can } = useSession();
   // Applied status and period are kept in the address bar (validated); the free-text search stays in page state only.
   const [url, setUrl] = useUrlFilters(FILTERS);
@@ -97,14 +112,18 @@ export function CommoditiesWorkspace() {
   const [cursor, setCursor] = useState<number | null>(null);
   const qs = new URLSearchParams(Object.entries({ ...applied, cursor: cursor === null ? '' : String(cursor) }).filter(([, v]) => v !== '')).toString();
   const positions = useLoad(() => api<PageData>('GET', `${C}/positions${qs ? `?${qs}` : ''}`), [qs]);
-  const conversions = usePagedList<Conversion>(`${C}/conversions`);
-  const redistributions = usePagedList<Redistribution>(`${C}/redistributions`);
+  const conversions = usePagedList<Conversion>(`${C}/conversions`, 10);
+  const redistributions = usePagedList<Redistribution>(`${C}/redistributions`, 10);
   const decide = useAction();
   const [approval, setApproval] = useState('');
   const judge = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<Conversion>('POST', `${C}/conversions/${id}/decision`, { decision, approvalRef: approval }))) conversions.reload(); };
   return (
     <Page areaKey="logisticsCommodities" kind="workspace" title={t('nav.logisticsCommodities')} description={t('desc.logisticsCommodities')}>
-      <Notice kind="info" role="note">{t('cmdNote')}</Notice>
+      <ReportBoard<Rep> areaKey="logisticsCommodities" charts={(r) => [{ title: t('opsStockState'), note: t('opsStockNote', { n: r.counted }), rows: [
+        { label: t('cmds.STOCKOUT'), value: r.stockouts, tone: 'act' }, { label: t('cmds.EXPIRED'), value: r.expired, tone: 'act' }, { label: t('cmds.UNDERSTOCK'), value: r.understock, tone: 'wait' },
+        { label: t('cmds.EXPIRY_RISK'), value: r.expiryRisk, tone: 'wait' }, { label: t('cmds.OVERSTOCK'), value: r.overstock }, { label: t('cmds.STALE'), value: r.stale }] }]}>
+        {() => <DaysOfStock />}
+      </ReportBoard>
       <Section title={t('cmdPositions')}>
         <FilterBar onSubmit={(e) => { e.preventDefault(); setCursor(null); setApplied(filter); }}>
           <Field label={t('cmdStatus')}>{(id) => (
@@ -121,26 +140,24 @@ export function CommoditiesWorkspace() {
           <p className="muted">{t('cmdWatermark')}: {pg.sourceWatermark ? when(pg.sourceWatermark, lang) : t('cmdNoData')}</p>
           {(pg.items ?? []).length === 0 ? <p className="muted">{t('cmdNoPositions')}</p> : (
             <Table caption={t('cmdPositions')} head={[t('cmdProduct'), t('cmdLot'), t('cmdLocation'), t('cmdBaseQuantity'), t('cmdDaysOfStock'), t('cmdExpiry'), t('cmdStatus'), t('actions')]}
-              rows={(pg.items ?? []).map((s) => [s.productCode, s.lotRef, s.locationRef, num(s.baseQuantity, s.baseUnit), s.daysOfStock === null ? t('cmdUnknown') : String(s.daysOfStock), s.expiryDate ?? '—', <State key="s" s={s.status} />,
+              rows={(pg.items ?? []).map((s) => [<span key="p" title={s.productCode}>{productText(s.productCode, lang)}</span>, s.lotRef, place(s.locationRef), num(s.baseQuantity, s.baseUnit), s.daysOfStock === null ? t('cmdUnknown') : String(s.daysOfStock), dayText(s.expiryDate, lang), <State key="s" s={s.status} />,
                 <Link key={s.snapshotId} className="btn small" to={paths.record('logisticsCommodities', s.snapshotId)}>{t('openRecord')}</Link>])} />)}
           {pg.nextCursor !== null && <button className="btn" onClick={() => setCursor(pg.nextCursor)}>{t('cmdMore')}</button>}
         </>)}</Async>
       </Section>
-      {can('logistics.commodities.ingest') && <Section title={t('cmdReceive')}><SnapshotForm onDone={positions.reload} /></Section>}
-      {can('logistics.commodities.source.pull') && <Section title={t('cmdSourcePulls')}><SourcePulls onDone={positions.reload} /></Section>}
       <Section title={t('cmdRedistributions')}>
         <Async load={redistributions}>{(rows) => (rows.length === 0 ? <p className="muted">{t('cmdNoRedistributions')}</p> : (
           <Table paged caption={t('cmdRedistributions')} head={[t('cmdProduct'), t('cmdLot'), t('cmdFrom'), t('cmdTo'), t('cmdBaseQuantity'), t('cmdStatus'), t('actions')]}
-            rows={rows.map((r) => [r.productCode, r.lotRef, r.fromLocationRef, r.toLocationRef, num(r.baseQuantity, r.baseUnit), <State key="s" s={r.state} />,
+            rows={rows.map((r) => [productText(r.productCode, lang), r.lotRef, place(r.fromLocationRef), place(r.toLocationRef), num(r.baseQuantity, r.baseUnit), <State key="s" s={r.state} />,
               r.state === 'ACCEPTED' && can('logistics.commodities.redistribute')
                 ? <ReceiptForm key={r.requestId} requestId={r.requestId} onDone={redistributions.reload} />
                 : <Link key={r.requestId} className="btn small" to={paths.record('logisticsCommodities', r.snapshotId)}>{t('openRecord')}</Link>])} />))}</Async><Pager list={redistributions} count={redistributions.data?.length ?? 0} />
       </Section>
       <Section title={t('cmdConversions')}>
-        <Notice kind="info" role="note">{t('cmdConversionNote')}</Notice>
+        <p className="muted">{t('cmdConversionNote')}</p>
         <Async load={conversions}>{(rows) => (<>
           <Table paged caption={t('cmdConversions')} head={[t('cmdProduct'), t('cmdFromUnit'), t('cmdBaseUnit'), t('cmdFactor'), t('cmdStatus'), t('actions')]}
-            rows={rows.map((c) => [c.productCode, c.fromUnit, c.baseUnit, String(c.factor), <State key="s" s={c.state} />,
+            rows={rows.map((c) => [productText(c.productCode, lang), c.fromUnit, c.baseUnit, String(c.factor), <State key="s" s={c.state} />,
               c.state === 'PROPOSED' && can('logistics.commodities.decide') ? (<span key="a" className="row-actions">
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => judge(c.conversionId, 'APPROVE')}>{t('cmdApprove')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => judge(c.conversionId, 'REJECT')}>{t('cmdReject')}</button>
@@ -148,8 +165,11 @@ export function CommoditiesWorkspace() {
           {can('logistics.commodities.decide') && rows.some((c) => c.state === 'PROPOSED') && <Text label={t('cmdApprovalRef')} value={approval} set={setApproval} pattern={NOTE} required={false} />}
           {decide.status}
         </>)}</Async><Pager list={conversions} count={conversions.data?.length ?? 0} />
-        {can('logistics.commodities.ingest') && <ConversionForm onDone={conversions.reload} />}
       </Section>
+      {can('logistics.commodities.ingest') && <Entry title={t('cmdReceive')}><SnapshotForm onDone={positions.reload} /></Entry>}
+      {can('logistics.commodities.ingest') && <Entry title={t('opsNewConversion')}><ConversionForm onDone={conversions.reload} /></Entry>}
+      {can('logistics.commodities.source.pull') && <Section title={t('cmdSourcePulls')}><SourcePulls onDone={positions.reload} /></Section>}
+      <PageNote>{t('cmdNote')}</PageNote>
     </Page>
   );
 }
@@ -174,7 +194,7 @@ interface Pull { runId: string; sourceRef: string; contractVersion: string; outc
 // Pull authoritative stock from a source system through its secured contract connector. An unreachable source is shown as such, never as zero stock.
 function SourcePulls({ onDone }: { onDone: () => void }) {
   const { t, lang } = useSession();
-  const list = usePagedList<Pull>(`${C}/source-pulls`);
+  const list = usePagedList<Pull>(`${C}/source-pulls`, 10);
   const step = useAction();
   const [sourceRef, setSourceRef] = useState('');
   const [runId, setRunId] = useState(uuid);
@@ -194,6 +214,7 @@ function SourcePulls({ onDone }: { onDone: () => void }) {
 export function CommoditiesRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
   const sid = encodeURIComponent(id ?? '');
+  const place = usePlaceNames('logistics.commodities.read');
   const d = useLoad(() => api<Detail>('GET', `${C}/snapshots/${sid}`), [id]);
   const step = useAction(); const key = useRequestKey();
   const [req, setReq] = useState({ toLocationRef: '', baseQuantity: '', reasonCode: '' });
@@ -205,31 +226,23 @@ export function CommoditiesRecordPage({ id }: { id?: string }) {
     <Page areaKey="logisticsCommodities" kind="record" title={t('recordTitle', { area: t('nav.logisticsCommodities') })} recordLabel={v ? `${v.snapshot?.productCode} · ${v.snapshot?.lotRef}` : undefined}>
       <Async load={d}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.snapshot?.productCode} · ${v.snapshot?.lotRef} · ${v.snapshot?.locationRef}`}>
-          <dl className="facts">
-            <dt>{t('cmdStatus')}</dt><dd><State s={v.snapshot?.status} /></dd>
-            <dt>{t('cmdQuantity')}</dt><dd>{num(v.snapshot?.quantity, v.snapshot?.unit)}</dd>
-            <dt>{t('cmdBaseQuantity')}</dt><dd>{num(v.snapshot?.baseQuantity, v.snapshot?.baseUnit)} · <State s={v.snapshot?.normalization} /></dd>
-            <dt>{t('cmdDaysOfStock')}</dt><dd>{v.snapshot?.daysOfStock === null ? t('cmdUnknown') : String(v.snapshot?.daysOfStock)} · <State s={v.snapshot?.health} /></dd>
-            <dt>{t('cmdExpiry')}</dt><dd>{v.snapshot?.expiryDate ?? '—'}</dd>
-            <dt>{t('cmdObservedAt')}</dt><dd>{when(v.snapshot?.observedAt, lang)}</dd>
-            <dt>{t('cmdSourceVersion')}</dt><dd>{v.snapshot?.sourceVersion}{v.snapshot?.current ? '' : ` (${t('cmdSuperseded')})`}</dd>
-            <dt>{t('cmdReceivedBy')}</dt><dd>{v.snapshot?.receivedBy} · {when(v.snapshot?.receivedAt, lang)}</dd>
+        <Section title={`${productText(v.snapshot?.productCode, lang)} · ${v.snapshot?.lotRef} · ${place(v.snapshot?.locationRef)}`}>
+          <dl className="facts across">
+            <div><dt>{t('cmdStatus')}</dt><dd><State s={v.snapshot?.status} /></dd></div>
+            <div><dt>{t('cmdQuantity')}</dt><dd>{num(v.snapshot?.quantity, v.snapshot?.unit)}</dd></div>
+            <div><dt>{t('cmdBaseQuantity')}</dt><dd>{num(v.snapshot?.baseQuantity, v.snapshot?.baseUnit)} · <State s={v.snapshot?.normalization} /></dd></div>
+            <div><dt>{t('cmdDaysOfStock')}</dt><dd>{v.snapshot?.daysOfStock === null ? t('cmdUnknown') : String(v.snapshot?.daysOfStock)} · <State s={v.snapshot?.health} /></dd></div>
+            <div><dt>{t('cmdExpiry')}</dt><dd>{dayText(v.snapshot?.expiryDate, lang)}</dd></div>
+            <div><dt>{t('cmdObservedAt')}</dt><dd>{when(v.snapshot?.observedAt, lang)}</dd></div>
+            <div><dt>{t('cmdSourceVersion')}</dt><dd>{v.snapshot?.sourceVersion}{v.snapshot?.current ? '' : ` (${t('cmdSuperseded')})`}</dd></div>
+            <div><dt>{t('cmdReceivedBy')}</dt><dd>{personText(v.snapshot?.receivedBy)} · {when(v.snapshot?.receivedAt, lang)}</dd></div>
           </dl>
           {step.status}
         </Section>
-        <Section title={t('cmdHistory')}>
-          <Table caption={t('cmdHistory')} head={[t('cmdSourceVersion'), t('cmdQuantity'), t('cmdObservedAt'), t('cmdStatus')]}
-            rows={(v.history ?? []).map((h) => [String(h.sourceVersion), num(h.quantity, h.unit), when(h.observedAt, lang), <State key="s" s={h.status} />])} />
-        </Section>
-        <Section title={t('cmdFefo')}>
-          <Table caption={t('cmdFefo')} head={[t('cmdLot'), t('cmdExpiry'), t('cmdBaseQuantity'), t('cmdStatus')]}
-            rows={(v.lotsAtLocation ?? []).map((l) => [l.lotRef, l.expiryDate ?? '—', num(l.baseQuantity, l.baseUnit), <State key="s" s={l.status} />])} />
-        </Section>
         <Section title={t('cmdRedistributions')}>
-          <Notice kind="info" role="note">{t('cmdRedistributionNote')}</Notice>
+          <p className="muted">{t('cmdRedistributionNote')}</p>
           <Table caption={t('cmdRedistributions')} head={[t('cmdTo'), t('cmdBaseQuantity'), t('cmdReason'), t('cmdRequestedBy'), t('cmdStatus'), t('cmdReference')]}
-            rows={(v.redistributions ?? []).map((r) => [r.toLocationRef, num(r.baseQuantity, r.baseUnit), r.reasonCode, r.requestedBy, <State key="s" s={r.state} />,
+            rows={(v.redistributions ?? []).map((r) => [place(r.toLocationRef), num(r.baseQuantity, r.baseUnit), readable(r.reasonCode), personText(r.requestedBy), <State key="s" s={r.state} />,
               [r.responseRef, r.receiptRef && `${r.receiptRef} (${num(r.receivedBaseQuantity)})`].filter(Boolean).join(' · ')])} />
           {(v.redistributions ?? []).map((r) => (<div key={r.requestId}>
             {can('logistics.commodities.respond') && r.state === 'REQUESTED' && (<>
@@ -252,6 +265,14 @@ export function CommoditiesRecordPage({ id }: { id?: string }) {
               <Text label={t('cmdBaseQuantity')} value={req.baseQuantity} set={(x) => setReq({ ...req, baseQuantity: x })} type="number" />
               <Text label={t('cmdReason')} value={req.reasonCode} set={(x) => setReq({ ...req, reasonCode: x })} pattern={CODE} />
             </Form>)}
+        </Section>
+        <Section title={t('cmdHistory')}>
+          <Table caption={t('cmdHistory')} head={[t('cmdSourceVersion'), t('cmdQuantity'), t('cmdObservedAt'), t('cmdStatus')]}
+            rows={(v.history ?? []).map((h) => [String(h.sourceVersion), num(h.quantity, h.unit), when(h.observedAt, lang), <State key="s" s={h.status} />])} />
+        </Section>
+        <Section title={t('cmdFefo')}>
+          <Table caption={t('cmdFefo')} head={[t('cmdLot'), t('cmdExpiry'), t('cmdBaseQuantity'), t('cmdStatus')]}
+            rows={(v.lotsAtLocation ?? []).map((l) => [l.lotRef, dayText(l.expiryDate, lang), num(l.baseQuantity, l.baseUnit), <State key="s" s={l.status} />])} />
         </Section>
       </>)}
     </Page>

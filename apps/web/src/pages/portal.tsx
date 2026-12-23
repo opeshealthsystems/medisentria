@@ -4,6 +4,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, Notice, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, barsOf } from '../components/OpsBoard';
+import { dayText } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -24,7 +27,7 @@ export function PortalWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const list = usePagedList<Client>(`${P}/clients`);
+  const list = usePagedList<Client>(`${P}/clients`, 15);
   const reg = useAction();
   const [f, setF] = useState({ name: '', environment: 'SANDBOX', certFingerprint: '', facilityCode: '', rateLimitPerMinute: '60', scopes: [] as string[] });
   const doReg = async () => {
@@ -35,8 +38,18 @@ export function PortalWorkspace() {
   const options = f.environment === 'SANDBOX' ? SANDBOX : LIVE;
   return (
     <Page areaKey="integrationsPortal" kind="workspace" title={t('nav.integrationsPortal')} description={t('desc.integrationsPortal')}>
+      <ReportBoard<Rep> areaKey="integrationsPortal" charts={(r) => [
+        { title: t('opsClientsByState'), empty: t('ptNone'), rows: barsOf(r.clientsByState, (k) => t(`ptst.${k}` as Key), (k) => (k === 'PENDING' ? 'wait' : ['REVOKED', 'REJECTED'].includes(k) ? 'act' : 'ok')) },
+        { title: t('ptUsage'), empty: t('opsNoCalls'), rows: barsOf(r.usageByOutcome, (k) => t(`ptu.${k}` as Key), (k) => (k === 'ALLOWED' ? 'ok' : 'act')) },
+        { title: t('ptReadiness'), rows: barsOf(r.liveReadiness, (k) => t(`ptr.${k}` as Key)) }]} />
+      <Section title={t('ptClients')}>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('ptNone')}</p> : (
+          <Table paged caption={t('ptClients')} head={[t('ptName'), t('ptEnv'), t('ptScopes'), t('status'), t('actions')]}
+            rows={rows.map((c) => [c.name, t(`ptenv.${c.environment}` as Key), (c.scopes ?? []).join(', '), <State key="s" s={c.state} />, <Link key={c.clientId} className="btn small" to={paths.record('integrationsPortal', c.clientId)}>{t('openRecord')}</Link>])} />
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
+      </Section>
       {can('integrations.developer-portal.register') && (
-        <Section title={t('ptRegister')}>
+        <Entry title={t('ptRegister')}>
           <p className="muted">{t('ptRegisterHelp')}</p>
           <Form busy={reg.busy} submitLabel={t('ptRegisterDo')} onSubmit={doReg}>
             <Field label={t('ptName')}>{(id) => <input id={id} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={120} />}</Field>
@@ -46,19 +59,13 @@ export function PortalWorkspace() {
             <Field label={t('ptRate')}>{(id) => <input id={id} type="number" min={1} max={6000} value={f.rateLimitPerMinute} onChange={(e) => setF({ ...f, rateLimitPerMinute: e.target.value })} required />}</Field>
             <fieldset><legend>{t('ptScopes')}</legend>{options.map((s) => <label key={s}><input type="checkbox" checked={f.scopes.includes(s)} onChange={(e) => setF({ ...f, scopes: e.target.checked ? [...f.scopes, s] : (f.scopes ?? []).filter((x) => x !== s) })} /> {s} </label>)}</fieldset>
           </Form>{reg.status}
-        </Section>)}
-      <Section title={t('ptClients')}>
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('ptNone')}</p> : (
-          <Table paged caption={t('ptClients')} head={[t('ptName'), t('ptEnv'), t('ptScopes'), t('status'), t('actions')]}
-            rows={rows.map((c) => [c.name, t(`ptenv.${c.environment}` as Key), (c.scopes ?? []).join(', '), <State key="s" s={c.state} />, <Link key={c.clientId} className="btn small" to={paths.record('integrationsPortal', c.clientId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
-      </Section>
+        </Entry>)}
     </Page>
   );
 }
 
 export function PortalRecordPage({ id }: { id?: string }) {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const client = useLoad(() => api<Client>('GET', `${P}/clients/${encodeURIComponent(id ?? '')}`), [id]);
   const step = useAction();
   const key = useRequestKey();
@@ -75,11 +82,11 @@ export function PortalRecordPage({ id }: { id?: string }) {
       <Async load={client}>{() => null}</Async>
       {v && (
         <Section title={v.name}>
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><State s={v.state} /></dd><dt>{t('ptEnv')}</dt><dd>{t(`ptenv.${v.environment}` as Key)}</dd><dt>{t('ptScopes')}</dt><dd>{(v.scopes ?? []).join(', ')}</dd>
-            <dt>{t('ptRate')}</dt><dd>{v.rateLimitPerMinute}</dd><dt>{t('ptCredentials')}</dt><dd>{v.activeCredentials}</dd><dt>{t('ptConformance')}</dt><dd>{v.conformancePassed ? t('ptPassed') : t('ptNotPassed')}</dd>
-            {v.facilityCode && <><dt>{t('ptFacility')}</dt><dd>{v.facilityCode} {v.facilityActive === false && <StatusBadge text={t('ptFacilityClosed')} tone="danger" />}</dd></>}
-            {v.environment === 'LIVE' && <><dt>{t('ptAgreement')}</dt><dd>{v.agreementRef ? `${v.agreementRef} · ${t('ptAgreementEnds')} ${v.agreementEnds}` : t('ptNoAgreement')}</dd></>}
+          <dl className="facts across">
+            <div><dt>{t('status')}</dt><dd><State s={v.state} /></dd></div><div><dt>{t('ptEnv')}</dt><dd>{t(`ptenv.${v.environment}` as Key)}</dd></div><div><dt>{t('ptScopes')}</dt><dd>{(v.scopes ?? []).join(', ')}</dd></div>
+            <div><dt>{t('ptRate')}</dt><dd>{v.rateLimitPerMinute}</dd></div><div><dt>{t('ptCredentials')}</dt><dd>{v.activeCredentials}</dd></div><div><dt>{t('ptConformance')}</dt><dd>{v.conformancePassed ? t('ptPassed') : t('ptNotPassed')}</dd></div>
+            {v.facilityCode && <><div><dt>{t('ptFacility')}</dt><dd>{v.facilityCode} {v.facilityActive === false && <StatusBadge text={t('ptFacilityClosed')} tone="danger" />}</dd></div></>}
+            {v.environment === 'LIVE' && <><div><dt>{t('ptAgreement')}</dt><dd>{v.agreementRef ? `${v.agreementRef} · ${t('ptAgreementEnds')} ${dayText(v.agreementEnds, lang)}` : t('ptNoAgreement')}</dd></div></>}
           </dl>
           {secret && <Notice kind="warning" role="alert">{t('ptSecretOnce')} <code>{secret}</code></Notice>}
           <Field label={t('ptReference')}>{(fid) => <input id={fid} value={text} onChange={(e) => setText(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
@@ -110,7 +117,7 @@ export function PortalReports() {
     <Page areaKey="integrationsPortal" kind="reports" title={t('reportsTitle', { area: t('nav.integrationsPortal') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('ptReadiness')}><Table caption={t('ptReadiness')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.liveReadiness ?? {}).map(([k, n]) => [t(`ptr.${k}` as Key), String(n)])} /></Section>
-        <Section title={t('ptClients')}><Table caption={t('ptClients')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.clientsByState ?? {}).map(([k, n]) => [k, String(n)])} /></Section>
+        <Section title={t('ptClients')}><Table caption={t('ptClients')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.clientsByState ?? {}).map(([k, n]) => [t(`ptst.${k}` as Key), String(n)])} /></Section>
         <Section title={t('ptUsage')}><Table caption={t('ptUsage')} head={[t('ptOutcome'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.usageByOutcome ?? {}).map(([k, n]) => [t(`ptu.${k}` as Key), String(n)])} /></Section>
       </>)}</Async>
       {r.data && <ReportExport path={`${P}/report/export`} filename="developer-portal-report.csv" />}

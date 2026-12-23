@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager, FilterBar } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote } from '../components/OpsBoard';
+import { dayText, personText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { reasonText } from '../codes';
 import { ExportCsv } from '../components/ExportCsv';
 
 interface EventView { state: string; ref: string | null; actor: string; at: string }
@@ -57,21 +61,24 @@ export function CivilWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
   const [state, setState] = useState('');
-  const list = usePagedList<Summary>(`${V}/notices${state ? `?state=${state}` : ''}`);
-  const rc = usePagedList<ReceiptView>(`${V}/receipts`);
+  const list = usePagedList<Summary>(`${V}/notices${state ? `?state=${state}` : ''}`, 15);
+  const rc = usePagedList<ReceiptView>(`${V}/receipts`, 10);
   return (
     <Page areaKey="integrationsCivilRegistration" kind="workspace" title={t('nav.integrationsCivilRegistration')} description={t('desc.integrationsCivilRegistration')}>
-      <Notice kind="info" role="note">{t('cvNote')}</Notice>
-      {can('integrations.civil-registration.prepare') && <Section title={t('cvPrepareTitle')}><PrepareForm onDone={(id) => nav(paths.record('integrationsCivilRegistration', id))} /></Section>}
+      <ReportBoard<Rep> areaKey="integrationsCivilRegistration" charts={(r) => [
+        { title: t('opsNoticesByState'), rows: [{ label: t('cvs.PREPARED'), value: r.prepared, tone: 'wait' }, { label: t('cvs.VALIDATED'), value: r.validated, tone: 'wait' }, { label: t('cvs.SENT'), value: r.pendingRegistration },
+          { label: t('cvs.REGISTERED'), value: r.registered, tone: 'ok' }, { label: t('cvs.REJECTED'), value: r.rejected, tone: 'act' }, { label: t('cvs.SEND_FAILED'), value: r.sendFailed, tone: 'act' }] },
+        { title: t('cvRepRejectedBy'), empty: t('opsNoRefusals'), rows: (r.rejectedByReason ?? []).map((b) => ({ label: reasonText(b.reasonCode, lang), value: b.notices, text: b.suppressed ? t('mofs.SUPPRESSED') : undefined, tone: 'act' as const })) },
+        { title: t('cvRepCompleteness'), rows: (r.deathCompleteness ?? []).map((x) => ({ label: t(`cvfig.${x.key}` as Key), value: x.value, text: x.status === 'OK' ? undefined : t(`mofs.${x.status}` as Key) })) }]} />
       <Section title={t('cvNotices')}>
-        <Field label={t('cvFilter')}>{(id) => (
+        <FilterBar><Field label={t('cvFilter')}>{(id) => (
           <select id={id} value={state} onChange={(e) => setState(e.target.value)}>
             <option value="">{t('cvAll')}</option>
             {['PREPARED', 'VALIDATED', 'SEND_FAILED', 'SENT', 'REGISTERED', 'REJECTED'].map((s) => <option key={s} value={s}>{t(`cvs.${s}` as Key)}</option>)}
-          </select>)}</Field>
+          </select>)}</Field></FilterBar>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('cvNone')}</p> : (
           <Table paged caption={t('cvNotices')} head={[t('cvRef'), t('cvEventType'), t('cvEventDate'), t('cvStage'), t('actions')]}
-            rows={rows.map((x) => [x.noticeRef, t(`cvt.${x.eventType}` as Key), x.eventDate, <span key="s"><Stage s={x.state} />{x.superseded ? ` ${t('cvSuperseded')}` : ''}</span>,
+            rows={rows.map((x) => [x.noticeRef, t(`cvt.${x.eventType}` as Key), dayText(x.eventDate, lang), <span key="s"><Stage s={x.state} />{x.superseded ? ` ${t('cvSuperseded')}` : ''}</span>,
               <Link key={x.noticeId} className="btn small" to={paths.record('integrationsCivilRegistration', x.noticeId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
       <Section title={t('cvQuarantine')}>
@@ -79,6 +86,8 @@ export function CivilWorkspace() {
           <Table paged caption={t('cvQuarantine')} head={[t('cvRef'), t('cvMatch'), t('cvMatchReason'), t('cvReceivedAt')]}
             rows={rows.map((x) => [x.noticeRef, t(`cvm.${x.matchStatus}` as Key), x.matchReason ? t(`cvr.${x.matchReason}` as Key) : '—', when(x.receivedAt, lang)])} />)}</Async><Pager list={rc} count={rc.data?.length ?? 0} />
       </Section>
+      {can('integrations.civil-registration.prepare') && <Entry title={t('cvPrepareTitle')}><PrepareForm onDone={(id) => nav(paths.record('integrationsCivilRegistration', id))} /></Entry>}
+      <PageNote>{t('cvNote')}</PageNote>
     </Page>
   );
 }
@@ -107,22 +116,22 @@ export function CivilRecordPage({ id }: { id?: string }) {
     <Page areaKey="integrationsCivilRegistration" kind="record" title={t('recordTitle', { area: t('nav.integrationsCivilRegistration') })} recordLabel={v?.noticeRef}>
       <Async load={rec}>{() => null}</Async>
       {v && (<>
-        <Notice kind="info" role="note">{t('cvNote')}</Notice>
         <Section title={v.noticeRef}>
-          <dl className="facts">
-            <dt>{t('cvStage')}</dt><dd><Stage s={v.state} /></dd>
-            <dt>{t('cvOfficial')}</dt><dd>{v.officialRegistration ? t('cvOfficialYes') : t('cvOfficialNo')}</dd>
-            <dt>{t('cvRegRef')}</dt><dd>{v.registrationReference ?? '—'}</dd>
-            <dt>{t('cvEventType')}</dt><dd>{t(`cvt.${v.eventType}` as Key)}</dd>
-            <dt>{t('cvEventDate')}</dt><dd>{v.eventDate}</dd>
-            <dt>{t('cvPerson')}</dt><dd>{v.personLink}</dd>
-            <dt>{t('cvRecipient')}</dt><dd>{v.recipientRef}</dd>
-            <dt>{t('cvPreparedBy')}</dt><dd>{v.preparedBy}</dd>
-            <dt>{t('cvValidatedBy')}</dt><dd>{v.validatedBy ? `${v.validatedBy} · ${v.issuerRef}` : '—'}</dd>
-            <dt>{t('cvAttempts')}</dt><dd>{v.attempts}</dd>
+          <dl className="facts across">
+            <div><dt>{t('cvStage')}</dt><dd><Stage s={v.state} /></dd></div>
+            <div><dt>{t('cvOfficial')}</dt><dd>{v.officialRegistration ? t('cvOfficialYes') : t('cvOfficialNo')}</dd></div>
+            <div><dt>{t('cvRegRef')}</dt><dd>{v.registrationReference ?? '—'}</dd></div>
+            <div><dt>{t('cvEventType')}</dt><dd>{t(`cvt.${v.eventType}` as Key)}</dd></div>
+            <div><dt>{t('cvEventDate')}</dt><dd>{dayText(v.eventDate, lang)}</dd></div>
+            <div><dt>{t('cvPerson')}</dt><dd>{v.personLink}</dd></div>
+            <div><dt>{t('cvRecipient')}</dt><dd>{readable(v.recipientRef)}</dd></div>
+            <div><dt>{t('cvPreparedBy')}</dt><dd>{personText(v.preparedBy)}</dd></div>
+            <div><dt>{t('cvValidatedBy')}</dt><dd>{v.validatedBy ? [personText(v.validatedBy), v.issuerRef].filter(Boolean).join(' · ') : '—'}</dd></div>
+            <div><dt>{t('cvAttempts')}</dt><dd>{v.attempts}</dd></div>
           </dl>
           {v.supersededBy && <p className="muted">{t('cvSupersededNote')}</p>}
           {v.rejectionReason && <Notice kind="warning" role="alert">{t('cvRejected', { reason: v.rejectionReason })}</Notice>}
+          <p className="muted">{t('cvNote')}</p>
           {step.status}
         </Section>
         {can('integrations.civil-registration.validate') && v.state === 'PREPARED' && !v.supersededBy && (
@@ -149,7 +158,7 @@ export function CivilRecordPage({ id }: { id?: string }) {
           </Section>)}
         <Section title={t('cvTimeline')}>
           {(v.events ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
-            <Table caption={t('cvTimeline')} head={[t('cvStage'), t('cvDetail'), t('cvBy'), t('cvAt')]} rows={(v.events ?? []).map((e) => [t(`cvs.${e.state}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />)}
+            <Table caption={t('cvTimeline')} head={[t('cvStage'), t('cvDetail'), t('cvBy'), t('cvAt')]} rows={(v.events ?? []).map((e) => [t(`cvs.${e.state}` as Key), e.ref ?? '—', personText(e.actor), when(e.at, lang)])} />)}
         </Section>
         <Section title={t('cvReceipts')}>
           {(v.receipts ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (

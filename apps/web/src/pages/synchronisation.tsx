@@ -4,6 +4,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote, Mono, barsOf } from '../components/OpsBoard';
+import { personText } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -24,8 +27,7 @@ const reasonLabel = (t: ReturnType<typeof useSession>['t'], r: string) => t(`syn
 export function SyncWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
-  const devices = usePagedList<Device>(`${S}/devices`);
-  const rep = useLoad(() => api<Rep>('GET', `${S}/report`));
+  const devices = usePagedList<Device>(`${S}/devices`, 15);
   const enrol = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ label: '', operatorSubject: '', publicKey: '', expiresAt: '' });
@@ -36,14 +38,23 @@ export function SyncWorkspace() {
   };
   return (
     <Page areaKey="synchronisation" kind="workspace" title={t('nav.synchronisation')} description={t('desc.synchronisation')}>
-      <Async load={rep}>{(r) => (
-        <>
-          {r.conflictsOpen > 0 && <Notice kind="warning" role="status">{t('syncOpenConflicts', { n: String(r.conflictsOpen) })}</Notice>}
-          {r.wipeOutstanding > 0 && <Notice kind="warning" role="status">{t('syncWipeOutstanding', { n: String(r.wipeOutstanding) })}</Notice>}
-        </>)}</Async>
-      <Notice kind="info" role="note">{t('syncNotOfflineReady')}</Notice>
+      <ReportBoard<Rep> areaKey="synchronisation" charts={(r) => [
+        { title: t('syncDeviceStates'), empty: t('syncNone'), rows: barsOf(r.devicesByState, (k) => t(`syncd.${k}` as Key), (k) => (k === 'ENROLLED' ? 'ok' : k === 'EXPIRED' ? 'wait' : 'act')) },
+        { title: t('opsRefusedByReason'), empty: t('opsNoRefusals'), rows: barsOf(r.rejectedByReason, (k) => reasonLabel(t, k), () => 'act') }]}>
+        {(r) => (r.conflictsOpen > 0 || r.wipeOutstanding > 0) && (
+          <div>
+            {r.conflictsOpen > 0 && <Notice kind="warning" role="status">{t('syncOpenConflicts', { n: String(r.conflictsOpen) })}</Notice>}
+            {r.wipeOutstanding > 0 && <Notice kind="warning" role="status">{t('syncWipeOutstanding', { n: String(r.wipeOutstanding) })}</Notice>}
+          </div>)}
+      </ReportBoard>
+      <Section title={t('syncDevices')}>
+        <Async load={devices}>{(rows) => rows.length === 0 ? <p className="muted">{t('syncNone')}</p> : (
+          <Table paged caption={t('syncDevices')} head={[t('syncLabel'), t('syncOperator'), t('status'), t('syncExpires'), t('syncLastSeq'), t('actions')]}
+            rows={rows.map((d) => [d.label, personText(d.operatorSubject), <DState key="s" s={d.state} />, when(d.expiresAt, lang), String(d.lastLocalSeq), <Link key={d.deviceRef} className="btn small" to={paths.record('synchronisation', d.deviceRef)}>{t('openRecord')}</Link>])} />
+        )}</Async><Pager list={devices} count={devices.data?.length ?? 0} />
+      </Section>
       {can('synchronisation.enroll') && (
-        <Section title={t('syncEnrol')}>
+        <Entry title={t('syncEnrol')}>
           <p className="muted">{t('syncEnrolHelp')}</p>
           <Form busy={enrol.busy} submitLabel={t('syncEnrolDo')} onSubmit={submit}>
             <Field label={t('syncLabel')}>{(id) => <input id={id} value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} required maxLength={120} />}</Field>
@@ -51,13 +62,8 @@ export function SyncWorkspace() {
             <Field label={t('syncPublicKey')}>{(id) => <textarea id={id} rows={3} value={f.publicKey} onChange={(e) => setF({ ...f, publicKey: e.target.value })} required />}</Field>
             <Field label={t('syncExpires')}>{(id) => <input id={id} type="datetime-local" value={f.expiresAt} onChange={(e) => setF({ ...f, expiresAt: e.target.value })} required />}</Field>
           </Form>{enrol.status}
-        </Section>)}
-      <Section title={t('syncDevices')}>
-        <Async load={devices}>{(rows) => rows.length === 0 ? <p className="muted">{t('syncNone')}</p> : (
-          <Table paged caption={t('syncDevices')} head={[t('syncLabel'), t('syncOperator'), t('status'), t('syncExpires'), t('syncLastSeq'), t('actions')]}
-            rows={rows.map((d) => [d.label, d.operatorSubject, <DState key="s" s={d.state} />, when(d.expiresAt, lang), String(d.lastLocalSeq), <Link key={d.deviceRef} className="btn small" to={paths.record('synchronisation', d.deviceRef)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={devices} count={devices.data?.length ?? 0} />
-      </Section>
+        </Entry>)}
+      <PageNote>{t('syncNotOfflineReady')}</PageNote>
     </Page>
   );
 }
@@ -78,11 +84,11 @@ export function SyncRecordPage({ id }: { id?: string }) {
       <Async load={dev}>{() => null}</Async>
       {v && (<>
         <Section title={v.label}>
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><DState s={v.state} /></dd>
-            <dt>{t('syncOperator')}</dt><dd>{v.operatorSubject}</dd>
-            <dt>{t('syncKeyId')}</dt><dd><code>{v.keyId}</code></dd>
-            <dt>{t('syncExpires')}</dt><dd>{when(v.expiresAt, lang)}</dd>
+          <dl className="facts across">
+            <div><dt>{t('status')}</dt><dd><DState s={v.state} /></dd></div>
+            <div><dt>{t('syncOperator')}</dt><dd>{personText(v.operatorSubject)}</dd></div>
+            <div><dt>{t('syncKeyId')}</dt><dd><Mono>{v.keyId}</Mono></dd></div>
+            <div><dt>{t('syncExpires')}</dt><dd>{when(v.expiresAt, lang)}</dd></div>
           </dl>
           <Field label={t('syncReference')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
           <div className="row-actions">

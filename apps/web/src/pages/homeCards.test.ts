@@ -15,6 +15,11 @@ describe('home cards', () => {
     expect(readFigure({ open: 3 }, 'open')).toBe(3);
     expect(readFigure({ rate: '91.5' }, 'rate')).toBe(91.5);
     expect(readFigure({ s: { HIGH: 2, LOW: 1 } }, 'sum:s')).toBe(3);
+    expect(readFigure({ verified: [1, 2] }, 'len:verified')).toBe(2);
+    expect(readFigure({}, 'len:verified')).toBeNull();
+    expect(readFigure({ s: { OPEN: 4 } }, 'map:s.OPEN')).toBe(4);
+    expect(readFigure({ s: { OPEN: 4 } }, 'map:s.CLOSED')).toBe(0);
+    expect(readFigure({}, 'map:s.OPEN')).toBeNull();
     expect(readFigure({ cells: [{ indicator: 'DEATHS', value: null, suppressed: true }] }, 'cells:DEATHS')).toBeNull();
     expect(readFigure({ cells: [{ indicator: 'DEATHS', value: 7, suppressed: false }] }, 'cells:DEATHS')).toBe(7);
     for (const r of [null, undefined, {}, [], { open: null }, { open: '' }]) expect(readFigure(r, 'open')).toBeNull();

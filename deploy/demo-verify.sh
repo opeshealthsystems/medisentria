@@ -63,4 +63,9 @@ check "a second copy finds history intact" "$(./audit-copy.sh "$copy" >/dev/null
 docker exec "$DB_CONTAINER" psql -U postgres -d medisentria -q -c "alter table audit_event disable trigger user; update audit_event set hash=repeat('0',64) where seq=(select max(seq) from audit_event); alter table audit_event enable trigger user;"
 check "a rewritten event raises the alarm" "$(./audit-copy.sh "$copy" 2>&1 >/dev/null | grep -c 'changed or missing')" 1
 rm -rf "$copy"
+# An update that loads the invented data again keeps the link and forgets what visitors entered.
+was="$(./demo.sh link)"; ./demo.sh refresh >/dev/null
+check "a refresh keeps the access link" "$(./demo.sh link)" "$was"
+check "the old visitors still get in" "$(code -b "$jar" "$url/sign-in")" 200
+check "the certificate issued before the refresh is gone" "$(state "$one")" '{"state":"UNKNOWN"}'
 echo "DEMONSTRATION VERIFIED"

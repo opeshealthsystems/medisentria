@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Demonstration installation on one server: the real application with invented data, a test sign-in page and a secret access link.
 #   deploy/demo.sh start https://demo.example.org      (needs only Docker; the first start builds everything)
-#   deploy/demo.sh link | renew | stop | reset          (reset deletes the demonstration data; renew runs by itself twice a day when CERT_EMAIL was given)
+#   deploy/demo.sh link | renew | stop | refresh | reset
+#     start    also updates a running demonstration to the files in this folder and keeps what visitors entered
+#     refresh  the same, but loads the invented data again from the beginning; the address, link and certificate stay
+#     reset    deletes everything; renew runs by itself twice a day when CERT_EMAIL was given
 # CERT_EMAIL=you@example.org  free certificate from Let's Encrypt, obtained and renewed automatically (giving the address accepts their terms of service).
 # CERT_DIR=/path  or your own folder with fullchain.pem and privkey.pem. With neither, a self-signed certificate is made and browsers show a warning.
 # Anyone with the link can sign in as any invented user. Never put real information in it. This is not a production installation.
@@ -38,6 +41,14 @@ certificate_key() {
   openssl pkey -in "$dir/signing.pem" -pubout -out "$dir/public.pem"; chmod 444 "$dir/public.pem"
 }
 
+# The web server's rules for the demonstration, written again at every start so that an update reaches an existing one. The key and the address stay.
+web_rules() {
+  local key url part; url="$(of DEMO_URL)"; key="$(link)"; key="${key##*/}"
+  [[ "$key" =~ ^[0-9a-f]{32}$ ]] || { echo "The access link in $settings is damaged" >&2; exit 1; }
+  for part in http server; do sed -e "s#@KEY@#$key#g" -e "s#@URL@#$url#g" "demo/$part-demo.conf.in" > "$data/nginx/$part-demo.conf"; done
+  chmod 644 "$data/nginx/"*.conf
+}
+
 # The first data quality check, run by an invented data steward through the normal address, so its record and its result are real. Once only; the demonstration works without it.
 first_check() {
   [ ! -e "$data/checked" ] || return 0
@@ -63,10 +74,8 @@ start() {
       certs="$data/certs"; local host="${url#https://}"; host="${host%%:*}"
       openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj "/CN=$host" -addext "subjectAltName=DNS:$host" -keyout "$certs/privkey.pem" -out "$certs/fullchain.pem" 2>/dev/null
     fi
-    sed -e "s#@KEY@#$key#g" -e "s#@URL@#$url#g" demo/http-demo.conf.in > "$data/nginx/http-demo.conf"
-    sed -e "s#@KEY@#$key#g" -e "s#@URL@#$url#g" demo/server-demo.conf.in > "$data/nginx/server-demo.conf"
     printf 'window.__MEDISENTRIA_CONFIG__ = { oidcIssuer: "%s/synthetic", oidcClientId: "", apiBase: "" };\n' "$url" > "$data/config.js"
-    chmod 644 "$data/nginx/"* "$data/config.js"; chmod 711 "$data"; chmod 755 "$data/nginx" "$data/certs"
+    chmod 644 "$data/config.js"; chmod 711 "$data"; chmod 755 "$data/nginx" "$data/certs"
     cat > "$settings" <<EOF
 RELEASE=demo
 DB_ADMIN_PASSWORD=$(openssl rand -hex 24)
@@ -86,9 +95,11 @@ CERT_EMAIL=${CERT_EMAIL:-}
 EOF
   elif [ -n "${CERT_EMAIL:-}" ] && [ -z "$(of CERT_EMAIL)" ] && [ "$(of CERT_DIR)" = "$data/certs" ]; then echo "CERT_EMAIL=$CERT_EMAIL" >> "$settings" # an earlier demonstration gets the automatic certificate
   fi
+  web_rules
   certificate_key
   ./build.sh
   dc up -d --build
+  dc restart idp web >/dev/null 2>&1 || true # both read their files only when they start, and an update may have changed them
   local port; port="$(sed -n 's/^HTTPS_PORT=//p' "$settings")"
   for _ in $(seq 1 90); do
     if curl -fsSk "https://localhost:$port/healthz" 2>/dev/null | grep -q '"status":"UP"'; then
@@ -108,6 +119,7 @@ case "${1:-}" in
   link) need; link ;;
   renew) need; renew; schedule ;;
   stop) need; dc down ;;
+  refresh) need; dc down -v; rm -f "$data/checked"; start ;;
   reset) need; dc down -v; if [ -f "$timer.timer" ]; then systemctl disable -q --now medisentria-demo-certificate.timer || true; rm -f "$timer.timer" "$timer.service"; fi; rm -rf "$data" ;;
-  *) echo "Usage: deploy/demo.sh start https://your-address | link | renew | stop | reset" >&2; exit 2 ;;
+  *) echo "Usage: deploy/demo.sh start https://your-address | link | renew | stop | refresh | reset" >&2; exit 2 ;;
 esac

@@ -7,6 +7,7 @@ import type { Key } from '../i18n';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { When } from '../components/SurvBoard';
 import { conditionText } from '../format';
 import { Entry } from '../components/AreaBoard';
 import { codeText } from '../names';
@@ -39,7 +40,7 @@ export function OneHealthAlerts() {
       <FilterBar><Field label={t('ohaShow')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setOpen(null); }}>{STATES.map((s) => <option key={s} value={s}>{t(`ohas.${s}` as Key)}</option>)}</select>}</Field></FilterBar>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('ohaNone')}</p> : (
         <Table paged caption={t('ohaTitle')} head={[t('ohaDistrict'), t('ohaWarning'), t('ohaPeople'), t('ohaRaised'), t('status'), t('actions')]}
-          rows={rows.map((a) => [<span key="d" title={a.districtCode}>{a.districtName}</span>, <span key="w">{t(`ohsec.${a.sector}` as Key)}: {codeText(a.signalType, lang)} {signal(a.signalId, a.signalRef)}, {when(a.observedAt, lang)}</span>, <span key="p">{people(a)}</span>, when(a.createdAt, lang),
+          rows={rows.map((a) => [<span key="d" title={a.districtCode}>{a.districtName}</span>, <span key="w">{t(`ohsec.${a.sector}` as Key)}: {codeText(a.signalType, lang)} {signal(a.signalId, a.signalRef)}, {when(a.observedAt, lang)}</span>, <span key="p">{people(a)}</span>, <When key="w21" at={a.createdAt} />,
             <StatusBadge key="s" text={t(`ohas.${a.state}` as Key)} tone={tone(a.state)} />,
             can('surveillance.one-health.alerts.decide') && a.state !== 'CLOSED' ? <button key="a" type="button" className="btn small" onClick={() => pick(a)}>{t('ohaHandle')}</button> : a.reasonCode ?? ''])} />)}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />

@@ -13,7 +13,7 @@ import { paths, sidebar, type AreaDef, type AreaKey } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
 import { AreaTrends, Headline, TrendGrid, useSeen, type Level, type Measure, type View } from './areaFigures';
-import { HOME_CARDS, readFigure } from './homeCards';
+import { HOME_CARDS, missingWord, readFigure } from './homeCards';
 import './pageWidgets.css';
 import './home.css';
 
@@ -80,7 +80,7 @@ function AreaCard({ a }: { a: AreaDef }) {
       {ask && !load.error && (figures.length > 0
         ? <dl className="home-figs">{figures.map((x) => (
           <div key={x.at} className={x.n && x.weight !== 'plain' ? `is-${x.weight}` : undefined}><dt>{t(x.label)}</dt>
-            <dd>{x.n === null ? <span className="home-na">{t('areas.NO_DATA')}</span> : `${x.n.toLocaleString(loc(lang))}${x.percent ? ' %' : ''}`}</dd></div>))}</dl>
+            <dd>{x.n === null ? <span className="home-na">{t(missingWord(load.data, x.at))}</span> : `${x.n.toLocaleString(loc(lang))}${x.percent ? ' %' : ''}`}</dd></div>))}</dl>
         : <div className="home-figs is-loading" aria-hidden="true" />)}
       <p className="muted tile-text">{firstSentence(t(`desc.${a.key}` as Key))}</p>
     </Link>

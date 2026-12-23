@@ -4,7 +4,7 @@ import { api } from '../api';
 import { reasonText } from '../codes';
 import { FilterBar, Async, EmptyState, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { Entry } from '../components/AreaBoard';
-import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart } from '../components/SurvBoard';
+import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart, When } from '../components/SurvBoard';
 import { antimicrobialText, dayOf, organismText, who } from '../names';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
@@ -66,7 +66,7 @@ export function AntimicrobialResistanceWorkspace() {
           return (<>
             {shown.length === 0 ? <EmptyState title={t('sv.emptyAmr')}>{t('sv.emptyAmrText')}</EmptyState> : (
               <Table paged caption={t('amrList')} head={[t('amrIsolate'), t('amrOrganism'), t('amrDrug'), t('amrInterp'), t('amrStatus'), t('amrReceivedAt'), t('sv.next'), t('amrOpen')]}
-                rows={shown.map((x) => [<Clip key="i">{x.isolateRef}</Clip>, <span key="g" title={x.organismCode}>{organismText(x.organismCode)}</span>, <span key="d" title={x.antimicrobialCode}>{antimicrobialText(x.antimicrobialCode, lang)}</span>, <StatusBadge key="r" text={t(`amri.${x.interpretation}` as Key)} tone={x.interpretation === 'R' ? 'danger' : x.interpretation === 'I' ? 'warning' : 'neutral'} />, <State key="s" s={x.state} />, when(x.receivedAt, lang), <Step key="n" of={({ RECEIVED: 'VALIDATE', QUARANTINED: 'METHOD' } as Record<string, string>)[x.state]} />,
+                rows={shown.map((x) => [<Clip key="i">{x.isolateRef}</Clip>, <span key="g" title={x.organismCode}>{organismText(x.organismCode)}</span>, <span key="d" title={x.antimicrobialCode}>{antimicrobialText(x.antimicrobialCode, lang)}</span>, <StatusBadge key="r" text={t(`amri.${x.interpretation}` as Key)} tone={x.interpretation === 'R' ? 'danger' : x.interpretation === 'I' ? 'warning' : 'neutral'} />, <State key="s" s={x.state} />, <When key="w13" at={x.receivedAt} />, <Step key="n" of={({ RECEIVED: 'VALIDATE', QUARANTINED: 'METHOD' } as Record<string, string>)[x.state]} />,
                   <Link key={x.observationId} className="btn small" to={paths.record(AREA, x.observationId)}>{t('openRecord')}</Link>])} />)}
             {open > 0 && <p className="muted">{t(list.hasMore ? 'amrOpenExceptionsPartial' : 'amrOpenExceptions', { n: open })}</p>}
           </>);
@@ -185,7 +185,7 @@ export function AntimicrobialResistanceReports() {
         {can('surveillance.antimicrobial-resistance.aggregate.decide') && (aggs.data ?? []).some((a) => a.state === 'SUBMITTED') && <Field label={t('amrApprovalRef')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REF} />}</Field>}
         <Async load={aggs}>{(rows) => rows.length === 0 ? <p className="muted">{t('amrNone')}</p> : (
           <Table paged caption={t('amrAggregates')} head={[t('amrPeriod'), t('amrScope'), t('amrCount'), t('amrStatus'), t('amrSubmittedAt'), t('amrActions')]}
-            rows={rows.map((a) => [monthName(a.period, lang, 'long'), scopeText(a.scopeRef, t), String(a.observations), <State key="s" s={a.state} />, when(a.createdAt, lang),
+            rows={rows.map((a) => [monthName(a.period, lang, 'long'), scopeText(a.scopeRef, t), String(a.observations), <State key="s" s={a.state} />, <When key="w14" at={a.createdAt} />,
               a.state === 'SUBMITTED' && can('surveillance.antimicrobial-resistance.aggregate.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(a.aggregateId, 'APPROVE')}>{t('amrApprove')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(a.aggregateId, 'RETURN')}>{t('amrReturn')}</button></span> : ''])} />
         )}</Async><Pager list={aggs} count={aggs.data?.length ?? 0} />{decide.status}
       </Section>

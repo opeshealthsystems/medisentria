@@ -300,15 +300,21 @@ public class EmergencyCoordinationService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "EMERGENCY_REPORT", READ);
-        var all = db.queryForList("select emergency_id from ec_emergency where tenant_id=?", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i)).toList();
-        var open = all.stream().filter(v -> v.status().equals("OPEN")).toList();
-        long l1 = open.stream().filter(v -> "LEVEL_1".equals(v.level())).count(), l2 = open.stream().filter(v -> "LEVEL_2".equals(v.level())).count(), l3 = open.stream().filter(v -> "LEVEL_3".equals(v.level())).count();
-        long pending = open.stream().mapToLong(v -> v.levelRequests().stream().filter(q -> q.state().equals("PENDING")).count()).sum();
-        long res = all.stream().mapToLong(v -> v.resources().size()).sum();
-        long unf = open.stream().mapToLong(v -> v.resources().stream().filter(r -> r.state().equals("REQUESTED") || r.state().equals("APPROVED")).count()).sum();
-        long acts = all.stream().mapToLong(v -> v.actions().size()).sum(), over = open.stream().mapToLong(v -> v.actions().stream().filter(ActionView::overdue).count()).sum();
-        long issued = all.stream().mapToLong(v -> v.communications().stream().filter(c -> c.state().equals("ISSUED")).count()).sum();
-        long waiting = open.stream().mapToLong(v -> v.communications().stream().filter(c -> c.state().equals("DRAFT")).count()).sum();
-        return new Report(all.size(), open.size(), all.size() - open.size(), open.size() - l1 - l2 - l3, l1, l2, l3, pending, res, unf, acts, over, issued, waiting);
+        UUID t = p.scope().tenantId();
+        // Counted by the database: the register can hold far more emergencies than may be read one by one. "o" = the emergency is still open.
+        String open = "not exists(select 1 from ec_closure c where c.tenant_id=e.tenant_id and c.emergency_id=e.emergency_id) as o";
+        long[] l = db.queryForObject("select count(*),count(*) filter (where o),count(*) filter (where o and lv='LEVEL_1'),count(*) filter (where o and lv='LEVEL_2'),count(*) filter (where o and lv='LEVEL_3') from (select " + open
+            + ",(select q.response_level from ec_level_decision d join ec_level_request q on q.tenant_id=d.tenant_id and q.request_id=d.request_id where d.tenant_id=e.tenant_id and q.emergency_id=e.emergency_id and d.decision='DECLARED' order by d.seq desc limit 1) as lv from ec_emergency e where e.tenant_id=?) x",
+            (rs, n) -> new long[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5) }, t);
+        long pending = db.queryForObject("select count(*) filter (where o) from (select " + open + " from ec_level_request q join ec_emergency e on e.tenant_id=q.tenant_id and e.emergency_id=q.emergency_id where q.tenant_id=? and not exists(select 1 from ec_level_decision d where d.tenant_id=q.tenant_id and d.request_id=q.request_id)) x", Long.class, t);
+        long[] r = db.queryForObject("select count(*),count(*) filter (where o and waiting) from (select " + open + ",not exists(select 1 from ec_resource_event v where v.tenant_id=r.tenant_id and v.resource_id=r.resource_id and v.state='FULFILLED')"
+            + " and coalesce((select v.state from ec_resource_event v where v.tenant_id=r.tenant_id and v.resource_id=r.resource_id order by v.seq desc limit 1),'REQUESTED') in ('REQUESTED','APPROVED') as waiting"
+            + " from ec_resource r join ec_emergency e on e.tenant_id=r.tenant_id and e.emergency_id=r.emergency_id where r.tenant_id=?) x", (rs, n) -> new long[] { rs.getLong(1), rs.getLong(2) }, t);
+        long[] a = db.queryForObject("select count(*),count(*) filter (where o and late) from (select " + open + ",k.due_at<now() and not exists(select 1 from ec_action_event v where v.tenant_id=k.tenant_id and v.action_id=k.action_id) as late"
+            + " from ec_action k join ec_emergency e on e.tenant_id=k.tenant_id and e.emergency_id=k.emergency_id where k.tenant_id=?) x", (rs, n) -> new long[] { rs.getLong(1), rs.getLong(2) }, t);
+        long[] c = db.queryForObject("select count(*) filter (where issued),count(*) filter (where o and draft) from (select " + open + ",exists(select 1 from ec_communication_event v where v.tenant_id=m.tenant_id and v.comm_id=m.comm_id and v.state='ISSUED') as issued,"
+            + "not exists(select 1 from ec_communication_event v where v.tenant_id=m.tenant_id and v.comm_id=m.comm_id) as draft from ec_communication m join ec_emergency e on e.tenant_id=m.tenant_id and e.emergency_id=m.emergency_id where m.tenant_id=?) x",
+            (rs, n) -> new long[] { rs.getLong(1), rs.getLong(2) }, t);
+        return new Report(l[0], l[1], l[0] - l[1], l[1] - l[2] - l[3] - l[4], l[2], l[3], l[4], pending, r[0], r[1], a[0], a[1], c[0], c[1]);
     }
 }

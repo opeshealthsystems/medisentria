@@ -189,14 +189,14 @@ public class VaccineSafetyService {
     public Report report(Principal p) {
         gate.require(p, "AEFI_REPORT", READ);
         UUID t = p.scope().tenantId();
-        var all = db.queryForList("select report_id from aefi_report where tenant_id=?", UUID.class, t).stream().map(i -> view(p, i)).toList();
-        Map<String, Long> grid = new TreeMap<>();
-        for (ReportView v : all) grid.merge(v.seriousness() + "|" + v.status(), 1L, Long::sum);
-        List<Row> rows = grid.entrySet().stream().map(e -> new Row(e.getKey().split("\\|")[0], e.getKey().split("\\|")[1], e.getValue())).toList();
-        var measured = all.stream().filter(v -> v.assessedAt() != null).map(v -> Duration.between(v.createdAt(), v.assessedAt()).toMillis() / 3600000.0).toList();
-        long waiting = all.stream().filter(v -> v.assessedAt() == null).count();
-        return new Report(all.size(), all.stream().filter(v -> v.seriousness().equals("SERIOUS")).count(), all.stream().filter(v -> v.seriousness().equals("NON_SERIOUS")).count(),
-            all.stream().filter(v -> v.exposure().equals("UNKNOWN")).count(), waiting, all.stream().filter(v -> v.assessedAt() == null && v.urgentCare()).count(), measured.size(),
-            measured.isEmpty() ? null : Math.round(measured.stream().mapToDouble(Double::doubleValue).average().getAsDouble() * 100) / 100.0, rows);
+        // Counted by the database: the register can hold far more reports than may be read one by one.
+        String from = " from aefi_report r left join aefi_triage g on g.tenant_id=r.tenant_id and g.report_id=r.report_id left join aefi_assessment a on a.tenant_id=r.tenant_id and a.report_id=r.report_id where r.tenant_id=?";
+        List<Row> rows = db.query("select seriousness,stage,count(*) from (select r.seriousness," + STAGE + " as stage" + from + ") x group by 1,2 order by seriousness collate \"C\",stage collate \"C\"", (rs, n) -> new Row(rs.getString(1), rs.getString(2), rs.getLong(3)), t);
+        return db.queryForObject("select count(*),count(*) filter (where r.seriousness='SERIOUS'),count(*) filter (where r.seriousness='NON_SERIOUS'),count(*) filter (where r.exposure='UNKNOWN'),count(*) filter (where a.report_id is null),"
+            + "count(*) filter (where a.report_id is null and (r.seriousness='SERIOUS' or g.urgency='URGENT')),count(a.report_id),avg(extract(epoch from (a.occurred_at-r.created_at))/3600.0)" + from,
+            (rs, n) -> new Report(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6), rs.getLong(7), rs.getLong(7) == 0 ? null : Math.round(rs.getDouble(8) * 100) / 100.0, rows), t);
     }
+    /** The stage of one report (alias r), as view() derives it from the same events (g = triage, a = assessment). */
+    private static final String STAGE = "case when exists(select 1 from aefi_outcome x where x.tenant_id=r.tenant_id and x.report_id=r.report_id) then 'OUTCOME_RECORDED' when a.report_id is not null then 'ASSESSED'"
+        + " when exists(select 1 from aefi_assignment x where x.tenant_id=r.tenant_id and x.report_id=r.report_id) then 'ASSIGNED' when g.report_id is not null then 'TRIAGED' else 'SUBMITTED' end";
 }

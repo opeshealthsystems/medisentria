@@ -10,7 +10,7 @@ import { paths } from '../routes';
 import { useSession } from '../session';
 import { conditionText, refText } from '../format';
 import { Entry } from '../components/AreaBoard';
-import { Clip } from '../components/SurvBoard';
+import { Clip, When } from '../components/SurvBoard';
 import { codeText, who } from '../names';
 
 interface ResultRevision { resultId: string | null; testCode: string; version: number; state: string; interpretation: string | null; value: string | null; methodCode: string | null; receivedAt: string; verifiedAt: string | null; cited: boolean; changed: string[] }
@@ -74,7 +74,7 @@ export function EvidencePanel({ signalId, closed }: { signalId: string; closed: 
             </Form>)}
           {step.status}
           {reviews.length > 0 && <Table caption={t('evcReviews')} head={[t('evcDecisionShort'), t('evcWhy'), t('evcBy'), t('evcAt'), t('evcStill')]}
-            rows={reviews.map((r) => [t(`evd.${r.decision}` as Key), codeText(r.reasonCode, lang), who(r.actor), when(r.at, lang), r.current ? t('fmYes') : t('evcEarlier')])} />}
+            rows={reviews.map((r) => [t(`evd.${r.decision}` as Key), codeText(r.reasonCode, lang), who(r.actor), <When key="w24" at={r.at} />, r.current ? t('fmYes') : t('evcEarlier')])} />}
         </>);
       }}</Async>
     </Section>
@@ -90,7 +90,7 @@ export function EvidenceReviewSection() {
     <Section title={t('evcQueue')}>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('evcQueueNone')}</p> : (
         <Table paged caption={t('evcQueue')} head={[t('sigCondition'), t('sigEventTime'), t('evcReason'), t('actions')]}
-          rows={rows.map((r) => [conditionText(r.conditionCode, lang), when(r.eventTime, lang), why(r), <Link key="o" className="btn small" to={paths.record('surveillanceCases', r.signalId)}>{t('openRecord')}</Link>])} />)}</Async>
+          rows={rows.map((r) => [conditionText(r.conditionCode, lang), <When key="w25" at={r.eventTime} />, why(r), <Link key="o" className="btn small" to={paths.record('surveillanceCases', r.signalId)}>{t('openRecord')}</Link>])} />)}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />
       <p className="muted">{t('evcQueueHelp')}</p>
     </Section>
@@ -120,7 +120,7 @@ export function SuggestionSection() {
       <FilterBar><Field label={t('sugShow')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setChosen(null); }}>{['OPEN', 'LAPSED', 'ACCEPTED', 'DISMISSED'].map((s) => <option key={s} value={s}>{t(`sugs.${s}` as Key)}</option>)}</select>}</Field></FilterBar>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('sugNone')}</p> : (
         <Table paged caption={t('sugTitle')} head={[t('sigCondition'), t('lbSpecimen'), t('sugResult'), t('lbReceivedAt'), t('actions')]}
-          rows={rows.map((g) => [conditionText(g.conditionCode, lang), <Clip key="s">{g.specimenRef}</Clip>, `${codeText(g.testCode, lang)}: ${t(`lbi.${g.interpretation}` as Key)} (${t('evcVersion')} ${g.resultVersion})`, when(g.receivedAt, lang),
+          rows={rows.map((g) => [conditionText(g.conditionCode, lang), <Clip key="s">{g.specimenRef}</Clip>, `${codeText(g.testCode, lang)}: ${t(`lbi.${g.interpretation}` as Key)} (${t('evcVersion')} ${g.resultVersion})`, <When key="w26" at={g.receivedAt} />,
             g.signalId ? <Link key="o" className="btn small" to={paths.record('surveillanceCases', g.signalId)}>{t('sigOpen')}</Link>
               : g.state === 'OPEN' && can('surveillance.cases.ingest') ? <button key="p" className="btn small" type="button" onClick={() => pick(g)}>{t('sugHandle')}</button> : t(`sugs.${g.state}` as Key)])} />)}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />

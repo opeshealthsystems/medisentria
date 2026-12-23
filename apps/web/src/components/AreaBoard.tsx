@@ -3,7 +3,7 @@ import { ChevronDown, Plus } from 'lucide-react';
 import { api } from '../api';
 import { loc } from '../format';
 import type { Key } from '../i18n';
-import { HOME_CARDS, readFigure } from '../pages/homeCards';
+import { HOME_CARDS, missingWord, readFigure } from '../pages/homeCards';
 import { area, type AreaKey } from '../routes';
 import { useSession } from '../session';
 import { KpiCard } from './ui';
@@ -27,7 +27,7 @@ export function AreaStrip({ areaKey, loaded }: { areaKey: AreaKey; /** The repor
       {source.figures.map((x) => {
         const n = readFigure(data, x.at);
         const weight = x.weight ?? 'plain';
-        return <li key={x.at}><KpiCard label={t(x.label as Key)} value={n === null ? '' : `${n.toLocaleString(loc(lang))}${x.percent ? ' %' : ''}`} unavailable={n === null ? t('areas.NO_DATA') : undefined} tone={n === null ? 'neutral' : weight === 'plain' ? 'info' : n > 0 ? TONE[weight] : 'success'} /></li>;
+        return <li key={x.at}><KpiCard label={t(x.label as Key)} value={n === null ? '' : `${n.toLocaleString(loc(lang))}${x.percent ? ' %' : ''}`} unavailable={n === null ? t(missingWord(data, x.at)) : undefined} tone={n === null ? 'neutral' : weight === 'plain' ? 'info' : n > 0 ? TONE[weight] : 'success'} /></li>;
       })}
     </ul>
   );

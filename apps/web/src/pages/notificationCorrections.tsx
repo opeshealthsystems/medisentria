@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Pager, Section, StatusBadge, Table, useAction, when } from '../components/ui';
+import { Async, Field, Pager, Section, StatusBadge, Table, useAction } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import type { Key } from '../i18n';
 import { reasonText } from '../codes';
@@ -9,7 +9,7 @@ import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { conditionText, refText } from '../format';
-import { Clip } from '../components/SurvBoard';
+import { Clip, When } from '../components/SurvBoard';
 
 interface Correction { correctionId: string; notificationId: string; signalId: string; conditionCode: string; recipientRef: string; kind: string; classification: string | null; reasonCode: string; state: string; route: string | null; receiptRef: string | null; createdBy: string; createdAt: string }
 
@@ -34,7 +34,7 @@ export function CorrectionSection() {
     <Section title={t('ncListTitle')}>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('ncNone')}</p> : (
         <Table paged caption={t('ncListTitle')} head={[t('notRecipient'), t('sigCondition'), t('ncWhat'), t('status'), t('ncSince'), t('actions')]}
-          rows={rows.map((c) => [<Clip key="r">{refText(c.recipientRef)}</Clip>, conditionText(c.conditionCode, lang), what(c), <CorrectionBadge key="s" state={c.state} />, when(c.createdAt, lang),
+          rows={rows.map((c) => [<Clip key="r">{refText(c.recipientRef)}</Clip>, conditionText(c.conditionCode, lang), what(c), <CorrectionBadge key="s" state={c.state} />, <When key="w29" at={c.createdAt} />,
             <Link key={c.correctionId} className="btn small" to={paths.record('surveillanceNotifications', c.notificationId)}>{t('openRecord')}</Link>])} />)}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />
       <p className="muted">{t('ncHelp')}</p>
@@ -59,7 +59,7 @@ export function CorrectionPanel({ notificationId }: { notificationId: string }) 
     <Section title={t('ncTitle')}>
       <Async load={list}>{() => (<>
         <Table caption={t('ncTitle')} head={[t('ncWhat'), t('sigReason'), t('status'), t('notRoute'), t('notReceipt'), t('ncSince')]}
-          rows={rows.map((c) => [what(c), reasonText(c.reasonCode, lang), <CorrectionBadge key="s" state={c.state} />, c.route ? label(STATE_LABELS, c.route, lang) : '—', <Clip key="p">{refText(c.receiptRef)}</Clip>, when(c.createdAt, lang)])} />
+          rows={rows.map((c) => [what(c), reasonText(c.reasonCode, lang), <CorrectionBadge key="s" state={c.state} />, c.route ? label(STATE_LABELS, c.route, lang) : '—', <Clip key="p">{refText(c.receiptRef)}</Clip>, <When key="w30" at={c.createdAt} />])} />
         {toSend && can('surveillance.notifications.send') && <div className="row-actions">
           <Field label={t('ncRoute')}>{(fid) => <select id={fid} value={route} onChange={(e) => setRoute(e.target.value)}>{['FACILITY', 'OHN'].map((r) => <option key={r} value={r}>{label(STATE_LABELS, r, lang)}</option>)}</select>}</Field>
           <button type="button" className="btn small" disabled={step.busy} onClick={() => post(toSend, 'dispatch', { route })}>{t('ncSend')}</button></div>}

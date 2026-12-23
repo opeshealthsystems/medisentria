@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, EmptyState, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { Entry } from '../components/AreaBoard';
-import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart } from '../components/SurvBoard';
+import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart, When } from '../components/SurvBoard';
 import { codeText, who } from '../names';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
@@ -69,7 +69,7 @@ export function VaccineSafetyWorkspace() {
       <Section title={t('vsReports')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <EmptyState title={t('sv.emptyReports')}>{t('sv.emptyReportsText')}</EmptyState> : (
           <Table paged caption={t('vsReports')} head={[t('vsRef'), t('vsEvent'), t('vsSeriousness'), t('vsStatus'), t('vsOnset'), t('vsCausality'), t('sv.next'), t('actions')]}
-            rows={rows.map((x) => [x.reportRef, codeText(x.eventCode, lang), <Seriousness key="r" s={x.seriousness} />, <Stage key="s" s={x.status} />, when(x.onsetTime, lang), causalityText(t, x.causality), <Step key="n" of={STEP[x.status]} />,
+            rows={rows.map((x) => [x.reportRef, codeText(x.eventCode, lang), <Seriousness key="r" s={x.seriousness} />, <Stage key="s" s={x.status} />, <When key="w9" at={x.onsetTime} />, causalityText(t, x.causality), <Step key="n" of={STEP[x.status]} />,
               <Link key={x.reportId} className="btn small" to={paths.record('surveillanceVaccineSafety', x.reportId)}>{t('openRecord')}</Link>])} />)}</Async>
         <Pager list={list} count={list.data?.length ?? 0} />
       </Section>
@@ -152,7 +152,7 @@ export function VaccineSafetyRecordPage({ id }: { id?: string }) {
         <Section title={t('vsOutcomes')}>
           {(v.outcomes ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('vsOutcomes')} head={[t('vsOutcome'), t('vsReviewRef'), t('vsBy'), t('vsAt')]}
-              rows={(v.outcomes ?? []).map((o) => [t(`vso.${o.outcome}` as Key), o.reviewRef, who(o.actor), when(o.at, lang)])} />)}
+              rows={(v.outcomes ?? []).map((o) => [t(`vso.${o.outcome}` as Key), o.reviewRef, who(o.actor), <When key="w10" at={o.at} />])} />)}
           {can('surveillance.vaccine-safety.outcome') && (v.status === 'ASSESSED' || v.status === 'OUTCOME_RECORDED') && (
             <Form busy={step.busy} submitLabel={t('vsOutcomeDo')} onSubmit={() => send('outcomes', { outcomeId: outcomeKey.forContent(out), ...out }, () => { outcomeKey.done(); setOut({ outcome: 'RECOVERING', reviewRef: '' }); })}>
               <Field label={t('vsOutcome')}>{(fid) => (

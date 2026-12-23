@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, EmptyState, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Entry } from '../components/AreaBoard';
-import { BarChart, Clip, Foot, ReportTop, Side, Step } from '../components/SurvBoard';
+import { BarChart, Clip, Foot, ReportTop, Side, Step, When } from '../components/SurvBoard';
 import { dayOf, who } from '../names';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -101,13 +101,13 @@ function ProtocolSection() {
     <Section title={t('obProtoTitle')}>
       {can('surveillance.outbreaks.protocols.decide') && (list.data ?? []).some((p) => p.state === 'PROPOSED') && <Field label={t('obProtoApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={list}>{(rows) => (
-        <Table paged caption={t('obProtoTitle')} head={[t('obProtoRef'), t('obCondition'), t('obProtoVersion'), t('obProtoName'), t('obProtoSteps'), t('obStatus'), t('actions')]}
+        <Table paged caption={t('obProtoTitle')} head={[t('obProtoRef'), t('obCondition'), t('obProtoVersion'), t('obProtoName'), t('obProtoSteps'), t('obStatus'), ...(can('surveillance.outbreaks.protocols.decide') ? [t('actions')] : [])]}
           rows={rows.map((p) => [p.protocolRef, conditionText(p.conditionCode, lang),
             <span key="v">{`v${p.version}`}{p.inForce ? <> <strong>{t('obProtoInForce')}</strong></> : p.state === 'APPROVED' ? <span className="muted"> {t('obProtoReplaced')}</span> : null}</span>,
             p.title, p.steps, <StatusBadge key="s" text={t(`obProto${p.state}` as 'obProtoPROPOSED')} tone={p.state === 'APPROVED' ? 'success' : p.state === 'REJECTED' ? 'danger' : 'warning'} />,
             p.state === 'PROPOSED' && can('surveillance.outbreaks.protocols.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.protocolId, 'APPROVE')}>{t('approve')}</button>
-                <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.protocolId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
+                <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.protocolId, 'REJECT')}>{t('reject')}</button></span> : ''].slice(0, can('surveillance.outbreaks.protocols.decide') ? undefined : -1))} />
       )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       {decide.status}
       <p className="muted">{t('obProtoHelp')}</p>
@@ -169,7 +169,7 @@ export function OutbreaksRecordPage({ id }: { id?: string }) {
           </Section>)}
         <Section title={t('obTasks')}>
           <Table caption={t('obTasks')} head={[t('obTask'), t('obTaskOwner'), t('obTaskDue'), t('obStatus'), t('actions')]}
-            rows={(v.tasks ?? []).map((k) => [k.title, who(k.actionOwner), when(k.dueAt, lang), <StatusBadge key="s" text={k.done ? t('obDone') : k.overdue ? t('obOverdue') : t('obPendingTask')} tone={k.done ? 'success' : k.overdue ? 'danger' : 'info'} />,
+            rows={(v.tasks ?? []).map((k) => [k.title, who(k.actionOwner), <When key="w5" at={k.dueAt} />, <StatusBadge key="s" text={k.done ? t('obDone') : k.overdue ? t('obOverdue') : t('obPendingTask')} tone={k.done ? 'success' : k.overdue ? 'danger' : 'info'} />,
               !k.done && can('surveillance.outbreaks.task') ? <button key="c" className="btn small" disabled={!outcome || step.busy} onClick={() => send(`tasks/${k.taskId}/complete`, { outcomeRef: outcome })}>{t('obComplete')}</button> : k.outcomeRef ?? ''])} />
           {can('surveillance.outbreaks.task') && (v.tasks ?? []).some((k) => !k.done) && <Field label={t('obOutcomeRef')}>{(fid) => <input id={fid} value={outcome} onChange={(e) => setOutcome(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>}
           {manage && live && <Entry title={t('sv.newTask')}><Form busy={step.busy} submitLabel={t('obAssign')} onSubmit={() => send('tasks', { taskId: taskKey.forContent(task), ...task, dueAt: new Date(task.dueAt).toISOString() }, () => { taskKey.done(); setTask({ title: '', actionOwner: '', dueAt: '' }); })}>

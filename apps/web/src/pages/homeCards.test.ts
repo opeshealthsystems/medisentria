@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dictionaries } from '../i18n';
 import { AREAS } from '../routes';
-import { HOME_CARDS, readFigure } from './homeCards';
+import { HOME_CARDS, missingWord, readFigure } from './homeCards';
 
 describe('home cards', () => {
   it('every card belongs to an area with a report, and every label exists in both languages', () => {
@@ -21,6 +21,8 @@ describe('home cards', () => {
     expect(readFigure({ completeness: { validated: 4 } }, 'in:completeness.validated')).toBe(4);
     expect(readFigure({ figures: [{ key: 'A', value: 6, status: 'OK' }] }, 'fig:A')).toBe(6);
     expect(readFigure({ figures: [{ key: 'A', value: null, status: 'SUPPRESSED' }] }, 'fig:A')).toBeNull();
+    expect(missingWord({ figures: [{ key: 'A', value: null, status: 'SUPPRESSED' }] }, 'fig:A')).toBe('ohfs.SUPPRESSED');
+    expect(missingWord({ figures: [] }, 'fig:A')).toBe('areas.NO_DATA');
     for (const at of ['rows:positive', 'in:completeness.validated', 'fig:A']) expect(readFigure({}, at)).toBeNull();
     for (const r of [null, undefined, {}, [], { open: null }, { open: '' }]) expect(readFigure(r, 'open')).toBeNull();
   });

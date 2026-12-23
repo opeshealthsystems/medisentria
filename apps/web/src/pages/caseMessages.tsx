@@ -8,6 +8,7 @@ import type { Key } from '../i18n';
 import { reasonText } from '../codes';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { When } from '../components/SurvBoard';
 import { conditionText } from '../format';
 import { Entry } from '../components/AreaBoard';
 import { who } from '../names';
@@ -16,6 +17,7 @@ interface Message { messageId: string; signalId: string; conditionCode: string; 
 interface FollowUp { severity: string | null; severityBy: string | null; severityAt: string | null; messages: Message[] }
 
 const S = '/surveillance';
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
 const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
 const SEVERITIES = ['MILD', 'MODERATE', 'SEVERE', 'UNKNOWN'];
@@ -53,7 +55,7 @@ export function FollowUpPanel({ signalId, closed }: { signalId: string; closed: 
               </Form></Entry>)}
           </>)}
           {messages.length > 0 && <Table caption={t('cmMessages')} head={[t('cmWhat'), t('sigReason'), t('cmFrom'), t('cmAnswer'), t('actions')]}
-            rows={messages.map((m) => [t(`cmKind.${m.kind}` as Key), reasonText(m.reasonCode, lang), `${who(m.sentBy)} · ${when(m.sentAt, lang)}`,
+            rows={messages.map((m) => [t(`cmKind.${m.kind}` as Key), cap(reasonText(m.reasonCode, lang)), `${who(m.sentBy)} · ${when(m.sentAt, lang)}`,
               m.outcome ? [t(`cmOut.${m.outcome}` as Key), m.evidenceRef ?? (m.answerReason && reasonText(m.answerReason, lang)), m.answeredBy && who(m.answeredBy)].filter(Boolean).join(' · ') : <StatusBadge key="w" text={t('cmWaiting')} tone="warning" />,
               !m.outcome && m.kind !== 'CORRECTION_REQUEST' && canAnswer && !m.sentByMe ? <button key="s" type="button" className="btn small" disabled={step.busy} onClick={() => post(`case-messages/${encodeURIComponent(m.messageId)}/answer`, { outcome: 'SEEN' })}>{t('cmSeen')}</button> : ''])} />}
           {asked && canAnswer && !asked.sentByMe && (
@@ -78,7 +80,7 @@ export function CaseMessageSection() {
     <Section title={t('cmListTitle')}>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('cmNone')}</p> : (
         <Table paged caption={t('cmListTitle')} head={[t('sigCondition'), t('cmWhat'), t('sigReason'), t('cmFrom'), t('actions')]}
-          rows={rows.map((m) => [conditionText(m.conditionCode, lang), t(`cmKind.${m.kind}` as Key), reasonText(m.reasonCode, lang), when(m.sentAt, lang), <Link key={m.messageId} className="btn small" to={paths.record('surveillanceCases', m.signalId)}>{t('openRecord')}</Link>])} />)}</Async>
+          rows={rows.map((m) => [conditionText(m.conditionCode, lang), t(`cmKind.${m.kind}` as Key), cap(reasonText(m.reasonCode, lang)), <When key="w27" at={m.sentAt} />, <Link key={m.messageId} className="btn small" to={paths.record('surveillanceCases', m.signalId)}>{t('openRecord')}</Link>])} />)}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />
     </Section>
   );

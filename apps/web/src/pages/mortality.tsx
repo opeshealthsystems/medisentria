@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { FilterBar, Async, EmptyState, Field, Form, Notice, Section, StatusBadge, Table, useAction, useRequestKey, when, Pager } from '../components/ui';
 import { Entry } from '../components/AreaBoard';
-import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart } from '../components/SurvBoard';
+import { BarChart, Clip, drawable, Foot, ReportTop, Side, Step, type Chart, When } from '../components/SurvBoard';
 import { who } from '../names';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
@@ -12,6 +12,7 @@ import { paths } from '../routes';
 import { useSession } from '../session';
 import { ExportCsv } from '../components/ExportCsv';
 import { conditionText } from '../format';
+import type { Lang } from '../i18n';
 
 interface OutcomeView { outcomeId: string; outcome: string; eventTime: string; evidenceKind: string; evidenceRef: string; sourceVersion: number; supersedes: string | null; reasonCode: string | null; actor: string; at: string }
 interface LineView { section: string; lineNo: number; text: string; intervalValue: number | null; intervalUnit: string | null }
@@ -75,7 +76,7 @@ export function MortalityWorkspace() {
   const list = usePagedList<Summary>(`${V}/records${status ? `?status=${status}` : ''}`, 15);
   return (
     <Page areaKey="surveillanceMortality" kind="workspace" title={t('nav.surveillanceMortality')} description={t('desc.surveillanceMortality')}>
-      <ReportTop<Rep> areaKey="surveillanceMortality" charts={(r) => deathCharts(r, t)} />
+      <ReportTop<Rep> areaKey="surveillanceMortality" charts={(r) => deathCharts(r, t, lang)} />
       <Section title={t('moRecords')}>
         <FilterBar><Field label={t('moFilter')}>{(id) => (
           <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -84,7 +85,7 @@ export function MortalityWorkspace() {
           </select>)}</Field></FilterBar>
         <Async load={list}>{(rows) => rows.length === 0 ? <EmptyState title={t('sv.emptyMort')}>{t('sv.emptyMortText')}</EmptyState> : (
           <Table paged caption={t('moRecords')} head={[t('moRef'), t('moOutcome'), t('moEventTime'), t('moStage'), t('moExceptions'), t('sv.next'), t('actions')]} numeric={[4]}
-            rows={rows.map((x) => [x.recordRef, t(`moo.${x.outcome}` as Key), when(x.eventTime, lang), <Stage key="s" s={x.status} />, String((x.discrepancies ?? []).length), <Step key="n" of={STEP[x.status]} />,
+            rows={rows.map((x) => [x.recordRef, t(`moo.${x.outcome}` as Key), <When key="w15" at={x.eventTime} />, <Stage key="s" s={x.status} />, String((x.discrepancies ?? []).length), <Step key="n" of={STEP[x.status]} />,
               <Link key={x.recordId} className="btn small" to={paths.record('surveillanceMortality', x.recordId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
       {can('surveillance.mortality.receive') && <Entry title={t('moReceiveTitle')}><ReceiveForm onDone={(id) => nav(paths.record('surveillanceMortality', id))} /></Entry>}
@@ -94,12 +95,13 @@ export function MortalityWorkspace() {
 }
 
 /** Outcomes and causes. A withheld or unknown count stays a word. */
-const deathCharts = (r: Rep, t: ReturnType<typeof useSession>['t']): Chart[] => {
+const causeText = (code: string, lang: Lang) => { const exact = conditionText(code, lang); return exact === code ? conditionText(`${code}.9`, lang).replace('.9)', ')').replace(/\.9$/, '') : exact; };
+const deathCharts = (r: Rep, t: ReturnType<typeof useSession>['t'], lang: Lang): Chart[] => {
   const at = (key: string) => (r.figures ?? []).find((f) => f.key === key);
   const bar = (key: string, tone?: 'act' | 'wait' | 'ok') => { const f = at(key); return { label: t(`mofig.${key}` as Key), value: f?.status === 'OK' ? f.value : null, text: f && f.status !== 'OK' ? t(`mofs.${f.status}` as Key) : undefined, tone }; };
   return [
     { title: t('sv.deaths'), bars: [bar('MORTALITY_DISCHARGED_ALIVE', 'ok'), bar('MORTALITY_DEATHS', 'act'), bar('MORTALITY_DEATHS_AWAITING_CODING', 'wait'), bar('MORTALITY_TRANSFERRED'), bar('MORTALITY_LOST_TO_FOLLOW_UP', 'wait')] },
-    { title: t('sv.causes'), bars: (r.byCause ?? []).map((c) => ({ label: c.category, value: c.suppressed ? null : c.deaths, text: c.suppressed ? t('mofs.SUPPRESSED') : undefined })) },
+    { title: t('sv.causes'), bars: (r.byCause ?? []).map((c) => ({ label: causeText(c.category, lang), value: c.suppressed ? null : c.deaths, text: c.suppressed ? t('mofs.SUPPRESSED') : undefined })) },
   ];
 };
 
@@ -233,7 +235,7 @@ export function MortalityRecordPage({ id }: { id?: string }) {
           </Section>)}
         <Section title={t('moOutcomeHistory')}>
           <Table caption={t('moOutcomeHistory')} head={[t('moOutcome'), t('moEventTime'), t('moEvidenceKind'), t('moEvidenceRef'), t('moSourceVersion'), t('moReason')]}
-            rows={(v.outcomes ?? []).map((x) => [t(`moo.${x.outcome}` as Key), when(x.eventTime, lang), t(`mok.${x.evidenceKind}` as Key), x.evidenceRef, String(x.sourceVersion), x.reasonCode ?? '—'])} />
+            rows={(v.outcomes ?? []).map((x) => [t(`moo.${x.outcome}` as Key), <When key="w16" at={x.eventTime} />, t(`mok.${x.evidenceKind}` as Key), x.evidenceRef, String(x.sourceVersion), x.reasonCode ?? '—'])} />
           {can('surveillance.mortality.receive') && (
             <Entry title={t('sv.correctOutcome')}><Form busy={step.busy} submitLabel={t('moCorrectDo')} onSubmit={correct}>
               <OutcomeFields f={o} set={setO} />
@@ -252,7 +254,7 @@ export function MortalityReports() {
   return (
     <Page areaKey="surveillanceMortality" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceMortality') })}>
       <Async load={r}>{(x) => (<>
-        <Side>{deathCharts(x, t).filter((c) => c.bars.length > 0).map((c) => <BarChart key={c.title} chart={c} />)}</Side>
+        <Side>{deathCharts(x, t, lang).filter(drawable).map((c) => <BarChart key={c.title} chart={c} />)}</Side>
         <Side><Section title={t('moRepSummary')}>
           <p className="muted">{t('moRepFresh', { fresh: t(`mofr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })} · {x.definitionVersion}</p>
           <Table caption={t('moRepSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]}

@@ -77,3 +77,10 @@ export function readFigure(report: unknown, at: string): number | null {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
 }
+
+/** The word in place of a figure that is not there: withheld because the count is small, otherwise simply no data. */
+export function missingWord(report: unknown, at: string): Key {
+  const figures = (report as { figures?: unknown } | null)?.figures;
+  const hidden = at.startsWith('fig:') && Array.isArray(figures) && (figures as { key: string; status: string }[]).some((x) => x.key === at.slice(4) && x.status === 'SUPPRESSED');
+  return hidden ? 'ohfs.SUPPRESSED' : 'areas.NO_DATA';
+}

@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, apiPageBody, explain, pagedPath } from '../api';
 import { Async, EmptyState, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Entry } from '../components/AreaBoard';
-import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart } from '../components/SurvBoard';
+import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart, When } from '../components/SurvBoard';
 import { dayOf, who } from '../names';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -31,11 +31,11 @@ const oTone = (s: string | null) => (s === 'SYMPTOMATIC' ? 'danger' : s === 'UNR
 function Outcome({ s }: { s: string | null }) { const { t } = useSession(); return <StatusBadge text={s ? t(`cto.${s}` as Key) : t('ctNoOutcome')} tone={oTone(s)} />; }
 
 function ContactRows({ rows }: { rows: Contact[] }) { // always a keyset page (or more): the Pager sits with the caller
-  const { t, lang } = useSession();
+  const { t } = useSession();
   const step = (c: Contact) => (c.escalated && !c.escalationAcknowledgedAt ? 'ACK' : !c.assignee ? 'ASSIGN_TRACER' : !c.outcome || c.outcome === 'UNREACHABLE' ? 'TRACE' : null);
   return rows.length === 0 ? <p className="muted">{t('ctNoContacts')}</p> : (
     <Table paged caption={t('ctContacts')} head={[t('ctPersonShort'), t('ctExposureDate'), t('ctKind'), t('ctAssignee'), t('ctOutcome'), t('sv.next'), t('actions')]}
-      rows={rows.map((c) => [<Clip key="p">{c.personLink}</Clip>, dayOf(c.exposureDate, lang), t(`ctk.${c.exposureKind}` as Key), c.assignee ? who(c.assignee) : t('ctUnassigned'), <Outcome key="o" s={c.outcome} />, <Step key="n" of={step(c)} />,
+      rows={rows.map((c) => [<Clip key="p">{c.personLink}</Clip>, <When key="w6" at={c.exposureDate} />, t(`ctk.${c.exposureKind}` as Key), c.assignee ? who(c.assignee) : t('ctUnassigned'), <Outcome key="o" s={c.outcome} />, <Step key="n" of={step(c)} />,
         <Link key={c.contactId} className="btn small" to={paths.record('surveillanceContacts', c.contactId)}>{t('openRecord')}</Link>])} />);
 }
 
@@ -112,7 +112,7 @@ export function ContactsWorkspace() {
       <Section title={t('ctSets')}>
         <Async load={sets}>{(rows) => (rows.length === 0 ? <EmptyState title={t('sv.emptyContacts')}>{t('sv.emptyContactsText')}</EmptyState> : (
           <Table paged caption={t('ctSets')} head={[t('obRef'), t('obCondition'), t('ctSetContacts'), t('ctSetAssigned'), t('ctSetRetention'), t('ctStatus'), t('actions')]} numeric={[2, 3]}
-            rows={rows.map((s) => [s.incidentRef, conditionText(s.conditionCode, lang), s.contacts.toLocaleString(loc(lang)), s.assigned.toLocaleString(loc(lang)), dayOf(s.retentionUntil, lang),
+            rows={rows.map((s) => [s.incidentRef, conditionText(s.conditionCode, lang), s.contacts.toLocaleString(loc(lang)), s.assigned.toLocaleString(loc(lang)), <When key="w7" at={s.retentionUntil} />,
               <StatusBadge key="b" text={s.closedAt ? t('ctClosed') : s.restricted ? t('ctRestricted') : t('ctActive')} tone={s.restricted ? 'warning' : 'success'} />,
               <span key="a" className="row-actions"><button type="button" className="btn small" aria-pressed={chosen?.incidentId === s.incidentId} aria-label={`${t('ctShow')} ${s.incidentRef}`} onClick={() => setChosen(s)}>{t('ctShow')}</button>
                 {can('surveillance.contacts.close') && s.restricted && !s.closedAt && <ConfirmButton label={t('ctClose')} disabled={close.busy} onConfirm={() => doClose(s)} />}</span>])} />))}</Async>
@@ -149,14 +149,14 @@ function PurposeSection({ onRetention }: { onRetention: () => void }) {
     <Section title={t('ctPuTitle')}>
       {can('surveillance.contacts.purposes.decide') && (list.data ?? []).some((p) => p.state === 'PROPOSED') && <Field label={t('ctPuApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={list}>{(rows) => (
-        <Table paged caption={t('ctPuTitle')} head={[t('ctPurpose'), t('ctPuVersion'), t('ctPuDescription'), t('ctPuLegal'), t('ctPuMaxDays'), t('ctStatus'), t('actions')]}
+        <Table paged caption={t('ctPuTitle')} head={[t('ctPurpose'), t('ctPuVersion'), t('ctPuDescription'), t('ctPuLegal'), t('ctPuMaxDays'), t('ctStatus'), ...(can('surveillance.contacts.purposes.decide') ? [t('actions')] : [])]}
           rows={rows.map((p) => [p.purposeRef,
             <span key="v">{`v${p.version}`}{p.inForce ? <> <strong>{t('ctPuInForce')}</strong></> : p.state === 'APPROVED' ? <span className="muted"> {t('ctPuReplaced')}</span> : null}</span>,
             p.description, p.legalBasis, String(p.maxRetentionDays),
             <StatusBadge key="s" text={t(`ctPu${p.state}` as 'ctPuPROPOSED')} tone={p.state === 'APPROVED' ? 'success' : p.state === 'REJECTED' ? 'danger' : 'warning'} />,
             p.state === 'PROPOSED' && can('surveillance.contacts.purposes.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.purposeId, 'APPROVE')}>{t('approve')}</button>
-                <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.purposeId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
+                <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(p.purposeId, 'REJECT')}>{t('reject')}</button></span> : ''].slice(0, can('surveillance.contacts.purposes.decide') ? undefined : -1))} />
       )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       {decide.status}
       {can('surveillance.contacts.close') && (<>

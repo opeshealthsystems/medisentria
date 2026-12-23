@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { api } from '../api';
 import { loc } from '../format';
+import { dayOf } from '../names';
 import type { Key } from '../i18n';
 import { HOME_CARDS } from '../pages/homeCards';
 import { area, type AreaKey } from '../routes';
@@ -34,6 +35,9 @@ export function BarChart({ chart, limit = 8 }: { chart: Chart; limit?: number })
 /** Panels beside each other; one column on a phone. */
 export function Side({ children }: { children: ReactNode }) { return <div className="sb-side">{children}</div>; }
 
+/** A chart with nothing but withheld or missing figures says nothing: the words stand in the list of figures and in the report. */
+export const drawable = (c: Chart) => c.bars.some((b) => b.value !== null);
+
 /** The figures and charts at the top of an area, read once from its own report, only with the area's report permission (the one the server checks). Without it the page starts with its list. */
 export function ReportTop<T>({ areaKey, charts }: { areaKey: AreaKey; charts?: (report: T) => Chart[] }) {
   const { can } = useSession();
@@ -42,7 +46,7 @@ export function ReportTop<T>({ areaKey, charts }: { areaKey: AreaKey; charts?: (
   const load = useLoad<T | null>(() => (ask ? api<T>('GET', path) : Promise.resolve(null)), [ask, path]);
   const report = load.data;
   if (!ask || load.error || !report || Array.isArray(report)) return null;
-  const list = (charts?.(report) ?? []).filter((c) => c.bars.length > 0);
+  const list = (charts?.(report) ?? []).filter(drawable);
   return (<>
     <AreaStrip areaKey={areaKey} loaded={report} />
     {list.length > 0 && <Side>{list.map((c) => <BarChart key={c.title} chart={c} />)}</Side>}
@@ -51,6 +55,15 @@ export function ReportTop<T>({ areaKey, charts }: { areaKey: AreaKey; charts?: (
 
 /** A long technical reference: cut with an ellipsis, whole in its title. */
 export function Clip({ children }: { children: string | null | undefined }) { return children ? <span className="sb-clip" title={children}>{children}</span> : <>—</>; }
+/** A date in a list: the day on one line, the time under it, so a narrow column never breaks a date in the middle. */
+export function When({ at }: { at: string | null | undefined }) {
+  const { lang } = useSession();
+  if (!at) return <>—</>;
+  const time = /T/.test(at) ? new Date(at).toLocaleTimeString(loc(lang), { hour: '2-digit', minute: '2-digit' }) : null;
+  return <span className="sb-two"><span>{dayOf(at, lang)}</span>{time && <small>{time}</small>}</span>;
+}
+/** A main value with a small second line. */
+export function Two({ main, sub }: { main: ReactNode; sub: ReactNode }) { return <span className="sb-two"><span>{main}</span><small>{sub}</small></span>; }
 /** What this record is waiting for, in words. "—" when nothing is. */
 export function Step({ of }: { of: string | null | undefined }) { const { t } = useSession(); return of ? <span className="sb-step">{t(`sv.next.${of}` as Key)}</span> : <span className="muted">—</span>; }
 /** One short explanation at the end of a page. */

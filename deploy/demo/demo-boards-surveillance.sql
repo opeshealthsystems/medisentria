@@ -24,6 +24,12 @@ begin
         if st in ('VALIDATED','REJECTED') then insert into amr_observation_event(tenant_id,observation_id,state,reason_code,actor,occurred_at) values (t,o,st,case when st = 'REJECTED' then 'CONTAMINATED_SAMPLE' end,'demo-checker',at + interval '40 minutes'); end if;
       end loop;
     end loop;
+    for i in 1..44 loop -- cultures without growth
+      r := gen_random_uuid(); at := least(start + span * (i / 45.0),now() - interval '1 hour');
+      insert into lab_result(tenant_id,result_id,specimen_ref,test_code,system_uri,method_code,result_value,interpretation,result_kind,source_version,received_by,received_at,facility_id)
+        values (t,r,'specimen:no-growth-' || per || '-' || i,'blood-culture','urn:demo:tests','CULTURE','no growth','NEGATIVE','FINAL',1,'demo',at,('55555555-5555-4555-8555-55555555000' || (1 + i % 4))::uuid);
+      if i < 42 or m = 1 then insert into lab_result_event(tenant_id,result_id,state,actor,occurred_at) values (t,r,'VERIFIED','labverifier.synthetic',at + interval '20 minutes'); end if;
+    end loop;
     -- The summary of each month: a second person approved it, so its rates may be shown. A newer one for this month still waits.
     for k in 1..(2 - m) loop
       a := gen_random_uuid();

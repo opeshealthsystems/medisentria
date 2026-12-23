@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { FilterBar, Async, EmptyState, Field, Form, Notice, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when, Pager } from '../components/ui';
 import { Entry } from '../components/AreaBoard';
-import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart } from '../components/SurvBoard';
+import { BarChart, Clip, drawable, Foot, ReportTop, Side, Step, type Chart, When } from '../components/SurvBoard';
 import { codeText, who } from '../names';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
@@ -95,7 +95,7 @@ export function OneHealthWorkspace() {
         </FilterBar>
         <Async load={list}>{(rows) => rows.length === 0 ? (query ? <p className="muted">{t('filterNoMatch')}</p> : <EmptyState title={t('sv.emptyOh')}>{t('sv.emptyOhText')}</EmptyState>) : (
           <Table paged caption={t('ohSignals')} head={[t('ohRef'), t('ohSector'), t('ohType'), t('sv.place'), t('ohObserved'), t('ohStatus'), t('sv.next'), t('actions')]}
-            rows={rows.map((x) => [<Clip key="r">{x.signalRef}</Clip>, t(`ohsec.${x.sector}` as Key), codeText(x.signalType, lang), <span key="p" title={x.areaCode}>{x.areaName}</span>, when(x.observedAt, lang), <Stage key="s" s={x.status} />, <Step key="n" of={STEP[x.status]} />,
+            rows={rows.map((x) => [<Clip key="r">{x.signalRef}</Clip>, t(`ohsec.${x.sector}` as Key), codeText(x.signalType, lang), <span key="p" title={x.areaCode}>{x.areaName}</span>, <When key="w17" at={x.observedAt} />, <Stage key="s" s={x.status} />, <Step key="n" of={STEP[x.status]} />,
               <Link key={x.signalId} className="btn small" to={paths.record(AREA, x.signalId)}>{t('openRecord')}</Link>])} />)}</Async>
         <Pager list={list} count={list.data?.length ?? 0} />
       </Section>
@@ -164,7 +164,7 @@ export function OneHealthRecordPage({ id }: { id?: string }) {
         <Section title={t('ohReferrals')}>
           {(v.referrals ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('ohReferrals')} head={[t('ohAuthority'), t('ohAuthorityRef'), t('ohBy'), t('ohAt'), t('ohDispatch'), t('actions')]}
-              rows={(v.referrals ?? []).map((r) => [t(`oha.${r.authority}` as Key), r.authorityRef, who(r.actor), when(r.at, lang),
+              rows={(v.referrals ?? []).map((r) => [t(`oha.${r.authority}` as Key), r.authorityRef, who(r.actor), <When key="w18" at={r.at} />,
                 r.dispatch ? `${t(`ohd.${r.dispatch}` as Key)} (${r.dispatchAttempts})` : t('ohNotSent'),
                 can('surveillance.one-health.refer') && r.dispatch !== 'ACCEPTED'
                   ? <button key="d" className="btn small" disabled={step.busy} onClick={() => send(`referrals/${encodeURIComponent(r.referralId)}/dispatch`, { attemptId: uuid() })}>{r.dispatch ? t('ohDispatchRetry') : t('ohDispatchDo')}</button> : ''])} />)}
@@ -177,7 +177,7 @@ export function OneHealthRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('ohIncidents')}>
           {(v.incidents ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
-            <Table caption={t('ohIncidents')} head={[t('ohIncident'), t('ohBy'), t('ohAt')]} rows={(v.incidents ?? []).map((l) => [l.incidentRef, who(l.actor), when(l.at, lang)])} />)}
+            <Table caption={t('ohIncidents')} head={[t('ohIncident'), t('ohBy'), t('ohAt')]} rows={(v.incidents ?? []).map((l) => [l.incidentRef, who(l.actor), <When key="w19" at={l.at} />])} />)}
           {can('surveillance.one-health.link') && validated && (
             <Entry title={t('sv.linkIncident')}><Form busy={step.busy} submitLabel={t('ohLinkDo')} onSubmit={() => send('incidents', { incidentId: incident }, () => setIncident(''))}>
               <Field label={t('ohIncidentId')}>{(fid) => <input id={fid} value={incident} onChange={(e) => setIncident(e.target.value)} required pattern="[0-9a-fA-F\-]{36}" />}</Field>
@@ -186,7 +186,7 @@ export function OneHealthRecordPage({ id }: { id?: string }) {
         <Section title={t('ohFeedback')}>
           {(v.feedback ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('ohFeedback')} head={[t('ohAuthority'), t('ohOutcome'), t('ohFeedbackRef'), t('ohAt')]}
-              rows={(v.feedback ?? []).map((f) => [t(`oha.${(v.referrals ?? []).find((r) => r.referralId === f.referralId)?.authority ?? 'HUMAN_HEALTH'}` as Key), t(`ohf.${f.outcome}` as Key), f.feedbackRef, when(f.at, lang)])} />)}
+              rows={(v.feedback ?? []).map((f) => [t(`oha.${(v.referrals ?? []).find((r) => r.referralId === f.referralId)?.authority ?? 'HUMAN_HEALTH'}` as Key), t(`ohf.${f.outcome}` as Key), f.feedbackRef, <When key="w20" at={f.at} />])} />)}
           {can('surveillance.one-health.refer') && (v.referrals ?? []).length > 0 && (
             <Form busy={step.busy} submitLabel={t('ohFeedbackDo')} onSubmit={() => send('feedback', { feedbackId: fbKey.forContent(fb), referralId: fb.referralId || v.referrals?.[0].referralId, outcome: fb.outcome, feedbackRef: fb.feedbackRef }, () => { fbKey.done(); setFb({ referralId: '', outcome: 'CONFIRMED', feedbackRef: '' }); })}>
               <Field label={t('ohAuthority')}>{(fid) => (
@@ -207,7 +207,7 @@ export function OneHealthReports() {
   return (
     <Page areaKey={AREA} kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceOneHealth') })}>
       <Async load={r}>{(x) => (<>
-        <Side>{ohCharts(x, t).map((c) => <BarChart key={c.title} chart={c} />)}</Side>
+        <Side>{ohCharts(x, t).filter(drawable).map((c) => <BarChart key={c.title} chart={c} />)}</Side>
         <Side><Section title={t('ohRepSummary')}>
           <p className="muted">{t('ohRepFresh', { fresh: t(`ohfr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })} · {x.definitionVersion}</p>
           <Table caption={t('ohRepSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={(x.figures ?? []).map((f) => [t(`ohfig.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`ohfs.${f.status}` as Key)])} />

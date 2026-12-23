@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, EmptyState, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
 import { Entry } from '../components/AreaBoard';
-import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart } from '../components/SurvBoard';
+import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart, When } from '../components/SurvBoard';
 import { codeText } from '../names';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -54,7 +54,7 @@ export function LaboratoryWorkspace() {
       <Section title={t('lbResults')}>
         <Async load={results}>{(rows) => rows.length === 0 ? <EmptyState title={t('sv.emptyLab')}>{t('sv.emptyLabText')}</EmptyState> : (
           <Table paged caption={t('lbResults')} head={[t('lbSpecimen'), t('lbTest'), t('lbInterp'), t('status'), t('lbReceivedAt'), t('sv.next'), t('actions')]}
-            rows={rows.map((x) => [<Clip key="p">{x.specimenRef}</Clip>, <Clip key="t">{codeText(x.testCode, lang)}</Clip>, <StatusBadge key="i" text={t(`lbi.${x.interpretation}` as Key)} tone={x.interpretation === 'POSITIVE' ? 'danger' : x.interpretation === 'NEGATIVE' ? 'neutral' : 'warning'} />, <State key="s" s={x.state} />, when(x.receivedAt, lang), <Step key="n" of={x.state === 'UNVERIFIED' ? 'VERIFY' : null} />, <Link key={x.resultId} className="btn small" to={paths.record('surveillanceLaboratory', x.resultId)}>{t('openRecord')}</Link>])} />
+            rows={rows.map((x) => [<Clip key="p">{x.specimenRef}</Clip>, <Clip key="t">{codeText(x.testCode, lang)}</Clip>, <StatusBadge key="i" text={t(`lbi.${x.interpretation}` as Key)} tone={x.interpretation === 'POSITIVE' ? 'danger' : x.interpretation === 'NEGATIVE' ? 'neutral' : 'warning'} />, <State key="s" s={x.state} />, <When key="w8" at={x.receivedAt} />, <Step key="n" of={x.state === 'UNVERIFIED' ? 'VERIFY' : null} />, <Link key={x.resultId} className="btn small" to={paths.record('surveillanceLaboratory', x.resultId)}>{t('openRecord')}</Link>])} />
         )}</Async>
         <Pager list={results} count={results.data?.length ?? 0} />
       </Section>
@@ -71,9 +71,9 @@ export function LaboratoryWorkspace() {
       <Section title={t('lbDenominators')}>
         {can('surveillance.laboratory.denominators.decide') && (dens.data ?? []).some((x) => x.state === 'PROPOSED') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
         <Async load={dens}>{(rows) => rows.length === 0 ? <p className="muted">{t('lbNone')}</p> : (
-          <Table paged caption={t('lbDenominators')} head={[t('lbTest'), t('lbPeriod'), t('lbDenTests'), t('status'), t('actions')]}
+          <Table paged caption={t('lbDenominators')} head={[t('lbTest'), t('lbPeriod'), t('lbDenTests'), t('status'), ...(can('surveillance.laboratory.denominators.decide') ? [t('actions')] : [])]}
             rows={rows.map((x) => [<Clip key="t">{codeText(x.testCode, lang)}</Clip>, monthName(x.period, lang), x.testsPerformed.toLocaleString(loc(lang)), <StatusBadge key="s" text={t(`alts.${x.state}` as Key)} tone={x.state === 'APPROVED' ? 'success' : x.state === 'REJECTED' ? 'danger' : 'info'} />,
-              x.state === 'PROPOSED' && can('surveillance.laboratory.denominators.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.denominatorId, 'APPROVE')}>{t('approve')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.denominatorId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
+              x.state === 'PROPOSED' && can('surveillance.laboratory.denominators.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.denominatorId, 'APPROVE')}>{t('approve')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.denominatorId, 'REJECT')}>{t('reject')}</button></span> : ''].slice(0, can('surveillance.laboratory.denominators.decide') ? undefined : -1))} />
         )}</Async>
         <Pager list={dens} count={dens.data?.length ?? 0} />{decide.status}
         <p className="muted">{t('lbDenHelp')}</p>

@@ -6,7 +6,7 @@ import { reasonText } from '../codes';
 import { label, STATE_LABELS } from '../labels';
 import { useSession } from '../session';
 import { conditionText, refText } from '../format';
-import { Clip } from '../components/SurvBoard';
+import { Clip, When } from '../components/SurvBoard';
 
 interface Intake { intakeId: string; sender: string; notificationReference: string | null; codeSystem: string | null; codeVersion: string | null; conditionCode: string | null; facilityOfficialCode: string | null; eventTime: string | null;
   classification: string | null; deadline: string | null; legalBasis: string | null; facilityVerified: boolean; state: string; problems: string[]; correctable: boolean; receiptRef: string | null; receivedAt: string; decisionReason: string | null }
@@ -26,7 +26,7 @@ export function NotificationIntake() {
       <FilterBar><Field label={t('niShow')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setOpen(null); }}><option value="">{t('filterAll')}</option>{STATES.map((s) => <option key={s} value={s}>{t(`nis.${s}` as Key)}</option>)}</select>}</Field></FilterBar>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('niNone')}</p> : (
         <Table paged caption={t('niTitle')} head={[t('niReference'), t('sigCondition'), t('niFacility'), t('niReceived'), t('status'), t('niProblems'), t('actions')]}
-          rows={rows.map((i) => [<Clip key="r">{i.notificationReference}</Clip>, conditionText(i.conditionCode, lang), <span key="f">{i.facilityOfficialCode ?? '—'}{!i.facilityVerified && i.facilityOfficialCode && !i.problems.includes('FACILITY_UNKNOWN') && <> <StatusBadge text={t('niUnverified')} tone="warning" /></>}</span>, when(i.receivedAt, lang),
+          rows={rows.map((i) => [<Clip key="r">{i.notificationReference}</Clip>, conditionText(i.conditionCode, lang), <span key="f">{i.facilityOfficialCode ?? '—'}{!i.facilityVerified && i.facilityOfficialCode && !i.problems.includes('FACILITY_UNKNOWN') && <> <StatusBadge text={t('niUnverified')} tone="warning" /></>}</span>, <When key="w28" at={i.receivedAt} />,
             <StatusBadge key="s" text={t(`nis.${i.state}` as Key)} tone={i.state === 'ACCEPTED' ? 'success' : i.state === 'HELD' ? 'warning' : 'danger'} />,
             i.problems.map((x) => reasonText(x, lang)).join('; ') || '—',
             i.state === 'HELD' ? <button key="a" type="button" className="btn small" onClick={() => setOpen(i)}>{t('niReview')}</button> : <Clip key="p">{i.receiptRef}</Clip>])} />)}</Async>

@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, EmptyState, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Pager } from '../components/ui';
 import { Entry } from '../components/AreaBoard';
-import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart } from '../components/SurvBoard';
+import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart, When } from '../components/SurvBoard';
 import { codeText, who } from '../names';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
@@ -53,7 +53,7 @@ function OpenForm({ onDone }: { onDone: (id: string) => void }) {
 }
 
 export function EmergenciesWorkspace() {
-  const { t, lang, can } = useSession();
+  const { t, can } = useSession();
   const nav = useNavigate();
   const list = usePagedList<Emergency>(`${E}/emergencies`, 15);
   const step = (x: Emergency) => (x.status === 'CLOSED' ? null : (x.levelRequests ?? []).some((q) => q.state === 'PENDING') ? 'LEVEL' : x.level === null ? 'ASK_LEVEL' : (x.actions ?? []).some((a) => a.overdue) ? 'ACTIONS' : 'RESPOND');
@@ -64,8 +64,8 @@ export function EmergenciesWorkspace() {
       <ReportTop<Rep> areaKey="emergenciesCoordination" charts={(r) => emergencyCharts(r, t)} />
       <Section title={t('ecList')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <EmptyState title={t('sv.emptyEc')}>{t('sv.emptyEcText')}</EmptyState> : (
-          <Table paged caption={t('ecList')} head={[t('ecRef'), t('ecTitle'), t('ecLevel'), t('ecStatus'), t('ecActions'), t('ecOpenedAt'), t('sv.next'), t('actions')]}
-            rows={rows.map((x) => [x.emergencyRef, x.title, <Level key="l" level={x.level} />, <State key="s" s={x.status} />, work(x), when(x.createdAt, lang), <Step key="n" of={step(x)} />, <Link key={x.emergencyId} className="btn small" to={paths.record('emergenciesCoordination', x.emergencyId)}>{t('openRecord')}</Link>])} />)}</Async>
+          <Table paged caption={t('ecList')} head={[t('ecRef'), t('ecTitle'), t('ecLevel'), t('ecStatus'), t('sv.tasks'), t('ecOpenedAt'), t('sv.next'), t('actions')]}
+            rows={rows.map((x) => [x.emergencyRef, x.title, <Level key="l" level={x.level} />, <State key="s" s={x.status} />, work(x), <When key="w22" at={x.createdAt} />, <Step key="n" of={step(x)} />, <Link key={x.emergencyId} className="btn small" to={paths.record('emergenciesCoordination', x.emergencyId)}>{t('openRecord')}</Link>])} />)}</Async>
         <Pager list={list} count={list.data?.length ?? 0} />
       </Section>
       {can('emergencies.coordination.open') && <Entry title={t('ecOpenTitle')}><OpenForm onDone={(id) => nav(paths.record('emergenciesCoordination', id))} /></Entry>}
@@ -131,7 +131,7 @@ export function EmergenciesRecordPage({ id }: { id?: string }) {
 
         <Section title={t('ecActions')}>
           <Table caption={t('ecActions')} head={[t('ecAction'), t('ecOwner'), t('ecDue'), t('ecStatus'), t('actions')]}
-            rows={(v.actions ?? []).map((k) => [k.title, who(k.actionOwner), when(k.dueAt, lang), k.state === 'PENDING' ? <StatusBadge key="s" text={k.overdue ? t('ecOverdue') : t('ecs.PENDING')} tone={k.overdue ? 'danger' : 'info'} /> : <State key="s" s={k.state} />,
+            rows={(v.actions ?? []).map((k) => [k.title, who(k.actionOwner), <When key="w23" at={k.dueAt} />, k.state === 'PENDING' ? <StatusBadge key="s" text={k.overdue ? t('ecOverdue') : t('ecs.PENDING')} tone={k.overdue ? 'danger' : 'info'} /> : <State key="s" s={k.state} />,
               k.state === 'PENDING' && live ? (<span key="a" className="row-actions">
                 {can('emergencies.coordination.task') && <button className="btn small" disabled={!outcome || step.busy} onClick={() => send(`actions/${k.actionId}/complete`, { outcomeRef: outcome })}>{t('ecComplete')}</button>}
                 {manage && <button className="btn small" disabled={!waiver || step.busy} onClick={() => send(`actions/${k.actionId}/waive`, { reasonCode: waiver })}>{t('ecWaive')}</button>}

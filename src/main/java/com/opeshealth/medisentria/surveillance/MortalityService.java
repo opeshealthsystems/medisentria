@@ -352,19 +352,26 @@ public class MortalityService {
         long episodes = db.queryForObject("select count(*) from disease_episode where tenant_id=?", Long.class, t);
         long received = 0, died = 0, lost = 0, alive = 0, transferred = 0, coded = 0, awaiting = 0, open = 0;
         Map<String, Long> causes = new TreeMap<>();
+        // The current state of every record (its last outcome, certificate and coding), counted in groups by the database: the register can hold far more records than may be read one by one.
+        record Group(String outcome, boolean certificate, boolean coded, String system, String version, String code, long records, Instant at) {}
+        java.sql.Timestamp since = from == null ? null : java.sql.Timestamp.from(from), until = to == null ? null : java.sql.Timestamp.from(to);
+        var groups = db.query("select o.outcome,c.certificate_id is not null,coalesce(d.certificate_id=c.certificate_id,false) as coded,case when d.certificate_id=c.certificate_id then d.system_uri end,case when d.certificate_id=c.certificate_id then d.code_version end,"
+            + "case when d.certificate_id=c.certificate_id then d.underlying_cause_code end,count(*),max(o.occurred_at) from mort_record m"
+            + " join lateral (select x.outcome,x.event_time,x.occurred_at from mort_outcome x where x.tenant_id=m.tenant_id and x.record_id=m.record_id order by x.seq desc limit 1) o on true"
+            + " left join lateral (select x.certificate_id from mort_certificate x where x.tenant_id=m.tenant_id and x.record_id=m.record_id order by x.seq desc limit 1) c on true"
+            + " left join lateral (select x.certificate_id,x.system_uri,x.code_version,x.underlying_cause_code from mort_coding x where x.tenant_id=m.tenant_id and x.record_id=m.record_id order by x.seq desc limit 1) d on true"
+            + " where m.tenant_id=? and (?::timestamptz is null or o.event_time>=?::timestamptz) and (?::timestamptz is null or o.event_time<?::timestamptz) group by 1,2,3,4,5,6",
+            (rs, k) -> new Group(rs.getString(1), rs.getBoolean(2), rs.getBoolean(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getLong(7), rs.getTimestamp(8).toInstant()), t, since, since, until, until);
         Instant watermark = null;
-        for (UUID id : db.queryForList("select record_id from mort_record where tenant_id=?", UUID.class, t)) {
-            State s = state(t, id);
-            OutcomeView o = s.outcome();
-            if ((from != null && o.eventTime().isBefore(from)) || (to != null && !o.eventTime().isBefore(to))) continue;
-            received++;
-            if (watermark == null || o.at().isAfter(watermark)) watermark = o.at();
-            open += s.discrepancies().size();
-            switch (o.outcome()) {
-                case "DIED" -> { died++; if (s.coded()) { coded++; CodingView c = s.coding(); causes.merge(c.systemUri() + "|" + c.codeVersion() + "|" + MortalityRules.category(c.systemUri(), c.underlyingCauseCode()), 1L, Long::sum); } else awaiting++; }
-                case "LOST_TO_FOLLOW_UP" -> lost++;
-                case "TRANSFERRED" -> transferred++;
-                default -> alive++;
+        for (Group g : groups) {
+            received += g.records();
+            if (watermark == null || g.at().isAfter(watermark)) watermark = g.at();
+            open += g.records() * MortalityRules.discrepancies(g.outcome(), g.certificate(), g.coded()).size();
+            switch (g.outcome()) {
+                case "DIED" -> { died += g.records(); if (g.coded()) { coded += g.records(); causes.merge(g.system() + "|" + g.version() + "|" + MortalityRules.category(g.system(), g.code()), g.records(), Long::sum); } else awaiting += g.records(); }
+                case "LOST_TO_FOLLOW_UP" -> lost += g.records();
+                case "TRANSFERRED" -> transferred += g.records();
+                default -> alive += g.records();
             }
         }
         Map<String, Long> raw = new LinkedHashMap<>();

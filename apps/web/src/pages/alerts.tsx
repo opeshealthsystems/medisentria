@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, EmptyState, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
 import { Entry } from '../components/AreaBoard';
-import { BarChart, Foot, ReportTop, Side, Step } from '../components/SurvBoard';
+import { BarChart, Foot, ReportTop, Side, Step, When } from '../components/SurvBoard';
 import { dayOf } from '../names';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -46,7 +46,7 @@ export function AlertsWorkspace() {
       <Section title={t('alEvaluations')}>
         <Async load={evs}>{(rows) => rows.length === 0 ? <EmptyState title={t('sv.emptyAlerts')}>{t('sv.emptyAlertsText')}</EmptyState> : (
           <Table paged caption={t('alEvaluations')} head={[t('alCondition'), t('alAsOf'), t('alCases'), t('alCompleteness'), t('status'), t('sv.next'), t('actions')]} numeric={[2, 3]}
-            rows={rows.map((x) => [conditionText(x.conditionCode, lang), dayOf(x.asOf, lang), x.caseCount.toLocaleString(loc(lang)), pct(x.completenessPercent), <Outcome key="o" s={x.outcome} />, x.review ? t(`alr.${x.review}` as Key) : <Step key="n" of={step(x)} />, <Link key={x.evaluationId} className="btn small" to={paths.record('surveillanceAlerts', x.evaluationId)}>{t('openRecord')}</Link>])} />
+            rows={rows.map((x) => [conditionText(x.conditionCode, lang), <When key="w4" at={x.asOf} />, x.caseCount.toLocaleString(loc(lang)), pct(x.completenessPercent), <Outcome key="o" s={x.outcome} />, x.review ? t(`alr.${x.review}` as Key) : <Step key="n" of={step(x)} />, <Link key={x.evaluationId} className="btn small" to={paths.record('surveillanceAlerts', x.evaluationId)}>{t('openRecord')}</Link>])} />
         )}</Async>
         <Pager list={evs} count={evs.data?.length ?? 0} />
       </Section>
@@ -70,9 +70,9 @@ export function AlertsWorkspace() {
       <Section title={t('alThresholds')}>
         {can('surveillance.alerts.decide') && proposed && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
         <Async load={ths}>{(rows) => rows.length === 0 ? <p className="muted">{t('alNone')}</p> : (
-          <Table paged caption={t('alThresholds')} head={[t('alCondition'), t('alVersion'), t('alWindow'), t('alMinCases'), t('alMinComp'), t('status'), t('actions')]} numeric={[2, 3, 4]}
+          <Table paged caption={t('alThresholds')} head={[t('alCondition'), t('alVersion'), t('alWindow'), t('alMinCases'), t('alMinComp'), t('status'), ...(can('surveillance.alerts.decide') ? [t('actions')] : [])]} numeric={[2, 3, 4]}
             rows={rows.map((x) => [conditionText(x.conditionCode, lang), x.versionLabel, String(x.windowDays), String(x.minCases), `${x.minCompletenessPercent} %`, <StatusBadge key="s" text={t(`alts.${x.state}` as Key)} tone={x.state === 'APPROVED' ? 'success' : x.state === 'REJECTED' ? 'danger' : 'info'} />,
-              x.state === 'PROPOSED' && can('surveillance.alerts.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.thresholdId, 'APPROVE')}>{t('approve')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.thresholdId, 'REJECT')}>{t('reject')}</button></span> : ''])} />)}</Async>
+              x.state === 'PROPOSED' && can('surveillance.alerts.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.thresholdId, 'APPROVE')}>{t('approve')}</button><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.thresholdId, 'REJECT')}>{t('reject')}</button></span> : ''].slice(0, can('surveillance.alerts.decide') ? undefined : -1))} />)}</Async>
         <Pager list={ths} count={ths.data?.length ?? 0} />{decide.status}
       </Section>
       <Foot>{t('alNote')}</Foot>
@@ -82,6 +82,7 @@ export function AlertsWorkspace() {
 
 const alertCharts = (r: Rep, t: ReturnType<typeof useSession>['t']) => [
   { title: t('sv.alertStates'), bars: [{ label: t('alSignals'), value: r.signals, tone: 'act' as const }, { label: t('alInconclusive'), value: r.inconclusive, tone: 'wait' as const }, { label: t('alInvestigated'), value: r.investigated }, { label: t('alDismissed'), value: r.dismissed }] },
+  { title: t('sv.reviews'), bars: [{ label: t('alReviewed'), value: r.reviewed, tone: 'ok' as const }, { label: t('sv.toReview'), value: Math.max(0, r.signals + r.inconclusive - r.reviewed), tone: 'wait' as const }] },
 ];
 
 export function AlertsRecordPage({ id }: { id?: string }) {

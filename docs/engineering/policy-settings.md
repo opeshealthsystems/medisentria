@@ -23,6 +23,9 @@ Approval is refused if the value is out of range or the value in force changed s
 | Offline reference data life (days) | 7 | 1 to 7 |
 | Longest device enrolment (days) | 366 | 1 to 366 |
 | Longest access grant (days) | 366 | 1 to 366 |
+| Government reports: always need an approved recipient code | no | yes or no; DHIS2 always needs one |
+| Government reports: facilities without a recipient code stop the report | no (left out and listed) | yes or no |
+| Facility malaria report: by week | no (by month) | yes or no |
 
 Deployment only (operator, stricter only; a bad value stops start-up): `MEDISENTRIA_STEP_UP_WINDOW_SECONDS` (60 to 900), `MEDISENTRIA_SUPPORT_MAX_ACCESS_MINUTES` (15 to 480).
 

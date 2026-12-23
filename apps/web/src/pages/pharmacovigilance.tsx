@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, apiAll } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { SubSection, Async, EmptyState, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { Entry } from '../components/AreaBoard';
+import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart } from '../components/SurvBoard';
+import { codeText, dayOf, who } from '../names';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -33,9 +36,14 @@ const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
 const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const sTone = (s: string) => (s === 'OUTCOME_RECORDED' || s === 'ASSESSED' ? 'success' : s === 'SUBMITTED' ? 'warning' : 'info') as 'success' | 'warning' | 'info';
+const STEP: Record<string, string> = { SUBMITTED: 'TRIAGE', TRIAGED: 'ASSIGN', ASSIGNED: 'ASSESS', ASSESSED: 'OUTCOME' };
 function Stage({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`pvs.${s}` as Key)} tone={sTone(s)} />; }
 function Seriousness({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`pvr.${s}` as Key)} tone={s === 'SERIOUS' ? 'danger' : 'info'} />; }
 function Verdict({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`pve.${s}` as Key)} tone={s === 'SIGNAL_FOR_REVIEW' ? 'warning' : 'neutral'} />; }
+
+/** At most this many server pages (200 rows each) are read for a chooser. */
+const CHOICE_PAGES = 5;
+const TOO_MANY = CHOICE_PAGES * 200;
 
 function ProductForm({ onDone }: { onDone: () => void }) {
   const { t } = useSession();
@@ -77,7 +85,7 @@ function SubmitForm({ products, onDone }: { products: Product[]; onDone: (id: st
         <select id={id} value={f.reportType} onChange={(e) => setF({ ...f, reportType: e.target.value })}><option value="ADR">{t('pvt.ADR')}</option><option value="QUALITY">{t('pvt.QUALITY')}</option></select>)}</Field>
       <Field label={t('pvRef')}>{(id) => <input id={id} value={f.reportRef} onChange={(e) => setF({ ...f, reportRef: e.target.value })} required pattern={CODE} />}</Field>
       {adr && <Field label={t('pvPatient')}>{(id) => <input id={id} value={f.patientLink} onChange={(e) => setF({ ...f, patientLink: e.target.value })} required pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>}
-      <Field label={t('pvProduct')}>{(id) => (
+      <Field label={t('pvProduct')}>{(id) => products.length >= TOO_MANY ? <input id={id} value={f.productRef} onChange={(e) => setF({ ...f, productRef: e.target.value })} pattern={REF} /> : (
         <select id={id} value={f.productRef} onChange={(e) => setF({ ...f, productRef: e.target.value })}>
           <option value="">{t('pvProductNone')}</option>{products.map((p) => <option key={p.productId} value={p.productRef}>{`${p.productRef} · ${p.medicineCode} · ${p.batchRef}`}</option>)}
         </select>)}</Field>
@@ -130,7 +138,7 @@ function DecideForm({ id, onDone }: { id: string; onDone: () => void }) {
 }
 
 function EvaluateForm({ thresholds, onDone }: { thresholds: Threshold[]; onDone: () => void }) {
-  const { t } = useSession();
+  const { t, lang } = useSession();
   const key = useRequestKey();
   const act = useAction();
   const approved = thresholds.filter((x) => x.state === 'APPROVED');
@@ -144,7 +152,7 @@ function EvaluateForm({ thresholds, onDone }: { thresholds: Threshold[]; onDone:
     <Form busy={act.busy} submitLabel={t('pvEvaluateDo')} onSubmit={go}>
       <Field label={t('pvThresholdPick')}>{(id) => (
         <select id={id} value={f.thresholdId} onChange={(e) => setF({ ...f, thresholdId: e.target.value })} required>
-          {approved.map((x) => <option key={x.thresholdId} value={x.thresholdId}>{`${x.medicineCode} · ${x.reactionCode} · ${x.versionLabel}`}</option>)}
+          {approved.map((x) => <option key={x.thresholdId} value={x.thresholdId}>{`${codeText(x.medicineCode, lang)} · ${codeText(x.reactionCode, lang)} · ${x.versionLabel}`}</option>)}
         </select>)}</Field>
       <Field label={t('pvAsOf')}>{(id) => <input id={id} type="date" value={f.asOf} onChange={(e) => setF({ ...f, asOf: e.target.value })} required />}</Field>
       {act.status}
@@ -181,62 +189,64 @@ function SignalActions({ e, onDone }: { e: Evaluation; onDone: () => void }) {
 export function PharmacovigilanceWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
-  const list = usePagedList<PvReport>(`${V}/reports`);
-  const products = usePagedList<Product>(`${V}/products`);
+  const list = usePagedList<PvReport>(`${V}/reports`, 15);
+  const products = usePagedList<Product>(`${V}/products`, 10);
   const thresholds = usePagedList<Threshold>(`${V}/thresholds`);
-  const evals = usePagedList<Evaluation>(`${V}/evaluations`);
-  // The chooser offers every registered product, not only the first page of the list shown below.
-  const productChoices = useLoad(() => (can('surveillance.pharmacovigilance.submit') ? apiAll<Product>(`${V}/products`) : Promise.resolve([] as Product[])));
+  const evals = usePagedList<Evaluation>(`${V}/evaluations`, 10);
+  // The chooser offers every registered product while the register is small enough to choose from; past that its reference is typed.
+  const productChoices = useLoad(() => (can('surveillance.pharmacovigilance.submit') ? apiAll<Product>(`${V}/products`, CHOICE_PAGES) : Promise.resolve([] as Product[])));
   const reloadSignals = () => { thresholds.reload(); evals.reload(); };
   return (
     <Page areaKey={A} kind="workspace" title={t('nav.surveillancePharmacovigilance')} description={t('desc.surveillancePharmacovigilance')}>
-      <Notice kind="info" role="note">{t('pvNote')}</Notice>
-      {can('surveillance.pharmacovigilance.submit') && <Section title={t('pvSubmitTitle')}><SubmitForm products={productChoices.data ?? []} onDone={(id) => nav(paths.record(A, id))} /></Section>}
-      <Async load={list}>{(rows) => (
-        <Section title={t('pvReports')}>
-          {rows.length === 0 ? <p className="muted">{t('pvNone')}</p> : (
-            <Table paged caption={t('pvReports')} head={[t('pvRef'), t('pvType'), t('pvMedicine'), t('pvSeriousness'), t('pvStatus'), t('pvFinding'), t('actions')]}
-              rows={rows.map((x) => [x.reportRef, t(`pvt.${x.reportType}` as Key), x.medicineCode, <Seriousness key="r" s={x.seriousness} />, <Stage key="s" s={x.status} />, t(`pvf.${x.finding}` as Key),
-                <Link key={x.reportId} className="btn small" to={paths.record(A, x.reportId)}>{t('openRecord')}</Link>])} />)}
-        </Section>)}</Async><Pager list={list} count={list.data?.length ?? 0} />
-      {can('surveillance.pharmacovigilance.product') && <Section title={t('pvProductTitle')}><ProductForm onDone={() => { products.reload(); productChoices.reload(); }} /></Section>}
-      <Async load={products}>{(rows) => (
-        <Section title={t('pvProducts')}>
-          {rows.length === 0 ? <p className="muted">{t('pvNoProducts')}</p> : (
-            <Table paged caption={t('pvProducts')} head={[t('pvProductRef'), t('pvMedicine'), t('pvBatch')]} rows={rows.map((p) => [p.productRef, p.medicineCode, p.batchRef])} />)}
-        </Section>)}</Async><Pager list={products} count={products.data?.length ?? 0} />
-      <Notice kind="info" role="note">{t('pvSignalNote')}</Notice>
-      {can('surveillance.pharmacovigilance.threshold.propose') && <Section title={t('pvThresholdTitle')}><ThresholdForm onDone={reloadSignals} /></Section>}
-      <Async load={thresholds}>{(rows) => (<>
+      <ReportTop<Rep> areaKey={A} charts={(r) => pvCharts(r, t)} />
+      <Section title={t('pvReports')}>
+        <Async load={list}>{(rows) => rows.length === 0 ? <EmptyState title={t('sv.emptyReports')}>{t('sv.emptyReportsText')}</EmptyState> : (
+          <Table paged caption={t('pvReports')} head={[t('pvRef'), t('pvType'), t('pvMedicine'), t('sv.what'), t('pvSeriousness'), t('pvStatus'), t('pvFinding'), t('sv.next'), t('actions')]}
+            rows={rows.map((x) => [x.reportRef, t(`pvt.${x.reportType}` as Key), codeText(x.medicineCode, lang), codeText(x.reactionCode ?? x.defectCode, lang), <Seriousness key="r" s={x.seriousness} />, <Stage key="s" s={x.status} />, t(`pvf.${x.finding}` as Key), <Step key="n" of={x.reportType === 'QUALITY' && x.status === 'ASSESSED' ? null : STEP[x.status]} />,
+              <Link key={x.reportId} className="btn small" to={paths.record(A, x.reportId)}>{t('openRecord')}</Link>])} />)}</Async>
+        <Pager list={list} count={list.data?.length ?? 0} />
+      </Section>
+      <Section title={t('pvEvaluations')}>
+        <Async load={evals}>{(rows) => rows.length === 0 ? <p className="muted">{t('pvNoEvals')}</p> : (
+          <Table paged caption={t('pvEvaluations')} head={[t('pvMedicine'), t('pvReaction'), t('pvAsOf'), t('pvEvOutcome'), t('pvPatients'), t('pvReportCount'), t('pvExcluded'), t('pvSignalReview'), t('pvSubmissionState')]} numeric={[4, 5, 6]}
+            rows={rows.map((e) => [codeText(e.medicineCode, lang), codeText(e.reactionCode, lang), dayOf(e.asOf, lang), <Verdict key="v" s={e.outcome} />, String(e.patientCount), String(e.reportCount), String(e.coincidentalExcluded),
+              e.review ? t(`pvrv.${e.review}` as Key) : <Step key="n" of={e.outcome === 'SIGNAL_FOR_REVIEW' ? 'REVIEW' : null} />, e.submission ? `${t('pvRecordedNotSent')} · ${e.submission.authorityRef} · ${when(e.submission.createdAt, lang)}` : '—'])} />)}</Async>
+        <Pager list={evals} count={evals.data?.length ?? 0} />
+        {(evals.data ?? []).filter((e) => (can('surveillance.pharmacovigilance.signal.review') && e.outcome === 'SIGNAL_FOR_REVIEW' && !e.review) || (can('surveillance.pharmacovigilance.submission') && e.review === 'INVESTIGATE' && !e.submission)).map((e) => (
+          <SubSection key={e.evaluationId} title={`${codeText(e.medicineCode, lang)} · ${codeText(e.reactionCode, lang)} · ${dayOf(e.asOf, lang)}`}>
+            <SignalActions e={e} onDone={reloadSignals} />
+          </SubSection>))}
+        <p className="muted">{t('pvSignalNote')}</p>
+      </Section>
+      {can('surveillance.pharmacovigilance.submit') && <Entry title={t('pvSubmitTitle')}><SubmitForm products={productChoices.data ?? []} onDone={(id) => nav(paths.record(A, id))} /></Entry>}
+      {can('surveillance.pharmacovigilance.evaluate') && <Entry title={t('pvEvaluateTitle')}><EvaluateForm thresholds={thresholds.data ?? []} onDone={reloadSignals} /></Entry>}
+      {can('surveillance.pharmacovigilance.threshold.propose') && <Entry title={t('pvThresholdTitle')}><ThresholdForm onDone={reloadSignals} /></Entry>}
+      {can('surveillance.pharmacovigilance.product') && <Entry title={t('pvProductTitle')}><ProductForm onDone={() => { products.reload(); productChoices.reload(); }} /></Entry>}
+      {can('surveillance.pharmacovigilance.threshold.decide') && (thresholds.data ?? []).filter((x) => x.state === 'PROPOSED').map((x) => (
+        <Section key={x.thresholdId} title={`${t('pvDecide')}: ${codeText(x.medicineCode, lang)} · ${codeText(x.reactionCode, lang)} · ${x.versionLabel}`}><DecideForm id={x.thresholdId} onDone={reloadSignals} /></Section>))}
+      <Side>
         <Section title={t('pvThresholds')}>
-          {rows.length === 0 ? <p className="muted">{t('pvNoThresholds')}</p> : (
-            <Table paged caption={t('pvThresholds')} head={[t('pvMedicine'), t('pvReaction'), t('pvWindow'), t('pvMinPatients'), t('pvVersion'), t('pvStatus')]}
-              rows={rows.map((x) => [x.medicineCode, x.reactionCode, String(x.windowDays), String(x.minPatients), x.versionLabel, t(`pvth.${x.state}` as Key)])} />)}
+          <Async load={thresholds}>{(rows) => rows.length === 0 ? <p className="muted">{t('pvNoThresholds')}</p> : (
+            <Table paged caption={t('pvThresholds')} head={[t('pvMedicine'), t('pvReaction'), t('pvWindow'), t('pvMinPatients'), t('pvVersion'), t('pvStatus')]} numeric={[2, 3]}
+              rows={rows.map((x) => [codeText(x.medicineCode, lang), codeText(x.reactionCode, lang), String(x.windowDays), String(x.minPatients), x.versionLabel, t(`pvth.${x.state}` as Key)])} />)}</Async>
+          <Pager list={thresholds} count={thresholds.data?.length ?? 0} />
         </Section>
-        {can('surveillance.pharmacovigilance.threshold.decide') && rows.filter((x) => x.state === 'PROPOSED').map((x) => (
-          <Section key={x.thresholdId} title={`${t('pvDecide')}: ${x.medicineCode} · ${x.reactionCode} · ${x.versionLabel}`}><DecideForm id={x.thresholdId} onDone={reloadSignals} /></Section>))}
-      </>)}</Async><Pager list={thresholds} count={thresholds.data?.length ?? 0} />
-      {can('surveillance.pharmacovigilance.evaluate') && <Section title={t('pvEvaluateTitle')}><EvaluateForm thresholds={thresholds.data ?? []} onDone={reloadSignals} /></Section>}
-      <Async load={evals}>{(rows) => (
-        <Section title={t('pvEvaluations')}>
-          {rows.length === 0 ? <p className="muted">{t('pvNoEvals')}</p> : rows.map((e) => (
-            <div key={e.evaluationId} className="subsection">
-              <h3>{`${e.medicineCode} · ${e.reactionCode} · ${e.asOf}`}</h3>
-              <dl className="facts">
-                <dt>{t('pvEvOutcome')}</dt><dd><Verdict s={e.outcome} /></dd>
-                <dt>{t('pvPatients')}</dt><dd>{e.patientCount}</dd>
-                <dt>{t('pvReportCount')}</dt><dd>{e.reportCount}</dd>
-                <dt>{t('pvExcluded')}</dt><dd>{e.coincidentalExcluded}</dd>
-                <dt>{t('pvSignalReview')}</dt><dd>{e.review ? t(`pvrv.${e.review}` as Key) : '—'}</dd>
-                <dt>{t('pvSubmissionState')}</dt><dd>{e.submission ? `${t('pvRecordedNotSent')} · ${e.submission.authorityRef} · ${when(e.submission.createdAt, lang)}` : '—'}</dd>
-              </dl>
-              <p className="muted">{t(`pvn.${e.note}` as Key)}</p>
-              <SignalActions e={e} onDone={reloadSignals} />
-            </div>))}
-        </Section>)}</Async><Pager list={evals} count={evals.data?.length ?? 0} />
+        <Section title={t('pvProducts')}>
+          <Async load={products}>{(rows) => rows.length === 0 ? <p className="muted">{t('pvNoProducts')}</p> : (
+            <Table paged caption={t('pvProducts')} head={[t('pvProductRef'), t('pvMedicine'), t('pvBatch')]} rows={rows.map((p) => [<Clip key="r">{p.productRef}</Clip>, codeText(p.medicineCode, lang), p.batchRef])} />)}</Async>
+          <Pager list={products} count={products.data?.length ?? 0} />
+        </Section>
+      </Side>
+      <Foot>{t('pvNote')}</Foot>
     </Page>
   );
 }
+
+const STAGES = ['SUBMITTED', 'TRIAGED', 'ASSIGNED', 'ASSESSED', 'OUTCOME_RECORDED'];
+const pvCharts = (r: Rep, t: ReturnType<typeof useSession>['t']): Chart[] => [
+  { title: t('sv.stages'), bars: STAGES.map((s) => ({ label: t(`pvs.${s}` as Key), value: (r.byStatus ?? []).filter((b) => b.status === s).reduce((a, b) => a + b.reports, 0), tone: s === 'SUBMITTED' ? 'wait' : s === 'OUTCOME_RECORDED' ? 'ok' : undefined })) },
+  { title: t('sv.signalStates'), bars: [{ label: t('pvRepSignals'), value: r.signalsForReview, tone: 'act' }, { label: t('pvRepSignalsReviewed'), value: r.signalsReviewed }, { label: t('pvRepInvestigated'), value: r.signalsInvestigated }, { label: t('pvRepDismissed'), value: r.signalsDismissed }, { label: t('pvRepSubmissions'), value: r.submissionsRecorded, tone: 'ok' }] },
+];
 
 export function PharmacovigilanceRecordPage({ id }: { id?: string }) {
   const { t, lang, can, subject } = useSession();
@@ -254,28 +264,28 @@ export function PharmacovigilanceRecordPage({ id }: { id?: string }) {
   const adr = v?.reportType === 'ADR';
   const findings = adr ? ['CONSISTENT_WITH_MEDICINE', 'INDETERMINATE', 'COINCIDENTAL', 'UNCLASSIFIABLE'] : ['DEFECT_CONFIRMED', 'DEFECT_NOT_CONFIRMED', 'INCONCLUSIVE'];
   return (
-    <Page areaKey={A} kind="record" title={t('recordTitle', { area: t('nav.surveillancePharmacovigilance') })} recordLabel={v ? `${v.reportRef} ${v.reactionCode ?? v.defectCode ?? ''}` : undefined}>
+    <Page areaKey={A} kind="record" title={t('recordTitle', { area: t('nav.surveillancePharmacovigilance') })} recordLabel={v ? `${v.reportRef} · ${codeText(v.reactionCode ?? v.defectCode, lang)}` : undefined}>
       <Async load={rec}>{() => null}</Async>
       {v && (<>
         {v.urgentCare && <Notice kind="warning" role="alert">{t('pvUrgent')}</Notice>}
-        <Section title={`${v.reportRef} · ${v.reactionCode ?? v.defectCode ?? ''}`}>
-          <dl className="facts">
-            <dt>{t('pvType')}</dt><dd>{t(`pvt.${v.reportType}` as Key)}</dd>
-            <dt>{t('pvStatus')}</dt><dd><Stage s={v.status} /></dd>
-            <dt>{t('pvSeriousness')}</dt><dd><Seriousness s={v.seriousness} /></dd>
-            {v.patientLink && <><dt>{t('pvPatient')}</dt><dd>{v.patientLink}</dd></>}
-            <dt>{t('pvExposure')}</dt><dd>{t(`pvx.${v.exposure}` as Key)}</dd>
-            {v.productRef && <><dt>{t('pvProductRef')}</dt><dd>{v.productRef}</dd></>}
-            <dt>{t('pvMedicine')}</dt><dd>{v.medicineCode}</dd>
-            <dt>{t('pvBatch')}</dt><dd>{v.batchRef ?? t('pvBatchUnknown')}</dd>
-            {v.exposureStart && <><dt>{t('pvExposureStart')}</dt><dd>{when(v.exposureStart, lang)}</dd></>}
-            <dt>{t('pvOnset')}</dt><dd>{when(v.onsetTime, lang)}</dd>
-            <dt>{t('pvAssociation')}</dt><dd>{t(`pva.${v.association}` as Key)}</dd>
-            <dt>{t('pvFinding')}</dt><dd>{t(`pvf.${v.finding}` as Key)}</dd>
-            <dt>{t('pvUrgencyIs')}</dt><dd>{v.urgency ? t(`pvu.${v.urgency}` as Key) : '—'}</dd>
-            <dt>{t('pvAssessorIs')}</dt><dd>{v.assessor ?? '—'}</dd>
-            <dt>{t('pvReviewIs')}</dt><dd>{v.reviewRef ?? '—'}</dd>
-            {adr && <><dt>{t('pvOfficialOutcome')}</dt><dd>{v.officialOutcome ? t(`pvo.${v.officialOutcome}` as Key) : '—'}</dd></>}
+        <Section title={`${v.reportRef} · ${codeText(v.reactionCode ?? v.defectCode, lang)}`}>
+          <dl className="facts sb-facts">
+            <div><dt>{t('pvType')}</dt><dd>{t(`pvt.${v.reportType}` as Key)}</dd></div>
+            <div><dt>{t('pvStatus')}</dt><dd><Stage s={v.status} /></dd></div>
+            <div><dt>{t('pvSeriousness')}</dt><dd><Seriousness s={v.seriousness} /></dd></div>
+            {v.patientLink && <><div><dt>{t('pvPatient')}</dt><dd>{v.patientLink}</dd></div></>}
+            <div><dt>{t('pvExposure')}</dt><dd>{t(`pvx.${v.exposure}` as Key)}</dd></div>
+            {v.productRef && <><div><dt>{t('pvProductRef')}</dt><dd>{v.productRef}</dd></div></>}
+            <div><dt>{t('pvMedicine')}</dt><dd>{codeText(v.medicineCode, lang)}</dd></div>
+            <div><dt>{t('pvBatch')}</dt><dd>{v.batchRef ?? t('pvBatchUnknown')}</dd></div>
+            {v.exposureStart && <><div><dt>{t('pvExposureStart')}</dt><dd>{when(v.exposureStart, lang)}</dd></div></>}
+            <div><dt>{t('pvOnset')}</dt><dd>{when(v.onsetTime, lang)}</dd></div>
+            <div><dt>{t('pvAssociation')}</dt><dd>{t(`pva.${v.association}` as Key)}</dd></div>
+            <div><dt>{t('pvFinding')}</dt><dd>{t(`pvf.${v.finding}` as Key)}</dd></div>
+            <div><dt>{t('pvUrgencyIs')}</dt><dd>{v.urgency ? t(`pvu.${v.urgency}` as Key) : '—'}</dd></div>
+            <div><dt>{t('pvAssessorIs')}</dt><dd>{who(v.assessor)}</dd></div>
+            <div><dt>{t('pvReviewIs')}</dt><dd><Clip>{v.reviewRef}</Clip></dd></div>
+            {adr && <><div><dt>{t('pvOfficialOutcome')}</dt><dd>{v.officialOutcome ? t(`pvo.${v.officialOutcome}` as Key) : '—'}</dd></div></>}
           </dl>
           <p className="muted">{t('pvAssocNote')}</p>
           {step.status}
@@ -308,7 +318,7 @@ export function PharmacovigilanceRecordPage({ id }: { id?: string }) {
           <Section title={t('pvOutcomes')}>
             {(v.outcomes ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
               <Table caption={t('pvOutcomes')} head={[t('pvOutcome'), t('pvReviewRef'), t('pvBy'), t('pvAt')]}
-                rows={(v.outcomes ?? []).map((o) => [t(`pvo.${o.outcome}` as Key), o.reviewRef, o.actor, when(o.at, lang)])} />)}
+                rows={(v.outcomes ?? []).map((o) => [t(`pvo.${o.outcome}` as Key), o.reviewRef, who(o.actor), when(o.at, lang)])} />)}
             {can('surveillance.pharmacovigilance.outcome') && (v.status === 'ASSESSED' || v.status === 'OUTCOME_RECORDED') && (
               <Form busy={step.busy} submitLabel={t('pvOutcomeDo')} onSubmit={() => send('outcomes', { outcomeId: outcomeKey.forContent(out), ...out }, () => { outcomeKey.done(); setOut({ outcome: 'RECOVERING', reviewRef: '' }); })}>
                 <Field label={t('pvOutcome')}>{(fid) => (
@@ -329,21 +339,22 @@ export function PharmacovigilanceReports() {
   return (
     <Page areaKey={A} kind="reports" title={t('reportsTitle', { area: t('nav.surveillancePharmacovigilance') })}>
       <Async load={r}>{(x) => (<>
-        <Section title={t('pvSummary')}>
+        <Side>{pvCharts(x, t).map((c) => <BarChart key={c.title} chart={c} />)}</Side>
+        <Side><Section title={t('pvSummary')}>
           <Table caption={t('pvSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('pvRepTotal'), String(x.reports)], [t('pvRepAdr'), String(x.adr)], [t('pvRepQuality'), String(x.quality)], [t('pvRepSerious'), String(x.serious)],
             [t('pvRepAwaiting'), String(x.awaitingAssessment)], [t('pvRepUrgent'), String(x.urgentAwaitingAssessment)], [t('pvRepAssessed'), String(x.assessed)],
             [t('pvRepLatency'), x.meanHoursToAssessment === null ? t('pvNoLatency') : `${x.meanHoursToAssessment} h`]]} />
         </Section>
         <Section title={t('pvSignalsSummary')}>
-          <p className="muted">{t('pvSignalNote')}</p>
           <Table caption={t('pvSignalsSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('pvRepSignals'), String(x.signalsForReview)], [t('pvRepSignalsReviewed'), String(x.signalsReviewed)], [t('pvRepInvestigated'), String(x.signalsInvestigated)],
             [t('pvRepDismissed'), String(x.signalsDismissed)], [t('pvRepSubmissions'), String(x.submissionsRecorded)]]} />
-        </Section>
+          <p className="muted">{t('pvSignalNote')}</p>
+        </Section></Side>
         <Section title={t('pvByStatus')}>
           {(x.byStatus ?? []).length === 0 ? <p className="muted">{t('pvNone')}</p> : (
             <Table caption={t('pvByStatus')} head={[t('pvType'), t('pvStatus'), t('sumCount')]} numeric={[2]} rows={(x.byStatus ?? []).map((b) => [t(`pvt.${b.reportType}` as Key), t(`pvs.${b.status}` as Key), String(b.reports)])} />)}
         </Section></>)}</Async>
-      <ExportCsv path={`${V}/report/export`} filename="pharmacovigilance-report.csv" />
+      <Entry title={t('sv.export')}><ExportCsv path={`${V}/report/export`} filename="pharmacovigilance-report.csv" /></Entry>
     </Page>
   );
 }

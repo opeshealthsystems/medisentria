@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Notice, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when, Pager } from '../components/ui';
+import { FilterBar, Async, EmptyState, Field, Form, Notice, Section, StatusBadge, Table, useAction, useRequestKey, uuid, when, Pager } from '../components/ui';
+import { Entry } from '../components/AreaBoard';
+import { BarChart, Clip, Foot, ReportTop, Side, Step, type Chart } from '../components/SurvBoard';
+import { codeText, who } from '../names';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ExportCsv } from '../components/ExportCsv';
+import { refText } from '../format';
 import { OneHealthAlerts } from './oneHealthAlerts';
 
 interface Validation { decision: string; confidence: string | null; reasonCode: string; actor: string; at: string }
@@ -33,6 +37,7 @@ const AUTHORITIES = ['ANIMAL_HEALTH', 'ENVIRONMENT', 'AGRICULTURE', 'WILDLIFE', 
 const FEEDBACK = ['CONFIRMED', 'NOT_CONFIRMED', 'ACTION_TAKEN', 'NO_ACTION_NEEDED'];
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const tone = (s: string) => (s === 'FEEDBACK_RECEIVED' || s === 'LINKED' ? 'success' : s === 'CAPTURED' ? 'warning' : s === 'REJECTED' ? 'danger' : 'info') as 'success' | 'warning' | 'info' | 'danger';
+const STEP: Record<string, string> = { CAPTURED: 'VALIDATE', VALIDATED: 'REFER', REFERRED: 'ANSWER' };
 function Stage({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`ohs.${s}` as Key)} tone={tone(s)} />; }
 
 function CaptureForm({ onDone }: { onDone: (id: string) => void }) {
@@ -74,31 +79,41 @@ export function OneHealthWorkspace() {
   if (q.from) qs.set('from', new Date(q.from).toISOString());
   if (q.to) qs.set('to', new Date(q.to).toISOString());
   const query = qs.toString();
-  const list = usePagedList<Signal>(`${V}/signals${query ? `?${query}` : ''}`);
+  const list = usePagedList<Signal>(`${V}/signals${query ? `?${query}` : ''}`, 15);
   return (
     <Page areaKey={AREA} kind="workspace" title={t('nav.surveillanceOneHealth')} description={t('desc.surveillanceOneHealth')}>
-      <Notice kind="info" role="note">{t('ohNote')}</Notice>
+      <ReportTop<Rep> areaKey={AREA} charts={(r) => ohCharts(r, t)} />
       {can('surveillance.one-health.alerts.read') && <OneHealthAlerts />}
-      {can('surveillance.one-health.capture') && <Section title={t('ohCaptureTitle')}><CaptureForm onDone={(id) => nav(paths.record(AREA, id))} /></Section>}
-      <Section title={t('ohFilter')}>
-        <Form busy={false} submitLabel={t('ohFilterDo')} onSubmit={() => setQ(flt)}>
+      <Section title={t('ohSignals')}>
+        <FilterBar onSubmit={(e) => { e.preventDefault(); setQ(flt); }}>
           <Field label={t('ohStatus')}>{(id) => (
             <select id={id} value={flt.status} onChange={(e) => setFlt({ ...flt, status: e.target.value })}><option value="">{t('ohAny')}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`ohs.${s}` as Key)}</option>)}</select>)}</Field>
           <Field label={t('ohArea')}>{(id) => <input id={id} value={flt.areaCode} onChange={(e) => setFlt({ ...flt, areaCode: e.target.value })} pattern={CODE} />}</Field>
           <Field label={t('ohFrom')}>{(id) => <input id={id} type="date" value={flt.from} onChange={(e) => setFlt({ ...flt, from: e.target.value })} />}</Field>
           <Field label={t('ohTo')}>{(id) => <input id={id} type="date" value={flt.to} onChange={(e) => setFlt({ ...flt, to: e.target.value })} />}</Field>
-        </Form>
+          <div className="row-actions"><button type="submit" className="btn small">{t('ohFilterDo')}</button></div>
+        </FilterBar>
+        <Async load={list}>{(rows) => rows.length === 0 ? (query ? <p className="muted">{t('filterNoMatch')}</p> : <EmptyState title={t('sv.emptyOh')}>{t('sv.emptyOhText')}</EmptyState>) : (
+          <Table paged caption={t('ohSignals')} head={[t('ohRef'), t('ohSector'), t('ohType'), t('sv.place'), t('ohObserved'), t('ohStatus'), t('sv.next'), t('actions')]}
+            rows={rows.map((x) => [<Clip key="r">{x.signalRef}</Clip>, t(`ohsec.${x.sector}` as Key), codeText(x.signalType, lang), <span key="p" title={x.areaCode}>{x.areaName}</span>, when(x.observedAt, lang), <Stage key="s" s={x.status} />, <Step key="n" of={STEP[x.status]} />,
+              <Link key={x.signalId} className="btn small" to={paths.record(AREA, x.signalId)}>{t('openRecord')}</Link>])} />)}</Async>
+        <Pager list={list} count={list.data?.length ?? 0} />
       </Section>
-      <Async load={list}>{(rows) => (
-        <Section title={t('ohSignals')}>
-          {rows.length === 0 ? <p className="muted">{t('ohNone')}</p> : (
-            <Table paged caption={t('ohSignals')} head={[t('ohRef'), t('ohSector'), t('ohType'), t('ohArea'), t('ohObserved'), t('ohStatus'), t('actions')]}
-              rows={rows.map((x) => [x.signalRef, t(`ohsec.${x.sector}` as Key), x.signalType, `${x.areaName} (${x.areaCode})`, when(x.observedAt, lang), <Stage key="s" s={x.status} />,
-                <Link key={x.signalId} className="btn small" to={paths.record(AREA, x.signalId)}>{t('openRecord')}</Link>])} />)}
-        </Section>)}</Async><Pager list={list} count={list.data?.length ?? 0} />
+      {can('surveillance.one-health.capture') && <Entry title={t('ohCaptureTitle')}><CaptureForm onDone={(id) => nav(paths.record(AREA, id))} /></Entry>}
+      <Foot>{t('ohNote')}</Foot>
     </Page>
   );
 }
+
+/** Signals by sector and by stage. When any part of a total is withheld the total is a word, never a smaller number. */
+const ohCharts = (r: Rep, t: ReturnType<typeof useSession>['t']): Chart[] => {
+  const by = (key: 'sector' | 'status', of: string) => { const cells = (r.bySectorAndStatus ?? []).filter((b) => b[key] === of); const hidden = cells.some((b) => b.suppressed); return { value: hidden ? null : cells.reduce((a, b) => a + (b.signals ?? 0), 0), text: hidden ? t('ohfs.SUPPRESSED') : undefined }; };
+  if ((r.bySectorAndStatus ?? []).length === 0) return [];
+  return [
+    { title: t('sv.sectors'), bars: SECTORS.map((s) => ({ label: t(`ohsec.${s}` as Key), ...by('sector', s) })) },
+    { title: t('sv.ohStates'), bars: STATUSES.map((s) => ({ label: t(`ohs.${s}` as Key), ...by('status', s), tone: s === 'CAPTURED' ? 'wait' as const : undefined })) },
+  ];
+};
 
 export function OneHealthRecordPage({ id }: { id?: string }) {
   const { t, lang, can, subject } = useSession();
@@ -116,22 +131,22 @@ export function OneHealthRecordPage({ id }: { id?: string }) {
   const send = async (path: string, body: unknown, after?: () => void) => { const r = await step.run(() => api<Signal>('POST', `${V}/signals/${sid}/${path}`, body)); if (r) { setCur(r); after?.(); } };
   const validated = v?.validation?.decision === 'VALIDATED';
   return (
-    <Page areaKey={AREA} kind="record" title={t('recordTitle', { area: t('nav.surveillanceOneHealth') })} recordLabel={v ? `${v.signalRef} ${v.signalType}` : undefined}>
+    <Page areaKey={AREA} kind="record" title={t('recordTitle', { area: t('nav.surveillanceOneHealth') })} recordLabel={v ? `${v.signalRef} · ${codeText(v.signalType, lang)}` : undefined}>
       <Async load={rec}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.signalRef} · ${v.signalType}`}>
-          <dl className="facts">
-            <dt>{t('ohStatus')}</dt><dd><Stage s={v.status} /></dd>
-            <dt>{t('ohSector')}</dt><dd>{t(`ohsec.${v.sector}` as Key)}</dd>
-            <dt>{t('ohSource')}</dt><dd>{v.sourceRef}</dd>
-            <dt>{t('ohArea')}</dt><dd>{v.areaName} ({v.areaCode}) · {t(`ohlvl.${v.areaLevel}` as Key)}</dd>
-            <dt>{t('ohObserved')}</dt><dd>{when(v.observedAt, lang)}</dd>
-            <dt>{t('ohClaimed')}</dt><dd>{t(`ohc.${v.claimedConfidence}` as Key)}</dd>
-            <dt>{t('ohEvidence')}</dt><dd>{v.evidenceRef}</dd>
-            <dt>{t('ohLab')}</dt><dd>{v.labResultId ?? '—'}</dd>
-            <dt>{t('ohValidated')}</dt><dd>{v.validation ? `${t(`ohs.${v.validation?.decision}` as Key)}${v.validation?.confidence ? ` · ${t(`ohc.${v.validation?.confidence}` as Key)}` : ''} · ${v.validation?.actor}` : '—'}</dd>
-            <dt>{t('ohAttribution')}</dt><dd>{t('ohAttributionNone')}</dd>
-            <dt>{t('ohCapturedBy')}</dt><dd>{v.capturedBy}</dd>
+        <Section title={`${v.signalRef} · ${codeText(v.signalType, lang)}`}>
+          <dl className="facts sb-facts">
+            <div><dt>{t('ohStatus')}</dt><dd><Stage s={v.status} /></dd></div>
+            <div><dt>{t('ohSector')}</dt><dd>{t(`ohsec.${v.sector}` as Key)}</dd></div>
+            <div><dt>{t('ohSource')}</dt><dd><Clip>{refText(v.sourceRef)}</Clip></dd></div>
+            <div><dt>{t('ohArea')}</dt><dd>{v.areaName} ({v.areaCode}) · {t(`ohlvl.${v.areaLevel}` as Key)}</dd></div>
+            <div><dt>{t('ohObserved')}</dt><dd>{when(v.observedAt, lang)}</dd></div>
+            <div><dt>{t('ohClaimed')}</dt><dd>{t(`ohc.${v.claimedConfidence}` as Key)}</dd></div>
+            <div><dt>{t('ohEvidence')}</dt><dd><Clip>{refText(v.evidenceRef)}</Clip></dd></div>
+            <div><dt>{t('ohLab')}</dt><dd>{v.labResultId && can('surveillance.laboratory.read') ? <Link to={paths.record('surveillanceLaboratory', v.labResultId)}>{t('sv.openResult')}</Link> : <Clip>{v.labResultId}</Clip>}</dd></div>
+            <div><dt>{t('ohValidated')}</dt><dd>{v.validation ? `${t(`ohs.${v.validation?.decision}` as Key)}${v.validation?.confidence ? ` · ${t(`ohc.${v.validation?.confidence}` as Key)}` : ''} · ${who(v.validation?.actor)}` : '—'}</dd></div>
+            <div><dt>{t('ohAttribution')}</dt><dd>{t('ohAttributionNone')}</dd></div>
+            <div><dt>{t('ohCapturedBy')}</dt><dd>{who(v.capturedBy)}</dd></div>
           </dl>
           {step.status}
         </Section>
@@ -149,7 +164,7 @@ export function OneHealthRecordPage({ id }: { id?: string }) {
         <Section title={t('ohReferrals')}>
           {(v.referrals ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('ohReferrals')} head={[t('ohAuthority'), t('ohAuthorityRef'), t('ohBy'), t('ohAt'), t('ohDispatch'), t('actions')]}
-              rows={(v.referrals ?? []).map((r) => [t(`oha.${r.authority}` as Key), r.authorityRef, r.actor, when(r.at, lang),
+              rows={(v.referrals ?? []).map((r) => [t(`oha.${r.authority}` as Key), r.authorityRef, who(r.actor), when(r.at, lang),
                 r.dispatch ? `${t(`ohd.${r.dispatch}` as Key)} (${r.dispatchAttempts})` : t('ohNotSent'),
                 can('surveillance.one-health.refer') && r.dispatch !== 'ACCEPTED'
                   ? <button key="d" className="btn small" disabled={step.busy} onClick={() => send(`referrals/${encodeURIComponent(r.referralId)}/dispatch`, { attemptId: uuid() })}>{r.dispatch ? t('ohDispatchRetry') : t('ohDispatchDo')}</button> : ''])} />)}
@@ -162,11 +177,11 @@ export function OneHealthRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('ohIncidents')}>
           {(v.incidents ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
-            <Table caption={t('ohIncidents')} head={[t('ohIncident'), t('ohBy'), t('ohAt')]} rows={(v.incidents ?? []).map((l) => [l.incidentRef, l.actor, when(l.at, lang)])} />)}
+            <Table caption={t('ohIncidents')} head={[t('ohIncident'), t('ohBy'), t('ohAt')]} rows={(v.incidents ?? []).map((l) => [l.incidentRef, who(l.actor), when(l.at, lang)])} />)}
           {can('surveillance.one-health.link') && validated && (
-            <Form busy={step.busy} submitLabel={t('ohLinkDo')} onSubmit={() => send('incidents', { incidentId: incident }, () => setIncident(''))}>
+            <Entry title={t('sv.linkIncident')}><Form busy={step.busy} submitLabel={t('ohLinkDo')} onSubmit={() => send('incidents', { incidentId: incident }, () => setIncident(''))}>
               <Field label={t('ohIncidentId')}>{(fid) => <input id={fid} value={incident} onChange={(e) => setIncident(e.target.value)} required pattern="[0-9a-fA-F\-]{36}" />}</Field>
-            </Form>)}
+            </Form></Entry>)}
         </Section>
         <Section title={t('ohFeedback')}>
           {(v.feedback ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
@@ -191,9 +206,9 @@ export function OneHealthReports() {
   const r = useLoad(() => api<Rep>('GET', `${V}/report`));
   return (
     <Page areaKey={AREA} kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceOneHealth') })}>
-      <ExportCsv path={`${V}/report/export`} filename="one-health-report.csv" />
       <Async load={r}>{(x) => (<>
-        <Section title={t('ohRepSummary')}>
+        <Side>{ohCharts(x, t).map((c) => <BarChart key={c.title} chart={c} />)}</Side>
+        <Side><Section title={t('ohRepSummary')}>
           <p className="muted">{t('ohRepFresh', { fresh: t(`ohfr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })} · {x.definitionVersion}</p>
           <Table caption={t('ohRepSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={(x.figures ?? []).map((f) => [t(`ohfig.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`ohfs.${f.status}` as Key)])} />
         </Section>
@@ -201,9 +216,10 @@ export function OneHealthReports() {
           {(x.bySectorAndStatus ?? []).length === 0 ? <p className="muted">{t('ohNone')}</p> : (
             <Table caption={t('ohRepBySector')} head={[t('ohSector'), t('ohStatus'), t('sumCount')]} numeric={[2]}
               rows={(x.bySectorAndStatus ?? []).map((b) => [t(`ohsec.${b.sector}` as Key), t(`ohs.${b.status}` as Key), b.suppressed ? t('ohfs.SUPPRESSED') : String(b.signals)])} />)}
-        </Section>
+        </Section></Side>
         {(x.figures ?? []).some((f) => f.status === 'SUPPRESSED') && <Notice kind="info">{t('ohRepSuppressed')}</Notice>}
       </>)}</Async>
+      <Entry title={t('sv.export')}><ExportCsv path={`${V}/report/export`} filename="one-health-report.csv" /></Entry>
     </Page>
   );
 }

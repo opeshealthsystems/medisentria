@@ -22,6 +22,9 @@ export const HOME_CARDS: Partial<Record<AreaKey, CardSource>> = {
   surveillanceContacts: { path: '/surveillance/contacts/report', figures: [f('contacts', 'ctRepContacts'), f('followedUp', 'ctRepFollowed'), f('unreachable', 'ctRepUnreachable', 'wait')] },
   surveillanceVaccineSafety: { path: '/surveillance/vaccine-safety/report', figures: [f('reports', 'vsRepTotal'), f('serious', 'vsRepSerious', 'act'), f('awaitingAssessment', 'vsRepAwaiting', 'wait')] },
   surveillancePharmacovigilance: { path: '/surveillance/pharmacovigilance/report', figures: [f('reports', 'pvRepTotal'), f('serious', 'pvRepSerious', 'act'), f('awaitingAssessment', 'pvRepAwaiting', 'wait')] },
+  surveillanceLaboratory: { path: '/surveillance/laboratory/report', figures: [f('rows:verifiedEffective', 'sv.labVerified'), f('rows:positive', 'sv.labPositive'), f('rows:pendingVerification', 'sv.labPending', 'wait')] },
+  surveillanceAntimicrobialResistance: { path: '/surveillance/antimicrobial-resistance/report', figures: [f('in:completeness.validated', 'sv.amrValidated'), f('in:completeness.pendingValidation', 'sv.amrPending', 'wait'), f('in:completeness.quarantined', 'sv.amrAside', 'wait')] },
+  surveillanceOneHealth: { path: '/surveillance/one-health/report', figures: [f('fig:ONE_HEALTH_SIGNALS', 'ohfig.ONE_HEALTH_SIGNALS'), f('fig:ONE_HEALTH_SIGNALS_AWAITING_VALIDATION', 'ohfig.ONE_HEALTH_SIGNALS_AWAITING_VALIDATION', 'wait'), f('fig:ONE_HEALTH_REFERRALS', 'ohfig.ONE_HEALTH_REFERRALS')] },
   surveillanceMortality: { path: '/surveillance/mortality/report', figures: [f('outcomeCompletenessPercent', 'moRepCompleteness', 'plain', true), f('openDiscrepancies', 'moRepOpen', 'wait')] },
   integrationsCivilRegistration: { path: '/integrations/civil-registration/report', figures: [f('registered', 'cvs.REGISTERED'), f('pendingRegistration', 'cvRepPendingReg', 'wait'), f('rejected', 'cvRepRejected', 'act')] },
   emergenciesCoordination: { path: '/emergencies/coordination/report', figures: [f('open', 'ecRepOpen', 'act'), f('escalationsPending', 'ecRepEscalations', 'wait'), f('communicationsPendingApproval', 'ecRepPending', 'wait')] },
@@ -66,6 +69,10 @@ export function readFigure(report: unknown, at: string): number | null {
     const cell = (Array.isArray(r.cells) ? (r.cells as { indicator: string; value: number | null; suppressed: boolean }[]) : []).find((c) => c.indicator === at.slice(6));
     return cell && !cell.suppressed ? cell.value : null;
   }
+  // rows: a column added up over the report's rows; in: a figure one level down; fig: a protected figure by its key, null when it is withheld or unknown.
+  if (at.startsWith('rows:')) { const rows = r.rows; return Array.isArray(rows) ? (rows as Record<string, unknown>[]).reduce((a, x) => a + (Number(x[at.slice(5)]) || 0), 0) : null; }
+  if (at.startsWith('in:')) { const [k, ...rest] = at.slice(3).split('.'); return readFigure(r[k], rest.join('.')); }
+  if (at.startsWith('fig:')) { const g = Array.isArray(r.figures) ? (r.figures as { key: string; value: number | null; status: string }[]).find((x) => x.key === at.slice(4)) : undefined; return g && g.status === 'OK' ? g.value : null; }
   const v = r[at];
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
   return typeof n === 'number' && Number.isFinite(n) ? n : null;

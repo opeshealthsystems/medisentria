@@ -17,6 +17,11 @@ describe('home cards', () => {
     expect(readFigure({ s: { HIGH: 2, LOW: 1 } }, 'sum:s')).toBe(3);
     expect(readFigure({ cells: [{ indicator: 'DEATHS', value: null, suppressed: true }] }, 'cells:DEATHS')).toBeNull();
     expect(readFigure({ cells: [{ indicator: 'DEATHS', value: 7, suppressed: false }] }, 'cells:DEATHS')).toBe(7);
+    expect(readFigure({ rows: [{ positive: 2 }, { positive: 3 }] }, 'rows:positive')).toBe(5);
+    expect(readFigure({ completeness: { validated: 4 } }, 'in:completeness.validated')).toBe(4);
+    expect(readFigure({ figures: [{ key: 'A', value: 6, status: 'OK' }] }, 'fig:A')).toBe(6);
+    expect(readFigure({ figures: [{ key: 'A', value: null, status: 'SUPPRESSED' }] }, 'fig:A')).toBeNull();
+    for (const at of ['rows:positive', 'in:completeness.validated', 'fig:A']) expect(readFigure({}, at)).toBeNull();
     for (const r of [null, undefined, {}, [], { open: null }, { open: '' }]) expect(readFigure(r, 'open')).toBeNull();
   });
 });

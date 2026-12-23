@@ -2,6 +2,9 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { appendFileSync, mkdirSync } from 'node:fs';
 
+/** Data-entry forms are folded behind their title: open one before filling it in. */
+const unfold = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true }).click();
+
 // Browser-level evidence for rendering, routing, navigation and workflow wiring. The API is stubbed at the network layer,
 // so these tests do NOT prove authorisation or persistence: server permissions are proven by the Java integration tests in CI.
 
@@ -830,6 +833,7 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await panel.getByLabel('Severity').selectOption('SEVERE');
     await panel.getByRole('button', { name: 'Save severity' }).click();
     await expect(panel.getByText(/Severe · reviewer-1/)).toBeVisible();
+    await panel.getByRole('button', { name: 'Ask the reporter for a correction' }).click();
     await panel.getByLabel('What is wrong').fill('WRONG_DATE');
     await panel.getByRole('button', { name: 'Ask for a correction' }).click();
     await expect(panel.getByText('Waiting', { exact: true })).toBeVisible();
@@ -861,7 +865,7 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await page.goto(`/team-access/records/${ID}`);
     await expect(page.locator('dt', { hasText: /^Scope$/ })).toBeVisible();
     await page.goto(`/surveillance/notifications/records/${ID}`);
-    await expect(page.getByText('A00 (ICD-10-WHO 2019)')).toBeVisible();
+    await expect(page.getByText('Cholera (A00)')).toBeVisible();
     await expect(page.locator('dt', { hasText: 'Notification version' })).toBeVisible();
   });
   test('the case report sends the chosen period for signals and episodes', async ({ page }) => {
@@ -879,7 +883,7 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await page.goto(`/surveillance/cases/records/${ID}`);
     await expect(page.getByText('Person is registered')).toBeVisible();
     await expect(page.getByText('Check whether they are one episode:')).toBeVisible();
-    await expect(page.getByRole('link', { name: /^A00 · / })).toHaveAttribute('href', /77777777/);
+    await expect(page.getByRole('link', { name: /^Cholera \(A00\) · / })).toHaveAttribute('href', /77777777/);
   });
   const evidence = { status: 'AMENDED', conflictsWithClassification: true, conflictingResults: true, conflictingCases: ['77777777-7777-4777-8777-777777777777'], reviewNeeded: true, basis: 'basis1',
     results: [{ resultId: ID, testCode: 'MAL-RDT', version: 1, state: 'SUPERSEDED', interpretation: 'POSITIVE', value: 'seen', methodCode: 'RDT', receivedAt: '2026-01-02T08:00:00Z', verifiedAt: '2026-01-02T09:00:00Z', cited: true, changed: [] },
@@ -950,12 +954,12 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(page.getByLabel('From date')).toHaveValue('2026-03-01');
     await page.getByLabel('Condition or evidence reference').fill('evidence:x');
     await page.getByLabel('Condition or evidence reference').press('Enter');
-    await expect.poll(() => asked.at(-1)).toBe('?from=2026-03-01&to=2026-03-01&search=evidence%3Ax');
+    await expect.poll(() => asked.at(-1)).toBe('?from=2026-03-01&to=2026-03-01&search=evidence%3Ax&limit=15');
     expect(page.url()).toContain('from=2026-03-01'); expect(page.url()).not.toContain('evidence');
     await page.getByLabel('Show', { exact: true }).selectOption('RETRACTED');
     await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
     await page.getByRole('button', { name: 'Clear filters' }).click();
-    await expect.poll(() => asked.at(-1)).toBe('');
+    await expect.poll(() => asked.at(-1)).toBe('?limit=15');
     await expect(page.getByLabel('Condition or evidence reference')).toHaveValue('');
   });
   test('surveillance overview shows the counts, looks up recorded evidence and reports the evidence snapshot', async ({ page }) => {
@@ -964,6 +968,7 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await page.goto('/surveillance/overview');
     await expect(page.getByRole('heading', { level: 1, name: 'Surveillance overview' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Go to case signals' })).toBeVisible();
+    await unfold(page, 'Look up recorded evidence for an episode');
     await page.getByLabel('Episode reference').fill(ID);
     await page.getByRole('button', { name: 'Open history' }).click();
     await expect(page).toHaveURL(new RegExp(`/surveillance/overview/records/${ID}$`));
@@ -977,7 +982,7 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await stub(page, [...caps, 'surveillance.overview.read'], { ...handlers, '/api/v1/surveillance/episode-report$': denied, '/api/v1/surveillance/episodes$': denied, '/api/v1/surveillance/episodes/[0-9a-f-]{36}$': denied });
     await signIn(page, '/sign-in');
     await page.goto('/surveillance/overview');
-    await expect(page.getByRole('heading', { name: 'Signals', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Case signals by state', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Episodes', exact: true })).toHaveCount(0);
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Episode register' })).toHaveCount(0);
@@ -1086,6 +1091,7 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(table.getByRole('row').filter({ hasText: 'v2' })).toContainText('In force');
     await expect(table.getByRole('row').filter({ hasText: 'v1' })).toContainText('Replaced by a newer version');
     await expect(table.getByText('Criteria version 2')).toBeVisible();
+    await unfold(page, 'New reporting rule');
     await page.getByLabel('Condition code covered').fill('A00');
     await page.getByLabel('Legal basis').fill('basis');
     await page.getByLabel('Case definition (classification criteria)').fill('Suspected: acute watery diarrhoea.');
@@ -1979,6 +1985,7 @@ test.describe('laboratory result pages (stubbed API; real-API evidence is in the
       '/api/v1/surveillance/laboratory/results/[0-9a-f-]{36}/withdrawal$': (r: Route) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: { ...ok, state: 'WITHDRAWN', effective: false, confirmsCase: false, reasonCode: 'SPECIMEN_MIX_UP' } }); } });
     await signIn(page, '/sign-in');
     await page.goto(`/surveillance/laboratory/records/${ID}`);
+    await unfold(page, 'Withdraw a wrong result');
     await page.getByLabel('Reason for withdrawing').fill('SPECIMEN_MIX_UP');
     await page.getByRole('button', { name: 'Withdraw this result' }).click();
     expect(sent).toEqual([]);
@@ -2018,6 +2025,7 @@ test.describe('outbreak response pages (stubbed API; real-API evidence is in the
     await page.goto(`/surveillance/outbreaks/records/${ID}`);
     await expect(page.getByText('Trace contacts')).toBeVisible();
     await expect(page.getByText('Overdue').first()).toBeVisible();
+    await unfold(page, 'Add a case');
     await expect(page.getByRole('button', { name: 'Link case' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Confirm outbreak' })).toHaveCount(0); // deciding needs the reviewer capability
     await page.goto('/surveillance/outbreaks/reports');
@@ -2113,6 +2121,7 @@ test.describe('contact tracing pages (stubbed API; real-API evidence is in the r
     await stub(page, ['surveillance.contacts.read', 'surveillance.contacts.report.read', 'surveillance.contacts.create', 'surveillance.contacts.assign', 'surveillance.contacts.acknowledge', 'surveillance.outbreaks.read'], handlers);
     await signIn(page, '/sign-in');
     await page.goto('/surveillance/contacts');
+    await unfold(page, 'Record an exposure');
     await expect(page.getByRole('button', { name: 'Record contact' })).toBeVisible();
     await page.getByRole('button', { name: 'Show contacts' }).click();
     await expect(page.getByRole('row', { name: /link:stub-contact-1/ })).toBeVisible();
@@ -3460,6 +3469,7 @@ test.describe('antimicrobial resistance pages (stubbed API)', () => {
     await page.getByRole('button', { name: 'FR' }).first().click();
     await page.goto('/surveillance/antimicrobial-resistance');
     await expect(page.getByRole('heading', { level: 1, name: 'Résistance aux antimicrobiens' })).toBeVisible();
+    await unfold(page, 'Enregistrer un résultat de sensibilité');
     await expect(page.getByRole('button', { name: 'Enregistrer le résultat' })).toBeVisible();
   });
 });

@@ -25,7 +25,7 @@ export function codeText(code: string | null | undefined, lang: Lang): string {
   if (!code) return '—';
   const known = WORDS[code.toUpperCase()]?.[at(lang)];
   if (known) return known;
-  if (!/^[A-Za-z]{2,}([_-][A-Za-z]{2,})+$/.test(code)) return code;
+  if (!/^([A-Za-z]{2,}(_[A-Za-z]{2,})+|[a-z]{2,}(-[a-z]{2,})+)$/.test(code)) return code; // "RDT-ABC" is a reference, not words
   const s = code.replace(/[_-]/g, ' ').toLowerCase();
   return s[0].toUpperCase() + s.slice(1);
 }

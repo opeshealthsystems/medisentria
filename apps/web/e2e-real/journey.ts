@@ -26,6 +26,8 @@ export async function asUser(browser: Browser, user: string, to: string): Promis
 
 export const field = (page: Page, label: string) => page.getByLabel(label, { exact: true });
 export const fill = async (page: Page, values: Record<string, string>) => { for (const [label, value] of Object.entries(values)) await field(page, label).fill(value); };
+/** Data-entry forms are folded behind their title: open one before filling it in. */
+export const unfold = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true }).click();
 export const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 export const RECORD = /\/records\/[^/]+$/;
 export const path = (page: Page) => new URL(page.url()).pathname;
@@ -44,6 +46,7 @@ export async function opensCleanly(page: Page, to: string) {
 /** A surveillance reporting rule: proposed by one person, approved by another. */
 export async function approvedRule(browser: Browser, code: string) {
   const proposer = await asUser(browser, 'policy.synthetic', '/surveillance/cases');
+  await unfold(proposer, 'New reporting rule');
   await field(proposer, 'Condition code covered').fill(code);
   await field(proposer, 'Legal basis').fill('Public health act (synthetic)');
   await proposer.getByLabel('Case definition (classification criteria)').fill('Synthetic case definition: confirmed by laboratory result.');
@@ -58,6 +61,7 @@ export async function approvedRule(browser: Browser, code: string) {
 /** Reported by the officer, classified confirmed by the district, linked to an episode. */
 export async function confirmedEpisode(browser: Browser, code: string, link: string) {
   const officer = await asUser(browser, 'officer.synthetic', '/surveillance/cases');
+  await unfold(officer, 'Report a case');
   await field(officer, 'Evidence reference').fill(`evidence:${link}`);
   await field(officer, 'Person link (reference only)').fill(link);
   await field(officer, 'Condition code').fill(code);

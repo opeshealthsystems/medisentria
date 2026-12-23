@@ -6,7 +6,7 @@ describe('surveillance names', () => {
     expect(codeText('FEBRILE_SEIZURE', 'en')).toBe('Febrile seizure');
     expect(codeText('malaria-rdt', 'fr')).toBe('Test rapide du paludisme');
     expect(codeText('water_rationing', 'en')).toBe('Water rationing');
-    for (const raw of ['RDT-1', 'MEDREAL', 'COND7', 'CULT-9XZ']) expect(codeText(raw, 'en')).toBe(raw);
+    for (const raw of ['RDT-1', 'MEDREAL', 'COND7', 'CULT-9XZ', 'RDT-ABC']) expect(codeText(raw, 'en')).toBe(raw);
     expect(codeText(null, 'en')).toBe('—');
     expect(organismText('112283007')).toBe('Escherichia coli');
     expect(organismText('999')).toBe('999');

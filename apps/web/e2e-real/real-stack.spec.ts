@@ -66,6 +66,8 @@ test.describe.serial('real stack', () => {
 
 // ---------------------------------------------------------------------------------------------
 // Surveillance journey on the real stack: reporting rule -> case signal -> classification -> notification -> receipt -> audit.
+/** Data-entry forms are folded behind their title: open one before filling it in. */
+const unfold = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true }).click();
 async function asUser(browser: import('@playwright/test').Browser, user: string, to: string, lang: 'en' | 'fr' = 'en') {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -77,6 +79,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
   test('a reporting rule needs a second person: the proposer is refused, another reviewer approves', async ({ browser }) => {
     const proposer = await asUser(browser, 'policy.synthetic', '/surveillance/cases');
     await expect(proposer.getByRole('heading', { level: 1, name: 'Case signals' })).toBeVisible();
+    await unfold(proposer, 'New reporting rule');
     await proposer.getByLabel('Condition code covered').fill('A00');
     await proposer.getByLabel('Legal basis').fill('Public health act (synthetic)');
     await proposer.getByLabel('Case definition (classification criteria)').fill('Synthetic case definition: confirmed by laboratory result.');
@@ -95,6 +98,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
   test('an officer reports a case; an unmatched code is held, never matched broadly', async ({ browser }) => {
     const officer = await asUser(browser, 'officer.synthetic', '/surveillance/cases');
     const report = async (code: string, evidence: string) => {
+      await unfold(officer, 'Report a case');
       await officer.getByLabel('Evidence reference', { exact: true }).fill(evidence);
       await officer.getByLabel('Person link (reference only)').fill('link:synthetic-1');
       await officer.getByLabel('Condition code', { exact: true }).fill(code);
@@ -142,7 +146,7 @@ test.describe.serial('surveillance journey on the real stack', () => {
     await expect(officer.getByText('Sent is not complete')).toBeVisible();
     await officer.screenshot({ path: `${SHOTS}/notification-sent-en-desktop.png`, fullPage: true });
     const receiver = await asUser(browser, 'district.synthetic', '/surveillance/notifications');
-    await receiver.getByRole('row', { name: /district-synthetic/ }).getByRole('link', { name: 'Open' }).click();
+    await receiver.getByRole('row', { name: /District synthetic/ }).getByRole('link', { name: 'Open' }).click();
     await receiver.getByLabel('Receipt reference').fill('receipt:real-1');
     await receiver.getByRole('button', { name: 'Record receipt' }).click();
     await expect(receiver.getByText('Receipt recorded').first()).toBeVisible();
@@ -174,6 +178,7 @@ test.describe.serial('malaria programme on the real stack', () => {
   test('a programme definition rests on an approved rule and needs a second person', async ({ browser }) => {
     test.setTimeout(90_000);
     const proposer = await asUser(browser, 'policy.synthetic', '/surveillance/cases');
+    await unfold(proposer, 'New reporting rule');
     await proposer.getByLabel('Condition code covered').fill('B50');
     await proposer.getByLabel('Legal basis').fill('Public health act (synthetic)');
     await proposer.getByLabel('Case definition (classification criteria)').fill('Synthetic case definition: confirmed by laboratory result.');
@@ -200,6 +205,7 @@ test.describe.serial('malaria programme on the real stack', () => {
   test('a confirmed episode is linked, evidence is attached, and the programme figures come from the episode record', async ({ browser }) => {
     test.setTimeout(120_000);
     const officer = await asUser(browser, 'officer.synthetic', '/surveillance/cases');
+    await unfold(officer, 'Report a case');
     await officer.getByLabel('Evidence reference', { exact: true }).fill('evidence:real-malaria-1');
     await officer.getByLabel('Person link (reference only)').fill('link:synthetic-malaria-1');
     await officer.getByLabel('Condition code', { exact: true }).fill('B50');
@@ -938,6 +944,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
   test('outbreak alerts: an approved threshold over effective cases raises a signal for review, not a confirmed outbreak', async ({ browser }) => {
     test.setTimeout(150_000);
     const epi = await asUser(browser, 'epidemiologist.synthetic', '/surveillance/alerts');
+    await unfold(epi, 'Propose a threshold');
     await epi.getByLabel('Condition code', { exact: true }).fill('B50');
     await epi.getByLabel('Version label', { exact: true }).fill('real-v1');
     await epi.getByLabel('Reporting completeness needed (%)', { exact: true }).fill('1');
@@ -945,10 +952,11 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(epi.getByText('Awaiting approval').first()).toBeVisible();
     const reviewer = await asUser(browser, 'reviewer.synthetic', '/surveillance/alerts');
     await reviewer.getByLabel('Approval reference', { exact: true }).fill('approval:real-threshold-1');
-    await reviewer.getByRole('row', { name: /B50 real-v1/ }).getByRole('button', { name: 'Approve', exact: true }).click();
-    await expect(reviewer.getByRole('row', { name: /B50 real-v1/ }).getByText('Approved')).toBeVisible(); // the row, not the 'Approved threshold' label: reloading earlier raced the approval
+    await reviewer.getByRole('row', { name: /B50.*real-v1/ }).getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(reviewer.getByRole('row', { name: /B50.*real-v1/ }).getByText('Approved')).toBeVisible(); // the row, not the 'Approved threshold' label: reloading earlier raced the approval
     await epi.reload();
-    await epi.getByLabel('Approved threshold', { exact: true }).selectOption({ label: 'B50 real-v1' });
+    await unfold(epi, 'Check for an outbreak signal');
+    await epi.getByLabel('Approved threshold', { exact: true }).selectOption({ label: 'Malaria (B50) real-v1' });
     await epi.getByRole('button', { name: 'Check the threshold' }).click();
     await expect(epi.getByText('This is a signal for review. It is not a confirmed outbreak.')).toBeVisible();
     await expect(epi.getByText('Threshold exceeded: signal for review').first()).toBeVisible();
@@ -967,6 +975,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     const officer = await asUser(browser, 'officer.synthetic', '/surveillance/laboratory');
     const receive = async (kind: string, interp: string, version: string, value: string) => {
       await officer.goto('/surveillance/laboratory');
+      await unfold(officer, 'Receive a result');
       await officer.getByLabel('Specimen reference', { exact: true }).fill(specimen);
       await officer.getByLabel('Test code', { exact: true }).fill(testCode);
       await officer.getByLabel('Method code', { exact: true }).fill('RDT');
@@ -988,6 +997,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await officer.getByRole('button', { name: 'Link to episode', exact: true }).click();
     await expect(officer.getByText('44444444-4444-4444-8444-444444444444').first()).toBeVisible();
     await officer.goto('/surveillance/laboratory');
+    await unfold(officer, 'New monthly number of tests');
     await officer.getByLabel('Test the denominator applies to', { exact: true }).fill(testCode);
     await officer.getByLabel('Tests performed', { exact: true }).fill('10');
     await officer.getByLabel('Source reference', { exact: true }).fill('basis:real-lab-register');
@@ -1020,6 +1030,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     const EPISODE = '33333333-3333-4333-8333-333333333331';
     const district = await asUser(browser, 'district.synthetic', '/surveillance/outbreaks');
     await expect(district.getByRole('heading', { level: 1, name: 'Outbreak response' })).toBeVisible();
+    await unfold(district, 'Open an incident');
     await district.getByLabel('Signal sent to investigation', { exact: true }).selectOption({ index: 1 });
     await district.getByLabel('Incident reference', { exact: true }).fill('OB-REAL-1');
     await district.getByLabel('Incident commander (account ID)', { exact: true }).fill('commander.synthetic');
@@ -1030,12 +1041,15 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await cmd.getByRole('row', { name: /OB-REAL-1/ }).getByRole('link', { name: 'Open' }).click();
     await cmd.getByRole('button', { name: 'Start investigation' }).click();
     await expect(cmd.getByText('Under investigation').first()).toBeVisible();
+    await unfold(cmd, 'Add a case');
     await cmd.getByLabel('Case (episode ID)', { exact: true }).fill(EPISODE);
     await cmd.getByRole('button', { name: 'Link case' }).click();
     await expect(cmd.getByText(EPISODE)).toBeVisible();
+    await unfold(cmd, 'Add a sample');
     await cmd.getByLabel('Sample reference', { exact: true }).fill('sample:real-1');
     await cmd.getByRole('button', { name: 'Link sample' }).click();
     await expect(cmd.getByText('sample:real-1')).toBeVisible();
+    await unfold(cmd, 'New task');
     await cmd.getByLabel('Task', { exact: true }).fill('Trace contacts in the district');
     await cmd.getByLabel('Action owner (account ID)', { exact: true }).fill('district.synthetic');
     await cmd.getByLabel('Due by', { exact: true }).fill(localStamp(2));
@@ -1087,7 +1101,8 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     const keepUntil = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
     const cmd = await asUser(browser, 'commander.synthetic', '/surveillance/contacts');
     await expect(cmd.getByRole('heading', { level: 1, name: 'Contact tracing' })).toBeVisible();
-    await cmd.getByLabel('Outbreak incident', { exact: true }).selectOption({ label: 'OB-SEED-CONTACTS · A98' });
+    await unfold(cmd, 'Record an exposure');
+    await cmd.getByLabel('Outbreak incident', { exact: true }).selectOption({ label: 'OB-SEED-CONTACTS · Viral haemorrhagic fever (A98)' });
     await cmd.getByLabel('Person reference (opaque, no names)', { exact: true }).fill(person);
     await cmd.getByLabel('Purpose reference', { exact: true }).fill('purpose:real-investigation-1');
     await cmd.getByLabel('Keep until', { exact: true }).fill(keepUntil);
@@ -1237,6 +1252,7 @@ test.describe.serial('emergency coordination on the real stack', () => {
     test.setTimeout(240_000);
     const coord = await asUser(browser, 'emcoord.synthetic', '/emergencies/coordination');
     await expect(coord.getByRole('heading', { level: 1, name: 'Emergency coordination' })).toBeVisible();
+    await unfold(coord, 'Open an emergency');
     await coord.getByLabel('Emergency reference', { exact: true }).fill('EM-REAL-1');
     await coord.getByLabel('Title', { exact: true }).fill('Synthetic cholera emergency (real stack)');
     await coord.getByRole('button', { name: 'Open emergency' }).click();
@@ -1245,29 +1261,33 @@ test.describe.serial('emergency coordination on the real stack', () => {
     const path = new URL(coord.url()).pathname;
 
     // Asking for a level declares nothing; the coordinator has no declaration control.
+    await unfold(coord, 'Ask for a response level');
     await coord.getByLabel('Level requested', { exact: true }).selectOption({ label: 'Level 2' });
     await coord.getByLabel('Reason', { exact: true }).fill('cases_rising');
     await coord.getByRole('button', { name: 'Request a level' }).click();
-    await expect(coord.getByRole('row', { name: /cases_rising/ })).toBeVisible();
+    await expect(coord.getByRole('row', { name: /Cases are rising/ })).toBeVisible();
     await expect(coord.getByRole('button', { name: 'Declare this level' })).toHaveCount(0);
 
     // Only the authority (another person, with step-up) declares.
     const authority = await asUser(browser, 'emauth.synthetic', path);
     await authority.getByLabel('Declaration reference', { exact: true }).fill('authority:real-decree-1');
     await authority.getByRole('button', { name: 'Declare this level' }).click();
-    await expect(authority.getByRole('row', { name: /cases_rising/ }).getByText('Declared')).toBeVisible();
+    await expect(authority.getByRole('row', { name: /Cases are rising/ }).getByText('Declared')).toBeVisible();
 
     // Action owner, resource request, communication draft.
     await coord.goto(path);
+    await unfold(coord, 'New action');
     await coord.getByLabel('Action', { exact: true }).fill('Open the treatment centre');
     await coord.getByLabel('Action owner (account ID)', { exact: true }).fill('district.synthetic');
     await coord.getByLabel('Due by', { exact: true }).fill(localStamp(2));
     await coord.getByRole('button', { name: 'Assign action' }).click();
     await expect(coord.getByRole('row', { name: /Open the treatment centre/ })).toBeVisible();
+    await unfold(coord, 'Ask for a resource');
     await coord.getByLabel('Kind of resource', { exact: true }).fill('oral_rehydration_kits');
     await coord.getByLabel('Quantity', { exact: true }).fill('500');
     await coord.getByRole('button', { name: 'Request resource' }).click();
-    await expect(coord.getByRole('row', { name: /oral_rehydration_kits/ }).getByText('Waiting for approval')).toBeVisible();
+    await expect(coord.getByRole('row', { name: /Oral rehydration kits/ }).getByText('Waiting for approval')).toBeVisible();
+    await unfold(coord, 'New communication');
     await coord.getByLabel('Audience', { exact: true }).fill('general_public');
     await coord.getByLabel('Approved text reference', { exact: true }).fill('text:real-press-release-1');
     await coord.getByRole('button', { name: 'Save draft' }).click();
@@ -1275,8 +1295,8 @@ test.describe.serial('emergency coordination on the real stack', () => {
 
     // The authority approves the resource; the requester is refused when they try to record it as fulfilled, a second coordinator succeeds.
     await authority.goto(path);
-    await authority.getByRole('row', { name: /oral_rehydration_kits/ }).getByRole('button', { name: 'Approve', exact: true }).click();
-    await expect(authority.getByRole('row', { name: /oral_rehydration_kits/ }).getByText('Approved')).toBeVisible();
+    await authority.getByRole('row', { name: /Oral rehydration kits/ }).getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(authority.getByRole('row', { name: /Oral rehydration kits/ }).getByText('Approved')).toBeVisible();
     await coord.goto(path);
     await coord.getByLabel('Delivery reference', { exact: true }).fill('delivery:real-1');
     await coord.getByRole('button', { name: 'Record fulfilment' }).click();
@@ -1284,7 +1304,7 @@ test.describe.serial('emergency coordination on the real stack', () => {
     const coord2 = await asUser(browser, 'emcoord2.synthetic', path);
     await coord2.getByLabel('Delivery reference', { exact: true }).fill('delivery:real-1');
     await coord2.getByRole('button', { name: 'Record fulfilment' }).click();
-    await expect(coord2.getByRole('row', { name: /oral_rehydration_kits/ }).getByText('Fulfilled')).toBeVisible();
+    await expect(coord2.getByRole('row', { name: /Oral rehydration kits/ }).getByText('Fulfilled')).toBeVisible();
 
     // The draft is not official until a communications reviewer approves it; only then can it be recorded as issued.
     await expect(coord.getByRole('button', { name: 'Record as issued' })).toHaveCount(0);
@@ -1546,6 +1566,7 @@ test.describe.serial('vaccine safety on the real stack', () => {
     const reporter = await asUser(browser, 'vsreporter.synthetic', '/surveillance/vaccine-safety');
     await expect(reporter.getByRole('heading', { level: 1, name: 'Vaccine safety' })).toBeVisible();
     await expect(reporter.getByText('Immediate care is given by the treating clinician outside this system.').first()).toBeVisible();
+    await unfold(reporter, 'Report an adverse event');
     await reporter.getByLabel('Report reference', { exact: true }).fill('AE-REAL-1');
     await reporter.getByLabel('Patient link (opaque, no names)', { exact: true }).fill('link:real-patient-1');
     await reporter.getByLabel('Vaccine exposure', { exact: true }).selectOption({ label: 'Exposure unknown' });
@@ -1553,7 +1574,7 @@ test.describe.serial('vaccine safety on the real stack', () => {
     await reporter.getByLabel('Event code', { exact: true }).fill('FEBRILE_SEIZURE');
     await reporter.getByLabel('Seriousness', { exact: true }).selectOption({ label: 'Serious' });
     await reporter.getByRole('button', { name: 'Submit report' }).click();
-    await expect(reporter.getByText('AE-REAL-1 · FEBRILE_SEIZURE')).toBeVisible();
+    await expect(reporter.getByText('AE-REAL-1 · Febrile seizure')).toBeVisible();
     await expect(reporter.getByText('Urgent care notice').first()).toBeVisible();
     await expect(reporter.getByText('Not assessed').first()).toBeVisible();
     await expect(reporter.getByText('Exposure unknown, no association stated')).toBeVisible();
@@ -1575,7 +1596,7 @@ test.describe.serial('vaccine safety on the real stack', () => {
 
     // Only the assigned assessor sees the assessment form.
     const other = await asUser(browser, 'vsassessor2.synthetic', path);
-    await expect(other.getByText('AE-REAL-1 · FEBRILE_SEIZURE')).toBeVisible();
+    await expect(other.getByText('AE-REAL-1 · Febrile seizure')).toBeVisible();
     await expect(other.getByRole('button', { name: 'Record assessment' })).toHaveCount(0);
     const assessor = await asUser(browser, 'vsassessor.synthetic', path);
     await assessor.getByLabel('Causality', { exact: true }).selectOption({ label: 'Assessed: indeterminate' });
@@ -1608,6 +1629,7 @@ test.describe.serial('medicine safety on the real stack', () => {
     test.setTimeout(300_000);
     const officer = await asUser(browser, 'pvofficer.synthetic', '/surveillance/pharmacovigilance');
     await expect(officer.getByRole('heading', { level: 1, name: 'Medicine safety' })).toBeVisible();
+    await unfold(officer, 'Register a medicine product');
     const prod = form(officer, 'Register product');
     await prod.getByLabel('Product reference (opaque)', { exact: true }).fill('PROD-REAL-1');
     await prod.getByLabel('Medicine code', { exact: true }).fill('MEDREAL');
@@ -1615,6 +1637,7 @@ test.describe.serial('medicine safety on the real stack', () => {
     await prod.getByRole('button', { name: 'Register product' }).click();
     await expect(officer.getByRole('row', { name: /PROD-REAL-1/ })).toBeVisible();
 
+    await unfold(officer, 'Report a reaction or quality complaint');
     const sub = form(officer, 'Submit report');
     await sub.getByLabel('Report reference', { exact: true }).fill('PV-REAL-1');
     await sub.getByLabel('Patient link (opaque, no names)', { exact: true }).fill('link:real-pv-1');
@@ -1623,7 +1646,7 @@ test.describe.serial('medicine safety on the real stack', () => {
     await sub.getByLabel('Onset or observation time', { exact: true }).fill(localStamp(-1));
     await sub.getByLabel('Seriousness', { exact: true }).selectOption({ label: 'Serious' });
     await sub.getByRole('button', { name: 'Submit report' }).click();
-    await expect(officer.getByText('PV-REAL-1 · ANAPHYLAXIS')).toBeVisible();
+    await expect(officer.getByText('PV-REAL-1 · Anaphylaxis')).toBeVisible();
     await expect(officer.getByText('Urgent care notice').first()).toBeVisible();
     await expect(officer.getByText('LOT-R1').first()).toBeVisible();
     await expect(officer.getByText('Not assessed').first()).toBeVisible();
@@ -1654,6 +1677,7 @@ test.describe.serial('medicine safety on the real stack', () => {
 
     // A second patient reports the same reaction without a listed product.
     await officer.goto('/surveillance/pharmacovigilance');
+    await unfold(officer, 'Report a reaction or quality complaint');
     const sub2 = form(officer, 'Submit report');
     await sub2.getByLabel('Report reference', { exact: true }).fill('PV-REAL-2');
     await sub2.getByLabel('Patient link (opaque, no names)', { exact: true }).fill('link:real-pv-2');
@@ -1661,11 +1685,12 @@ test.describe.serial('medicine safety on the real stack', () => {
     await sub2.getByLabel('Reaction code', { exact: true }).fill('ANAPHYLAXIS');
     await sub2.getByLabel('Onset or observation time', { exact: true }).fill(localStamp(-1));
     await sub2.getByRole('button', { name: 'Submit report' }).click();
-    await expect(officer.getByText('PV-REAL-2 · ANAPHYLAXIS')).toBeVisible();
+    await expect(officer.getByText('PV-REAL-2 · Anaphylaxis')).toBeVisible();
     await expect(officer.getByText('Medicine only, batch unknown')).toBeVisible();
 
     // Threshold: proposed by the officer, approved by the reviewer, then checked.
     await officer.goto('/surveillance/pharmacovigilance');
+    await unfold(officer, 'Propose a signal threshold');
     const thr = form(officer, 'Propose threshold');
     await thr.getByLabel('Medicine code', { exact: true }).fill('MEDREAL');
     await thr.getByLabel('Reaction code', { exact: true }).fill('ANAPHYLAXIS');
@@ -1680,6 +1705,7 @@ test.describe.serial('medicine safety on the real stack', () => {
     await dec.getByRole('button', { name: 'Record decision' }).click();
     await expect(approver.getByRole('row', { name: /MEDREAL.*Approved/ })).toBeVisible();
     await officer.goto('/surveillance/pharmacovigilance');
+    await unfold(officer, 'Check an approved threshold');
     await form(officer, 'Run check').getByRole('button', { name: 'Run check' }).click();
     await expect(officer.getByText('Signal for review').first()).toBeVisible();
     await expect(officer.getByText('This is not a confirmed safety conclusion.').first()).toBeVisible();

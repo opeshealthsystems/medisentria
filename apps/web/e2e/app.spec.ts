@@ -785,6 +785,65 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(page.getByText('Check whether they are one episode:')).toBeVisible();
     await expect(page.getByRole('link', { name: /^A00 · / })).toHaveAttribute('href', /77777777/);
   });
+  const evidence = { status: 'AMENDED', conflictsWithClassification: true, conflictingResults: true, conflictingCases: ['77777777-7777-4777-8777-777777777777'], reviewNeeded: true, basis: 'basis1',
+    results: [{ resultId: ID, testCode: 'MAL-RDT', version: 1, state: 'SUPERSEDED', interpretation: 'POSITIVE', value: 'seen', methodCode: 'RDT', receivedAt: '2026-01-02T08:00:00Z', verifiedAt: '2026-01-02T09:00:00Z', cited: true, changed: [] },
+      { resultId: ID, testCode: 'MAL-RDT', version: 2, state: 'VERIFIED', interpretation: 'NEGATIVE', value: 'none seen', methodCode: 'RDT', receivedAt: '2026-01-03T08:00:00Z', verifiedAt: '2026-01-03T09:00:00Z', cited: false, changed: ['interpretation', 'value'] }],
+    caseRevisions: [], reviews: [] };
+  const suggestion = { suggestionId: '00000000-0000-4000-8000-0000000000a1', resultId: ID, resultVersion: 1, specimenRef: 'spec:9', testCode: 'MAL-RDT', interpretation: 'POSITIVE', conditionCode: 'B50', state: 'OPEN', signalId: null, receivedAt: '2026-01-02T08:00:00Z' };
+  const labLink = { linkId: '00000000-0000-4000-8000-0000000000b1', systemUri: 'http://loinc.org', testCode: '32700-7', interpretation: 'POSITIVE', codeSystem: 'ICD-10-WHO', codeVersion: '2019', conditionCode: 'B50', basisRef: 'basis:manual', version: 1, state: 'PROPOSED', effective: false };
+  test('a case shows amended and conflicting laboratory evidence side by side and a reviewer records a decision, on a phone too', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const sent: Record<string, unknown>[] = [];
+    await stub(page, caps, { ...handlers, '/api/v1/surveillance/signals/[0-9a-f-]{36}/evidence$': (r: Route) => r.fulfill({ json: evidence }),
+      '/api/v1/surveillance/signals/[0-9a-f-]{36}/evidence-review$': (r: Route) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: { ...evidence, reviewNeeded: false, reviews: [{ decision: 'CASE_TO_CHANGE', reasonCode: 'REPEAT_TEST', actor: 'reviewer-1', at: '2026-01-04T09:00:00Z', current: true }] } }); } });
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/cases/records/${ID}`);
+    const part = page.getByRole('region', { name: 'Evidence check' });
+    await expect(part.getByText('Amended since')).toBeVisible();
+    await expect(part.getByText('does not support how this case is classified', { exact: false })).toBeVisible();
+    await expect(part.getByRole('link', { name: 'Open related case 1' })).toHaveAttribute('href', /77777777/);
+    await expect(part.getByRole('table', { name: 'Result versions side by side' })).toContainText('Negative (changed)');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+    await part.getByLabel('Your decision on the evidence').selectOption('CASE_TO_CHANGE');
+    await part.getByLabel('Reason for the decision').fill('REPEAT_TEST');
+    await part.getByRole('button', { name: 'Record the review' }).click();
+    await expect(part.getByRole('table', { name: 'Evidence reviews' })).toContainText('reviewer-1');
+    expect(sent[0]).toMatchObject({ basis: 'basis1', decision: 'CASE_TO_CHANGE', reasonCode: 'REPEAT_TEST' });
+    await expect(part.getByRole('button', { name: 'Record the review' })).toHaveCount(0);
+  });
+  test('an officer accepts a case suggested by a laboratory result; result values stay hidden without laboratory access', async ({ page }) => {
+    const sent: Record<string, unknown>[] = [];
+    await stub(page, [...caps, 'surveillance.cases.ingest'], { ...handlers, '/api/v1/surveillance/case-suggestions$': (r: Route) => r.fulfill({ json: r.request().url().includes('state=OPEN') ? [suggestion] : [] }),
+      '/api/v1/surveillance/case-suggestions/[0-9a-f-]{36}/acceptance$': (r: Route) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: { ...suggestion, state: 'ACCEPTED' } }); },
+      '/api/v1/surveillance/evidence-reviews$': (r: Route) => r.fulfill({ json: [{ signalId: ID, conditionCode: 'A00', eventTime: '2026-01-02T10:00:00Z', classification: 'CONFIRMED', status: 'WITHDRAWN', conflictsWithClassification: false, conflictingResults: false }] }),
+      '/api/v1/surveillance/laboratory-links$': (r: Route) => r.fulfill({ json: [] }),
+      '/api/v1/surveillance/signals/[0-9a-f-]{36}/evidence$': (r: Route) => r.fulfill({ json: { ...evidence, status: 'VERIFIED', conflictsWithClassification: false, conflictingResults: false, conflictingCases: [], reviewNeeded: false, results: [{ ...evidence.results[0], resultId: null, state: 'VERIFIED', interpretation: null, value: null, methodCode: null }] } }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/cases');
+    await expect(page.getByRole('table', { name: 'Cases to review after a laboratory change' })).toContainText('Withdrawn since');
+    const part = page.getByRole('region', { name: 'Cases suggested by laboratory results' }).first();
+    await part.getByRole('button', { name: 'Accept or dismiss' }).click();
+    await part.getByLabel('Reference of the person concerned').fill('link:synthetic-9');
+    await part.getByRole('button', { name: 'Accept as a candidate case' }).click();
+    await expect(page).toHaveURL(/\/surveillance\/cases\/records\/[0-9a-f-]{36}$/);
+    expect(sent[0]).toMatchObject({ patientLink: 'link:synthetic-9', onsetDate: null });
+    await expect(page.getByText('The results themselves are shown only to people with access to laboratory results.')).toBeVisible();
+  });
+  test('a laboratory link waits for a second person, with a decision reference; French labels', async ({ page }) => {
+    const sent: Record<string, unknown>[] = [];
+    await stub(page, [...caps, 'surveillance.cases.policies.decide', 'surveillance.cases.policies.propose'], { ...handlers, '/api/v1/surveillance/case-suggestions$': (r: Route) => r.fulfill({ json: [] }), '/api/v1/surveillance/evidence-reviews$': (r: Route) => r.fulfill({ json: [] }),
+      '/api/v1/surveillance/laboratory-links$': (r: Route) => r.fulfill({ json: [labLink] }),
+      '/api/v1/surveillance/laboratory-links/[0-9a-f-]{36}/decision$': (r: Route) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: { ...labLink, state: 'APPROVED', effective: true } }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/cases');
+    await expect(page.getByRole('button', { name: 'Approve link' })).toBeDisabled();
+    await page.getByLabel('Decision reference for a link').fill('CHG-9');
+    await page.getByRole('button', { name: 'Approve link' }).click();
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toEqual({ decision: 'APPROVE', approvalRef: 'CHG-9' });
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('heading', { name: 'Liens de laboratoire' })).toBeVisible();
+  });
   test('signal and notification lists send date, status and search filters to the server; the search text stays out of the address', async ({ page }) => {
     const asked: string[] = [];
     await stub(page, [...caps, 'surveillance.overview.read'], { ...handlers, '/api/v1/surveillance/signals$': (r: Route) => { const q = new URL(r.request().url()).search; asked.push(q); return r.fulfill({ json: q.includes('RETRACTED') ? [] : [signal] }); } });
@@ -1546,6 +1605,19 @@ test.describe('laboratory result pages (stubbed API; real-API evidence is in the
     await expect(page.getByText('Test positivity').first()).toBeVisible();
     await expect(page.getByText('No approved denominator: no figure').first()).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test('a verifier withdraws a verified result with a reason, after confirming', async ({ page }) => {
+    const ok = { ...res, state: 'VERIFIED', effective: true, confirmsCase: true, verifiedBy: 'v', verifiedAt: '2026-12-09T11:00:00Z' }; const sent: unknown[] = [];
+    await stub(page, ['surveillance.laboratory.read', 'surveillance.laboratory.verify'], { ...handlers, '/api/v1/surveillance/laboratory/results/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: ok }),
+      '/api/v1/surveillance/laboratory/results/[0-9a-f-]{36}/withdrawal$': (r: Route) => { sent.push(r.request().postDataJSON()); return r.fulfill({ json: { ...ok, state: 'WITHDRAWN', effective: false, confirmsCase: false, reasonCode: 'SPECIMEN_MIX_UP' } }); } });
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/laboratory/records/${ID}`);
+    await page.getByLabel('Reason for withdrawing').fill('SPECIMEN_MIX_UP');
+    await page.getByRole('button', { name: 'Withdraw this result' }).click();
+    expect(sent).toEqual([]);
+    await page.getByRole('button', { name: /^(Confirm|Yes)/ }).first().click();
+    await expect(page.getByText('The laboratory withdrew this result.', { exact: false })).toBeVisible();
+    expect(sent).toEqual([{ reasonCode: 'SPECIMEN_MIX_UP' }]);
   });
   test('French labels', async ({ page }) => {
     await stub(page, ['surveillance.laboratory.read'], handlers);

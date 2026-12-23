@@ -181,11 +181,13 @@ export function Forbidden() {
 }
 
 function Guard({ areaKey, kind }: { areaKey: AreaKey; kind: PageKind }) {
-  const { token, capabilities, ready, t } = useSession();
+  const { token, capabilities, ready, unreachable, t } = useSession();
   const { recordId } = useParams();
   const location = useLocation();
   if (!token) return <Navigate to={`${SIGN_IN_PATH}?returnTo=${encodeURIComponent(location.pathname)}`} replace />;
   if (!ready) return <p className="muted" role="status">{t('loading')}</p>;
+  // Permissions could not be read: that is not a refusal. The frame says the server cannot be reached; here the person can try again.
+  if (unreachable) return <button type="button" className="btn primary" onClick={() => window.location.reload()}>{t('retry')}</button>;
   if (kind === 'record' && !(recordId && matchPath(paths.record(areaKey, recordId)))) return <NotFound />;
   const a = area(areaKey);
   if (!allowed(a, kind, capabilities)) return <Forbidden />;

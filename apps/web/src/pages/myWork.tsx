@@ -6,7 +6,6 @@ import { useLoad } from '../components/useLoad';
 import { usePattern } from '../components/pattern/PatternShell';
 import { Banner, ErrorLine, NotAvailable, Skeleton, StatusPill, type Tone } from '../components/pattern/kit';
 import { dictionaries, type Key } from '../i18n';
-import { label, ROLE_LABELS } from '../labels';
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
 import { conditionText, loc } from '../format';
@@ -49,7 +48,7 @@ function Figure({ value, loading, error, na }: { value: number | undefined; load
 }
 
 export function MyWork() {
-  const { t, lang, displayName, roles, can, capabilities } = useSession();
+  const { t, lang, can, capabilities } = useSession();
   const { notifications } = usePattern();
   const canOverview = can('surveillance.overview.read');
   const canCases = can('surveillance.cases.read');
@@ -101,7 +100,6 @@ export function MyWork() {
   const partial = [canOverview && report.error, canCases && signals.error, canNotif && notifications.error, canLab && lab.error, canOutbreaks && outbreaks.error].some(Boolean);
   const NA = t('mwNA');
   const time = updated ? updated.toLocaleTimeString(loc(lang), { hour: '2-digit', minute: '2-digit' }) : null;
-  const roleText = roles.length ? roles.map((x) => label(ROLE_LABELS, x, lang)).join(', ') : t('noRoles');
   const dateText = new Date().toLocaleDateString(loc(lang), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const canReports = allowed(area('surveillanceCases'), 'reports', capabilities);
   const ok = (key: 'surveillanceCases' | 'surveillanceNotifications' | 'surveillanceOutbreaks' | 'surveillanceLaboratory') => allowed(area(key), 'workspace', capabilities);
@@ -145,8 +143,14 @@ export function MyWork() {
   return (
     <div className="mw">
       <header className="mw-head">
-        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myWork')}</h1><p className="mc-muted mw-lead">{t('desc.myWork')}</p></div>
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myWork')}</h1><p className="mc-muted mw-lead" title={t('desc.myWork')}>{t('desc.myWork')}</p></div>
         <div className="mw-tools">
+        {canCases && (nextWaiting
+          ? <Link className="mc-btn mc-btn--navy" to={paths.record('surveillanceCases', nextWaiting.signalId)}><Stethoscope size={20} aria-hidden="true" focusable="false" />{t('mwActionReview')}</Link>
+          : null)}
+        {toCases && <Link className="mc-btn" to={toCases}><ClipboardList size={20} aria-hidden="true" focusable="false" />{t('mwActionRegister')}</Link>}
+        {canReports && <Link className="mc-btn" to={paths.reports('surveillanceCases')}><FileText size={20} aria-hidden="true" focusable="false" />{t('mwActionReport')}</Link>}
+         
           <span className="mc-small mc-muted" role="status">{busy ? t('mwRefreshing') : time ? `${t('mwUpdated', { time })} · ${t('mwAuto')}` : ''}</span>
           <button type="button" className="mc-btn" onClick={refreshAll} disabled={busy}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button>
           <button type="button" className="mc-btn" onClick={() => window.print()}><Printer size={16} aria-hidden="true" focusable="false" />{t('mwPrint')}</button>
@@ -154,20 +158,6 @@ export function MyWork() {
       </header>
 
       {partial && <Banner tone="warning">{t('mwPartial')}</Banner>}
-
-      <section className="mw-hero" aria-label={t('mwWelcome')}>
-        <div className="mw-welcome">
-          <p className="mc-small">{t('mwWelcome')}</p>
-          <p className="mw-name">{displayName}</p>
-          <p className="mc-small mc-muted">{roleText} · {dateText}</p>
-          <p className="mc-small mc-muted">{t('mwScopeLine')}</p>
-        </div>
-        {canCases && (nextWaiting
-          ? <Link className="mc-btn mc-btn--navy mw-big" to={paths.record('surveillanceCases', nextWaiting.signalId)}><Stethoscope size={20} aria-hidden="true" focusable="false" />{t('mwActionReview')}</Link>
-          : <span className="mc-btn mc-btn--navy mw-big" aria-disabled="true">{signals.loading ? t('mwLoading') : t('mwActionNoSignal')}</span>)}
-        {toCases && <Link className="mc-btn mw-big" to={toCases}><ClipboardList size={20} aria-hidden="true" focusable="false" />{t('mwActionRegister')}</Link>}
-        {canReports && <Link className="mc-btn mw-big" to={paths.reports('surveillanceCases')}><FileText size={20} aria-hidden="true" focusable="false" />{t('mwActionReport')}</Link>}
-      </section>
 
       {overdue > 0 && toNotif && (
         <div className="mc-alert mw-gap" role="alert">

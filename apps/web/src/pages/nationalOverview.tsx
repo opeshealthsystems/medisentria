@@ -94,7 +94,7 @@ export function NationalOverview() {
   return (
     <div className="mw">
       <header className="mw-head">
-        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.nationalOverview')}</h1><p className="mc-muted mw-lead">{t('desc.nationalOverview')}</p></div>
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.nationalOverview')}</h1><p className="mc-muted mw-lead" title={t('desc.nationalOverview')}>{t('desc.nationalOverview')}</p></div>
         <div className="mw-tools"><button type="button" className="mc-btn" onClick={refresh}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
       </header>
 

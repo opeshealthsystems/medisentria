@@ -79,12 +79,13 @@ export function DashboardWorkspace() {
   return (
     <Page areaKey="dashboard" kind="workspace" title={t('nav.dashboard')} description={t('desc.dashboard')}>
       <Async load={d}>{(x) => (<>
-        <MetaStrip d={x} />
-        <Notice kind="info" role="note">{t('dashAggregateNote', { n: String(x.smallCellThreshold) })}</Notice>
         {(x.feeds ?? []).some((f) => f.freshness !== 'FRESH') && <Notice kind="warning" role="status">{t('dashStaleWarning')}</Notice>}
         <Section title={t('dashFigures')}><FigureTiles figures={x.figures ?? []} /><p className="muted">{t('dashAsOf', { when: when(x.generatedAt, lang) })}</p></Section>
         <DashboardExplore />
-        <Section title={t('dashFeeds')}><Feeds feeds={x.feeds ?? []} /></Section>
+        <Section title={t('dashFeeds')}><Feeds feeds={x.feeds ?? []} />
+        <MetaStrip d={x} />
+        <Notice kind="info" role="note">{t('dashAggregateNote', { n: String(x.smallCellThreshold) })}</Notice>
+        </Section>
         <Section title={t('dashQueues')}>
           {can('dashboard.snapshot.generate') || can('reports.facility-performance.read') || can('surveillance.notifications.read') ? <ul className="queue-list">
             {can('dashboard.snapshot.generate') && <li><Link to={paths.area('dashboard') + '/reports'}>{t('dashQueueSnapshots')}<ArrowRight size={16} aria-hidden="true" focusable="false" /></Link></li>}

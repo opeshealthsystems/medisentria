@@ -11,7 +11,7 @@ import './components.css';
 import { loc } from '../format';
 
 export function PageHeader({ title, description }: { title: string; description?: string }) {
-  return <header className="page-header"><h1 tabIndex={-1} id="page-title">{title}</h1>{description && <p className="muted">{description}</p>}</header>;
+  return <header className="page-header"><h1 tabIndex={-1} id="page-title">{title}</h1>{description && <p className="muted" title={description}>{description}</p>}</header>;
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {

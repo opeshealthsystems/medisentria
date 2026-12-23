@@ -7,7 +7,6 @@ import { ErrorLine, Skeleton, StatusPill } from '../components/pattern/kit';
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
 import { HomeFigure, KpiStrip, num, type HomeKpi, calendarDate } from './homeParts';
-import { loc } from '../format';
 
 /** Shapes of the existing server replies (see pages/patientIdentity.tsx, pages/childHealth.tsx, pages/maternal.tsx). The server limits every list to what this person is granted. */
 interface Person { recordId: string; familyName: string; givenName: string; birthDate: string; status: string; sourceNamespace: string }
@@ -17,7 +16,7 @@ interface ChildPage { unverifiedMeasurements?: number }
 interface MaternalReport { unverifiedEvents?: number; unverifiedNewbornLinks?: number }
 
 export function MyRecords() {
-  const { t, lang, displayName, can, capabilities } = useSession();
+  const { t, lang, can, capabilities } = useSession();
   const canId = can('identity.patients.read');
   const canChild = can('programmes.child-health.read');
   // The figures come from the maternal report, which needs its own permission: reading records alone is refused by the server.
@@ -52,7 +51,6 @@ export function MyRecords() {
 
   const reload = () => { report.reload(); people.reload(); child.reload(); maternal.reload(); };
   const items = Array.isArray(people.data?.items) ? people.data!.items! : [];
-  const dateText = new Date().toLocaleDateString(loc(lang), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const checks: { key: string; label: string; n: number; to?: string }[] = [];
   const add = (key: string, label: string, v: unknown, to?: string) => { const n = num(v); if (n) checks.push({ key, label, n, to }); };
   add('d', t('mrcKpiDuplicates'), report.data?.openCandidates, toId);
@@ -67,21 +65,13 @@ export function MyRecords() {
   return (
     <div className="mw">
       <header className="mw-head">
-        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myRecords')}</h1><p className="mc-muted mw-lead">{t('desc.myRecords')}</p></div>
-        <div className="mw-tools"><button type="button" className="mc-btn" onClick={reload}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myRecords')}</h1><p className="mc-muted mw-lead" title={t('desc.myRecords')}>{t('desc.myRecords')}</p></div>
+        <div className="mw-tools">
+        {toId && <Link className="mc-btn mc-btn--navy" to={toId}><IdCard size={20} aria-hidden="true" focusable="false" />{t('mrcActPeople')}</Link>}
+        {toChild && <Link className="mc-btn" to={toChild}><Baby size={20} aria-hidden="true" focusable="false" />{t('mrcActChild')}</Link>}
+        {toMaternal && <Link className="mc-btn" to={toMaternal}><HeartPulse size={20} aria-hidden="true" focusable="false" />{t('mrcActMaternal')}</Link>}
+         <button type="button" className="mc-btn" onClick={reload}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
       </header>
-
-      <section className="mw-hero" aria-label={t('mwWelcome')}>
-        <div className="mw-welcome">
-          <p className="mc-small">{t('mwWelcome')}</p>
-          <p className="mw-name">{displayName}</p>
-          <p className="mc-small mc-muted">{dateText}</p>
-          <p className="mc-small mc-muted">{t('mwScopeLine')}</p>
-        </div>
-        {toId && <Link className="mc-btn mc-btn--navy mw-big" to={toId}><IdCard size={20} aria-hidden="true" focusable="false" />{t('mrcActPeople')}</Link>}
-        {toChild && <Link className="mc-btn mw-big" to={toChild}><Baby size={20} aria-hidden="true" focusable="false" />{t('mrcActChild')}</Link>}
-        {toMaternal && <Link className="mc-btn mw-big" to={toMaternal}><HeartPulse size={20} aria-hidden="true" focusable="false" />{t('mrcActMaternal')}</Link>}
-      </section>
 
       {kpis.length > 0 && <KpiStrip kpis={kpis} label={t('mrcFigures')} />}
 

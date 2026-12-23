@@ -9,7 +9,6 @@ import { Icon } from '../components/icons';
 import { StatusBadge, when } from '../components/ui';
 import { useLoad } from '../components/useLoad';
 import { loc, refText } from '../format';
-import { label, ROLE_LABELS } from '../labels';
 import { paths, sidebar, type AreaDef, type AreaKey } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
@@ -90,7 +89,7 @@ function AreaCard({ a }: { a: AreaDef }) {
 
 /** The start page: the person's own dashboard, the next deadlines and every area they may open with its figures. Each block reads what the server grants this person, nothing more. */
 export function Overview() {
-  const { t, lang, capabilities, displayName, roles, can } = useSession();
+  const { t, capabilities, can } = useSession();
   const p = usePub();
   const a = useAuthText();
   const all = sidebar(capabilities);
@@ -101,19 +100,9 @@ export function Overview() {
   const count = items.length;
   const first = mine[0];
   const level = first && LEVEL[first];
-  const today = new Date().toLocaleDateString(loc(lang), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-  const names = roles.map((r) => label(ROLE_LABELS, r, lang));
   return (
-    <Page areaKey="overview" kind="workspace" title={count ? t('overviewTitle') : p('pub.naTitle')} description={count ? t('overviewBody') : undefined}>
-      <section className="ov-welcome" aria-label={t('ovWelcome')}>
-        <div className="ov-welcome-who">
-          <p className="ov-welcome-meta">{t('ovWelcome')}</p>
-          <p className="ov-welcome-name">{displayName}</p>
-          <p className="ov-welcome-meta">{names.length ? names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '') : t('noRoles')} · {today}</p>
-          {count > 0 && <p className="ov-count">{count === 1 ? t('ovCountOne') : t('ovCount', { n: String(count) })}</p>}
-        </div>
-        {homes.length > 0 && <nav className="home-go" aria-label={t('homeGo')}>{homes.map((x, i) => <Link key={x.key} className={`btn${i === 0 ? ' primary' : ''}`} to={paths.area(x.key)}><Icon name={x.icon} />{t(`nav.${x.key}` as Key)}</Link>)}</nav>}
-      </section>
+    <Page areaKey="overview" kind="workspace" title={count ? t('overviewTitle') : p('pub.naTitle')}
+      actions={homes.length > 0 && <nav className="home-go" aria-label={t('homeGo')}>{homes.map((x) => <Link key={x.key} className="btn small" to={paths.area(x.key)}><Icon name={x.icon} />{t(`nav.${x.key}` as Key)}</Link>)}</nav>}>
       {count === 0 && (
         <section className="no-access" aria-label={p('pub.naTitle')}>
           <span className="no-access-icon"><UserX size={28} aria-hidden="true" focusable="false" /></span>

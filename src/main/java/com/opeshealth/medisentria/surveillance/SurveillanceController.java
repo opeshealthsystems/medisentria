@@ -44,7 +44,7 @@ class SurveillanceController {
     @org.springframework.beans.factory.annotation.Autowired private PersonCheckService persons;
     @GetMapping("/notifications") ResponseEntity<List<SurveillanceService.NotificationView>> notifications(@AuthenticationPrincipal Jwt jwt, com.opeshealth.medisentria.foundation.ListFilter filter, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.notificationsPage(Principal.from(jwt), filter, cursor, limit).response(); }
     @GetMapping("/notifications/{id}") SurveillanceService.NotificationView notification(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.notificationDetail(Principal.from(jwt), id); }
-    @GetMapping("/report") SurveillanceService.Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report") SurveillanceService.Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to) { return service.report(Principal.from(jwt), new com.opeshealth.medisentria.foundation.ListFilter(from, to, null, null)); }
 
     @PostMapping("/episodes") EpisodeService.EpisodeView attach(@AuthenticationPrincipal Jwt jwt, @RequestBody EpisodeService.AttachCommand body) { return episodes.attach(Principal.from(jwt), body); }
     @PostMapping("/signals/{id}/split") EpisodeService.EpisodeView split(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody SplitBody body) { return episodes.split(Principal.from(jwt), id, body.episodeId(), body.reasonCode()); }
@@ -54,7 +54,7 @@ class SurveillanceController {
     @GetMapping("/episodes/{id}") EpisodeService.EpisodeView episode(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return episodes.detail(Principal.from(jwt), id); }
     @GetMapping("/episode-report") EpisodeService.EpisodeReport episodeReport(@AuthenticationPrincipal Jwt jwt) { return episodes.report(Principal.from(jwt)); }
     /** Governed aggregate CSV of the same report: gate and scope apply, then a REPORT_EXPORT audit event is appended (fail closed). */
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) { return exporter.csv(Principal.from(jwt), "surveillance-report", "disease_surveillance", () -> service.report(Principal.from(jwt))); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to) { return exporter.csv(Principal.from(jwt), "surveillance-report", "disease_surveillance", () -> service.report(Principal.from(jwt), new com.opeshealth.medisentria.foundation.ListFilter(from, to, null, null))); }
     @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
     /** Governed aggregate CSV of the same report: gate and scope apply, then a REPORT_EXPORT audit event is appended (fail closed). */
     @GetMapping("/episode-report/export") org.springframework.http.ResponseEntity<byte[]> exportEpisodeReport(@AuthenticationPrincipal Jwt jwt) { return exporter.csv(Principal.from(jwt), "surveillance-episode-report", "disease_surveillance", () -> episodes.report(Principal.from(jwt))); }

@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/reports/performance")
 class PerformanceController {
     record RegisterBody(UUID obligationId, UUID facilityRef, String period, int expectedCount, Instant dueAt) {}
-    record ReceiveBody(UUID receiptId, String reportRef, int reportedCases, String quality) {}
+    record ReceiveBody(UUID receiptId, String reportRef, int reportedCases, String quality, boolean zeroConfirmed) {}
     record TaskBody(UUID taskId, String reasonCode, String assignedTo) {}
     record CompleteBody(String evidenceRef) {}
     record VerifyBody(boolean accept) {}
@@ -36,7 +36,7 @@ class PerformanceController {
     @PostMapping("/obligations") ObligationView register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.register(Principal.from(jwt), b.obligationId(), b.facilityRef(), b.period(), b.expectedCount(), b.dueAt()); }
     @GetMapping("/obligations") ResponseEntity<List<ObligationView>> list(@AuthenticationPrincipal Jwt jwt, com.opeshealth.medisentria.foundation.ListFilter filter, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), filter, cursor, limit).response(); }
     @GetMapping("/obligations/{id}") ObligationView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
-    @PostMapping("/obligations/{id}/receipts") ObligationView receive(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReceiveBody b) { return service.receive(Principal.from(jwt), b.receiptId(), id, b.reportRef(), b.reportedCases(), b.quality()); }
+    @PostMapping("/obligations/{id}/receipts") ObligationView receive(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReceiveBody b) { return service.receive(Principal.from(jwt), b.receiptId(), id, b.reportRef(), b.reportedCases(), b.quality(), b.zeroConfirmed()); }
     @PostMapping("/obligations/{id}/tasks") ObligationView task(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody TaskBody b) { return service.assignTask(Principal.from(jwt), b.taskId(), id, b.reasonCode(), b.assignedTo()); }
     @PostMapping("/tasks/{id}/completion") ObligationView complete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CompleteBody b) { return service.completeTask(Principal.from(jwt), id, b.evidenceRef()); }
     @PostMapping("/tasks/{id}/verification") ObligationView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody VerifyBody b) { return service.verifyTask(Principal.from(jwt), id, b.accept()); }

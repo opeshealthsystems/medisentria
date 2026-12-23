@@ -75,9 +75,11 @@ class AdminReportDownloadHttpTest extends FoundationTestBase {
         jwt.sign(new RSASSASigner(KEY));
         return jwt.serialize();
     }
-    private HttpResponse<String> get(String path, UUID tenant, String subject) throws Exception {
-        return HTTP.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1" + path)).timeout(Duration.ofSeconds(20))
-            .header("Authorization", "Bearer " + token(tenant, subject)).build(), HttpResponse.BodyHandlers.ofString());
+    private HttpResponse<String> get(String path, UUID tenant, String subject) throws Exception { return get(path, tenant, subject, "recipient:synthetic"); }
+    private HttpResponse<String> get(String path, UUID tenant, String subject, String recipient) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/v1" + path)).timeout(Duration.ofSeconds(20));
+        if (recipient != null) request.header(ReportExporter.RECIPIENT, recipient);
+        return HTTP.send(request.header("Authorization", "Bearer " + token(tenant, subject)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     static Stream<Arguments> reports() {
@@ -122,6 +124,26 @@ class AdminReportDownloadHttpTest extends FoundationTestBase {
         assertTrue(response.headers().firstValue("Content-Disposition").orElse("").contains(name + ".csv"));
         assertTrue(response.body().startsWith("field,value\n"));
         assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT' and decision='ALLOW' and resource_ref=? and actor=?", t, name, reader));
+    }
+
+    @Test void fileSaysWhoReceivesItAndOnlyThePeriodTheReportUsed() throws Exception {
+        UUID t = UUID.randomUUID();
+        String officer = subject("officer"), analyst = subject("analyst");
+        grant(t, officer, "surveillance_officer", "disease_surveillance"); grant(t, analyst, "analyst", "facility_performance");
+        assertEquals(422, get("/surveillance/report/export", t, officer, null).statusCode(), "nobody named");
+        assertEquals(422, get("/surveillance/report/export", t, officer, "two words").statusCode());
+        String all = get("/surveillance/report/export", t, officer).body();
+        assertTrue(all.contains("\"about.recipient\",\"recipient:synthetic\"") && all.contains("\"about.scope\",\"Whole organisation\"") && all.contains("None chosen"), all);
+        String month = get("/surveillance/report/export?from=2026-11-01&to=2026-11-30", t, officer).body();
+        assertTrue(month.contains("\"about.period.from\",\"2026-11-01\"") && month.contains("\"about.period.to\",\"2026-11-30\""), month);
+        String ignored = get("/surveillance/episode-report/export?from=2026-11-01", t, officer).body();
+        assertTrue(ignored.contains("\"about.period\",\"All dates\"") && !ignored.contains("2026-11-01"), "a parameter the report ignores is never claimed: " + ignored);
+        assertEquals(400, get("/surveillance/report/export?from=2026-11-30&to=2026-11-01", t, officer).statusCode());
+        String performance = get("/reports/facility-performance/report/export?period=2026-10", t, analyst).body();
+        assertTrue(performance.contains("\"about.period\",\"2026-10\"") && performance.contains("No approved rule in force"), performance);
+        String register = subject("steward"); grant(t, register, "registry_steward", "registry_management");
+        assertTrue(get("/foundation/facilities/export", t, register).body().startsWith("# report: facility-register\n# recipient: recipient:synthetic\n"));
+        assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT_RECIPIENT' and reason_code='FACILITY-REGISTER'", t));
     }
 
     private static String file(String controller, Object report) throws Exception {

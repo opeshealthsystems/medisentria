@@ -38,14 +38,18 @@ class OperationsReportExportIntegrationTest extends FoundationTestBase {
         UUID a = UUID.randomUUID(), b = UUID.randomUUID();
         String reader = subject("reader"), other = subject("other"), outsider = subject("none"), wrongRole = subject("wrong");
         grant(a, reader, role, purpose); grant(b, other, role, purpose); grant(a, wrongRole, "auditor", purpose);
-        var r = exporter.csv(principal(a, reader), name, purpose, () -> report.apply(principal(a, reader)));
+        var r = exporter.csv(principal(a, reader), name, purpose, "recipient:synthetic", () -> report.apply(principal(a, reader)));
         String csv = new String(r.getBody(), StandardCharsets.UTF_8);
         assertTrue(csv.startsWith("field,value\n"), name);
+        for (String part : new String[] { "\"about.recipient\",\"recipient:synthetic\"", "about.scope", "about.definitionVersion", "about.dataAsOf", "about.period" }) assertTrue(csv.contains(part), name + " says " + part);
+        assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT_RECIPIENT' and resource_ref='recipient:synthetic' and reason_code=? and actor=?", a, name.toUpperCase(java.util.Locale.ROOT), reader));
+        assertThrows(com.opeshealth.medisentria.foundation.FoundationExceptions.Rejected.class, () -> exporter.csv(principal(a, reader), name, purpose, () -> report.apply(principal(a, reader))), name + ": a file for nobody in particular is refused");
+        assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT' and decision='ALLOW'", a), name + ": the refused file is not recorded as exported");
         assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT' and decision='ALLOW' and resource_ref=? and actor=?", a, name, reader));
-        exporter.csv(principal(b, other), name, purpose, () -> report.apply(principal(b, other)));
+        exporter.csv(principal(b, other), name, purpose, "recipient:synthetic", () -> report.apply(principal(b, other)));
         assertEquals(0, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT' and actor=?", a, other), name + ": another tenant's export never lands in this tenant");
         for (String who : new String[] { outsider, wrongRole }) {
-            assertThrows(RuntimeException.class, () -> exporter.csv(principal(a, who), name, purpose, () -> report.apply(principal(a, who))), name + ": denied without a report role");
+            assertThrows(RuntimeException.class, () -> exporter.csv(principal(a, who), name, purpose, "recipient:synthetic", () -> report.apply(principal(a, who))), name + ": denied without a report role");
             assertEquals(0, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT' and actor=?", a, who));
         }
         return csv;
@@ -90,7 +94,7 @@ class OperationsReportExportIntegrationTest extends FoundationTestBase {
             Jwt jwt = Jwt.withTokenValue("t").header("alg", "none").subject(who).claim("tenant_id", tenant.toString()).claim("facility_id", FACILITY.toString()).claim("amr", List.of("mfa")).build();
             Object[] args = new Object[m.getParameterCount()];
             args[0] = jwt;
-            if (args.length > 1) args[1] = "2026-01";
+            if (args.length > 1 && m.getParameters()[1].getName().equals("period")) args[1] = "2026-01";
             m.setAccessible(true);
             var refused = assertThrows(java.lang.reflect.InvocationTargetException.class, () -> m.invoke(context.getBean(type), args), endpoint);
             assertTrue(refused.getCause().getClass().getName().contains("medisentria.foundation"), endpoint + ": " + refused.getCause());

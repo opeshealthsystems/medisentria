@@ -33,8 +33,6 @@ class MalariaController {
     @PostMapping("/records/{id}/reconciliation") MalariaService.RecordView reconcile(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReconcileBody b) { return service.reconcile(Principal.from(jwt), b.reconciliationId(), id, b.decision(), b.relatedRecordId(), b.reasonCode()); }
     @GetMapping("/eligible-episodes") List<MalariaService.Eligible> eligible(@AuthenticationPrincipal Jwt jwt) { return service.eligible(Principal.from(jwt)); }
     @GetMapping("/report") MalariaService.Dashboard report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<String> exportReport(@AuthenticationPrincipal Jwt jwt) {
-        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"report.csv\"").header("Cache-Control", "no-store")
-            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportCsv(Principal.from(jwt)));
-    }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) { return exporter.text(Principal.from(jwt), "malaria-report", "malaria_programme", () -> service.exportCsv(Principal.from(jwt))); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

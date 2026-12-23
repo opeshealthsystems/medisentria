@@ -342,6 +342,24 @@ public class ImmunisationService {
         return Keyset.ofIds(db, "imm_person", "person_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, id -> person(p, id));
     }
 
+    /** What a dose follow-up can be filtered by. */
+    static final Set<String> FOLLOW_UP = Set.of("OVERDUE", "DUE", "NOT_YET_DUE", "GIVEN", "UNKNOWN_HISTORY", "WAITING_PREVIOUS_DOSE");
+
+    /**
+     * People narrowed by the day they were registered, a dose follow-up status (someone with at least one dose in that status) and a part of either name.
+     * The filter holds a name, so it must reach the server in a request body, never in a URL.
+     */
+    @Transactional(readOnly = true)
+    public Keyset.Page<PersonView> searchPeople(Principal p, ListFilter filter, String cursor, Integer limit) {
+        gate.require(p, "IMMUNISATION_PERSON_LIST", READ);
+        if (filter.status() != null) Check.in(filter.status(), FOLLOW_UP, "status");
+        List<Object> binds = new ArrayList<>(Arrays.asList(filter.search(), filter.search()));
+        binds.addAll(Arrays.asList(filter.periodBinds()));
+        java.util.function.BiFunction<String, Integer, Keyset.Page<PersonView>> raw = (c, n) -> Keyset.ofIds(db, "imm_person", "person_id", "created_at",
+            " and (?::text is null or position(? in lower(given_name||' '||family_name||' '||given_name))>0)" + ListFilter.period("created_at"), p.scope().tenantId(), binds.toArray(), c, n, id -> person(p, id));
+        return filter.status() == null ? raw.apply(cursor, limit) : Keyset.filled(cursor, limit, raw, v -> v.followUp().stream().anyMatch(f -> f.status().equals(filter.status())));
+    }
+
     /** Dose follow-up status of a registered person, for in-process composition (child health). The caller enforces its own authorisation. Empty when the person is unknown in this tenant. */
     @Transactional(readOnly = true)
     public Optional<List<FollowUp>> followUpFor(Principal p, UUID personId) {

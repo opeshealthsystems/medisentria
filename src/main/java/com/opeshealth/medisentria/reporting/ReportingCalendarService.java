@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * MS-36 reporting calendar: one approved rule for the reports every active facility owes, instead of adding facilities month by month. The person who proposes a rule cannot approve it.
- * Opening a month registers what is missing and never changes what is already there, so it can be repeated when a facility is activated later. Facilities that are not active owe nothing.
+ * Opening a month registers what is missing and never changes what is already there, so it can be repeated when a facility is activated later. A facility that was closed by the end of the month owes nothing for it.
  */
 @Service
 @org.springframework.context.annotation.DependsOn("runtimeDatabaseGuard")
@@ -77,7 +77,7 @@ public class ReportingCalendarService {
     /** The end of the due day in the country's own time zone. */
     static Instant dueAt(YearMonth month, int dueDays, ZoneId zone) { return month.atEndOfMonth().plusDays(dueDays + 1L).atStartOfDay(zone).toInstant().minusSeconds(1); }
 
-    /** Registers the month's expected reports for every active facility that has none yet. */
+    /** Registers the month's expected reports for every facility that owes one (open at the end of the month, see PerformanceService.OWES) and has none yet. */
     @Transactional
     public Opening open(Principal p, String period) {
         gate.require(p, "REPORTING_CALENDAR_OPEN", PROPOSE);
@@ -92,7 +92,7 @@ public class ReportingCalendarService {
         RuleView rule = inForce.getFirst();
         Instant due = dueAt(month, rule.dueDays(), zone);
         int created = 0, there = 0;
-        for (PerformanceService.Facility f : performance.eligibleFacilities(p)) {
+        for (PerformanceService.Facility f : performance.owing(p, period)) {
             int n = db.update("insert into perf_obligation(tenant_id,obligation_id,facility_ref,period,expected_count,due_at,registered_by) values (?,?,?,?,?,?,?) on conflict (tenant_id,facility_ref,period) do nothing",
                 t, UUID.randomUUID(), f.facilityRef(), period, rule.expectedCount(), java.sql.Timestamp.from(due), p.actor());
             if (n == 1) created++; else there++;

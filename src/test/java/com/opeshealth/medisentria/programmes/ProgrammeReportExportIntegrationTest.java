@@ -21,13 +21,13 @@ class ProgrammeReportExportIntegrationTest extends FoundationTestBase {
         UUID a = UUID.randomUUID(), b = UUID.randomUUID();
         String reader = subject("reader"), other = subject("other"), outsider = subject("none"), wrongRole = subject("wrong");
         grant(a, reader, role, purpose); grant(b, other, role, purpose); grant(a, wrongRole, "auditor", purpose);
-        ResponseEntity<byte[]> r = exporter.csv(principal(a, reader), name, purpose, () -> report.apply(principal(a, reader)));
+        ResponseEntity<byte[]> r = exporter.csv(principal(a, reader), name, purpose, "recipient:synthetic", () -> report.apply(principal(a, reader)));
         assertFalse(new String(r.getBody(), StandardCharsets.UTF_8).isBlank(), name + ": the CSV has content");
         assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT' and decision='ALLOW' and resource_ref=? and actor=?", a, name, reader));
-        exporter.csv(principal(b, other), name, purpose, () -> report.apply(principal(b, other)));
+        exporter.csv(principal(b, other), name, purpose, "recipient:synthetic", () -> report.apply(principal(b, other)));
         assertEquals(0, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT' and actor=?", a, other), name + ": another tenant's export never lands in this tenant");
         for (String who : new String[] { outsider, wrongRole }) {
-            assertThrows(RuntimeException.class, () -> exporter.csv(principal(a, who), name, purpose, () -> report.apply(principal(a, who))), name + ": denied without a report role");
+            assertThrows(RuntimeException.class, () -> exporter.csv(principal(a, who), name, purpose, "recipient:synthetic", () -> report.apply(principal(a, who))), name + ": denied without a report role");
             assertEquals(0, adminCount("select count(*) from audit_event where tenant_id=? and action='REPORT_EXPORT' and actor=?", a, who));
         }
     }

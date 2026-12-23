@@ -29,9 +29,7 @@ class HivController {
     @PostMapping("/records/{id}/follow-up") HivService.RecordView followUp(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody FollowUpBody b) { return service.assignFollowUp(Principal.from(jwt), id, b.assignmentId(), b.assignee(), b.dueOn(), b.reasonCode()); }
     @GetMapping("/eligible-episodes") List<HivService.Eligible> eligible(@AuthenticationPrincipal Jwt jwt) { return service.eligible(Principal.from(jwt)); }
     @GetMapping("/report") HivService.Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<String> exportReport(@AuthenticationPrincipal Jwt jwt) {
-        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"report.csv\"").header("Cache-Control", "no-store")
-            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportCsv(Principal.from(jwt)));
-    }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) { return exporter.text(Principal.from(jwt), "hiv-report", HivService.PURPOSE_NAME, () -> service.exportCsv(Principal.from(jwt))); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
     @GetMapping("/facilities") List<ProgrammeFacility.Option> facilities(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "0") int page) { return service.facilityOptions(Principal.from(jwt), page); }
 }

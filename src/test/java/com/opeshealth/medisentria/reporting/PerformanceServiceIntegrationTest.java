@@ -48,6 +48,39 @@ class PerformanceServiceIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Denied.class, () -> svc.register(c.as(c.admin()), UUID.randomUUID(), active, "2026-10", 1, due), "a facility administrator does not register obligations");
     }
 
+    /** A closed facility owes nothing for the month it closed in or later ones, and goes on owing the months before. */
+    @Test void closureCountsFromTheMonthItHappened() {
+        Ctx c = ctx();
+        String decider = subject("dec"); grant(c.tenant(), decider, "district_officer", "facility_performance");
+        UUID open = facility(c, "SYN-O", false), closed = facility(c, "SYN-C", false), back = facility(c, "SYN-B", false);
+        for (UUID f : new UUID[] { open, closed, back }) at(c, f, "ACTIVATED", "2025-12-01");
+        at(c, closed, "SUSPENDED", "2026-03-15"); at(c, back, "SUSPENDED", "2026-02-10"); at(c, back, "ACTIVATED", "2026-03-20");
+        UUID rule = UUID.randomUUID();
+        calendar.propose(c.as(c.district()), new ReportingCalendarService.RuleCommand(rule, "2026-01", 1, 10, "order:synthetic"));
+        calendar.decide(c.as(decider), rule, "APPROVE", "approval:synthetic");
+        assertEquals(3, calendar.open(c.as(c.district()), "2026-01").created());
+        assertEquals(2, calendar.open(c.as(c.district()), "2026-02").created(), "closed at the end of February: not owed");
+        assertEquals(2, calendar.open(c.as(c.district()), "2026-03").created(), "reopened before the end of March");
+        assertEquals(java.util.Set.of("SYN-O", "SYN-C"), svc.report(c.as(c.analyst()), "2026-02").rows().stream().map(Row::officialCode).collect(java.util.stream.Collectors.toSet()), "February stays owed by a facility that closed in March");
+        assertEquals(0, svc.report(c.as(c.analyst()), "2026-02").excludedIneligible());
+        assertThrows(FoundationExceptions.Rejected.class, () -> obligation(c, closed, "2026-04", 1, past()));
+        var late = svc.list(c.as(c.analyst())).stream().filter(o -> o.period().equals("2026-02") && o.officialCode().equals("SYN-C")).findFirst().orElseThrow();
+        assertTrue(late.eligible());
+        assertEquals(1, svc.receive(c.as(c.admin()), UUID.randomUUID(), late.obligationId(), "report:late", 2, "COMPLETE").receipts().size(), "the outstanding February report can still arrive");
+    }
+    @Autowired ReportingCalendarService calendar;
+    private void at(Ctx c, UUID f, String state, String day) { adminSql("insert into facility_event(tenant_id,facility_ref,revision,state,actor,occurred_at) values (?,?,1,?,'fixture',?::timestamptz)", c.tenant(), f, state, day + " 12:00:00+01"); }
+
+    @Test void zeroCasesMustBeStatedNotAssumed() {
+        Ctx c = ctx();
+        var o = obligation(c, facility(c, "SYN-Z", true), "2026-10", 2, future());
+        assertThrows(FoundationExceptions.Rejected.class, () -> svc.receive(c.as(c.admin()), UUID.randomUUID(), o.obligationId(), "report:z-1", 0, "COMPLETE", false));
+        assertEquals(1, denials(c.tenant(), "ZERO_NOT_CONFIRMED"));
+        assertTrue(svc.detail(c.as(c.admin()), o.obligationId()).receipts().isEmpty(), "nothing was recorded");
+        assertEquals(Boolean.TRUE, svc.receive(c.as(c.admin()), UUID.randomUUID(), o.obligationId(), "report:z-1", 0, "COMPLETE", true).receipts().getFirst().zeroConfirmed());
+        assertNull(svc.receive(c.as(c.admin()), UUID.randomUUID(), o.obligationId(), "report:z-2", 3, "COMPLETE", false).receipts().getLast().zeroConfirmed());
+    }
+
     @Test void completenessTimelinessAndNoReportIsNeverZero() { // MS-36-T02
         Ctx c = ctx();
         UUID a = facility(c, "SYN-A", true), b = facility(c, "SYN-B", true), d = facility(c, "SYN-D", true), gone = facility(c, "SYN-G", true);
@@ -56,7 +89,7 @@ class PerformanceServiceIntegrationTest extends FoundationTestBase {
         var od = obligation(c, d, "2026-10", 1, past()); // never reports
         var og = obligation(c, gone, "2026-10", 1, future());
         // Facility A sends one of two reports (late, because the due date has passed) and one of them says zero cases explicitly.
-        var r1 = svc.receive(c.as(c.admin()), UUID.randomUUID(), oa.obligationId(), "report:a-1", 0, "COMPLETE");
+        var r1 = svc.receive(c.as(c.admin()), UUID.randomUUID(), oa.obligationId(), "report:a-1", 0, "COMPLETE", true);
         assertEquals("INCOMPLETE", r1.status()); assertEquals(0, r1.receipts().getFirst().reportedCases()); assertFalse(r1.receipts().getFirst().onTime());
         assertThrows(FoundationExceptions.Conflict.class, () -> svc.receive(c.as(c.admin()), UUID.randomUUID(), oa.obligationId(), "report:a-1", 5, "COMPLETE"), "the same report is never counted twice");
         var r2 = svc.receive(c.as(c.admin()), UUID.randomUUID(), oa.obligationId(), "report:a-2", 4, "COMPLETE");

@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.foundation.identity;
 
+import com.opeshealth.medisentria.foundation.ListFilter;
 import com.opeshealth.medisentria.foundation.Principal;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -29,14 +30,8 @@ class IdentityController {
             @RequestParam(required = false) java.time.Instant to, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) {
         return service.eventsPage(Principal.from(jwt), from, to, cursor, limit).response();
     }
-    @GetMapping(value = "/report/export", produces = "text/csv") org.springframework.http.ResponseEntity<String> export(@AuthenticationPrincipal Jwt jwt,
-            @RequestParam(required = false) java.time.Instant from, @RequestParam(required = false) java.time.Instant to) {
-        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=account-security-events.csv")
-            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportCsv(Principal.from(jwt), from, to));
-    }
-    @GetMapping("/accounts") IdentityService.AccountPage accounts(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status,
-            @RequestParam(required = false) String search, @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "50") int limit) {
-        return service.accounts(Principal.from(jwt), status, search, cursor, limit);
+    @GetMapping("/accounts") IdentityService.AccountPage accounts(@AuthenticationPrincipal Jwt jwt, ListFilter filter, @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "50") int limit) {
+        return service.accounts(Principal.from(jwt), filter, cursor, limit);
     }
     @GetMapping("/accounts/{subject}") IdentityService.AccountDetail account(@AuthenticationPrincipal Jwt jwt, @PathVariable String subject) { return service.account(Principal.from(jwt), subject); }
 }

@@ -34,7 +34,7 @@ public final class ReportCsv {
 
     public static ResponseEntity<byte[]> response(String filename, Object report, Map<String, String> about) { return file(filename, toCsv(report, about)); }
     public static ResponseEntity<byte[]> response(String filename, Object report) { return file(filename, toCsv(report)); }
-    private static ResponseEntity<byte[]> file(String filename, String csv) {
+    static ResponseEntity<byte[]> file(String filename, String csv) {
         if (!filename.matches("[a-z0-9-]{1,60}")) throw new IllegalArgumentException("Invalid export name");
         return ResponseEntity.ok()
             .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))

@@ -1,5 +1,5 @@
 plugins { id 'java-library' }
-java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
 repositories { mavenCentral() }
 dependencies {
     api platform('org.springframework.boot:spring-boot-dependencies:4.0.11')

@@ -47,9 +47,9 @@ export const cellBars = (cells: Protected[] | undefined, name: (c: string) => st
   (cells ?? []).map((c) => ({ name: name(c.indicator), value: c.suppressed ? null : c.value, word: c.suppressed ? withheld : undefined, act: act.includes(c.indicator) }));
 
 /** Figures that come from what the page itself has read (areas without a report). */
-export function Figures({ items }: { items: { label: string; value: number | null; tone?: 'info' | 'warning' | 'danger' | 'success' }[] }) {
+export function Figures({ items }: { items: { label: string; value: number | null; /** What to say when there is no exact figure. */ word?: string; tone?: 'info' | 'warning' | 'danger' | 'success' }[] }) {
   const { t, lang } = useSession();
-  return <ul className="dash-headline area-strip" aria-label={t('dashHeadline')}>{items.map((x) => <li key={x.label}><KpiCard label={x.label} value={x.value === null ? '' : x.value.toLocaleString(loc(lang))} unavailable={x.value === null ? t('areas.NO_DATA') : undefined} tone={x.value === null ? 'neutral' : x.value === 0 && x.tone !== 'info' ? 'success' : x.tone ?? 'info'} /></li>)}</ul>;
+  return <ul className="dash-headline area-strip" aria-label={t('dashHeadline')}>{items.map((x) => <li key={x.label}><KpiCard label={x.label} value={x.value === null ? '' : x.value.toLocaleString(loc(lang))} unavailable={x.value === null ? x.word ?? t('areas.NO_DATA') : undefined} tone={x.value === null ? 'neutral' : x.value === 0 && x.tone !== 'info' ? 'success' : x.tone ?? 'info'} /></li>)}</ul>;
 }
 
 /** The facts of one record in a compact grid across the page. Empty facts are left out by the caller, never shown as zero. */
@@ -91,21 +91,21 @@ export interface Chip<T> { value: string; label: string; test: (r: T) => boolean
  * A working list: chips and a search over the rows read so far, fifteen rows first, then "Show more" (which also asks the server for its next page).
  * Counts are shown on the chips only when every row is here, so a count is never a part passed off as the whole.
  */
-export function WorkList<T>({ list, caption, head, row, chips, text, searchLabel, emptyTitle, emptyText, action, filtered = false, numeric, remote }: {
+export function WorkList<T>({ list, caption, head, row, chips, text, searchLabel, emptyTitle, emptyText, action, filtered = false, numeric, remote, chip: kept, onChip }: {
   list: Omit<PagedList<T>, 'head'> & { head?: unknown }; caption: string; head: string[]; row: (r: T) => ReactNode[]; chips?: Chip<T>[]; text?: (r: T) => string; searchLabel?: string;
-  emptyTitle: string; emptyText?: string; action?: ReactNode; /** The server narrows the list: choices and search are sent with it, and what is shown is everything it returned. */ remote?: Remote; /** The server already applied filters: an empty answer means "nothing matches". */ filtered?: boolean; numeric?: number[];
+  emptyTitle: string; emptyText?: string; action?: ReactNode; /** The server narrows the list: choices and search are sent with it, and what is shown is everything it returned. */ remote?: Remote; /** The choice kept by the page, for example in the address. */ chip?: string; onChip?: (v: string) => void; /** The server already applied filters: an empty answer means "nothing matches". */ filtered?: boolean; numeric?: number[];
 }) {
   const { t } = useSession();
   const [ownChip, setChip] = useState('');
   const [q, setQ] = useState('');
-  const chip = remote ? remote.show : ownChip;
+  const chip = remote ? remote.show : kept ?? ownChip;
   const [n, setN] = useState(STEP);
   const all = Array.isArray(list.data) ? list.data : [];
   const test = chips?.find((c) => c.value === chip)?.test;
   const wanted = q.trim().toLowerCase();
   const hits = remote ? all : all.filter((r) => (!test || test(r)) && (!wanted || !text || text(r).toLowerCase().includes(wanted)));
   const shown = remote ? hits : hits.slice(0, n);
-  const pick = (v: string) => { if (remote) remote.set({ show: v }); else setChip(v); setN(STEP); };
+  const pick = (v: string) => { if (remote) remote.set({ show: v }); else if (onChip) onChip(v); else setChip(v); setN(STEP); };
   const more = remote ? list : { hasMore: hits.length > n || list.hasMore, loadingMore: list.loadingMore, refreshing: list.refreshing, moreError: list.moreError,
     loadMore: () => { setN(n + STEP); if (hits.length < n + STEP && list.hasMore) list.loadMore(); } };
   const whole = !list.hasMore && !remote;

@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, FilterBar, Notice } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { AreaStrip, Entry } from '../components/AreaBoard';
+import { Bars, Clip, Facts, NextStep, Person, useAreaReport, useDay, WorkList } from '../components/Programme';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { refText } from '../format';
 import { ExportCsv } from '../components/ExportCsv';
 
 interface EventView { kind: string; ref: string | null; actor: string; at: string }
@@ -28,45 +31,58 @@ const tone = (s: string) => (s === 'REVIEWED' ? 'success' : s === 'RETURNED' ? '
 function TStatus({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`chws.${s}` as Key)} tone={tone(s)} />; }
 const lag = (s: number | null, none: string) => (s == null ? none : s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`);
 
+/** Not visited and the date has passed. */
+const late = (x: Task) => x.status === 'ASSIGNED' && x.dueDate < new Date().toLocaleDateString('en-CA');
+/** The next allowed step of a visit; an urgent referral always comes first. */
+const nextStep = (x: Task): Key => ((x.referrals ?? []).some((r) => !r.acknowledged) ? 'pgx.chwReferral' : x.status === 'VISITED' ? 'pgx.chwReview' : x.status === 'RETURNED' ? 'pgx.chwCorrect' : x.status === 'ASSIGNED' ? 'pgx.chwVisit' : 'pgx.nothing');
+
 export function CommunityHealthWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
   const [filter, setFilter] = useState({ status: '', search: '' });
   const [applied, setApplied] = useState(filter);
-  const list = usePagedList<Task>(`${A}/tasks?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`);
+  const list = usePagedList<Task>(`${A}/tasks?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`, 25);
+  const report = useAreaReport<Rep>('communityHealthWorkers');
+  const day = useDay();
   const assign = useAction();
   const [f, setF] = useState({ workerId: '', catchmentRef: '', householdLink: '', dueDate: '' });
   const doAssign = async () => { const taskId = key.forContent(f); const v = await assign.run(() => api<Task>('POST', `${A}/tasks`, { taskId, ...f })); if (v) { key.done(); nav(paths.record('communityHealthWorkers', v.taskId)); } };
   return (
     <Page areaKey="communityHealthWorkers" kind="workspace" title={t('nav.communityHealthWorkers')} description={t('desc.communityHealthWorkers')}>
-      <Notice kind="info" role="note">{t('chwNote')}</Notice>
-      {can('community.health-workers.assign') && (
-        <Section title={t('chwAssign')}>
+      <AreaStrip areaKey="communityHealthWorkers" />
+      {report && <div className="pg-cols">
+        <Section title={t('pgx.chwVisits')}><Bars label={t('pgx.chwVisits')} bars={[{ name: t('chws.ASSIGNED'), value: report.assigned }, { name: t('chwrOverdue'), value: report.overdue, act: true }, { name: t('chwrVisits'), value: report.visitsCompleted }, { name: t('chws.RETURNED'), value: report.returned }, { name: t('chws.REVIEWED'), value: report.reviewed }]} /></Section>
+        <Section title={t('chwReferrals')}><Bars label={t('chwReferrals')} bars={[{ name: t('chwReferrals'), value: report.referrals }, { name: t('chwAcknowledged'), value: report.referralsAcknowledged }, { name: t('chwAwaiting'), value: report.referralsUnacknowledged, act: true }, { name: t('chwrFallback'), value: report.referralsByFallback }]} /></Section>
+      </div>}
+      <Section title={t('chwList')}>
+        <FilterBar onSubmit={(e) => { e.preventDefault(); setApplied(filter); }}>
+          <Field label={t('status')}>{(id) => <select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}><option value="">{t('chwAny')}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`chws.${s}` as Key)}</option>)}</select>}</Field>
+          <Field label={t('chwSearch')}>{(id) => <input id={id} value={filter.search} maxLength={100} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />}</Field>
+          <div className="row-actions"><button type="submit" className="btn small">{t('chwFilterDo')}</button></div>
+        </FilterBar>
+        <WorkList list={list} caption={t('chwList')} filtered={!!(applied.status || applied.search)} emptyTitle={t('pgx.chwNone')} emptyText={t('pgx.chwNoneSay')}
+          head={[t('chwHousehold'), t('chwCatchment'), t('chwWorker'), t('chwDue'), t('status'), t('chwReferrals'), t('pgx.next'), t('actions')]}
+          row={(x) => { const open = (x.referrals ?? []).filter((r) => !r.acknowledged).length; return [<strong key="h">{refText(x.householdLink)}</strong>, refText(x.catchmentRef), <Person key="w">{x.workerRef}</Person>, day(x.dueDate),
+            late(x) ? <StatusBadge key="s" text={t('pgx.chwLate')} tone="danger" /> : <TStatus key="s" s={x.status} />, open > 0 ? <StatusBadge key="r" text={`${t('chwAwaiting')}: ${open}`} tone="danger" /> : (x.referrals ?? []).length > 0 ? t('chwAcknowledged') : '—', t(nextStep(x)),
+            <Link key={x.taskId} className="btn small" to={paths.record('communityHealthWorkers', x.taskId)}>{t('openRecord')}</Link>]; }} />
+        <p className="muted pg-note">{t('chwNote')}</p>
+      </Section>
+      {can('community.health-workers.assign') && <Entry title={t('chwAssign')}>
           <Form busy={assign.busy} submitLabel={t('chwAssignDo')} onSubmit={doAssign}>
             <Field label={t('chwWorker')}>{(id) => <input id={id} value={f.workerId} onChange={(e) => setF({ ...f, workerId: e.target.value })} required pattern={UUIDP} />}</Field>
             <Field label={t('chwCatchment')}>{(id) => <input id={id} value={f.catchmentRef} onChange={(e) => setF({ ...f, catchmentRef: e.target.value })} required pattern={REF} />}</Field>
             <Field label={t('chwHousehold')}>{(id) => <input id={id} value={f.householdLink} onChange={(e) => setF({ ...f, householdLink: e.target.value })} required pattern={REF} />}</Field>
             <Field label={t('chwDue')}>{(id) => <input id={id} type="date" value={f.dueDate} onChange={(e) => setF({ ...f, dueDate: e.target.value })} required />}</Field>
           </Form>{assign.status}
-        </Section>)}
-      <Section title={t('chwList')}>
-        <Form busy={false} submitLabel={t('chwFilterDo')} onSubmit={async () => setApplied(filter)}>
-          <Field label={t('status')}>{(id) => <select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}><option value="">{t('chwAny')}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`chws.${s}` as Key)}</option>)}</select>}</Field>
-          <Field label={t('chwSearch')}>{(id) => <input id={id} value={filter.search} maxLength={100} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />}</Field>
-        </Form>
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('chwNone')}</p> : (
-          <Table paged caption={t('chwList')} head={[t('chwCatchment'), t('chwHousehold'), t('chwDue'), t('status'), t('chwReferrals'), t('actions')]}
-            rows={rows.map((x) => [x.catchmentRef, x.householdLink, x.dueDate, <TStatus key="s" s={x.status} />, String((x.referrals ?? []).filter((r) => !r.acknowledged).length),
-              <Link key={x.taskId} className="btn small" to={paths.record('communityHealthWorkers', x.taskId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
-      </Section>
+      </Entry>}
     </Page>
   );
 }
 
 export function CommunityHealthRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
+  const day = useDay();
   const enc = encodeURIComponent(id ?? '');
   const w = useLoad(() => api<Task>('GET', `${A}/tasks/${enc}`), [id]);
   const step = useAction();
@@ -86,53 +102,48 @@ export function CommunityHealthRecordPage({ id }: { id?: string }) {
   };
   const worker = can('community.health-workers.capture'), referrer = can('community.health-workers.refer'), supervisor = can('community.health-workers.review');
   return (
-    <Page areaKey="communityHealthWorkers" kind="record" title={t('recordTitle', { area: t('nav.communityHealthWorkers') })} recordLabel={v ? v.householdLink : undefined}>
+    <Page areaKey="communityHealthWorkers" kind="record" title={t('recordTitle', { area: t('nav.communityHealthWorkers') })} recordLabel={v ? refText(v.householdLink) : undefined}>
       <Async load={w}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.catchmentRef} · ${v.householdLink}`}>
+        <Section title={`${refText(v.catchmentRef)} · ${refText(v.householdLink)}`}>
           {(v.referrals ?? []).some((r) => !r.acknowledged) && <Notice kind="warning" role="status">{t('chwOpenReferral')}</Notice>}
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><TStatus s={v.status} /></dd>
-            <dt>{t('chwWorker')}</dt><dd>{v.workerRef}</dd>
-            <dt>{t('chwDue')}</dt><dd>{v.dueDate}</dd>
-            <dt>{t('chwVisitTime')}</dt><dd>{v.visitTime ? when(v.visitTime, lang) : '—'}</dd>
-            <dt>{t('chwOutcome')}</dt><dd>{v.outcomeCode ? t(`chwo.${v.outcomeCode}` as Key) : '—'}</dd>
-            <dt>{t('chwSyncLag')}</dt><dd>{lag(v.syncLagSeconds, '—')}</dd>
-            <dt>{t('chwReviewedBy')}</dt><dd>{v.reviewedBy ?? '—'}</dd>
-          </dl>
+          <Facts items={[[t('status'), late(v) ? <StatusBadge key="s" text={t('pgx.chwLate')} tone="danger" /> : <TStatus key="s" s={v.status} />], [t('chwDue'), day(v.dueDate)], [t('chwWorker'), <Person key="w">{v.workerRef}</Person>], [t('chwVisitTime'), v.visitTime ? when(v.visitTime, lang) : '—'],
+            [t('chwOutcome'), v.outcomeCode ? t(`chwo.${v.outcomeCode}` as Key) : '—'], [t('chwSyncLag'), lag(v.syncLagSeconds, '—')], [t('chwReviewedBy'), <Person key="r">{v.reviewedBy}</Person>]]} />
+          <NextStep>{t(nextStep(v))}</NextStep>
         </Section>
-        <Section title={t('chwRefer')}>
-          <p className="muted">{t('chwReferHelp')}</p>
-          {(v.referrals ?? []).length > 0 && (
-            <Table caption={t('chwReferrals')} head={[t('chwReferralRef'), t('chwChannel'), t('status'), t('actions')]}
-              rows={(v.referrals ?? []).map((r) => [r.referralRef, t(`chwc.${r.channel}` as Key), <StatusBadge key="a" text={r.acknowledged ? t('chwAcknowledged') : t('chwAwaiting')} tone={r.acknowledged ? 'success' : 'danger'} />,
-                supervisor && !r.acknowledged ? <button key="b" className="btn small" disabled={step.busy} onClick={() => post('referrals/acknowledge', { referralRef: r.referralRef })}>{t('chwAcknowledgeDo')}</button> : '—'])} />)}
-          {referrer && (
-            <Form busy={step.busy} submitLabel={t('chwReferDo')} onSubmit={() => post('referrals', rf)}>
-              <Field label={t('chwReferralRef')}>{(fid) => <input id={fid} value={rf.referralRef} onChange={(e) => setRf({ ...rf, referralRef: e.target.value })} required pattern={REF} />}</Field>
-              <Field label={t('chwChannel')}>{(fid) => <select id={fid} value={rf.channel} onChange={(e) => setRf({ ...rf, channel: e.target.value })}>{CHANNELS.map((c) => <option key={c} value={c}>{t(`chwc.${c}` as Key)}</option>)}</select>}</Field>
-            </Form>)}
-        </Section>
-        {worker && (v.status === 'ASSIGNED' || v.status === 'RETURNED') && (
-          <Section title={t('chwCapture')}>
-            <p className="muted">{t('chwCaptureHelp')}</p>
-            <Form busy={step.busy} submitLabel={t('chwCaptureDo')} onSubmit={capture}>
-              <Field label={t('chwSignedRecord')} hint={t('chwSignedHint')}>{(fid) => <textarea id={fid} rows={6} value={signed} onChange={(e) => setSigned(e.target.value)} required />}</Field>
-            </Form>
-            {signedError && <p role="alert" className="error">{signedError}</p>}
-          </Section>)}
         {supervisor && v.status === 'VISITED' && (
           <Section title={t('chwReview')}>
-            <p className="muted">{t('chwReviewHelp')}</p>
             <div className="row-actions">
               <button className="btn small" disabled={step.busy} onClick={() => post('review', { decision: 'ACCEPTED' })}>{t('chwAccept')}</button>
               <button className="btn small" disabled={step.busy} onClick={() => post('review', { decision: 'RETURNED' })}>{t('chwReturn')}</button>
             </div>
+            <p className="muted pg-note">{t('chwReviewHelp')}</p>
           </Section>)}
+        {worker && (v.status === 'ASSIGNED' || v.status === 'RETURNED') && (
+          <Entry title={t('chwCapture')} open>
+            <Form busy={step.busy} submitLabel={t('chwCaptureDo')} onSubmit={capture}>
+              <Field label={t('chwSignedRecord')} hint={t('chwSignedHint')}>{(fid) => <textarea id={fid} rows={6} value={signed} onChange={(e) => setSigned(e.target.value)} required />}</Field>
+            </Form>
+            {signedError && <p role="alert" className="error">{signedError}</p>}
+            <p className="muted pg-note">{t('chwCaptureHelp')}</p>
+          </Entry>)}
+        {(v.referrals ?? []).length > 0 && <Section title={t('chwReferrals')}>
+          {(v.referrals ?? []).length > 0 && (
+            <Table caption={t('chwReferrals')} head={[t('chwReferralRef'), t('chwChannel'), t('status'), t('actions')]}
+              rows={(v.referrals ?? []).map((r) => [<Clip key="r">{r.referralRef}</Clip>, t(`chwc.${r.channel}` as Key), <StatusBadge key="a" text={r.acknowledged ? t('chwAcknowledged') : t('chwAwaiting')} tone={r.acknowledged ? 'success' : 'danger'} />,
+                supervisor && !r.acknowledged ? <button key="b" className="btn small" disabled={step.busy} onClick={() => post('referrals/acknowledge', { referralRef: r.referralRef })}>{t('chwAcknowledgeDo')}</button> : '—'])} />)}
+        </Section>}
+        {referrer && <Entry title={t('chwRefer')} open={!worker}>
+            <Form busy={step.busy} submitLabel={t('chwReferDo')} onSubmit={() => post('referrals', rf)}>
+              <Field label={t('chwReferralRef')}>{(fid) => <input id={fid} value={rf.referralRef} onChange={(e) => setRf({ ...rf, referralRef: e.target.value })} required pattern={REF} />}</Field>
+              <Field label={t('chwChannel')}>{(fid) => <select id={fid} value={rf.channel} onChange={(e) => setRf({ ...rf, channel: e.target.value })}>{CHANNELS.map((c) => <option key={c} value={c}>{t(`chwc.${c}` as Key)}</option>)}</select>}</Field>
+            </Form>
+          <p className="muted pg-note">{t('chwReferHelp')}</p>
+        </Entry>}
         {step.status}
         <Section title={t('chwTimeline')}>
           <Table caption={t('chwTimeline')} head={[t('what'), t('chwRef'), t('chwBy'), t('chwWhen')]}
-            rows={(v.timeline ?? []).map((e) => [t(`chwe.${e.kind}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />
+            rows={(v.timeline ?? []).map((e) => [t(`chwe.${e.kind}` as Key), <Clip key="r">{e.ref}</Clip>, <Person key="a">{e.actor}</Person>, when(e.at, lang)])} />
         </Section>
       </>)}
     </Page>

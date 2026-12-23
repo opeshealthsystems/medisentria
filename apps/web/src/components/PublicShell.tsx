@@ -59,6 +59,7 @@ export function PublicShell({ children, showSignIn = true, tone = 'light' }: { c
   const links: [string, PubKey][] = [
     [PUBLIC_PATHS.about, 'pub.navAbout'], [PUBLIC_PATHS.monitor, 'pub.navMonitor'], [PUBLIC_PATHS.audience, 'pub.navWho'], [REQUEST_ACCESS_PATH, 'pub.navAccess'],
   ];
+  const more: [string, PubKey][] = [...links, [PUBLIC_PATHS.certificates, 'pub.navCertificates'], [PUBLIC_PATHS.verify, 'pub.navVerify']];
   return (
     <div className="public">
       <a className="skip" href="#main">{p('pub.skip')}</a>
@@ -84,7 +85,7 @@ export function PublicShell({ children, showSignIn = true, tone = 'light' }: { c
             <p className="p-small p-muted">{p('pub.footerLang')}</p>
           </div>
           <nav className="public-footer__nav" aria-label={p('pub.footerNav')}>
-            {links.map(([to, key]) => <Link key={to} to={to}>{p(key)}</Link>)}
+            {more.map(([to, key]) => <Link key={to} to={to}>{p(key)}</Link>)}
             {showSignIn && <Link to={SIGN_IN_PATH}>{p('pub.signIn')}</Link>}
           </nav>
           <div className="public-footer__notice p-small">

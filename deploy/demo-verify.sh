@@ -14,16 +14,32 @@ check "the link opens it" "$(code -c "$jar" "$(./demo.sh link)")" 302
 check "sign-in page is served" "$(code -b "$jar" "$url/sign-in")" 200
 check "every page says it is a demonstration" "$(curl -sk -b "$jar" "$url/sign-in" | grep -c 'Demonstration only')" 1
 verifier="$(openssl rand -hex 32)"; challenge="$(printf %s "$verifier" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
-signin() { curl -sk -b "$jar" -o /dev/null -w '%{http_code} %{redirect_url}' --data-urlencode "user=national.synthetic" --data-urlencode "redirect_uri=$1" --data-urlencode "code_challenge=$challenge" "$url/synthetic/authorize"; }
+signin() { curl -sk -b "$jar" -o /dev/null -w '%{http_code} %{redirect_url}' --data-urlencode "user=${2:-national.synthetic}" --data-urlencode "redirect_uri=$1" --data-urlencode "code_challenge=$challenge" "$url/synthetic/authorize"; }
 check "sign-in does not return to another site" "$(signin https://elsewhere.invalid/ | cut -d' ' -f1)" 400
-grant="$(signin "$url/auth/callback" | sed -n 's/.*[?&]code=\([^&]*\).*/\1/p')"
-token="$(curl -sk -b "$jar" -d grant_type=authorization_code -d client_id=medisentria-web --data-urlencode "code=$grant" --data-urlencode "redirect_uri=$url/auth/callback" -d "code_verifier=$verifier" "$url/synthetic/token" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')"
+token_for() { local grant; grant="$(signin "$url/auth/callback" "$1" | sed -n 's/.*[?&]code=\([^&]*\).*/\1/p')"
+  curl -sk -b "$jar" -d grant_type=authorization_code -d client_id=medisentria-web --data-urlencode "code=$grant" --data-urlencode "redirect_uri=$url/auth/callback" -d "code_verifier=$verifier" "$url/synthetic/token" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'; }
+token="$(token_for national.synthetic)"
 board="$(curl -sk -b "$jar" -H "Authorization: Bearer $token" "$url/api/v1/dashboard/explore?programme=MALARIA")"
 check "an invented user sees twelve months of invented malaria figures" "$(printf %s "$board" | grep -c '"key":"MALARIA_CONFIRMED_CASES","source":"MALARIA","freshness":"FRESH","total":{"value":[1-9]')" 1
 for list in access/grants audit/coverage; do check "a role without permission is refused, and the refusal is recorded: $list" "$(code -b "$jar" -H "Authorization: Bearer $token" "$url/api/v1/foundation/$list")" 403; done
 check "an unsigned caller is refused" "$(code -b "$jar" "$url/api/v1/dashboard/explore")" 401
+# A vaccination certificate: issued, checked by number, still genuine after a restart, cancelled. A dose given three days ago does not count yet.
+epi="$(token_for epi.synthetic)"; certs="$url/api/v1/programmes/vaccination-certificates"
+send() { curl -sk -b "$jar" -H "Authorization: Bearer $epi" -H 'Content-Type: application/json' -d "$2" "$1"; }
+issue() { send "$certs" "{\"certificateId\":\"77777777-7777-4777-8777-77777777000$1\",\"doseId\":\"66666666-6666-4666-8666-66666666200$1\",\"productId\":\"YellowFeverProduct223330a7c15da86b21cc363f591de002\",\"institutionName\":\"Demonstration Health Centre\",\"clinicianName\":\"Dr Exemple\"}"; }
+number() { sed -n 's/.*"number":"\([^"]*\)".*/\1/p'; }
+state() { curl -sk -b "$jar" "$url/api/v1/public/certificate-status/$1"; }
+one="$(issue 1 | number)"; six="$(issue 6 | number)"
+check "a test certificate is issued and its number checks as valid" "$(state "$one")" '{"state":"VALID"}'
+check "a dose given three days ago does not count yet" "$(state "$six")" '{"state":"NOT_YET_VALID"}'
+key() { curl -sk -b "$jar" "$url/api/v1/public/certificate-trust" | sed -n 's/.*"keyId":"\([^"]*\)".*/\1/p'; }
+before="$(key)"; check "the key for checking is published" "${#before}" 16
 ./demo.sh stop >/dev/null 2>&1; ./demo.sh start >/dev/null
 check "a restart keeps the data and the link" "$(code -b "$jar" "$url/sign-in")" 200
+check "certificates stay genuine after a restart" "$(key) $(state "$one")" "$before {\"state\":\"VALID\"}"
+epi="$(token_for epi.synthetic)" # the test sign-in page makes new keys at every start
+send "$certs/77777777-7777-4777-8777-777777770001/cancellation" '{"reasonCode":"ISSUED_IN_ERROR"}' >/dev/null
+check "a cancelled certificate is refused everywhere" "$(state "$one") $(curl -sk -b "$jar" "$url/api/v1/public/certificate-trust" | grep -c '"cancelled":\["[0-9a-f]\{32\}"')" '{"state":"CANCELLED"} 1'
 # The outside audit copy, against the real events of the sign-in above, including a rewritten history.
 copy="$(mktemp -d)"; export DB_CONTAINER=medisentria-demo-db-1
 ./audit-copy.sh "$copy" >/dev/null; check "audit trail is copied outside" "$(ls "$copy" | grep -c '^audit-')" 1

@@ -1,3 +1,4 @@
+import { PersonCertificates } from './vaccinationCertificates';
 import { PeriodBar, usePeriod } from '../components/ReportPeriod';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
@@ -193,6 +194,7 @@ export function ImmunisationRecordPage({ id }: { id?: string }) {
             </Form>)}
           {add.status}
         </Section>
+        <PersonCertificates personId={v.personId} doses={v.doses ?? []} />
         {can('programmes.immunisation.register') && (
           <Section title={t('imUnknown')}>
             <Form busy={unk.busy} submitLabel={t('imUnknown')} onSubmit={declare}>

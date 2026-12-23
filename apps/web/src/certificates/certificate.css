@@ -1,0 +1,98 @@
+/* Vaccination certificates: one ink and one paper each, flat, no shadow (docs/design/vaccination-certificates.md). */
+.cert-page, .cert-phone { position: relative; isolation: isolate; overflow: hidden; background: var(--paper); color: #0B222D; font-family: 'Inter Variable', system-ui, sans-serif; line-height: 1.3; text-align: left; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.cert-page p, .cert-phone p, .cert-page dl, .cert-phone dl, .cert-page dd, .cert-phone dd { margin: 0; }
+.cert-page h3, .cert-phone h3 { margin: 0 0 6px; font: 700 14px/1.3 'Inter Variable', system-ui, sans-serif; color: var(--ink); letter-spacing: 0; }
+.cert-num { font-variant-numeric: tabular-nums; }
+.cert-qr { display: block; flex: none; } .cert-germ svg, .cert-phone__name svg { flex: none; }
+.cert-field dt { font-size: 14px; line-height: 1.25; color: #33474F; font-weight: 400; }
+.cert-field dt i { font-style: normal; color: #4A5E68; }
+.cert-field dd { font-weight: 650; overflow-wrap: anywhere; }
+.cert-disease { color: var(--ink); font-weight: 700; letter-spacing: -.028em; line-height: 1.05; }
+.cert-disease small { font-weight: 500; letter-spacing: 0; color: #33474F; }
+
+.cert-page { width: 1123px; height: 794px; }
+.cert-art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+.cert-page__in { position: absolute; left: 174px; right: 68px; top: 50px; }
+.cert-page header { display: flex; align-items: center; gap: 14px; height: 58px; }
+.cert-page header p { font-size: 16px; color: #33474F; }
+.cert-page header .cert-page__title { font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; color: #0B222D; }
+.cert-page__no { margin-left: auto; text-align: right; }
+.cert-page__no span { display: block; font-size: 14px; color: #33474F; }
+.cert-page__no b { font-size: 19px; letter-spacing: .02em; }
+.cert-page__name { display: flex; align-items: baseline; justify-content: space-between; margin-top: 58px; height: 48px; }
+.cert-page .cert-disease { font-size: 42px; } .cert-page .cert-disease small { font-size: 20px; margin-left: 14px; }
+.cert-scope { font-size: 15px; font-weight: 700; color: var(--ink); }
+.cert-page__body { display: flex; gap: 24px; margin-top: 8px; }
+.cert-page__body > div { flex: 1; min-width: 0; }
+.cert-page__body dl { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 8px 14px; margin-bottom: 12px; }
+.cert-page .cert-field dt i { display: block; } .cert-page .cert-field dd { font-size: 16px; line-height: 1.28; }
+.cert-page aside { position: relative; width: 174px; flex: none; font-size: 14px; }
+.cert-page__seal { position: absolute; left: 6px; top: 298px; width: 166px; }
+.cert-page aside p { margin-top: 7px; text-align: center; overflow-wrap: anywhere; }
+.cert-germ { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-weight: 600; line-height: 1.25; }
+.cert-page__foot { margin-right: 198px; display: flex; align-items: center; gap: 18px; border-top: 1px solid var(--ink); padding-top: 10px; }
+.cert-page__foot dl { flex: 1; display: grid; grid-template-columns: 1fr 1fr 1fr 1.1fr; gap: 12px; align-items: start; }
+.cert-page__foot .cert-field:nth-child(-n+2) dd { font-size: 19px; color: var(--ink); }
+.cert-page__foot .cert-sign dd { height: 34px; border-bottom: 1px solid #33474F; }
+.cert-page__bar { position: absolute; left: 168px; right: 62px; bottom: 50px; min-height: 34px; background: #fff; display: flex; align-items: center; justify-content: center; gap: 18px; font-size: 14px; color: #33474F; }
+.cert-page__bar b, .cert-phone__bar b { color: #A3200F; }
+
+.cert-phone { width: 100%; max-width: 430px; border-radius: 14px; }
+.cert-phone__own { position: absolute; width: 160px; right: -46px; top: -34px; z-index: -1; }
+.cert-phone__dna { position: absolute; width: 48px; right: 4px; top: 150px; height: calc(100% - 210px); z-index: -1; }
+.cert-phone header { display: flex; align-items: center; gap: 11px; padding: 16px 18px 4px; }
+.cert-phone header b { display: block; font-size: 16px; } .cert-phone header span { font-size: 14px; color: #33474F; }
+.cert-phone__line { display: block; width: 100%; height: 36px; }
+.cert-phone__in { padding: 14px 60px 18px 18px; }
+.cert-phone__name { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.cert-phone .cert-disease { font-size: 34px; } .cert-phone .cert-disease small { display: block; font-size: 16px; margin-top: 4px; }
+.cert-phone .cert-qr { width: 100%; max-width: 290px; height: auto; border-radius: 6px; }
+.cert-phone .cert-phone__no { font-weight: 700; letter-spacing: .03em; margin: 8px 0 12px; }
+.cert-phone .cert-phone__valid { display: flex; flex-wrap: wrap; gap: 8px 22px; background: var(--ink); color: #fff; border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; }
+.cert-phone__valid dt { font-size: 14px; } .cert-phone__valid dd { font-size: 17px; font-weight: 700; }
+.cert-phone .cert-phone__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 10px 14px; margin-bottom: 16px; }
+.cert-phone .cert-field { min-width: 0; } .cert-phone .cert-field dt { overflow-wrap: anywhere; } .cert-phone .cert-field dt i { display: block; } .cert-phone .cert-field dd { font-size: 15px; }
+.cert-phone__seal { text-align: center; padding-top: 4px; } .cert-phone__seal .cert-seal { width: min(78%, 220px); margin: 0 auto; } .cert-phone .cert-live { margin-top: 8px; } .cert-live span { display: block; font-size: 14px; color: #33474F; } .cert-live b { font-size: 24px; }
+.cert-phone__bar { background: #fff; text-align: center; padding: 10px 14px; font-size: 14px; color: #33474F; } .cert-phone__bar b, .cert-phone__bar span { display: block; overflow-wrap: anywhere; }
+.cert-seal { width: 100%; container-type: inline-size; } .cert-seal svg { display: block; width: 100%; height: auto; }
+.cert-seal__a, .cert-seal__b { transform-origin: 200px 200px; }
+.cert-seal__a { transform: rotate(var(--turn, 0deg)); } .cert-seal__b { transform: rotate(calc(-1 * var(--turn, 0deg))); }
+@container (max-width: 119px) { .cert-seal__tiny { display: none; } }
+@media (prefers-reduced-motion: no-preference) { .cert-seal--live .cert-seal__a { animation: cert-turn 60s linear infinite; } .cert-seal--live .cert-seal__b { animation: cert-turn 60s linear infinite reverse; } }
+@keyframes cert-turn { to { rotate: 360deg; } }
+
+.cert-fit { width: 100%; overflow: hidden; } .cert-fit > div { transform-origin: 0 0; width: 1123px; }
+.cert-uv, .cert-holo { display: block; width: 100%; height: auto; }
+.cert-uvpage { position: relative; container-type: inline-size; } .cert-uvpage__seal { position: absolute; left: 77.4%; top: 67.5%; width: 17.4%; }
+.cert-night { background: #0E1B3A; padding: 12%; }
+.cert-print { display: none; }
+@media print {
+  body:has(> .cert-print) > :not(.cert-print) { display: none !important; }
+  .cert-print { display: block; width: 297mm; height: 209.5mm; overflow: hidden; }
+  .cert-print .cert-page { height: 209.5mm; }
+}
+
+/* Checking page and page about vaccines. They sit in the public frame and use its paper, ink and type. */
+.ck { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--p-s-8); padding-block: var(--p-s-8) var(--p-s-16); max-width: 720px; }
+.ck__cam { background: var(--p-ink); color: var(--p-bone); min-height: 220px; display: grid; place-items: center; text-align: center; padding: var(--p-s-6); }
+.ck__cam video { width: 100%; max-height: 60vh; object-fit: cover; }
+.ck__other { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--p-s-6); }
+.ck label { display: block; font-weight: 600; margin-bottom: var(--p-s-2); }
+.ck input { box-sizing: border-box; }
+.ck input[type=text] { width: 100%; min-height: 48px; font: 500 1.0625rem/1.2 var(--p-font-sans); padding: 10px 14px; border: 1px solid var(--p-muted); border-radius: var(--p-radius); background: #fff; color: var(--p-text); text-transform: uppercase; }
+.ck input[type=file] { max-width: 100%; font: inherit; min-height: 44px; }
+.ck__row { display: flex; gap: var(--p-s-3); flex-wrap: wrap; align-items: end; } .ck__row > div { flex: 1 1 260px; }
+.ck__result { color: #fff; padding: var(--p-s-6); display: flex; gap: var(--p-s-4); align-items: center; }
+.ck__result svg { flex: none; } .ck__result h2 { font: 700 2rem/1.1 var(--p-font-sans); letter-spacing: -.02em; }
+.ck__result[data-tone=good] { background: #14653A; } .ck__result[data-tone=wait] { background: #7A4B00; } .ck__result[data-tone=bad] { background: #A3200F; }
+.ck__test { color: #A3200F; font-weight: 700; }
+.ck__facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--p-s-4) var(--p-s-6); margin: 0; }
+.ck__facts dt { font-size: var(--p-fs-small); color: var(--p-muted); } .ck__facts dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.ck__own { display: flex; gap: var(--p-s-6); align-items: center; border-top: 1px solid var(--p-rule); padding-top: var(--p-s-6); } .ck__own svg { flex: none; width: 128px; }
+.ck__error { border-left: 4px solid #A3200F; padding: var(--p-s-3) var(--p-s-4); background: #fff; }
+.vc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: var(--p-s-8) var(--p-s-6); align-items: start; margin-top: var(--p-s-8); }
+.vc-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: var(--p-s-6); margin-top: var(--p-s-8); } .vc-list > li { border-top: 2px solid var(--p-text); padding-top: var(--p-s-3); } .vc-list h3 { font-weight: 650; font-family: var(--p-font-sans); font-size: 1.125rem; margin-bottom: var(--p-s-2); }
+.vc-pick { margin: var(--p-s-6) 0; } .vc-pick label { display: block; font-weight: 600; margin-bottom: var(--p-s-2); } .vc-pick select { min-height: 48px; font: inherit; padding: 8px 12px; border: 1px solid var(--p-muted); border-radius: var(--p-radius); background: #fff; color: var(--p-text); max-width: 100%; }
+.vc-uvpage { margin: var(--p-s-8) 0; } .vc-uvpage h3, .vc-holo h3 { margin: var(--p-s-4) 0 var(--p-s-2); } .vc-holo { max-width: 560px; margin-top: var(--p-s-12, 48px); }
+.vc-uv { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: var(--p-s-6); margin: var(--p-s-6) 0 0; padding: 0; list-style: none; } .vc-uv p { margin-top: var(--p-s-2); font-weight: 600; }
+@media (max-width: 760px) { .vc-full { display: none; } }

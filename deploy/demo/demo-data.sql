@@ -10,7 +10,8 @@ begin
   insert into malaria_definition(tenant_id,definition_id,policy_id,proposed_by) values (t,def,pol,'demo');
   insert into malaria_definition_event(tenant_id,definition_id,state,actor,approval_ref) values (t,def,'APPROVED','demo','demo:approval');
   insert into imm_schedule(tenant_id,schedule_id,name,version_label,proposed_by) values (t,sch,'Invented demonstration schedule','demo-1','demo');
-  insert into imm_schedule_dose(tenant_id,schedule_id,vaccine_code,dose_number,min_age_days,min_interval_days,due_days,overdue_grace_days) values (t,sch,'PENTA',1,42,null,42,28),(t,sch,'PENTA',2,70,28,70,28);
+  insert into imm_schedule_dose(tenant_id,schedule_id,vaccine_code,dose_number,min_age_days,min_interval_days,due_days,overdue_grace_days) values (t,sch,'PENTA',1,42,null,42,28),(t,sch,'PENTA',2,70,28,70,28),
+    (t,sch,'YF',1,270,null,36500,365),(t,sch,'OCV',1,365,null,36500,365); -- never counted as overdue here: they only carry the certificates below
   insert into imm_schedule_event(tenant_id,schedule_id,state,actor,approval_ref) values (t,sch,'APPROVED','demo','demo:approval');
   for m in 0..11 loop
     for i in 1..4 loop
@@ -48,6 +49,24 @@ begin
       if at + make_interval(days => 30 * (k - 1)) < now() then
         insert into imm_dose(tenant_id,dose_id,person_id,schedule_id,vaccine_code,dose_number,administered_at,facility_ref,source,evidence_ref,recorded_by,created_at) values (t,gen_random_uuid(),child,sch,'PENTA',k,at + make_interval(days => 30 * (k - 1)),'facility:'||f,'ADMINISTERED','demo:dose','demo',at + make_interval(days => 30 * (k - 1)));
       end if;
+    end loop;
+  end loop;
+  -- Vaccination certificates: two approved rules and six invented adults whose dose can have a certificate. The last one was vaccinated three days ago: not valid yet.
+  insert into cert_rule(tenant_id,rule_id,disease_code,vaccine_code,doses_required,valid_after_days,valid_days,international,basis_ref,proposed_by) values
+    (t,'66666666-6666-4666-8666-666666660001','YELLOW_FEVER','YF',1,10,null,true,'who:ihr-annex-7','demo'), (t,'66666666-6666-4666-8666-666666660002','CHOLERA','OCV',1,7,730,false,'demo:invented-rule','demo');
+  insert into cert_rule_product(tenant_id,rule_id,product_id,product_name,manufacturer) values
+    (t,'66666666-6666-4666-8666-666666660001','YellowFeverProduct223330a7c15da86b21cc363f591de002','Stabilized Yellow Fever Vaccine','Institut Pasteur de Dakar'),
+    (t,'66666666-6666-4666-8666-666666660002','demo-cholera-vaccine','Demonstration cholera vaccine','Invented manufacturer');
+  insert into cert_rule_event(tenant_id,rule_id,state,approval_ref,actor) values (t,'66666666-6666-4666-8666-666666660001','APPROVED','demo:approval','demo-checker'), (t,'66666666-6666-4666-8666-666666660002','APPROVED','demo:approval','demo-checker');
+  for i in 1..6 loop
+    child := ('66666666-6666-4666-8666-66666666100' || i)::uuid; f := ('55555555-5555-4555-8555-55555555000' || (1 + i % 4))::uuid; at := now() - case when i = 6 then interval '3 days' else make_interval(days => 20 + i * 25) end;
+    insert into imm_person(tenant_id,person_id,family_name,given_name,birth_date,gender,family_key,created_by,created_at) values
+      (t,child,'Exemple',(array['Amina','Paul','Grace','Jean','Esther','Samuel'])[i],date '1980-03-14' + i * 900,(array['female','male'])[2 - i % 2],'EXEMPLE','demo',at);
+    insert into imm_dose(tenant_id,dose_id,person_id,schedule_id,vaccine_code,dose_number,administered_at,batch_ref,facility_ref,source,evidence_ref,recorded_by,created_at) values
+      (t,('66666666-6666-4666-8666-66666666200' || i)::uuid,child,sch,case when i = 5 then 'OCV' else 'YF' end,1,at,'DEMO-LOT-' || i,'facility:' || f,'ADMINISTERED','demo:dose','demo',at);
+    for k in 1..2 loop -- their childhood doses, so that no adult appears as an unvaccinated child
+      insert into imm_dose(tenant_id,dose_id,person_id,schedule_id,vaccine_code,dose_number,administered_at,facility_ref,source,evidence_ref,recorded_by,created_at) values
+        (t,gen_random_uuid(),child,sch,'PENTA',k,date '1980-03-14' + i * 900 + 40 + k * 30,'facility:' || f,'SOURCE_EVIDENCE','demo:childhood-card','demo',at);
     end loop;
   end loop;
   -- Early warning across people, animals and the environment: two alerts the system would have raised itself. Everything here is invented.

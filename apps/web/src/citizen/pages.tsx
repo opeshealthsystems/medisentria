@@ -11,6 +11,7 @@ import { useSession } from '../session';
 import { PUBLIC_PATHS } from '../routes';
 import { BASE, dueNow, get, isKeeping, keep, list, post, soon, useCitizen, type Access, type AreaData, type Card, type Centre, type Certificate, type Concern, type Conversation, type Correction, type Overview, type Preferences } from './model';
 import { Button, Choices, Fact, Field, Group, Icon, LinkButton, Loaded, Note, Row, Say, Screen, Sheet, Switch, useWords } from './kit';
+import { install, installed } from './install';
 import { act, age, clock, day, disease, job, vaccine, weekday, type Word } from './words';
 
 /** Sends something once: says so while it is under way, keeps the words on screen when it fails. */
@@ -245,11 +246,12 @@ export function NoticePage() {
 
 // ------------------------------------------------------------------ me
 export function Me() {
-  const w = useWords(), { lang, setLang, signOut } = useSession(), { data } = useCitizen(), me = data.me!;
+  const w = useWords(), { lang, setLang, signOut } = useSession(), { data } = useCitizen(), me = data.me!, [how, setHow] = useState(false);
   return (
     <Screen title={w('me')} big tabs unread={data.unread}>
       <Who c={me} more={data.linkedAt && <p>{w('confirmed', { d: day(data.linkedAt, lang) })}</p>} />
-      <Group><Row icon={Eye} title={w('who')} to={`${BASE}/me/access`} /><Row icon={Pencil} title={w('ask')} to={`${BASE}/me/correction`} /><Row icon={Ban} title={w('block')} to={`${BASE}/me/block`} /><Row icon={Bell} title={w('remind')} to={`${BASE}/me/reminders`} /><Row icon={FileText} title={w('reports')} to={`${BASE}/reports`} /><Row icon={ScanLine} title={w('check')} to={PUBLIC_PATHS.verify} /></Group>
+      <Group><Row icon={Eye} title={w('who')} to={`${BASE}/me/access`} /><Row icon={Pencil} title={w('ask')} to={`${BASE}/me/correction`} /><Row icon={Ban} title={w('block')} to={`${BASE}/me/block`} /><Row icon={Bell} title={w('remind')} to={`${BASE}/me/reminders`} /><Row icon={FileText} title={w('reports')} to={`${BASE}/reports`} /><Row icon={ScanLine} title={w('check')} to={PUBLIC_PATHS.verify} />{!installed() && <Row icon={Smartphone} title={w('install')} onClick={() => void install().then((asked) => setHow(!asked))} />}</Group>
+      <Sheet open={how} title={w('install')} onClose={() => setHow(false)}><img src="/app-icon-192.png" alt="" width="72" height="72" style={{ borderRadius: 16 }} /><Say>{w('installSay')}</Say><Say>{w('installIphone')}</Say><Say>{w('installAndroid')}</Say><Button onClick={() => setHow(false)}>{w('ok')}</Button></Sheet>
       <Group title={w('language')} plain><Lang2 lang={lang} set={setLang} /></Group>
       <Group><Row icon={LogOut} title={w('out')} onClick={() => { keep(null); signOut(); }} /></Group>
     </Screen>

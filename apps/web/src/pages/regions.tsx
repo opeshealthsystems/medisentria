@@ -1,3 +1,4 @@
+import { PeriodBar, usePeriod } from '../components/ReportPeriod';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -112,10 +113,12 @@ export function RegionsRecord({ id }: { id?: string }) {
 
 export function RegionsReports() {
   const { t, lang } = useSession();
-  const report = useLoad(() => api<Report>('GET', '/geography/report'));
+  const period = usePeriod();
+  const report = useLoad(() => api<Report>('GET', `/geography/report${period.query}`), [period.query]);
   return (
     <Page areaKey="regions" kind="reports" title={t('reportsTitle', { area: t('nav.regions') })}>
       <p className="muted">{t('sourceNote')}</p>
+      <PeriodBar period={period} hint="repHintAreas" />
       <Async load={report}>{(r) => <>
         <Section title={t('versions')}><Table caption={t('versions')} head={[t('regAuthority'), t('regEffective'), t('status'), t('sumCount')]} numeric={[3]}
           rows={(r.versions ?? []).map((v) => [v.authorityRef, v.effectiveFrom, label(STATE_LABELS, v.status, lang), String(v.unitCount)])} /></Section>

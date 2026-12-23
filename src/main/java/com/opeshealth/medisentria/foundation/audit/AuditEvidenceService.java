@@ -104,8 +104,10 @@ public class AuditEvidenceService {
     private static String blankToNull(String v) { return v == null || v.isBlank() ? null : v.trim(); }
     private static java.sql.Timestamp ts(Instant i) { return i == null ? null : java.sql.Timestamp.from(i); }
 
+    /** The layout and meaning of the columns below; raise it when either changes. */
+    static final String DEFINITION = "audit-evidence-1";
     static String csv(List<AuditService.Row> rows, Instant start, Instant end, long headSeq, String headHash) {
-        StringBuilder b = new StringBuilder("# period_start=" + start + ",period_end=" + end + ",chain_head_seq=" + headSeq + ",chain_head_hash=" + headHash + "\n");
+        StringBuilder b = new StringBuilder("# period_start=" + start + ",period_end=" + end + ",chain_head_seq=" + headSeq + ",chain_head_hash=" + headHash + ",definition_version=" + DEFINITION + "\n");
         b.append("seq,event_id,occurred_at,actor,action,resource_type,resource_ref,purpose,decision,reason_code,correlation_id,prev_hash,hash,resource_version\n");
         for (var r : rows) b.append(String.join(",", String.valueOf(r.seq()), r.eventId().toString(), r.occurredAt().toString(), r.actor(), r.action(), r.resourceType(),
             r.resourceRef(), r.purpose(), r.decision(), r.reasonCode(), r.correlationId(), r.prevHash(), r.hash(), r.resourceVersion() == null ? "" : r.resourceVersion())).append('\n');

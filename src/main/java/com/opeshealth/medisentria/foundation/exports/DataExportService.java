@@ -38,7 +38,7 @@ public class DataExportService {
         }
     }
 
-    /** from and to are for account security, asOf for areas, releaseId for code sets; anything else must be left out. */
+    /** from and to are for account security and team access, asOf for areas, releaseId for code sets; anything else must be left out. */
     public record Command(UUID exportId, String kind, String recipientRef, String from, String to, LocalDate asOf, UUID releaseId) {}
     public record View(UUID exportId, String kind, String selection, String recipientRef, int rowCount, String contentHash, String requestedBy, Instant requestedAt, String state, String decidedBy, String approvalRef, boolean mine) {}
     public record File(String name, String hash, String content) {}
@@ -63,7 +63,7 @@ public class DataExportService {
         if (c.to() != null && !c.to().isBlank()) out.put("to", c.to());
         if (c.asOf() != null) out.put("asOf", c.asOf().toString());
         if (c.releaseId() != null) out.put("releaseId", c.releaseId().toString());
-        Set<String> allowed = switch (k) { case ACCOUNT_SECURITY -> Set.of("from", "to"); case TEAM_ACCESS -> Set.of(); case ADMINISTRATIVE_AREAS -> Set.of("asOf"); case CODE_SETS -> Set.of("releaseId"); };
+        Set<String> allowed = switch (k) { case ACCOUNT_SECURITY, TEAM_ACCESS -> Set.of("from", "to"); case ADMINISTRATIVE_AREAS -> Set.of("asOf"); case CODE_SETS -> Set.of("releaseId"); };
         if (!allowed.containsAll(out.keySet())) throw new IllegalArgumentException("Invalid selection for " + k);
         if (k == Kind.ADMINISTRATIVE_AREAS) Check.required(c.asOf(), "asOf");
         if (k == Kind.CODE_SETS) Check.required(c.releaseId(), "releaseId");
@@ -76,7 +76,7 @@ public class DataExportService {
                 Object[] b = new ListFilter(c.from(), c.to(), null, null).periodBinds(); // whole days on the country's clock
                 yield identity.exportCsv(p, b[0] == null ? null : ((Timestamp) b[0]).toInstant(), b[2] == null ? null : ((Timestamp) b[2]).toInstant());
             }
-            case TEAM_ACCESS -> access.exportCsv(p);
+            case TEAM_ACCESS -> access.exportCsv(p, new ListFilter(c.from(), c.to(), null, null));
             case ADMINISTRATIVE_AREAS -> geography.exportCsv(p, c.asOf());
             case CODE_SETS -> terminology.exportImpactCsv(p, c.releaseId());
         };

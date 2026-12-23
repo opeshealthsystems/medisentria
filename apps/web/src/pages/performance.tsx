@@ -17,7 +17,7 @@ interface Facility { facilityRef: string; officialCode: string }
 interface Receipt { receiptId: string; reportRef: string; reportedCases: number; quality: string; receivedAt: string; onTime: boolean; zeroConfirmed?: boolean | null }
 interface Task { taskId: string; reasonCode: string; assignedTo: string; state: string; createdBy: string }
 interface Obligation { obligationId: string; facilityRef: string; officialCode: string | null; period: string; expected: number; dueAt: string; eligible: boolean; receipts: Receipt[]; status: string; tasks: Task[]; unusual?: boolean; usualCases?: number | null }
-interface Row { facilityRef: string; officialCode: string | null; expected: number; received: number; completenessPercent: string; onTime: number; timelinessPercent: string | null; casesReported: number | null; status: string; openTasks: number; unusual?: boolean }
+interface Row { facilityRef: string; officialCode: string | null; expected: number; received: number; completenessPercent: string; onTime: number; timelinessPercent: string | null; casesReported: number | null; status: string; openTasks: number; unusual?: boolean; month?: string | null }
 interface Report { period: string; rows: Row[]; facilitiesNoReport: number; excludedIneligible: number; overallCompletenessPercent: string | null }
 
 const P = '/reports/performance';
@@ -178,13 +178,15 @@ export function PerformanceRecordPage({ id }: { id?: string }) {
 export function PerformanceReports() {
   const { t } = useSession();
   const [period, setPeriod] = useState('');
+  const [last, setLast] = useState('');
   const [asked, setAsked] = useState('');
-  const rep = useLoad(() => (asked ? api<Report>('GET', `${P}/report?period=${encodeURIComponent(asked)}`) : Promise.resolve(null as Report | null)), [asked]);
+  const rep = useLoad(() => (asked ? api<Report>('GET', `${P}/report?${asked}`) : Promise.resolve(null as Report | null)), [asked]);
   return (
     <Page areaKey="reportsFacilityPerformance" kind="reports" title={t('reportsTitle', { area: t('nav.reportsFacilityPerformance') })}>
       <Section title={t('perfReportFor')}>
-        <Form busy={false} submitLabel={t('perfShow')} onSubmit={() => setAsked(period)}>
-          <Field label={t('perfPeriod')}>{(id) => <input id={id} type="month" value={period} onChange={(e) => setPeriod(e.target.value)} required />}</Field>
+        <Form busy={false} submitLabel={t('perfShow')} onSubmit={() => setAsked(new URLSearchParams({ period, ...(last ? { periodEnd: last } : {}) }).toString())}>
+          <Field label={t('repMonthFrom')}>{(id) => <input id={id} type="month" value={period} onChange={(e) => setPeriod(e.target.value)} required />}</Field>
+          <Field label={t('repMonthTo')} hint={t('repHintYear')}>{(id) => <input id={id} type="month" value={last} min={period || undefined} onChange={(e) => setLast(e.target.value)} />}</Field>
         </Form>
       </Section>
       <Async load={rep}>{(r) => r && (
@@ -194,9 +196,9 @@ export function PerformanceReports() {
             <dt>{t('perfNoReportCount')}</dt><dd>{r.facilitiesNoReport}</dd>
             <dt>{t('perfExcluded')}</dt><dd>{r.excludedIneligible}</dd>
           </dl>
-          <ReportExport path={`${P}/report/export?period=${encodeURIComponent(r.period)}`} filename="facility-performance-report.csv" />
-          <Table caption={t('perfReportFor')} head={[t('perfFacility'), t('perfReceived'), t('perfCompleteness'), t('perfTimeliness'), t('perfCasesReported'), t('status'), t('perfOpenTasks')]}
-            rows={(r.rows ?? []).map((x) => [x.officialCode ?? '—', `${x.received} / ${x.expected}`, `${x.completenessPercent} %`, x.timelinessPercent === null ? '—' : `${x.timelinessPercent} %`, x.casesReported === null ? t('perfNoReport') : String(x.casesReported), <span key="s"><Status s={x.status} /> {x.unusual && <StatusBadge text={t('perfUnusual')} tone="warning" />}</span>, String(x.openTasks)])} />
+          <ReportExport path={`${P}/report/export?${asked}`} filename="facility-performance-report.csv" />
+          <Table caption={t('perfReportFor')} head={[t('perfFacility'), ...((r.rows ?? []).some((x) => x.month) ? [t('perfPeriod')] : []), t('perfReceived'), t('perfCompleteness'), t('perfTimeliness'), t('perfCasesReported'), t('status'), t('perfOpenTasks')]}
+            rows={(r.rows ?? []).map((x) => [x.officialCode ?? '—', ...(x.month ? [x.month] : []), `${x.received} / ${x.expected}`, `${x.completenessPercent} %`, x.timelinessPercent === null ? '—' : `${x.timelinessPercent} %`, x.casesReported === null ? t('perfNoReport') : String(x.casesReported), <span key="s"><Status s={x.status} /> {x.unusual && <StatusBadge text={t('perfUnusual')} tone="warning" />}</span>, String(x.openTasks)])} />
         </Section>)}</Async>
     </Page>
   );

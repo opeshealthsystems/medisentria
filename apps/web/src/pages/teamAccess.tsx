@@ -1,3 +1,4 @@
+import { PeriodBar, usePeriod } from '../components/ReportPeriod';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -129,16 +130,18 @@ export function TeamAccessRecord({ id }: { id?: string }) {
 
 export function TeamAccessReports() {
   const { t, lang, can } = useSession();
-  const report = useLoad(() => api<Report>('GET', '/access/report'));
+  const period = usePeriod();
+  const report = useLoad(() => api<Report>('GET', `/access/report${period.query}`), [period.query]);
   return (
     <Page areaKey="teamAccess" kind="reports" title={t('reportsTitle', { area: t('nav.teamAccess') })}>
       <p className="muted">{t('sourceNote')}</p>
+      <PeriodBar period={period} hint="repHintAccess" />
       <Async load={report}>{(r) => <>
         <Section title={t('deniedByReason')}><Table caption={t('deniedByReason')} head={[t('result'), t('sumCount')]} numeric={[1]} rows={Object.entries(r.deniedAccessesByReason ?? {}).map(([k, v]) => [reasonText(k, lang), String(v)])} /></Section>
         <Section title={t('expiring')}><Table caption={t('expiring')} head={[t('grantSubject'), t('grantRole'), t('grantScope'), t('grantTo')]}
           rows={(r.expiringWithin30Days ?? []).map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), scopeText(g.resourceScope, t), when(g.validTo, lang)])} /></Section>
       </>}</Async>
-      <DataExport kind="TEAM_ACCESS" canRequest={can('team-access.export')} canDecide={can('team-access.export')} selection={{}} />
+      <DataExport kind="TEAM_ACCESS" canRequest={can('team-access.export')} canDecide={can('team-access.export')} selection={Object.fromEntries(Object.entries(period.v).filter(([, d]) => d))} />
     </Page>
   );
 }

@@ -20,7 +20,7 @@ class DataExportIntegrationTest extends FoundationTestBase {
         String asker = subject("asker"), approver = subject("approver"), admin = subject("tenantadmin");
         grant(t, asker, "privacy_officer", "foundation_administration"); grant(t, approver, "security_admin", "foundation_administration"); grant(t, admin, "tenant_admin", "foundation_administration");
         assertThrows(IllegalArgumentException.class, () -> exports.request(principal(t, asker), access(id, null)), "the recipient must be named");
-        assertThrows(IllegalArgumentException.class, () -> exports.request(principal(t, asker), new Command(id, "TEAM_ACCESS", "regulator:1", "2026-01-01", null, null, null)), "a choice this register does not have is refused, not ignored");
+        assertThrows(IllegalArgumentException.class, () -> exports.request(principal(t, asker), new Command(id, "TEAM_ACCESS", "regulator:1", null, null, java.time.LocalDate.of(2026, 1, 1), null)), "a choice this register does not have is refused, not ignored");
         assertThrows(FoundationExceptions.Denied.class, () -> exports.request(principal(t, asker, false), access(id, "regulator:1")), "step-up");
         assertThrows(FoundationExceptions.Denied.class, () -> exports.request(principal(t, admin), access(id, "regulator:1")), "no export permission");
         var v = exports.request(principal(t, asker), access(id, "regulator:1"));

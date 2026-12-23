@@ -22,9 +22,9 @@ class FacilityController {
     @GetMapping java.util.List<FacilityService.FacilityView> register(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String state, @RequestParam(required = false) String geographyCode, ListFilter filter, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "100") int size) { return service.register(Principal.from(jwt), state, geographyCode, filter, page, size); }
     @GetMapping("/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt) { return exporter.text(Principal.from(jwt), "facility-register", "registry_management", () -> service.exportCsv(Principal.from(jwt))); }
     record SuspendBody(String reasonCode) {}
-    @GetMapping("/report") FacilityService.Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt) {
-        return exporter.csv(Principal.from(jwt), "facilities-report", "registry_management", () -> forExport(service.report(Principal.from(jwt))));
+    @GetMapping("/report") FacilityService.Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to) { return service.report(Principal.from(jwt), new ListFilter(from, to, null, null)); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to) {
+        return exporter.csv(Principal.from(jwt), "facilities-report", "registry_management", () -> forExport(service.report(Principal.from(jwt), new ListFilter(from, to, null, null))));
     }
     /** The CSV holds the columns the report page shows: no submitter, representative or licence references. */
     record ReportLine(String officialCode, String state, java.time.LocalDate licenceExpiry) {}

@@ -37,8 +37,8 @@ class ImmunisationController {
     @PostMapping("/people/{id}/doses") PersonView dose(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DoseCommand b) { return service.recordDose(Principal.from(jwt), id, b); }
     @PostMapping("/people/{id}/unknown-history") PersonView unknown(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody UnknownBody b) { return service.declareUnknownHistory(Principal.from(jwt), id, b.eventId(), b.vaccineCode(), b.reasonCode()); }
     @PostMapping("/doses/{id}/void") PersonView voidDose(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReasonBody b) { return service.voidDose(Principal.from(jwt), id, b.reasonCode()); }
-    @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
+    @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to) { return service.report(Principal.from(jwt), new com.opeshealth.medisentria.foundation.ListFilter(from, to, null, null)); }
     /** Governed aggregate CSV of the same report: gate and scope apply, then a REPORT_EXPORT audit event is appended (fail closed). */
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt) { return exporter.csv(Principal.from(jwt), "immunisation-report", "immunisation_programme", () -> service.report(Principal.from(jwt))); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> export(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to) { return exporter.csv(Principal.from(jwt), "immunisation-report", "immunisation_programme", () -> service.report(Principal.from(jwt), new com.opeshealth.medisentria.foundation.ListFilter(from, to, null, null))); }
     @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

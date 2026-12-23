@@ -55,6 +55,9 @@ class EpisodeServiceIntegrationTest extends FoundationTestBase {
         assertEquals(1, adminCount("select count(*) from episode_correction where tenant_id=?", c.tenant()));
         var r = episodes.report(c.as(c.district()));
         assertEquals(1L, r.episodesByEffectiveClassification().get("PROBABLE")); assertEquals(1, r.corrected());
+        assertEquals(r, episodes.report(c.as(c.district()), new com.opeshealth.medisentria.foundation.ListFilter(java.time.LocalDate.now().minusDays(1).toString(), java.time.LocalDate.now().plusDays(1).toString(), null, null)), "opened in the period");
+        var before = episodes.report(c.as(c.district()), new com.opeshealth.medisentria.foundation.ListFilter("2020-01-01", "2020-12-31", null, null));
+        assertTrue(before.episodesByEffectiveClassification().isEmpty()); assertEquals(0, before.corrected());
     }
 
     @Test void uncertainOrUnsafeLinkingIsRefused() { // MS-05-T02

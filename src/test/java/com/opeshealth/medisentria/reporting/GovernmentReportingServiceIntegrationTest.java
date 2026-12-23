@@ -127,6 +127,10 @@ class GovernmentReportingServiceIntegrationTest extends FoundationTestBase {
         assertEquals(1, denials(c.tenant(), "SELF_REVIEW_REPORT"));
         var sent = svc.send(c.as(c.officer()), a.reportId(), att);
         assertEquals("SENT", sent.state(), "an HTTP 2xx only means sent");
+        assertEquals(1, svc.summary(c.as(c.officer()), "2026-10", "2026-10").awaitingReconciliation());
+        assertEquals(0, svc.summary(c.as(c.officer()), "2026-08", "2026-09").awaitingReconciliation());
+        assertEquals(1, svc.summary(c.as(c.officer()), "2026-08", "2026-09").drafts(), "the September report is still a draft; August is validated");
+        assertThrows(IllegalArgumentException.class, () -> svc.summary(c.as(c.officer()), "2026-10", "2026-09"));
         assertEquals(sent, svc.send(c.as(c.officer()), a.reportId(), att), "replaying the same attempt changes nothing");
         assertEquals(1, adminCount("select count(*) from gr_attempt where tenant_id=? and report_id=?", c.tenant(), a.reportId()));
         assertThrows(FoundationExceptions.Denied.class, () -> svc.send(principal(c.tenant(), c.officer(), false), a.reportId(), UUID.randomUUID()), "sending needs a fresh multi-factor sign-in");

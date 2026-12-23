@@ -69,6 +69,10 @@ class AccessRegisterIntegrationTest extends FoundationTestBase {
         assertTrue(csv.contains("approval:e1"));
         assertEquals(1, adminCount("select count(*) from audit_event where tenant_id=? and action='ACCESS_EXPORT' and decision='ALLOW'", tenant));
         assertThrows(FoundationExceptions.Denied.class, () -> access.exportCsv(principal(tenant, requester)), "tenant_admin cannot export");
+        assertTrue(access.exportCsv(principal(tenant, privacy), new com.opeshealth.medisentria.foundation.ListFilter(java.time.LocalDate.now().minusDays(1).toString(), java.time.LocalDate.now().plusDays(1).toString(), null, null)).contains(g.grantId() + ","), "asked for in the period");
+        assertEquals(1, access.exportCsv(principal(tenant, privacy), new com.opeshealth.medisentria.foundation.ListFilter("2020-01-01", "2020-12-31", null, null)).lines().count(), "only the heading");
+        assertFalse(access.report(principal(tenant, privacy), new com.opeshealth.medisentria.foundation.ListFilter(java.time.LocalDate.now().minusDays(1).toString(), java.time.LocalDate.now().plusDays(1).toString(), null, null)).deniedAccessesByReason().isEmpty());
+        assertTrue(access.report(principal(tenant, privacy), new com.opeshealth.medisentria.foundation.ListFilter("2020-01-01", "2020-12-31", null, null)).deniedAccessesByReason().isEmpty());
     }
 
     @Test void registerAndDetailAreTenantIsolatedAndDeniedWithoutGrant() { // CORE-07-T03

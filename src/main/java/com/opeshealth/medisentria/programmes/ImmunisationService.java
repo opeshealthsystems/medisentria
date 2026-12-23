@@ -412,35 +412,45 @@ public class ImmunisationService {
     }
 
     @Transactional(readOnly = true)
-    public Report report(Principal p) {
+    public Report report(Principal p) { return report(p, com.opeshealth.medisentria.foundation.ListFilter.NONE); }
+    /**
+     * With a period: people registered, doses given, doses withdrawn and duplicates found in it. Overdue doses and unknown history are always as of now.
+     * Coverage and drop-out compare doses with everyone registered, so they are left empty for a period instead of showing a misleading percentage.
+     */
+    @Transactional(readOnly = true)
+    public Report report(Principal p, com.opeshealth.medisentria.foundation.ListFilter period) {
         gate.require(p, "IMMUNISATION_REPORT", READ);
-        return reportFor(p);
+        return reportFor(p, period);
     }
 
     /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */
     @Transactional(readOnly = true)
-    public Report reportFor(Principal p) {
+    public Report reportFor(Principal p) { return reportFor(p, com.opeshealth.medisentria.foundation.ListFilter.NONE); }
+    private Report reportFor(Principal p, com.opeshealth.medisentria.foundation.ListFilter period) {
+        Object[] w = period.binds(p.scope().tenantId());
+        boolean all = w[1] == null && w[3] == null;
+        java.util.function.UnaryOperator<String> in = com.opeshealth.medisentria.foundation.ListFilter::period;
         Optional<ScheduleView> sch = inForce(p);
         UUID t = p.scope().tenantId();
-        long people = db.queryForObject("select count(*) from imm_person where tenant_id=?", Long.class, t);
+        long people = db.queryForObject("select count(*) from imm_person where tenant_id=?" + in.apply("created_at"), Long.class, w);
         long withUnknown = db.queryForObject("select count(distinct person_id) from imm_unknown_history where tenant_id=?", Long.class, t);
         Map<String, Long> given = new TreeMap<>();
-        db.query("select d.vaccine_code,d.dose_number,count(*) from imm_dose d where d.tenant_id=? and " + ACTIVE + " group by 1,2", rs -> { given.put(rs.getString(1) + "#" + rs.getInt(2), rs.getLong(3)); }, t);
+        db.query("select d.vaccine_code,d.dose_number,count(*) from imm_dose d where d.tenant_id=? and " + ACTIVE + in.apply("d.administered_at") + "group by 1,2", rs -> { given.put(rs.getString(1) + "#" + rs.getInt(2), rs.getLong(3)); }, w);
         long active = given.values().stream().mapToLong(Long::longValue).sum();
         long overdue = sch.isEmpty() ? 0 : com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.queryForObject(PEOPLE_OVERDUE, Long.class, t, t, sch.get().scheduleId(), t));
-        long voided = db.queryForObject("select count(*) from imm_dose_void where tenant_id=?", Long.class, p.scope().tenantId());
-        long absorbed = db.queryForObject("select count(*) from imm_registration where tenant_id=? and outcome='MATCHED'", Long.class, p.scope().tenantId());
+        long voided = db.queryForObject("select count(*) from imm_dose_void where tenant_id=?" + in.apply("occurred_at"), Long.class, w);
+        long absorbed = db.queryForObject("select count(*) from imm_registration where tenant_id=? and outcome='MATCHED'" + in.apply("occurred_at"), Long.class, w);
         List<CoverageRow> rows = new ArrayList<>();
         Map<String, String> dropout = new TreeMap<>();
         if (sch.isPresent()) {
             for (DoseRule d : sch.get().doses()) {
                 long g = given.getOrDefault(d.vaccineCode() + "#" + d.doseNumber(), 0L);
-                rows.add(new CoverageRow(d.vaccineCode(), d.doseNumber(), g, people, people == 0 ? null : String.format(Locale.ROOT, "%.1f", 100.0 * g / people)));
+                rows.add(new CoverageRow(d.vaccineCode(), d.doseNumber(), g, people, people == 0 || !all ? null : String.format(Locale.ROOT, "%.1f", 100.0 * g / people)));
             }
             for (String vac : sch.get().doses().stream().map(DoseRule::vaccineCode).distinct().toList()) {
                 int last = sch.get().doses().stream().filter(d -> d.vaccineCode().equals(vac)).mapToInt(DoseRule::doseNumber).max().orElse(1);
                 long first = given.getOrDefault(vac + "#1", 0L), end = given.getOrDefault(vac + "#" + last, 0L);
-                dropout.put(vac, first == 0 || last == 1 ? "" : String.format(Locale.ROOT, "%.1f", 100.0 * (first - end) / first)); // empty = cannot be computed, never shown as zero
+                dropout.put(vac, !all || first == 0 || last == 1 ? "" : String.format(Locale.ROOT, "%.1f", 100.0 * (first - end) / first)); // empty = cannot be computed, never shown as zero
             }
         }
         return new Report(sch.map(ScheduleView::versionLabel).orElse(null), people, active, voided, absorbed, overdue, withUnknown, rows, dropout);

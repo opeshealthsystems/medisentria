@@ -262,12 +262,19 @@ public class FacilityService {
 
     /** Report: verified facilities and licence expiry. */
     @Transactional(readOnly = true)
-    public Report report(Principal p) {
+    public Report report(Principal p) { return report(p, com.opeshealth.medisentria.foundation.ListFilter.NONE); }
+    /** Verified facilities whose activation falls in the period; licences are always those expiring in the coming 60 days. */
+    @Transactional(readOnly = true)
+    public Report report(Principal p, com.opeshealth.medisentria.foundation.ListFilter period) {
         gate.require(p, "FACILITY_REPORT", READ);
         DatabaseScope.bind(db, p.scope());
         // Predicates run in SQL and nothing is cut off, so an eligible or expiring facility is never missing from the report.
         String active = "select * from (" + VIEW + ") v where v.state='ACTIVATED' and v.licence_expiry>=current_date";
-        var verified = db.query(active + " order by v.official_code, v.facility_ref", MAP, p.scope().tenantId());
+        String activated = "(select max(a.occurred_at) from facility_event a where a.tenant_id=? and a.facility_ref=v.facility_ref and a.state='ACTIVATED')";
+        Object[] w = period.periodBinds();
+        java.util.UUID t = p.scope().tenantId();
+        var verified = w[0] == null && w[2] == null ? db.query(active + " order by v.official_code, v.facility_ref", MAP, t)
+            : db.query(active + com.opeshealth.medisentria.foundation.ListFilter.period(activated) + "order by v.official_code, v.facility_ref", MAP, t, w[0], t, w[1], w[2], t, w[3]);
         var expiring = db.query("select * from (" + VIEW + ") v where v.state='ACTIVATED' and v.licence_expiry<=current_date+60 order by v.licence_expiry, v.official_code", MAP, p.scope().tenantId());
         return new Report(verified, expiring);
     }

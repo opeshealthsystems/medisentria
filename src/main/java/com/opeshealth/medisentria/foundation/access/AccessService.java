@@ -218,10 +218,13 @@ public class AccessService {
 
     /** CORE-07-P03: governed CSV export of the grant register with the approving reference. Step-up required; audited with the row count. */
     @Transactional
-    public String exportCsv(Principal p) {
+    public String exportCsv(Principal p) { return exportCsv(p, com.opeshealth.medisentria.foundation.ListFilter.NONE); }
+    /** Access asked for in the period. */
+    @Transactional
+    public String exportCsv(Principal p, com.opeshealth.medisentria.foundation.ListFilter period) {
         gate.require(p, "ACCESS_EXPORT", EXPORT);
         var rows = db.query(SELECT.replace(" from access_grant g ", ", (select e.approval_ref from access_grant_event e where e.tenant_id=g.tenant_id and e.grant_id=g.grant_id and e.state='APPROVED') as approval_ref from access_grant g ")
-            + "where g.tenant_id=? order by g.requested_at, g.grant_id", (rs, i) -> new Object[] { MAP.mapRow(rs, i), rs.getString("approval_ref") }, p.scope().tenantId());
+            + "where g.tenant_id=?" + com.opeshealth.medisentria.foundation.ListFilter.period("g.requested_at") + "order by g.requested_at, g.grant_id", (rs, i) -> new Object[] { MAP.mapRow(rs, i), rs.getString("approval_ref") }, period.binds(p.scope().tenantId()));
         StringBuilder out = new StringBuilder("grant_id,subject,role,resource_scope,purpose,valid_from,valid_to,state,approval_ref\n");
         for (Object[] r : rows) {
             GrantView g = (GrantView) r[0];
@@ -249,11 +252,15 @@ public class AccessService {
 
     /** Report: grant expiry and denied accesses. */
     @Transactional(readOnly = true)
-    public ExpiryReport report(Principal p) {
+    public ExpiryReport report(Principal p) { return report(p, com.opeshealth.medisentria.foundation.ListFilter.NONE); }
+    /** Refusals in the period; expiring access is always the coming 30 days. */
+    @Transactional(readOnly = true)
+    public ExpiryReport report(Principal p, com.opeshealth.medisentria.foundation.ListFilter period) {
         gate.require(p, "ACCESS_REPORT", REVIEW);
         var expiring = db.query("select * from (" + SELECT + "where g.tenant_id=?) x where x.state='APPROVED' and x.valid_to<=clock_timestamp()+interval '30 days' order by x.valid_to",
             MAP, p.scope().tenantId());
-        return new ExpiryReport(expiring, audit.deniedByReason(p.scope()));
+        Object[] w = period.periodBinds();
+        return new ExpiryReport(expiring, audit.deniedByReason(p.scope(), instant(w[0]), instant(w[2])));
     }
 
     private GrantView view(Principal p, UUID grantId) {
@@ -263,5 +270,6 @@ public class AccessService {
         return rows.getFirst();
     }
     private Duration maxGrant(Principal p) { return Duration.ofDays(Settings.value(db, p.scope().tenantId(), Setting.MAX_GRANT_DAYS)); }
+    private static Instant instant(Object at) { return at == null ? null : ((java.sql.Timestamp) at).toInstant(); }
     private static Instant micro(Instant i) { return i.truncatedTo(java.time.temporal.ChronoUnit.MICROS); }
 }

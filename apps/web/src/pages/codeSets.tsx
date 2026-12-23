@@ -1,3 +1,4 @@
+import { PeriodBar, usePeriod } from '../components/ReportPeriod';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -136,12 +137,14 @@ export function CodeSetsRecord({ id }: { id?: string }) {
 
 export function CodeSetsReports() {
   const { t, lang, can } = useSession();
-  const releases = usePagedList<Release>('/terminology/releases');
+  const period = usePeriod();
+  const releases = usePagedList<Release>(`/terminology/releases${period.query}`);
   const [release, setRelease] = useState('');
   const named = (r: Release) => `${systemName(r.systemUri)} ${r.version}`;
   return (
     <Page areaKey="codeSets" kind="reports" title={t('reportsTitle', { area: t('nav.codeSets') })}>
       <p className="muted">{t('sourceNote')}</p>
+      <PeriodBar period={period} hint="repHintCodes" />
       <Section title={t('csReleases')}>
         <Async load={releases}>{(list) => (
         <Table paged caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('sumCount'), t('integrityDigest')]} numeric={[4]}

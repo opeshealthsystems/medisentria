@@ -451,14 +451,19 @@ public class GovernmentReportingService {
     }
 
     @Transactional(readOnly = true)
-    public Summary summary(Principal p) {
+    public Summary summary(Principal p) { return summary(p, null, null); }
+    /** first and last: the months the reports are about (2026-01), both included; either may be left out. */
+    @Transactional(readOnly = true)
+    public Summary summary(Principal p, String first, String last) {
         gate.require(p, "REPORTING_SUMMARY", READ);
+        String a = Months.optional(first, "periodStart"), b = Months.optional(last, "periodEnd");
+        if (a != null && b != null) Months.between(a, b);
         Map<String, Long> n = new HashMap<>();
         long[] onTime = new long[1];
         // A report is on time when its last attempt was; one accepted without any attempt is counted as accepted only.
         db.query("select st,count(*),count(*) filter (where st='ACCEPTED' and last<=due_at) from (select r.due_at,(select e.state from gr_report_event e where e.tenant_id=r.tenant_id and e.report_id=r.report_id order by e.seq desc limit 1) as st,"
-            + "(select a.occurred_at from gr_attempt a where a.tenant_id=r.tenant_id and a.report_id=r.report_id order by a.seq desc limit 1) as last from gr_report r where r.tenant_id=?) x group by 1",
-            rs -> { n.put(rs.getString(1), rs.getLong(2)); onTime[0] += rs.getLong(3); }, p.scope().tenantId());
+            + "(select a.occurred_at from gr_attempt a where a.tenant_id=r.tenant_id and a.report_id=r.report_id order by a.seq desc limit 1) as last from gr_report r where r.tenant_id=? and (?::varchar is null or r.period>=?) and (?::varchar is null or r.period<=?)) x group by 1",
+            rs -> { n.put(rs.getString(1), rs.getLong(2)); onTime[0] += rs.getLong(3); }, p.scope().tenantId(), a, a, b, b);
         java.util.function.ToLongFunction<String> of = s -> n.getOrDefault(s, 0L);
         return new Summary(of.applyAsLong("DRAFT"), of.applyAsLong("VALIDATED"), of.applyAsLong("VALIDATION_FAILED"), of.applyAsLong("APPROVED"), of.applyAsLong("SEND_FAILED"), of.applyAsLong("SENT"),
             of.applyAsLong("ACCEPTED"), onTime[0], of.applyAsLong("RECONCILIATION_ERROR"), of.applyAsLong("OUTCOME_UNKNOWN"));

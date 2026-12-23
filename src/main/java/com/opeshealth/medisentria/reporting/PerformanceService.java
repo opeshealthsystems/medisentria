@@ -32,7 +32,12 @@ public class PerformanceService {
     public record Receipt(UUID receiptId, String reportRef, int reportedCases, String quality, Instant receivedAt, boolean onTime, Boolean zeroConfirmed) {}
     public record TaskView(UUID taskId, UUID obligationId, String reasonCode, String assignedTo, String state, String createdBy) {}
     public record ObligationView(UUID obligationId, UUID facilityRef, String officialCode, String period, int expected, Instant dueAt, boolean eligible, List<Receipt> receipts, String status, List<TaskView> tasks, boolean unusual, Long usualCases) {}
-    public record Row(UUID facilityRef, String officialCode, int expected, int received, String completenessPercent, int onTime, String timelinessPercent, Long casesReported, String status, long openTasks, boolean unusual) {}
+    public record Row(UUID facilityRef, String officialCode, int expected, int received, String completenessPercent, int onTime, String timelinessPercent, Long casesReported, String status, long openTasks, boolean unusual, String month) {
+        /** A row of a report on one month needs no month of its own. */
+        public Row(UUID facilityRef, String officialCode, int expected, int received, String completenessPercent, int onTime, String timelinessPercent, Long casesReported, String status, long openTasks, boolean unusual) {
+            this(facilityRef, officialCode, expected, received, completenessPercent, onTime, timelinessPercent, casesReported, status, openTasks, unusual, null);
+        }
+    }
     public record Report(String period, List<Row> rows, long facilitiesNoReport, long excludedIneligible, String overallCompletenessPercent) {}
 
     private final JdbcTemplate db;
@@ -269,20 +274,24 @@ public class PerformanceService {
     }
 
     @Transactional(readOnly = true)
-    public Report report(Principal p, String period) {
+    public Report report(Principal p, String period) { return report(p, period, null); }
+    /** One month, or every month up to and including last (at most twelve): one row for each facility and month, and one overall figure. */
+    @Transactional(readOnly = true)
+    public Report report(Principal p, String period, String last) {
         gate.require(p, "PERFORMANCE_REPORT", READ);
-        Check.match(period, java.util.regex.Pattern.compile("[0-9]{4}-(0[1-9]|1[0-2])"), "period");
+        List<String> months = Months.range(period, Months.optional(last, "periodEnd") == null ? period : last);
+        boolean one = months.size() == 1;
         List<Row> rows = new ArrayList<>();
         long noReport = 0, excluded = 0, expectedAll = 0, receivedAll = 0;
-        for (ObligationView o : month(p, period)) {
+        for (String m : months) for (ObligationView o : month(p, m)) {
             if (!o.eligible()) { excluded++; continue; } // only eligible reporters are compared
             int got = o.receipts().size(), onTime = (int) o.receipts().stream().filter(Receipt::onTime).count();
             boolean none = got == 0;
             if (none && !o.status().equals("NOT_YET_DUE")) noReport++;
             expectedAll += o.expected(); receivedAll += got;
-            rows.add(new Row(o.facilityRef(), o.officialCode(), o.expected(), got, pct(got, o.expected()), onTime, got == 0 ? null : pct(onTime, got), none ? null : o.receipts().stream().mapToLong(Receipt::reportedCases).sum(), o.status(), o.tasks().stream().filter(t -> !t.state().equals("VERIFIED")).count(), o.unusual()));
+            rows.add(new Row(o.facilityRef(), o.officialCode(), o.expected(), got, pct(got, o.expected()), onTime, got == 0 ? null : pct(onTime, got), none ? null : o.receipts().stream().mapToLong(Receipt::reportedCases).sum(), o.status(), o.tasks().stream().filter(t -> !t.state().equals("VERIFIED")).count(), o.unusual(), one ? null : m));
         }
-        return new Report(period, rows, noReport, excluded, expectedAll == 0 ? null : pct(receivedAll, expectedAll));
+        return new Report(one ? period : period + " to " + last, rows, noReport, excluded, expectedAll == 0 ? null : pct(receivedAll, expectedAll));
     }
     /** Reporting obligations and follow-up tasks over exactly these facilities, for dashboards that enforce their own authorisation. Nothing registered is NO_DATA to the caller (watermark null), never zero. */
     public record AreaFigures(long obligations, long reportsDue, long reportsOverdue, long followUpsOpen, long followUpsAssignedToCaller, Instant watermark) {}

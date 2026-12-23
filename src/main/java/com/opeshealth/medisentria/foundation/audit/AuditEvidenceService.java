@@ -36,11 +36,11 @@ public class AuditEvidenceService {
     private final Gate gate;
     public AuditEvidenceService(JdbcTemplate db, AuditService audit, Gate gate) { this.db = db; this.audit = audit; this.gate = gate; }
 
-    private static final String COLUMNS = "seq,event_id,actor,action,resource_type,resource_ref,purpose,decision,reason_code,correlation_id,occurred_at,prev_hash,hash";
+    private static final String COLUMNS = "seq,event_id,actor,action,resource_type,resource_ref,purpose,decision,reason_code,correlation_id,occurred_at,prev_hash,hash,resource_version";
     private static final org.springframework.jdbc.core.RowMapper<AuditService.Row> MAP = (rs, i) -> new AuditService.Row(rs.getLong("seq"),
         rs.getObject("event_id", UUID.class), rs.getString("actor"), rs.getString("action"), rs.getString("resource_type"),
         rs.getString("resource_ref"), rs.getString("purpose"), rs.getString("decision"), rs.getString("reason_code"),
-        rs.getString("correlation_id"), rs.getObject("occurred_at", OffsetDateTime.class).toInstant(), rs.getString("prev_hash"), rs.getString("hash"));
+        rs.getString("correlation_id"), rs.getObject("occurred_at", OffsetDateTime.class).toInstant(), rs.getString("prev_hash"), rs.getString("hash"), rs.getString("resource_version"));
 
     private void period(Principal p, String action, Instant start, Instant end) {
         if (start == null || end == null || !end.isAfter(start) || Duration.between(start, end).compareTo(MAX_PERIOD) > 0)
@@ -106,9 +106,9 @@ public class AuditEvidenceService {
 
     static String csv(List<AuditService.Row> rows, Instant start, Instant end, long headSeq, String headHash) {
         StringBuilder b = new StringBuilder("# period_start=" + start + ",period_end=" + end + ",chain_head_seq=" + headSeq + ",chain_head_hash=" + headHash + "\n");
-        b.append("seq,event_id,occurred_at,actor,action,resource_type,resource_ref,purpose,decision,reason_code,correlation_id,prev_hash,hash\n");
+        b.append("seq,event_id,occurred_at,actor,action,resource_type,resource_ref,purpose,decision,reason_code,correlation_id,prev_hash,hash,resource_version\n");
         for (var r : rows) b.append(String.join(",", String.valueOf(r.seq()), r.eventId().toString(), r.occurredAt().toString(), r.actor(), r.action(), r.resourceType(),
-            r.resourceRef(), r.purpose(), r.decision(), r.reasonCode(), r.correlationId(), r.prevHash(), r.hash())).append('\n');
+            r.resourceRef(), r.purpose(), r.decision(), r.reasonCode(), r.correlationId(), r.prevHash(), r.hash(), r.resourceVersion() == null ? "" : r.resourceVersion())).append('\n');
         return b.toString();
     }
 

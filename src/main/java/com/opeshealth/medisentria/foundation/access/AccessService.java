@@ -154,14 +154,22 @@ public class AccessService {
 
     /** Plain grant list, keyset paged newest first (the filtered, searchable register is {@link #register}). */
     @Transactional(readOnly = true)
-    public Keyset.Page<GrantView> listPage(Principal p, String subject, String cursor, Integer limit) {
+    public Keyset.Page<GrantView> listPage(Principal p, String subject, String cursor, Integer limit) { return listPage(p, subject, null, ListFilter.NONE, cursor, limit); }
+
+    /** Narrowed by the day a grant was requested, its state, its role and a part of the person's identifier, all in SQL before the page cut. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<GrantView> listPage(Principal p, String subject, String role, ListFilter filter, String cursor, Integer limit) {
         gate.require(p, "ACCESS_LIST", REVIEW);
+        String st = filter.status() == null ? null : Check.in(filter.status(), STATES, "status"), rl = blank(role) ? null : Check.in(role, ROLES, "role");
         String subj = subject != null && !subject.isBlank() ? Check.match(subject, Check.OPAQUE, "subject") : null;
         var after = Keyset.after(cursor);
         int size = Keyset.size(limit);
-        return Keyset.page(db.query(SELECT.replace(" from access_grant g ", ", g.requested_at from access_grant g ") + "where g.tenant_id=? and (?::text is null or g.subject=?) and "
-            + Keyset.seek("g.requested_at", "g.grant_id") + Keyset.order("g.requested_at", "g.grant_id") + "limit ?",
-            Keyset.keyed(MAP, "requested_at", "grant_id"), Keyset.binds(after, size, p.scope().tenantId(), subj, subj)), size);
+        List<Object> binds = new ArrayList<>(Arrays.asList(p.scope().tenantId(), subj, subj, st, st, rl, rl, filter.search(), filter.search()));
+        binds.addAll(Arrays.asList(filter.periodBinds()));
+        return Keyset.page(db.query("select * from (" + SELECT.replace(" from access_grant g ", ", g.requested_at from access_grant g ") + "where g.tenant_id=?) x where (?::text is null or x.subject=?)"
+            + " and (?::text is null or x.state=?) and (?::text is null or x.role=?) and (?::text is null or position(? in lower(x.subject))>0)" + ListFilter.period("x.requested_at") + "and "
+            + Keyset.seek("x.requested_at", "x.grant_id") + Keyset.order("x.requested_at", "x.grant_id") + "limit ?",
+            Keyset.keyed(MAP, "requested_at", "grant_id"), Keyset.binds(after, size, binds.toArray())), size);
     }
 
     /** CORE-07-P01: register filtered by state, role and subject substring; keyset paging on (requested_at desc, grant_id). */

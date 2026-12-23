@@ -212,13 +212,13 @@ class ReportEquivalenceIntegrationTest extends FoundationTestBase {
             }
             assertEquals(List.of(seen, excluded, noReport), List.of((long) rep.rows().size(), rep.excludedIneligible(), rep.facilitiesNoReport()));
         }
-        long[] n = new long[9];
+        long[] n = new long[10];
         for (var v : government.list(p)) switch (v.state()) {
-            case "DRAFT" -> n[0]++; case "VALIDATED" -> n[1]++; case "VALIDATION_FAILED" -> n[2]++; case "APPROVED" -> n[3]++; case "SEND_FAILED" -> n[4]++; case "SENT" -> n[5]++; case "RECONCILIATION_ERROR" -> n[8]++;
+            case "DRAFT" -> n[0]++; case "VALIDATED" -> n[1]++; case "VALIDATION_FAILED" -> n[2]++; case "APPROVED" -> n[3]++; case "SEND_FAILED" -> n[4]++; case "SENT" -> n[5]++; case "RECONCILIATION_ERROR" -> n[8]++; case "OUTCOME_UNKNOWN" -> n[9]++;
             default -> { n[6]++; if (!v.attempts().isEmpty() && !v.attempts().getLast().occurredAt().isAfter(v.dueAt())) n[7]++; }
         }
         assertTrue(n[6] > n[7] && n[7] > 0);
-        assertEquals(new GovernmentReportingService.Summary(n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8]), government.summary(p));
+        assertEquals(new GovernmentReportingService.Summary(n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[9]), government.summary(p));
     }
 
     /** Not part of the ordinary run: MEDISENTRIA_BENCHMARK=<records> loads that many synthetic cases and writes the timings to build/report-benchmark.txt. */

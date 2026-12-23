@@ -102,7 +102,7 @@ public class SurveillanceService {
             p.scope().tenantId(), c.codeSystem(), c.codeVersion(), c.diseaseCode());
         db.update("insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,episode_window_days,proposed_by,definition_version,criteria) values (?,?,?,?,?,?,?,?,?,?,?)",
             p.scope().tenantId(), c.policyId(), c.codeSystem(), c.codeVersion(), c.diseaseCode(), c.notifyWithinHours(), c.legalBasis(), c.episodeWindowDays(), p.actor(), next, c.criteria());
-        audit.record(p, "POLICY_PROPOSE", "case_policy", c.policyId().toString(), "disease_surveillance", "PROPOSED");
+        audit.record(p, "POLICY_PROPOSE", "case_policy", c.policyId().toString(), "disease_surveillance", "PROPOSED", String.valueOf(next));
         return policy(p, c.policyId());
     }
 
@@ -120,7 +120,7 @@ public class SurveillanceService {
                 + " and c0.state='APPROVED' and c0.definition_version>?)", Boolean.class, p.scope().tenantId(), v.codeSystem(), v.codeVersion(), v.diseaseCode(), v.definitionVersion())))
             throw gate.reject(p, "POLICY_" + decision, "case_policy", policyId.toString(), "disease_surveillance", "SUPERSEDED_VERSION");
         db.update("insert into case_policy_event(tenant_id,policy_id,state,actor,approval_ref) values (?,?,?,?,?)", p.scope().tenantId(), policyId, target, p.actor(), approvalRef);
-        audit.record(p, "POLICY_" + decision, "case_policy", policyId.toString(), "disease_surveillance", target);
+        audit.record(p, "POLICY_" + decision, "case_policy", policyId.toString(), "disease_surveillance", target, String.valueOf(v.definitionVersion()));
         return policy(p, policyId);
     }
 
@@ -219,7 +219,7 @@ public class SurveillanceService {
             java.sql.Timestamp.from(when), policy.orElse(null), p.actor(), c.onsetDate() == null ? null : java.sql.Date.valueOf(c.onsetDate()));
         db.update("insert into case_signal_event(tenant_id,signal_id,state,reason_code,policy_id,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), c.signalId(),
             policy.isPresent() ? "CANDIDATE" : "QUARANTINED", policy.isPresent() ? null : "NO_APPROVED_POLICY", policy.orElse(null), p.actor());
-        audit.record(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", policy.isPresent() ? "CANDIDATE" : "QUARANTINED_NO_APPROVED_POLICY");
+        audit.record(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", policy.isPresent() ? "CANDIDATE" : "QUARANTINED_NO_APPROVED_POLICY", c.sourceVersion());
         return signal(p, c.signalId(), fac);
     }
 
@@ -232,7 +232,7 @@ public class SurveillanceService {
         Optional<UUID> policy = approvedPolicy(p.scope().tenantId(), s.codeSystem(), s.codeVersion(), s.conditionCode());
         if (policy.isEmpty()) throw gate.reject(p, "SIGNAL_REEVALUATE", "case_signal", signalId.toString(), "disease_surveillance", "NO_APPROVED_POLICY");
         db.update("insert into case_signal_event(tenant_id,signal_id,state,policy_id,actor) values (?,?,'CANDIDATE',?,?)", p.scope().tenantId(), signalId, policy.get(), p.actor());
-        audit.record(p, "SIGNAL_REEVALUATE", "case_signal", signalId.toString(), "disease_surveillance", "CANDIDATE");
+        audit.record(p, "SIGNAL_REEVALUATE", "case_signal", signalId.toString(), "disease_surveillance", "CANDIDATE", s.sourceVersion());
         return signal(p, signalId);
     }
 
@@ -246,7 +246,7 @@ public class SurveillanceService {
         // A person decides: the officer who ingested the evidence may not also classify it.
         if (s.ingestedBy().equals(p.actor())) throw gate.reject(p, "SIGNAL_CLASSIFY", "case_signal", signalId.toString(), "disease_surveillance", "SELF_REVIEW");
         db.update("insert into case_signal_event(tenant_id,signal_id,state,classification,policy_id,actor) values (?,?,'CLASSIFIED',?,?,?)", p.scope().tenantId(), signalId, classification, s.policyId(), p.actor());
-        audit.record(p, "SIGNAL_CLASSIFY", "case_signal", signalId.toString(), "disease_surveillance", "CLASSIFIED_" + classification);
+        audit.record(p, "SIGNAL_CLASSIFY", "case_signal", signalId.toString(), "disease_surveillance", "CLASSIFIED_" + classification, s.sourceVersion());
         return signal(p, signalId);
     }
 
@@ -262,7 +262,7 @@ public class SurveillanceService {
         if (s.notificationId() != null && !Set.of("ACKNOWLEDGED", "WITHDRAWN").contains(s.notificationState())) {
             db.update("insert into notification_event(tenant_id,notification_id,state,reason_code,actor) values (?,?,'WITHDRAWN','SIGNAL_RETRACTED',?)", p.scope().tenantId(), s.notificationId(), p.actor());
         }
-        audit.record(p, "SIGNAL_RETRACT", "case_signal", signalId.toString(), "disease_surveillance", "RETRACTED");
+        audit.record(p, "SIGNAL_RETRACT", "case_signal", signalId.toString(), "disease_surveillance", "RETRACTED", s.sourceVersion());
         return signal(p, signalId);
     }
 
@@ -345,7 +345,7 @@ public class SurveillanceService {
         db.update("insert into notification(tenant_id,notification_id,signal_id,recipient_ref,legal_basis,deadline,created_by) values (?,?,?,?,?,?,?)",
             p.scope().tenantId(), c.notificationId(), c.signalId(), c.recipientRef(), policy.legalBasis(), java.sql.Timestamp.from(deadline), p.actor());
         db.update("insert into notification_event(tenant_id,notification_id,state,actor) values (?,?,'DRAFT',?)", p.scope().tenantId(), c.notificationId(), p.actor());
-        audit.record(p, "NOTIFICATION_PREPARE", "notification", c.notificationId().toString(), "disease_surveillance", "DRAFT");
+        audit.record(p, "NOTIFICATION_PREPARE", "notification", c.notificationId().toString(), "disease_surveillance", "DRAFT", String.valueOf(notification(p, c.notificationId(), fac).version()));
         return notification(p, c.notificationId(), fac);
     }
 
@@ -381,8 +381,8 @@ public class SurveillanceService {
         if ("SENDING".equals(queued)) throw new FoundationExceptions.Conflict("NOTIFICATION_BEING_SENT");
         if (Set.of("QUEUED", "RETRY").contains(Objects.toString(queued, ""))) delivery.cancel(p, id, "DELIVERED_BY_HAND");
         db.update("insert into notification_event(tenant_id,notification_id,state,route,actor) values (?,?,'SENT',?,?)", p.scope().tenantId(), id, route, p.actor());
-        audit.record(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "SENT_" + route);
-        if (!n.facilityEligible()) audit.record(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "FACILITY_NOT_VERIFIED");
+        audit.record(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "SENT_" + route, String.valueOf(n.version()));
+        if (!n.facilityEligible()) audit.record(p, "NOTIFICATION_SEND", "notification", id.toString(), "disease_surveillance", "FACILITY_NOT_VERIFIED", String.valueOf(n.version()));
         return notification(p, id, fac);
     }
 
@@ -395,7 +395,7 @@ public class SurveillanceService {
         if (n.state().equals("ACKNOWLEDGED")) { if (receiptRef.equals(n.receiptRef())) return n; throw new FoundationExceptions.Conflict("RECEIPT_ALREADY_RECORDED"); }
         if (!Set.of("SENT", "ESCALATED").contains(n.state())) throw new FoundationExceptions.Conflict("INVALID_STATE_" + n.state());
         db.update("insert into notification_event(tenant_id,notification_id,state,receipt_ref,actor) values (?,?,'ACKNOWLEDGED',?,?)", p.scope().tenantId(), id, receiptRef, p.actor());
-        audit.record(p, "NOTIFICATION_ACKNOWLEDGE", "notification", id.toString(), "disease_surveillance", "ACKNOWLEDGED");
+        audit.record(p, "NOTIFICATION_ACKNOWLEDGE", "notification", id.toString(), "disease_surveillance", "ACKNOWLEDGED", String.valueOf(n.version()));
         return notification(p, id, fac);
     }
 
@@ -409,7 +409,7 @@ public class SurveillanceService {
         if (!n.state().equals("SENT")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + n.state());
         if (!n.overdue()) throw gate.reject(p, "NOTIFICATION_ESCALATE", "notification", id.toString(), "disease_surveillance", "NOT_OVERDUE");
         db.update("insert into notification_event(tenant_id,notification_id,state,reason_code,actor) values (?,?,'ESCALATED',?,?)", p.scope().tenantId(), id, reasonCode, p.actor());
-        audit.record(p, "NOTIFICATION_ESCALATE", "notification", id.toString(), "disease_surveillance", "ESCALATED");
+        audit.record(p, "NOTIFICATION_ESCALATE", "notification", id.toString(), "disease_surveillance", "ESCALATED", String.valueOf(n.version()));
         return notification(p, id, fac);
     }
 
@@ -456,13 +456,15 @@ public class SurveillanceService {
 
     /** One scoped snapshot for both reports. Retracted signals and withdrawn notifications are excluded everywhere. */
     @Transactional(readOnly = true)
-    public Report report(Principal p) {
-        return reportFor(p, scope(p, "SURVEILLANCE_REPORT", READ));
-    }
+    public Report report(Principal p) { return report(p, ListFilter.NONE); }
+
+    /** The same figures for signals whose event, and notifications whose preparation, falls in the period. */
+    @Transactional(readOnly = true)
+    public Report report(Principal p, ListFilter period) { return reportFor(p, scope(p, "SURVEILLANCE_REPORT", READ), period); }
 
     /** The same figures over exactly these facilities, for roll-up dashboards that enforce their own area authorisation. Missing facilities never widen the scope: an empty set reads nothing. */
     @Transactional(readOnly = true)
-    public Report reportForFacilities(Principal p, Set<UUID> facilities) { return reportFor(p, arr(facilities == null ? Set.of() : facilities)); }
+    public Report reportForFacilities(Principal p, Set<UUID> facilities) { return reportFor(p, arr(facilities == null ? Set.of() : facilities), ListFilter.NONE); }
 
     /** When surveillance data last arrived for exactly these facilities (null when none ever did, which is not the same as no cases). */
     @Transactional(readOnly = true)
@@ -474,17 +476,19 @@ public class SurveillanceService {
 
     /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */
     @Transactional(readOnly = true)
-    public Report reportFor(Principal p) { return reportFor(p, null); }
-    private Report reportFor(Principal p, UUID[] fac) {
+    public Report reportFor(Principal p) { return reportFor(p, null, ListFilter.NONE); }
+    private Report reportFor(Principal p, UUID[] fac, ListFilter period) {
         // One statement per table: the figures must not cost more round trips when there are more cases.
-        Object[] args = { p.scope().tenantId(), fac, fac };
+        List<Object> binds = new ArrayList<>(Arrays.asList(p.scope().tenantId(), fac, fac));
+        binds.addAll(Arrays.asList(period.periodBinds()));
+        Object[] args = binds.toArray();
         Object[] s = db.queryForObject("select count(*) filter (where st='CANDIDATE'),count(*) filter (where st='QUARANTINED'),count(*) filter (where st='CLASSIFIED'),"
-            + "floor(avg(trunc(floor(extract(epoch from (ingested_at-event_time)))/60)) filter (where st<>'RETRACTED')+0.5)::bigint from (select s.ingested_at,s.event_time," + SIG_STATE + " as st from case_signal s where s.tenant_id=?" + IN_SCOPE + ") x",
+            + "floor(avg(trunc(floor(extract(epoch from (ingested_at-event_time)))/60)) filter (where st<>'RETRACTED')+0.5)::bigint from (select s.ingested_at,s.event_time," + SIG_STATE + " as st from case_signal s where s.tenant_id=?" + IN_SCOPE + ListFilter.period("s.event_time") + ") x",
             (rs, i) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getObject(4) }, args);
         // Overdue includes a draft that was never sent.
         return db.queryForObject("select count(*) filter (where st='ACKNOWLEDGED' and ack<=deadline),count(*) filter (where st='SENT' and not late),count(*) filter (where late),count(*) filter (where st='ESCALATED')"
             + " from (select y.*,(st not in ('ACKNOWLEDGED','WITHDRAWN') and deadline<clock_timestamp()) as late from (select n.deadline," + N_STATE + " as st," + N_ACKNOWLEDGED + " as ack"
-            + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id where n.tenant_id=?" + IN_SCOPE + ") y) x",
+            + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id where n.tenant_id=?" + IN_SCOPE + ListFilter.period("n.created_at") + ") y) x",
             (rs, i) -> new Report((Long) s[0], (Long) s[1], (Long) s[2], (Long) s[3], rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)), args);
     }
 

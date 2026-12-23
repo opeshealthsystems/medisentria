@@ -36,8 +36,6 @@ class MalariaController {
     @GetMapping("/eligible-episodes") List<MalariaService.Eligible> eligible(@AuthenticationPrincipal Jwt jwt) { return service.eligible(Principal.from(jwt)); }
     @GetMapping("/report") MalariaService.Dashboard report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
     @GetMapping("/report/explore") MalariaReportService.View explore(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to, @RequestParam(required = false) String area) { return reports.explore(Principal.from(jwt), from, to, area); }
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<String> exportReport(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to, @RequestParam(required = false) String area) {
-        return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"report.csv\"").header("Cache-Control", "no-store")
-            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(reports.exportCsv(Principal.from(jwt), from, to, area));
-    }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<byte[]> exportReport(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to, @RequestParam(required = false) String area) { return exporter.text(Principal.from(jwt), "malaria-report", "malaria_programme", () -> reports.exportCsv(Principal.from(jwt), from, to, area)); }
+    @org.springframework.beans.factory.annotation.Autowired private com.opeshealth.medisentria.reporting.ReportExporter exporter;
 }

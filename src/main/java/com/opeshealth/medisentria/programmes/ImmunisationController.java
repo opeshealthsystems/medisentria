@@ -1,5 +1,6 @@
 package com.opeshealth.medisentria.programmes;
 
+import com.opeshealth.medisentria.foundation.ListFilter;
 import com.opeshealth.medisentria.foundation.Principal;
 import com.opeshealth.medisentria.programmes.ImmunisationService.*;
 import java.util.List;
@@ -30,6 +31,8 @@ class ImmunisationController {
     @PostMapping("/person-matches") List<Candidate> matches(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.findCandidates(Principal.from(jwt), cmd(b)); }
     @PostMapping("/people") Registration register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) { return service.registerPerson(Principal.from(jwt), cmd(b), b.decision()); }
     @GetMapping("/people") ResponseEntity<List<PersonView>> people(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.peoplePage(Principal.from(jwt), cursor, limit).response(); }
+    /** The filter may hold a name, so it travels in the body; only the page position is in the address. */
+    @PostMapping("/people/search") ResponseEntity<List<PersonView>> search(@AuthenticationPrincipal Jwt jwt, @RequestBody ListFilter filter, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.searchPeople(Principal.from(jwt), filter, cursor, limit).response(); }
     @GetMapping("/people/{id}") PersonView person(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/people/{id}/doses") PersonView dose(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DoseCommand b) { return service.recordDose(Principal.from(jwt), id, b); }
     @PostMapping("/people/{id}/unknown-history") PersonView unknown(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody UnknownBody b) { return service.declareUnknownHistory(Principal.from(jwt), id, b.eventId(), b.vaccineCode(), b.reasonCode()); }

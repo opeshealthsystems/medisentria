@@ -30,7 +30,7 @@ public class AuditService {
     public record Receipt(long seq, String hash, UUID eventId) {}
     public record Row(long seq, UUID eventId, String actor, String action, String resourceType, String resourceRef,
                       String purpose, String decision, String reasonCode, String correlationId, Instant occurredAt,
-                      String prevHash, String hash) {}
+                      String prevHash, String hash, String resourceVersion) {}
     public record Verification(boolean valid, long verifiedCount, Long brokenAtSeq, String problem) {}
     public record Coverage(long total, long allowed, long denied, Map<String, Long> byAction, Verification integrity) {}
 
@@ -41,34 +41,41 @@ public class AuditService {
         rs.getObject("event_id", UUID.class), rs.getString("actor"), rs.getString("action"), rs.getString("resource_type"),
         rs.getString("resource_ref"), rs.getString("purpose"), rs.getString("decision"), rs.getString("reason_code"),
         rs.getString("correlation_id"), rs.getObject("occurred_at", java.time.OffsetDateTime.class).toInstant(),
-        rs.getString("prev_hash"), rs.getString("hash"));
-    private static final String COLUMNS = "seq,event_id,actor,action,resource_type,resource_ref,purpose,decision,reason_code,correlation_id,occurred_at,prev_hash,hash";
+        rs.getString("prev_hash"), rs.getString("hash"), rs.getString("resource_version"));
+    private static final String COLUMNS = "seq,event_id,actor,action,resource_type,resource_ref,purpose,decision,reason_code,correlation_id,occurred_at,prev_hash,hash,resource_version";
 
     /** Success path: joins the caller's transaction, so an unavailable audit store rolls the operation back (fail closed). */
     @Transactional(propagation = Propagation.MANDATORY)
     public Receipt record(Principal p, String action, String resourceType, String resourceRef, String purpose, String reasonCode) {
-        return append(p, action, resourceType, resourceRef, purpose, "ALLOW", reasonCode);
+        return append(p, action, resourceType, resourceRef, purpose, "ALLOW", reasonCode, null);
+    }
+
+    /** As above, naming the version (revision, definition or release) of the record acted on. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Receipt record(Principal p, String action, String resourceType, String resourceRef, String purpose, String reasonCode, String resourceVersion) {
+        return append(p, action, resourceType, resourceRef, purpose, "ALLOW", reasonCode, resourceVersion);
     }
 
     /** Denial/rejection path: separate transaction, so the evidence survives the rolled-back operation. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Receipt recordDenial(Principal p, String action, String resourceType, String resourceRef, String purpose, String reasonCode) {
-        return append(p, action, resourceType, resourceRef, purpose, "DENY", reasonCode);
+        return append(p, action, resourceType, resourceRef, purpose, "DENY", reasonCode, null);
     }
 
     /** An action admitted only as a named exception (suspended tenant): committed on its own before the operation runs, so it exists whatever the outcome. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Receipt recordException(Principal p, String action, String resourceType, String resourceRef, String purpose, String reasonCode) {
-        return append(p, action, resourceType, resourceRef, purpose, "ALLOW", reasonCode);
+        return append(p, action, resourceType, resourceRef, purpose, "ALLOW", reasonCode, null);
     }
 
-    private Receipt append(Principal p, String action, String resourceType, String resourceRef, String purpose, String decision, String reason) {
+    private Receipt append(Principal p, String action, String resourceType, String resourceRef, String purpose, String decision, String reason, String version) {
         Scope scope = p.scope();
         DatabaseScope.bind(db, scope);
         String correlation = correlation();
         String ref = resourceRef == null || !Check.REF.matcher(resourceRef).matches() ? "redacted:" + sha256(String.valueOf(resourceRef)).substring(0, 32) : resourceRef;
         String actor = safeActor(scope.actor());
         String cleanReason = reason != null && reason.matches("[A-Z0-9_.:-]{1,100}") ? reason : "UNSPECIFIED";
+        String cleanVersion = version == null || version.isBlank() ? null : version.matches("[A-Za-z0-9_.:-]{1,100}") ? version : "redacted:" + sha256(version).substring(0, 32);
         String tenant = scope.tenantId().toString();
         // Serialise appends per tenant so the chain has no forks. Released at commit/rollback.
         db.queryForObject("select count(*) from (select pg_advisory_xact_lock(hashtextextended(?,0))) t", Long.class, tenant);
@@ -77,11 +84,11 @@ public class AuditService {
         long seq = head.isEmpty() ? 1 : (Long) head.getFirst()[0] + 1;
         String prev = head.isEmpty() ? GENESIS : (String) head.getFirst()[1];
         Instant at = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        String hash = hash(prev, tenant, seq, actor, action, resourceType, ref, decision, purpose, cleanReason, correlation, at);
+        String hash = hash(prev, tenant, seq, actor, action, resourceType, ref, decision, purpose, cleanReason, correlation, at, cleanVersion);
         UUID eventId = UUID.randomUUID();
-        db.update("insert into audit_event(tenant_id,seq,event_id,actor,action,resource_type,resource_ref,purpose,decision,reason_code,correlation_id,occurred_at,prev_hash,hash) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        db.update("insert into audit_event(tenant_id,seq,event_id,actor,action,resource_type,resource_ref,purpose,decision,reason_code,correlation_id,occurred_at,prev_hash,hash,resource_version) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             scope.tenantId(), seq, eventId, actor, action, resourceType, ref, purpose, decision, cleanReason, correlation,
-            java.sql.Timestamp.from(at), prev, hash);
+            java.sql.Timestamp.from(at), prev, hash, cleanVersion);
         return new Receipt(seq, hash, eventId);
     }
 
@@ -90,6 +97,16 @@ public class AuditService {
                               String resourceRef, String decision, String purpose, String reason, String correlation, Instant at) {
         return sha256(String.join("|", prev, tenant, Long.toString(seq), actor, action, resourceType, resourceRef,
             decision, purpose, reason, correlation, at.toString()));
+    }
+    /**
+     * The hash of an event that names a record version: the same fields followed by the version. Without a version it is exactly the hash above, so events written before
+     * versions existed still verify; adding, changing or removing a version afterwards changes the recomputed hash.
+     */
+    public static String hash(String prev, String tenant, long seq, String actor, String action, String resourceType,
+                              String resourceRef, String decision, String purpose, String reason, String correlation, Instant at, String version) {
+        if (version == null) return hash(prev, tenant, seq, actor, action, resourceType, resourceRef, decision, purpose, reason, correlation, at);
+        return sha256(String.join("|", prev, tenant, Long.toString(seq), actor, action, resourceType, resourceRef,
+            decision, purpose, reason, correlation, at.toString(), "version=" + version));
     }
     static String sha256(String value) {
         try {
@@ -114,7 +131,7 @@ public class AuditService {
             if (row.seq() != expectedSeq || !expectedPrev.equals(row.prevHash()))
                 return new Verification(false, expectedSeq - 1, row.seq(), "SEQUENCE_OR_PREV_HASH_MISMATCH");
             String recomputed = hash(row.prevHash(), scope.tenantId().toString(), row.seq(), row.actor(), row.action(),
-                row.resourceType(), row.resourceRef(), row.decision(), row.purpose(), row.reasonCode(), row.correlationId(), row.occurredAt());
+                row.resourceType(), row.resourceRef(), row.decision(), row.purpose(), row.reasonCode(), row.correlationId(), row.occurredAt(), row.resourceVersion());
             if (!recomputed.equals(row.hash())) return new Verification(false, expectedSeq - 1, row.seq(), "HASH_MISMATCH");
             expectedPrev = row.hash();
             expectedSeq++;

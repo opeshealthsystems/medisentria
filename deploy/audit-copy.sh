@@ -22,7 +22,7 @@ for tenant in $( { sql -c "select distinct tenant_id from audit_event"; cut -d' 
   head="$(sql -c "select seq||' '||hash from audit_event where tenant_id='$tenant' order by seq desc limit 1")"
   if [ "${head%% *}" = "$seq" ]; then echo "$tenant: nothing new since event $seq"; continue; fi
   file="$out/audit-$tenant-$stamp.csv.gz"
-  sql -c "copy (select seq,event_id,actor,action,resource_type,resource_ref,purpose,decision,reason_code,correlation_id,occurred_at,prev_hash,hash from audit_event where tenant_id='$tenant' and seq>$seq and seq<=${head%% *} order by seq) to stdout with csv header" | gzip > "$file.part"
+  sql -c "copy (select seq,event_id,actor,action,resource_type,resource_ref,purpose,decision,reason_code,correlation_id,occurred_at,prev_hash,hash,resource_version from audit_event where tenant_id='$tenant' and seq>$seq and seq<=${head%% *} order by seq) to stdout with csv header" | gzip > "$file.part"
   rows=$(( $(gzip -dc "$file.part" | wc -l) - 1 ))
   if [ "$rows" != $(( ${head%% *} - seq )) ]; then echo "ALARM $tenant: copied $rows events, expected $(( ${head%% *} - seq ))" >&2; rm -f "$file.part"; bad=1; continue; fi
   mv "$file.part" "$file"; (cd "$out" && sha256sum "$(basename "$file")" >> SHA256SUMS)

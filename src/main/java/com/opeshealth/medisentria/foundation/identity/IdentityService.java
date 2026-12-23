@@ -241,14 +241,20 @@ public class IdentityService {
 
     /** CORE-06-P01: server-paginated account register (keyset on subject), filtered by status and subject substring. */
     @Transactional(readOnly = true)
-    public AccountPage accounts(Principal p, String status, String search, String cursor, int limit) {
+    public AccountPage accounts(Principal p, String status, String search, String cursor, int limit) { return accounts(p, new ListFilter(null, null, status, search), cursor, limit); }
+    /** The period is the day of the account's latest event. */
+    @Transactional(readOnly = true)
+    public AccountPage accounts(Principal p, ListFilter filter, String cursor, int limit) {
         gate.require(p, "IDENTITY_ACCOUNT_LIST", REVIEW);
-        String st = status == null || status.isBlank() ? null : Check.in(status, ACCOUNT_STATUSES, "status");
-        String q = search == null || search.isBlank() ? null : Check.match(search, Check.OPAQUE, "search");
+        String st = filter.status() == null ? null : Check.in(filter.status(), ACCOUNT_STATUSES, "status");
+        String q = filter.search() == null ? null : Check.match(filter.search(), Check.OPAQUE, "search");
         String after = cursor == null || cursor.isBlank() ? null : Check.match(cursor, Check.OPAQUE, "cursor");
         int size = Math.max(1, Math.min(limit, 200));
+        List<Object> binds = new ArrayList<>(Arrays.asList(p.scope().tenantId(), st, st, q, q));
+        binds.addAll(Arrays.asList(filter.periodBinds()));
+        binds.addAll(Arrays.asList(after, after, size + 1));
         var rows = db.query("select * from (" + ACCOUNTS + ") a where (?::text is null or a.status=?) and (?::text is null or strpos(lower(a.subject), lower(?))>0)"
-            + " and (?::text is null or a.subject>?) order by a.subject limit ?", ACCOUNT, p.scope().tenantId(), st, st, q, q, after, after, size + 1);
+            + ListFilter.period("a.last_at") + "and (?::text is null or a.subject>?) order by a.subject limit ?", ACCOUNT, binds.toArray());
         String next = rows.size() > size ? rows.get(size - 1).subject() : null;
         return new AccountPage(rows.size() > size ? rows.subList(0, size) : rows, next);
     }

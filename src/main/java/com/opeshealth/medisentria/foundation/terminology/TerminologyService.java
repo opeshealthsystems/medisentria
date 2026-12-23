@@ -81,7 +81,7 @@ public class TerminologyService {
             c.concepts().stream().map(k -> new Object[]{p.scope().tenantId(), c.releaseId(), k.code(), k.language(), k.display().trim()}).toList());
         if (!mappings.isEmpty()) db.batchUpdate("insert into terminology_mapping(tenant_id,release_id,from_code,to_system,to_code,evidence_ref) values (?,?,?,?,?,?)",
             mappings.stream().map(m -> new Object[]{p.scope().tenantId(), c.releaseId(), m.fromCode(), m.toSystem(), m.toCode(), m.evidenceRef()}).toList());
-        audit.record(p, "TERMINOLOGY_IMPORT", "terminology_release", res, "terminology_management", "IMPORTED");
+        audit.record(p, "TERMINOLOGY_IMPORT", "terminology_release", res, "terminology_management", "IMPORTED", c.version());
         return release(p.scope(), c.releaseId());
     }
 
@@ -112,7 +112,7 @@ public class TerminologyService {
         if (r.importedBy().equals(p.actor())) throw gate.reject(p, "TERMINOLOGY_PUBLISH", "terminology_release", releaseId.toString(), "terminology_management", "SELF_APPROVAL");
         db.update("insert into terminology_active(tenant_id,system_uri,release_id,action,previous_release_id,approval_ref,content_sha256,actor) values (?,?,?,?,?,?,?,?)",
             p.scope().tenantId(), r.systemUri(), releaseId, "PUBLISH", active, approvalRef, r.contentSha256(), p.actor());
-        audit.record(p, "TERMINOLOGY_PUBLISH", "terminology_release", releaseId.toString(), "terminology_management", "PUBLISHED");
+        audit.record(p, "TERMINOLOGY_PUBLISH", "terminology_release", releaseId.toString(), "terminology_management", "PUBLISHED", r.version());
         return release(p.scope(), releaseId);
     }
 
@@ -129,7 +129,7 @@ public class TerminologyService {
         ReleaseView t = release(p.scope(), target);
         db.update("insert into terminology_active(tenant_id,system_uri,release_id,action,previous_release_id,approval_ref,content_sha256,actor) values (?,?,?,?,?,?,?,?)",
             p.scope().tenantId(), systemUri, target, "ROLLBACK", head.getFirst()[0], approvalRef, t.contentSha256(), p.actor());
-        audit.record(p, "TERMINOLOGY_ROLLBACK", "terminology_release", target.toString(), "terminology_management", "ROLLED_BACK");
+        audit.record(p, "TERMINOLOGY_ROLLBACK", "terminology_release", target.toString(), "terminology_management", "ROLLED_BACK", t.version());
         return release(p.scope(), target);
     }
 
@@ -172,19 +172,23 @@ public class TerminologyService {
     public List<ReleaseView> releases(Principal p, String systemUri, String status) { return Keyset.all((c, n) -> releasesPage(p, systemUri, status, c, n)); }
 
     @Transactional(readOnly = true)
-    public Keyset.Page<ReleaseView> releasesPage(Principal p, String systemUri, String status, String cursor, Integer limit) {
-        String st = status == null || status.isBlank() ? null : Check.in(status, STATUSES, "status");
+    public Keyset.Page<ReleaseView> releasesPage(Principal p, String systemUri, String status, String cursor, Integer limit) { return releasesPage(p, systemUri, new ListFilter(null, null, status, null), cursor, limit); }
+
+    /** The period is the day of import; the search reads version, edition and licence. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<ReleaseView> releasesPage(Principal p, String systemUri, ListFilter filter, String cursor, Integer limit) {
+        String st = filter.status() == null ? null : Check.in(filter.status(), STATUSES, "status"), q = filter.search();
         String sys = systemUri == null || systemUri.isBlank() ? null : systemUri;
         if (sys != null && !CodeSystems.known(sys)) throw new IllegalArgumentException("Unknown code system");
         gate.require(p, "TERMINOLOGY_LIST", READ);
         // System and computed status are filtered in SQL before the page cut, so older matching releases are never cut off.
         var after = Keyset.after(cursor);
         int size = Keyset.size(limit);
-        var rows = db.query("select x.release_id, x.imported_at from (select r.release_id, r.system_uri, r.imported_at,"
+        var rows = db.query("select x.release_id, x.imported_at from (select r.release_id, r.system_uri, r.imported_at, lower(r.version||' '||coalesce(r.edition,'')||' '||r.source_licence) as wording,"
             + " case when r.release_id=(select a.release_id from terminology_active a where a.tenant_id=r.tenant_id and a.system_uri=r.system_uri order by a.seq desc limit 1) then 'ACTIVE'"
             + " when exists(select 1 from terminology_active a where a.tenant_id=r.tenant_id and a.release_id=r.release_id) then 'SUPERSEDED' else 'IMPORTED' end as status"
-            + " from terminology_release r where r.tenant_id=?) x where (?::text is null or x.system_uri=?) and (?::text is null or x.status=?) and " + Keyset.seek("x.imported_at", "x.release_id") + Keyset.order("x.imported_at", "x.release_id") + "limit ?",
-            Keyset.keyed((rs, i) -> rs.getObject("release_id", UUID.class), "imported_at", "release_id"), Keyset.binds(after, size, p.scope().tenantId(), sys, sys, st, st));
+            + " from terminology_release r where r.tenant_id=?) x where (?::text is null or x.system_uri=?) and (?::text is null or x.status=?) and (?::text is null or position(? in x.wording)>0)" + ListFilter.period("x.imported_at") + "and " + Keyset.seek("x.imported_at", "x.release_id") + Keyset.order("x.imported_at", "x.release_id") + "limit ?",
+            Keyset.keyed((rs, i) -> rs.getObject("release_id", UUID.class), "imported_at", "release_id"), Keyset.binds(after, size, java.util.stream.Stream.concat(java.util.stream.Stream.of(p.scope().tenantId(), sys, sys, st, st, q, q), Arrays.stream(filter.periodBinds())).toArray()));
         var pg = Keyset.page(rows, size);
         return new Keyset.Page<>(pg.items().stream().map(id -> release(p.scope(), id)).toList(), pg.nextCursor());
     }

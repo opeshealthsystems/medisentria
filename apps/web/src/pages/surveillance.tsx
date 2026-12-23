@@ -5,7 +5,7 @@ import { Async, Pager, Field, FilterBar, Form, Section, StatusBadge, Table, tone
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { usePagedList, type PagedList } from '../components/usePagedList';
-import { ListFilters, useListFilters } from '../components/ListFilters';
+import { ListFilters, listQuery, useListFilters } from '../components/ListFilters';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -239,6 +239,19 @@ function EpisodePanel({ signal, onChange }: { signal: Signal; onChange: (s: Sign
   );
 }
 
+/** The period the counts of a page cover, chosen here and applied by the server. Not kept in the address: the case list below may carry its own period there. */
+function usePeriod() { const [v, set] = useState({ from: '', to: '' }); return { v, set, query: v.from && v.to && v.from > v.to ? '' : listQuery({ ...v, status: '' }, '') }; }
+function PeriodBar({ period: { v, set } }: { period: ReturnType<typeof usePeriod> }) {
+  const { t } = useSession();
+  return (<>
+    <FilterBar>
+      <Field label={t('repCountFrom')} hint={t('repCountHint')}>{(id) => <input id={id} type="date" value={v.from} onChange={(e) => set({ ...v, from: e.target.value })} />}</Field>
+      <Field label={t('repCountTo')}>{(id) => <input id={id} type="date" value={v.to} onChange={(e) => set({ ...v, to: e.target.value })} />}</Field>
+    </FilterBar>
+    {v.from && v.to && v.from > v.to && <p role="alert">{t('acctPeriodInvalid')}</p>}
+  </>);
+}
+
 /** Each counts table is named after its section, so no two tables on a page share one region name. */
 function Counts({ keys, title }: { keys: { label: string; value: number | string }[]; title: string }) {
   const { t } = useSession();
@@ -247,12 +260,14 @@ function Counts({ keys, title }: { keys: { label: string; value: number | string
 
 export function CasesReports() {
   const { t, lang } = useSession();
-  const report = useLoad(() => api<Report>('GET', `${S}/report`));
+  const period = usePeriod();
+  const report = useLoad(() => api<Report>('GET', `${S}/report${period.query}`), [period.query]);
   const episodes = useLoad(() => api<EpisodeReport>('GET', `${S}/episode-report`));
   return (
     <Page areaKey="surveillanceCases" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceCases') })}>
       <p className="muted">{t('sourceNote')}</p>
-      <ReportExport path={`${S}/report/export`} filename="surveillance-report.csv" />
+      <PeriodBar period={period} />
+      <ReportExport path={`${S}/report/export${period.query}`} filename="surveillance-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('repSignals')}>
           <Counts title={t('repSignals')} keys={[
@@ -371,11 +386,13 @@ export function NotificationsRecord({ id }: { id?: string }) {
 
 export function NotificationsReports() {
   const { t } = useSession();
-  const report = useLoad(() => api<Report>('GET', `${S}/report`));
+  const period = usePeriod();
+  const report = useLoad(() => api<Report>('GET', `${S}/report${period.query}`), [period.query]);
   return (
     <Page areaKey="surveillanceNotifications" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceNotifications') })}>
       <p className="muted">{t('sourceNote')}</p>
-      <ReportExport path={`${S}/report/export`} filename="surveillance-report.csv" />
+      <PeriodBar period={period} />
+      <ReportExport path={`${S}/report/export${period.query}`} filename="surveillance-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('repNotifications')}>
           <Counts title={t('repNotifications')} keys={[
@@ -470,13 +487,15 @@ function EvidenceSnapshotSection() {
 export function OverviewWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
-  const report = useLoad(() => api<Report>('GET', `${S}/report`));
+  const period = usePeriod();
+  const report = useLoad(() => api<Report>('GET', `${S}/report${period.query}`), [period.query]);
   const episodes = useLoad(() => tenantWideOnly(api<EpisodeReport>('GET', `${S}/episode-report`)));
   const [ref, setRef] = useState('');
   const valid = /^[0-9a-fA-F-]{36}$/.test(ref.trim());
   return (
     <Page areaKey="surveillanceOverview" kind="workspace" title={t('nav.surveillanceOverview')} description={t('desc.surveillanceOverview')}>
       <p className="muted">{t('sourceNote')}</p>
+      <PeriodBar period={period} />
       <Async load={report}>{(r) => (<>
         <Section title={t('ovSignals')}>
           <Counts title={t('ovSignals')} keys={[{ label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined },
@@ -516,11 +535,13 @@ export function OverviewRecord({ id }: { id?: string }) {
 
 export function OverviewReports() {
   const { t } = useSession();
-  const report = useLoad(() => api<Report>('GET', `${S}/report`));
+  const period = usePeriod();
+  const report = useLoad(() => api<Report>('GET', `${S}/report${period.query}`), [period.query]);
   return (
     <Page areaKey="surveillanceOverview" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceOverview') })}>
       <p className="muted">{t('sourceNote')}</p>
-      <ReportExport path={`${S}/report/export`} filename="surveillance-report.csv" />
+      <PeriodBar period={period} />
+      <ReportExport path={`${S}/report/export${period.query}`} filename="surveillance-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('repSignals')}>
           <Counts title={t('repSignals')} keys={[{ label: t('repPending'), value: r.signalsPendingClassification }, { label: t('repQuarantined'), value: r.quarantined },

@@ -4,6 +4,7 @@ import { allowed, area, paths, type AreaKey, type PageKind } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
 import { PageHeader, when } from './ui';
+import { ViewScope } from './ViewScope';
 
 /** Breadcrumbs, title, and links between an area's workspace and its reports. Titles never contain record content. */
 export function Page({ areaKey, kind, title, description, recordLabel, children }: {
@@ -30,6 +31,7 @@ export function Page({ areaKey, kind, title, description, recordLabel, children 
         </nav>
       )}
       <PageHeader title={title} description={description} />
+      <ViewScope areaKey={areaKey} />
       {a.hasReports && (
         <div className="action-bar" role="group" aria-label={areaName}>
           <Link className={`btn small${kind === 'workspace' ? ' active' : ''}`} to={paths.area(areaKey)} aria-current={kind === 'workspace' ? 'page' : undefined}>{areaName}</Link>

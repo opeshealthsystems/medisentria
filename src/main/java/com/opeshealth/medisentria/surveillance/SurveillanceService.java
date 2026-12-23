@@ -178,9 +178,14 @@ public class SurveillanceService {
 
     @Transactional
     public SignalView ingest(Principal p, IngestCommand c) {
+        return ingestAt(p, c, p.scope().facilityId());
+    }
+
+    /** Reports the case for this facility. Another facility than the caller's own is only for an accepted laboratory suggestion, which belongs where the result was received. */
+    SignalView ingestAt(Principal p, IngestCommand c, UUID facility) {
         UUID[] fac = scope(p, "SIGNAL_INGEST", INGEST);
         Check.required(c, "command"); Check.required(c.signalId(), "signalId"); Check.required(c.eventTime(), "eventTime");
-        if (fac != null && !Arrays.asList(fac).contains(p.scope().facilityId()))
+        if (fac != null && !Arrays.asList(fac).contains(facility))
             throw gate.reject(p, "SIGNAL_INGEST", "case_signal", c.signalId().toString(), "disease_surveillance", "FACILITY_OUT_OF_SCOPE");
         Check.match(c.evidenceRef(), Check.REF, "evidenceRef"); Check.text(c.sourceVersion(), 80, "sourceVersion"); Check.match(c.patientLink(), Check.REF, "patientLink");
         Check.text(c.codeSystem(), 160, "codeSystem"); Check.text(c.codeVersion(), 80, "codeVersion"); Check.text(c.conditionCode(), 80, "conditionCode");
@@ -203,7 +208,7 @@ public class SurveillanceService {
         if (!dup.isEmpty()) throw new FoundationExceptions.Conflict("DUPLICATE_EVIDENCE");
         Optional<UUID> policy = approvedPolicy(p.scope().tenantId(), c.codeSystem(), c.codeVersion(), c.conditionCode());
         db.update("insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,policy_id,ingested_by,onset_date) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), c.signalId(), p.scope().facilityId(), c.evidenceRef(), c.sourceVersion(), c.patientLink(), c.codeSystem(), c.codeVersion(), c.conditionCode(),
+            p.scope().tenantId(), c.signalId(), facility, c.evidenceRef(), c.sourceVersion(), c.patientLink(), c.codeSystem(), c.codeVersion(), c.conditionCode(),
             java.sql.Timestamp.from(when), policy.orElse(null), p.actor(), c.onsetDate() == null ? null : java.sql.Date.valueOf(c.onsetDate()));
         db.update("insert into case_signal_event(tenant_id,signal_id,state,reason_code,policy_id,actor) values (?,?,?,?,?,?)", p.scope().tenantId(), c.signalId(),
             policy.isPresent() ? "CANDIDATE" : "QUARANTINED", policy.isPresent() ? null : "NO_APPROVED_POLICY", policy.orElse(null), p.actor());
@@ -266,13 +271,14 @@ public class SurveillanceService {
         UUID[] fac = scope(p, "SIGNAL_LIST", READ);
         int size = Keyset.size(limit);
         String wanted = state != null && !state.isBlank() ? state : filter.status();
-        if (wanted != null) Check.in(wanted, Set.of("CANDIDATE", "QUARANTINED", "CLASSIFIED", "RETRACTED"), "state");
+        if (wanted != null) Check.in(wanted, Set.of("CANDIDATE", "QUARANTINED", "CLASSIFIED", "RETRACTED", "SUSPECTED", "PROBABLE", "CONFIRMED"), "state");
         List<Object> binds = new ArrayList<>(Arrays.asList(p.scope().tenantId(), fac, fac));
         binds.addAll(Arrays.asList(filter.periodBinds()));
         String where = "where s.tenant_id=?" + IN_SCOPE + ListFilter.period("s.event_time");
         if (filter.search() != null) { where += "and (position(? in lower(s.condition_code))>0 or position(? in lower(s.evidence_ref))>0) "; binds.add(filter.search()); binds.add(filter.search()); }
         String sql = "select * from (" + SIG_SELECT + where + ") x where ";
-        if (wanted != null) { sql += "x.state=? and "; binds.add(wanted); }
+        // A classification finds live cases only: a case that was withdrawn (discarded) keeps its old classification in the history but is found under RETRACTED.
+        if (wanted != null) { sql += CLASSIFICATIONS.contains(wanted) ? "x.state='CLASSIFIED' and x.classification=? and " : "x.state=? and "; binds.add(wanted); }
         return Keyset.page(db.query(sql + Keyset.seek("x.ingested_at", "x.signal_id") + Keyset.order("x.ingested_at", "x.signal_id") + "limit ?",
             Keyset.keyed(SIG_MAP, "ingested_at", "signal_id"), Keyset.binds(Keyset.after(cursor), size, binds.toArray())), size);
     }

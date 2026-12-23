@@ -16,7 +16,7 @@ interface Rep { period: string; rows: Row[] }
 
 const A = '/surveillance/laboratory';
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
-const sTone = (s: string) => (s === 'VERIFIED' ? 'success' : s === 'REJECTED' ? 'danger' : s === 'SUPERSEDED' ? 'warning' : 'info') as 'success' | 'danger' | 'warning' | 'info';
+const sTone = (s: string) => (s === 'VERIFIED' ? 'success' : s === 'REJECTED' || s === 'WITHDRAWN' ? 'danger' : s === 'SUPERSEDED' ? 'warning' : 'info') as 'success' | 'danger' | 'warning' | 'info';
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`lbs.${s}` as Key)} tone={sTone(s)} />; }
 const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
 const thisMonth = () => new Date().toISOString().slice(0, 7);
@@ -97,6 +97,7 @@ export function LaboratoryRecordPage({ id }: { id?: string }) {
   const [episode, setEpisode] = useState('');
   const v = cur ?? res.data;
   const verify = async (decision: string) => { const r = await step.run(() => api<Result>('POST', `${A}/results/${rid}/verification`, { decision, reasonCode: decision === 'REJECT' ? reason : null })); if (r) setCur(r); };
+  const withdraw = async () => { const r = await step.run(() => api<Result>('POST', `${A}/results/${rid}/withdrawal`, { reasonCode: reason })); if (r) setCur(r); };
   const link = async () => { const r = await step.run(() => api<Result>('POST', `${A}/results/${rid}/episode`, { episodeId: episode })); if (r) setCur(r); };
   return (
     <Page areaKey="surveillanceLaboratory" kind="record" title={t('recordTitle', { area: t('nav.surveillanceLaboratory') })} recordLabel={v ? `${v.specimenRef} v${v.sourceVersion}` : undefined}>
@@ -105,6 +106,7 @@ export function LaboratoryRecordPage({ id }: { id?: string }) {
         <Section title={`${v.testCode} · ${v.specimenRef} · v${v.sourceVersion}`}>
           {v.state === 'UNVERIFIED' && <Notice kind="warning" role="status">{t('lbUnverifiedNote')}</Notice>}
           {v.state === 'SUPERSEDED' && <Notice kind="warning" role="status">{t('lbSupersededNote', { version: String(v.supersededByVersion ?? '') })}</Notice>}
+          {v.state === 'WITHDRAWN' && <Notice kind="warning" role="status">{t('lbWithdrawnNote')}</Notice>}
           {v.episodeId && !v.linkStillConfirms && <Notice kind="warning" role="status">{t('lbStaleLink')}</Notice>}
           <dl className="facts">
             <dt>{t('status')}</dt><dd><State s={v.state} />{v.reasonCode ? ` (${v.reasonCode})` : ''}</dd>
@@ -121,6 +123,10 @@ export function LaboratoryRecordPage({ id }: { id?: string }) {
               <Field label={t('lbRejectReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>
               <button className="btn small" disabled={!reason || step.busy} onClick={() => verify('REJECT')}>{t('lbRejectDo')}</button>
             </div>)}
+          {v.state === 'VERIFIED' && can('surveillance.laboratory.verify') && (
+            <Form confirm busy={step.busy} submitLabel={t('lbWithdrawDo')} onSubmit={withdraw}>
+              <Field label={t('lbWithdrawReason')} hint={t('evcWhyHint')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} required pattern={CODE} />}</Field>
+            </Form>)}
           {v.state === 'VERIFIED' && !v.episodeId && can('surveillance.laboratory.link') && (
             <Form busy={step.busy} submitLabel={t('lbLinkDo')} onSubmit={link}>
               <Field label={t('lbEpisodeId')}>{(fid) => <input id={fid} value={episode} onChange={(e) => setEpisode(e.target.value)} required pattern="[0-9a-fA-F-]{36}" />}</Field>

@@ -22,6 +22,8 @@ export const get = <T,>(path = '') => api<T>('GET', `${BASE}${path}`);
 export const post = <T,>(path: string, body: unknown) => api<T>('POST', `${BASE}${path}`, body);
 /** The parts of a dose plan that matter to a family: what is due or late now, and what comes later. */
 export const dueNow = (c: Card) => c.next.filter((f) => f.status === 'DUE' || f.status === 'OVERDUE');
+/** What comes next, within two years: a plan further away than that helps nobody. */
+export const soon = (c: Card, now = Date.now()) => c.next.filter((f) => !['GIVEN', 'DUE', 'OVERDUE', 'UNKNOWN_HISTORY'].includes(f.status) && (!f.dueOn || new Date(f.dueOn).getTime() < now + 730 * 864e5)).slice(0, 4);
 export const list = <T,>(v: T[] | null | undefined): T[] => (Array.isArray(v) ? v : []);
 
 export interface CitizenState { data: Overview; reload: () => void; set: (o: Overview) => void }

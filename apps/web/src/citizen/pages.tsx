@@ -9,7 +9,7 @@ import { CertificatePage, CertificatePhone, Germ } from '../certificates/Certifi
 import { design } from '../certificates/designs';
 import { useSession } from '../session';
 import { PUBLIC_PATHS } from '../routes';
-import { BASE, dueNow, get, isKeeping, keep, list, post, useCitizen, type Access, type AreaData, type Card, type Centre, type Certificate, type Concern, type Conversation, type Correction, type Overview, type Preferences } from './model';
+import { BASE, dueNow, get, isKeeping, keep, list, post, soon, useCitizen, type Access, type AreaData, type Card, type Centre, type Certificate, type Concern, type Conversation, type Correction, type Overview, type Preferences } from './model';
 import { Button, Choices, Fact, Field, Group, Icon, LinkButton, Loaded, Note, Row, Say, Screen, Sheet, Switch, useWords } from './kit';
 import { act, age, clock, day, disease, job, vaccine, weekday, type Word } from './words';
 
@@ -121,7 +121,7 @@ export function Family() {
 export function Child() {
   const w = useWords(), { lang } = useSession(), { id } = useParams(), { data } = useCitizen(), c = data.children.find((x) => x.personId === id);
   if (!c) return <Missing />;
-  const later = c.next.filter((f) => !['GIVEN', 'DUE', 'OVERDUE', 'UNKNOWN_HISTORY'].includes(f.status)).slice(0, 4), certs = data.certificates.filter((x) => x.personId === id);
+  const later = soon(c), certs = data.certificates.filter((x) => x.personId === id);
   return (
     <Screen title={c.givenName} up={`${BASE}/family`} foot={<LinkButton to={`${BASE}/record/${c.personId}`} kind="line">{w('rec')}</LinkButton>}>
       <Who c={c} more={<p>{age(c.birthDate, lang)}</p>} /><Due who={c.givenName} c={c} to={`${BASE}/centres`} />

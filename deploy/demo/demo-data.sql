@@ -74,7 +74,7 @@ begin
   insert into mh_code(tenant_id,code_id,person_id,code_hash,expires_at,issued_by) values (t,'66666666-6666-4666-8666-666666664001',s,repeat('0',64),now(),'demo');
   insert into mh_account(tenant_id,account_id,subject,person_id,code_id) values (t,'66666666-6666-4666-8666-666666664002','amina.citizen',s,'66666666-6666-4666-8666-666666664001');
   for i in 1..2 loop
-    child := ('66666666-6666-4666-8666-66666666300' || i)::uuid; at := now() - case when i = 1 then interval '80 days' else interval '3 years' end;
+    child := ('66666666-6666-4666-8666-66666666300' || i)::uuid; at := now() - case when i = 1 then interval '130 days' else interval '3 years' end;
     insert into imm_person(tenant_id,person_id,family_name,given_name,birth_date,gender,family_key,created_by,created_at) values (t,child,'Exemple',(array['Junior','Grace'])[i],at::date,(array['male','female'])[i],'EXEMPLE','demo',at);
     insert into mh_family(tenant_id,guardian_id,child_id,state,evidence_ref,actor) values (t,s,child,'LINKED','demo:birth-act','demo');
     for k in 1..i loop -- Junior still needs the second dose, Grace has both

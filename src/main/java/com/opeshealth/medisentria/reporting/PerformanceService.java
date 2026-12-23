@@ -45,7 +45,8 @@ public class PerformanceService {
     private final AuditService audit;
     public PerformanceService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
 
-    private static final String FAC_ACTIVE = "(select e.state from facility_event e where e.tenant_id=s.tenant_id and e.facility_ref=s.facility_ref order by e.seq desc limit 1)='ACTIVATED'";
+    /** Whether facility s is active now. */
+    public static final String FAC_ACTIVE = "(select e.state from facility_event e where e.tenant_id=s.tenant_id and e.facility_ref=s.facility_ref order by e.seq desc limit 1)='ACTIVATED'";
 
     @Transactional(readOnly = true)
     public List<Facility> eligibleFacilities(Principal p) {
@@ -63,6 +64,8 @@ public class PerformanceService {
      * Binds: the end of the month.
      */
     private static final String OWES = "coalesce((select e.state from facility_event e where e.tenant_id=s.tenant_id and e.facility_ref=s.facility_ref and e.state in ('ACTIVATED','SUSPENDED') and e.occurred_at<? order by e.seq desc limit 1)='ACTIVATED'," + FAC_ACTIVE + ")";
+    /** The same rule for a perf_obligation o, without binds. */
+    public static final String OBLIGATION_OWED = OWES.replace("s.", "o.").replace("?", "((o.period||'-01')::date + interval '1 month') at time zone current_setting('TimeZone')");
     private static java.sql.Timestamp endOf(String period) {
         return java.sql.Timestamp.from(java.time.YearMonth.parse(period).plusMonths(1).atDay(1).atStartOfDay(java.time.ZoneId.of(com.opeshealth.medisentria.foundation.settings.CountryProfile.current().timezone())).toInstant());
     }
@@ -249,7 +252,7 @@ public class PerformanceService {
         UUID[] f = facilities == null ? null : facilities.toArray(UUID[]::new);
         return db.queryForObject("select coalesce(sum(o.expected_count),0),coalesce(sum(least(o.expected_count,(select count(*) from perf_receipt r where r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id))),0) from perf_obligation o"
             + " where o.tenant_id=? and o.period>=? and o.period<=? and o.due_at<clock_timestamp() and (?::uuid[] is null or o.facility_ref=any(?::uuid[]))"
-            + " and " + OWES.replace("s.", "o.").replace("?", "((o.period||'-01')::date + interval '1 month') at time zone current_setting('TimeZone')"),
+            + " and " + OBLIGATION_OWED,
             (rs, i) -> new Completeness(rs.getLong(1), rs.getLong(2)), p.scope().tenantId(), from.toString(), to.toString(), f, f);
     }
 

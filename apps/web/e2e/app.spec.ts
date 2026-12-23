@@ -753,6 +753,10 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     '/api/v1/surveillance/notifications$': (r: Route) => r.fulfill({ json: [notification] }),
     '/api/v1/surveillance/notifications/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: notification }),
     '/api/v1/surveillance/report$': (r: Route) => r.fulfill({ json: { signalsPendingClassification: 1, quarantined: 0, classified: 0, averageIngestionLatencyMinutes: null, notificationsAcknowledgedOnTime: 0, notificationsAwaitingReceipt: 0, notificationsOverdue: 1, notificationsEscalated: 0 } }),
+    '/api/v1/surveillance/work$': (r: Route) => r.fulfill({ json: [
+      { kind: 'NOTIFICATION', id: ID, facilityRef: ID, officialCode: 'SYN-A', recipientRef: 'authority:d1', period: null, deadline: '2026-01-02T09:00:00Z', overdue: true },
+      { kind: 'FACILITY_REPORT', id: ID, facilityRef: ID, officialCode: 'SYN-B', recipientRef: null, period: '2026-01', deadline: '2099-02-10T09:00:00Z', overdue: false }] }),
+    '/api/v1/surveillance/sources$': (r: Route) => r.fulfill({ json: { asOf: '2026-01-03T09:00:00Z', activeFacilities: 3, neverSent: 1, withReportsOverdue: 0, withGaps: 1, gaps: [{ facilityRef: ID, officialCode: 'SYN-B', lastSignalAt: null, reportsOverdue: 0 }] } }),
     '/api/v1/surveillance/episodes$': (r: Route) => { // filters like the server
       const q = new URL(r.request().url()).searchParams, status = q.get('status'), text = q.get('search')?.toLowerCase();
       return r.fulfill({ json: [episode, { ...episode, episodeId: EP2, conditionCode: 'B54', patientLink: 'link:2', effectiveClassification: 'PROBABLE', derivedClassification: 'PROBABLE', correctedClassification: null, correctionReason: null }].filter((e) => (!status || e.effectiveClassification === status) && (!text || e.conditionCode.toLowerCase().includes(text) || e.patientLink.toLowerCase().includes(text))) });
@@ -762,6 +766,19 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     '/api/v1/episodes/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: [{ episodeId: ID, actor: 'clerk-1', command: { eventId: ID, revision: 1, codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', recordedClassification: 'SUSPECTED', evidenceRef: ID, retracted: false } }] }),
     '/api/v1/snapshot$': (r: Route) => r.fulfill({ json: { counts: [{ codeSystem: 'ICD-10-WHO', codeVersion: '2019', diseaseCode: 'A00', recordedCases: 3, recordedConfirmedClassifications: 1 }], evidenceStatus: 'VALID' } }),
   };
+  test('the overview leads to work by deadline and names missing data without calling it zero', async ({ page }) => {
+    await stub(page, [...caps, 'surveillance.overview.read'], handlers);
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/overview');
+    const work = page.getByRole('table', { name: 'Deadlines' });
+    await expect(work.getByRole('row')).toHaveCount(3);
+    await expect(work.getByRole('row').nth(1)).toContainText('Overdue');
+    await expect(work.getByRole('link')).toHaveCount(1); // no link to a report this person may not read
+    await expect(page.getByText('This does not mean they have no cases.')).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Missing data' }).getByRole('row').filter({ hasText: 'SYN-B' })).toContainText('Nothing received');
+    await work.getByRole('link', { name: 'Open' }).click();
+    await expect(page).toHaveURL(new RegExp(`/surveillance/notifications/records/${ID}$`));
+  });
   test('episode register filters, opens an episode at a friendly address and shows its recorded evidence', async ({ page }) => {
     await stub(page, [...caps, 'surveillance.overview.read'], handlers);
     await signIn(page, '/sign-in');

@@ -39,7 +39,9 @@ cd /opt/medisentria
 CERT_EMAIL=you@example.org deploy/demo.sh start https://demo.medisentria.com
 ```
 
-Without Git, unpack the downloaded code into `/opt/medisentria` instead. Use an address you read for `CERT_EMAIL`; giving it accepts the terms of Let's Encrypt, which supplies the free certificate. The first start builds the application and takes several minutes. It ends by printing the **access link**. Whoever has the link can enter as any invented user, so send it only to people you invite.
+**With the package you were sent (`medisentria-….zip`)**, copy it to the server and unpack it instead of using `git clone`: `apt-get install -y unzip && unzip medisentria-*.zip -d /opt`. The application inside is already built, so the first start is quicker and does not depend on public download services, which sometimes refuse for a while ("too many requests"). Everything else in this guide is the same, for the demonstration and for production.
+
+ Use an address you read for `CERT_EMAIL`; giving it accepts the terms of Let's Encrypt, which supplies the free certificate. The first start builds the application and takes several minutes. It ends by printing the **access link**. Whoever has the link can enter as any invented user, so send it only to people you invite.
 
 Check: the link opens the site without a browser warning; the address *without* the link shows "403"; every page carries the "Demonstration only" banner.
 
@@ -146,6 +148,8 @@ git log -1 --format=%H            # note this: the version you are leaving
 git pull
 deploy/install.sh update
 ```
+
+With a package instead of Git: keep the old folder under another name (`mv /opt/medisentria /opt/medisentria-old`), unpack the new package, and run `MEDISENTRIA_KEEP_BUILD=yes deploy/install.sh update`, which uses the application inside it. Do the same with `deploy/demo.sh start` for the demonstration, after copying the folder `deploy/demo-data` across from the old one.
 
 It builds while people work, then stops the site for some minutes, makes a backup, and starts the new version. **If the new version does not start, it returns to the old version and its data by itself.** Choose a quiet hour and tell people.
 

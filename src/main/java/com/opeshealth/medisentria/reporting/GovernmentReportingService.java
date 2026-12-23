@@ -3,7 +3,7 @@ package com.opeshealth.medisentria.reporting;
 import com.opeshealth.medisentria.DatabaseScope;
 import com.opeshealth.medisentria.foundation.*;
 import com.opeshealth.medisentria.foundation.audit.AuditService;
-import com.opeshealth.medisentria.foundation.settings.Settings;
+import com.opeshealth.medisentria.foundation.settings.*;
 import com.opeshealth.medisentria.reporting.GovernmentReportingAdapter.*;
 import java.time.Instant;
 import java.time.YearMonth;
@@ -39,14 +39,14 @@ public class GovernmentReportingService {
     public record AttemptView(UUID attemptId, int httpStatus, String receiptRef, Integer imported, Integer updated, Integer ignored, Integer conflicts, String outcome, List<String> notes, Instant occurredAt) {}
     public record ReportView(UUID reportId, UUID mappingId, String recipientRef, String period, String orgUnitRef, Instant dueAt, int version, UUID supersedes, String state, String detail,
                              String preparedBy, List<ValueView> values, List<AttemptView> attempts,
-                             String externalOrgUnit, boolean partial, List<String> withheld, ReviewView review) {}
-    /** What a reviewer must see before approving. missing holds the official codes of facilities without a complete report for the month. */
-    public record RosterView(int expected, int complete, int notRegistered, List<String> missing) {}
+                             String externalOrgUnit, boolean partial, List<String> withheld, ReviewView review, UUID malariaReportId) {}
+    /** What a reviewer must see before approving. missing: official codes of facilities without a complete report for the month. leftOut: facilities without an approved recipient code, whose figures are not in the report. */
+    public record RosterView(int expected, int complete, int notRegistered, List<String> missing, int leftOutCount, List<String> leftOut) {}
     public record DecisionView(UUID decisionId, String kind, String decision, String basisRef, List<String> indicatorKeys, String actor, Instant occurredAt) {}
     public record ReviewView(int smallCountThreshold, List<String> smallCounts, List<String> zeros, RosterView roster, List<DecisionView> decisions, List<String> outstanding) {}
     public record RouteView(String recipientRef, boolean test, boolean requiresOrgUnitMap) {}
     public record OrgUnitCommand(UUID mapId, String recipientRef, String sourceRef, String facilityCode, String externalOrgUnit, String basisRef) {}
-    public record OrgUnitView(UUID mapId, String recipientRef, String sourceRef, String facilityCode, String externalOrgUnit, int version, String state, boolean inForce, String basisRef, String proposedBy) {}
+    public record OrgUnitView(UUID mapId, String recipientRef, String sourceRef, String facilityCode, String externalOrgUnit, int version, String state, boolean inForce, String basisRef, String proposedBy, UUID batchId) {}
     public record Summary(long drafts, long validated, long validationFailed, long approved, long sendFailed, long awaitingReconciliation, long accepted, long acceptedOnTime, long reconciliationErrors, long outcomeUnknown) {}
 
     private final JdbcTemplate db;
@@ -58,13 +58,17 @@ public class GovernmentReportingService {
     GovernmentReportingService(JdbcTemplate db, Gate gate, AuditService audit, OfficialFigures figures, List<GovernmentReportingAdapter> adapters, PlatformTransactionManager txm) {
         this.db = db; this.gate = gate; this.audit = audit; this.figures = figures; this.adapters = adapters; this.tx = new TransactionTemplate(txm);
     }
-    private Optional<GovernmentReportingAdapter> route(Principal p, String recipientRef) { return adapters.stream().filter(a -> a.availableTo(p.scope().tenantId(), recipientRef)).findFirst(); }
+    static final java.util.regex.Pattern EXTERNAL = java.util.regex.Pattern.compile("[A-Za-z0-9_.-]{1,100}");
+    boolean unmappedBlocks(Principal p) { return Settings.value(db, p.scope().tenantId(), Setting.UNMAPPED_FACILITIES_BLOCK) == 1; }
+    /** A route that needs approved codes by itself always does; an organisation can only ask for them on the other routes too. */
+    boolean needsMap(Principal p, GovernmentReportingAdapter a) { return a.requiresOrgUnitMap() || Settings.value(db, p.scope().tenantId(), Setting.ORG_UNIT_CODES_REQUIRED) == 1; }
+    Optional<GovernmentReportingAdapter> route(Principal p, String recipientRef) { return adapters.stream().filter(a -> a.availableTo(p.scope().tenantId(), recipientRef)).findFirst(); }
 
     /** The recipients this organisation can report to; a real connection appears only when the operator configured one for it. */
     @Transactional(readOnly = true)
     public List<RouteView> routes(Principal p) {
         gate.require(p, "REPORTING_ROUTES", READ);
-        return adapters.stream().sorted(Comparator.comparing(GovernmentReportingAdapter::test)).flatMap(a -> a.recipients(p.scope().tenantId()).stream().map(x -> new RouteView(x, a.test(), a.requiresOrgUnitMap()))).toList();
+        return adapters.stream().sorted(Comparator.comparing(GovernmentReportingAdapter::test)).flatMap(a -> a.recipients(p.scope().tenantId()).stream().map(x -> new RouteView(x, a.test(), needsMap(p, a)))).toList();
     }
 
     // ------------------------------------------------------------------ mappings
@@ -125,24 +129,24 @@ public class GovernmentReportingService {
     }
 
     // ------------------------------------------------------------------ organisation units
-    private static final String CODE = "(select s.official_code from facility_submission s where s.tenant_id=m.tenant_id and 'facility:'||s.facility_ref=m.source_ref order by s.revision desc limit 1)";
-    private static final String APPROVED = "exists(select 1 from gr_org_unit_map_event e where e.tenant_id=m.tenant_id and e.map_id=m.map_id and e.state='APPROVED')";
-    private static final String IN_FORCE = APPROVED + " and not exists(select 1 from gr_org_unit_map n join gr_org_unit_map_event e on e.tenant_id=n.tenant_id and e.map_id=n.map_id and e.state='APPROVED'"
+    static final String CODE = "(select s.official_code from facility_submission s where s.tenant_id=m.tenant_id and 'facility:'||s.facility_ref=m.source_ref order by s.revision desc limit 1)";
+    static final String APPROVED = "exists(select 1 from gr_org_unit_map_event e where e.tenant_id=m.tenant_id and e.map_id=m.map_id and e.state='APPROVED')";
+    static final String IN_FORCE = APPROVED + " and not exists(select 1 from gr_org_unit_map n join gr_org_unit_map_event e on e.tenant_id=n.tenant_id and e.map_id=n.map_id and e.state='APPROVED'"
         + " where n.tenant_id=m.tenant_id and n.recipient_ref=m.recipient_ref and n.source_ref=m.source_ref and n.version>m.version)";
-    private static final String ORG_SELECT = "select m.map_id,m.recipient_ref,m.source_ref," + CODE + ",m.external_org_unit,m.version,coalesce((select e.state from gr_org_unit_map_event e where e.tenant_id=m.tenant_id and e.map_id=m.map_id),'PROPOSED'),"
-        + IN_FORCE + ",m.basis_ref,m.proposed_by from gr_org_unit_map m where m.tenant_id=?";
-    private static final org.springframework.jdbc.core.RowMapper<OrgUnitView> ORG = (rs, i) -> new OrgUnitView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getInt(6), rs.getString(7), rs.getBoolean(8), rs.getString(9), rs.getString(10));
+    static final String ORG_SELECT = "select m.map_id,m.recipient_ref,m.source_ref," + CODE + ",m.external_org_unit,m.version,coalesce((select e.state from gr_org_unit_map_event e where e.tenant_id=m.tenant_id and e.map_id=m.map_id),'PROPOSED'),"
+        + IN_FORCE + ",m.basis_ref,m.proposed_by,m.batch_id from gr_org_unit_map m where m.tenant_id=?";
+    static final org.springframework.jdbc.core.RowMapper<OrgUnitView> ORG = (rs, i) -> new OrgUnitView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getInt(6), rs.getString(7), rs.getBoolean(8), rs.getString(9), rs.getString(10), rs.getObject(11, UUID.class));
     private OrgUnitView orgUnit(Principal p, UUID id) { return db.query(ORG_SELECT + " and m.map_id=?", ORG, p.scope().tenantId(), id).stream().findFirst().orElseThrow(FoundationExceptions.Missing::new); }
     private Optional<OrgUnitView> orgUnitInForce(Principal p, String recipient, String source) {
         return db.query(ORG_SELECT + " and m.recipient_ref=? and m.source_ref=? and " + IN_FORCE, ORG, p.scope().tenantId(), recipient, source).stream().findFirst();
     }
-    private void lock(Principal p, String what) { db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))::text", String.class, "gr:" + what + ":" + p.scope().tenantId()); }
+    void lock(Principal p, String what) { db.queryForObject("select pg_advisory_xact_lock(hashtextextended(?,0))::text", String.class, "gr:" + what + ":" + p.scope().tenantId()); }
 
     /** Names the receiver's organisation unit for a facility (by official code), an area or the whole organisation. A change is a new version; the approved one stays in force until the new one is approved. */
     @Transactional
     public OrgUnitView proposeOrgUnit(Principal p, OrgUnitCommand c) {
         gate.require(p, "REPORTING_ORG_UNIT_PROPOSE", MAP_PROPOSE);
-        Check.required(c, "command"); Check.required(c.mapId(), "mapId"); Check.match(c.recipientRef(), Check.REF, "recipientRef"); Check.match(c.externalOrgUnit(), java.util.regex.Pattern.compile("[A-Za-z0-9_.-]{1,100}"), "externalOrgUnit"); Check.match(c.basisRef(), Check.REF, "basisRef");
+        Check.required(c, "command"); Check.required(c.mapId(), "mapId"); Check.match(c.recipientRef(), Check.REF, "recipientRef"); Check.match(c.externalOrgUnit(), EXTERNAL, "externalOrgUnit"); Check.match(c.basisRef(), Check.REF, "basisRef");
         boolean byCode = c.facilityCode() != null && !c.facilityCode().isBlank();
         if (byCode == (c.sourceRef() != null && !c.sourceRef().isBlank())) throw new IllegalArgumentException("Invalid sourceRef");
         String source = byCode ? null : normal(Check.match(c.sourceRef(), ORG_UNIT, "sourceRef"));
@@ -178,6 +182,7 @@ public class GovernmentReportingService {
         String target = decision.equals("APPROVE") ? "APPROVED" : "REJECTED";
         if (v.state().equals(target)) return v;
         if (!v.state().equals("PROPOSED")) throw new FoundationExceptions.Conflict("INVALID_STATE_" + v.state());
+        if (v.batchId() != null) throw gate.reject(p, "REPORTING_ORG_UNIT_DECIDE", "gr_org_unit_map", id.toString(), "government_reporting", "ORG_UNIT_PART_OF_FILE");
         if (v.proposedBy().equals(p.actor())) throw gate.reject(p, "REPORTING_ORG_UNIT_DECIDE", "gr_org_unit_map", id.toString(), "government_reporting", "SELF_APPROVAL");
         // Two sources writing to one unit at the receiver would overwrite each other's figures.
         if (target.equals("APPROVED") && !db.queryForList("select 1 from gr_org_unit_map m where m.tenant_id=? and m.recipient_ref=? and m.external_org_unit=? and m.source_ref<>? and " + IN_FORCE, Integer.class, p.scope().tenantId(), v.recipientRef(), v.externalOrgUnit(), v.sourceRef()).isEmpty())
@@ -202,16 +207,59 @@ public class GovernmentReportingService {
     }
 
     @Transactional
-    public ReportView prepare(Principal p, UUID reportId, UUID mappingId, String period, String orgUnitRef, Instant dueAt) {
+    public ReportView prepare(Principal p, UUID reportId, UUID mappingId, String period, String orgUnitRef, Instant dueAt) { return prepare(p, reportId, mappingId, period, orgUnitRef, dueAt, null); }
+
+    /** A government report from a reviewed monthly facility malaria report. Every malaria figure the recipient gets must be one the reviewer approved, and still be what the records say. */
+    @Transactional
+    public ReportView prepareFromMalariaReport(Principal p, UUID reportId, UUID mappingId, UUID malariaReportId, Instant dueAt) {
+        gate.require(p, "REPORTING_PREPARE", PREPARE);
+        Check.required(reportId, "reportId"); Check.required(mappingId, "mappingId"); Check.required(malariaReportId, "malariaReportId");
+        var found = db.query("select r.facility_ref,r.period_type,r.period,exists(select 1 from malaria_facility_report_event e where e.tenant_id=r.tenant_id and e.report_id=r.report_id and e.state='APPROVED')"
+            + " and not exists(select 1 from malaria_facility_report n where n.tenant_id=r.tenant_id and n.facility_ref=r.facility_ref and n.period=r.period and n.version>r.version) from malaria_facility_report r where r.tenant_id=? and r.report_id=?",
+            (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getBoolean(4) }, p.scope().tenantId(), malariaReportId);
+        if (found.isEmpty()) throw new FoundationExceptions.Missing();
+        Object[] r = found.getFirst();
+        String why = null, org = "facility:" + r[0];
+        if (!db.queryForList("select 1 from gr_report where tenant_id=? and report_id=?", Integer.class, p.scope().tenantId(), reportId).isEmpty()) return prepare(p, reportId, mappingId, (String) r[2], org, dueAt, malariaReportId); // a replay, or refused as reused
+        if (!(Boolean) r[3]) why = "MALARIA_REPORT_NOT_REVIEWED";
+        else if (!r[1].equals("MONTH")) why = "MALARIA_REPORT_NOT_MONTHLY";
+        else {
+            Map<String, Long> reviewed = new HashMap<>();
+            db.query("select indicator,value from malaria_facility_report_value where tenant_id=? and report_id=? and status='OK'", rs -> { reviewed.put(rs.getString(1), rs.getLong(2)); }, p.scope().tenantId(), malariaReportId);
+            List<String> asked = mapping(p, mappingId).elements().stream().map(Element::indicatorKey).filter(MALARIA::containsKey).toList();
+            if (asked.isEmpty() || !asked.stream().allMatch(k -> reviewed.containsKey(MALARIA.get(k)))) why = "MALARIA_REPORT_LACKS_FIGURE";
+            else {
+                var now = figures.read(p, org, YearMonth.parse((String) r[2]), Set.of()).values();
+                if (!asked.stream().allMatch(k -> reviewed.get(MALARIA.get(k)).equals(now.get(k)))) why = "MALARIA_REPORT_OUTDATED";
+            }
+        }
+        if (why != null) throw gate.reject(p, "REPORTING_PREPARE", "malaria_facility_report", malariaReportId.toString(), "government_reporting", why);
+        return prepare(p, reportId, mappingId, (String) r[2], org, dueAt, malariaReportId);
+    }
+    /** Our name for a malaria figure in a government report, and in the facility malaria report. */
+    private static final Map<String, String> MALARIA = Map.of("MALARIA_CONFIRMED_CASES", "CONFIRMED_CASES", "MALARIA_TESTED", "TESTED", "MALARIA_TESTED_POSITIVE", "TESTED_POSITIVE", "MALARIA_DEATHS", "DEATHS");
+
+    public record MalariaSource(UUID reportId, String facilityCode, String period, int version) {}
+    /** Reviewed monthly facility malaria reports that can become a government report: newest first, without their figures. */
+    @Transactional(readOnly = true)
+    public List<MalariaSource> malariaSources(Principal p) {
+        gate.require(p, "REPORTING_MALARIA_SOURCES", PREPARE);
+        return db.query("select r.report_id,(select s.official_code from facility_submission s where s.tenant_id=r.tenant_id and s.facility_ref=r.facility_ref order by s.revision desc limit 1),r.period,r.version from malaria_facility_report r"
+            + " join malaria_facility_report_event e on e.tenant_id=r.tenant_id and e.report_id=r.report_id and e.state='APPROVED' where r.tenant_id=? and r.period_type='MONTH'"
+            + " and not exists(select 1 from malaria_facility_report n where n.tenant_id=r.tenant_id and n.facility_ref=r.facility_ref and n.period=r.period and n.version>r.version) order by r.period desc,e.seq desc limit 200",
+            (rs, i) -> new MalariaSource(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getInt(4)), p.scope().tenantId());
+    }
+
+    private ReportView prepare(Principal p, UUID reportId, UUID mappingId, String period, String orgUnitRef, Instant dueAt, UUID malariaReportId) {
         gate.require(p, "REPORTING_PREPARE", PREPARE);
         Check.required(reportId, "reportId"); Check.required(mappingId, "mappingId"); Check.match(period, java.util.regex.Pattern.compile("[0-9]{4}-(0[1-9]|1[0-2])"), "period"); Check.match(orgUnitRef, Check.REF, "orgUnitRef"); Check.match(orgUnitRef, ORG_UNIT, "orgUnitRef"); Check.required(dueAt, "dueAt");
         orgUnitRef = normal(orgUnitRef);
         // PostgreSQL keeps microseconds and rounds anything finer; store and compare exactly that, so an identical replay is never seen as different.
         dueAt = dueAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
-        var prior = db.query("select mapping_id,period,org_unit_ref,due_at from gr_report where tenant_id=? and report_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant() }, p.scope().tenantId(), reportId);
+        var prior = db.query("select mapping_id,period,org_unit_ref,due_at,malaria_report_id from gr_report where tenant_id=? and report_id=?", (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant(), rs.getObject(5, UUID.class) }, p.scope().tenantId(), reportId);
         if (!prior.isEmpty()) {
             Object[] o = prior.getFirst();
-            if (o[0].equals(mappingId) && o[1].equals(period) && o[2].equals(orgUnitRef) && ((Instant) o[3]).equals(dueAt)) return report(p, reportId);
+            if (o[0].equals(mappingId) && o[1].equals(period) && o[2].equals(orgUnitRef) && ((Instant) o[3]).equals(dueAt) && Objects.equals(o[4], malariaReportId)) return report(p, reportId);
             throw new FoundationExceptions.Conflict("REQUEST_ID_REUSED");
         }
         MappingView m = mapping(p, mappingId);
@@ -220,7 +268,7 @@ public class GovernmentReportingService {
         lock(p, "routes");
         for (String other : db.queryForList("select distinct org_unit_ref from gr_report where tenant_id=? and recipient_ref=? and period=?", String.class, p.scope().tenantId(), m.recipientRef(), period))
             if (figures.overlap(p, other, orgUnitRef)) throw new FoundationExceptions.Conflict("ROUTE_ALREADY_IN_USE");
-        return create(p, reportId, m, period, orgUnitRef, dueAt, 1, null);
+        return create(p, reportId, m, period, orgUnitRef, dueAt, 1, null, malariaReportId);
     }
 
     /** A revision is a new version after the earlier one has a final outcome; the earlier version stays untouched. */
@@ -240,36 +288,45 @@ public class GovernmentReportingService {
         if (!Set.of("ACCEPTED", "RECONCILIATION_ERROR", "VALIDATION_FAILED", "VALIDATED", "SEND_FAILED").contains(old.state())) throw gate.reject(p, "REPORTING_REVISE", "gr_report", earlierId.toString(), "government_reporting", "NOT_FINAL");
         MappingView m = mapping(p, mappingId == null ? old.mappingId() : mappingId);
         if (!m.state().equals("APPROVED") || !m.recipientRef().equals(old.recipientRef())) throw gate.reject(p, "REPORTING_REVISE", "gr_mapping", m.mappingId().toString(), "government_reporting", "MAPPING_NOT_APPROVED");
-        return create(p, newReportId, m, old.period(), old.orgUnitRef(), old.dueAt(), old.version() + 1, earlierId);
+        return create(p, newReportId, m, old.period(), old.orgUnitRef(), old.dueAt(), old.version() + 1, earlierId, null);
     }
 
     private boolean superseded(Principal p, UUID id) { return !db.queryForList("select 1 from gr_report where tenant_id=? and supersedes=?", Integer.class, p.scope().tenantId(), id).isEmpty(); }
 
     /** The whole organisation, an area of the published geography, or a facility named by its registry reference. A facility must be activated and licensed (CORE-03: an unverified facility cannot send official reports). */
-    private static final java.util.regex.Pattern ORG_UNIT = java.util.regex.Pattern.compile("(orgunit|area):[A-Za-z0-9_./#\\-]{1,180}|facility:[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}");
+    static final java.util.regex.Pattern ORG_UNIT = java.util.regex.Pattern.compile("(orgunit|area):[A-Za-z0-9_./#\\-]{1,180}|facility:[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}");
     private void requireEligibleFacility(Principal p, String action, UUID report, String orgUnitRef) {
         if (!orgUnitRef.startsWith("facility:")) return;
         if (!com.opeshealth.medisentria.foundation.facility.FacilityEligibility.eligible(db, p.scope().tenantId(), UUID.fromString(orgUnitRef.substring("facility:".length()))))
             throw gate.reject(p, action, "gr_report", report.toString(), "government_reporting", "FACILITY_NOT_ELIGIBLE");
     }
 
-    private ReportView create(Principal p, UUID id, MappingView m, String period, String org, Instant due, int version, UUID supersedes) {
+    private ReportView create(Principal p, UUID id, MappingView m, String period, String org, Instant due, int version, UUID supersedes, UUID malariaReportId) {
         requireEligibleFacility(p, "REPORTING_PREPARE", id, org);
         YearMonth month = YearMonth.parse(period);
         if (!month.isBefore(YearMonth.now())) throw gate.reject(p, "REPORTING_PREPARE", "gr_report", id.toString(), "government_reporting", "MONTH_NOT_FINISHED");
         if (org.startsWith("area:") && !figures.areaExists(p, org.substring(5))) throw gate.reject(p, "REPORTING_PREPARE", "gr_report", id.toString(), "government_reporting", "UNKNOWN_AREA");
         // Once a map exists for the recipient, free text is over: the unit must be one an approver confirmed.
         var unit = orgUnitInForce(p, m.recipientRef(), org);
-        boolean mapped = route(p, m.recipientRef()).orElseThrow(() -> gate.reject(p, "REPORTING_PREPARE", "gr_report", id.toString(), "government_reporting", "UNKNOWN_RECIPIENT")).requiresOrgUnitMap()
+        boolean mapped = needsMap(p, route(p, m.recipientRef()).orElseThrow(() -> gate.reject(p, "REPORTING_PREPARE", "gr_report", id.toString(), "government_reporting", "UNKNOWN_RECIPIENT")))
             || !db.queryForList("select 1 from gr_org_unit_map m where m.tenant_id=? and m.recipient_ref=? and " + APPROVED + " limit 1", Integer.class, p.scope().tenantId(), m.recipientRef()).isEmpty();
         if (mapped && unit.isEmpty()) throw gate.reject(p, "REPORTING_PREPARE", "gr_report", id.toString(), "government_reporting", "ORG_UNIT_NOT_MAPPED");
-        db.update("insert into gr_report(tenant_id,report_id,mapping_id,recipient_ref,period,org_unit_ref,due_at,version,supersedes,prepared_by,external_org_unit,org_unit_map_id) values (?,?,?,?,?,?,?,?,?,?,?,?)",
-            p.scope().tenantId(), id, m.mappingId(), m.recipientRef(), period, org, java.sql.Timestamp.from(due), version, supersedes, p.actor(), unit.map(OrgUnitView::externalOrgUnit).orElse(null), unit.map(OrgUnitView::mapId).orElse(null));
-        var read = figures.read(p, org, month);
+        // The recipient cannot place a facility it has no code for: either the report waits, or those facilities stay out of its figures and are named.
+        Set<UUID> leftOut = new HashSet<>();
+        if (mapped && !org.startsWith("facility:")) {
+            Set<UUID> members = figures.members(p, org);
+            leftOut.addAll(members);
+            for (String ref : db.queryForList("select m.source_ref from gr_org_unit_map m where m.tenant_id=? and m.recipient_ref=? and m.source_ref like 'facility:%' and " + IN_FORCE, String.class, p.scope().tenantId(), m.recipientRef())) leftOut.remove(UUID.fromString(ref.substring(9)));
+            if (!leftOut.isEmpty() && (leftOut.size() == members.size() || unmappedBlocks(p)))
+                throw gate.reject(p, "REPORTING_PREPARE", "gr_report", id.toString(), "government_reporting", leftOut.size() == members.size() ? "NO_FACILITY_MAPPED" : "FACILITIES_NOT_MAPPED");
+        }
+        db.update("insert into gr_report(tenant_id,report_id,mapping_id,recipient_ref,period,org_unit_ref,due_at,version,supersedes,prepared_by,external_org_unit,org_unit_map_id,malaria_report_id) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            p.scope().tenantId(), id, m.mappingId(), m.recipientRef(), period, org, java.sql.Timestamp.from(due), version, supersedes, p.actor(), unit.map(OrgUnitView::externalOrgUnit).orElse(null), unit.map(OrgUnitView::mapId).orElse(null), malariaReportId);
+        var read = figures.read(p, org, month, leftOut);
         for (Element e : m.elements()) db.update("insert into gr_report_value(tenant_id,report_id,indicator_key,element_ref,value) values (?,?,?,?,?)", p.scope().tenantId(), id, e.indicatorKey(), e.elementRef(), read.values().get(e.indicatorKey()));
         // The roster belongs to the moment the figures were read: a facility that reports later is not in them.
-        db.update("insert into gr_report_roster(tenant_id,report_id,expected,complete,not_registered,missing_codes) values (?,?,?,?,?,?::varchar[])",
-            p.scope().tenantId(), id, read.roster().expected(), read.roster().complete(), read.roster().notRegistered(), read.roster().missing().toArray(String[]::new));
+        db.update("insert into gr_report_roster(tenant_id,report_id,expected,complete,not_registered,missing_codes,left_out,left_out_codes) values (?,?,?,?,?,?::varchar[],?,?::varchar[])",
+            p.scope().tenantId(), id, read.roster().expected(), read.roster().complete(), read.roster().notRegistered(), read.roster().missing().toArray(String[]::new), leftOut.size(), read.roster().leftOut().toArray(String[]::new));
         event(p, id, "DRAFT", null);
         audit.record(p, "REPORTING_PREPARE", "gr_report", id.toString(), "government_reporting", "DRAFT_V" + version);
         return report(p, id);
@@ -336,6 +393,7 @@ public class GovernmentReportingService {
         List<String> en = new ArrayList<>(), fr = new ArrayList<>();
         RosterView r = v.review().roster();
         if (!full(r)) { en.add(r == null ? "expected facilities not known" : r.complete() + " of " + r.expected() + " expected facilities"); fr.add(r == null ? "formations attendues inconnues" : r.complete() + " formations sur " + r.expected() + " attendues"); }
+        if (r != null && r.leftOutCount() > 0) { en.add(r.leftOutCount() + " facilities without a recipient code left out"); fr.add(r.leftOutCount() + " formations sans code du destinataire non comprises"); }
         if (!v.withheld().isEmpty()) { en.add(v.withheld().size() + " small totals withheld"); fr.add(v.withheld().size() + " petits totaux non transmis"); }
         String label = en.isEmpty() ? null : "Partial report: " + String.join(", ", en) + " / Rapport partiel : " + String.join(", ", fr);
         return new Submission(v.recipientRef(), v.period(), v.orgUnitRef(), v.externalOrgUnit(), v.version(), payload, "report:" + v.reportId(), label);
@@ -470,8 +528,8 @@ public class GovernmentReportingService {
     }
 
     private ReportView report(Principal p, UUID id) {
-        var head = db.query("select mapping_id,recipient_ref,period,org_unit_ref,due_at,version,supersedes,prepared_by,external_org_unit from gr_report where tenant_id=? and report_id=?",
-            (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getTimestamp(5).toInstant(), rs.getInt(6), rs.getObject(7, UUID.class), rs.getString(8), rs.getString(9) }, p.scope().tenantId(), id);
+        var head = db.query("select mapping_id,recipient_ref,period,org_unit_ref,due_at,version,supersedes,prepared_by,external_org_unit,malaria_report_id from gr_report where tenant_id=? and report_id=?",
+            (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getTimestamp(5).toInstant(), rs.getInt(6), rs.getObject(7, UUID.class), rs.getString(8), rs.getString(9), rs.getObject(10, UUID.class) }, p.scope().tenantId(), id);
         if (head.isEmpty()) throw new FoundationExceptions.Missing();
         Object[] h = head.getFirst();
         var ev = db.query("select state,detail from gr_report_event where tenant_id=? and report_id=? order by seq desc limit 1", (rs, i) -> new String[] { rs.getString(1), rs.getString(2) }, p.scope().tenantId(), id).getFirst();
@@ -480,7 +538,7 @@ public class GovernmentReportingService {
             (rs, i) -> new AttemptView(rs.getObject(1, UUID.class), rs.getInt(2), rs.getString(3), (Integer) rs.getObject(4), (Integer) rs.getObject(5), (Integer) rs.getObject(6), (Integer) rs.getObject(7), rs.getString(8), texts(rs.getArray(9)), rs.getTimestamp(10).toInstant()), p.scope().tenantId(), id);
         ReviewView review = review(p, id, vals);
         return new ReportView(id, (UUID) h[0], (String) h[1], (String) h[2], (String) h[3], (Instant) h[4], (Integer) h[5], (UUID) h[6], ev[0], ev[1], (String) h[7], vals, att, (String) h[8],
-            review.decisions().stream().anyMatch(d -> d.decision().equals("SEND_PARTIAL")) || !withheld(review).isEmpty(), withheld(review), review);
+            review.decisions().stream().anyMatch(d -> d.decision().equals("SEND_PARTIAL")) || !withheld(review).isEmpty(), withheld(review), review, (UUID) h[9]);
     }
     private static List<String> texts(java.sql.Array a) throws java.sql.SQLException { return a == null ? List.of() : List.of((String[]) a.getArray()); }
     private static Optional<DecisionView> last(List<DecisionView> all, String kind) { return all.stream().filter(d -> d.kind().equals(kind)).reduce((x, y) -> y); }
@@ -494,7 +552,7 @@ public class GovernmentReportingService {
         // Together with a small total goes every total it could be worked out from.
         List<String> small = Disclosure.apply(raw, threshold).stream().filter(f -> f.status().equals("SUPPRESSED")).map(Disclosure.Figure::key).toList();
         List<String> zeros = values.stream().filter(v -> v.value() != null && v.value() == 0).map(ValueView::indicatorKey).toList();
-        RosterView roster = db.query("select expected,complete,not_registered,missing_codes from gr_report_roster where tenant_id=? and report_id=?", (rs, i) -> new RosterView(rs.getInt(1), rs.getInt(2), rs.getInt(3), texts(rs.getArray(4))), t, id).stream().findFirst().orElse(null);
+        RosterView roster = db.query("select expected,complete,not_registered,missing_codes,left_out,left_out_codes from gr_report_roster where tenant_id=? and report_id=?", (rs, i) -> new RosterView(rs.getInt(1), rs.getInt(2), rs.getInt(3), texts(rs.getArray(4)), rs.getInt(5), texts(rs.getArray(6))), t, id).stream().findFirst().orElse(null);
         List<DecisionView> decisions = db.query("select decision_id,kind,decision,basis_ref,indicator_keys,actor,occurred_at from gr_report_decision where tenant_id=? and report_id=? order by seq",
             (rs, i) -> new DecisionView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), texts(rs.getArray(5)), rs.getString(6), rs.getTimestamp(7).toInstant()), t, id);
         List<String> open = new ArrayList<>();

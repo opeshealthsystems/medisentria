@@ -56,7 +56,7 @@ public final class Capabilities {
     private Capabilities() {}
 
     /** Capabilities of services whose services honour facility-scope grants (Gate.requireScoped). */
-    static final java.util.Set<String> FACILITY_SCOPED = java.util.Set.of("logistics.commodities.read", "logistics.commodities.report.read", "logistics.commodities.ingest", "logistics.commodities.redistribute",
+    static final java.util.Set<String> FACILITY_SCOPED = java.util.Set.of("programmes.malaria-facility-reports.read", "programmes.malaria-facility-reports.prepare", "programmes.malaria-facility-reports.review", "logistics.commodities.read", "logistics.commodities.report.read", "logistics.commodities.ingest", "logistics.commodities.redistribute",
         "surveillance.overview.read", "surveillance.overview.report.read",
         "surveillance.cases.read", "surveillance.cases.report.read", "surveillance.cases.ingest", "surveillance.cases.review",
         "surveillance.notifications.read", "surveillance.notifications.report.read", "surveillance.notifications.send", "surveillance.notifications.receipt",
@@ -137,6 +137,11 @@ public final class Capabilities {
         ALL.put("programmes.malaria.reconcile", MalariaService.RECONCILE);
         ALL.put("programmes.malaria.definitions.propose", MalariaService.DEFINE);
         ALL.put("programmes.malaria.definitions.decide", MalariaService.DECIDE);
+        ALL.put("programmes.malaria-facility-reports.read", com.opeshealth.medisentria.reporting.FacilityMalariaReportService.READ);
+        ALL.put("programmes.malaria-facility-reports.prepare", com.opeshealth.medisentria.reporting.FacilityMalariaReportService.PREPARE);
+        ALL.put("programmes.malaria-facility-reports.review", com.opeshealth.medisentria.reporting.FacilityMalariaReportService.REVIEW);
+        ALL.put("programmes.malaria-facility-reports.indicators.propose", com.opeshealth.medisentria.reporting.FacilityMalariaReportService.LIST_PROPOSE);
+        ALL.put("programmes.malaria-facility-reports.indicators.decide", com.opeshealth.medisentria.reporting.FacilityMalariaReportService.LIST_DECIDE);
         ALL.put("programmes.noncommunicable-diseases.read", NcdService.READ);
         ALL.put("programmes.noncommunicable-diseases.report.read", NcdService.REPORT);
         ALL.put("programmes.noncommunicable-diseases.cohort", NcdService.IDENTIFY);

@@ -57,7 +57,7 @@ export function DataExport({ kind, selection, canRequest, canDecide, children, n
       <Async load={list}>{(all) => all.length === 0 ? <p className="muted">{t('dxNone')}</p> : (
         <Table paged caption={t('dxTitle')} head={[t('dxAsked'), t('dxFor'), t('dxChoice'), t('dxRows'), t('auState'), t('actions')]} numeric={[3]}
           rows={all.map((r) => [`${when(r.requestedAt, lang)} · ${r.requestedBy}`, r.recipientRef, selectionText(r.selection, t, named), String(r.rowCount), <StatusBadge key="s" text={label(STATE_LABELS, r.state, lang)} tone={toneOf(r.state)} />,
-            r.state === 'APPROVED' && canRequest ? <button key="d" type="button" className="btn small" disabled={step.busy} onClick={() => download(r)}>{t('auDownload')}</button>
+            r.state === 'APPROVED' && canRequest ? <button key="d" type="button" className="btn small" style={{ whiteSpace: 'nowrap' }} disabled={step.busy} onClick={() => download(r)}>{t('auDownload')}</button>
               : r.state !== 'REQUESTED' ? '' : r.mine ? <span key="m" className="muted">{t('dxWaiting')}</span>
                 : !canDecide ? '' : <span key="x" className="row-actions">
                   <button type="button" className="btn small" disabled={!approval || step.busy} onClick={() => decide(r, 'APPROVE')}>{t('auApprove')}</button>

@@ -34,6 +34,9 @@ export const HOME_CARDS: Partial<Record<AreaKey, CardSource>> = {
   programmesTuberculosis: { path: '/programmes/tuberculosis/report', figures: [f('followUpOverdue', 'tbRepOverdue', 'act'), f('pendingTransfers', 'tbRepPendingTransfers', 'wait'), f('unverifiedMilestones', 'tbRepUnverified', 'wait')] },
   programmesHiv: { path: '/programmes/hiv/report', figures: [f('suppressedPercentOfTested', 'hivRepPercent', 'plain', true), f('followUpOverdue', 'hivRepOverdue', 'act'), f('unverifiedMilestones', 'hivRepUnverified', 'wait')] },
   programmesImmunisation: { path: '/programmes/immunisation/report', figures: [f('people', 'imRepPeople'), f('activeDoses', 'imRepDoses'), f('peopleWithOverdueDoses', 'imRepOverdue', 'act')] },
+  programmesVaccinationCampaigns: { path: '/programmes/vaccination-campaigns/report', figures: [f('total:rounds.administered', 'pgx.figDoses'), f('total:rounds.campaigns', 'vcList'), f('count:exceptions', 'vcExceptions', 'act')] },
+  programmesPreventionCampaigns: { path: '/programmes/prevention-campaigns/report', figures: [f('total:rounds.delivered', 'pcDelivered'), f('total:rounds.campaigns', 'pcList'), f('count:exceptions', 'pcExceptions', 'act')] },
+  programmesNtd: { path: '/programmes/neglected-tropical-diseases/report', figures: [f('total:programmes.verifiedTreated', 'ntdRepTreated'), f('total:programmes.confirmedCases', 'ntdRepConfirmed'), f('total:programmes.unverifiedEvents', 'ntdRepUnverified', 'wait')] },
   reportsDataQuality: { path: '/reports/data-quality/report', figures: [f('sum:unresolvedBySeverity', 'dqUnresolved', 'wait'), f('resolved', 'dqResolved')] },
   reportsExports: { path: '/reports/exports/report', figures: [f('drafts', 'exps.DRAFT', 'wait'), f('approved', 'exps.APPROVED'), f('sent', 'exps.SENT')] },
   communityHealthWorkers: { path: '/community/health-workers/report', figures: [f('visitsCompleted', 'chwrVisits'), f('overdue', 'chwrOverdue', 'act'), f('referralsUnacknowledged', 'chwAwaiting', 'wait')] },
@@ -65,6 +68,12 @@ export function readFigure(report: unknown, at: string): number | null {
   if (at.startsWith('cells:')) {
     const cell = (Array.isArray(r.cells) ? (r.cells as { indicator: string; value: number | null; suppressed: boolean }[]) : []).find((c) => c.indicator === at.slice(6));
     return cell && !cell.suppressed ? cell.value : null;
+  }
+  if (at.startsWith('count:')) { const list = r[at.slice(6)]; return Array.isArray(list) ? list.length : null; }
+  if (at.startsWith('total:')) { // one number of every row added up; no rows, or a row without it, is no figure
+    const [list, key] = at.slice(6).split('.');
+    const values = Array.isArray(r[list]) ? (r[list] as Record<string, unknown>[]).map((x) => x[key]) : [];
+    return values.length > 0 && values.every((x) => typeof x === 'number') ? (values as number[]).reduce((a, b) => a + b, 0) : null;
   }
   const v = r[at];
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;

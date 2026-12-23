@@ -22,7 +22,8 @@ class NcdController {
     NcdController(NcdService service) { this.service = service; }
 
     @PostMapping("/records") NcdService.RecordView enrol(@AuthenticationPrincipal Jwt jwt, @RequestBody EnrolBody b) { return service.enrol(Principal.from(jwt), b.recordId(), b.episodeId(), b.enrolmentRef(), b.carePlanRef(), b.facilityRef()); }
-    @GetMapping("/records") List<NcdService.RecordView> records(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "0") int page) { return service.list(Principal.from(jwt), page); }
+    @GetMapping("/records") List<NcdService.RecordView> records(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "0") int page, @RequestParam(required = false) String show, @RequestParam(required = false) String search,
+        @RequestParam(required = false) Integer limit) { return service.list(Principal.from(jwt), page, show, search, limit); }
     @GetMapping("/records/{id}") NcdService.RecordView record(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/records/{id}/monitoring") NcdService.RecordView monitoring(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody MonitoringBody b) { return service.addMonitoring(Principal.from(jwt), id, b.monitoringId(), b.kind(), b.sourceEvidence(), b.resultCode(), b.occurredOn()); }
     @PostMapping("/records/{id}/monitoring/{monitoringId}/verification") NcdService.RecordView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID monitoringId, @RequestBody VerifyBody b) { return service.verifyMonitoring(Principal.from(jwt), id, monitoringId, b.decision(), b.reasonCode()); }

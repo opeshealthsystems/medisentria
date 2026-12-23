@@ -8,7 +8,6 @@ import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { FacilityPicker } from '../components/FacilityPicker';
 import { useLoad } from '../components/useLoad';
-import { usePagedList } from '../components/usePagedList';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -39,7 +38,6 @@ export function HivWorkspace() {
   const [pick, setPick] = useState('');
   const [ref, setRef] = useState('');
   const [facility, setFacility] = useState('');
-  const records = usePagedList<HivRecord>(`${H}/records`, undefined, 200);
   const report = useAreaReport<HivReport>('programmesHiv');
   const eligible = useLoad(() => (can('programmes.hiv.enrol') ? api<Eligible[]>('GET', `${H}/eligible-episodes`) : Promise.resolve([] as Eligible[])));
   const care = (r: HivRecord): CareRow => { const m = [...(r.milestones ?? [])].sort((x, y) => (x.occurredOn ?? '').localeCompare(y.occurredOn ?? '')).at(-1); return { id: r.recordId, ref: r.enrolmentRef, confirmed: r.stillConfirmed,
@@ -54,9 +52,9 @@ export function HivWorkspace() {
       <AreaStrip areaKey="programmesHiv" />
       <div className="pg-cols">
         {report && <Section title={t('hivRepTitle')}><Bars label={t('hivRepTitle')} bars={cellBars(report.cascade, (c) => t(`hivc.${c}` as Key), t('hivRepWithheld'))} /></Section>}
-        <DueSoon areaKey="programmesHiv" list={records} of={care} />
+        <DueSoon areaKey="programmesHiv" url={`${H}/records`} of={care} />
       </div>
-      <CareList areaKey="programmesHiv" list={records} of={care} title={t('hivList')} refLabel={t('hivEnrolRef')} emptyTitle={t('pgx.noPeople')} emptyText={t('pgx.noPeopleSay')} />
+      <CareList areaKey="programmesHiv" url={`${H}/records`} of={care} title={t('hivList')} refLabel={t('hivEnrolRef')} emptyTitle={t('pgx.noPeople')} emptyText={t('pgx.noPeopleSay')} />
       {can('programmes.hiv.enrol') && (
         <Entry title={t('hivEnrol')}>
           <Async load={eligible}>{(rows) => rows.length === 0 ? <p className="muted">{t('hivNoneEligible')}</p> : (

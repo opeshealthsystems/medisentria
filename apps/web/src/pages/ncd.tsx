@@ -8,7 +8,6 @@ import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { FacilityPicker } from '../components/FacilityPicker';
 import { useLoad } from '../components/useLoad';
-import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
@@ -42,7 +41,6 @@ export function NcdWorkspace() {
   const [ref, setRef] = useState('');
   const [plan, setPlan] = useState('');
   const [facility, setFacility] = useState('');
-  const records = usePagedList<NcdRecord>(`${N}/records`, undefined, 200);
   const report = useAreaReport<NcdReport>('programmesNcd');
   const care = (r: NcdRecord): CareRow => { const m = [...(r.monitoring ?? [])].sort((x, y) => (x.occurredOn ?? '').localeCompare(y.occurredOn ?? '')).at(-1); return { id: r.recordId, ref: r.enrolmentRef, confirmed: r.stillConfirmed,
     outcome: r.latestOutcome ? t(k(r.latestOutcome)) : null, last: m ? `${t(k(m.kind))}: ${t(k(m.resultCode))}` : null, lastOn: m?.occurredOn ?? null, follow: r.followUp, toCheck: (r.monitoring ?? []).filter((x) => !x.verification).length }; };
@@ -58,9 +56,9 @@ export function NcdWorkspace() {
       <div className="pg-cols">
         {report && <Section title={t('ncdRepTitle')}><Bars label={t('ncdRepTitle')} bars={cellBars(report.cells, (c) => t(`ncdc.${c}` as Key), t('ncdRepWithheld'), ['FOLLOW_UP_OVERDUE'])} /></Section>}
         {report && (report.activeByCondition ?? []).length > 0 && <Section title={t('ncdRepByCondition')}><Bars label={t('ncdRepByCondition')} bars={cellBars(report.activeByCondition, (c) => conditionName(c, lang), t('ncdRepWithheld'))} /></Section>}
-        <DueSoon areaKey="programmesNcd" list={records} of={care} />
+        <DueSoon areaKey="programmesNcd" url={`${N}/records`} of={care} />
       </div>
-      <CareList areaKey="programmesNcd" list={records} of={care} title={t('ncdList')} refLabel={t('ncdEnrolRef')} emptyTitle={t('pgx.noPeople')} emptyText={t('pgx.noPeopleSay')} />
+      <CareList areaKey="programmesNcd" url={`${N}/records`} of={care} title={t('ncdList')} refLabel={t('ncdEnrolRef')} emptyTitle={t('pgx.noPeople')} emptyText={t('pgx.noPeopleSay')} />
       <Section title={t('ncdCohort')}>
         <Async load={cohort}>{(rows) => rows.length === 0 ? <p className="muted">{t('ncdNoCohort')}</p> : (
           <Table paged caption={t('ncdCohort')} head={[t('ncdEpisodeId'), t('ncdRepCondition'), t('ncdStill')]} rows={rows.slice(0, 25).map((e) => [e.patientLink, conditionName(e.conditionCode, lang), t('ncdYes')])} />)}</Async>

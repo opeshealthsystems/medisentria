@@ -10,7 +10,7 @@ import { useSession } from '../session';
 import { loadAllFacilities, type FacilityOption } from './FacilityPicker';
 import { Async, Chips, EmptyState, Field, KpiCard, Pager, Section, StatusBadge, Table } from './ui';
 import { useLoad } from './useLoad';
-import type { PagedList } from './usePagedList';
+import { usePagedList, type PagedList } from './usePagedList';
 import '../pages/dashboards.css';
 import './programme.css';
 
@@ -74,40 +74,51 @@ export function usePlaces(): (ref: string | null | undefined) => ReactNode {
   const known = useLoad<FacilityOption[]>(() => (base ? loadAllFacilities((page) => api<FacilityOption[]>('GET', `${base}/facilities?page=${page}`)) : Promise.resolve([])), [base]);
   return (ref) => {
     if (!ref) return '—';
-    const code = Array.isArray(known.data) ? known.data.find((o) => o.facilityRef === ref || o.facilityRef === `facility:${ref}`)?.officialCode : undefined;
-    return <span title={ref}>{code ?? placeText(ref, t('pgx.facility'))}</span>;
+    const code = Array.isArray(known.data) ? known.data.find((o) => o.facilityRef === ref || o.facilityRef === `facility:${ref}`)?? null : null;
+    return <span title={ref}>{code?.name ?? code?.officialCode ?? placeText(ref, t('pgx.facility'))}</span>;
   };
 }
 
+export interface Remote { show: string; search: string; set: (v: { show?: string; search?: string }) => void }
+/** The choices of a list narrowed by the server, and the address to read (a page of STEP rows). */
+export function useRemote(path: string): Remote & { path: string } {
+  const [v, setV] = useState({ show: '', search: '' });
+  const q = new URLSearchParams({ limit: String(STEP), ...(v.show ? { show: v.show } : {}), ...(v.search.trim() ? { search: v.search.trim() } : {}) });
+  return { ...v, set: (x) => setV({ ...v, ...x }), path: `${path}?${q.toString()}` };
+}
 export interface Chip<T> { value: string; label: string; test: (r: T) => boolean }
 /**
  * A working list: chips and a search over the rows read so far, fifteen rows first, then "Show more" (which also asks the server for its next page).
  * Counts are shown on the chips only when every row is here, so a count is never a part passed off as the whole.
  */
-export function WorkList<T>({ list, caption, head, row, chips, text, searchLabel, emptyTitle, emptyText, action, filtered = false, numeric }: {
+export function WorkList<T>({ list, caption, head, row, chips, text, searchLabel, emptyTitle, emptyText, action, filtered = false, numeric, remote }: {
   list: Omit<PagedList<T>, 'head'> & { head?: unknown }; caption: string; head: string[]; row: (r: T) => ReactNode[]; chips?: Chip<T>[]; text?: (r: T) => string; searchLabel?: string;
-  emptyTitle: string; emptyText?: string; action?: ReactNode; /** The server already applied filters: an empty answer means "nothing matches". */ filtered?: boolean; numeric?: number[];
+  emptyTitle: string; emptyText?: string; action?: ReactNode; /** The server narrows the list: choices and search are sent with it, and what is shown is everything it returned. */ remote?: Remote; /** The server already applied filters: an empty answer means "nothing matches". */ filtered?: boolean; numeric?: number[];
 }) {
   const { t } = useSession();
-  const [chip, setChip] = useState('');
+  const [ownChip, setChip] = useState('');
   const [q, setQ] = useState('');
+  const chip = remote ? remote.show : ownChip;
   const [n, setN] = useState(STEP);
   const all = Array.isArray(list.data) ? list.data : [];
   const test = chips?.find((c) => c.value === chip)?.test;
   const wanted = q.trim().toLowerCase();
-  const hits = all.filter((r) => (!test || test(r)) && (!wanted || !text || text(r).toLowerCase().includes(wanted)));
-  const shown = hits.slice(0, n);
-  const pick = (v: string) => { setChip(v); setN(STEP); };
-  const more = { hasMore: hits.length > n || list.hasMore, loadingMore: list.loadingMore, refreshing: list.refreshing, moreError: list.moreError,
+  const hits = remote ? all : all.filter((r) => (!test || test(r)) && (!wanted || !text || text(r).toLowerCase().includes(wanted)));
+  const shown = remote ? hits : hits.slice(0, n);
+  const pick = (v: string) => { if (remote) remote.set({ show: v }); else setChip(v); setN(STEP); };
+  const more = remote ? list : { hasMore: hits.length > n || list.hasMore, loadingMore: list.loadingMore, refreshing: list.refreshing, moreError: list.moreError,
     loadMore: () => { setN(n + STEP); if (hits.length < n + STEP && list.hasMore) list.loadMore(); } };
-  const whole = !list.hasMore;
+  const whole = !list.hasMore && !remote;
+  const narrowed = remote ? !!(remote.show || remote.search) : filtered;
   return (<>
-    {(chips || text) && all.length > 0 && <div className="pg-tools">
+    {(chips || text) && (all.length > 0 || narrowed) && <div className="pg-tools">
       {chips && <Chips label={t('pgx.show')} value={chip} onChange={pick} options={[{ value: '', label: t('pgx.all'), count: whole ? all.length : undefined }, ...chips.map((c) => ({ value: c.value, label: c.label, count: whole ? all.filter(c.test).length : undefined }))]} />}
-      {text && <Field label={searchLabel ?? t('pgx.search')}>{(id) => <input id={id} type="search" value={q} maxLength={100} onChange={(e) => { setQ(e.target.value); setN(STEP); }} />}</Field>}
+      {text && <Field label={searchLabel ?? t('pgx.search')}>{(id) => remote
+        ? <input id={id} type="search" value={q} maxLength={100} onChange={(e) => { setQ(e.target.value); if (e.target.value === '') remote.set({ search: '' }); }} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); remote.set({ search: q }); } }} onBlur={() => { if (q !== remote.search) remote.set({ search: q }); }} />
+        : <input id={id} type="search" value={q} maxLength={100} onChange={(e) => { setQ(e.target.value); setN(STEP); }} />}</Field>}
     </div>}
     <Async load={list}>{() => (all.length === 0
-      ? filtered ? <p className="muted">{t('filterNoMatch')}</p> : <EmptyState title={emptyTitle} action={action}>{emptyText}</EmptyState>
+      ? narrowed ? <p className="muted">{t('filterNoMatch')}</p> : <EmptyState title={emptyTitle} action={action}>{emptyText}</EmptyState>
       : hits.length === 0 ? <p className="muted">{t('filterNoMatch')}</p> : <Table paged caption={caption} head={head} rows={shown.map(row)} numeric={numeric} />)}</Async>
     {!list.error && <Pager list={more} count={shown.length} />}
   </>);
@@ -115,14 +126,16 @@ export function WorkList<T>({ list, caption, head, row, chips, text, searchLabel
 
 export interface CareRow { id: string; ref: string; place?: string | null; confirmed: boolean; outcome: string | null; last: string | null; lastOn: string | null; follow: { dueOn: string; done: boolean; overdue: boolean } | null; toCheck: number; /** Something more urgent than the usual steps. */ first?: string }
 /** The people followed by a programme, the same way for HIV, tuberculosis and noncommunicable diseases: state, last entry, follow-up date and what to do next. */
-export function CareList<T>({ areaKey, list, of, title, emptyTitle, emptyText, refLabel }: { areaKey: AreaKey; list: PagedList<T>; of: (r: T) => CareRow; title: string; emptyTitle: string; emptyText: string; refLabel: string }) {
+export function CareList<T>({ areaKey, url, of, title, emptyTitle, emptyText, refLabel }: { areaKey: AreaKey; /** The programme's records address: read in pages by number, narrowed by the server. */ url: string; of: (r: T) => CareRow; title: string; emptyTitle: string; emptyText: string; refLabel: string }) {
   const { t } = useSession();
   const day = useDay(), place = usePlaces();
+  const remote = useRemote(url);
+  const list = usePagedList<T>(remote.path, undefined, STEP);
   const late = (r: CareRow) => !!r.follow && r.follow.overdue && !r.follow.done;
   const next = (r: CareRow) => r.first ?? (r.toCheck > 0 ? t('pgx.doCheck', { n: r.toCheck }) : r.outcome ? t('pgx.doNothing') : !r.confirmed ? t('pgx.doReview') : late(r) ? t('pgx.doSee') : r.follow && !r.follow.done ? t('pgx.doVisit') : t('pgx.doPlan'));
   return (
     <Section title={title}>
-      <WorkList list={list} caption={title} text={(r) => of(r).ref} emptyTitle={emptyTitle} emptyText={emptyText}
+      <WorkList list={list} remote={remote} caption={title} text={(r) => of(r).ref} emptyTitle={emptyTitle} emptyText={emptyText}
         chips={[{ value: 'CHECK', label: t('pgx.toCheck'), test: (r) => of(r).toCheck > 0 }, { value: 'LATE', label: t('pgx.late'), test: (r) => late(of(r)) }, { value: 'IN', label: t('pgx.inCare'), test: (r) => !of(r).outcome }, { value: 'END', label: t('pgx.ended'), test: (r) => !!of(r).outcome }]}
         head={[refLabel, t('status'), t('pgx.last'), t('pgx.followUp'), t('pgx.next'), t('actions')]}
         row={(x) => { const r = of(x); return [
@@ -136,15 +149,16 @@ export function CareList<T>({ areaKey, list, of, title, emptyTitle, emptyText, r
   );
 }
 
-/** The six people to see first: open follow-ups by date, the late ones at the top. */
-export function DueSoon<T>({ areaKey, list, of }: { areaKey: AreaKey; list: PagedList<T>; of: (r: T) => CareRow }) {
+/** Up to six people whose follow-up date has passed. */
+export function DueSoon<T>({ areaKey, url, of }: { areaKey: AreaKey; url: string; of: (r: T) => CareRow }) {
   const { t } = useSession();
   const day = useDay();
-  const rows = (Array.isArray(list.data) ? list.data : []).map(of).filter((r) => !r.outcome && r.follow && !r.follow.done).sort((a, b) => a.follow!.dueOn.localeCompare(b.follow!.dueOn)).slice(0, 6);
+  const load = useLoad(() => api<T[]>('GET', `${url}?show=LATE&limit=6`), [url]);
+  const rows = (Array.isArray(load.data) ? load.data : []).map(of).filter((r) => !r.outcome && r.follow?.overdue && !r.follow.done).sort((a, b) => a.follow!.dueOn.localeCompare(b.follow!.dueOn)).slice(0, 6);
   return (
     <Section title={t('pgx.dueTitle')}>
-      {rows.length === 0 ? <p className="muted">{t(list.data ? 'pgx.dueNone' : 'loading')}</p> : (
-        <ul className="pg-due">{rows.map((r) => <li key={r.id}><Link to={paths.record(areaKey, r.id)}>{r.ref}</Link><span className="muted">{day(r.follow!.dueOn)}</span><StatusBadge text={t(r.follow!.overdue ? 'hivFollowOverdue' : 'pgx.planned')} tone={r.follow!.overdue ? 'danger' : 'info'} /></li>)}</ul>)}
+      <Async load={{ ...load, data: load.data ? rows : load.data }}>{() => rows.length === 0 ? <p className="muted">{t('pgx.dueNone')}</p> : (
+        <ul className="pg-due">{rows.map((r) => <li key={r.id}><Link to={paths.record(areaKey, r.id)}>{r.ref}</Link><span className="muted">{day(r.follow!.dueOn)}</span><StatusBadge text={t('hivFollowOverdue')} tone="danger" /></li>)}</ul>)}</Async>
     </Section>
   );
 }

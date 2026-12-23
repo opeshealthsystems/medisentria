@@ -375,6 +375,16 @@ public class ImmunisationService {
         return Optional.of(person(p, personId).followUp());
     }
 
+    /** Children of the child-health register whose linked immunisation record has an overdue dose, in the whole area or one area code. In-process use; the caller enforces its own authorisation. */
+    @Transactional(readOnly = true)
+    public long childrenOverdue(Principal p, String areaCode) {
+        Optional<ScheduleView> sch = inForce(p);
+        if (sch.isEmpty()) return 0;
+        UUID t = p.scope().tenantId();
+        return com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.queryForObject("select count(*) from ch_child c join (" + PEOPLE_OVERDUE.formatted("distinct n.person_id") + ") o on o.person_id=c.immunisation_person_id"
+            + " where c.tenant_id=? and (?::text is null or c.area_code=?)", Long.class, t, t, sch.get().scheduleId(), t, t, areaCode, areaCode));
+    }
+
     private PersonView person(Principal p, UUID id) {
         PersonRow r = personRow(p, id);
         Optional<ScheduleView> sch = inForce(p);
@@ -390,7 +400,7 @@ public class ImmunisationService {
      */
     private static final String PEOPLE_OVERDUE = "with given as materialized (select distinct on (d.person_id,d.vaccine_code,d.dose_number) d.person_id,d.vaccine_code,d.dose_number,d.administered_at from imm_dose d where d.tenant_id=? and " + ACTIVE
         + " order by d.person_id,d.vaccine_code,d.dose_number,d.created_at)"
-        + " select count(distinct n.person_id) from imm_schedule_dose s join imm_person n on n.tenant_id=s.tenant_id"
+        + " select %s from imm_schedule_dose s join imm_person n on n.tenant_id=s.tenant_id"
         + " left join given g on g.person_id=n.person_id and g.vaccine_code=s.vaccine_code and g.dose_number=s.dose_number"
         + " left join given b on b.person_id=n.person_id and b.vaccine_code=s.vaccine_code and b.dose_number=s.dose_number-1"
         + " where s.tenant_id=? and s.schedule_id=? and g.person_id is null"
@@ -445,7 +455,7 @@ public class ImmunisationService {
         Map<String, Long> given = new TreeMap<>();
         db.query("select d.vaccine_code,d.dose_number,count(*) from imm_dose d where d.tenant_id=? and " + ACTIVE + in.apply("d.administered_at") + "group by 1,2", rs -> { given.put(rs.getString(1) + "#" + rs.getInt(2), rs.getLong(3)); }, w);
         long active = given.values().stream().mapToLong(Long::longValue).sum();
-        long overdue = sch.isEmpty() ? 0 : com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.queryForObject(PEOPLE_OVERDUE, Long.class, t, t, sch.get().scheduleId(), t));
+        long overdue = sch.isEmpty() ? 0 : com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.queryForObject(PEOPLE_OVERDUE.formatted("count(distinct n.person_id)"), Long.class, t, t, sch.get().scheduleId(), t));
         long voided = db.queryForObject("select count(*) from imm_dose_void where tenant_id=?" + in.apply("occurred_at"), Long.class, w);
         long absorbed = db.queryForObject("select count(*) from imm_registration where tenant_id=? and outcome='MATCHED'" + in.apply("occurred_at"), Long.class, w);
         List<CoverageRow> rows = new ArrayList<>();

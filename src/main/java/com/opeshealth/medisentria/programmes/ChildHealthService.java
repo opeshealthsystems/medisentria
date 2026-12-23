@@ -410,19 +410,14 @@ public class ChildHealthService {
         if (start.isAfter(end)) throw new IllegalArgumentException("Invalid period");
         if (areaCode != null && !areaCode.isBlank()) Check.match(areaCode, Check.CODE, "areaCode"); else areaCode = null;
         int refYear = year == null ? end.getYear() : year;
-        long registered = 0, underFive = 0, screened = 0, referred = 0, completed = 0, overdue = 0, unverified = 0, immunisationOverdue = 0;
-        for (UUID id : db.queryForList("select child_id from ch_child where tenant_id=? and (?::text is null or area_code=?)", UUID.class, t(p), areaCode, areaCode)) {
-            RecordView v = record(p, id);
-            registered++;
-            if (ChildHealthRules.ageMonths(v.birthDate(), end) < 60) underFive++;
-            boolean sc = false;
-            for (MeasurementView m : v.measurements()) {
-                if (m.verification() == null) unverified++;
-                if ("VERIFIED".equals(m.verification()) && !m.measuredOn().isBefore(start) && !m.measuredOn().isAfter(end) && m.ageAtEventMonths() < 60) sc = true;
-            }
-            if (sc) screened++;
-            if (v.immunisation().overdue() > 0) immunisationOverdue++;
-        }
+        long referred, completed, overdue;
+        String area = areaCode;
+        // One statement over the register; a child is under five while fewer than 60 whole months old on the last day of the period, as ChildHealthRules.ageMonths counts them.
+        long[] n = com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.queryForObject("select count(*),count(*) filter (where c.birth_date>(?::date - interval '60 months')),count(*) filter (where m.screened),coalesce(sum(m.unverified),0) from ch_child c"
+            + " left join (select x.child_id,bool_or(v.decision='VERIFIED' and x.measured_on between ? and ? and x.age_at_event_months<60) as screened,count(*) filter (where v.decision is null) as unverified from ch_measurement x"
+            + " left join ch_measurement_verification v on v.tenant_id=x.tenant_id and v.measurement_id=x.measurement_id where x.tenant_id=? group by x.child_id) m on m.child_id=c.child_id where c.tenant_id=? and (?::text is null or c.area_code=?)",
+            (rs, i) -> new long[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4) }, end, start, end, t(p), t(p), area, area));
+        long registered = n[0], underFive = n[1], screened = n[2], unverified = n[3], immunisationOverdue = immunisation.childrenOverdue(p, area);
         // Referral aggregates honour the reporting period: assignments by ch_referral.occurred_at, outcomes by ch_referral_outcome.occurred_at.
         String refFrom = " from ch_referral r join ch_evaluation e on e.tenant_id=r.tenant_id and e.evaluation_id=r.evaluation_id join ch_measurement m on m.tenant_id=e.tenant_id and m.measurement_id=e.measurement_id"
             + " join ch_child c on c.tenant_id=m.tenant_id and c.child_id=m.child_id left join ch_referral_outcome o on o.tenant_id=r.tenant_id and o.referral_id=r.referral_id"

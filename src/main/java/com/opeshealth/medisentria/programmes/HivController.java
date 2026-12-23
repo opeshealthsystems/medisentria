@@ -22,7 +22,8 @@ class HivController {
     HivController(HivService service) { this.service = service; }
 
     @PostMapping("/records") HivService.RecordView enrol(@AuthenticationPrincipal Jwt jwt, @RequestBody EnrolBody b) { return service.enrol(Principal.from(jwt), b.recordId(), b.episodeId(), b.enrolmentRef(), b.facilityRef()); }
-    @GetMapping("/records") List<HivService.RecordView> records(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "0") int page) { return service.list(Principal.from(jwt), page); }
+    @GetMapping("/records") List<HivService.RecordView> records(@AuthenticationPrincipal Jwt jwt, @RequestParam(defaultValue = "0") int page, @RequestParam(required = false) String show, @RequestParam(required = false) String search,
+        @RequestParam(required = false) Integer limit) { return service.list(Principal.from(jwt), page, show, search, limit); }
     @GetMapping("/records/{id}") HivService.RecordView record(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/records/{id}/milestones") HivService.RecordView milestone(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody MilestoneBody b) { return service.addMilestone(Principal.from(jwt), id, b.milestoneId(), b.kind(), b.sourceEvidence(), b.resultCode(), b.occurredOn()); }
     @PostMapping("/records/{id}/milestones/{milestoneId}/verification") HivService.RecordView verify(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @PathVariable UUID milestoneId, @RequestBody VerifyBody b) { return service.verifyMilestone(Principal.from(jwt), id, milestoneId, b.decision(), b.reasonCode()); }

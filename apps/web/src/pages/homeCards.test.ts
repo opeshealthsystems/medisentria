@@ -17,6 +17,11 @@ describe('home cards', () => {
     expect(readFigure({ s: { HIGH: 2, LOW: 1 } }, 'sum:s')).toBe(3);
     expect(readFigure({ cells: [{ indicator: 'DEATHS', value: null, suppressed: true }] }, 'cells:DEATHS')).toBeNull();
     expect(readFigure({ cells: [{ indicator: 'DEATHS', value: 7, suppressed: false }] }, 'cells:DEATHS')).toBe(7);
+    expect(readFigure({ rounds: [{ administered: 5 }, { administered: 7 }] }, 'total:rounds.administered')).toBe(12);
+    expect(readFigure({ rounds: [] }, 'total:rounds.administered')).toBeNull();
+    expect(readFigure({ rounds: [{ administered: 5 }, {}] }, 'total:rounds.administered')).toBeNull();
+    expect(readFigure({ exceptions: [] }, 'count:exceptions')).toBe(0);
+    expect(readFigure({}, 'count:exceptions')).toBeNull();
     for (const r of [null, undefined, {}, [], { open: null }, { open: '' }]) expect(readFigure(r, 'open')).toBeNull();
   });
 });

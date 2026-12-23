@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, FilterBar, Notice, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { AreaStrip, Entry } from '../components/AreaBoard';
+import { Bars, cellBars, Clip, Facts, NextStep, Person, Two, useAreaReport, useDay, WorkList } from '../components/Programme';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { dayText, loc } from '../format';
 import type { Key } from '../i18n';
 import { ExportCsv } from '../components/ExportCsv';
 
@@ -36,6 +39,9 @@ const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
 const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
 const st = (lang: 'en' | 'fr', v: string) => label(STATE_LABELS, v, lang);
 
+const chTone = (s: string) => (s === 'REFERRAL_OPEN' || s === 'AWAITING_VERIFICATION' ? 'warning' : s === 'REGISTERED' ? 'info' : 'success');
+const CH_NEXT: Record<string, Key> = { REGISTERED: 'pgx.chMeasure', AWAITING_VERIFICATION: 'pgx.chVerify', SCREENED: 'pgx.chEvaluate', REFERRAL_OPEN: 'pgx.chRefer' };
+
 export function ChildHealthWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
@@ -46,7 +52,7 @@ export function ChildHealthWorkspace() {
   const [f, setF] = useState({ familyName: '', givenName: '', birthDate: '', gender: 'female', areaCode: '' });
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const qs = new URLSearchParams(Object.entries(applied).filter(([, v]) => v)).toString();
-  const records = usePagedList<ChildRecord, Omit<PageOf, 'items'>>(`${C}/records${qs ? `?${qs}` : ''}`, undefined, undefined, (b) => { const { items, ...head } = b as PageOf; return { items: items ?? [], head }; });
+  const records = usePagedList<ChildRecord, Omit<PageOf, 'items'>>(`${C}/records${qs ? `?${qs}` : ''}`, 25, undefined, (b) => { const { items, ...head } = b as PageOf; return { items: items ?? [], head }; });
   const body = (requestId: string) => ({ requestId, ...f });
   const submit = async (decision?: { type: 'SAME' | 'DIFFERENT'; targetChildId?: string }) => {
     const requestId = key.forContent({ f, decision });
@@ -57,20 +63,32 @@ export function ChildHealthWorkspace() {
       if (c && c.length > 0) setCandidates(c);
     }
   };
+  const report = useAreaReport<ChReport>('programmesChildHealth');
+  const day = useDay();
   const reviewer = can('programmes.child-health.criteria.propose');
   return (
     <Page areaKey="programmesChildHealth" kind="workspace" title={t('nav.programmesChildHealth')} description={t('desc.programmesChildHealth')}>
-      <Section title={t('chFilter')}>
-        <Form busy={false} submitLabel={t('chApply')} onSubmit={() => setApplied(filter)}>
+      <AreaStrip areaKey="programmesChildHealth" />
+      {report && (report.cells ?? []).length > 0 && <Section title={t('chRepTitle')}><Bars label={t('chRepTitle')} bars={cellBars(report.cells, (c) => t(`chc.${c}` as Key), t('chRepWithheld'), ['REFERRALS_OVERDUE', 'IMMUNISATION_OVERDUE'])} /></Section>}
+      <Section title={t('chList')}>
+        <div className="pg-filters">
+        <FilterBar onSubmit={(e) => { e.preventDefault(); setApplied(filter); }}>
           <Field label={t('status')}>{(id) => <select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}>
-            <option value="">—</option>{STATUSES.map((s) => <option key={s} value={s}>{st(lang, s)}</option>)}</select>}</Field>
+            <option value="">{t('filterAll')}</option>{STATUSES.map((s) => <option key={s} value={s}>{st(lang, s)}</option>)}</select>}</Field>
           <Field label={t('chPeriodStart')}>{(id) => <input id={id} type="date" value={filter.periodStart} onChange={(e) => setFilter({ ...filter, periodStart: e.target.value })} />}</Field>
           <Field label={t('chPeriodEnd')}>{(id) => <input id={id} type="date" value={filter.periodEnd} onChange={(e) => setFilter({ ...filter, periodEnd: e.target.value })} />}</Field>
           <Field label={t('chSearch')}>{(id) => <input id={id} value={filter.search} maxLength={120} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />}</Field>
-        </Form>
+          <div className="row-actions"><button type="submit" className="btn small">{t('chApply')}</button>{qs && <button type="button" className="btn small" onClick={() => { const none = { status: '', periodStart: '', periodEnd: '', search: '' }; setFilter(none); setApplied(none); }}>{t('dashx.reset')}</button>}</div>
+        </FilterBar>
+        </div>
+        <WorkList list={records} caption={t('chList')} filtered={!!qs} emptyTitle={t('pgx.chNone')} emptyText={t('pgx.chNoneSay')}
+          head={[t('chChild'), t('chBirth'), t('chArea'), t('pgx.lastMeasure'), t('status'), t('pgx.next'), t('actions')]}
+          row={(r) => { const m = (r.measurements ?? []).at(-1); return [<strong key="n">{`${r.familyName} ${r.givenName}`}</strong>, day(r.birthDate), r.areaCode, m ? <Two key="m" main={`${st(lang, m.measurementCode)}: ${m.measurement.toLocaleString(loc(lang))} ${m.unit}`} sub={day(m.measuredOn)} /> : <span key="m" className="muted">{t('pgx.noEntry')}</span>,
+            <StatusBadge key="s" text={st(lang, r.status)} tone={chTone(r.status)} />, t(CH_NEXT[r.status] ?? 'pgx.nothing'), <Link key={r.childId} className="btn small" to={paths.record('programmesChildHealth', r.childId)}>{t('openRecord')}</Link>]; }} />
+        {records.head && <p className="muted pg-note">{t('chFreshness', { when: when(records.head.asOf, lang), unverified: String(records.head.unverifiedMeasurements), open: String(records.head.openReferrals) })}</p>}
       </Section>
       {can('programmes.child-health.register') && (
-        <Section title={t('chRegister')}>
+        <Entry title={t('chRegister')}>
           <Form busy={reg.busy} submitLabel={t('chRegister')} onSubmit={() => submit()}>
             <Field label={t('chFamily')}>{(id) => <input id={id} value={f.familyName} maxLength={120} onChange={(e) => setF({ ...f, familyName: e.target.value })} required />}</Field>
             <Field label={t('chGiven')}>{(id) => <input id={id} value={f.givenName} maxLength={120} onChange={(e) => setF({ ...f, givenName: e.target.value })} required />}</Field>
@@ -82,22 +100,12 @@ export function ChildHealthWorkspace() {
           {reg.status}
           {candidates && (
             <Table caption={t('chCandidates')} head={[t('chFamily'), t('chGiven'), t('chBirth'), t('chScore'), t('actions')]}
-              rows={candidates.map((c) => [c.familyName, c.givenName, c.birthDate, c.score?.toFixed(2),
+              rows={candidates.map((c) => [c.familyName, c.givenName, day(c.birthDate), c.score?.toFixed(2),
                 reviewer ? <span key="a" className="row-actions"><button className="btn small" onClick={() => submit({ type: 'SAME', targetChildId: c.childId })}>{t('chSame')}</button>
                   <button className="btn small" onClick={() => submit({ type: 'DIFFERENT' })}>{t('chDifferent')}</button></span> : t('chNeedsReview')])} />)}
-        </Section>
+        </Entry>
       )}
       {(can('programmes.child-health.read') || can('programmes.child-health.criteria.propose') || can('programmes.child-health.criteria.decide')) && <ChildHealthCriteria />}
-      <Section title={t('chList')}>
-        <Async load={records}>{(items) => (<>
-          {records.head && <p className="muted">{t('chFreshness', { when: when(records.head.asOf, lang), unverified: String(records.head.unverifiedMeasurements), open: String(records.head.openReferrals) })}</p>}
-          <Table paged caption={t('chList')} head={[t('chChild'), t('chBirth'), t('chArea'), t('status'), t('actions')]}
-            rows={items.map((r) => [`${r.familyName} ${r.givenName}`, r.birthDate, r.areaCode,
-              <StatusBadge key="s" text={st(lang, r.status)} tone={toneOf(r.status === 'REFERRAL_OPEN' ? 'PENDING' : r.status === 'AWAITING_VERIFICATION' ? 'PENDING' : 'ACTIVE')} />,
-              <Link key={r.childId} className="btn small" to={paths.record('programmesChildHealth', r.childId)}>{t('openRecord')}</Link>])} />
-        </>)}</Async>
-        <Pager list={records} count={records.data?.length ?? 0} />
-      </Section>
     </Page>
   );
 }
@@ -126,32 +134,33 @@ function ChildHealthCriteria() {
   };
   const doDecide = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<CriteriaSet>('POST', `${C}/criteria/${encodeURIComponent(id)}/decision`, { decision, approvalRef }))) list.reload(); };
   const bound = (r: Rule) => `${r.lowerBound ?? '—'} – ${r.upperBound ?? '—'} ${r.unit}`;
-  return (
+  return (<>
     <Section title={t('chCriteria')}>
-      <p className="muted">{t('chCriteriaHelp')}</p>
       <Async load={list}>{(sets) => sets.length === 0 ? <p className="muted">{t('chCriteriaNone')}</p> : (<>
         {can('programmes.child-health.criteria.decide') && sets.some((c) => c.state === 'PROPOSED' && c.proposedBy !== subject) && <>
           <Notice kind="info" role="note">{t('chDecideStepUp')}</Notice>
           <Field label={t('chApprovalRef')}>{(id) => <input id={id} value={approvalRef} onChange={(e) => setApprovalRef(e.target.value)} pattern={REF} />}</Field></>}
-        {sets.map((c) => (
-          <Table paged key={c.criteriaId} caption={`${c.versionLabel} · ${st(lang, c.state)}${c.packVersion ? ` · ${c.packVersion}` : ''}`}
+        {sets.map((c) => (<div key={c.criteriaId}><p className="pg-set"><strong>{c.versionLabel}</strong> <StatusBadge text={st(lang, c.state)} tone={toneOf(c.state)} /></p>
+          <Table paged caption={`${c.versionLabel} · ${st(lang, c.state)}${c.packVersion ? ` · ${c.packVersion}` : ''}`}
             head={[t('chMeasureCode'), t('chMethod'), t('chAgeRange'), t('chBounds'), t('chClassification')]}
-            rows={[...(c.rules ?? []).map((r) => [r.measurementCode, r.method, `${r.minAgeMonths}–${r.maxAgeMonths}`, bound(r), r.classification]),
+            rows={[...(c.rules ?? []).map((r) => [st(lang, r.measurementCode), st(lang, r.method), `${r.minAgeMonths}–${r.maxAgeMonths}`, bound(r), st(lang, r.classification)]),
               ...(c.state !== 'PROPOSED' ? [[t('chDecidedBy', { who: c.decidedBy ?? '—', ref: c.approvalRef ?? '—' }), '', '', '', '']] : []),
               ...(c.state === 'PROPOSED' && can('programmes.child-health.criteria.decide') && c.proposedBy === subject ? [[t('chProposedBy', { who: c.proposedBy }), '', '', '', t('chOwnProposal')]] : []),
               ...(c.state === 'PROPOSED' && !can('programmes.child-health.criteria.decide') ? [[t('chProposedBy', { who: c.proposedBy }), '', '', '', t('chAwaitingDecision')]] : []),
               ...(c.state === 'PROPOSED' && can('programmes.child-health.criteria.decide') && c.proposedBy !== subject ? [[t('chProposedBy', { who: c.proposedBy }), '', '', '',
                 <span key="d" className="row-actions"><button className="btn small" disabled={decide.busy || !approvalRef} onClick={() => doDecide(c.criteriaId, 'APPROVE')}>{t('chApproveCriteria')}</button>
-                  <button className="btn small" disabled={decide.busy || !approvalRef} onClick={() => doDecide(c.criteriaId, 'REJECT')}>{t('chRejectCriteria')}</button></span>]] : [])]} />))}
+                  <button className="btn small" disabled={decide.busy || !approvalRef} onClick={() => doDecide(c.criteriaId, 'REJECT')}>{t('chRejectCriteria')}</button></span>]] : [])]} /></div>))}
         {decide.status}
       </>)}</Async><Pager list={list} count={list.data?.length ?? 0} />
-      {can('programmes.child-health.criteria.propose') && (
+      <p className="muted pg-note">{t('chCriteriaHelp')}</p>
+    </Section>
+    {can('programmes.child-health.criteria.propose') && <Entry title={t('chProposeCriteria')}>
         <Form busy={propose.busy} submitLabel={t('chProposeCriteria')} onSubmit={doPropose}>
           <Field label={t('chCriteriaVersion')}>{(id) => <input id={id} value={version} onChange={(e) => setVersion(e.target.value)} required pattern={CODE} />}</Field>
           {rules.map((r, i) => (
             <fieldset key={i} className="row-actions">
               <legend>{t('chRuleN', { n: String(i + 1) })}</legend>
-              <Field label={t('chMeasureCode')}>{(id) => <select id={id} value={r.measurementCode} onChange={(e) => setRule(i, 'measurementCode', e.target.value)}>{Object.keys(UNITS).map((m) => <option key={m} value={m}>{m}</option>)}</select>}</Field>
+              <Field label={t('chMeasureCode')}>{(id) => <select id={id} value={r.measurementCode} onChange={(e) => setRule(i, 'measurementCode', e.target.value)}>{Object.keys(UNITS).map((m) => <option key={m} value={m}>{st(lang, m)}</option>)}</select>}</Field>
               <Field label={t('chUnit')}>{(id) => <select id={id} value={r.unit} onChange={(e) => setRule(i, 'unit', e.target.value)}>{(UNITS[r.measurementCode] ?? []).map((u) => <option key={u} value={u}>{u}</option>)}</select>}</Field>
               <Field label={t('chMethod')}>{(id) => <input id={id} value={r.method} onChange={(e) => setRule(i, 'method', e.target.value)} required pattern={UPPER} />}</Field>
               <Field label={t('chMinAge')}>{(id) => <input id={id} type="number" min={0} max={216} value={r.minAgeMonths} onChange={(e) => setRule(i, 'minAgeMonths', e.target.value)} required />}</Field>
@@ -162,14 +171,15 @@ function ChildHealthCriteria() {
               {rules.length > 1 && <button type="button" className="btn small" onClick={() => setRules(rules.filter((_, j) => j !== i))}>{t('chRemoveRule')}</button>}
             </fieldset>))}
           <button type="button" className="btn small" onClick={() => setRules([...rules, { ...EMPTY_RULE }])}>{t('chAddRule')}</button>
-        </Form>)}
+        </Form>
       {propose.status}
-    </Section>
-  );
+    </Entry>}
+  </>);
 }
 
 export function ChildHealthRecordPage({ id }: { id?: string }) {
   const { t, lang, can, subject } = useSession();
+  const day = useDay();
   const rid = encodeURIComponent(id ?? '');
   const rec = useLoad(() => api<ChildRecord>('GET', `${C}/records/${rid}`), [id]);
   const add = useAction(), verify = useAction(), evaluate = useAction(), refer = useAction(), outcome = useAction();
@@ -208,29 +218,11 @@ export function ChildHealthRecordPage({ id }: { id?: string }) {
       <Async load={rec}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.familyName} ${v.givenName}`}>
-          <dl className="facts">
-            <dt>{t('chBirth')}</dt><dd>{v.birthDate}</dd>
-            <dt>{t('chArea')}</dt><dd>{v.areaCode}</dd>
-            <dt>{t('status')}</dt><dd>{st(lang, v.status)}</dd>
-            <dt>{t('chImmunisation')}</dt><dd>{v.immunisation?.linked ? t('chImmSummary', { overdue: String(v.immunisation?.overdue), due: String(v.immunisation?.due), given: String(v.immunisation?.given) }) : t('chImmNotLinked')}</dd>
-          </dl>
+          <Facts items={[[t('status'), <StatusBadge key="s" text={st(lang, v.status)} tone={chTone(v.status)} />], [t('chBirth'), day(v.birthDate)], [t('chGender'), t(`chg.${v.gender}` as Key)], [t('chArea'), v.areaCode],
+            [t('chImmunisation'), v.immunisation?.linked ? t('chImmSummary', { overdue: String(v.immunisation?.overdue), due: String(v.immunisation?.due), given: String(v.immunisation?.given) }) : t('chImmNotLinked')]]} />
+          <NextStep>{t(CH_NEXT[v.status] ?? 'pgx.nothing')}</NextStep>
         </Section>
-        <Section title={t('chMeasurements')}>
-          <p className="muted">{t('chNoManualClass')}</p>
-          {can('programmes.child-health.verify') && <Field label={t('chVerifyReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>}
-          {(v.measurements ?? []).length === 0 ? <p className="muted">{t('chNoMeasurements')}</p> : (
-            <Table caption={t('chMeasurements')} head={[t('chKind'), t('chValue'), t('chMethod'), t('chSource'), t('chAge'), t('chVerification'), t('chClassification')]}
-              rows={(v.measurements ?? []).map((x) => [st(lang, x.measurementCode), `${x.measurement} ${x.unit}`, x.measurementMethod, x.sourceEvidence, t('chMonths', { n: String(x.ageAtEventMonths) }),
-                x.verification ? <StatusBadge key="s" text={st(lang, x.verification)} tone={x.verification === 'VERIFIED' ? 'success' : 'danger'} />
-                  : can('programmes.child-health.verify')
-                    ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(x.measurementId, 'VERIFIED')}>{t('chVerify')}</button>
-                      <button className="btn small" disabled={verify.busy} onClick={() => decide(x.measurementId, 'REJECTED')}>{t('chReject')}</button></span>
-                    : <StatusBadge key="p" text={t('chPending')} tone={toneOf('PENDING')} />,
-                x.classification ? `${st(lang, x.classification)} (${x.criteriaVersion ?? ''})`
-                  : x.verification === 'VERIFIED' && can('programmes.child-health.evaluate')
-                    ? <button key="e" className="btn small" disabled={evaluate.busy} onClick={() => runEvaluation(x.measurementId)}>{t('chEvaluate')}</button> : '—'])} />)}
-          {verify.status}{evaluate.status}
-          {can('programmes.child-health.measure') && (
+        {can('programmes.child-health.measure') && <Entry title={t('chAddMeasurement')} open={!(v.measurements ?? []).some((x) => !x.verification)}>
             <Form busy={add.busy} submitLabel={t('chAddMeasurement')} onSubmit={submitMeasurement}>
               <Field label={t('chKind')}>{(fid) => <select id={fid} value={m.measurementCode} onChange={(e) => setM({ ...m, measurementCode: e.target.value, unit: UNITS[e.target.value][0] })}>
                 {Object.keys(UNITS).map((k) => <option key={k} value={k}>{st(lang, k)}</option>)}</select>}</Field>
@@ -240,13 +232,39 @@ export function ChildHealthRecordPage({ id }: { id?: string }) {
               <Field label={t('chMethod')}>{(fid) => <input id={fid} value={m.measurementMethod} onChange={(e) => setM({ ...m, measurementMethod: e.target.value })} required pattern={CODE} />}</Field>
               <Field label={t('chSource')}>{(fid) => <input id={fid} value={m.sourceEvidence} onChange={(e) => setM({ ...m, sourceEvidence: e.target.value })} required pattern={REF} />}</Field>
               <Field label={t('chMeasuredOn')}>{(fid) => <input id={fid} type="date" value={m.measuredOn} onChange={(e) => setM({ ...m, measuredOn: e.target.value })} required />}</Field>
-            </Form>)}
+            </Form>
           {add.status}
+        </Entry>}
+        {can('programmes.child-health.referral.assign') && referable.length > 0 && <Entry title={t('chAssign')} open>
+            <Form busy={refer.busy} submitLabel={t('chAssign')} onSubmit={submitReferral}>
+              <Field label={t('chClassification')}>{(fid) => <select id={fid} value={r.evaluationId} onChange={(e) => setR({ ...r, evaluationId: e.target.value })} required>
+                <option value="">—</option>{referable.map((x) => <option key={x.evaluationId!} value={x.evaluationId!}>{`${st(lang, x.classification!)} · ${day(x.measuredOn)}`}</option>)}</select>}</Field>
+              <Field label={t('chReferralRef')}>{(fid) => <input id={fid} value={r.referralRef} onChange={(e) => setR({ ...r, referralRef: e.target.value })} required pattern={REF} />}</Field>
+              <Field label={t('chAssignee')}>{(fid) => <input id={fid} value={r.assignee} onChange={(e) => setR({ ...r, assignee: e.target.value })} required />}</Field>
+              <Field label={t('chDue')}>{(fid) => <input id={fid} type="date" value={r.dueOn} onChange={(e) => setR({ ...r, dueOn: e.target.value })} required />}</Field>
+            </Form>
+        </Entry>}
+        {refer.status}
+        <Section title={t('chMeasurements')}>
+          {can('programmes.child-health.verify') && (v.measurements ?? []).some((x) => !x.verification) && <div className="pg-reason"><Field label={t('chVerifyReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field></div>}
+          {(v.measurements ?? []).length === 0 ? <p className="muted">{t('chNoMeasurements')}</p> : (
+            <Table caption={t('chMeasurements')} head={[t('chKind'), t('chValue'), t('chMethod'), t('chSource'), t('chAge'), t('chVerification'), t('chClassification')]}
+              rows={[...(v.measurements ?? [])].sort((x, y) => Number(!!x.verification) - Number(!!y.verification)).map((x) => [st(lang, x.measurementCode), `${x.measurement.toLocaleString(loc(lang))} ${x.unit}`, st(lang, x.measurementMethod), <Clip key="e">{x.sourceEvidence}</Clip>, t('chMonths', { n: String(x.ageAtEventMonths) }),
+                x.verification ? <StatusBadge key="s" text={st(lang, x.verification)} tone={x.verification === 'VERIFIED' ? 'success' : 'danger'} />
+                  : can('programmes.child-health.verify')
+                    ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(x.measurementId, 'VERIFIED')}>{t('chVerify')}</button>
+                      <button className="btn small" disabled={verify.busy} onClick={() => decide(x.measurementId, 'REJECTED')}>{t('chReject')}</button></span>
+                    : <StatusBadge key="p" text={t('chPending')} tone={toneOf('PENDING')} />,
+                x.classification ? `${st(lang, x.classification)} (${x.criteriaVersion ?? ''})`
+                  : x.verification === 'VERIFIED' && can('programmes.child-health.evaluate')
+                    ? <button key="e" className="btn small" disabled={evaluate.busy} onClick={() => runEvaluation(x.measurementId)}>{t('chEvaluate')}</button> : '—'])} />)}
+          {verify.status}{evaluate.status}
+          <p className="muted pg-note">{t('chNoManualClass')}</p>
         </Section>
         <Section title={t('chReferrals')}>
           {(v.referrals ?? []).length === 0 ? <p className="muted">{t('chNoReferrals')}</p> : (
             <Table caption={t('chReferrals')} head={[t('chReferralRef'), t('chAssignee'), t('chDue'), t('chOutcome')]}
-              rows={(v.referrals ?? []).map((x) => [x.referralRef, x.assignee, x.dueOn,
+              rows={(v.referrals ?? []).map((x) => [<Clip key="r">{x.referralRef}</Clip>, <Person key="p">{x.assignee}</Person>, day(x.dueOn),
                 x.outcome ? st(lang, x.outcome)
                   : can('programmes.child-health.referral.outcome') && subject === x.assignee
                     ? <button key="o" className="btn small" disabled={outcome.busy} onClick={() => submitOutcome(x.referralId)}>{t('chRecordOutcome')}</button>
@@ -257,15 +275,6 @@ export function ChildHealthRecordPage({ id }: { id?: string }) {
             <Field label={t('sigReason')}>{(fid) => <input id={fid} value={o.reasonCode} onChange={(e) => setO({ ...o, reasonCode: e.target.value })} pattern={CODE} />}</Field>
           </>)}
           {outcome.status}
-          {can('programmes.child-health.referral.assign') && referable.length > 0 && (
-            <Form busy={refer.busy} submitLabel={t('chAssign')} onSubmit={submitReferral}>
-              <Field label={t('chClassification')}>{(fid) => <select id={fid} value={r.evaluationId} onChange={(e) => setR({ ...r, evaluationId: e.target.value })} required>
-                <option value="">—</option>{referable.map((x) => <option key={x.evaluationId!} value={x.evaluationId!}>{`${st(lang, x.classification!)} · ${x.measuredOn}`}</option>)}</select>}</Field>
-              <Field label={t('chReferralRef')}>{(fid) => <input id={fid} value={r.referralRef} onChange={(e) => setR({ ...r, referralRef: e.target.value })} required pattern={REF} />}</Field>
-              <Field label={t('chAssignee')}>{(fid) => <input id={fid} value={r.assignee} onChange={(e) => setR({ ...r, assignee: e.target.value })} required />}</Field>
-              <Field label={t('chDue')}>{(fid) => <input id={fid} type="date" value={r.dueOn} onChange={(e) => setR({ ...r, dueOn: e.target.value })} required />}</Field>
-            </Form>)}
-          {refer.status}
         </Section>
       </>)}
     </Page>
@@ -280,7 +289,6 @@ export function ChildHealthReports() {
   const report = useLoad(() => api<ChReport>('GET', `${C}/report${qs ? `?${qs}` : ''}`), [qs]);
   return (
     <Page areaKey="programmesChildHealth" kind="reports" title={t('reportsTitle', { area: t('nav.programmesChildHealth') })}>
-      <p className="muted">{t('chRepHelp')}</p>
       <Form busy={false} submitLabel={t('chApply')} onSubmit={() => setApplied(q)}>
         <Field label={t('chPeriodStart')}>{(id) => <input id={id} type="date" value={q.periodStart} onChange={(e) => setQ({ ...q, periodStart: e.target.value })} />}</Field>
         <Field label={t('chPeriodEnd')}>{(id) => <input id={id} type="date" value={q.periodEnd} onChange={(e) => setQ({ ...q, periodEnd: e.target.value })} />}</Field>
@@ -289,6 +297,7 @@ export function ChildHealthReports() {
       <ExportCsv path={`${C}/report/export${qs ? `?${qs}` : ''}`} filename="child-health-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('chRepTitle')}>
+          <div className="pg-report-chart"><Bars label={t('chRepTitle')} bars={cellBars(r.cells, (c) => t(`chc.${c}` as Key), t('chRepWithheld'), ['REFERRALS_OVERDUE', 'IMMUNISATION_OVERDUE'])} /></div>
           <Table caption={t('chRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...(r.cells ?? []).map((c) => [t(`chc.${c.indicator}` as Key), c.suppressed ? t('chRepWithheld') : String(c.value)]),
             [t('chRepCoverage'), r.screeningCoveragePercent ?? t('repNoData')],
@@ -296,8 +305,9 @@ export function ChildHealthReports() {
             [t('chRepCompletion'), r.referralCompletionPercent ?? t('repNoData')],
             [t('chRepUnverified'), String(r.unverifiedMeasurements)],
             [t('chRepVersion'), r.definitionVersion ? `${r.definitionVersion} / ${r.packVersion ?? ''}` : t('repNoData')],
-            [t('chRepPeriod'), `${r.periodStart} – ${r.periodEnd}`],
+            [t('chRepPeriod'), `${dayText(r.periodStart, lang)} – ${dayText(r.periodEnd, lang)}`],
             [t('chRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
+          <p className="muted pg-note">{t('chRepHelp')}</p>
         </Section>)}</Async>
     </Page>
   );

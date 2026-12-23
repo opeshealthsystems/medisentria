@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, apiAll } from '../api';
 import { Async, Pager, Field, Form, Notice, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { AreaStrip, Entry } from '../components/AreaBoard';
+import { Bars, Clip, Facts, NextStep, useDay, WorkList, Two, type Bar } from '../components/Programme';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { useLoad } from '../components/useLoad';
@@ -9,11 +11,12 @@ import { usePagedList, type PagedList } from '../components/usePagedList';
 import { ListFilters, useListFilters } from '../components/ListFilters';
 import { isoMonth, registerCode, useUrlFilters, writeFilters } from '../hooks/useUrlFilters';
 import { lastMonths, period } from './dashboardExplore';
-import { monthName } from '../components/Trend';
+import { monthName, Trend } from '../components/Trend';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
-import { conditionText, loc } from '../format';
+import type { Key } from '../i18n';
+import { conditionText, linkText, loc } from '../format';
 
 interface Evidence { evidenceId: string; kind: string; evidenceRef: string; resultCode: string; occurredOn: string; actor: string }
 interface Review { reconciliationId: string; decision: string; relatedRecordId: string | null; reasonCode: string; actor: string }
@@ -34,6 +37,26 @@ const RESULTS: Record<string, string[] | null> = { TEST: ['POSITIVE', 'NEGATIVE'
 const tone = (s: string) => (['APPROVED'].includes(s) ? 'success' : ['REJECTED'].includes(s) ? 'danger' : ['PROPOSED'].includes(s) ? 'info' : toneOf(s));
 const Badge = ({ state }: { state: string }) => { const { lang } = useSession(); return <StatusBadge text={label(STATE_LABELS, state, lang)} tone={tone(state)} />; };
 
+const outcomeTone = (o: string) => (o === 'RECOVERED' ? 'success' : o === 'DIED' ? 'danger' : o === 'LOST_TO_FOLLOW_UP' ? 'warning' : 'neutral');
+const nextFor = (r: MalariaRecord) => (!r.stillConfirmed ? 'pgx.doReview' : (r.possibleRecurrences ?? []).length > 0 && !(r.reconciliations ?? []).some((x) => ['RECURRENCE', 'NEW_ILLNESS'].includes(x.decision)) ? 'pgx.malCompare' : !(r.evidence ?? []).some((e) => e.kind === 'TREATMENT') && !r.latestOutcome ? 'pgx.malTreat' : !r.latestOutcome ? 'pgx.malOutcome' : 'pgx.nothing') as Key;
+
+/** The last twelve months of confirmed cases and the regions side by side, from the same report as the Reports page. */
+function MalariaBoard() {
+  const { t, profile } = useSession();
+  const months = useMemo(() => lastMonths(36, profile.timezone), [profile.timezone]);
+  const { from, to } = period('', '', months);
+  const slice = useLoad(() => api<MalariaSlice>('GET', `${M}/report/explore?${writeFilters(SLICE_SPEC, { from, to, area: '' }).toString()}`), [from, to]);
+  const x = slice.data;
+  if (!x || !Array.isArray(x.trend) || !Array.isArray(x.rows) || !x.measures?.length) return null;
+  const name = t(`malx.${x.measures[0]}` as TKey);
+  return (
+    <div className="pg-cols">
+      {x.trend.length > 1 && <Section title={t('dashx.trends')}><Trend name={name} trend={x.trend.map((m) => ({ month: m.month, value: m.cells[0]?.value ?? null, status: m.cells[0]?.status ?? 'NO_DATA' }))} /></Section>}
+      {x.rows.length > 0 && <Section title={t('dashx.places')}><Bars label={`${name}, ${t('dashx.places')}`} bars={x.rows.map((r): Bar => ({ name: r.name ?? t('dashx.unplaced'), value: r.cells[0]?.status === 'OK' ? (r.cells[0].value ?? 0) : null, word: t(`dashs.${r.cells[0]?.status ?? 'NO_DATA'}` as TKey) }))} /></Section>}
+    </div>
+  );
+}
+
 export function MalariaWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
@@ -41,6 +64,7 @@ export function MalariaWorkspace() {
   const key = useRequestKey();
   const [pick, setPick] = useState('');
   const filters = useListFilters(OUTCOMES);
+  const day = useDay();
   const records = usePagedList<MalariaRecord>(`${M}/records${filters.query}`, undefined, 200);
   const eligible = useLoad(() => (can('programmes.malaria.link') ? api<Eligible[]>('GET', `${M}/eligible-episodes`) : Promise.resolve([] as Eligible[])));
   const definitions = usePagedList<Definition>(`${M}/definitions`);
@@ -53,28 +77,30 @@ export function MalariaWorkspace() {
   };
   return (
     <Page areaKey="programmesMalaria" kind="workspace" title={t('nav.programmesMalaria')} description={t('desc.programmesMalaria')}>
+      <AreaStrip areaKey="programmesMalaria" />
+      {can('programmes.malaria.report.read') && <MalariaBoard />}
+      <Section title={t('malList')}>
+        <div className="pg-filters"><ListFilters filters={filters} statusLabel={t('malOutcome')} statusText={(s) => (s === 'NONE' ? t('malNoOutcome') : label(STATE_LABELS, s, lang))} searchLabel={t('lfSearchPerson')} dateHint={t('lfDateOpened')} /></div>
+        <WorkList list={records} caption={t('malList')} filtered={filters.active} emptyTitle={t('pgx.malNone')} emptyText={t('pgx.malNoneSay')}
+          head={[t('pgx.case'), t('malStill'), t('pgx.last'), t('malOutcome'), t('pgx.next'), t('actions')]}
+          row={(r) => { const e = (r.evidence ?? []).at(-1); return [<span key="c" title={r.patientLink}>{linkText(r.patientLink)}</span>, <StatusBadge key="s" text={r.stillConfirmed ? t('malStillYes') : t('malStillNo')} tone={r.stillConfirmed ? 'info' : 'warning'} />,
+            e ? <Two key="e" main={`${label(STATE_LABELS, e.kind, lang)}: ${label(STATE_LABELS, e.resultCode, lang)}`} sub={day(e.occurredOn)} /> : <span key="e" className="muted">{t('pgx.noEntry')}</span>,
+            r.latestOutcome ? <StatusBadge key="o" text={label(STATE_LABELS, r.latestOutcome, lang)} tone={outcomeTone(r.latestOutcome)} /> : <span key="o" className="muted">{t('malNoOutcome')}</span>, t(nextFor(r)),
+            <Link key={r.recordId} className="btn small" to={paths.record('programmesMalaria', r.recordId)}>{t('openRecord')}</Link>]; }} />
+      </Section>
       {can('programmes.malaria.link') && (
-        <Section title={t('malLink')}>
+        <Entry title={t('malLink')}>
           <Async load={eligible}>{(rows) => rows.length === 0 ? <p className="muted">{t('malNoneEligible')}</p> : (
             <Form busy={link.busy} submitLabel={t('malLink')} onSubmit={submit}>
               <Field label={t('malEpisode')}>{(id) => (
                 <select id={id} value={pick} onChange={(e) => setPick(e.target.value)} required>
                   <option value="">—</option>
-                  {rows.map((e) => <option key={e.episodeId} value={e.episodeId}>{e.conditionCode} · {e.patientLink}</option>)}
+                  {rows.map((e) => <option key={e.episodeId} value={e.episodeId}>{conditionText(e.conditionCode, lang)} · {linkText(e.patientLink)}</option>)}
                 </select>)}</Field>
             </Form>)}</Async>
           {link.status}
-        </Section>
+        </Entry>
       )}
-      <Section title={t('malList')}>
-        <ListFilters filters={filters} statusLabel={t('malOutcome')} statusText={(s) => (s === 'NONE' ? t('malNoOutcome') : label(STATE_LABELS, s, lang))} searchLabel={t('lfSearchPerson')} dateHint={t('lfDateOpened')} />
-        <Async load={records}>{(rows) => rows.length === 0 && filters.active ? <p className="muted">{t('filterNoMatch')}</p> : (
-          <Table paged caption={t('malList')} head={[t('sigCondition'), t('malStill'), t('malOutcome'), t('actions')]}
-            rows={rows.map((r) => [r.patientLink, r.stillConfirmed ? t('malStillYes') : t('malStillNo'), r.latestOutcome ? label(STATE_LABELS, r.latestOutcome, lang) : t('malNoOutcome'),
-              <Link key={r.recordId} className="btn small" to={paths.record('programmesMalaria', r.recordId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
-        <Pager list={records} count={records.data?.length ?? 0} />
-      </Section>
       <DefinitionSection definitions={definitions} />
     </Page>
   );
@@ -94,21 +120,9 @@ function DefinitionSection({ definitions }: { definitions: PagedList<Definition>
     if (v) { key.done(); definitions.reload(); }
   };
   const act = async (id: string, decision: 'APPROVE' | 'REJECT') => { const r = await decide.run(() => api<Definition>('POST', `${M}/definitions/${id}/decision`, { decision, approvalRef: approval })); if (r) definitions.reload(); };
-  return (
+  return (<>
     <Section title={t('malDefs')}>
-      <p className="muted">{t('malDefHelp')}</p>
-      {can('programmes.malaria.definitions.propose') && (
-        <Async load={policies}>{(rows) => (
-          <Form busy={propose.busy} submitLabel={t('malPropose')} onSubmit={submit}>
-            <Field label={t('malPolicy')}>{(id) => (
-              <select id={id} value={policy} onChange={(e) => setPolicy(e.target.value)} required>
-                <option value="">—</option>
-                {rows.filter((p) => p.state === 'APPROVED').map((p) => <option key={p.policyId} value={p.policyId}>{p.diseaseCode} · {p.codeSystem} {p.codeVersion}</option>)}
-              </select>)}</Field>
-          </Form>)}</Async>
-      )}
-      {propose.status}
-      {can('programmes.malaria.definitions.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
+      {can('programmes.malaria.definitions.decide') && (definitions.data ?? []).some((d) => d.state === 'PROPOSED') && <div className="pg-reason"><Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field></div>}
       <Async load={definitions}>{(rows) => (
         <Table paged caption={t('malDefs')} head={[t('polCondition'), t('polVersion'), t('status'), t('actions')]}
           rows={rows.map((d) => [conditionText(d.conditionCode, lang), `${d.codeSystem} ${d.codeVersion}`, <Badge key="b" state={d.state} />,
@@ -117,8 +131,20 @@ function DefinitionSection({ definitions }: { definitions: PagedList<Definition>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(d.definitionId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
       )}</Async><Pager list={definitions} count={definitions.data?.length ?? 0} />
       {decide.status}
+      <p className="muted pg-note">{t('malDefHelp')}</p>
     </Section>
-  );
+    {can('programmes.malaria.definitions.propose') && <Entry title={t('malPropose')}>
+        <Async load={policies}>{(rows) => (
+          <Form busy={propose.busy} submitLabel={t('malPropose')} onSubmit={submit}>
+            <Field label={t('malPolicy')}>{(id) => (
+              <select id={id} value={policy} onChange={(e) => setPolicy(e.target.value)} required>
+                <option value="">—</option>
+                {rows.filter((p) => p.state === 'APPROVED').map((p) => <option key={p.policyId} value={p.policyId}>{conditionText(p.diseaseCode, lang)} · {p.codeSystem} {p.codeVersion}</option>)}
+              </select>)}</Field>
+          </Form>)}</Async>
+      {propose.status}
+    </Entry>}
+  </>);
 }
 
 export function MalariaRecordPage({ id }: { id?: string }) {
@@ -145,24 +171,17 @@ export function MalariaRecordPage({ id }: { id?: string }) {
     if (x) { reviewKey.done(); setCurrent(x); }
   };
   return (
-    <Page areaKey="programmesMalaria" kind="record" title={t('recordTitle', { area: t('nav.programmesMalaria') })} recordLabel={v?.patientLink}>
+    <Page areaKey="programmesMalaria" kind="record" title={t('recordTitle', { area: t('nav.programmesMalaria') })} recordLabel={v ? linkText(v.patientLink) : undefined}>
       <Async load={rec}>{() => null}</Async>
       {v && (<>
-        <Section title={v.patientLink}>
-          <dl className="facts">
-            <dt>{t('malStill')}</dt><dd>{v.stillConfirmed ? t('malStillYes') : t('malStillNo')}{v.caseClassification ? ` · ${label(STATE_LABELS, v.caseClassification, lang)}` : ''}</dd>
-            <dt>{t('polVersion')}</dt><dd>{v.policyVersion}</dd>
-            <dt>{t('malEpisode')}</dt><dd>{can('surveillance.overview.read') ? <Link to={paths.record('surveillanceOverview', v.episodeId)}>{v.episodeId}</Link> : v.episodeId}</dd>
-            <dt>{t('malOutcome')}</dt><dd>{v.latestOutcome ? label(STATE_LABELS, v.latestOutcome, lang) : t('malNoOutcome')}</dd>
-            <dt>{t('malPossible')}</dt><dd>{(v.possibleRecurrences ?? []).length === 0 ? '—' : (v.possibleRecurrences ?? []).map((x) => <Link key={x} to={paths.record('programmesMalaria', x)}>{x.slice(0, 8)} </Link>)}</dd>
-          </dl>
+        <Section title={linkText(v.patientLink)}>
+          <Facts items={[[t('malStill'), `${v.stillConfirmed ? t('malStillYes') : t('malStillNo')}${v.caseClassification ? ` · ${label(STATE_LABELS, v.caseClassification, lang)}` : ''}`],
+            [t('malOutcome'), v.latestOutcome ? <StatusBadge key="o" text={label(STATE_LABELS, v.latestOutcome, lang)} tone={outcomeTone(v.latestOutcome)} /> : t('malNoOutcome')],
+            [t('malEpisode'), can('surveillance.overview.read') ? <Link key="l" to={paths.record('surveillanceOverview', v.episodeId)}>{t('openRecord')}</Link> : <Clip key="c">{v.episodeId}</Clip>],
+            [t('malPossible'), (v.possibleRecurrences ?? []).length === 0 ? '—' : <span key="p" className="row-actions">{(v.possibleRecurrences ?? []).map((x) => <Link key={x} to={paths.record('programmesMalaria', x)}>{`${t('pgx.record')} ${x.slice(0, 8)}`}</Link>)}</span>], [t('polVersion'), v.policyVersion]]} />
+          <NextStep>{t(nextFor(v))}</NextStep>
         </Section>
-        <Section title={t('malEvidence')}>
-          <p className="muted">{t('malNoDose')}</p>
-          {(v.evidence ?? []).length === 0 ? <p className="muted">{t('malNoEvidence')}</p> : (
-            <Table caption={t('malEvidence')} head={[t('malKind'), t('malRef'), t('malResult'), t('malDate')]}
-              rows={(v.evidence ?? []).map((e) => [label(STATE_LABELS, e.kind, lang), e.evidenceRef, label(STATE_LABELS, e.resultCode, lang), when(e.occurredOn, lang)])} />)}
-          {can('programmes.malaria.link') && (
+        {can('programmes.malaria.link') && <Entry title={t('malAdd')} open={!v.latestOutcome}>
             <Form busy={add.busy} submitLabel={t('malAdd')} onSubmit={submitEvidence}>
               <Field label={t('malKind')}>{(fid) => <select id={fid} value={f.kind} onChange={(e) => setKind(e.target.value)}>{KINDS.map((k) => <option key={k} value={k}>{label(STATE_LABELS, k, lang)}</option>)}</select>}</Field>
               <Field label={t('malRef')}>{(fid) => <input id={fid} value={f.evidenceRef} onChange={(e) => setF({ ...f, evidenceRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
@@ -170,19 +189,26 @@ export function MalariaRecordPage({ id }: { id?: string }) {
                 ? <select id={fid} value={f.resultCode} onChange={(e) => setF({ ...f, resultCode: e.target.value })}>{results.map((x) => <option key={x} value={x}>{label(STATE_LABELS, x, lang)}</option>)}</select>
                 : <input id={fid} value={f.resultCode} onChange={(e) => setF({ ...f, resultCode: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
               <Field label={t('malDate')}>{(fid) => <input id={fid} type="datetime-local" value={f.occurredOn} onChange={(e) => setF({ ...f, occurredOn: e.target.value })} required />}</Field>
-            </Form>)}
+            </Form>
           {add.status}
-        </Section>
-        <Section title={t('malReviews')}>
-          {(v.reconciliations ?? []).length > 0 && <Table caption={t('malReviews')} head={[t('malDecision'), t('sigReason')]} rows={(v.reconciliations ?? []).map((x) => [label(STATE_LABELS, x.decision, lang), x.reasonCode])} />}
-          {can('programmes.malaria.reconcile') && (
+          <p className="muted pg-note">{t('malNoDose')}</p>
+        </Entry>}
+        {can('programmes.malaria.reconcile') && <Entry title={t('malReconcile')} open={nextFor(v) === 'pgx.malCompare'}>
             <Form busy={review.busy} submitLabel={t('malReconcileDo')} onSubmit={submitReview}>
               <Field label={t('malDecision')}>{(fid) => <select id={fid} value={r.decision} onChange={(e) => setR({ ...r, decision: e.target.value })}>{['RECURRENCE', 'NEW_ILLNESS', 'FOLLOW_UP_DONE', ...(v.latestOutcome === 'DIED' ? ['DEATH_MALARIA', 'DEATH_OTHER'] : [])].map((k) => <option key={k} value={k}>{label(STATE_LABELS, k, lang)}</option>)}</select>}</Field>
-              <Field label={t('malRelated')}>{(fid) => <select id={fid} value={r.relatedRecordId} onChange={(e) => setR({ ...r, relatedRecordId: e.target.value })}><option value="">—</option>{(v.possibleRecurrences ?? []).map((x) => <option key={x} value={x}>{x.slice(0, 8)}</option>)}</select>}</Field>
+              <Field label={t('malRelated')}>{(fid) => <select id={fid} value={r.relatedRecordId} onChange={(e) => setR({ ...r, relatedRecordId: e.target.value })}><option value="">—</option>{(v.possibleRecurrences ?? []).map((x) => <option key={x} value={x}>{`${t('pgx.record')} ${x.slice(0, 8)}`}</option>)}</select>}</Field>
               <Field label={t('sigReason')}>{(fid) => <input id={fid} value={r.reasonCode} onChange={(e) => setR({ ...r, reasonCode: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
-            </Form>)}
+            </Form>
           {review.status}
+        </Entry>}
+        <Section title={t('malEvidence')}>
+          {(v.evidence ?? []).length === 0 ? <p className="muted">{t('malNoEvidence')}</p> : (
+            <Table caption={t('malEvidence')} head={[t('malKind'), t('malRef'), t('malResult'), t('malDate')]}
+              rows={[...(v.evidence ?? [])].reverse().map((e) => [label(STATE_LABELS, e.kind, lang), <Clip key="r">{e.evidenceRef}</Clip>, label(STATE_LABELS, e.resultCode, lang), when(e.occurredOn, lang)])} />)}
         </Section>
+        {(v.reconciliations ?? []).length > 0 && <Section title={t('malReviews')}>
+          {(v.reconciliations ?? []).length > 0 && <Table caption={t('malReviews')} head={[t('malDecision'), t('sigReason')]} rows={(v.reconciliations ?? []).map((x) => [label(STATE_LABELS, x.decision, lang), x.reasonCode])} />}
+        </Section>}
       </>)}
     </Page>
   );
@@ -208,7 +234,6 @@ export function MalariaReports() {
   const slice = useLoad(() => api<MalariaSlice>('GET', `${M}/report/explore?${query}`), [query]);
   return (
     <Page areaKey="programmesMalaria" kind="reports" title={t('reportsTitle', { area: t('nav.programmesMalaria') })}>
-      <p className="muted">{t('malRepSource')}</p>
       <ReportExport path={`${M}/report/export?${query}`} filename="malaria-report.csv" />
       <Section title={t('malx.title')}>
         <div className="filter-bar">
@@ -246,7 +271,6 @@ function SliceView({ x, toArea }: { x: MalariaSlice; toArea: (code: string) => {
       <li><Link to={toArea('')}>{t('dashx.nation')}</Link></li>
       {x.path.map((a, n) => <li key={a.code}>{n === x.path.length - 1 ? <span aria-current="location">{a.name}</span> : <Link to={toArea(a.code)}>{a.name}</Link>}</li>)}
     </ol></nav>}
-    <Notice kind="info" role="note">{t('dashx.note', { n: String(x.smallCellThreshold) })}</Notice>
     <dl className="facts">
       <dt>{t('malx.incidence')}</dt><dd>{rate(i)}</dd>
       <dt>{t('malx.population')}</dt><dd>{i.population !== null ? t('malx.populationValue', { n: i.population.toLocaleString(loc(lang)), year: String(i.year), source: i.source ?? '', version: (i.versionId ?? '').slice(0, 8) }) : t('malx.noPopulation')}{i.kind === 'PROJECTION' ? ` ${t('malx.projection')}` : ''}</dd>
@@ -256,7 +280,7 @@ function SliceView({ x, toArea }: { x: MalariaSlice; toArea: (code: string) => {
       <dt>{t('malx.received')}</dt><dd>{x.sourceWatermark ? when(x.sourceWatermark, lang) : t('repNoData')}{x.freshness === 'STALE' ? ` · ${t('malx.stale')}` : ''}</dd>
       <dt>{t('malx.definitions')}</dt><dd>{x.definitions.length ? x.definitions.map((d) => `${d.conditionCode} · ${d.codeSystem} ${d.codeVersion} · v${d.version}`).join('; ') : t('repNoData')}</dd>
     </dl>
-    <Notice kind="info" role="note">{t('malx.noPositivity')}</Notice>
+    {x.trend.length > 1 && <><h3>{t('dashx.trends')}</h3><div className="trend-grid">{x.measures.map((m, k) => <Trend key={m} name={names[k]} trend={x.trend.map((p) => ({ month: p.month, value: p.cells[k]?.value ?? null, status: p.cells[k]?.status ?? 'NO_DATA' }))} />)}</div></>}
     <h3>{t('dashx.places')}</h3>
     <div className="place-table"><Table caption={t('dashx.places')} head={[t('dashx.place'), ...names, t('malx.incidence')]} numeric={[...numeric, names.length + 1]} rows={[
       [<strong key="t">{place} · {t('dashx.total')}</strong>, ...x.total.map(cell), rate(i)],
@@ -271,6 +295,7 @@ function SliceView({ x, toArea }: { x: MalariaSlice; toArea: (code: string) => {
     <details className="trend-numbers"><summary>{t('dashx.numbers')}</summary>
       <div className="place-table"><Table caption={t('dashx.trends')} head={[t('dashx.month'), ...names]} numeric={numeric} rows={x.trend.map((m) => [monthName(m.month, lang), ...m.cells.map(cell)])} /></div>
     </details>
-    <p className="muted">{t('malx.periodNote')}</p>
+    <Notice kind="info" role="note">{t('dashx.note', { n: String(x.smallCellThreshold) })} {t('malx.noPositivity')}</Notice>
+    <p className="muted pg-note">{t('malRepSource')} {t('malx.periodNote')}</p>
   </>);
 }

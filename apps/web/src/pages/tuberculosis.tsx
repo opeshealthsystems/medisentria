@@ -7,7 +7,6 @@ import { Bars, CareList, cellBars, Clip, DueSoon, Facts, NextStep, Person, useAr
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { useLoad } from '../components/useLoad';
-import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
@@ -39,7 +38,6 @@ export function TbWorkspace() {
   const enrol = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ pick: '', ref: '', facility: '' });
-  const records = usePagedList<TbRecord>(`${B}/records`, undefined, 200);
   const report = useAreaReport<TbReport>('programmesTuberculosis');
   const care = (r: TbRecord): CareRow => { const m = [...(r.milestones ?? [])].sort((x, y) => (x.occurredOn ?? '').localeCompare(y.occurredOn ?? '')).at(-1); return { id: r.recordId, ref: r.enrolmentRef, place: r.holdingFacility, confirmed: r.stillConfirmed,
     outcome: r.outcome ? t(k(r.outcome)) : null, last: m ? `${t(k(m.kind))}: ${t(k(m.resultCode))}` : null, lastOn: m?.occurredOn ?? null, follow: r.followUp, toCheck: (r.milestones ?? []).filter((x) => !x.verification).length, first: r.pendingTransfer ? t('pgx.doTransfer') : undefined }; };
@@ -54,9 +52,9 @@ export function TbWorkspace() {
       <AreaStrip areaKey="programmesTuberculosis" />
       <div className="pg-cols">
         {report && <Section title={t('tbRepTitle')}><Bars label={t('tbRepTitle')} bars={cellBars(report.indicators, (c) => t(`tbc.${c}` as Key), t('tbRepWithheld'), ['OUTCOME_DIED', 'OUTCOME_LOST_TO_FOLLOW_UP', 'OUTCOME_TREATMENT_FAILED'])} /></Section>}
-        <DueSoon areaKey="programmesTuberculosis" list={records} of={care} />
+        <DueSoon areaKey="programmesTuberculosis" url={`${B}/records`} of={care} />
       </div>
-      <CareList areaKey="programmesTuberculosis" list={records} of={care} title={t('tbList')} refLabel={t('tbEnrolRef')} emptyTitle={t('pgx.noPeople')} emptyText={t('pgx.noPeopleSay')} />
+      <CareList areaKey="programmesTuberculosis" url={`${B}/records`} of={care} title={t('tbList')} refLabel={t('tbEnrolRef')} emptyTitle={t('pgx.noPeople')} emptyText={t('pgx.noPeopleSay')} />
       {can('programmes.tuberculosis.enrol') && (
         <Entry title={t('tbEnrol')}>
           <Async load={eligible}>{(rows) => rows.length === 0 ? <p className="muted">{t('tbNoneEligible')}</p> : (

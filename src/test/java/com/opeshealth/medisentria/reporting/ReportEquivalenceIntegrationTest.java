@@ -98,6 +98,23 @@ class ReportEquivalenceIntegrationTest extends FoundationTestBase {
 
     private static Map<String, Long> added(List<PeriodCount> l) { return l.stream().collect(Collectors.groupingBy(c -> c.key() + "|" + c.month() + "|" + c.facility(), TreeMap::new, Collectors.summingLong(PeriodCount::count))); }
 
+    /** The database's knowledge of its tables is from before the data came, as after a bulk import or a restore. The reports must not depend on it. */
+    @Test void reportsStayFastWhenTheTableStatisticsAreOld() throws Exception {
+        for (String table : List.of("disease_episode", "episode_signal_link", "episode_correction", "case_signal", "case_signal_event", "malaria_record", "malaria_evidence", "malaria_reconciliation")) adminSql("analyze " + table);
+        UUID t = UUID.randomUUID();
+        malariaWorld(t, new Random(9), List.of(UUID.randomUUID(), UUID.randomUUID()), 4000);
+        Principal p = reader(t);
+        in(p, () -> {
+            db.execute("set local statement_timeout='15s'"); // a poor plan needs many minutes for this
+            assertTrue(malaria.reportFor(p).confirmedCases() > 100);
+            assertTrue(episodes.report(p).corrected() > 0);
+            assertFalse(malaria.slices(p, YearMonth.now().minusMonths(35), YearMonth.now(), 28).slices().isEmpty());
+            malaria.peopleSlices(p, YearMonth.now().minusMonths(35), YearMonth.now(), 28, null);
+            assertEquals("on", db.queryForObject("select current_setting('enable_nestloop')", String.class), "other statements keep their own plans");
+            return null;
+        });
+    }
+
     @ParameterizedTest @ValueSource(longs = { 1, 2, 3, 4 })
     void episodesMalariaAndSurveillanceMatchTheRecordByRecordAlgorithm(long seed) throws Exception {
         Random r = new Random(seed);

@@ -427,7 +427,7 @@ public class ImmunisationService {
         Map<String, Long> given = new TreeMap<>();
         db.query("select d.vaccine_code,d.dose_number,count(*) from imm_dose d where d.tenant_id=? and " + ACTIVE + " group by 1,2", rs -> { given.put(rs.getString(1) + "#" + rs.getInt(2), rs.getLong(3)); }, t);
         long active = given.values().stream().mapToLong(Long::longValue).sum();
-        long overdue = sch.isEmpty() ? 0 : db.queryForObject(PEOPLE_OVERDUE, Long.class, t, t, sch.get().scheduleId(), t);
+        long overdue = sch.isEmpty() ? 0 : com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.queryForObject(PEOPLE_OVERDUE, Long.class, t, t, sch.get().scheduleId(), t));
         long voided = db.queryForObject("select count(*) from imm_dose_void where tenant_id=?", Long.class, p.scope().tenantId());
         long absorbed = db.queryForObject("select count(*) from imm_registration where tenant_id=? and outcome='MATCHED'", Long.class, p.scope().tenantId());
         List<CoverageRow> rows = new ArrayList<>();

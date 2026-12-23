@@ -183,10 +183,10 @@ public class MalariaService {
             DefinitionView d = definition(p, defId);
             if (!d.state().equals("APPROVED")) continue;
             // The state is decided for every unlinked episode before the newest are taken, so a confirmed one is never lost behind newer unconfirmed ones.
-            out.addAll(db.query("select e.episode_id,e.condition_code,e.patient_link from " + EpisodeService.states("select e.tenant_id,e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+            out.addAll(com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.query("select e.episode_id,e.condition_code,e.patient_link from " + EpisodeService.states("select e.tenant_id,e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
                 + " and not exists (select 1 from malaria_record r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id)") + " x join disease_episode e on e.tenant_id=x.tenant_id and e.episode_id=x.episode_id"
                 + " where x.effective='CONFIRMED' order by e.opened_at desc, e.episode_id limit ?",
-                (rs, i) -> new Eligible(rs.getObject(1, UUID.class), defId, rs.getString(2), rs.getString(3)), p.scope().tenantId(), d.codeSystem(), d.codeVersion(), d.conditionCode(), ProgrammePaging.PAGE));
+                (rs, i) -> new Eligible(rs.getObject(1, UUID.class), defId, rs.getString(2), rs.getString(3)), p.scope().tenantId(), d.codeSystem(), d.codeVersion(), d.conditionCode(), ProgrammePaging.PAGE)));
         }
         return out;
     }
@@ -276,13 +276,13 @@ public class MalariaService {
     /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */
     @Transactional(readOnly = true)
     public Report reportFor(Principal p) {
-        return db.queryForObject("select count(*) filter (where confirmed),count(*) filter (where not confirmed),count(*) filter (where confirmed and tested),count(*) filter (where confirmed and positive),count(*) filter (where confirmed and treated),"
+        return com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.queryForObject("select count(*) filter (where confirmed),count(*) filter (where not confirmed),count(*) filter (where confirmed and tested),count(*) filter (where confirmed and positive),count(*) filter (where confirmed and treated),"
             + "count(*) filter (where confirmed and outcome='DIED'),count(*) filter (where confirmed and outcome is null),count(*) filter (where confirmed and prevented),count(*) filter (where confirmed and repeated and not compared) from " + CASES + " c",
             (rs, i) -> {
                 long confirmed = rs.getLong(1), prevented = rs.getLong(8);
                 String coverage = confirmed == 0 ? null : String.format(java.util.Locale.ROOT, "%.1f", 100.0 * prevented / confirmed);
                 return new Report(confirmed, rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6), rs.getLong(7), prevented, coverage, rs.getLong(9));
-            }, caseBinds(p));
+            }, caseBinds(p)));
     }
 
     /**
@@ -346,13 +346,13 @@ public class MalariaService {
         Set<UUID> reporting = new HashSet<>();
         long[] undated = new long[1];
         java.sql.Date lo = java.sql.Date.valueOf(from.atDay(1)), hi = java.sql.Date.valueOf(to.plusMonths(1).atDay(1));
-        db.query("select case when c.started>=? and c.started<? then to_char(c.started,'YYYY-MM') end,c.facility_id,count(*) filter (where c.confirmed and c.started is null)," + SLICE_COUNTS + " from " + CASES + " c group by 1,2", rs -> {
+        com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> { db.query("select case when c.started>=? and c.started<? then to_char(c.started,'YYYY-MM') end,c.facility_id,count(*) filter (where c.confirmed and c.started is null)," + SLICE_COUNTS + " from " + CASES + " c group by 1,2", rs -> {
             UUID facility = rs.getObject(2, UUID.class);
             if (facility != null) reporting.add(facility);
             undated[0] += rs.getLong(3);
             long[] n = counts(rs, 4);
             if (rs.getString(1) != null && n[0] > 0) out.add(new Slice(java.time.YearMonth.parse(rs.getString(1)), facility, n));
-        }, sliceBinds(p, lo, hi, followUpDays));
+        }, sliceBinds(p, lo, hi, followUpDays)); return null; });
         return new Slices(out, undated[0], reporting);
     }
     private static Object[] sliceBinds(Principal p, java.sql.Date lo, java.sql.Date hi, int days, Object... more) {
@@ -381,9 +381,9 @@ public class MalariaService {
             + " g on g.reference=c.patient_link where c.started>=? and c.started<? and (?::uuid[] is null or c.facility_id=any(?::uuid[])))";
         java.sql.Date lo = java.sql.Date.valueOf(from.atDay(1)), hi = java.sql.Date.valueOf(to.plusMonths(1).atDay(1));
         List<Object> binds = new ArrayList<>(List.of(followUpDays)); binds.addAll(Arrays.asList(caseBinds(p, t, t, lo, hi, in, in)));
-        db.query("select c.age_group,c.sex," + SLICE_COUNTS + " from " + cases + " c group by grouping sets ((c.age_group),(c.sex))", rs -> {
+        com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> { db.query("select c.age_group,c.sex," + SLICE_COUNTS + " from " + cases + " c group by grouping sets ((c.age_group),(c.sex))", rs -> {
             if (rs.getString(1) != null) age.put(rs.getString(1), counts(rs, 3)); else sex.put(rs.getString(2), counts(rs, 3));
-        }, binds.toArray());
+        }, binds.toArray()); return null; });
         return new PeopleSlices(age, sex);
     }
 

@@ -144,10 +144,10 @@ public class EpisodeService {
         gate.require(p, "EPISODE_REPORT", SurveillanceService.READ);
         Map<String, Long> by = new TreeMap<>();
         long[] n = new long[2];
-        db.query("select x.effective,count(*),count(x.corrected) from " + states("select tenant_id,episode_id from disease_episode where tenant_id=?") + " x group by 1", rs -> {
+        com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> { db.query("select x.effective,count(*),count(x.corrected) from " + states("select tenant_id,episode_id from disease_episode where tenant_id=?") + " x group by 1", rs -> {
             if (rs.getString(1) == null) n[0] = rs.getLong(2); else by.put(rs.getString(1), rs.getLong(2));
             n[1] += rs.getLong(3);
-        }, p.scope().tenantId());
+        }, p.scope().tenantId()); return null; });
         return new EpisodeReport(by, n[0], n[1]);
     }
 

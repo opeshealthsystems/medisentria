@@ -119,6 +119,16 @@ class OneHealthAlertIntegrationTest extends FoundationTestBase {
         for (int days : new int[] { 0, 61 }) assertThrows(IllegalArgumentException.class, () -> alerts.proposeRule(c.as(c.gov1()), rule(days, 1)));
     }
 
+    @Test void aCaseReportedJustAfterMidnightMayHaveBegunThatDay() {
+        Ctx c = ctx();
+        var zone = java.time.ZoneId.systemDefault();
+        var day = java.time.LocalDate.now(zone).minusDays(2);
+        Instant at = day.atStartOfDay(zone).plusMinutes(20).toInstant(); // still the day before in UTC
+        var saved = cases.ingest(c.at(c.facility1()), new IngestCommand(UUID.randomUUID(), "evidence:midnight", "1", "link:m", "ICD-10-WHO", "2019", "A22", at, day));
+        assertEquals(day, saved.onsetDate());
+        assertThrows(FoundationExceptions.Rejected.class, () -> cases.ingest(c.at(c.facility1()), new IngestCommand(UUID.randomUUID(), "evidence:midnight-2", "1", "link:m", "ICD-10-WHO", "2019", "A22", at, day.plusDays(1))));
+    }
+
     @Test void decisionsAreRecordedOnceAndOtherDistrictsAndOrganisationsSeeNothing() {
         Ctx c = ctx();
         checked(c, "ANIMAL", "LIVESTOCK_DIE_OFF", "D1", SEEN); checked(c, "HUMAN", "UNUSUAL_ILLNESS", "D1", SEEN);

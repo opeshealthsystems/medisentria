@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * CORE-09 terminology and institutional data. Import a licensed version, validate code-system identifiers and mappings,
  * review impact, publish with a rollback pointer. Releases are immutable, so history is always retained.
- * The content digest is an integrity attestation only; an asymmetric release signature needs key custody (REL-05).
+ * The content digest is an integrity attestation only. When a signing mode is configured (docs/release/code-set-signing.md), a release is in use only with a signature by the configured key.
  * Mappings are never inferred: every mapping must carry source evidence.
  */
 @Service
@@ -30,6 +30,9 @@ public class TerminologyService {
     public record ImportCommand(UUID releaseId, String systemUri, String version, String edition, String sourceLicence, List<Concept> concepts, List<Mapping> mappings) {}
     public record ReleaseView(UUID releaseId, String systemUri, String version, String edition, String sourceLicence, String contentSha256,
                               int conceptCount, int mappingCount, String status, String importedBy, String integrity) {}
+    public enum SignatureResult { VALID, NOT_SIGNED, INVALID, CONTENT_CHANGED, EARLIER_KEY }
+    /** mode: OFF, PLATFORM or EXTERNAL. result is null until someone asks for a check. signature: DER in base64. The other fields are null without a signature. */
+    public record SignatureView(UUID releaseId, CodeSetSigner.Mode mode, String trustedKeyId, String keyId, String custody, String signature, String publicKey, String signedBy, java.time.Instant signedAt, SignatureResult result) {}
     public record Impact(UUID releaseId, UUID activeReleaseId, List<String> added, List<String> removed, List<String> displayChanged, List<String> unmappedCodes) {}
     public record Pointer(long seq, String action, UUID releaseId, UUID previousReleaseId, String approvalRef, String actor, java.time.Instant occurredAt) {}
     public static final Set<String> STATUSES = Set.of("ACTIVE", "SUPERSEDED", "IMPORTED");
@@ -40,7 +43,8 @@ public class TerminologyService {
     private final JdbcTemplate db;
     private final Gate gate;
     private final AuditService audit;
-    public TerminologyService(JdbcTemplate db, Gate gate, AuditService audit) { this.db = db; this.gate = gate; this.audit = audit; }
+    private final CodeSetSigner signer;
+    public TerminologyService(JdbcTemplate db, Gate gate, AuditService audit, CodeSetSigner signer) { this.db = db; this.gate = gate; this.audit = audit; this.signer = signer; }
 
     @Transactional
     public ReleaseView importRelease(Principal p, ImportCommand c) {
@@ -110,6 +114,7 @@ public class TerminologyService {
         UUID active = activeRelease(p.scope(), r.systemUri());
         if (releaseId.equals(active)) return r;
         if (r.importedBy().equals(p.actor())) throw gate.reject(p, "TERMINOLOGY_PUBLISH", "terminology_release", releaseId.toString(), "terminology_management", "SELF_APPROVAL");
+        requireSignature(p, "TERMINOLOGY_PUBLISH", r);
         db.update("insert into terminology_active(tenant_id,system_uri,release_id,action,previous_release_id,approval_ref,content_sha256,actor) values (?,?,?,?,?,?,?,?)",
             p.scope().tenantId(), r.systemUri(), releaseId, "PUBLISH", active, approvalRef, r.contentSha256(), p.actor());
         audit.record(p, "TERMINOLOGY_PUBLISH", "terminology_release", releaseId.toString(), "terminology_management", "PUBLISHED", r.version());
@@ -127,10 +132,103 @@ public class TerminologyService {
         if (head.isEmpty() || head.getFirst()[1] == null) throw gate.reject(p, "TERMINOLOGY_ROLLBACK", "terminology_release", systemUri, "terminology_management", "NO_ROLLBACK_TARGET");
         UUID target = head.getFirst()[1];
         ReleaseView t = release(p.scope(), target);
+        requireSignature(p, "TERMINOLOGY_ROLLBACK", t);
         db.update("insert into terminology_active(tenant_id,system_uri,release_id,action,previous_release_id,approval_ref,content_sha256,actor) values (?,?,?,?,?,?,?,?)",
             p.scope().tenantId(), systemUri, target, "ROLLBACK", head.getFirst()[0], approvalRef, t.contentSha256(), p.actor());
         audit.record(p, "TERMINOLOGY_ROLLBACK", "terminology_release", target.toString(), "terminology_management", "ROLLED_BACK", t.version());
         return release(p.scope(), target);
+    }
+
+    // ------------------------------------------------------------------ signatures
+    private record Stored(String keyId, String custody, String publicKey, String contentSha256, String signature, String signedBy, java.time.Instant signedAt) {}
+    /** The signature by the configured key if there is one, otherwise the newest by an earlier key. */
+    private Optional<Stored> stored(UUID tenant, UUID releaseId) {
+        String current = signer.key() == null ? "" : signer.key().keyId();
+        return db.query("select key_id,custody,public_key,content_sha256,signature,signed_by,signed_at from terminology_release_signature where tenant_id=? and release_id=? order by (key_id=?) desc,signed_at desc limit 1",
+            (rs, i) -> new Stored(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getObject(7, java.time.OffsetDateTime.class).toInstant()), tenant, releaseId, current).stream().findFirst();
+    }
+    /** Reads every code and mapping again, so a row changed behind the application's back is found. */
+    private boolean contentChanged(UUID tenant, ReleaseView r) {
+        List<String> lines = new ArrayList<>(List.of(r.systemUri() + "|" + r.version() + "|" + r.edition()));
+        lines.addAll(db.query("select code,language,display from terminology_code where tenant_id=? and release_id=?", (rs, i) -> "C|" + rs.getString(1) + "|" + rs.getString(2) + "|" + rs.getString(3), tenant, r.releaseId()));
+        lines.addAll(db.query("select from_code,to_system,to_code,evidence_ref from terminology_mapping where tenant_id=? and release_id=?", (rs, i) -> "M|" + rs.getString(1) + "|" + rs.getString(2) + "|" + rs.getString(3) + "|" + rs.getString(4), tenant, r.releaseId()));
+        return !digest(lines).equals(r.contentSha256());
+    }
+    private SignatureResult verify(UUID tenant, ReleaseView r) {
+        var s = stored(tenant, r.releaseId());
+        if (s.isEmpty()) return SignatureResult.NOT_SIGNED;
+        if (!s.get().contentSha256().equals(r.contentSha256()) || contentChanged(tenant, r)) return SignatureResult.CONTENT_CHANGED;
+        boolean trusted = signer.key() != null && signer.key().keyId().equals(s.get().keyId());
+        SigningKey key = trusted ? signer.key() : SigningKey.stored(s.get().publicKey());
+        if (!key.verifies(CodeSetSigner.statement(tenant, r), Base64.getDecoder().decode(s.get().signature()))) return SignatureResult.INVALID;
+        return trusted ? SignatureResult.VALID : SignatureResult.EARLIER_KEY;
+    }
+    private void store(Principal p, ReleaseView r, byte[] der) {
+        db.update("insert into terminology_release_signature(tenant_id,release_id,key_id,custody,public_key,content_sha256,signature,signed_by) values (?,?,?,?,?,?,?,?) on conflict do nothing",
+            p.scope().tenantId(), r.releaseId(), signer.key().keyId(), signer.mode().name(), signer.key().publicKey(), r.contentSha256(), Base64.getEncoder().encodeToString(der), p.actor());
+        audit.record(p, "TERMINOLOGY_SIGN", "terminology_release", r.releaseId().toString(), "terminology_management", signer.mode().name(), signer.key().keyId());
+    }
+    /** Before a release comes into use: nothing when signing is off; signed here in platform mode; refused in external mode until a valid signature was uploaded. */
+    private void requireSignature(Principal p, String action, ReleaseView r) {
+        if (signer.mode() == CodeSetSigner.Mode.OFF) return;
+        UUID tenant = p.scope().tenantId(); String res = r.releaseId().toString();
+        SignatureResult now = verify(tenant, r);
+        if (now == SignatureResult.VALID) return;
+        if (now == SignatureResult.CONTENT_CHANGED || contentChanged(tenant, r)) throw gate.reject(p, action, "terminology_release", res, "terminology_management", "CONTENT_CHANGED");
+        if (now == SignatureResult.INVALID) throw gate.reject(p, action, "terminology_release", res, "terminology_management", "SIGNATURE_INVALID");
+        if (signer.mode() == CodeSetSigner.Mode.EXTERNAL) throw gate.reject(p, action, "terminology_release", res, "terminology_management", "SIGNATURE_REQUIRED");
+        store(p, r, SigningKey.der(signer.key().sign(CodeSetSigner.statement(tenant, r))));
+    }
+    private SignatureView view(UUID tenant, UUID releaseId, SignatureResult result) {
+        String trusted = signer.key() == null ? null : signer.key().keyId();
+        return stored(tenant, releaseId).map(s -> new SignatureView(releaseId, signer.mode(), trusted, s.keyId(), s.custody(), s.signature(), s.publicKey(), s.signedBy(), s.signedAt(), result))
+            .orElseGet(() -> new SignatureView(releaseId, signer.mode(), trusted, null, null, null, null, null, null, result));
+    }
+    @Transactional(readOnly = true)
+    public SignatureView signature(Principal p, UUID releaseId) {
+        gate.require(p, "TERMINOLOGY_LIST", READ);
+        return view(p.scope().tenantId(), release(p.scope(), releaseId).releaseId(), null);
+    }
+    /** Checks the signature and the content behind it now, and records the answer. */
+    @Transactional
+    public SignatureView verifySignature(Principal p, UUID releaseId) {
+        gate.require(p, "TERMINOLOGY_SIGNATURE_VERIFY", READ);
+        SignatureResult result = verify(p.scope().tenantId(), release(p.scope(), releaseId));
+        audit.record(p, "TERMINOLOGY_SIGNATURE_VERIFY", "terminology_release", releaseId.toString(), "terminology_management", result.name());
+        return view(p.scope().tenantId(), releaseId, result);
+    }
+    /** The file to sign, or to check a signature against with other software. */
+    @Transactional
+    public byte[] statement(Principal p, UUID releaseId) {
+        gate.require(p, "TERMINOLOGY_STATEMENT", READ);
+        ReleaseView r = release(p.scope(), releaseId);
+        if (contentChanged(p.scope().tenantId(), r)) throw gate.reject(p, "TERMINOLOGY_STATEMENT", "terminology_release", releaseId.toString(), "terminology_management", "CONTENT_CHANGED");
+        audit.record(p, "TERMINOLOGY_STATEMENT", "terminology_release", releaseId.toString(), "terminology_management", "DOWNLOADED");
+        return CodeSetSigner.statement(p.scope().tenantId(), r);
+    }
+    /**
+     * External mode: stores a signature made elsewhere, if it matches the configured public key. Platform mode, without a signature: signs a release published before signing was switched on
+     * or before the key was changed.
+     */
+    @Transactional
+    public SignatureView sign(Principal p, UUID releaseId, String signature) {
+        gate.require(p, "TERMINOLOGY_SIGN", PUBLISHER);
+        ReleaseView r = release(p.scope(), releaseId);
+        UUID tenant = p.scope().tenantId(); String res = releaseId.toString();
+        if (signer.mode() == CodeSetSigner.Mode.OFF) throw gate.reject(p, "TERMINOLOGY_SIGN", "terminology_release", res, "terminology_management", "SIGNING_NOT_SET_UP");
+        if (r.importedBy().equals(p.actor())) throw gate.reject(p, "TERMINOLOGY_SIGN", "terminology_release", res, "terminology_management", "SELF_APPROVAL");
+        if (signer.mode() == CodeSetSigner.Mode.PLATFORM) {
+            if (signature != null) throw gate.reject(p, "TERMINOLOGY_SIGN", "terminology_release", res, "terminology_management", "SIGNED_BY_THE_PLATFORM");
+            if (r.status().equals("IMPORTED")) throw gate.reject(p, "TERMINOLOGY_SIGN", "terminology_release", res, "terminology_management", "PUBLISH_BEFORE_SIGNING");
+            requireSignature(p, "TERMINOLOGY_SIGN", r);
+        } else {
+            byte[] given;
+            try { given = Base64.getDecoder().decode(signature == null || signature.length() > 200 ? "" : signature.trim()); } catch (IllegalArgumentException ex) { given = new byte[0]; }
+            if (contentChanged(tenant, r)) throw gate.reject(p, "TERMINOLOGY_SIGN", "terminology_release", res, "terminology_management", "CONTENT_CHANGED");
+            if (given.length == 0 || !signer.key().verifies(CodeSetSigner.statement(tenant, r), given)) throw gate.reject(p, "TERMINOLOGY_SIGN", "terminology_release", res, "terminology_management", "SIGNATURE_INVALID");
+            if (verify(tenant, r) != SignatureResult.VALID) store(p, r, given.length == 64 ? SigningKey.der(given) : given);
+        }
+        return view(tenant, releaseId, verify(tenant, r));
     }
 
     /** Resolve a code in the release active for the system (or in a named historic release). */
@@ -233,13 +331,14 @@ public class TerminologyService {
             + "(select count(*) from terminology_code c where c.tenant_id=r.tenant_id and c.release_id=r.release_id),"
             + "(select count(*) from terminology_mapping m where m.tenant_id=r.tenant_id and m.release_id=r.release_id),"
             + "(select a.release_id from terminology_active a where a.tenant_id=r.tenant_id and a.system_uri=r.system_uri order by a.seq desc limit 1),"
-            + "exists(select 1 from terminology_active a where a.tenant_id=r.tenant_id and a.release_id=r.release_id)"
+            + "exists(select 1 from terminology_active a where a.tenant_id=r.tenant_id and a.release_id=r.release_id),"
+            + "exists(select 1 from terminology_release_signature s where s.tenant_id=r.tenant_id and s.release_id=r.release_id)"
             + " from terminology_release r where r.tenant_id=? and r.release_id=?",
             (rs, i) -> {
                 UUID active = rs.getObject(10, UUID.class);
                 String status = id.equals(active) ? "ACTIVE" : rs.getBoolean(11) ? "SUPERSEDED" : "IMPORTED";
                 return new ReleaseView(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
-                    rs.getInt(8), rs.getInt(9), status, rs.getString(7), "DIGEST_ONLY_NO_ASYMMETRIC_SIGNATURE");
+                    rs.getInt(8), rs.getInt(9), status, rs.getString(7), rs.getBoolean(12) ? "SIGNED_ES256" : "DIGEST_ONLY_NO_ASYMMETRIC_SIGNATURE");
             }, scope.tenantId(), id);
         if (rows.isEmpty()) throw new FoundationExceptions.Missing();
         return rows.getFirst();
@@ -249,6 +348,9 @@ public class TerminologyService {
         lines.add(c.systemUri() + "|" + c.version() + "|" + c.edition());
         c.concepts().forEach(k -> lines.add("C|" + k.code() + "|" + k.language() + "|" + k.display().trim()));
         if (c.mappings() != null) c.mappings().forEach(m -> lines.add("M|" + m.fromCode() + "|" + m.toSystem() + "|" + m.toCode() + "|" + m.evidenceRef()));
+        return digest(lines);
+    }
+    private static String digest(List<String> lines) {
         Collections.sort(lines);
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(String.join("\n", lines).getBytes(StandardCharsets.UTF_8)));

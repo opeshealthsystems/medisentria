@@ -781,6 +781,66 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('button', { name: 'Record receipt of the correction' })).toBeDisabled();
     expect(sent).toEqual([{ route: 'FACILITY' }]);
   });
+  test('automatic notifications are proposed by one person and approved by another; sending without a check carries a warning', async ({ page }) => {
+    const row = (kind: string, mode: string, state: string, n: number) => ({ settingId: `00000000-0000-4000-8000-0000000000f${n}`, kind, codeSystem: kind === 'RULE' ? 'ICD-10-WHO' : null, codeVersion: kind === 'RULE' ? '2019' : null, diseaseCode: kind === 'RULE' ? 'A00' : null, mode, recipientRef: 'authority:national', proposedBy: 'reviewer-1', state, decidedBy: null, inForce: state === 'APPROVED' });
+    const rows = [row('RECIPIENT', 'AUTOMATIC', 'APPROVED', 1)]; const posted: Record<string, unknown>[] = [], decided: unknown[] = [];
+    await stub(page, [...caps, 'surveillance.cases.policies.propose', 'surveillance.cases.policies.decide'], { ...handlers,
+      '/api/v1/surveillance/notification-settings$': (r: Route) => { if (r.request().method() === 'POST') { posted.push(r.request().postDataJSON()); rows.unshift(row('RULE', 'PREPARE_AND_SEND', 'PROPOSED', 2)); return r.fulfill({ json: rows[0] }); } return r.fulfill({ json: rows }); },
+      '/api/v1/surveillance/notification-settings/[0-9a-f-]{36}/decision$': (r: Route) => { decided.push(r.request().postDataJSON()); return r.fulfill({ status: 422, json: { error: 'REJECTED', reason: 'SELF_APPROVAL' } }); } });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/cases');
+    const part = page.getByRole('region', { name: 'Automatic notifications', exact: true }).first();
+    await expect(part.getByRole('table')).toContainText('Sent by the system');
+    await part.getByLabel('Disease code').fill('A00');
+    await part.getByLabel('What the system does').selectOption('PREPARE_AND_SEND');
+    await expect(part.getByText('Nobody will check these notifications before they leave.')).toBeVisible();
+    await part.getByLabel('Recipient', { exact: true }).fill('authority:national');
+    await part.getByRole('button', { name: 'Propose for this disease' }).click();
+    await expect(part.getByRole('table')).toContainText('Prepares and sends it');
+    expect(posted[0]).toMatchObject({ kind: 'RULE', mode: 'PREPARE_AND_SEND', diseaseCode: 'A00', recipientRef: 'authority:national' });
+    await expect(part.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    await part.getByLabel('Approval reference').fill('approval:1');
+    await part.getByRole('button', { name: 'Approve' }).click();
+    await expect(part.getByText('you cannot approve your own request')).toBeVisible();
+    expect(decided).toEqual([{ decision: 'APPROVE', approvalRef: 'approval:1' }]);
+  });
+  test('a draft prepared by the system says so, and why the system could not send it or prepare it', async ({ page }) => {
+    const draft = { ...notification, state: 'DRAFT', route: null, overdue: false, preparedBySystem: true, sentBy: null, heldBackReason: 'NOTIFICATION_SENDING_NOT_CONFIGURED', withdrawnReason: null };
+    await stub(page, [...caps, 'surveillance.overview.read', 'surveillance.notifications.send'], { ...handlers,
+      '/api/v1/surveillance/notifications/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: draft }), '/api/v1/surveillance/notifications$': (r: Route) => r.fulfill({ json: [draft] }),
+      '/api/v1/surveillance/signals/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { ...signal, state: 'CLASSIFIED', classification: 'CONFIRMED', notificationProblem: 'RECIPIENT_NOT_APPROVED' } }),
+      '/api/v1/surveillance/work$': (r: Route) => r.fulfill({ json: [
+        { kind: 'NOTIFICATION_NOT_PREPARED', id: ID, facilityRef: ID, officialCode: 'SYN-A', recipientRef: null, period: null, deadline: '2099-01-02T09:00:00Z', overdue: false, reason: 'RECIPIENT_NOT_APPROVED' },
+        { kind: 'CORRECTION', id: EP2, facilityRef: ID, officialCode: 'SYN-A', recipientRef: 'authority:d1', period: null, deadline: null, overdue: false, since: '2026-01-02T09:00:00Z', status: 'FAILED', reason: 'NO_ANSWER', recordRef: ID }] }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/notifications');
+    await expect(page.getByRole('table', { name: 'Notifications' })).toContainText('Prepared by the system');
+    await page.goto(`/surveillance/notifications/records/${ID}`);
+    await expect(page.getByText('The system prepared this draft. Check it, then send it.')).toBeVisible();
+    await expect(page.getByText('sending to the authority is not set up for this organisation')).toBeVisible();
+    await page.goto('/surveillance/overview');
+    const work = page.getByRole('table', { name: 'Deadlines' });
+    await expect(work).toContainText('Not delivered, no more automatic attempts');
+    await expect(work.getByRole('link').nth(1)).toHaveAttribute('href', `/surveillance/notifications/records/${ID}`);
+    await work.getByRole('link').first().click();
+    await expect(page.getByText('The system could not prepare the notification for this case')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Prepare notification' })).toBeVisible();
+  });
+  test('a correction sent by the system shows its delivery and the receipt it refers to, and can be tried again', async ({ page }) => {
+    const failed = { state: 'FAILED', attempts: 8, maxAttempts: 8, nextAttemptAt: null, reason: 'NO_ANSWER', authorityReason: null };
+    let c: Record<string, unknown> = { correctionId: EP2, notificationId: ID, signalId: ID, conditionCode: 'A00', recipientRef: 'authority:d1', kind: 'RECLASSIFIED', classification: 'CONFIRMED', reasonCode: 'LAB_REVIEW', state: 'TO_SEND', route: null, receiptRef: null, createdBy: 'reviewer-1', createdAt: '2026-01-03T09:00:00Z',
+      originalReceiptRef: 'NAT-77', sendingPossible: true, sentBy: 'system:notification-preparer', delivery: failed };
+    const sent: unknown[] = [];
+    await stub(page, [...caps, 'surveillance.notifications.send'], { ...handlers, '/api/v1/surveillance/notification-corrections$': (r: Route) => r.fulfill({ json: [c] }),
+      '/api/v1/surveillance/notification-corrections/[0-9a-f-]{36}/dispatch$': (r: Route) => { sent.push(r.request().postDataJSON()); c = { ...c, delivery: { ...failed, state: 'QUEUED', attempts: 0, reason: null } }; return r.fulfill({ json: c }); } });
+    await signIn(page, '/sign-in');
+    await page.goto(`/surveillance/notifications/records/${ID}`);
+    const part = page.getByRole('region', { name: 'Corrections of this notification', exact: true }).first();
+    await expect(part).toContainText('NAT-77'); await expect(part).toContainText('The system'); await expect(part).toContainText('Not delivered, no more automatic attempts');
+    await part.getByRole('button', { name: 'Try sending the correction again' }).click();
+    await expect(part).toContainText('Queued to send');
+    expect(sent).toEqual([{ route: 'DIRECT' }]);
+  });
   test('the overview leads to work by deadline and names missing data without calling it zero', async ({ page }) => {
     await stub(page, [...caps, 'surveillance.overview.read'], handlers);
     await signIn(page, '/sign-in');

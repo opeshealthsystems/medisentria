@@ -221,10 +221,13 @@ public class PortalService {
     public Report report(Principal p) {
         gate.require(p, "PORTAL_REPORT", READ);
         Map<String, Long> states = new TreeMap<>(), readiness = new TreeMap<>(), usage = new TreeMap<>();
-        for (ClientView c : list(p)) {
-            states.merge(c.environment() + " " + c.state(), 1L, Long::sum);
-            if (c.environment().equals("LIVE")) readiness.merge(c.state().equals("APPROVED") ? "APPROVED" : c.conformancePassed() ? "CONFORMANT_AWAITING_APPROVAL" : "NOT_CONFORMANT", 1L, Long::sum);
-        }
+        db.query("select x.environment,x.st,x.conf,count(*) from (select c.environment," + STATE + " as st,coalesce((select e.state='CONFORMANCE_PASSED' from api_client_event e where e.tenant_id=c.tenant_id and e.client_id=c.client_id"
+            + " and e.state in ('CONFORMANCE_PASSED','CONFORMANCE_FAILED') order by e.seq desc limit 1),false) as conf from api_client c where c.tenant_id=?) x group by 1,2,3", (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                String env = rs.getString(1), st = rs.getString(2); long n = rs.getLong(4);
+                if (env.equals("SANDBOX") && st.equals("PENDING")) st = "SANDBOX_ACTIVE"; // as for a single client: a sandbox needs no approval
+                states.merge(env + " " + st, n, Long::sum);
+                if (env.equals("LIVE")) readiness.merge(st.equals("APPROVED") ? "APPROVED" : rs.getBoolean(3) ? "CONFORMANT_AWAITING_APPROVAL" : "NOT_CONFORMANT", n, Long::sum);
+            }, p.scope().tenantId());
         for (var r : db.queryForList("select outcome,count(*) as n from api_usage where tenant_id=? group by outcome", p.scope().tenantId())) usage.put((String) r.get("outcome"), ((Number) r.get("n")).longValue());
         return new Report(states, readiness, usage);
     }

@@ -138,14 +138,18 @@ public class DocumentService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "DOCUMENT_REPORT", READ);
-        Map<String, Long> by = new TreeMap<>(); long q = 0, inf = 0, held = 0, expired = 0;
-        for (DocumentView d : Keyset.all((c, n) -> listPage(p, null, c, n))) { // every document, so the report never depends on the page size
-            by.merge(d.state(), 1L, Long::sum);
-            if (d.state().equals("QUARANTINED")) q++; if (d.state().equals("INFECTED")) inf++;
-            boolean past = !d.retentionUntil().isAfter(LocalDate.now());
-            if (past && d.legalHold()) held++;
-            if (past && !d.legalHold() && !d.state().equals("DISPOSED")) expired++;
-        }
-        return new Report(by, q, inf, held, expired);
+        Map<String, Long> by = new TreeMap<>(); long[] past = new long[2];
+        UUID t = p.scope().tenantId();
+        // Every document in one pass: its latest scan or disposal, and whether a legal hold is in force.
+        db.query("select coalesce(s.state,'QUARANTINED'),coalesce(h.state='HOLD_PLACED',false),d.retention_until<=?,count(*) from doc_document d"
+            + " left join (select distinct on (doc_id) doc_id,state from doc_event where tenant_id=? and state in ('CLEAN','INFECTED','DISPOSED') order by doc_id,seq desc) s on s.doc_id=d.doc_id"
+            + " left join (select distinct on (doc_id) doc_id,state from doc_event where tenant_id=? and state in ('HOLD_PLACED','HOLD_RELEASED') order by doc_id,seq desc) h on h.doc_id=d.doc_id where d.tenant_id=? group by 1,2,3",
+            (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                String state = rs.getString(1); boolean hold = rs.getBoolean(2); long n = rs.getLong(4);
+                by.merge(state, n, Long::sum);
+                if (rs.getBoolean(3) && hold) past[0] += n;
+                if (rs.getBoolean(3) && !hold && !state.equals("DISPOSED")) past[1] += n;
+            }, java.sql.Date.valueOf(LocalDate.now()), t, t, t);
+        return new Report(by, by.getOrDefault("QUARANTINED", 0L), by.getOrDefault("INFECTED", 0L), past[0], past[1]);
     }
 }

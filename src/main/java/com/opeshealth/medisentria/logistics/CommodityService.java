@@ -444,10 +444,24 @@ public class CommodityService {
         long activeFacilities = db.queryForObject("select count(*) from (select distinct on (facility_ref) facility_ref,state from facility_event where tenant_id=? order by facility_ref,revision desc,seq desc) x where state='ACTIVATED'" + inScope, Long.class, t, locs, locs);
         long notReporting = db.queryForObject("select count(*) from (select distinct on (facility_ref) facility_ref,state from facility_event where tenant_id=? order by facility_ref,revision desc,seq desc) x where state='ACTIVATED'" + inScope
             + " and not exists (select 1 from cm_snapshot s where s.tenant_id=? and s.location_ref='facility:'||x.facility_ref::text)", Long.class, t, locs, locs, t);
-        var reds = db.query(RED_SQL + RED_SCOPE, (rs, n) -> redRow(rs), t, locs, locs, locs);
+        Map<String, Long> reds = new HashMap<>();
+        db.query("select x.decision,c.outcome,count(*) from cm_redistribution r join cm_snapshot s on s.tenant_id=r.tenant_id and s.snapshot_id=r.snapshot_id left join cm_redistribution_response x on x.tenant_id=r.tenant_id and x.request_id=r.request_id"
+            + " left join cm_receipt c on c.tenant_id=r.tenant_id and c.request_id=r.request_id where r.tenant_id=? " + RED_SCOPE + "group by 1,2",
+            (org.springframework.jdbc.core.RowCallbackHandler) rs -> reds.merge(CommodityRules.redistributionState(rs.getString(1), rs.getString(2)), rs.getLong(3), Long::sum), t, locs, locs, locs);
         return new Report(CommodityRules.DEFINITION_VERSION, watermark(t, locs), periodStart, periodEnd, (long) agg[0], (long) agg[1], (long) agg[2], (long) agg[3],
             (long) agg[4], (long) agg[5], (long) agg[6], (long) agg[7], (long) agg[8], (long) agg[9], (Long) agg[10], activeFacilities, notReporting,
-            reds.stream().filter(r -> r.state().equals(CommodityRules.REQUESTED) || r.state().equals(CommodityRules.ACCEPTED)).count(),
-            reds.stream().filter(r -> r.state().equals(CommodityRules.RECONCILED)).count(), reds.stream().filter(r -> r.state().equals(CommodityRules.DISCREPANCY)).count());
+            reds.getOrDefault(CommodityRules.REQUESTED, 0L) + reds.getOrDefault(CommodityRules.ACCEPTED, 0L), reds.getOrDefault(CommodityRules.RECONCILED, 0L), reds.getOrDefault(CommodityRules.DISCREPANCY, 0L));
     }
+
+    public record ProductDays(String productCode, String locationRef, long days) {}
+
+    /** For each product, the place in the caller's scope with the fewest days of stock left, shortest first (at most {@value #MAX_PRODUCTS}). Stock without an approved unit or a known daily use is not listed: unknown is not zero. */
+    @Transactional
+    public List<ProductDays> daysOfStock(Principal p) {
+        String[] locs = locations(gate.requireScoped(p, "COMMODITY_REPORT", READ));
+        UUID t = p.scope().tenantId();
+        return db.query(currentCte(limits(t)) + "select * from (select distinct on (product_code) product_code,location_ref,dos from st where normalization='" + CommodityRules.NORMALIZED + "' and dos is not null order by product_code,dos,location_ref) x order by dos,product_code limit " + MAX_PRODUCTS,
+            (rs, n) -> new ProductDays(rs.getString(1), rs.getString(2), rs.getLong(3)), currentArgs(t, null, null, locs, Instant.now()));
+    }
+    private static final int MAX_PRODUCTS = 12;
 }

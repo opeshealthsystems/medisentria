@@ -146,11 +146,12 @@ public class FormService {
     public Report report(Principal p) {
         gate.require(p, "FORM_REPORT", READ);
         Map<String, Long> states = new TreeMap<>(), use = new TreeMap<>(); List<String> pending = new ArrayList<>();
-        for (UUID id : db.queryForList("select form_id from fm_form where tenant_id=?", UUID.class, p.scope().tenantId())) {
-            FormView f = form(p, id);
-            states.merge(f.state(), 1L, Long::sum); use.put(f.formKey() + " v" + f.version(), f.responses());
-            if (f.state().equals("PROPOSED")) pending.add(f.formKey() + " v" + f.version());
-        }
+        UUID t = p.scope().tenantId();
+        db.query("select f.form_key,f.version," + STATE + ",coalesce(r.n,0) from fm_form f left join (select form_id,count(*) as n from fm_response where tenant_id=? group by form_id) r on r.form_id=f.form_id where f.tenant_id=?", (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+            String name = rs.getString(1) + " v" + rs.getInt(2);
+            states.merge(rs.getString(3), 1L, Long::sum); use.put(name, rs.getLong(4));
+            if (rs.getString(3).equals("PROPOSED")) pending.add(name);
+        }, t, t);
         return new Report(states, use, pending);
     }
 }

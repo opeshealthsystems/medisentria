@@ -335,26 +335,31 @@ public class CivilRegistrationService {
         long prepared = 0, validated = 0, failed = 0, pending = 0, registered = 0, rejected = 0;
         Instant oldest = null, watermark = null;
         Map<String, Long> reasons = new TreeMap<>();
-        Map<UUID, String> deathState = new HashMap<>();
-        for (UUID id : db.queryForList("select notice_id from civil_notice where tenant_id=? and (?::uuid[] is null or facility_ref = any(?::uuid[]))", UUID.class, t, fac, fac)) {
-            NoticeView v = view(p, id);
-            if (watermark == null || v.createdAt().isAfter(watermark)) watermark = v.createdAt();
-            if (!v.events().isEmpty() && (watermark == null || v.events().getLast().at().isAfter(watermark))) watermark = v.events().getLast().at();
-            if (v.supersededBy() != null) continue;
-            switch (v.state()) {
-                case "PREPARED" -> prepared++;
-                case "VALIDATED" -> validated++;
-                case "SEND_FAILED" -> failed++;
-                case "SENT" -> { pending++; Instant sent = v.events().getLast().at(); if (oldest == null || sent.isBefore(oldest)) oldest = sent; }
-                case "REGISTERED" -> registered++;
-                default -> { rejected++; reasons.merge(v.rejectionReason(), 1L, Long::sum); }
+        // Every notice with its latest step, in one pass. A corrected notice counts through the notice that replaced it.
+        String notices = "with last as (select distinct on (notice_id) notice_id,state,occurred_at from civil_notice_event where tenant_id=? order by notice_id,seq desc), c as (select n.notice_id,n.created_at,n.mortality_record_id,coalesce(l.state,'PREPARED') as state,l.occurred_at,"
+            + "exists(select 1 from civil_notice x where x.tenant_id=n.tenant_id and x.corrects_notice_id=n.notice_id) as superseded from civil_notice n left join last l on l.notice_id=n.notice_id where n.tenant_id=? and (?::uuid[] is null or n.facility_ref = any(?::uuid[]))) ";
+        for (var g : db.query(notices + "select state,superseded,count(*),min(occurred_at),greatest(max(created_at),max(occurred_at)) from c group by 1,2",
+                (rs, n) -> new Object[] { rs.getString(1), rs.getBoolean(2), rs.getLong(3), rs.getTimestamp(4), rs.getTimestamp(5).toInstant() }, t, t, fac, fac)) {
+            Instant at = (Instant) g[4]; long n = (Long) g[2];
+            if (watermark == null || at.isAfter(watermark)) watermark = at;
+            if ((Boolean) g[1]) continue;
+            switch ((String) g[0]) {
+                case "PREPARED" -> prepared = n;
+                case "VALIDATED" -> validated = n;
+                case "SEND_FAILED" -> failed = n;
+                case "SENT" -> { pending = n; oldest = ((java.sql.Timestamp) g[3]).toInstant(); }
+                case "REGISTERED" -> registered = n;
+                default -> rejected += n;
             }
-            if (v.mortalityRecordId() != null) deathState.put(v.mortalityRecordId(), v.state());
         }
-        long reported = db.queryForObject("select count(*) from mort_record r where r.tenant_id=? and (select o.outcome from mort_outcome o where o.tenant_id=r.tenant_id and o.record_id=r.record_id order by o.seq desc limit 1)='DIED'", Long.class, t);
-        List<UUID> died = db.queryForList("select r.record_id from mort_record r where r.tenant_id=? and (select o.outcome from mort_outcome o where o.tenant_id=r.tenant_id and o.record_id=r.record_id order by o.seq desc limit 1)='DIED'", UUID.class, t);
-        long notified = died.stream().filter(i -> deathState.containsKey(i) && Set.of("SENT", "REGISTERED", "REJECTED").contains(deathState.get(i))).count();
-        long regd = died.stream().filter(i -> "REGISTERED".equals(deathState.get(i))).count();
+        db.query(notices + "select (select e.ref from civil_notice_event e where e.tenant_id=? and e.notice_id=c.notice_id and e.state='REJECTED' order by e.seq limit 1),count(*) from c where not superseded and state not in ('PREPARED','VALIDATED','SEND_FAILED','SENT','REGISTERED') group by 1",
+            (org.springframework.jdbc.core.RowCallbackHandler) rs -> reasons.put(rs.getString(1), rs.getLong(2)), t, t, fac, fac, t);
+        long reported = db.queryForObject("with o as (select distinct on (record_id) record_id,outcome from mort_outcome where tenant_id=? order by record_id,seq desc) select count(*) from mort_record r join o on o.record_id=r.record_id where r.tenant_id=? and o.outcome='DIED'", Long.class, t, t);
+        // How far the latest notice of each established death has come.
+        long[] deaths = db.queryForObject(notices + ", o as (select distinct on (record_id) record_id,outcome from mort_outcome where tenant_id=? order by record_id,seq desc), d as (select distinct on (c.mortality_record_id) c.mortality_record_id as record_id,c.state from c where not superseded and c.mortality_record_id is not null order by c.mortality_record_id,c.created_at desc)"
+            + " select count(*) filter (where d.state in ('SENT','REGISTERED','REJECTED')),count(*) filter (where d.state='REGISTERED') from d join o on o.record_id=d.record_id join mort_record r on r.tenant_id=? and r.record_id=d.record_id where o.outcome='DIED'",
+            (rs, n) -> new long[] { rs.getLong(1), rs.getLong(2) }, t, t, fac, fac, t, t);
+        long notified = deaths[0], regd = deaths[1];
         Map<String, Long> raw = new LinkedHashMap<>();
         // Mortality records carry no facility, so death completeness is a tenant-wide figure: withheld (null, never zero) from a facility-scoped report.
         boolean noDenominator = reported == 0 || fac != null;

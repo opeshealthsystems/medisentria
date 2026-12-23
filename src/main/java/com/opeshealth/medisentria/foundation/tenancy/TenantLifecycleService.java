@@ -257,14 +257,21 @@ public class TenantLifecycleService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "TENANCY_REPORT", READ);
-        var all = db.queryForList("select request_id from tl_request where tenant_id=?", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i)).toList();
-        java.util.function.Function<String, Long> n = s -> all.stream().filter(v -> v.status().equals(s)).count();
-        var hours = all.stream().map(v -> v.timeline().stream().filter(e -> e.state().equals("ACTIVE")).findFirst().map(e -> (e.at().toEpochMilli() - v.createdAt().toEpochMilli()) / 3600000.0))
-            .flatMap(Optional::stream).toList();
-        Double mean = hours.isEmpty() ? null : Math.round(hours.stream().mapToDouble(Double::doubleValue).average().getAsDouble() * 100) / 100.0;
-        Instant watermark = all.stream().flatMap(v -> java.util.stream.Stream.concat(java.util.stream.Stream.of(v.createdAt()), v.timeline().stream().map(Event::at))).max(Comparator.naturalOrder()).orElse(null);
-        long suspendedWithContinuity = all.stream().filter(v -> v.status().equals("SUSPENDED") && v.continuityRef() != null).count();
-        return new Report(all.size(), n.apply("REQUESTED"), n.apply("VERIFIED"), n.apply("ACTIVE"), n.apply("SUSPENDED"), suspendedWithContinuity, n.apply("OFFBOARDED"), n.apply("REJECTED"),
-            mean, n.apply("REQUESTED") + n.apply("VERIFIED"), watermark);
+        UUID t = p.scope().tenantId();
+        Map<String, Long> n = new HashMap<>(); double[] hours = new double[2]; long[] continuity = new long[1]; Instant[] mark = new Instant[1];
+        db.query("select coalesce(l.state,'REQUESTED'),s.secondary_ref,r.created_at,a.at,m.at from tl_request r left join (select distinct on (request_id) request_id,state from tl_event where tenant_id=? and state<>'AMENDED' order by request_id,seq desc) l on l.request_id=r.request_id"
+            + " left join (select distinct on (request_id) request_id,secondary_ref from tl_event where tenant_id=? and state='SUSPENDED' order by request_id,seq desc) s on s.request_id=r.request_id"
+            + " left join (select distinct on (request_id) request_id,occurred_at as at from tl_event where tenant_id=? and state='ACTIVE' order by request_id,seq) a on a.request_id=r.request_id"
+            + " left join (select request_id,max(occurred_at) as at from tl_event where tenant_id=? group by request_id) m on m.request_id=r.request_id where r.tenant_id=?", (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                n.merge(rs.getString(1), 1L, Long::sum);
+                if (rs.getString(1).equals("SUSPENDED") && rs.getString(2) != null) continuity[0]++;
+                Instant created = rs.getTimestamp(3).toInstant();
+                if (rs.getTimestamp(4) != null) { hours[0] += (rs.getTimestamp(4).toInstant().toEpochMilli() - created.toEpochMilli()) / 3600000.0; hours[1]++; }
+                Instant at = rs.getTimestamp(5) == null || rs.getTimestamp(5).toInstant().isBefore(created) ? created : rs.getTimestamp(5).toInstant();
+                if (mark[0] == null || at.isAfter(mark[0])) mark[0] = at;
+            }, t, t, t, t, t);
+        java.util.function.ToLongFunction<String> of = x -> n.getOrDefault(x, 0L);
+        return new Report(n.values().stream().mapToLong(Long::longValue).sum(), of.applyAsLong("REQUESTED"), of.applyAsLong("VERIFIED"), of.applyAsLong("ACTIVE"), of.applyAsLong("SUSPENDED"), continuity[0], of.applyAsLong("OFFBOARDED"), of.applyAsLong("REJECTED"),
+            hours[1] == 0 ? null : Math.round(hours[0] / hours[1] * 100) / 100.0, of.applyAsLong("REQUESTED") + of.applyAsLong("VERIFIED"), mark[0]);
     }
 }

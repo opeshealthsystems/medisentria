@@ -193,13 +193,24 @@ public class LocalisationService {
     public Report report(Principal p) {
         gate.require(p, "LOC_REPORT_READ", READ);
         UUID t = p.scope().tenantId();
-        var all = db.queryForList("select release_id from loc_release where tenant_id=? order by created_at", UUID.class, t).stream().map(i -> view(t, i)).toList();
-        Map<String, List<ReleaseView>> byPolicy = new TreeMap<>();
+        // Two passes over the register, never one request per release: the texts of each release by language, then the releases with their latest state.
+        Map<UUID, Map<String, Set<String>>> texts = new HashMap<>(); Map<UUID, Integer> held = new HashMap<>();
+        db.query("select release_id,label_key,array_agg(distinct locale),count(*) from loc_label where tenant_id=? group by release_id,label_key", (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+            UUID id = rs.getObject(1, UUID.class);
+            texts.computeIfAbsent(id, k -> new HashMap<>()).put(rs.getString(2), Set.of((String[]) rs.getArray(3).getArray())); held.merge(id, rs.getInt(4), Integer::sum);
+        }, t);
+        Map<String, UUID> inForce = new HashMap<>();
+        db.query("select distinct on (r.policy_ref) r.policy_ref,e.release_id from loc_release_event e join loc_release r on r.tenant_id=e.tenant_id and r.release_id=e.release_id where e.tenant_id=? and e.state='ACTIVE' order by r.policy_ref,e.seq desc",
+            (org.springframework.jdbc.core.RowCallbackHandler) rs -> inForce.put(rs.getString(1), rs.getObject(2, UUID.class)), t);
+        List<Row> all = db.query("select r.release_id,r.policy_ref,r.version,(select e.state from loc_release_event e where e.tenant_id=r.tenant_id and e.release_id=r.release_id order by e.seq desc limit 1) from loc_release r where r.tenant_id=? order by r.created_at", (rs, n) -> {
+            UUID id = rs.getObject(1, UUID.class); String status = LocalisationRules.status(rs.getString(4));
+            return new Row(rs.getString(2), rs.getString(3), status, "ACTIVE".equals(status) && id.equals(inForce.get(rs.getString(2))), held.getOrDefault(id, 0), LocalisationRules.missingTranslations(texts.getOrDefault(id, Map.of())).size());
+        }, t);
+        Map<String, List<Row>> byPolicy = new TreeMap<>();
         for (var v : all) byPolicy.computeIfAbsent(v.policyRef(), k -> new ArrayList<>()).add(v);
-        long withoutActive = byPolicy.values().stream().filter(l -> l.stream().noneMatch(ReleaseView::current)).count();
-        long drifted = byPolicy.values().stream().filter(l -> l.stream().anyMatch(ReleaseView::current) && !l.getLast().current()).count();
-        return new Report(all.size(), all.stream().filter(ReleaseView::current).count(), all.stream().filter(v -> "SUBMITTED".equals(v.status())).count(),
-            all.stream().filter(v -> "APPROVED".equals(v.status())).count(), all.stream().mapToLong(v -> v.missingTranslations().size()).sum(), withoutActive, drifted,
-            all.stream().map(v -> new Row(v.policyRef(), v.version(), v.status(), v.current(), v.labels().size(), v.missingTranslations().size())).toList());
+        long withoutActive = byPolicy.values().stream().filter(l -> l.stream().noneMatch(Row::current)).count();
+        long drifted = byPolicy.values().stream().filter(l -> l.stream().anyMatch(Row::current) && !l.getLast().current()).count();
+        return new Report(all.size(), all.stream().filter(Row::current).count(), all.stream().filter(v -> "SUBMITTED".equals(v.status())).count(),
+            all.stream().filter(v -> "APPROVED".equals(v.status())).count(), all.stream().mapToLong(Row::missingTranslations).sum(), withoutActive, drifted, all);
     }
 }

@@ -4,6 +4,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api, downloadCsv } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar, CheckboxField, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote } from '../components/OpsBoard';
+import { personText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -41,7 +44,9 @@ export function ConsentWorkspace() {
   };
   return (
     <Page areaKey="governanceConsent" kind="workspace" title={t('nav.governanceConsent')} description={t('desc.governanceConsent')}>
-      <Notice kind="info" role="note">{t('igSourceNote')}</Notice>
+      <ReportBoard<Rep> areaKey="governanceConsent" charts={(r) => [
+        { title: t('opsPoliciesByState'), rows: [{ label: t('igstate.DRAFT'), value: r.draft, tone: 'wait' }, { label: t('igstate.ACTIVE'), value: r.active, tone: 'ok' }, { label: t('igstate.SUSPENDED'), value: r.suspended, tone: 'act' }, { label: t('igstate.RETIRED'), value: r.retired }] },
+        { title: t('opsPeople'), rows: [{ label: t('igRepConsents'), value: r.consents }, { label: t('igRepWithdrawn'), value: r.withdrawn, tone: 'wait' }, { label: t('igRepRightsOpen'), value: r.rightsOpen, tone: 'act' }, { label: t('igRepRightsDecided'), value: r.rightsDecided, tone: 'ok' }] }]} />
       <Section title={t('igList')}>
         <FilterBar>
           <Field label={t('status')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t('igAny')}</option>{['DRAFT', 'ACTIVE', 'SUSPENDED', 'RETIRED'].map((s) => <option key={s} value={s}>{t(`igstate.${s}` as Key)}</option>)}</select>}</Field>
@@ -51,11 +56,11 @@ export function ConsentWorkspace() {
           const shown = rows.filter((x) => (!status || x.status === status) && (!search || `${x.policyRef} ${x.purposeCode} ${x.controllerRef}`.toLowerCase().includes(search.toLowerCase())));
           return shown.length === 0 ? <p className="muted">{t('igNone')}</p> : (
             <Table paged caption={t('igList')} head={[t('igPolicyRef'), t('igVersion'), t('igPurpose'), t('igBasis'), t('status'), t('actions')]}
-              rows={shown.map((x) => [x.policyRef, String(x.version), x.purposeCode, t(`igbasis.${x.legalBasis}` as Key), <State key="s" s={x.status} />, <Link key={x.policyId} className="btn small" to={paths.record('governanceConsent', x.policyId)}>{t('openRecord')}</Link>])} />);
+              rows={shown.map((x) => [readable(x.policyRef), String(x.version), readable(x.purposeCode), t(`igbasis.${x.legalBasis}` as Key), <State key="s" s={x.status} />, <Link key={x.policyId} className="btn small" to={paths.record('governanceConsent', x.policyId)}>{t('openRecord')}</Link>])} />);
         }}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
       {can('governance.consent.register') && (
-        <Section title={t('igRegister')}>
+        <Entry title={t('igRegister')}>
           <p className="muted">{t('igRegisterHelp')}</p>
           <Form busy={create.busy} submitLabel={t('igRegisterDo')} onSubmit={submit}>
             <Field label={t('igPolicyRef')}>{(id) => <input id={id} value={f.policyRef} pattern={CODE} onChange={(e) => setF({ ...f, policyRef: e.target.value })} required />}</Field>
@@ -69,7 +74,8 @@ export function ConsentWorkspace() {
             <Field label={t('igRecipient')}>{(id) => <input id={id} value={f.recipientRef} pattern={REF} onChange={(e) => setF({ ...f, recipientRef: e.target.value })} required />}</Field>
             <Field label={t('igRetention')}>{(id) => <input id={id} value={f.retentionPolicy} pattern={CODE} onChange={(e) => setF({ ...f, retentionPolicy: e.target.value })} required />}</Field>
           </Form>{create.status}
-        </Section>)}
+        </Entry>)}
+      <PageNote>{t('igSourceNote')}</PageNote>
     </Page>
   );
 }
@@ -94,19 +100,18 @@ export function ConsentRecordPage({ id }: { id?: string }) {
     <Page areaKey="governanceConsent" kind="record" title={t('recordTitle', { area: t('nav.governanceConsent') })} recordLabel={v ? `${v.policyRef} v${v.version}` : undefined}>
       <Async load={load}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.policyRef} · ${t('igVersion')} ${v.version}`}>
-          <Notice kind="info" role="note">{t('igSourceNote')}</Notice>
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><State s={v.status} /></dd>
-            <dt>{t('igPurpose')}</dt><dd>{v.purposeCode}</dd>
-            <dt>{t('igController')}</dt><dd>{v.controllerRef}</dd>
-            <dt>{t('igBasis')}</dt><dd>{t(`igbasis.${v.legalBasis}` as Key)}{v.statutoryRef ? ` · ${v.statutoryRef}` : ''}</dd>
-            <dt>{t('igStatuteRequired')}</dt><dd>{v.statutoryRequired ? t('igYes') : t('igNo')}</dd>
-            <dt>{t('igScope')}</dt><dd>{v.scopeRef}</dd>
-            <dt>{t('igRecipient')}</dt><dd>{v.recipientRef}</dd>
-            <dt>{t('igRetention')}</dt><dd>{v.retentionPolicy}</dd>
-            <dt>{t('igApproval')}</dt><dd>{v.approvalRef ?? t('igNotYet')}</dd>
-            <dt>{t('igCreatedBy')}</dt><dd>{v.createdBy} · {when(v.createdAt, lang)}</dd>
+        <Section title={`${readable(v.policyRef)} · ${t('igVersion')} ${v.version}`}>
+          <dl className="facts across">
+            <div><dt>{t('status')}</dt><dd><State s={v.status} /></dd></div>
+            <div><dt>{t('igPurpose')}</dt><dd>{readable(v.purposeCode)}</dd></div>
+            <div><dt>{t('igController')}</dt><dd>{readable(v.controllerRef)}</dd></div>
+            <div><dt>{t('igBasis')}</dt><dd>{t(`igbasis.${v.legalBasis}` as Key)}{v.statutoryRef ? ` · ${v.statutoryRef}` : ''}</dd></div>
+            <div><dt>{t('igStatuteRequired')}</dt><dd>{v.statutoryRequired ? t('igYes') : t('igNo')}</dd></div>
+            <div><dt>{t('igScope')}</dt><dd>{v.scopeRef}</dd></div>
+            <div><dt>{t('igRecipient')}</dt><dd>{readable(v.recipientRef)}</dd></div>
+            <div><dt>{t('igRetention')}</dt><dd>{v.retentionPolicy}</dd></div>
+            <div><dt>{t('igApproval')}</dt><dd>{v.approvalRef ?? t('igNotYet')}</dd></div>
+            <div><dt>{t('igCreatedBy')}</dt><dd>{personText(v.createdBy)} · {when(v.createdAt, lang)}</dd></div>
           </dl>
           {reviewer && v.status !== 'RETIRED' && (<>
             <Field label={t('igReference')} hint={t('igReviewHint')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern={REF} />}</Field>
@@ -115,6 +120,7 @@ export function ConsentRecordPage({ id }: { id?: string }) {
               {v.status === 'ACTIVE' && <ConfirmButton label={t('igSuspend')} disabled={!ref || act.busy} onConfirm={() => run('state', { state: 'SUSPENDED', approvalRef: ref })} />}
               <ConfirmButton label={t('igRetire')} disabled={!ref || act.busy} onConfirm={() => run('state', { state: 'RETIRED', approvalRef: ref })} />
             </div></>)}
+          <p className="muted">{t('igSourceNote')}</p>
           {act.status}
         </Section>
         <Section title={t('igConsents')}>

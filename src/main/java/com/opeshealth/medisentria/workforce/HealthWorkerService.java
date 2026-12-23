@@ -191,17 +191,28 @@ public class HealthWorkerService {
         UUID t = p.scope().tenantId();
         LocalDate today = LocalDate.now();
         int d = HealthWorkerRules.EXPIRING_DAYS;
-        var all = db.queryForList("select worker_id from hw_worker where tenant_id=?", UUID.class, t).stream().map(i -> view(p, i)).toList();
-        long invited = all.stream().filter(v -> v.status().equals("INVITED")).count(), verified = all.stream().filter(v -> v.status().equals("VERIFIED")).count(),
-            active = all.stream().filter(v -> v.status().equals("ACTIVE")).count(), revoked = all.stream().filter(v -> v.status().equals("REVOKED")).count();
-        var current = all.stream().filter(v -> !v.status().equals("REVOKED")).toList();
-        long expired = current.stream().filter(v -> v.licenceStatus().equals("EXPIRED")).count(), licRev = current.stream().filter(v -> v.licenceStatus().equals("REVOKED")).count();
-        long expiring = current.stream().filter(v -> v.licenceStatus().equals("VALID") && HealthWorkerRules.expiringWithin(v.licenceExpiry(), today, d)).count();
-        long activeInvalid = current.stream().filter(v -> v.status().equals("ACTIVE") && !v.licenceStatus().equals("VALID")).count();
-        long asgExpiring = current.stream().filter(v -> v.status().equals("ACTIVE") && HealthWorkerRules.expiringWithin(v.assignmentEnd(), today, d)).count();
-        long asgLapsed = current.stream().filter(v -> v.status().equals("ACTIVE") && v.assignmentEnd() != null && v.assignmentEnd().isBefore(today)).count();
-        var wm = db.query("select greatest((select max(occurred_at) from hw_event where tenant_id=?),(select max(created_at) from hw_worker where tenant_id=?))", (rs, n) -> rs.getTimestamp(1), t, t);
+        long[] n = new long[11];
+        // One row per worker, read in a single pass, judged by the same rules as a single record.
+        db.query("select v.licence_expiry,v.worker_id is not null,coalesce(x.licence_revoked>v.seq,false),g.assignment_end,g.worker_id is not null,coalesce(x.revoked,false) from hw_worker w"
+            + " left join (select distinct on (worker_id) worker_id,licence_expiry,seq from hw_event where tenant_id=? and kind='VERIFIED' order by worker_id,seq desc) v on v.worker_id=w.worker_id"
+            + " left join (select distinct on (worker_id) worker_id,assignment_end from hw_event where tenant_id=? and kind='SCOPE_GRANTED' order by worker_id,seq desc) g on g.worker_id=w.worker_id"
+            + " left join (select worker_id,max(seq) filter (where kind='LICENCE_REVOKED') as licence_revoked,bool_or(kind='REVOKED') as revoked from hw_event where tenant_id=? and kind in ('LICENCE_REVOKED','REVOKED') group by worker_id) x on x.worker_id=w.worker_id"
+            + " where w.tenant_id=?", (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                LocalDate expiry = date(rs.getDate(1)), end = date(rs.getDate(4)); boolean ver = rs.getBoolean(2);
+                n[0]++;
+                if (rs.getBoolean(6)) { n[4]++; return; }
+                boolean active = rs.getBoolean(5);
+                String lic = HealthWorkerRules.licenceStatus(ver, rs.getBoolean(3), expiry, today);
+                n[active ? 3 : ver ? 2 : 1]++;
+                if (lic.equals("EXPIRED")) n[5]++;
+                if (lic.equals("REVOKED")) n[6]++;
+                if (lic.equals("VALID") && HealthWorkerRules.expiringWithin(expiry, today, d)) n[7]++;
+                if (active && !lic.equals("VALID")) n[8]++;
+                if (active && HealthWorkerRules.expiringWithin(end, today, d)) n[9]++;
+                if (active && end != null && end.isBefore(today)) n[10]++;
+            }, t, t, t, t);
+        var wm = db.query("select greatest((select max(occurred_at) from hw_event where tenant_id=?),(select max(created_at) from hw_worker where tenant_id=?))", (rs, i) -> rs.getTimestamp(1), t, t);
         Instant watermark = wm.isEmpty() || wm.getFirst() == null ? null : wm.getFirst().toInstant();
-        return new Report(all.size(), invited, verified, active, revoked, expired, licRev, expiring, activeInvalid, asgExpiring, asgLapsed, d, watermark);
+        return new Report(n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[9], n[10], d, watermark);
     }
 }

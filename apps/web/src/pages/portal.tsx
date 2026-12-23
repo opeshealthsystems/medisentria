@@ -20,6 +20,8 @@ const P = '/integrations/developer-portal';
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const tone = (s: string) => (['APPROVED', 'SANDBOX_ACTIVE'].includes(s) ? 'success' : ['REVOKED', 'REJECTED'].includes(s) ? 'danger' : 'info') as 'success' | 'danger' | 'info';
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`ptst.${s}` as Key)} tone={tone(s)} />; }
+/** The report counts by environment and state together ("LIVE PENDING"). */
+const clientState = (t: ReturnType<typeof useSession>['t'], k: string) => { const [env, st] = k.split(' '); return st ? `${t(`ptenv.${env}` as Key)} · ${t(`ptst.${st}` as Key)}` : t(`ptst.${env}` as Key); };
 const SANDBOX = ['sandbox.read', 'sandbox.write'];
 const LIVE = ['exchange.send', 'exchange.receive', 'report.read'];
 
@@ -39,7 +41,7 @@ export function PortalWorkspace() {
   return (
     <Page areaKey="integrationsPortal" kind="workspace" title={t('nav.integrationsPortal')} description={t('desc.integrationsPortal')}>
       <ReportBoard<Rep> areaKey="integrationsPortal" charts={(r) => [
-        { title: t('opsClientsByState'), empty: t('ptNone'), rows: barsOf(r.clientsByState, (k) => t(`ptst.${k}` as Key), (k) => (k === 'PENDING' ? 'wait' : ['REVOKED', 'REJECTED'].includes(k) ? 'act' : 'ok')) },
+        { title: t('opsClientsByState'), empty: t('ptNone'), rows: barsOf(r.clientsByState, (k) => clientState(t, k), (k) => (k.endsWith('PENDING') ? 'wait' : /REVOKED|REJECTED/.test(k) ? 'act' : 'ok')) },
         { title: t('ptUsage'), empty: t('opsNoCalls'), rows: barsOf(r.usageByOutcome, (k) => t(`ptu.${k}` as Key), (k) => (k === 'ALLOWED' ? 'ok' : 'act')) },
         { title: t('ptReadiness'), rows: barsOf(r.liveReadiness, (k) => t(`ptr.${k}` as Key)) }]} />
       <Section title={t('ptClients')}>
@@ -117,7 +119,7 @@ export function PortalReports() {
     <Page areaKey="integrationsPortal" kind="reports" title={t('reportsTitle', { area: t('nav.integrationsPortal') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('ptReadiness')}><Table caption={t('ptReadiness')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.liveReadiness ?? {}).map(([k, n]) => [t(`ptr.${k}` as Key), String(n)])} /></Section>
-        <Section title={t('ptClients')}><Table caption={t('ptClients')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.clientsByState ?? {}).map(([k, n]) => [t(`ptst.${k}` as Key), String(n)])} /></Section>
+        <Section title={t('ptClients')}><Table caption={t('ptClients')} head={[t('status'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.clientsByState ?? {}).map(([k, n]) => [clientState(t, k), String(n)])} /></Section>
         <Section title={t('ptUsage')}><Table caption={t('ptUsage')} head={[t('ptOutcome'), t('sumCount')]} numeric={[1]} rows={Object.entries(x.usageByOutcome ?? {}).map(([k, n]) => [t(`ptu.${k}` as Key), String(n)])} /></Section>
       </>)}</Async>
       {r.data && <ReportExport path={`${P}/report/export`} filename="developer-portal-report.csv" />}

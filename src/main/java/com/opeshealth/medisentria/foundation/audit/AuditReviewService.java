@@ -30,4 +30,10 @@ public class AuditReviewService {
         gate.require(p, "AUDIT_COVERAGE", REVIEW);
         return audit.coverage(p.scope());
     }
+
+    @Transactional(readOnly = false)
+    public AuditService.Figures figures(Principal p) {
+        gate.require(p, "AUDIT_COVERAGE", REVIEW);
+        return audit.figures(p.scope());
+    }
 }

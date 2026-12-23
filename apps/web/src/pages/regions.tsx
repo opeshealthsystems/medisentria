@@ -7,6 +7,9 @@ import { ListFilters, useListFilters } from '../components/ListFilters';
 import { usePagedList } from '../components/usePagedList';
 import { DataExport } from '../components/DataExport';
 import { HeldRows } from '../components/HeldRows';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard } from '../components/OpsBoard';
+import { dayText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
@@ -26,7 +29,7 @@ const VERSION_STATUSES = ['DRAFT', 'PUBLISHED'] as const;
 export function RegionsWorkspace() {
   const { t, lang, can, profile } = useSession();
   const filters = useListFilters(VERSION_STATUSES);
-  const versions = usePagedList<Version>(`/geography/versions${filters.query}`);
+  const versions = usePagedList<Version>(`/geography/versions${filters.query}`, 15);
   const imp = useAction(); const look = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ country: '', authority: '', effective: '', units: '' });
@@ -44,22 +47,12 @@ export function RegionsWorkspace() {
   };
   return (
     <Page areaKey="regions" kind="workspace" title={t('nav.regions')} description={t('desc.regions')}>
-      {can('administrative-areas.import') && (
-        <Section title={t('regImport')}>
-          <Form busy={imp.busy} submitLabel={t('regImport')} onSubmit={doImport}>
-            <Field label={t('regCountry')}>{(id) => <input id={id} value={f.country || profile.countryCode} onChange={set('country')} required maxLength={2} />}</Field>
-            <Field label={t('regAuthority')}>{(id) => <input id={id} value={f.authority} onChange={set('authority')} required />}</Field>
-            <Field label={t('regEffective')}>{(id) => <input id={id} type="date" value={f.effective} onChange={set('effective')} required />}</Field>
-            <Field label={t('regUnits')}>{(id) => <textarea id={id} rows={6} value={f.units} onChange={set('units')} required placeholder={t('regUnitsExample')} />}</Field>
-          </Form>
-          {imp.status}
-        </Section>
-      )}
+      <ReportBoard<Report> areaKey="regions" charts={(r) => [{ title: t('opsUnitsByVersion'), rows: (r.versions ?? []).map((v) => ({ label: `${readable(v.authorityRef)} · ${dayText(v.effectiveFrom, lang)}`, value: v.unitCount, tone: v.status === 'PUBLISHED' ? 'ok' as const : undefined })) }]} />
       <Section title={t('versions')}>
         <ListFilters filters={filters} statusText={(x) => label(STATE_LABELS, x, lang)} searchLabel={t('regFilterSearch')} dateHint={t('lfDateEffective')} />
         <Async load={versions}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'none')}</p> : (
           <Table paged caption={t('versions')} head={[t('regAuthority'), t('regEffective'), t('status'), t('actions')]}
-            rows={rows.map((v) => [v.authorityRef, v.effectiveFrom, <StatusBadge key="s" text={label(STATE_LABELS, v.status, lang)} tone={toneOf(v.status)} />,
+            rows={rows.map((v) => [<span key="a" title={v.authorityRef}>{readable(v.authorityRef)}</span>, dayText(v.effectiveFrom, lang), <StatusBadge key="s" text={label(STATE_LABELS, v.status, lang)} tone={toneOf(v.status)} />,
               <Link key={v.versionId} className="btn small" to={paths.record('regions', v.versionId)}>{t('openRecord')}</Link>])} />
         )}</Async>
         <Pager list={versions} count={versions.data?.length ?? 0} />
@@ -70,8 +63,19 @@ export function RegionsWorkspace() {
         </Form>
         {look.status}
         {can('administrative-areas.report.read') && <p><Link className="btn small" to={paths.reports('regions')}>{t('dxGo')}</Link></p>}
-        <Table caption={t('regAsOf')} head={[t('colLevel'), t('csCode'), t('colName'), t('colParent')]} rows={units.map((u) => [levelName(u.level, lang), u.code, u.name, u.parentCode ?? ''])} />
+        {units.length > 0 && <Table caption={t('regAsOf')} head={[t('colLevel'), t('csCode'), t('colName'), t('colParent')]} rows={units.map((u) => [levelName(u.level, lang), u.code, u.name, u.parentCode ?? ''])} />}
       </Section>
+      {can('administrative-areas.import') && (
+        <Entry title={t('opsNewVersion')} open={!can('administrative-areas.read')}>
+          <Form busy={imp.busy} submitLabel={t('regImport')} onSubmit={doImport}>
+            <Field label={t('regCountry')}>{(id) => <input id={id} value={f.country || profile.countryCode} onChange={set('country')} required maxLength={2} />}</Field>
+            <Field label={t('regAuthority')}>{(id) => <input id={id} value={f.authority} onChange={set('authority')} required />}</Field>
+            <Field label={t('regEffective')}>{(id) => <input id={id} type="date" value={f.effective} onChange={set('effective')} required />}</Field>
+            <Field label={t('regUnits')}>{(id) => <textarea id={id} rows={6} value={f.units} onChange={set('units')} required placeholder={t('regUnitsExample')} />}</Field>
+          </Form>
+          {imp.status}
+        </Entry>
+      )}
     </Page>
   );
 }
@@ -88,17 +92,12 @@ export function RegionsRecord({ id }: { id?: string }) {
       <Async load={ver}>{() => null}</Async>
       {v && (
         <Section title={t('versions')}>
-          <dl className="facts">
-            <dt>{t('regAuthority')}</dt><dd>{v.authorityRef}</dd><dt>{t('regCountry')}</dt><dd>{v.countryCode}</dd>
-            <dt>{t('regEffective')}</dt><dd>{v.effectiveFrom}</dd><dt>{t('status')}</dt><dd><StatusBadge text={label(STATE_LABELS, v.status, lang)} tone={toneOf(v.status)} /></dd>
+          <dl className="facts across">
+            <div><dt>{t('regAuthority')}</dt><dd>{readable(v.authorityRef)}</dd></div><div><dt>{t('regCountry')}</dt><dd>{v.countryCode}</dd></div>
+            <div><dt>{t('regEffective')}</dt><dd>{dayText(v.effectiveFrom, lang)}</dd></div><div><dt>{t('status')}</dt><dd><StatusBadge text={label(STATE_LABELS, v.status, lang)} tone={toneOf(v.status)} /></dd></div>
           </dl>
         </Section>
       )}
-      {v && <HeldRows<Unit> title={t('regHeld')} path={`/geography/versions/${encodeURIComponent(v.versionId)}/units`} head={[t('regUnitCode'), t('regUnitName'), t('regUnitLevel'), t('regUnitParent'), t('regUnitFrom'), t('regUnitTo')]}
-        row={(u) => [u.code, u.name, levelName(u.level, lang), u.parentCode ?? '—', u.validFrom ?? '—', u.validTo ?? '—']} />}
-      <Section title={t('regCompare')}>
-        <Async load={diff}>{(d) => <><p>{t('added')}: {(d.added ?? []).join(', ') || '–'}</p><p>{t('removed')}: {(d.removed ?? []).join(', ') || '–'}</p><p>{t('changed')}: {(d.changed ?? []).join(', ') || '–'}</p></>}</Async>
-      </Section>
       {v && v.status !== 'PUBLISHED' && can('administrative-areas.publish') && (
         <Section title={t('regPublish')}>
           <Form busy={pub.busy} submitLabel={t('regPublish')} onSubmit={async () => { await pub.run(() => api('POST', `/geography/versions/${encodeURIComponent(v.versionId)}/publication`, { approvalRef: approval })); ver.reload(); }}>
@@ -107,6 +106,11 @@ export function RegionsRecord({ id }: { id?: string }) {
           {pub.status}
         </Section>
       )}
+      {v && <HeldRows<Unit> title={t('regHeld')} path={`/geography/versions/${encodeURIComponent(v.versionId)}/units`} head={[t('regUnitCode'), t('regUnitName'), t('regUnitLevel'), t('regUnitParent'), t('regUnitFrom'), t('regUnitTo')]}
+        row={(u) => [u.code, u.name, levelName(u.level, lang), u.parentCode ?? '—', u.validFrom ?? '—', u.validTo ?? '—']} />}
+      <Section title={t('regCompare')}>
+        <Async load={diff}>{(d) => <><p>{t('added')}: {(d.added ?? []).join(', ') || '–'}</p><p>{t('removed')}: {(d.removed ?? []).join(', ') || '–'}</p><p>{t('changed')}: {(d.changed ?? []).join(', ') || '–'}</p></>}</Async>
+      </Section>
     </Page>
   );
 }

@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote, barsOf } from '../components/OpsBoard';
+import { readable, personText } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
@@ -24,9 +27,9 @@ export function CommsWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const tpls = usePagedList<Template>(can('administration.notifications.read') ? `${N}/templates` : null);
-  const msgs = usePagedList<Message>(can('administration.notifications.read') ? `${N}/messages` : null);
-  const inbox = usePagedList<Message>(can('administration.notifications.acknowledge') ? `${N}/inbox?lang=${lang}` : null);
+  const tpls = usePagedList<Template>(can('administration.notifications.read') ? `${N}/templates` : null, 10);
+  const msgs = usePagedList<Message>(can('administration.notifications.read') ? `${N}/messages` : null, 15);
+  const inbox = usePagedList<Message>(can('administration.notifications.acknowledge') ? `${N}/inbox?lang=${lang}` : null, 10);
   const propose = useAction(); const decide = useAction(); const consent = useAction(); const queue = useAction(); const ack = useAction();
   const [tf, setTf] = useState({ templateKey: '', version: '1', channelClass: 'PUBLIC', bodyEn: '', bodyFr: '' });
   const [approval, setApproval] = useState('');
@@ -44,7 +47,9 @@ export function CommsWorkspace() {
   const doAck = async (id: string) => { const v = await ack.run(() => api<Message>('POST', `${N}/messages/${id}/acknowledgement`, {})); if (v) inbox.reload(); };
   return (
     <Page areaKey="notificationsAdmin" kind="workspace" title={t('nav.notificationsAdmin')} description={t('desc.notificationsAdmin')}>
-      <Notice kind="info" role="note">{t('ntTestRoute')}</Notice>
+      <ReportBoard<Rep> areaKey="notificationsAdmin" charts={(r) => [
+        { title: t('opsMessagesByState'), empty: t('ntNone'), rows: barsOf(r.byState, (k) => t(`ntst.${k}` as Key), (k) => (k === 'ACKNOWLEDGED' ? 'ok' : ['FAILED', 'FAILED_FINAL', 'EXPIRED', 'ESCALATED'].includes(k) ? 'act' : undefined)) },
+        { title: t('opsAnswers'), rows: [{ label: t('ntOnTime'), value: r.acknowledgedOnTime, tone: 'ok' }, { label: t('ntLate'), value: r.acknowledgedLate, tone: 'wait' }, { label: t('ntOverdue'), value: r.overdueUnacknowledged, tone: 'act' }] }]} />
       {can('administration.notifications.acknowledge') && (
         <Section title={t('ntInbox')}>
           <Async load={inbox}>{(rows) => rows.length === 0 ? <p className="muted">{t('ntNone')}</p> : (
@@ -52,29 +57,26 @@ export function CommsWorkspace() {
               rows={rows.map((m) => [m.body, <State key="s" s={m.state} />, ['SENT', 'DELIVERED', 'ESCALATED'].includes(m.state) ? <button key="a" className="btn small" disabled={ack.busy} onClick={() => doAck(m.messageId)}>{t('ntAck')}</button> : ''])} paged />
           )}</Async><Pager list={inbox} count={inbox.data?.length ?? 0} />{ack.status}
         </Section>)}
-      {can('administration.notifications.propose') && (
-        <Section title={t('ntPropose')}>
-          <p className="muted">{t('ntProposeHelp')}</p>
-          <Form busy={propose.busy} submitLabel={t('ntProposeDo')} onSubmit={doPropose}>
-            <Field label={t('ntKey')}>{(id) => <input id={id} value={tf.templateKey} onChange={(e) => setTf({ ...tf, templateKey: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
-            <Field label={t('ntVersion')}>{(id) => <input id={id} type="number" min={1} value={tf.version} onChange={(e) => setTf({ ...tf, version: e.target.value })} required />}</Field>
-            <Field label={t('ntClass')}>{(id) => <select id={id} value={tf.channelClass} onChange={(e) => setTf({ ...tf, channelClass: e.target.value })}><option value="PUBLIC">{t('ntClassPUBLIC')}</option><option value="SECURE">{t('ntClassSECURE')}</option></select>}</Field>
-            <Field label={t('ntBodyEn')}>{(id) => <textarea id={id} rows={2} value={tf.bodyEn} onChange={(e) => setTf({ ...tf, bodyEn: e.target.value })} required maxLength={480} />}</Field>
-            <Field label={t('ntBodyFr')}>{(id) => <textarea id={id} rows={2} value={tf.bodyFr} onChange={(e) => setTf({ ...tf, bodyFr: e.target.value })} required maxLength={480} />}</Field>
-          </Form>{propose.status}
+      {can('administration.notifications.read') && (
+        <Section title={t('ntMessages')}>
+          <Async load={msgs}>{(rows) => rows.length === 0 ? <p className="muted">{t('ntNone')}</p> : (
+            <Table caption={t('ntMessages')} head={[t('ntRecipient'), t('ntChannel'), t('ntExpires'), t('status'), t('actions')]}
+              rows={rows.map((m) => [personText(m.recipientRef), t(`ntch.${m.channel}` as Key), when(m.expiresAt, lang), <State key="s" s={m.state} />, <Link key={m.messageId} className="btn small" to={paths.record('notificationsAdmin', m.messageId)}>{t('openRecord')}</Link>])} paged />
+          )}</Async>
+          <Pager list={msgs} count={msgs.data?.length ?? 0} />
         </Section>)}
       {can('administration.notifications.read') && (
         <Section title={t('ntTemplates')}>
           {can('administration.notifications.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
           <Async load={tpls}>{(rows) => rows.length === 0 ? <p className="muted">{t('ntNone')}</p> : (
-            <Table paged caption={t('ntTemplates')} head={[t('ntKey'), t('ntClass'), t('ntBodyEn'), t('status'), t('actions')]}
-              rows={rows.map((x) => [`${x.templateKey} v${x.version}`, t(`ntClass${x.channelClass}` as Key), x.bodyEn, <State key="s" s={x.state} />,
+            <Table paged caption={t('ntTemplates')} head={[t('ntKey'), t('ntClass'), t('ntBody'), t('status'), t('actions')]}
+              rows={rows.map((x) => [`${readable(x.templateKey)} v${x.version}`, t(`ntClass${x.channelClass}` as Key), lang === 'fr' ? x.bodyFr : x.bodyEn, <State key="s" s={x.state} />,
                 x.state === 'PROPOSED' && can('administration.notifications.decide') ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.templateId, 'APPROVE')}>{t('approve')}</button>
                   <button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(x.templateId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
           )}</Async><Pager list={tpls} count={tpls.data?.length ?? 0} />{decide.status}
         </Section>)}
       {can('administration.notifications.operate') && (<>
-        <Section title={t('ntConsent')}>
+        <Entry title={t('ntConsent')}>
           <p className="muted">{t('ntConsentHelp')}</p>
           <Form busy={consent.busy} submitLabel={t('ntConsentDo')} onSubmit={doConsent}>
             <Field label={t('ntRecipient')}>{(id) => <input id={id} value={cf.recipientRef} onChange={(e) => setCf({ ...cf, recipientRef: e.target.value })} required pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>
@@ -82,8 +84,8 @@ export function CommsWorkspace() {
             <Field label={t('ntConsentState')}>{(id) => <select id={id} value={cf.state} onChange={(e) => setCf({ ...cf, state: e.target.value })}><option value="GRANTED">{t('ntGranted')}</option><option value="WITHDRAWN">{t('ntWithdrawn')}</option></select>}</Field>
             <Field label={t('ntEvidence')}>{(id) => <input id={id} value={cf.evidenceRef} onChange={(e) => setCf({ ...cf, evidenceRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
           </Form>{consent.status}
-        </Section>
-        <Section title={t('ntQueue')}>
+        </Entry>
+        <Entry title={t('ntQueue')}>
           <Async load={tpls}>{(rows) => (
             <Form busy={queue.busy} submitLabel={t('ntQueueDo')} onSubmit={doQueue}>
               <Field label={t('ntTemplate')}>{(id) => <select id={id} value={qf.templateId} onChange={(e) => setQf({ ...qf, templateId: e.target.value })} required><option value="">—</option>{rows.filter((x) => x.state === 'APPROVED').map((x) => <option key={x.templateId} value={x.templateId}>{x.templateKey} v{x.version}</option>)}</select>}</Field>
@@ -94,15 +96,19 @@ export function CommsWorkspace() {
               <Field label={t('ntAckBy')}>{(id) => <input id={id} type="datetime-local" value={qf.ackBy} onChange={(e) => setQf({ ...qf, ackBy: e.target.value })} />}</Field>
               <Field label={t('ntParams')}>{(id) => <textarea id={id} rows={2} value={qf.lines} onChange={(e) => setQf({ ...qf, lines: e.target.value })} />}</Field>
             </Form>)}</Async>{queue.status}
-        </Section></>)}
-      {can('administration.notifications.read') && (
-        <Section title={t('ntMessages')}>
-          <Async load={msgs}>{(rows) => rows.length === 0 ? <p className="muted">{t('ntNone')}</p> : (
-            <Table caption={t('ntMessages')} head={[t('ntRecipient'), t('ntChannel'), t('ntExpires'), t('status'), t('actions')]}
-              rows={rows.map((m) => [m.recipientRef, t(`ntch.${m.channel}` as Key), when(m.expiresAt, lang), <State key="s" s={m.state} />, <Link key={m.messageId} className="btn small" to={paths.record('notificationsAdmin', m.messageId)}>{t('openRecord')}</Link>])} paged />
-          )}</Async>
-          <Pager list={msgs} count={msgs.data?.length ?? 0} />
-        </Section>)}
+        </Entry></>)}
+      {can('administration.notifications.propose') && (
+        <Entry title={t('ntPropose')}>
+          <p className="muted">{t('ntProposeHelp')}</p>
+          <Form busy={propose.busy} submitLabel={t('ntProposeDo')} onSubmit={doPropose}>
+            <Field label={t('ntKey')}>{(id) => <input id={id} value={tf.templateKey} onChange={(e) => setTf({ ...tf, templateKey: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
+            <Field label={t('ntVersion')}>{(id) => <input id={id} type="number" min={1} value={tf.version} onChange={(e) => setTf({ ...tf, version: e.target.value })} required />}</Field>
+            <Field label={t('ntClass')}>{(id) => <select id={id} value={tf.channelClass} onChange={(e) => setTf({ ...tf, channelClass: e.target.value })}><option value="PUBLIC">{t('ntClassPUBLIC')}</option><option value="SECURE">{t('ntClassSECURE')}</option></select>}</Field>
+            <Field label={t('ntBodyEn')}>{(id) => <textarea id={id} rows={2} value={tf.bodyEn} onChange={(e) => setTf({ ...tf, bodyEn: e.target.value })} required maxLength={480} />}</Field>
+            <Field label={t('ntBodyFr')}>{(id) => <textarea id={id} rows={2} value={tf.bodyFr} onChange={(e) => setTf({ ...tf, bodyFr: e.target.value })} required maxLength={480} />}</Field>
+          </Form>{propose.status}
+        </Entry>)}
+      <PageNote>{t('ntTestRoute')}</PageNote>
     </Page>
   );
 }
@@ -121,14 +127,13 @@ export function CommsRecordPage({ id }: { id?: string }) {
     <Page areaKey="notificationsAdmin" kind="record" title={t('recordTitle', { area: t('nav.notificationsAdmin') })} recordLabel={v?.recipientRef}>
       <Async load={m}>{() => null}</Async>
       {v && (<>
-        <Section title={v.recipientRef}>
-          <Notice kind="info" role="note">{t('ntTestRoute')}</Notice>
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><State s={v.state} /></dd>
-            <dt>{t('ntChannel')}</dt><dd>{t(`ntch.${v.channel}` as Key)}</dd>
-            <dt>{t('ntBody')}</dt><dd>{v.body}</dd>
-            <dt>{t('ntExpires')}</dt><dd>{when(v.expiresAt, lang)}</dd>
-            <dt>{t('ntAckBy')}</dt><dd>{v.ackBy ? when(v.ackBy, lang) : '—'}</dd>
+        <Section title={personText(v.recipientRef)}>
+          <dl className="facts across">
+            <div><dt>{t('status')}</dt><dd><State s={v.state} /></dd></div>
+            <div><dt>{t('ntChannel')}</dt><dd>{t(`ntch.${v.channel}` as Key)}</dd></div>
+            <div><dt>{t('ntBody')}</dt><dd>{v.body}</dd></div>
+            <div><dt>{t('ntExpires')}</dt><dd>{when(v.expiresAt, lang)}</dd></div>
+            <div><dt>{t('ntAckBy')}</dt><dd>{v.ackBy ? when(v.ackBy, lang) : '—'}</dd></div>
           </dl>
           {v.state === 'SENT' && <Notice kind="info" role="status">{t('ntSentNotAck')}</Notice>}
           {can('administration.notifications.operate') && (<>

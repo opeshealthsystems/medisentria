@@ -3,6 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote, Mono } from '../components/OpsBoard';
+import { personText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
@@ -56,11 +59,12 @@ export function OrganisationsWorkspace() {
   const setStatus = (v: string) => setFilters({ status: v });
   const [search, setSearch] = useState('');
   const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(search ? { search } : {}) }).toString();
-  const list = usePagedList<Tenancy>(`${O}/tenancies${qs ? `?${qs}` : ''}`);
+  const list = usePagedList<Tenancy>(`${O}/tenancies${qs ? `?${qs}` : ''}`, 15);
   return (
     <Page areaKey="organisations" kind="workspace" title={t('nav.organisations')} description={t('desc.organisations')}>
-      <Notice kind="info" role="note">{t('tlNote')}</Notice>
-      {can('administration.organisations.request') && <Section title={t('tlRequestTitle')}><RequestForm onDone={(id) => nav(paths.record('organisations', id))} /></Section>}
+      <ReportBoard<Rep> areaKey="organisations" charts={(r) => [{ title: t('opsOrgsByState'), rows: [
+        { label: t('tls.REQUESTED'), value: r.requested, tone: 'wait' }, { label: t('tls.VERIFIED'), value: r.verified, tone: 'wait' }, { label: t('tls.ACTIVE'), value: r.active, tone: 'ok' },
+        { label: t('tls.SUSPENDED'), value: r.suspended, tone: 'act' }, { label: t('tls.OFFBOARDED'), value: r.offboarded }, { label: t('tls.REJECTED'), value: r.rejected }], note: r.meanHoursRequestToActive === null ? undefined : `${t('tlRepLatency')}: ${r.meanHoursRequestToActive} h` }]} />
       <Section title={t('tlList')}>
         <FilterBar>
           <Field label={t('tlStatus')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t('tlAll')}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`tls.${s}` as Key)}</option>)}</select>}</Field>
@@ -68,8 +72,10 @@ export function OrganisationsWorkspace() {
         </FilterBar>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('tlNone')}</p> : (
           <Table paged caption={t('tlList')} head={[t('tlOrganisation'), t('tlRegistration'), t('tlStatus'), t('tlGranted'), t('actions')]}
-            rows={rows.map((x) => [x.organisationRef, x.registrationRef, <Stage key="s" s={x.status} />, (x.productEntitlements ?? []).join(', ') || '—', <Link key={x.requestId} className="btn small" to={paths.record('organisations', x.requestId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
+            rows={rows.map((x) => [readable(x.organisationRef), x.registrationRef, <Stage key="s" s={x.status} />, (x.productEntitlements ?? []).map(readable).join(', ') || '—', <Link key={x.requestId} className="btn small" to={paths.record('organisations', x.requestId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
+      {can('administration.organisations.request') && <Entry title={t('tlRequestTitle')}><RequestForm onDone={(id) => nav(paths.record('organisations', id))} /></Entry>}
+      <PageNote>{t('tlNote')}</PageNote>
     </Page>
   );
 }
@@ -92,17 +98,17 @@ export function OrganisationsRecordPage({ id }: { id?: string }) {
     <Page areaKey="organisations" kind="record" title={t('recordTitle', { area: t('nav.organisations') })} recordLabel={v ? v.organisationRef : undefined}>
       <Async load={rec}>{() => null}</Async>
       {v && (<>
-        <Section title={v.organisationRef}>
+        <Section title={readable(v.organisationRef)}>
           {v.status === 'SUSPENDED' && <Notice kind="warning" role="status">{v.continuityRef ? t('tlSuspendedContinuity', { ref: v.continuityRef }) : t('tlSuspendedNoWrites')}</Notice>}
-          <dl className="facts">
-            <dt>{t('tlStatus')}</dt><dd><Stage s={v.status} /></dd>
-            <dt>{t('tlRegistration')}</dt><dd>{v.registrationRef}</dd>
-            <dt>{t('tlTenant')}</dt><dd>{v.tenantId}</dd>
-            <dt>{t('tlController')}</dt><dd>{v.controllerRef}</dd>
-            <dt>{t('tlRequested')}</dt><dd>{(v.requestedEntitlements ?? []).join(', ')}</dd>
-            <dt>{t('tlGranted')}</dt><dd>{(v.productEntitlements ?? []).join(', ') || '—'}</dd>
-            <dt>{t('tlRequestedBy')}</dt><dd>{v.requestedBy}</dd>
-            <dt>{t('tlCreated')}</dt><dd>{when(v.createdAt, lang)}</dd>
+          <dl className="facts across">
+            <div><dt>{t('tlStatus')}</dt><dd><Stage s={v.status} /></dd></div>
+            <div><dt>{t('tlRegistration')}</dt><dd>{v.registrationRef}</dd></div>
+            <div><dt>{t('tlTenant')}</dt><dd><Mono>{v.tenantId ?? '—'}</Mono></dd></div>
+            <div><dt>{t('tlController')}</dt><dd>{readable(v.controllerRef)}</dd></div>
+            <div><dt>{t('tlRequested')}</dt><dd>{(v.requestedEntitlements ?? []).map(readable).join(', ')}</dd></div>
+            <div><dt>{t('tlGranted')}</dt><dd>{(v.productEntitlements ?? []).map(readable).join(', ') || '—'}</dd></div>
+            <div><dt>{t('tlRequestedBy')}</dt><dd>{personText(v.requestedBy)}</dd></div>
+            <div><dt>{t('tlCreated')}</dt><dd>{when(v.createdAt, lang)}</dd></div>
           </dl>
           {step.status}
         </Section>
@@ -157,7 +163,7 @@ export function OrganisationsRecordPage({ id }: { id?: string }) {
         <Section title={t('tlTimeline')}>
           {(v.timeline ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('tlTimeline')} head={[t('tlStatus'), t('tlBy'), t('tlWhen'), t('tlEvidence')]}
-              rows={(v.timeline ?? []).map((e, i) => [<Stage key={`s${i}`} s={e.state} />, e.actor, when(e.at, lang), [e.evidenceRef, e.secondaryRef, e.reasonCode].filter(Boolean).join(' · ') || '—'])} />)}
+              rows={(v.timeline ?? []).map((e, i) => [<Stage key={`s${i}`} s={e.state} />, personText(e.actor), when(e.at, lang), [e.evidenceRef, e.secondaryRef, e.reasonCode].filter(Boolean).join(' · ') || '—'])} />)}
         </Section>
       </>)}
     </Page>

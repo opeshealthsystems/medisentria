@@ -51,7 +51,7 @@ export const HOME_CARDS: Partial<Record<AreaKey, CardSource>> = {
   supportIncidents: { path: '/support/incidents/report', figures: [f('open', 'supRepOpen', 'wait'), f('breached', 'supRepBreached', 'act'), f('responded', 'supRepResponded')] },
   operationsBackups: { path: '/operations/backups/report', figures: [f('passed', 'brs.PASSED'), f('scheduled', 'brs.SCHEDULED'), f('unresolvedExceptions', 'brRepExceptions', 'act')] },
   operationsMonitoring: { path: '/operations/monitoring/report', figures: [f('open', 'monrOpen', 'act'), f('incidents', 'monrIncidents')] },
-  integrationsPortal: { path: '/integrations/developer-portal/report', figures: [f('map:clientsByState.PENDING', 'opsClientsPending', 'wait'), f('map:clientsByState.APPROVED', 'opsClientsLive'), f('sum:usageByOutcome', 'opsCalls')] },
+  integrationsPortal: { path: '/integrations/developer-portal/report', figures: [f('map:clientsByState.LIVE PENDING', 'opsClientsPending', 'wait'), f('map:clientsByState.LIVE APPROVED', 'opsClientsLive'), f('sum:usageByOutcome', 'opsCalls')] },
   forms: { path: '/administration/forms/report', figures: [f('map:formsByState.APPROVED', 'opsFormsUse'), f('len:proposedNotPublished', 'opsFormsWaiting', 'wait'), f('sum:responsesByVersion', 'opsFormsAnswers')] },
   administrationLanguages: { path: '/administration/languages/report', figures: [f('active', 'lgRepActive'), f('awaitingReview', 'lgRepAwaiting', 'wait'), f('missingTranslations', 'lgRepMissing', 'act')] },
   subscriptions: { path: '/administration/subscriptions/report', figures: [f('active', 'opsSubActive'), f('selected', 'opsSubWaiting', 'wait'), f('paymentLapsed', 'subrLapsed', 'act'), f('expiringSoon', 'opsSubExpiring', 'wait')] },
@@ -59,7 +59,7 @@ export const HOME_CARDS: Partial<Record<AreaKey, CardSource>> = {
   accountSecurity: { path: '/identity/report', figures: [f('registeredSessions', 'opsSessions'), f('sum:deniedByReason', 'opsDenied', 'wait')] },
   facilities: { path: '/facilities/report', figures: [f('len:verified', 'opsFacActive'), f('len:licenceExpiringWithin60Days', 'opsFacExpiring', 'wait')] },
   regions: { path: '/geography/report', figures: [f('len:versions', 'opsAreaVersions'), f('unmappedFacilities', 'opsUnmapped', 'act')] },
-  auditTrail: { path: '/audit/coverage', figures: [f('total', 'opsAuditTotal'), f('allowed', 'opsAuditAllowed'), f('denied', 'opsAuditDenied', 'wait')] },
+  auditTrail: { path: '/audit/figures', figures: [f('total', 'opsAuditTotal'), f('allowed', 'opsAuditAllowed'), f('denied', 'opsAuditDenied', 'wait')] },
   governanceConsent: { path: '/governance/consent/report', figures: [f('active', 'igstate.ACTIVE'), f('rightsOpen', 'igRepRightsOpen', 'wait'), f('noticesPending', 'igRepNoticesPending', 'wait')] },
 };
 

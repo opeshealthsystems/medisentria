@@ -201,14 +201,17 @@ public class ConsentGovernanceService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "CONSENT_POLICY_REPORT", READ);
-        var all = db.queryForList("select policy_id from ig_policy where tenant_id=?", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i)).toList();
-        java.util.function.Function<String, Long> st = s -> all.stream().filter(v -> v.status().equals(s)).count();
-        long consents = all.stream().mapToLong(v -> v.consents().size()).sum(), withdrawn = all.stream().mapToLong(v -> v.consents().stream().filter(ConsentView::withdrawn).count()).sum();
-        long pending = all.stream().mapToLong(v -> v.notices().stream().filter(n -> !n.acknowledged()).count()).sum();
-        var cases = all.stream().flatMap(v -> v.rightsCases().stream()).toList();
-        long decided = cases.stream().filter(k -> k.outcome() != null).count();
-        long erasureRestricted = cases.stream().filter(k -> k.caseType().equals("ERASURE") && k.outcome() != null && !k.outcome().equals("FULFILLED")).count();
-        return new Report(all.size(), st.apply("DRAFT"), st.apply("ACTIVE"), st.apply("SUSPENDED"), st.apply("RETIRED"), consents, withdrawn, pending, cases.size() - decided, decided, erasureRestricted);
+        UUID t = p.scope().tenantId();
+        Map<String, Long> st = new HashMap<>();
+        db.query("select coalesce(l.state,'DRAFT'),count(*) from ig_policy g left join (select distinct on (policy_id) policy_id,state from ig_policy_state where tenant_id=? order by policy_id,seq desc) l on l.policy_id=g.policy_id where g.tenant_id=? group by 1",
+            (org.springframework.jdbc.core.RowCallbackHandler) rs -> st.put(rs.getString(1), rs.getLong(2)), t, t);
+        long[] n = db.queryForObject("select (select count(*) from ig_consent where tenant_id=?),(select count(*) from ig_withdrawal where tenant_id=?),"
+            + "(select count(*) from ig_notice n where n.tenant_id=? and not exists(select 1 from ig_notice_ack a where a.tenant_id=n.tenant_id and a.notice_id=n.notice_id)),"
+            + "(select count(*) from ig_rights_case where tenant_id=?),(select count(*) from ig_rights_decision where tenant_id=?),"
+            + "(select count(*) from ig_rights_case k join ig_rights_decision d on d.tenant_id=k.tenant_id and d.case_id=k.case_id where k.tenant_id=? and k.case_type='ERASURE' and d.outcome<>'FULFILLED')",
+            (rs, i) -> new long[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6) }, t, t, t, t, t, t);
+        return new Report(st.values().stream().mapToLong(Long::longValue).sum(), st.getOrDefault("DRAFT", 0L), st.getOrDefault("ACTIVE", 0L), st.getOrDefault("SUSPENDED", 0L), st.getOrDefault("RETIRED", 0L),
+            n[0], n[1], n[2], n[3] - n[4], n[4], n[5]);
     }
 
     /**

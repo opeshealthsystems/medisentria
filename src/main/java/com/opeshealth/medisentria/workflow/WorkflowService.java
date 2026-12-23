@@ -34,7 +34,9 @@ public class WorkflowService {
     public record InstanceView(UUID instanceId, UUID defId, String workflowKey, int version, String subjectRef, String current, boolean terminal, Instant enteredAt, List<TransitionDef> next, List<Step> history) {}
     public record Simulation(boolean valid, int firstInvalidStep) {}
     public record Stuck(UUID instanceId, String workflowKey, String subjectRef, String state, long hoursInState, int timeoutHours) {}
-    public record Report(long running, long finished, List<Stuck> stuck, Map<String, Long> byDefinition) {}
+    public record Report(long running, long finished, List<Stuck> stuck, Map<String, Long> byDefinition, long stuckCount) {
+        public Report(long running, long finished, List<Stuck> stuck, Map<String, Long> byDefinition) { this(running, finished, stuck, byDefinition, stuck.size()); }
+    }
 
     private final JdbcTemplate db;
     private final Gate gate;
@@ -164,15 +166,21 @@ public class WorkflowService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "WORKFLOW_REPORT", READ);
-        long running = 0, finished = 0; List<Stuck> stuck = new ArrayList<>(); Map<String, Long> by = new TreeMap<>();
-        for (InstanceView v : Keyset.all((c, n) -> Keyset.ofIds(db, "wf_instance", "instance_id", "", p.scope().tenantId(), new Object[0], c, n, i -> instance(p, i)))) {
-            by.merge(v.workflowKey() + " v" + v.version(), 1L, Long::sum);
-            if (v.terminal()) { finished++; continue; }
-            running++;
-            Integer limit = definition(p, v.defId()).states().stream().filter(s -> s.key().equals(v.current())).findFirst().get().timeoutHours();
-            long hours = Duration.between(v.enteredAt(), Instant.now()).toHours();
-            if (limit != null && hours >= limit) stuck.add(new Stuck(v.instanceId(), v.workflowKey(), v.subjectRef(), v.current(), hours, limit));
-        }
-        return new Report(running, finished, stuck, by);
+        UUID t = p.scope().tenantId();
+        // The latest step of every case in one pass; its definition says whether it is finished and how long a case may stay there.
+        String latest = "with last as (select distinct on (instance_id) instance_id,to_state,occurred_at from wf_instance_event where tenant_id=? order by instance_id,seq desc),"
+            + " c as (select i.instance_id,i.subject_ref,d.workflow_key,d.version,l.to_state,l.occurred_at,coalesce(s.kind='TERMINAL',false) as done,s.timeout_hours from wf_instance i join last l on l.instance_id=i.instance_id"
+            + " join wf_definition d on d.tenant_id=i.tenant_id and d.def_id=i.def_id left join wf_state s on s.tenant_id=i.tenant_id and s.def_id=i.def_id and s.state_key=l.to_state where i.tenant_id=?) ";
+        long[] n = new long[2]; Map<String, Long> by = new TreeMap<>();
+        db.query(latest + "select workflow_key,version,done,count(*) from c group by 1,2,3", (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+            by.merge(rs.getString(1) + " v" + rs.getInt(2), rs.getLong(4), Long::sum); n[rs.getBoolean(3) ? 1 : 0] += rs.getLong(4);
+        }, t, t);
+        String late = "from c where not done and timeout_hours is not null and trunc(extract(epoch from (clock_timestamp()-occurred_at))/3600)>=timeout_hours";
+        long stuckCount = db.queryForObject(latest + "select count(*) " + late, Long.class, t, t);
+        List<Stuck> stuck = db.query(latest + "select instance_id,workflow_key,subject_ref,to_state,trunc(extract(epoch from (clock_timestamp()-occurred_at))/3600)::bigint,timeout_hours " + late + " order by occurred_at,instance_id limit " + MAX_STUCK,
+            (rs, k) -> new Stuck(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getLong(5), rs.getInt(6)), t, t);
+        return new Report(n[0], n[1], stuck, by, stuckCount);
     }
+    /** The report names the cases that wait longest; stuckCount says how many there are in all. */
+    static final int MAX_STUCK = 100;
 }

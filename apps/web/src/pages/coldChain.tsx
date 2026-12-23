@@ -135,11 +135,15 @@ function LinkForm({ onDone }: { onDone: () => void }) {
 }
 
 /** Each fridge's latest readings against the approved limits of its product. The limits are drawn only when an approved policy exists; nothing is assumed. */
-function Temperatures({ readings, policies, lots, name }: { readings: Reading[]; policies: Policy[]; lots: Lot[]; name: (sensorRef: string) => string }) {
+function Temperatures({ sensors, policies, lots, name }: { sensors: string[]; policies: Policy[]; lots: Lot[]; name: (sensorRef: string) => string }) {
   const { t, lang } = useSession();
+  // A few fridges, each with its own latest readings: the general list of readings may hold only one reading of each fridge.
+  const asked = sensors.join('|');
+  const load = useLoad(() => Promise.all(sensors.map((x) => api<Reading[]>('GET', `${C}/readings?sensorRef=${encodeURIComponent(x)}&limit=48`))).then((all) => all.flatMap((rows) => (Array.isArray(rows) ? rows : []))), [asked]);
+  const readings = [...(load.data ?? [])].sort((a, b) => b.observedAt.localeCompare(a.observedAt));
   const by = new Map<string, Reading[]>();
   for (const r of readings) by.set(r.sensorRef, [...(by.get(r.sensorRef) ?? []), r]);
-  const fridges = [...by].filter(([, rows]) => rows.length > 1).sort((a, b) => a[0].localeCompare(b[0])).slice(0, 8);
+  const fridges = [...by].filter(([, rows]) => rows.length > 1).sort((a, b) => a[0].localeCompare(b[0]));
   if (fridges.length === 0) return null;
   return (
     <Section title={t('opsTemps')}>
@@ -176,14 +180,15 @@ export function ColdChainWorkspace() {
   const sensors = usePagedList<Sensor>(`${C}/sensors`, 10);
   const lots = usePagedList<Lot>(`${C}/lots`);
   const policies = usePagedList<Policy>(`${C}/policies`);
-  const readings = usePagedList<Reading>(`${C}/readings`);
+  const readings = usePagedList<Reading>(`${C}/readings`, 10);
   const links = usePagedList<Link>(`${C}/links`);
   const spot = (ref: string) => { const l = (links.data ?? []).find((k) => k.locationRef === ref && k.state === 'APPROVED' && k.facilityRef); return l ? place(l.facilityRef) : readable(ref); };
   /** A sensor is named by the facility its place belongs to, once that link is approved. */
   const fridge = (sensorRef: string) => { const at = (lots.data ?? []).find((l) => l.lotRef === (readings.data ?? []).find((r) => r.sensorRef === sensorRef)?.lotRef)?.locationRef; const n = at ? spot(at) : ''; return n && n !== at ? `${n} · ${sensorRef}` : sensorRef; };
+  // Fridges with an excursion first, then those that reported last; four at most, so the page stays quick however many fridges report.
+  const watched = readings.data && excursions.data ? [...new Set([...excursions.data.filter((e) => e.state !== 'RECONCILED').map((e) => e.sensorRef), ...readings.data.map((r) => r.sensorRef)])].slice(0, 4) : [];
   const decide = useAction();
   const [approval, setApproval] = useState('');
-  const [shownReadings, setShownReadings] = useState(10);
   const [linkApproval, setLinkApproval] = useState('');
   const all = () => { alerts.reload(); excursions.reload(); sensors.reload(); lots.reload(); policies.reload(); readings.reload(); links.reload(); };
   const judgeLink = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await decide.run(() => api<Link>('POST', `${C}/links/${id}/decision`, { decision, approvalRef: linkApproval }))) links.reload(); };
@@ -193,7 +198,7 @@ export function ColdChainWorkspace() {
       <ReportBoard<Rep> areaKey="logisticsColdChain" charts={(r) => [{ title: t('opsColdOutcome'), rows: [
         { label: t('ccRepAwaiting'), value: r.awaitingQuarantineRequest, tone: 'act' }, { label: t('ccRepOpenQuarantines'), value: r.openQuarantines, tone: 'wait' }, { label: t('ccRepRetest'), value: r.retestPending, tone: 'wait' },
         { label: t('ccRepReleased'), value: r.released, tone: 'ok' }, { label: t('ccRepDiscarded'), value: r.discarded }] }]} />
-      <Temperatures readings={readings.data ?? []} policies={policies.data ?? []} lots={lots.data ?? []} name={fridge} />
+      <Temperatures sensors={watched} policies={policies.data ?? []} lots={lots.data ?? []} name={fridge} />
       <Section title={t('ccExcursions')}>
         <Async load={excursions}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ccNoExcursions')}</p> : (
           <Table paged caption={t('ccExcursions')} head={[t('ccLot'), t('ccProduct'), t('ccSensor'), t('ccDetected'), t('ccStatus'), t('actions')]}
@@ -208,10 +213,8 @@ export function ColdChainWorkspace() {
       <Section title={t('ccReadings')}>
         <Async load={readings}>{(rows) => (
           <Table paged caption={t('ccReadings')} head={[t('ccSensor'), t('ccLot'), t('ccReading'), t('ccObservedAt'), t('ccAssessment')]}
-            rows={rows.slice(0, shownReadings).map((r) => [fridge(r.sensorRef), r.lotRef, `${r.reading} °C`, when(r.observedAt, lang), <State key="s" s={r.assessment} />])} />)}</Async>
-        {(readings.data?.length ?? 0) > shownReadings
-          ? <div className="pager"><p className="muted" role="status">{t('pagerShown', { n: shownReadings })}</p><button type="button" className="btn" onClick={() => setShownReadings(shownReadings + 20)}>{t('cmdMore')}</button></div>
-          : <Pager list={readings} count={readings.data?.length ?? 0} />}
+            rows={rows.map((r) => [fridge(r.sensorRef), r.lotRef, `${r.reading} °C`, when(r.observedAt, lang), <State key="s" s={r.assessment} />])} />)}</Async>
+        <Pager list={readings} count={readings.data?.length ?? 0} />
       </Section>
       <Section title={t('ccPolicies')}>
         <p className="muted">{t('ccPolicyNote')}</p>

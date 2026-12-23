@@ -89,15 +89,13 @@ function ConversionForm({ onDone }: { onDone: () => void }) {
 }
 
 const FILTERS = { status: oneOf(STATUSES), periodStart: isoDate, periodEnd: isoDate };
-/** The place with the fewest days left of each product, shortest first: where the next stockout will be. */
-function DaysOfStock() {
+/** The place with the fewest days left of each product, shortest first: where the next stockout will be. Worked out by the server over every position. */
+function DaysOfStock({ place }: { place: (ref: string) => string }) {
   const { t, lang } = useSession();
-  const all = useLoad(() => api<PageData>('GET', `${C}/positions`));
-  const least = new Map<string, number>();
-  for (const s of all.data?.items ?? []) if (s.daysOfStock !== null && s.daysOfStock !== undefined) least.set(s.productCode, Math.min(least.get(s.productCode) ?? Infinity, s.daysOfStock));
-  if (!all.data) return null;
-  const rows = [...least].sort((a, b) => a[1] - b[1]).map(([code, days]) => ({ label: productText(code, lang), value: days, text: t('opsDays', { n: days }), tone: days < 30 ? 'act' as const : days < 60 ? 'wait' as const : undefined }));
-  return <ChartCard chart={{ title: t('opsDaysOfStock'), note: all.data.nextCursor === null ? t('opsDaysNote') : t('opsDaysPartNote', { n: (all.data.items ?? []).length }), rows, empty: t('cmdUnknown') }} />;
+  const least = useLoad(() => api<{ productCode: string; locationRef: string; days: number }[]>('GET', `${C}/days-of-stock`));
+  if (!Array.isArray(least.data)) return null;
+  return <ChartCard chart={{ title: t('opsDaysOfStock'), note: t('opsDaysNote'), empty: t('cmdUnknown'),
+    rows: least.data.map((x) => ({ label: `${productText(x.productCode, lang)} · ${place(x.locationRef)}`, value: x.days, text: t('opsDays', { n: x.days }), tone: x.days < 30 ? 'act' as const : x.days < 60 ? 'wait' as const : undefined })) }} />;
 }
 
 export function CommoditiesWorkspace() {
@@ -122,7 +120,7 @@ export function CommoditiesWorkspace() {
       <ReportBoard<Rep> areaKey="logisticsCommodities" charts={(r) => [{ title: t('opsStockState'), note: t('opsStockNote', { n: r.counted }), rows: [
         { label: t('cmds.STOCKOUT'), value: r.stockouts, tone: 'act' }, { label: t('cmds.EXPIRED'), value: r.expired, tone: 'act' }, { label: t('cmds.UNDERSTOCK'), value: r.understock, tone: 'wait' },
         { label: t('cmds.EXPIRY_RISK'), value: r.expiryRisk, tone: 'wait' }, { label: t('cmds.OVERSTOCK'), value: r.overstock }, { label: t('cmds.STALE'), value: r.stale }] }]}>
-        {() => <DaysOfStock />}
+        {() => <DaysOfStock place={place} />}
       </ReportBoard>
       <Section title={t('cmdPositions')}>
         <FilterBar onSubmit={(e) => { e.preventDefault(); setCursor(null); setApplied(filter); }}>

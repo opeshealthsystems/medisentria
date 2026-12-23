@@ -42,3 +42,8 @@ td .ops-mono { max-width: 14rem; }
 .ops-temp .out { fill: var(--color-danger-text); }
 .ops-temp .bad { color: var(--color-danger-text); font-weight: 700; }
 .ops-temp p { display: flex; justify-content: space-between; margin: 0; font-size: var(--font-size-sm); }
+.ops-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); font-size: var(--font-size-sm); }
+.ops-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: var(--space-4); margin: 0 0 var(--space-4); align-items: start; }
+.mc .ops-settings > .card { margin: 0; max-width: none; }
+.ops-roles { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
+.mc .ops-roles .badge { white-space: normal; }

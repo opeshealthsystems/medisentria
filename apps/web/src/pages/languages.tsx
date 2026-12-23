@@ -2,8 +2,11 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, Notice, Pager } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, Notice, Pager, FilterBar } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote } from '../components/OpsBoard';
+import { personText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -30,30 +33,34 @@ export function LanguagesWorkspace() {
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
   const [q, setQ] = useState({ status: '', search: '' });
-  const list = usePagedList<Release>(`${A}/releases?status=${encodeURIComponent(q.status)}&search=${encodeURIComponent(q.search)}`);
+  const list = usePagedList<Release>(`${A}/releases?status=${encodeURIComponent(q.status)}&search=${encodeURIComponent(q.search)}`, 15);
   const draft = useAction();
   const [f, setF] = useState({ policyRef: '', version: '', calendarRef: '' });
   const doDraft = async () => { const releaseId = key.forContent(f); const v = await draft.run(() => api<Release>('POST', `${A}/releases`, { releaseId, ...f })); if (v) { key.done(); nav(paths.record('administrationLanguages', v.releaseId)); } };
   return (
     <Page areaKey="administrationLanguages" kind="workspace" title={t('nav.administrationLanguages')} description={t('desc.administrationLanguages')}>
-      <Notice kind="info" role="note">{t('lgNote')}</Notice>
+      <ReportBoard<Rep> areaKey="administrationLanguages" charts={(r) => [
+        { title: t('opsLabelsByRelease'), empty: t('lgNone'), rows: (r.rows ?? []).map((x) => ({ label: `${readable(x.policyRef)} ${x.version}`, value: x.labels, tone: x.current ? 'ok' as const : undefined })) },
+        { title: t('opsMissingByRelease'), empty: t('opsNothingMissing'), rows: (r.rows ?? []).filter((x) => x.missingTranslations > 0).map((x) => ({ label: `${readable(x.policyRef)} ${x.version}`, value: x.missingTranslations, tone: 'act' as const })) }]} />
+      <Section title={t('lgReleases')}>
+        <FilterBar onSubmit={(e) => { e.preventDefault(); setQ({ status, search }); }}>
+          <Field label={t('status')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t('lgAny')}</option>{['DRAFT', 'SUBMITTED', 'RETURNED', 'APPROVED', 'ACTIVE'].map((s) => <option key={s} value={s}>{t(`lgs.${s}` as Key)}</option>)}</select>}</Field>
+          <Field label={t('lgSearch')}>{(id) => <input id={id} value={search} onChange={(e) => setSearch(e.target.value)} />}</Field>
+          <div className="row-actions"><button type="submit" className="btn">{t('lgFilter')}</button></div>
+        </FilterBar>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('lgNone')}</p> : (
+          <Table paged caption={t('lgReleases')} head={[t('lgPolicy'), t('lgVersion'), t('status'), t('lgMissing'), t('actions')]}
+            rows={rows.map((x) => [readable(x.policyRef), x.version + (x.current ? ` · ${t('lgCurrent')}` : ''), <State key="s" s={x.status} />, String((x.missingTranslations ?? []).length), <Link key={x.releaseId} className="btn small" to={paths.record('administrationLanguages', x.releaseId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
+      </Section>
       {can('administration.languages.draft') && (
-        <Section title={t('lgDraft')}>
+        <Entry title={t('lgDraft')}>
           <Form busy={draft.busy} submitLabel={t('lgDraftDo')} onSubmit={doDraft}>
             <Field label={t('lgPolicy')}>{(id) => <input id={id} value={f.policyRef} onChange={(e) => setF({ ...f, policyRef: e.target.value })} required pattern={REF} />}</Field>
             <Field label={t('lgVersion')}>{(id) => <input id={id} value={f.version} onChange={(e) => setF({ ...f, version: e.target.value })} required pattern={CODE} />}</Field>
             <Field label={t('lgCalendar')}>{(id) => <input id={id} value={f.calendarRef} onChange={(e) => setF({ ...f, calendarRef: e.target.value })} required pattern={REF} />}</Field>
           </Form>{draft.status}
-        </Section>)}
-      <Section title={t('lgReleases')}>
-        <Form busy={false} submitLabel={t('lgFilter')} onSubmit={() => setQ({ status, search })}>
-          <Field label={t('status')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t('lgAny')}</option>{['DRAFT', 'SUBMITTED', 'RETURNED', 'APPROVED', 'ACTIVE'].map((s) => <option key={s} value={s}>{t(`lgs.${s}` as Key)}</option>)}</select>}</Field>
-          <Field label={t('lgSearch')}>{(id) => <input id={id} value={search} onChange={(e) => setSearch(e.target.value)} />}</Field>
-        </Form>
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('lgNone')}</p> : (
-          <Table paged caption={t('lgReleases')} head={[t('lgPolicy'), t('lgVersion'), t('status'), t('lgMissing'), t('actions')]}
-            rows={rows.map((x) => [x.policyRef, x.version + (x.current ? ` · ${t('lgCurrent')}` : ''), <State key="s" s={x.status} />, String((x.missingTranslations ?? []).length), <Link key={x.releaseId} className="btn small" to={paths.record('administrationLanguages', x.releaseId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
-      </Section>
+        </Entry>)}
+      <PageNote>{t('lgNote')}</PageNote>
     </Page>
   );
 }
@@ -76,18 +83,31 @@ export function LanguagesRecordPage({ id }: { id?: string }) {
     <Page areaKey="administrationLanguages" kind="record" title={t('recordTitle', { area: t('nav.administrationLanguages') })} recordLabel={v ? `${v.policyRef} ${v.version}` : undefined}>
       <Async load={rel}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.policyRef} · ${v.version}`}>
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><State s={v.status} />{v.current ? ` ${t('lgCurrent')}` : ''}</dd>
-            <dt>{t('lgLocales')}</dt><dd>{t('lgLocalesValue')}</dd>
-            <dt>{t('lgTimezone')}</dt><dd>{v.timezone}</dd>
-            <dt>{t('lgCurrency')}</dt><dd>{profile.currency === 'XAF' ? t('lgCurrencyValue') : profile.currency}</dd>
-            <dt>{t('lgCalendar')}</dt><dd>{v.calendarRef}</dd>
-            <dt>{t('lgDraftedBy')}</dt><dd>{v.draftedBy}</dd>
-            <dt>{t('lgCreated')}</dt><dd>{v.createdAtDouala}</dd>
-            <dt>{t('grantApproval')}</dt><dd>{v.approvalRef ?? '—'}</dd>
+        <Section title={`${readable(v.policyRef)} · ${v.version}`}>
+          <dl className="facts across">
+            <div><dt>{t('status')}</dt><dd><State s={v.status} />{v.current ? ` ${t('lgCurrent')}` : ''}</dd></div>
+            <div><dt>{t('lgLocales')}</dt><dd>{t('lgLocalesValue')}</dd></div>
+            <div><dt>{t('lgTimezone')}</dt><dd>{v.timezone}</dd></div>
+            <div><dt>{t('lgCurrency')}</dt><dd>{profile.currency === 'XAF' ? t('lgCurrencyValue') : profile.currency}</dd></div>
+            <div><dt>{t('lgCalendar')}</dt><dd>{readable(v.calendarRef)}</dd></div>
+            <div><dt>{t('lgDraftedBy')}</dt><dd>{personText(v.draftedBy)}</dd></div>
+            <div><dt>{t('lgCreated')}</dt><dd>{v.createdAtDouala}</dd></div>
+            <div><dt>{t('grantApproval')}</dt><dd>{v.approvalRef ?? '—'}</dd></div>
           </dl>
           {(v.missingTranslations ?? []).length > 0 && <Notice kind="warning" role="status">{t('lgMissingList', { keys: (v.missingTranslations ?? []).join(', ') })}</Notice>}
+        </Section>
+        <Section title={t('actions')}>
+          <div className="row-actions" aria-live="polite">
+            {editable && can('administration.languages.draft') && <button className="btn small" disabled={step.busy} onClick={() => post('/submission', {})}>{t('lgSubmit')}</button>}
+            {v.status === 'SUBMITTED' && can('administration.languages.decide') && (<>
+              <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REF} />}</Field>
+              <button className="btn small" disabled={!approval || step.busy} onClick={() => post('/decision', { decision: 'APPROVE', approvalRef: approval })}>{t('approve')}</button>
+              <Field label={t('lgReturnReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>
+              <button className="btn small" disabled={!reason || step.busy} onClick={() => post('/decision', { decision: 'RETURN', reasonCode: reason })}>{t('lgReturn')}</button>
+            </>)}
+            {v.status === 'APPROVED' && can('administration.languages.activate') && <button className="btn small" disabled={step.busy} onClick={() => post('/activation', {})}>{t('lgActivate')}</button>}
+          </div>
+          {step.status}
         </Section>
         <Section title={t('lgLabels')}>
           {(v.labels ?? []).length === 0 ? <p className="muted">{t('lgNoLabels')}</p> : (
@@ -109,22 +129,9 @@ export function LanguagesRecordPage({ id }: { id?: string }) {
               <Field label={t('lgNameFr')}>{(fid) => <input id={fid} value={df.nameFr} onChange={(e) => setDf({ ...df, nameFr: e.target.value })} required maxLength={200} />}</Field>
             </Form>)}
         </Section>
-        <Section title={t('actions')}>
-          <div className="row-actions" aria-live="polite">
-            {editable && can('administration.languages.draft') && <button className="btn small" disabled={step.busy} onClick={() => post('/submission', {})}>{t('lgSubmit')}</button>}
-            {v.status === 'SUBMITTED' && can('administration.languages.decide') && (<>
-              <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern={REF} />}</Field>
-              <button className="btn small" disabled={!approval || step.busy} onClick={() => post('/decision', { decision: 'APPROVE', approvalRef: approval })}>{t('approve')}</button>
-              <Field label={t('lgReturnReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>
-              <button className="btn small" disabled={!reason || step.busy} onClick={() => post('/decision', { decision: 'RETURN', reasonCode: reason })}>{t('lgReturn')}</button>
-            </>)}
-            {v.status === 'APPROVED' && can('administration.languages.activate') && <button className="btn small" disabled={step.busy} onClick={() => post('/activation', {})}>{t('lgActivate')}</button>}
-          </div>
-          {step.status}
-        </Section>
         <Section title={t('lgHistory')}>
           {(v.events ?? []).length === 0 ? <p className="muted">{t('lgNoHistory')}</p> : (
-            <Table caption={t('lgHistory')} head={[t('when'), t('who'), t('status'), t('lgDetail')]} rows={(v.events ?? []).map((e) => [e.atDouala, e.actor, <State key="s" s={e.state} />, e.approvalRef ?? (e.reasonCode ? reasonText(e.reasonCode, lang) : '—')])} />)}
+            <Table caption={t('lgHistory')} head={[t('when'), t('who'), t('status'), t('lgDetail')]} rows={(v.events ?? []).map((e) => [e.atDouala, personText(e.actor), <State key="s" s={e.state} />, e.approvalRef ?? (e.reasonCode ? reasonText(e.reasonCode, lang) : '—')])} />)}
         </Section>
       </>)}
     </Page>

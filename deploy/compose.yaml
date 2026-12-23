@@ -42,6 +42,11 @@ services:
       APP_AUTH_ISSUER: ${AUTH_ISSUER:?set in .env}
       APP_AUTH_JWKS_URI: ${AUTH_JWKS_URI:?set in .env}
       APP_PLATFORM_REGISTER_TENANT_ID: ${PLATFORM_REGISTER_TENANT_ID:-}
+      # Citizens' sign-in (docs/release/citizen-sign-in.md); empty: the permission citizen:self from the issuer above.
+      APP_AUTH_CITIZEN_CLAIM: ${CITIZEN_CLAIM:-}
+      APP_AUTH_CITIZEN_VALUE: ${CITIZEN_VALUE:-}
+      APP_AUTH_CITIZEN_ISSUER: ${CITIZEN_ISSUER:-}
+      APP_AUTH_CITIZEN_JWKS_URI: ${CITIZEN_JWKS_URI:-}
     # Keys for sending disease notifications and for DHIS2 (docs/release/notification-delivery.md, government-reporting-connection.md); an empty folder unless one is set up.
     volumes:
       - ${NOTIFY_SECRETS_DIR:-./notify-secrets}:/run/notify:ro

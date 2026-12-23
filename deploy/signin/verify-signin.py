@@ -1,11 +1,13 @@
 """Signs in to an installed package the way a person does (real sign-in pages, password, one-time code) and calls the API. Used by deploy/install-verify.sh; standard library only.
-usage: verify-signin.py enrol|again <state file> <site address> [<user name> <temporary password> ...]"""
+usage: verify-signin.py enrol|again|citizen|citizen-closed <state file> <site address> [<user name> <temporary password> ...]"""
 import base64, hashlib, hmac, html, http.cookiejar, json, os, re, secrets, socket, ssl, struct, sys, time, urllib.error, urllib.parse, urllib.request
 
 mode, state_file, site = sys.argv[1:4]
 lookup = socket.getaddrinfo
 socket.getaddrinfo = lambda host, port, *a, **k: lookup("127.0.0.1" if host == urllib.parse.urlsplit(site).hostname else host, port, *a, **k)
-issuer = site + "/auth/realms/medisentria"
+people = mode.startswith("citizen")  # the citizens' own accounts, never the staff ones
+issuer = site + "/auth/realms/medisentria" + ("-citizens" if people else "")
+client, wanted = ("medisentria-citizen", "openid citizen:self") if people else ("medisentria-web", "openid foundation:read foundation:write surveillance:read surveillance:write")
 tls = ssl._create_unverified_context()  # the test certificate authority is not a public one; the certificate itself is checked in install-verify.sh
 
 
@@ -31,7 +33,7 @@ class Browser:
     def authorize(self, **extra):
         self.verifier = secrets.token_urlsafe(48)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(self.verifier.encode()).digest()).rstrip(b"=").decode()
-        q = {"response_type": "code", "client_id": "medisentria-web", "redirect_uri": site + "/sign-in", "scope": "openid foundation:read foundation:write surveillance:read surveillance:write", "state": "s", "code_challenge": challenge, "code_challenge_method": "S256", **extra}
+        q = {"response_type": "code", "client_id": client, "redirect_uri": site + "/sign-in", "scope": wanted, "state": "s", "code_challenge": challenge, "code_challenge_method": "S256", **extra}
         return self.go(issuer + "/protocol/openid-connect/auth?" + urllib.parse.urlencode({k: v for k, v in q.items() if v is not None}))
 
     def submit(self, **fields):
@@ -44,7 +46,7 @@ class Browser:
 
     def token(self):
         code = urllib.parse.parse_qs(urllib.parse.urlsplit(self.location).query)["code"][0]
-        self.go(issuer + "/protocol/openid-connect/token", {"grant_type": "authorization_code", "code": code, "client_id": "medisentria-web", "redirect_uri": site + "/sign-in", "code_verifier": self.verifier})
+        self.go(issuer + "/protocol/openid-connect/token", {"grant_type": "authorization_code", "code": code, "client_id": client, "redirect_uri": site + "/sign-in", "code_verifier": self.verifier})
         body = json.loads(self.page); check("the one-time answer is exchanged for access", "access_token" in body, body)
         check("no long-lived token is issued", "refresh_token" not in body, body.keys())
         self.access = body["access_token"]; part = self.access.split(".")[1]
@@ -63,7 +65,7 @@ def code(user):
 
 
 def api(browser, method, path, body=None):
-    req = urllib.request.Request(site + "/api/v1/foundation" + path, json.dumps(body).encode() if body else None, {"Authorization": "Bearer " + browser.access, "Content-Type": "application/json"}, method=method)
+    req = urllib.request.Request(site + "/api/v1" + ("" if people else "/foundation") + path, json.dumps(body).encode() if body else None, {"Authorization": "Bearer " + browser.access, "Content-Type": "application/json"}, method=method)
     try: r = Browser().open(req, timeout=30)
     except urllib.error.HTTPError as e: r = e
     text = r.read().decode()
@@ -84,7 +86,7 @@ def enrol(user):
     while not b.signed_in():
         if 'name="totpSecret"' in b.page and not done["code"]:
             check("without a second factor nobody gets in: it must be set up first", not b.signed_in())
-            outside = Browser().go(issuer + "/protocol/openid-connect/token", {"grant_type": "password", "client_id": "medisentria-web", "username": user["name"], "password": user["temporary"]})
+            outside = Browser().go(issuer + "/protocol/openid-connect/token", {"grant_type": "password", "client_id": client, "username": user["name"], "password": user["temporary"]})
             check("a password alone gives no access by the programming route", outside.status in (400, 401), outside.status)
             raw = html.unescape(re.search(r'name="totpSecret"[^>]*value="([^"]+)"', b.page)[1])
             user["secret"] = base64.b32encode(raw.encode()).decode().rstrip("="); done["code"] = True
@@ -122,6 +124,22 @@ if mode == "enrol":
     for what, change in {"another return address": {"redirect_uri": "https://elsewhere.invalid/sign-in"}, "a longer return address": {"redirect_uri": site + "/sign-in/other"}}.items():
         b = Browser().authorize(**change); check(f"sign-in does not return to {what}", b.status == 400, b.status)
     b = Browser().authorize(code_challenge=None, code_challenge_method=None); check("sign-in without the one-time proof (PKCE) is refused", b.status == 302 and "error=invalid_request" in b.location or b.status == 400, (b.status, b.location))
+elif mode == "citizen-closed":
+    b = Browser().authorize(); check("citizens can sign in, but no longer open an account themselves", 'name="password"' in b.page and "login-actions/registration" not in b.page, b.page[:1500])
+elif mode == "citizen":
+    users = [{"name": "invented.citizen", "password": secrets.token_urlsafe(18)}]; me = users[0]
+    b = Browser().authorize(); link = re.search(r'href="([^"]*login-actions/registration[^"]*)"', b.page); check("a person may open an account", bool(link), b.page[:1500])
+    b.go(urllib.parse.urljoin(site, html.unescape(link[1]))); check("the form asks for a user name and a password only", 'name="password-confirm"' in b.page and not re.search(r'name="(email|firstName|lastName|tenant_id|facility_id)"', b.page), b.page[:3000])
+    b.submit(username=me["name"], password=me["password"], **{"password-confirm": me["password"]})
+    if not b.signed_in():
+        check("a second factor is demanded before the first access", 'name="totpSecret"' in b.page, b.page[:3000])
+        raw = html.unescape(re.search(r'name="totpSecret"[^>]*value="([^"]+)"', b.page)[1]); me["secret"] = base64.b32encode(raw.encode()).decode().rstrip("=")
+        b.submit(totp=code(me), userLabel="verification")
+    check("the account is open", b.signed_in(), b.page[:3000]); b.token(); save()
+    check("the access carries the citizen permission and no staff permission", "citizen:self" in b.claims["scope"].split() and not re.search(r"(foundation|surveillance):", b.claims["scope"]), b.claims["scope"])
+    status, body = api(b, "GET", "/my-health"); check("a new account shows nothing until a health centre links it", status == 200 and body["linked"] is False, (status, body))
+    for page in ("/foundation/access/me", "/community/citizen-requests/inbox", "/surveillance/signals"): status, body = api(b, "GET", page); check(f"a citizen cannot reach staff pages: {page}", status == 403, (status, body))
+    outside = Browser().go(site + "/auth/realms/medisentria/protocol/openid-connect/auth?" + urllib.parse.urlencode({"response_type": "code", "client_id": "medisentria-citizen", "redirect_uri": site + "/sign-in", "scope": "openid"})); check("the staff accounts know no citizens' app", outside.status == 400, outside.status)
 else:
     users = json.load(open(state_file))
     b = Browser().authorize(); full(b, users[0]); check("the administrator signs in with password and code", b.signed_in(), b.page[:1500])

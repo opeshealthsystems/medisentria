@@ -36,7 +36,10 @@ key() { curl -sk -b "$jar" "$url/api/v1/public/certificate-trust" | sed -n 's/.*
 # The citizen app: Amina sees her own record; a staff sign-in and a citizen sign-in cannot use each other's addresses.
 amina="$(token_for amina.citizen)"; as() { code -b "$jar" -H "Authorization: Bearer $1" "$url/api/v1/$2"; }
 check "a citizen sees her own record and children" "$(curl -sk -b "$jar" -H "Authorization: Bearer $amina" "$url/api/v1/my-health" | grep -c '"linked":true.*"givenName":"Amina".*"givenName":"Junior"')" 1
-for path in programmes/immunisation/people community/citizen-requests/inbox dashboard/explore; do check "a citizen cannot reach staff pages: $path" "$(as "$amina" "$path")" 403; done
+for path in foundation/access/me programmes/immunisation/people community/citizen-requests/inbox dashboard/explore; do check "a citizen cannot reach staff pages: $path" "$(as "$amina" "$path")" 403; done
+mine() { curl -sk -b "$jar" -H "Authorization: Bearer $amina" "$url/api/v1/my-health/$1"; }
+check "health advice is an approved specimen" "$(mine area?region=SYN-DASH-R1 | grep -c '"code":"A00".*"tipsEn":\["Drink boiled.*"specimen":true')" 1
+check "text messages are off" "$(mine texts | grep -c '"available":false,"state":"OFF"')" 1
 check "staff cannot use the citizen app" "$(as "$epi" my-health)" 403
 before="$(key)"; check "the key for checking is published" "${#before}" 16
 ./demo.sh stop >/dev/null 2>&1; ./demo.sh start >/dev/null

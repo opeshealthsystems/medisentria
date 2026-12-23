@@ -72,6 +72,7 @@ settings_before="$(sha256sum < "$h/medisentria.env")"; grants_before="$(sql medi
 check "installing again changes no secret" "$(sha256sum < "$h/medisentria.env")" "$settings_before"
 check "installing again creates no access" "$(sql medisentria 'select count(*) from access_grant')" "$grants_before"
 number="$(serial -serial)"; CERTBOT_ARGS="$CERTBOT_ARGS --force-renewal" ./install.sh job certificate >/dev/null
+for _ in 1 2 3 4 5; do [ "$(serial -serial)" = "$number" ] || break; sleep 1; done # the web server changes over within a moment
 check "a renewed certificate is loaded without a restart" "$([ "$(serial -serial)" != "$number" ] && echo new)" new
 if [ "$MEDISENTRIA_SCHEDULE" = yes ]; then check "the scheduled jobs exist and run" "$(systemctl start medisentria-daily.service && systemctl list-timers 'medisentria-*' --no-legend | wc -l)" 3; fi
 

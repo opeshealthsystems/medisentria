@@ -105,6 +105,7 @@ class CertificateStageIntegrationTest extends FoundationTestBase {
         Ctx c = new Ctx(); TestKeys trial = TestKeys.make(), real = TestKeys.make(); UUID dose = c.dose();
         var before = service(signer(base(c.t, trial))); var test = in(() -> before.issue(c.epi(), cmd(dose)));
         assertTrue(test.test()); assertNull(test.issuerNameEn()); assertTrue(in(before::trust).test()); assertNull(in(() -> before.numberState(test.number())).test(), "the answer is the same as before this change");
+        assertEquals("{\"state\":\"VALID\"}", tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(in(() -> before.numberState(test.number()))));
         var after = service(signer(with(with(live(c.t, real), "app.certificates.earlier-public-key-files", trial.publicFile()), "app.certificates.signature-years", "3")));
         var cert = in(() -> after.issue(c.epi(), cmd(dose))); // a test never stands in the way of a real one
         assertFalse(cert.test()); assertEquals(EN, cert.issuerNameEn()); assertEquals(FR, cert.issuerNameFr()); assertEquals("CM", cert.issuerCountry()); assertEquals(LocalDate.now().plusYears(3), cert.signatureEnds());

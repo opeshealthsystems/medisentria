@@ -117,9 +117,11 @@ class HttpsNotificationSenderTest {
         s.start();
         try {
             String url = "https://127.0.0.1:" + s.getAddress().getPort() + "/n", pass = Files.writeString(dir.resolve("pass"), "synthetic\n").toString(), ca = dir.resolve("server.pem").toString();
-            assertEquals("R-client", sender(url, new Credentials("", "", dir.resolve("client.p12").toString(), pass, ca), true).send(KEY, "{}").receiptRef());
+            // The first secure connection of a process takes seconds on a busy machine; how short waits behave is tested on its own.
+            var sent = new HttpsNotificationSender(url, Set.of(TENANT), new Credentials("", "", dir.resolve("client.p12").toString(), pass, ca), Duration.ofSeconds(20), true, true).send(KEY, "{}");
+            assertEquals("R-client", sent.receiptRef(), sent.toString());
             assertEquals(Kind.RETRY, sender(url, new Credentials("t", "", "", "", ca), true).send(KEY, "{}").kind(), "without the certificate the authority does not answer");
-            assertEquals("SECURE_CONNECTION_FAILED", sender(url, TOKEN, true).send(KEY, "{}").reason(), "an authority we cannot verify is never sent anything");
+            assertEquals("SECURE_CONNECTION_FAILED", new HttpsNotificationSender(url, Set.of(TENANT), TOKEN, Duration.ofSeconds(20), true, true).send(KEY, "{}").reason(), "an authority we cannot verify is never sent anything");
         } finally { s.stop(0); }
     }
     private static KeyStore store(Path p) throws Exception { KeyStore k = KeyStore.getInstance("PKCS12"); try (InputStream in = Files.newInputStream(p)) { k.load(in, "synthetic".toCharArray()); } return k; }

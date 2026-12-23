@@ -1071,6 +1071,7 @@ test.describe('malaria programme pages (stubbed API; real-API evidence is in the
     await expect(page.getByRole('link', { name: 'Open Mfoundi' })).toBeVisible();
     expect(new URL(page.url()).searchParams.get('area')).toBe('CE');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.getByLabel('Who will receive this file').fill('Ministry of Health');
     await page.getByRole('button', { name: /CSV/i }).click();
     await expect.poll(() => exports.length).toBe(1);
     expect(exports[0]).toContain('area=CE'); // the file covers what is on the screen

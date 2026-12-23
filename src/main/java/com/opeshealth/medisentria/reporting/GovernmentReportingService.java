@@ -453,15 +453,15 @@ public class GovernmentReportingService {
     @Transactional(readOnly = true)
     public Summary summary(Principal p) {
         gate.require(p, "REPORTING_SUMMARY", READ);
-        long[] n = new long[10];
-        for (ReportView v : list(p)) {
-            switch (v.state()) {
-                case "DRAFT" -> n[0]++; case "VALIDATED" -> n[1]++; case "VALIDATION_FAILED" -> n[2]++; case "APPROVED" -> n[3]++; case "SEND_FAILED" -> n[4]++; case "SENT" -> n[5]++; case "RECONCILIATION_ERROR" -> n[8]++; case "OUTCOME_UNKNOWN" -> n[9]++;
-                case "ACCEPTED" -> { n[6]++; if (!v.attempts().isEmpty() && !v.attempts().getLast().occurredAt().isAfter(v.dueAt())) n[7]++; }
-                default -> { }
-            }
-        }
-        return new Summary(n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8], n[9]);
+        Map<String, Long> n = new HashMap<>();
+        long[] onTime = new long[1];
+        // A report is on time when its last attempt was; one accepted without any attempt is counted as accepted only.
+        db.query("select st,count(*),count(*) filter (where st='ACCEPTED' and last<=due_at) from (select r.due_at,(select e.state from gr_report_event e where e.tenant_id=r.tenant_id and e.report_id=r.report_id order by e.seq desc limit 1) as st,"
+            + "(select a.occurred_at from gr_attempt a where a.tenant_id=r.tenant_id and a.report_id=r.report_id order by a.seq desc limit 1) as last from gr_report r where r.tenant_id=?) x group by 1",
+            rs -> { n.put(rs.getString(1), rs.getLong(2)); onTime[0] += rs.getLong(3); }, p.scope().tenantId());
+        java.util.function.ToLongFunction<String> of = s -> n.getOrDefault(s, 0L);
+        return new Summary(of.applyAsLong("DRAFT"), of.applyAsLong("VALIDATED"), of.applyAsLong("VALIDATION_FAILED"), of.applyAsLong("APPROVED"), of.applyAsLong("SEND_FAILED"), of.applyAsLong("SENT"),
+            of.applyAsLong("ACCEPTED"), onTime[0], of.applyAsLong("RECONCILIATION_ERROR"), of.applyAsLong("OUTCOME_UNKNOWN"));
     }
 
     private ReportView report(Principal p, UUID id) {

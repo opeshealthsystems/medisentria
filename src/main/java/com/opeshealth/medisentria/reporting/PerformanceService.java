@@ -5,6 +5,7 @@ import com.opeshealth.medisentria.foundation.audit.AuditService;
 import com.opeshealth.medisentria.foundation.settings.Setting;
 import com.opeshealth.medisentria.foundation.settings.Settings;
 import java.time.Instant;
+import java.time.YearMonth;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -171,24 +172,72 @@ public class PerformanceService {
             var tv = db.query("select reason_code,created_by from perf_task where tenant_id=? and task_id=?", (rs, i) -> new String[] { rs.getString(1), rs.getString(2) }, p.scope().tenantId(), t).getFirst();
             return new TaskView(t, id, tv[0], r.assignee(), r.state(), tv[1]);
         }).toList();
-        String status;
-        boolean late = rec.stream().anyMatch(r -> !r.onTime()) || (rec.size() < expected && Instant.now().isAfter(due));
-        if (rec.isEmpty()) status = "NO_REPORT_RECEIVED";
-        else if (rec.size() < expected) status = "INCOMPLETE";
-        else status = late || rec.stream().anyMatch(r -> r.quality().equals("INCOMPLETE")) ? "COMPLETE_BUT_LATE_OR_POOR" : "ON_TRACK";
-        if (rec.isEmpty() && Instant.now().isBefore(due)) status = "NOT_YET_DUE";
-        Long usual = usualCases(p.scope().tenantId(), fac, (String) h.getFirst()[1]);
-        boolean unusual = usual != null && rec.size() >= expected && unusual(rec.stream().mapToLong(Receipt::reportedCases).sum(), usual,
+        return assemble(new Facts(id, fac, code.isEmpty() ? null : code.getFirst(), (String) h.getFirst()[1], expected, due, eligible(p.scope().tenantId(), fac), rec, tasks, usualCases(p.scope().tenantId(), fac, (String) h.getFirst()[1])),
             Settings.value(db, p.scope().tenantId(), Setting.UNUSUAL_REPORT_FACTOR), Settings.value(db, p.scope().tenantId(), Setting.UNUSUAL_REPORT_MIN_CASES));
-        return new ObligationView(id, fac, code.isEmpty() ? null : code.getFirst(), (String) h.getFirst()[1], expected, due, eligible(p.scope().tenantId(), fac), rec, status, tasks, unusual, usual);
+    }
+
+    private record Facts(UUID id, UUID facility, String code, String period, int expected, Instant due, boolean eligible, List<Receipt> receipts, List<TaskView> tasks, Long usual) {}
+    /** The one place where a status and the "unusual" question are decided, for a single record and for a whole month alike. */
+    private static ObligationView assemble(Facts f, int factor, int minCases) {
+        List<Receipt> rec = f.receipts();
+        String status;
+        boolean late = rec.stream().anyMatch(r -> !r.onTime()) || (rec.size() < f.expected() && Instant.now().isAfter(f.due()));
+        if (rec.isEmpty()) status = "NO_REPORT_RECEIVED";
+        else if (rec.size() < f.expected()) status = "INCOMPLETE";
+        else status = late || rec.stream().anyMatch(r -> r.quality().equals("INCOMPLETE")) ? "COMPLETE_BUT_LATE_OR_POOR" : "ON_TRACK";
+        if (rec.isEmpty() && Instant.now().isBefore(f.due())) status = "NOT_YET_DUE";
+        boolean unusual = f.usual() != null && rec.size() >= f.expected() && unusual(rec.stream().mapToLong(Receipt::reportedCases).sum(), f.usual(), factor, minCases);
+        return new ObligationView(f.id(), f.facility(), f.code(), f.period(), f.expected(), f.due(), f.eligible(), rec, status, f.tasks(), unusual, f.usual());
+    }
+
+    /** Every obligation of one month, in a fixed number of statements however many facilities there are. */
+    private List<ObligationView> month(Principal p, String period) {
+        UUID t = p.scope().tenantId();
+        String of = " in (select o.obligation_id from perf_obligation o where o.tenant_id=? and o.period=?) ";
+        record Head(UUID id, UUID facility, int expected, Instant due, String code, boolean eligible) {}
+        List<Head> heads = db.query("select o.obligation_id,o.facility_ref,o.expected_count,o.due_at,s.official_code,coalesce(" + FAC_ACTIVE + ",false) from perf_obligation o"
+            + " left join lateral (select x.tenant_id,x.facility_ref,x.official_code from facility_submission x where x.tenant_id=o.tenant_id and x.facility_ref=o.facility_ref order by x.revision desc limit 1) s on true where o.tenant_id=? and o.period=? order by s.official_code,o.obligation_id",
+            (rs, i) -> new Head(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getInt(3), rs.getTimestamp(4).toInstant(), rs.getString(5), rs.getBoolean(6)), t, period);
+        Map<UUID, Instant> due = new HashMap<>(); heads.forEach(h -> due.put(h.id(), h.due()));
+        Map<UUID, List<Receipt>> receipts = new HashMap<>();
+        db.query("select obligation_id,receipt_id,report_ref,reported_cases,quality,received_at from perf_receipt where tenant_id=? and obligation_id" + of + "order by seq", rs -> {
+            UUID id = rs.getObject(1, UUID.class); Instant at = rs.getTimestamp(6).toInstant();
+            receipts.computeIfAbsent(id, k -> new ArrayList<>()).add(new Receipt(rs.getObject(2, UUID.class), rs.getString(3), rs.getInt(4), rs.getString(5), at, !at.isAfter(due.get(id))));
+        }, t, t, period);
+        Map<UUID, List<TaskView>> tasks = new HashMap<>();
+        db.query("select k.obligation_id,k.task_id,k.reason_code,k.assigned_to,coalesce((select e.state from perf_task_event e where e.tenant_id=k.tenant_id and e.task_id=k.task_id order by e.seq desc limit 1),'OPEN'),k.created_by from perf_task k where k.tenant_id=? and k.obligation_id" + of + "order by k.created_at", rs -> {
+            UUID id = rs.getObject(1, UUID.class);
+            tasks.computeIfAbsent(id, x -> new ArrayList<>()).add(new TaskView(rs.getObject(2, UUID.class), id, rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6)));
+        }, t, t, period);
+        Map<UUID, List<Long>> past = new HashMap<>();
+        db.query("select facility_ref,total from (select o.facility_ref,sum(r.reported_cases)::bigint as total,row_number() over (partition by o.facility_ref order by o.period desc) as n from perf_obligation o join perf_receipt r on r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id"
+            + " where o.tenant_id=? and o.period<? group by o.facility_ref,o.period,o.expected_count having count(*)>=o.expected_count) x where n<=" + HISTORY, rs -> { past.computeIfAbsent(rs.getObject(1, UUID.class), k -> new ArrayList<>()).add(rs.getLong(2)); }, t, period);
+        int factor = Settings.value(db, t, Setting.UNUSUAL_REPORT_FACTOR), min = Settings.value(db, t, Setting.UNUSUAL_REPORT_MIN_CASES);
+        return heads.stream().map(h -> assemble(new Facts(h.id(), h.facility(), h.code(), period, h.expected(), h.due(), h.eligible(), receipts.getOrDefault(h.id(), List.of()), tasks.getOrDefault(h.id(), List.of()), median(past.getOrDefault(h.facility(), List.of()))), factor, min)).toList();
+    }
+
+    /** Reports that fell due for these months and facilities (null: all) and how many of them arrived, counting active facilities only; for reports of other modules that enforce their own authorisation. Nothing expected is unknown, not complete. */
+    public record Completeness(long expected, long received) {}
+    @Transactional(readOnly = true)
+    public Completeness completeness(Principal p, YearMonth from, YearMonth to, Set<UUID> facilities) {
+        com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
+        UUID[] f = facilities == null ? null : facilities.toArray(UUID[]::new);
+        return db.queryForObject("select coalesce(sum(o.expected_count),0),coalesce(sum(least(o.expected_count,(select count(*) from perf_receipt r where r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id))),0) from perf_obligation o"
+            + " where o.tenant_id=? and o.period>=? and o.period<=? and o.due_at<clock_timestamp() and (?::uuid[] is null or o.facility_ref=any(?::uuid[]))"
+            + " and (select e.state from facility_event e where e.tenant_id=o.tenant_id and e.facility_ref=o.facility_ref order by e.seq desc limit 1)='ACTIVATED'",
+            (rs, i) -> new Completeness(rs.getLong(1), rs.getLong(2)), p.scope().tenantId(), from.toString(), to.toString(), f, f);
     }
 
     /** Fewer earlier months than this say nothing about what is usual. */
-    static final int MIN_HISTORY = 3;
+    static final int MIN_HISTORY = 3, HISTORY = 12;
     /** The median monthly cases of the facility's last 12 fully reported months before this one; null when there are too few to judge. */
     private Long usualCases(UUID tenant, UUID facility, String period) {
         List<Long> past = db.queryForList("select sum(r.reported_cases)::bigint from perf_obligation o join perf_receipt r on r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id where o.tenant_id=? and o.facility_ref=? and o.period<?"
-            + " group by o.period,o.expected_count having count(*)>=o.expected_count order by o.period desc limit 12", Long.class, tenant, facility, period).stream().sorted().toList();
+            + " group by o.period,o.expected_count having count(*)>=o.expected_count order by o.period desc limit " + HISTORY, Long.class, tenant, facility, period);
+        return median(past);
+    }
+    private static Long median(List<Long> totals) {
+        List<Long> past = totals.stream().sorted().toList();
         if (past.size() < MIN_HISTORY) return null;
         int mid = past.size() / 2;
         return past.size() % 2 == 1 ? past.get(mid) : Math.round((past.get(mid - 1) + past.get(mid)) / 2.0);
@@ -205,8 +254,7 @@ public class PerformanceService {
         Check.match(period, java.util.regex.Pattern.compile("[0-9]{4}-(0[1-9]|1[0-2])"), "period");
         List<Row> rows = new ArrayList<>();
         long noReport = 0, excluded = 0, expectedAll = 0, receivedAll = 0;
-        for (UUID id : db.queryForList("select obligation_id from perf_obligation where tenant_id=? and period=?", UUID.class, p.scope().tenantId(), period)) {
-            ObligationView o = view(p, id);
+        for (ObligationView o : month(p, period)) {
             if (!o.eligible()) { excluded++; continue; } // only eligible reporters are compared
             int got = o.receipts().size(), onTime = (int) o.receipts().stream().filter(Receipt::onTime).count();
             boolean none = got == 0;

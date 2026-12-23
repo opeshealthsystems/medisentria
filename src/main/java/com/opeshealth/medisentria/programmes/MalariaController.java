@@ -2,6 +2,7 @@ package com.opeshealth.medisentria.programmes;
 
 import org.springframework.http.ResponseEntity;
 import com.opeshealth.medisentria.foundation.Principal;
+import com.opeshealth.medisentria.reporting.MalariaReportService;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -20,7 +21,8 @@ class MalariaController {
     record ReconcileBody(UUID reconciliationId, String decision, UUID relatedRecordId, String reasonCode) {}
 
     private final MalariaService service;
-    MalariaController(MalariaService service) { this.service = service; }
+    private final MalariaReportService reports;
+    MalariaController(MalariaService service, MalariaReportService reports) { this.service = service; this.reports = reports; }
 
     @PostMapping("/definitions") MalariaService.DefinitionView propose(@AuthenticationPrincipal Jwt jwt, @RequestBody DefinitionBody b) { return service.proposeDefinition(Principal.from(jwt), b.definitionId(), b.policyId()); }
     @PostMapping("/definitions/{id}/decision") MalariaService.DefinitionView decide(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody DecisionBody b) { return service.decideDefinition(Principal.from(jwt), id, b.decision(), b.approvalRef()); }
@@ -33,8 +35,9 @@ class MalariaController {
     @PostMapping("/records/{id}/reconciliation") MalariaService.RecordView reconcile(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReconcileBody b) { return service.reconcile(Principal.from(jwt), b.reconciliationId(), id, b.decision(), b.relatedRecordId(), b.reasonCode()); }
     @GetMapping("/eligible-episodes") List<MalariaService.Eligible> eligible(@AuthenticationPrincipal Jwt jwt) { return service.eligible(Principal.from(jwt)); }
     @GetMapping("/report") MalariaService.Dashboard report(@AuthenticationPrincipal Jwt jwt) { return service.report(Principal.from(jwt)); }
-    @GetMapping("/report/export") org.springframework.http.ResponseEntity<String> exportReport(@AuthenticationPrincipal Jwt jwt) {
+    @GetMapping("/report/explore") MalariaReportService.View explore(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to, @RequestParam(required = false) String area) { return reports.explore(Principal.from(jwt), from, to, area); }
+    @GetMapping("/report/export") org.springframework.http.ResponseEntity<String> exportReport(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to, @RequestParam(required = false) String area) {
         return org.springframework.http.ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"report.csv\"").header("Cache-Control", "no-store")
-            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(service.exportCsv(Principal.from(jwt)));
+            .contentType(org.springframework.http.MediaType.parseMediaType("text/csv")).body(reports.exportCsv(Principal.from(jwt), from, to, area));
     }
 }

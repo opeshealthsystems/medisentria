@@ -1036,6 +1036,62 @@ test.describe('malaria programme pages (stubbed API; real-API evidence is in the
     await expect(page.getByRole('button', { name: /CSV/i })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
+  const slice = (q: URLSearchParams, more: object = {}) => {
+    const ok = (value: number) => ({ value, status: 'OK' }), small = { value: null, status: 'SUPPRESSED' };
+    const measures = ['CONFIRMED_CASES', 'TESTED', 'TREATMENT_RECORDED', 'DEATHS', 'DEATHS_REVIEWED_MALARIA', 'DEATHS_NOT_REVIEWED', 'WITHOUT_OUTCOME', 'FOLLOW_UP_OVERDUE'];
+    const cells = [ok(120), ok(110), ok(100), ok(5), small, ok(5), ok(20), ok(15)], centre = { code: 'CE', name: 'Centre', level: 'REGION' }, inCentre = q.get('area') === 'CE';
+    const rate = { per1000: 2.4, status: 'OK', population: 50000, year: 2026, versionId: '12345678-0000-4000-8000-000000000000', source: 'Synthetic census', kind: 'ESTIMATE' };
+    const none = { per1000: null, status: 'NO_DENOMINATOR', population: null, year: null, versionId: null, source: null, kind: null };
+    return { from: q.get('from'), to: q.get('to'), area: inCentre ? centre : null, path: inCentre ? [centre] : [], regions: [centre], rowLevel: inCentre ? 'DISTRICT' : 'REGION', measures, total: cells, incidence: inCentre ? rate : none,
+      trend: [{ month: q.get('to'), cells }], rows: inCentre ? [{ kind: 'AREA', code: 'CE-01', name: 'Mfoundi', cells, incidence: none }] : [{ kind: 'AREA', code: 'CE', name: 'Centre', cells, incidence: rate }], undated: small, ageSexAllowed: false, ages: [], sexes: [],
+      followUpDays: 28, completeness: { expected: 40, received: 30, percent: '75.0', facilities: 20, reportingFacilities: 12 }, definitions: [{ conditionCode: 'B50', codeSystem: 'ICD-10-WHO', codeVersion: '2019', version: 1 }], sourceWatermark: '2026-12-01T09:00:00Z', freshness: 'FRESH', smallCellThreshold: 5, ...more };
+  };
+  test('malaria report by period and place states its population, completeness and why there is no positivity rate', async ({ page }) => {
+    const exports: string[] = [];
+    await stub(page, ['programmes.malaria.read', 'programmes.malaria.report.read'], { ...handlers,
+      '/api/v1/programmes/malaria/report/explore$': (r: Route) => r.fulfill({ json: slice(new URL(r.request().url()).searchParams) }),
+      '/api/v1/programmes/malaria/report/export$': (r: Route) => { exports.push(new URL(r.request().url()).search); return r.fulfill({ contentType: 'text/csv', body: 'section,name,value' }); } });
+    await signIn(page, '/sign-in');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/programmes/malaria/reports');
+    await expect(page.getByText('No approved population for the year')).toBeVisible();
+    await expect(page.getByText('75.0% (30 of 40 due)')).toBeVisible();
+    await expect(page.getByText('No positivity rate is shown.')).toBeVisible();
+    await expect(page.getByText('Malaria cases carry no age or sex')).toBeVisible(); // said plainly, never guessed
+    await expect(page.getByRole('table', { name: 'By place' }).getByText('Withheld').first()).toBeVisible();
+    await page.getByLabel('Region', { exact: true }).selectOption('CE');
+    await expect(page.getByText('50,000 (2026, Synthetic census, version 12345678)')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open Mfoundi' })).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('area')).toBe('CE');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.getByRole('button', { name: /CSV/i }).click();
+    await expect.poll(() => exports.length).toBe(1);
+    expect(exports[0]).toContain('area=CE'); // the file covers what is on the screen
+  });
+  test('malaria report shows age groups and sex when the register may be used, in French too', async ({ page }) => {
+    const cells = Array.from({ length: 8 }, () => ({ value: 40, status: 'OK' }));
+    await stub(page, ['programmes.malaria.read', 'programmes.malaria.report.read'], { ...handlers,
+      '/api/v1/programmes/malaria/report/explore$': (r: Route) => r.fulfill({ json: slice(new URL(r.request().url()).searchParams, { ageSexAllowed: true, ages: [{ group: '0-4', cells }, { group: 'NOT_RECORDED', cells }], sexes: [{ group: 'female', cells }] }) }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/programmes/malaria/reports');
+    await expect(page.getByRole('table', { name: 'Age group' }).getByRole('row', { name: /^Under 5 years 40/ })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Age group' }).getByRole('row', { name: /^Not recorded 40/ })).toBeVisible();
+    await page.getByRole('button', { name: 'FR' }).first().click();
+    await expect(page.getByRole('table', { name: 'Sexe' }).getByRole('row', { name: /^Féminin 40/ })).toBeVisible();
+    await expect(page.getByText('Aucun taux de positivité')).toBeVisible();
+  });
+  test('a death is reviewed only where one is recorded', async ({ page }) => {
+    let sent: Record<string, unknown> = {};
+    await stub(page, ['programmes.malaria.read', 'programmes.malaria.reconcile'], { ...handlers,
+      '/api/v1/programmes/malaria/records/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { ...rec, latestOutcome: 'DIED' } }),
+      '/api/v1/programmes/malaria/records/[0-9a-f-]{36}/reconciliation$': (r: Route) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { ...rec, latestOutcome: 'DIED', reconciliations: [{ reconciliationId: ID, decision: 'DEATH_OTHER', relatedRecordId: null, reasonCode: 'SAME_ILLNESS', actor: 'c' }] } }); } });
+    await signIn(page, '/sign-in');
+    await page.goto(`/programmes/malaria/records/${ID}`);
+    await page.locator('select').filter({ has: page.locator('option[value="DEATH_OTHER"]') }).selectOption({ label: 'Death not due to malaria' });
+    await page.locator('form').filter({ has: page.locator('option[value="DEATH_OTHER"]') }).getByRole('button').click();
+    await expect(page.getByRole('cell', { name: 'Death not due to malaria' })).toBeVisible();
+    expect(sent.decision).toBe('DEATH_OTHER');
+  });
   test('French labels', async ({ page }) => {
     await stub(page, ['programmes.malaria.read'], handlers);
     await signIn(page, '/sign-in');

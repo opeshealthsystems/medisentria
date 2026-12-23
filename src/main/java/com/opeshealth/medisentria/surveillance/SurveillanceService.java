@@ -167,11 +167,13 @@ public class SurveillanceService {
     private static final String SIG_STATE = "(select e.state from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1)";
     private static final String SIG_CLASS = "(select e.classification from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id and e.state='CLASSIFIED' order by e.seq desc limit 1)";
     private static final String SIG_REASON = "(select e.reason_code from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1)";
+    /** The version of the case definition a signal (alias s) was judged by. */
+    static final String SIG_POLICY_VERSION = "(select " + POLICY_VERSION + " from case_policy c where c.tenant_id=s.tenant_id and c.policy_id=(select e.policy_id from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id and e.policy_id is not null order by e.seq desc limit 1))";
     private static final String SIG_SELECT = "select s.onset_date,s.signal_id,s.evidence_ref,s.source_version,s.patient_link,s.code_system,s.code_version,s.condition_code,s.event_time,"
         + "(select e.policy_id from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id and e.policy_id is not null order by e.seq desc limit 1) as policy_id,"
         + SIG_STATE + " as state," + SIG_CLASS + " as classification," + SIG_REASON + " as reason_code,s.ingested_by,s.ingested_at,"
         + "(select case when l.action='LINKED' then l.episode_id end from episode_signal_link l where l.tenant_id=s.tenant_id and l.signal_id=s.signal_id order by l.seq desc limit 1) as episode_id,"
-        + "(select " + POLICY_VERSION + " from case_policy c where c.tenant_id=s.tenant_id and c.policy_id=(select e.policy_id from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id and e.policy_id is not null order by e.seq desc limit 1)) as case_policy_version,"
+        + SIG_POLICY_VERSION + " as case_policy_version,"
         + "n.notification_id," + "(select e.state from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id order by e.seq desc limit 1) as notification_state"
         + " from case_signal s left join notification n on n.tenant_id=s.tenant_id and n.signal_id=s.signal_id ";
     private static final RowMapper<SignalView> SIG_MAP = (rs, i) -> new SignalView(rs.getObject("signal_id", UUID.class), rs.getString("evidence_ref"), rs.getString("source_version"),
@@ -308,6 +310,7 @@ public class SurveillanceService {
 
     // ---------- notifications ----------
     private static final String N_STATE = "(select e.state from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id order by e.seq desc limit 1)";
+    private static final String N_ACKNOWLEDGED = "(select max(e.occurred_at) from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.state='ACKNOWLEDGED')";
     private static final String N_SELECT = "select n.created_at,n.notification_id,n.signal_id,n.recipient_ref,n.legal_basis,n.deadline,n.notification_version,n.created_by," + N_STATE + " as state,"
         + "(select e.route from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.route is not null order by e.seq desc limit 1) as route,"
         + "(select e.receipt_ref from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.receipt_ref is not null order by e.seq desc limit 1) as receipt_ref,"
@@ -473,23 +476,16 @@ public class SurveillanceService {
     @Transactional(readOnly = true)
     public Report reportFor(Principal p) { return reportFor(p, null); }
     private Report reportFor(Principal p, UUID[] fac) {
-        var signals = db.query(SIG_SELECT + "where s.tenant_id=?" + IN_SCOPE, SIG_MAP, p.scope().tenantId(), fac, fac);
-        long pending = signals.stream().filter(s -> s.state().equals("CANDIDATE")).count();
-        long quarantined = signals.stream().filter(s -> s.state().equals("QUARANTINED")).count();
-        long classified = signals.stream().filter(s -> s.state().equals("CLASSIFIED")).count();
-        var live = signals.stream().filter(s -> !s.state().equals("RETRACTED")).toList();
-        Long latency = live.isEmpty() ? null : Math.round(live.stream().mapToLong(s -> Duration.between(s.eventTime(), s.ingestedAt()).toMinutes()).average().orElse(0));
-        var notes = db.query(N_SELECT + "where n.tenant_id=?" + IN_SCOPE, N_MAP, p.scope().tenantId(), fac, fac);
-        long onTime = 0;
-        for (NotificationView n : notes) {
-            if (!n.state().equals("ACKNOWLEDGED")) continue;
-            Instant ackAt = db.queryForObject("select max(occurred_at) from notification_event where tenant_id=? and notification_id=? and state='ACKNOWLEDGED'", java.sql.Timestamp.class, p.scope().tenantId(), n.notificationId()).toInstant();
-            if (!ackAt.isAfter(n.deadline())) onTime++;
-        }
-        long awaiting = notes.stream().filter(n -> n.state().equals("SENT") && !n.overdue()).count();
-        long overdue = notes.stream().filter(NotificationView::overdue).count(); // includes a draft that was never sent
-        long escalated = notes.stream().filter(n -> n.state().equals("ESCALATED")).count();
-        return new Report(pending, quarantined, classified, latency, onTime, awaiting, overdue, escalated);
+        // One statement per table: the figures must not cost more round trips when there are more cases.
+        Object[] args = { p.scope().tenantId(), fac, fac };
+        Object[] s = db.queryForObject("select count(*) filter (where st='CANDIDATE'),count(*) filter (where st='QUARANTINED'),count(*) filter (where st='CLASSIFIED'),"
+            + "floor(avg(trunc(floor(extract(epoch from (ingested_at-event_time)))/60)) filter (where st<>'RETRACTED')+0.5)::bigint from (select s.ingested_at,s.event_time," + SIG_STATE + " as st from case_signal s where s.tenant_id=?" + IN_SCOPE + ") x",
+            (rs, i) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getObject(4) }, args);
+        // Overdue includes a draft that was never sent.
+        return db.queryForObject("select count(*) filter (where st='ACKNOWLEDGED' and ack<=deadline),count(*) filter (where st='SENT' and not late),count(*) filter (where late),count(*) filter (where st='ESCALATED')"
+            + " from (select y.*,(st not in ('ACKNOWLEDGED','WITHDRAWN') and deadline<clock_timestamp()) as late from (select n.deadline," + N_STATE + " as st," + N_ACKNOWLEDGED + " as ack"
+            + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id where n.tenant_id=?" + IN_SCOPE + ") y) x",
+            (rs, i) -> new Report((Long) s[0], (Long) s[1], (Long) s[2], (Long) s[3], rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)), args);
     }
 
     /**
@@ -504,7 +500,7 @@ public class SurveillanceService {
         List<PeriodCount> out = new ArrayList<>(db.query("select " + month + ",s.facility_id,count(*) from case_signal s where" + range + "and " + SIG_STATE + "='CLASSIFIED' group by 1,2",
             (rs, i) -> new PeriodCount("SURVEILLANCE_SIGNALS_CLASSIFIED", java.time.YearMonth.parse(rs.getString(1)), rs.getObject(2, UUID.class), rs.getLong(3)), args));
         db.query("select m,facility_id,count(*) filter (where st='ACKNOWLEDGED' and ack<=deadline),count(*) filter (where st not in ('ACKNOWLEDGED','WITHDRAWN') and deadline<now()) from (select " + month + " as m,s.facility_id,n.deadline," + N_STATE + " as st,"
-            + "(select max(e.occurred_at) from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.state='ACKNOWLEDGED') as ack"
+            + N_ACKNOWLEDGED + " as ack"
             + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id where" + range + ") x group by 1,2", rs -> {
                 java.time.YearMonth m = java.time.YearMonth.parse(rs.getString(1)); UUID f = rs.getObject(2, UUID.class);
                 out.add(new PeriodCount("SURVEILLANCE_NOTIFICATIONS_ON_TIME", m, f, rs.getLong(3)));
@@ -518,11 +514,5 @@ public class SurveillanceService {
     public Set<UUID> reportingFacilities(Principal p) {
         com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
         return new HashSet<>(db.queryForList("select distinct facility_id from case_signal where tenant_id=?", UUID.class, p.scope().tenantId()));
-    }
-
-    /** The facility of the earliest of these signals (null when there are none). In-process use only. */
-    @Transactional(readOnly = true)
-    public UUID firstFacility(Principal p, java.util.Collection<UUID> signalIds) {
-        return db.queryForList("select facility_id from case_signal where tenant_id=? and signal_id = any(?::uuid[]) order by event_time,signal_id limit 1", UUID.class, p.scope().tenantId(), signalIds.toArray(UUID[]::new)).stream().findFirst().orElse(null);
     }
 }

@@ -98,7 +98,7 @@ class OneHealthIntegrationTest extends FoundationTestBase {
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.capture(c.as(c.officer()), UUID.randomUUID(), ref(), "ANIMAL", "source:x", "LIVESTOCK_DIE_OFF", "OH-D1", Instant.now().plus(2, ChronoUnit.DAYS), "LOW", "evidence:x", null));
         assertEquals(1, denials(c.tenant(), "ONE_HEALTH_OBSERVED_IN_FUTURE"));
         assertThrows(FoundationExceptions.Missing.class, () -> capture(c, "OH-D1", UUID.randomUUID()), "an unknown lab result");
-        assertThrows(IllegalArgumentException.class, () -> svc.capture(c.as(c.officer()), UUID.randomUUID(), ref(), "PLANT", "source:x", "X", "OH-D1", SEEN, "LOW", "evidence:x", null));
+        assertThrows(IllegalArgumentException.class, () -> svc.capture(c.as(c.officer()), UUID.randomUUID(), ref(), "MINERAL", "source:x", "X", "OH-D1", SEEN, "LOW", "evidence:x", null));
         assertEquals(0, adminCount("select count(*) from oh_signal where tenant_id=?", c.tenant()), "refusals leave nothing behind");
         var s = capture(c, "OH-D1", null);
         assertThrows(FoundationExceptions.Rejected.class, () -> svc.validate(c.as(c.officer()), s.signalId(), "VALIDATED", "MEDIUM", "SELF"));

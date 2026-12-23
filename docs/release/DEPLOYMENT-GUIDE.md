@@ -34,7 +34,7 @@ Connect with `ssh root@SERVER-ADDRESS`, then:
 ```
 apt-get update && apt-get -y upgrade
 apt-get install -y git openssl curl docker.io docker-compose-v2 docker-buildx
-git clone https://github.com/OWNER/REPOSITORY.git /opt/medisentria      # the address of your code; a private one asks for a sign-in
+git clone https://github.com/opeshealthsystems/medisentria.git /opt/medisentria   # if the code is private, it asks for a sign-in
 cd /opt/medisentria
 CERT_EMAIL=you@example.org deploy/demo.sh start https://demo.medisentria.com
 ```
@@ -74,7 +74,7 @@ Which provider to choose for sign-in: take the packaged one unless a national or
 ```
 ssh root@SERVER-ADDRESS
 apt-get update && apt-get -y upgrade && apt-get install -y git
-git clone https://github.com/OWNER/REPOSITORY.git /opt/medisentria
+git clone https://github.com/opeshealthsystems/medisentria.git /opt/medisentria
 cd /opt/medisentria
 deploy/install.sh prepare                     # installs Docker and writes two files to fill in
 nano /etc/medisentria/decisions.env           # address, certificate, backups, administrators, operator, witness

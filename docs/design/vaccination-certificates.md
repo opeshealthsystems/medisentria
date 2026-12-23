@@ -69,7 +69,7 @@ One ink and one paper for each design. No gradient, no glow, no shadow. Red is k
 | 9 | Signed QR code | 46 mm with margin, code 40 mm, logo 19 % of its width | yes | yes | yes |
 | 10 | Number code | 20 mm | yes | yes | yes |
 | 11 | Germ drawing | 16 mm | yes | yes | yes |
-| 12 | Seal | 24 mm | yes | yes | embossed |
+| 12 | Seal | 44 mm | yes | yes | embossed |
 | 13 | Live seal | turns, shows the time | yes | no | no |
 | 14 | UV layer | separate artwork, section 4 | preview only | **no** | invisible ink, glows under 365 nm |
 | 15 | Hologram | 20 x 20 mm, section 5 | preview only | **no** | foil |
@@ -79,7 +79,11 @@ Only layer 16 proves that a certificate is genuine. The other layers make copyin
 
 **Personal rosette.** Its shape is worked out from the certificate's own fingerprint, so no two are the same. The checking page draws the same rosette after a successful check: if the two differ, the paper was altered.
 
-**Live seal.** On a phone the seal turns slowly and shows the current time, so a screenshot is easy to spot. With "reduce motion" on, only the time changes.
+**Seal, 44 mm (approved by the owner, 2026-12-23).** One ink. From the outside, as a share of the radius: milled edge with 72 teeth (100 to 92 %); woven mesh of 20 crossing lines (91 to 76 %); solid lettered ring, "MEDISENTRIA" above and "NATIONAL HEALTH INTELLIGENCE" below (74 to 54 %); 60 beads (50 %); tiny ring with the certificate number and "TEST NOT VALID FOR TRAVEL" (44 %); band from the certificate's own fingerprint (43 to 37 %); disc with the emblem of the official MEDISENTRIA seal, from the same geometry (36 %). On screens under 120 px the tiny ring is left out. It carries no state or WHO emblem; the red line under the certificate says that it is a test.
+
+**UV seal and UV squares (security paper only).** Two inks that show only under a long-wave (365 nm) lamp: green, and red for the woven bands. The UV seal lies exactly over the printed one. Four squares of 40 mm at the foot of the page: official emblem, DNA strand, germ, two letters. No picture is outlined: inside it the fine lines shift by half a step and change ink. Each vaccine has its own set. The printer confirms line widths and inks.
+
+**Live seal.** On a phone the two halves of the woven mesh turn against each other and follow a finger or the tilt of the phone, the 60 beads count the seconds and the time stands below, so a screenshot is easy to spot. With "reduce motion" on, only the time changes.
 
 ## 4. UV artwork (security printer only)
 

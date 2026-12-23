@@ -10,7 +10,7 @@ Citizen sees own and children's vaccines on any phone, shows a signed certificat
 - C4 web app, nothing to install; own mobile shell with bottom tabs; EN and FR; text >= 14px; no glow, no gradient text; WCAG AA.
 - C5 no real person, no deployment, release gates stay OPEN. New tables append-only with row security.
 - C7 certificate shows every WHO field (name, birth date, sex, nationality, identity document, guardian, vaccine, manufacturer, batch, date, clinician, institution, valid from and until) plus certificate number, issue date, holder signature line and seal; two layouts: A4 desktop/print and phone
-- C8 fine-line layers: DNA strand, heartbeat, rosette per vaccine, woven border, tiny text, seal with the medical staff; no red cross (protected emblem), no WHO or state emblem without permission
+- C8 fine-line layers: DNA strand, heartbeat, rosette per vaccine, woven border, tiny text, seal with the official emblem; no red cross (protected emblem), no WHO or state emblem without permission
 - C9 eight designs at the start: yellow fever, polio, COVID-19, meningitis, cholera, measles, Ebola, mpox; each has a line drawing of its germ (cholera and meningococcus are bacteria, not viruses); a further disease is added as approved data
 - C6 domain comes from configuration: `medisentria.com` live, `demo.medisentria.com` demonstration.
 
@@ -38,11 +38,11 @@ Citizen sees own and children's vaccines on any phone, shows a signed certificat
 
 ## §T Tasks
 id|status|task|cites
-T1|.|designs of every page and certificate, for approval|C4,V7,V9
-T2|.|signing and encoding, checked against fixed examples|C1,C2,V3
-T3|.|rules, issue, cancel, trust list|V1,V2,V4,I.trust,I.keys
-T4|.|`/verify` and `/certificates`, scanning, picture upload, typed code|V3,V6,V7,V8,V9,I.public
-T5|.|certificate card, wallet view, print and PDF|V7,V9,C3
+T1|x|designs of every page and certificate, for approval|C4,V7,V9
+T2|x|signing and encoding, checked against fixed examples|C1,C2,V3
+T3|x|rules, issue, cancel, trust list|V1,V2,V4,I.trust,I.keys
+T4|x|`/verify` and `/certificates`, scanning, picture upload, typed code|V3,V6,V7,V8,V9,I.public
+T5|x|certificate card, wallet view, print and PDF|V7,V9,C3
 T6|.|citizen account, activation code, family links|V5,I.api
 T7|.|citizen home, vaccines, family, centres, area, me|V5,V12,I.citizen
 T8|.|concerns, corrections, messages, with the staff inbox|V10,V11,I.staff

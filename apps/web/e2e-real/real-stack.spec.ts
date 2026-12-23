@@ -304,7 +304,8 @@ test.describe.serial('immunisation on the real stack', () => {
       await vac.getByLabel('Vaccine', { exact: true }).first().fill('PENTA');
       await vac.getByLabel('Dose number', { exact: true }).fill(n);
       await vac.getByLabel('Given on', { exact: true }).fill(localStamp(-days));
-      await vac.getByLabel('Facility reference', { exact: true }).fill('facility:synthetic-1');
+      await vac.getByLabel('Facility reference', { exact: true }).fill('SYN-REAL-01');
+      await vac.getByLabel(/^Batch/).fill(`LOT-REAL-${n}`);
       await vac.getByLabel('Evidence reference', { exact: true }).fill(ev);
       await vac.getByRole('button', { name: 'Record dose' }).click();
     };
@@ -327,6 +328,53 @@ test.describe.serial('immunisation on the real stack', () => {
     await fr.setViewportSize({ width: 390, height: 844 });
     await expect(fr.getByRole('heading', { level: 1, name: 'Vaccination' })).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/immunisation-fr-mobile.png`, fullPage: true });
+  });
+
+  test('a vaccination certificate: rule approved by a second person, issued by another officer, scanned by anyone, cancelled', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const area = '/programmes/vaccination-certificates';
+    const proposer = await asUser(browser, 'policy.synthetic', area);
+    await proposer.getByLabel('Disease', { exact: true }).selectOption({ label: 'Meningitis' });
+    await proposer.getByLabel('Vaccine code in the schedule').fill('PENTA');
+    await proposer.getByLabel('Doses needed').fill('2');
+    await proposer.getByLabel('Counts after (days)').fill('10');
+    await proposer.getByLabel('Reference of the decision or text').fill('synthetic:rule-1');
+    await proposer.getByLabel('Vaccines: one per line', { exact: false }).fill('synthetic-product-1; Synthetic combined vaccine; Synthetic maker');
+    await proposer.getByRole('button', { name: 'Propose rule' }).click();
+    await expect(proposer.getByRole('row', { name: /Synthetic combined vaccine/ }).getByText('Waiting for approval')).toBeVisible();
+    await expect(proposer.getByRole('button', { name: 'Approve' })).toHaveCount(0); // not one's own
+    const approver = await asUser(browser, 'reviewer.synthetic', area);
+    await approver.getByLabel('Approval reference').fill('CHG-REAL-CERT');
+    await approver.getByRole('button', { name: 'Approve' }).click();
+    await expect(approver.getByText('In force', { exact: true })).toBeVisible();
+
+    const epi = await asUser(browser, 'epi.synthetic', '/programmes/immunisation');
+    await epi.getByRole('row').filter({ hasText: 'Amina' }).getByRole('link', { name: 'Open' }).click();
+    await epi.getByLabel('Name of the institution, as printed').fill('Synthetic Health Centre');
+    await epi.getByLabel('Clinician', { exact: false }).fill('Dr Synthetic');
+    await epi.getByLabel('Nationality', { exact: false }).fill('CMR');
+    await epi.getByRole('button', { name: 'Issue certificate' }).click();
+    await epi.getByRole('table', { name: 'Vaccination certificates' }).getByRole('link', { name: 'Open' }).click();
+    await epi.setViewportSize({ width: 1440, height: 1100 });
+    await expect(epi.locator('.cert-fit').getByText('MBARGA Amina')).toBeVisible();
+    await epi.screenshot({ path: `${SHOTS}/certificate-page-en-desktop.png`, fullPage: true });
+    await epi.setViewportSize({ width: 390, height: 900 });
+    await epi.getByRole('button', { name: 'Phone', exact: true }).click();
+    const card = await epi.locator('.cert-phone').screenshot({ path: `${SHOTS}/certificate-phone-en.png` });
+    const address = new URL(epi.url()).origin;
+
+    const anyone = await (await browser.newContext()).newPage(); // not signed in
+    const scan = async () => { await anyone.goto(`${address}/verify`); await anyone.locator('input[type=file]').setInputFiles({ name: 'card.png', mimeType: 'image/png', buffer: card }); };
+    await scan();
+    await expect(anyone.locator('.ck__result h2')).toHaveText('Valid');
+    await expect(anyone.getByText('MBARGA Amina')).toBeVisible();
+    await anyone.screenshot({ path: `${SHOTS}/certificate-check-en.png`, fullPage: true });
+    await epi.getByLabel('Why it is cancelled').fill('ISSUED_IN_ERROR');
+    await epi.getByRole('button', { name: 'Cancel certificate' }).click();
+    await epi.getByRole('button', { name: /^(Confirm|Yes)/ }).click();
+    await expect(epi.getByText('Every check says so', { exact: false })).toBeVisible();
+    await scan();
+    await expect(anyone.locator('.ck__result h2')).toHaveText('Cancelled');
   });
 });
 

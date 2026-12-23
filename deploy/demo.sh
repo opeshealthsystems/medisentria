@@ -29,6 +29,15 @@ schedule() { # needs root; otherwise the owner of the server runs "renew" from i
   systemctl daemon-reload; systemctl enable -q --now medisentria-demo-certificate.timer
 }
 
+# The demonstration's own key for test certificates, made on this server and never replaced: a new key would make the certificates already issued fail the check.
+certificate_key() {
+  local dir="$data/certificates"; [ ! -s "$dir/public.pem" ] || return 0
+  mkdir -p "$dir"; chmod 711 "$data" "$dir"
+  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$dir/signing.pem" 2>/dev/null
+  if [ "$(id -u)" = 0 ]; then chown 10001 "$dir/signing.pem"; chmod 400 "$dir/signing.pem"; else chmod 444 "$dir/signing.pem"; fi # the application runs as user 10001
+  openssl pkey -in "$dir/signing.pem" -pubout -out "$dir/public.pem"; chmod 444 "$dir/public.pem"
+}
+
 start() {
   local url="${1:-}"
   if [ -z "$(docker ps -q -f "name=^$COMPOSE_PROJECT_NAME-web-1\$")" ]; then # before anything is built or written
@@ -66,6 +75,7 @@ CERT_EMAIL=${CERT_EMAIL:-}
 EOF
   elif [ -n "${CERT_EMAIL:-}" ] && [ -z "$(of CERT_EMAIL)" ] && [ "$(of CERT_DIR)" = "$data/certs" ]; then echo "CERT_EMAIL=$CERT_EMAIL" >> "$settings" # an earlier demonstration gets the automatic certificate
   fi
+  certificate_key
   ./build.sh
   dc up -d --build
   local port; port="$(sed -n 's/^HTTPS_PORT=//p' "$settings")"

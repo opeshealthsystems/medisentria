@@ -120,20 +120,3 @@ export function FittedPage({ c, lang }: { c: CertificateData; lang: string }) {
   }, []);
   return <div ref={box} className="cert-fit" style={{ height: A4.h * scale }}><div style={{ transform: `scale(${scale})` }}><CertificatePage c={c} lang={lang} /></div></div>;
 }
-
-/** What a UV lamp shows on security paper. A flat preview of the artwork, never part of a certificate on a screen. */
-export function UvPreview({ code, lang }: { code: string; lang: string }) {
-  const d = design(code), s = useMemo(() => dna(98, 688, 3.5, Math.PI / 2), []);
-  const threads = Array.from({ length: 40 }, (_, i) => { const x = (i * 271) % 1100, y = (i * 173) % 780, a = i * 1.7; return `M${x} ${y}l${(26 * Math.cos(a)).toFixed(1)} ${(26 * Math.sin(a)).toFixed(1)}`; });
-  return (
-    <svg className="cert-uv" role="img" aria-label={`${certText(lang, 'c.uv')}: ${lang === 'fr' ? d.fr : d.en}`} viewBox={`0 0 ${A4.w} ${A4.h}`}>
-      <rect width={A4.w} height={A4.h} fill="#0E1B3A" /><g fill="none" stroke="#B7E34B" strokeWidth="1.1"><g transform="translate(53 53)"><path d={s.sides} /><path d={s.rungs} opacity=".6" /></g><path d={threads.filter((_, i) => i % 2).join('')} strokeWidth="2" /></g>
-      <g transform="translate(440 150) scale(3.4)" fill="none" stroke="#B7E34B" strokeWidth="1.1" dangerouslySetInnerHTML={{ __html: germ(d.key, '#B7E34B') }} />
-      <path d={threads.filter((_, i) => !(i % 2)).join('')} stroke="#FF8D7E" strokeWidth="2" /><text x="610" y="640" textAnchor="middle" fontSize="74" fontWeight="700" fill="#FF8D7E">{(lang === 'fr' ? d.fr : d.en).toUpperCase()}</text>
-    </svg>
-  );
-}
-export function HologramArt() {
-  const s = dna(60, 120, 1.5), box = (x: number, body: ReactNode) => <g transform={`translate(${x} 0)`}><rect x="1" y="1" width="118" height="118" fill="#fff" stroke="#073656" strokeWidth="1.5" />{body}</g>;
-  return <svg className="cert-holo" aria-hidden="true" focusable="false" viewBox="0 0 400 120">{box(0, <image href="/mark.svg" x="22" y="22" width="76" height="76" />)}{box(140, <text x="60" y="79" textAnchor="middle" fontSize="54" fontWeight="700" fill="none" stroke="#073656" strokeWidth="1.4">MS</text>)}{box(280, <g transform="translate(30 0)" fill="none" stroke="#073656" strokeWidth=".8"><path d={s.sides} /><path d={s.rungs} /></g>)}</svg>;
-}

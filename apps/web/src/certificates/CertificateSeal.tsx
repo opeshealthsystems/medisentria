@@ -1,15 +1,27 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { annulus, arc, beads, edge, emblem, fullArc, own, weave } from './seal';
+import { SEAL_CENTREHEX, SEAL_PEAK, SEAL_PULSE, SEAL_RINGHEX } from '../components/sealGeometry';
+import { annulus, arc, beads, edge, fullArc, own, weave } from './seal';
 import { certText } from './text';
 
 const WEAVE = [weave(1), weave(-1)];
 
+/** The emblem of the official MEDISENTRIA seal, from the same geometry and in one ink: honeycomb, solid middle cell and heartbeat. */
+export function OfficialEmblem({ x, y, scale, line, field }: { x: number; y: number; scale: number; line: string; field: string }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale}) translate(-300 -300)`} fill="none" stroke={line} strokeLinejoin="round" strokeLinecap="round">
+      <path d={SEAL_RINGHEX} strokeWidth="6" /><path d={SEAL_CENTREHEX} fill={line} strokeWidth="4" />
+      <path d={SEAL_PULSE} stroke={field} strokeWidth="18" /><path d={SEAL_PULSE} strokeWidth="8" /><circle cx={SEAL_PEAK[0]} cy={SEAL_PEAK[1]} r="8" fill={line} stroke={field} strokeWidth="4" />
+    </g>
+  );
+}
+
 /**
  * The seal of the certificate. It fills the width it is given. Below 120 px the tiny text is left out on screens, because it could only blur; paper always has it.
  * live: the woven bands turn against each other and follow the finger or the tilt of the phone, and the 60 beads count the seconds. A screenshot stands still.
+ * band: a second ink for the woven bands (UV layer).
  * The words on it are decoration here: the certificate says in ordinary text that it is a test.
  */
-export function CertificateSeal({ ink, paper, lang, number, fingerprint, live = false }: { ink: string; paper: string; lang: string; number: string; fingerprint: string; live?: boolean }) {
+export function CertificateSeal({ ink, paper, lang, number, fingerprint, live = false, band = ink }: { ink: string; paper: string; lang: string; number: string; fingerprint: string; live?: boolean; band?: string }) {
   const id = useId(), box = useRef<HTMLDivElement>(null), [second, setSecond] = useState(() => new Date().getSeconds());
   const pattern = useMemo(() => own(fingerprint), [fingerprint]);
   useEffect(() => {
@@ -26,20 +38,18 @@ export function CertificateSeal({ ink, paper, lang, number, fingerprint, live = 
   return (
     <div ref={box} className={live ? 'cert-seal cert-seal--live' : 'cert-seal'} aria-hidden="true">
       <svg focusable="false" viewBox="0 0 400 400">
-        <defs><path id={`${id}a`} d={arc(119, false)} /><path id={`${id}b`} d={arc(134.5, true)} /><path id={`${id}c`} d={fullArc(88)} /></defs>
+        <defs><path id={`${id}a`} d={arc(119, false)} /><path id={`${id}b`} d={arc(134.5, true)} /><path id={`${id}c`} d={fullArc(88.5)} /></defs>
         <path d={edge} fill={ink} /><circle cx="200" cy="200" r="185" fill={paper} />
-        <g fill="none" stroke={ink} strokeWidth=".9"><path className="cert-seal__a" d={WEAVE[0]} /><path className="cert-seal__b" d={WEAVE[1]} /></g>
+        <g fill="none" stroke={band} strokeWidth=".9"><path className="cert-seal__a" d={WEAVE[0]} /><path className="cert-seal__b" d={WEAVE[1]} /></g>
         <circle cx="200" cy="200" r="184" fill="none" stroke={ink} strokeWidth="2.5" />
         <path d={annulus(149, 107)} fill={ink} fillRule="evenodd" /><path d={annulus(144.5, 144) + annulus(111.5, 111)} fill={paper} fillRule="evenodd" />
         <g fill={paper} fontWeight="700" textAnchor="middle"><text fontSize="27" letterSpacing="5"><textPath href={`#${id}a`} startOffset="50%">MEDISENTRIA</textPath></text>
-          <text fontSize="19" letterSpacing="2"><textPath href={`#${id}b`} startOffset="50%">{certText(lang, 'sealText')}</textPath></text></g>
+          <text fontSize={lang === 'fr' ? 16 : 17.5} letterSpacing="1"><textPath href={`#${id}b`} startOffset="50%">{certText(lang, 'sealText')}</textPath></text></g>
         <g>{beads.map((b, i) => <circle key={i} cx={b.x} cy={b.y} r={i % 5 ? 2 : 3.2} fill={on(i) ? ink : paper} stroke={ink} strokeWidth=".8" />)}</g>
-        <text className="cert-seal__tiny" fontSize="6" fill={ink}><textPath href={`#${id}c`} textLength="548" lengthAdjust="spacing">{`${number} MEDISENTRIA `.repeat(5)}</textPath></text>
-        <path d={pattern} fill="none" stroke={ink} strokeWidth=".6" />
-        <circle cx="200" cy="200" r="65.5" fill={ink} /><circle cx="200" cy="200" r="62" fill="none" stroke={paper} strokeWidth="1.2" />
-        <g transform="translate(200 202) scale(.92) translate(-206 -201)" fill={paper} strokeLinejoin="round"><path d={emblem.back} />
-          <g stroke={ink} strokeWidth="2.6"><path d={emblem.staff} /><circle cx="200" cy={emblem.knob.y} r={emblem.knob.r} /><path d={emblem.front} /></g>
-          <path d={emblem.bends} /><path d={emblem.head} /><circle cx={emblem.eye.x} cy={emblem.eye.y} r="1.8" fill={ink} /><path d={emblem.tongue} fill="none" stroke={paper} strokeWidth="1.6" /></g>
+        <text className="cert-seal__tiny" fontSize="6" fill={ink}><textPath href={`#${id}c`} textLength="548" lengthAdjust="spacing">{`${number} TEST NOT VALID FOR TRAVEL `.repeat(3)}</textPath></text>
+        <path d={pattern} fill="none" stroke={band} strokeWidth=".6" />
+        <circle cx="200" cy="200" r="73" fill={ink} /><circle cx="200" cy="200" r="70" fill="none" stroke={paper} strokeWidth="1.2" />
+        <OfficialEmblem x={200} y={200} scale={0.45} line={paper} field={ink} />
       </svg>
     </div>
   );

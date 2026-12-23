@@ -13,6 +13,9 @@ start_idp() {
 }
 stop_app() { [ -f "$RUN/app.pid" ] && kill "$(cat "$RUN/app.pid")" 2>/dev/null || true; rm -f "$RUN/app.pid"; sleep 2; }
 start_app() {
+  # A throw-away key, so that test vaccination certificates can be issued; kept while the run lasts because a restart must not change it.
+  [ -s "$RUN/cert-public.pem" ] || { openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$RUN/cert-signing.pem" 2>/dev/null; openssl pkey -in "$RUN/cert-signing.pem" -pubout -out "$RUN/cert-public.pem"; }
+  export APP_CERTIFICATES_TENANT_ID=11111111-1111-4111-8111-111111111111 APP_CERTIFICATES_SIGNING_KEY_FILE="$RUN/cert-signing.pem" APP_CERTIFICATES_PUBLIC_KEY_FILE="$RUN/cert-public.pem"
   jar="$(find build/libs -maxdepth 1 -name '*.jar' ! -name '*-plain.jar' -print -quit)"; test -n "$jar"
   APP_AUTH_ISSUER="http://127.0.0.1:$IDP_PORT/synthetic" APP_AUTH_JWKS_URI="http://127.0.0.1:$IDP_PORT/synthetic/jwks" \
     java -jar "$jar" --server.port="$APP_PORT" >> "$RUN/app.log" 2>&1 & echo $! > "$RUN/app.pid"

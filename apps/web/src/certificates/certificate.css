@@ -63,6 +63,8 @@
 
 .cert-fit { width: 100%; overflow: hidden; } .cert-fit > div { transform-origin: 0 0; width: 1123px; }
 .cert-uv, .cert-holo { display: block; width: 100%; height: auto; }
+.cert-uvpage { position: relative; container-type: inline-size; } .cert-uvpage__seal { position: absolute; left: 77.4%; top: 67.5%; width: 17.4%; }
+.cert-night { background: #0E1B3A; padding: 12%; }
 .cert-print { display: none; }
 @media print {
   body:has(> .cert-print) > :not(.cert-print) { display: none !important; }
@@ -91,5 +93,6 @@
 .vc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: var(--p-s-8) var(--p-s-6); align-items: start; margin-top: var(--p-s-8); }
 .vc-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: var(--p-s-6); margin-top: var(--p-s-8); } .vc-list > li { border-top: 2px solid var(--p-text); padding-top: var(--p-s-3); } .vc-list h3 { font-weight: 650; font-family: var(--p-font-sans); font-size: 1.125rem; margin-bottom: var(--p-s-2); }
 .vc-pick { margin: var(--p-s-6) 0; } .vc-pick label { display: block; font-weight: 600; margin-bottom: var(--p-s-2); } .vc-pick select { min-height: 48px; font: inherit; padding: 8px 12px; border: 1px solid var(--p-muted); border-radius: var(--p-radius); background: #fff; color: var(--p-text); max-width: 100%; }
-.vc-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--p-s-8); margin-top: var(--p-s-8); } .vc-two h3 { margin: var(--p-s-4) 0 var(--p-s-2); }
+.vc-uvpage { margin: var(--p-s-8) 0; } .vc-uvpage h3, .vc-holo h3 { margin: var(--p-s-4) 0 var(--p-s-2); } .vc-holo { max-width: 560px; margin-top: var(--p-s-12, 48px); }
+.vc-uv { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: var(--p-s-6); margin: var(--p-s-6) 0 0; padding: 0; list-style: none; } .vc-uv p { margin-top: var(--p-s-2); font-weight: 600; }
 @media (max-width: 760px) { .vc-full { display: none; } }

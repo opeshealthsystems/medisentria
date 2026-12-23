@@ -30,6 +30,8 @@ deploy/demo.sh reset     # deletes the demonstration completely
 
 To pull a newer version: update the code, delete `build/deploy` and `apps/web/dist`, then run `start` again.
 
+Test vaccination certificates: [vaccination-certificates.md](vaccination-certificates.md) explains how to show them.
+
 ## Rules
 
 - Never enter details of a real person, even your own.
@@ -39,4 +41,4 @@ To pull a newer version: update the code, delete `build/deploy` and `apps/web/di
 
 ## How it is checked
 
-`deploy/demo-verify.sh` runs in CI on every change to the application or the package. It boots the demonstration and checks that every address is closed without the link, that sign-in works and returns only to the demonstration, that the dashboard shows the invented figures, that unsigned callers are refused, and that a restart keeps the data.
+`deploy/demo-verify.sh` runs in CI on every change to the application or the package. It boots the demonstration and checks that every address is closed without the link, that sign-in works and returns only to the demonstration, that the dashboard shows the invented figures, that unsigned callers are refused, and that a restart keeps the data, and that a test vaccination certificate can be issued, checked and cancelled.

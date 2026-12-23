@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { PublicShell, usePublicTitle } from '../components/PublicShell';
 import { useSession } from '../session';
 import { PUBLIC_PATHS } from '../routes';
-import { CertificatePhone, FittedPage, HologramArt, UvPreview } from '../certificates/CertificateCard';
+import { CertificatePhone, FittedPage } from '../certificates/CertificateCard';
+import { HologramArt, UvPreview, UvSeal, UvSquares } from '../certificates/SecurityPaper';
 import { design, DISEASES, specimen } from '../certificates/designs';
 import { certText, type CertKey } from '../certificates/text';
 
@@ -24,7 +25,10 @@ export function VaccineCertificates() {
       <section className="p-surface-bone p-section--tight" aria-labelledby="vc-ways"><div className="p-container"><h2 id="vc-ways" className="p-h2">{t('c.ways')}</h2>{items(['w1', 'w2', 'w3', 'w4'])}</div></section>
       <section className="p-container p-section--tight" aria-labelledby="vc-layers"><h2 id="vc-layers" className="p-h2">{t('c.layers')}</h2>{items(['l1', 'l2', 'l3', 'l4', 'l5', 'l6'])}</section>
       <section className="p-container p-section--tight" aria-labelledby="vc-paper"><h2 id="vc-paper" className="p-h2">{t('c.paper')}</h2><p className="p-lead">{t('c.paperSay')}</p>
-        <div className="vc-two"><div><UvPreview code={code} lang={lang} /><h3 className="p-h3">{t('c.uv')}</h3><p>{t('c.uvSay')}</p></div><div><HologramArt /><h3 className="p-h3">{t('c.holo')}</h3><p>{t('c.holoSay')}</p></div></div></section>
+        <div className="vc-uvpage"><UvPreview code={code} lang={lang} /><h3 className="p-h3">{t('c.uv')}: {lang === 'fr' ? design(code).fr : design(code).en}</h3><p>{t('c.uvSay')}</p></div>
+        <h3 className="p-h3">{t('c.uvSeals')}</h3><p>{t('c.uvSealsSay')}</p>
+        <ul className="vc-uv">{DISEASES.map((d, i) => <li key={d}><div className="cert-night"><UvSeal code={d} lang={lang} number={specimen(d, i).number} /></div><UvSquares code={d} lang={lang} /><p>{lang === 'fr' ? design(d).fr : design(d).en}</p></li>)}</ul>
+        <div className="vc-holo"><HologramArt /><h3 className="p-h3">{t('c.holo')}</h3><p>{t('c.holoSay')}</p></div></section>
     </PublicShell>
   );
 }

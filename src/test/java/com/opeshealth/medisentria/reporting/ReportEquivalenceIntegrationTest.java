@@ -236,7 +236,7 @@ class ReportEquivalenceIntegrationTest extends FoundationTestBase {
         time(out, "before, as released (no new indexes), malaria report, " + sample + " records", () -> in(p, () -> old.malaria(p, sample)));
         adminSql("create index episode_signal_link_episode on episode_signal_link(tenant_id,episode_id,seq)"); adminSql("create index episode_correction_episode on episode_correction(tenant_id,episode_id,seq)"); adminSql("create index malaria_reconciliation_record on malaria_reconciliation(tenant_id,record_id,seq)");
         var a = time(out, "before, with the new indexes, malaria report, " + full + " records", () -> in(p, () -> old.malaria(p, full)));
-        time(out, "before, immunisation report, " + sample * 10 + " people", () -> in(p, () -> new RecordByRecord(db, surveillance).immunisation(immunisation, p, sample * 10)));
+        time(out, "before, immunisation report, " + sample + " people", () -> in(p, () -> new RecordByRecord(db, surveillance).immunisation(immunisation, p, sample)));
         for (String round : List.of("before statistics", "after analyze")) {
             var b = time(out, "after, malaria report (" + round + ")", () -> in(p, () -> malaria.reportFor(p)));
             if (full == n) assertEquals(a, b);

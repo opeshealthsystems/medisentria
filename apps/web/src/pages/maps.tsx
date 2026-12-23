@@ -2,7 +2,7 @@ import './pageWidgets.css';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';

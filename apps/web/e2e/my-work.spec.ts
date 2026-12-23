@@ -27,7 +27,8 @@ test.describe('content and behaviour', () => {
     await expect(page.getByRole('tab', { name: /In review/ })).toContainText('3');
     await expect(page.getByRole('table')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Needs attention' })).toBeVisible();
-    await expect(page.getByText('Not available. The server does not publish weekly reporting history yet.')).toBeVisible();
+    await expect(page.getByText('Reporting, last 5 weeks')).toHaveCount(0);                 // no box that can never be filled
+    await expect(page.getByRole('region', { name: 'Next deadlines' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Notifications 4/ })).toBeVisible();
   });
 

@@ -158,7 +158,7 @@ export function ForecastingWorkspace() {
           </Form>{rAct.status}
         </Entry>)}
       {can('analytics.forecasting.propose') && (
-        <Entry title={t('fcSeriesDo')}>
+        <Entry title={t('vizNewSeries')}>
           <Form busy={sAct.busy} submitLabel={t('fcSeriesDo')} onSubmit={registerSeries}>
             <Field label={t('fcIndicator')}>{(id) => <select id={id} value={s.indicatorKey} onChange={(e) => setS({ ...s, indicatorKey: e.target.value })}>{KEYS.map((k) => <option key={k} value={k}>{indicator(t, k)}</option>)}</select>}</Field>
             <Field label={t('fcUnit')}>{(id) => <select id={id} value={s.unit} onChange={(e) => setS({ ...s, unit: e.target.value })}>{['WEEK', 'MONTH'].map((u) => <option key={u} value={u}>{t(`fcunit.${u}` as Key)}</option>)}</select>}</Field>

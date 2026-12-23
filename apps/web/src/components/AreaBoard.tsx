@@ -86,7 +86,7 @@ export function Entry({ title, children, open = false }: { title: string; childr
   const [shown, setShown] = useState(open);
   return (
     <section className={`card entry${shown ? ' is-open' : ''}`} aria-label={title}>
-      <button type="button" className="entry-toggle" aria-expanded={shown} onClick={() => setShown(!shown)}><Plus size={20} aria-hidden="true" focusable="false" /><span>{title}</span><ChevronDown className="entry-arrow" size={20} aria-hidden="true" focusable="false" /></button>
+      <h2 className="entry-head"><button type="button" className="entry-toggle" aria-expanded={shown} onClick={() => setShown(!shown)}><Plus size={20} aria-hidden="true" focusable="false" /><span>{title}</span><ChevronDown className="entry-arrow" size={20} aria-hidden="true" focusable="false" /></button></h2>
       <div className="entry-body" hidden={!shown}>{children}</div>
     </section>
   );

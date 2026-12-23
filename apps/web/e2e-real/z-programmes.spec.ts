@@ -1,3 +1,4 @@
+import { unfold } from '../e2e/unfold';
 import { expect, test, type Page } from '@playwright/test';
 import { RECORD, RUN, asUser, closeAll, confirmedEpisode, day, field, fill, localStamp, opensCleanly, packInForce, path, press } from './journey';
 
@@ -123,6 +124,7 @@ test('prevention campaigns: planned, approved by a second manager against an app
   test.setTimeout(180_000);
   const year = '2024';
   const steward = await asUser(browser, 'popsteward.synthetic', '/analytics/population');
+  await unfold(steward, 'Propose a population version');
   await steward.getByLabel('Reference year', { exact: true }).last().fill(year);
   await fill(steward, { Source: `census:journey-${RUN}`, Method: 'cohort component (synthetic)', Estimates: 'SYN-POP-D2,all,all,8000,7900,8100' });
   await press(steward, 'Save proposal');

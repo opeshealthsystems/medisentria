@@ -48,6 +48,8 @@
 @media (max-width: 480px) { .dash-figs dd { max-width: 8rem; } }
 .area-strip { grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
 .mc .card.entry { padding: 0; }
+
+.mc .card.entry h2.entry-head { margin: 0; font-size: 1rem; line-height: 1.5rem; }
 .entry-toggle { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 52px; padding: 0 var(--space-4); border: 0; border-radius: var(--radius-card); background: transparent; color: var(--color-heading); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .entry-toggle:hover { background: var(--color-hover); }
 .entry-toggle > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

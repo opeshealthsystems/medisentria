@@ -124,7 +124,7 @@ function OrgUnitSection({ routes }: { routes: RouteInfo[] }) {
       )}</Async><Pager list={units} count={units.data?.length ?? 0} />
     </Section>
     {can('reports.facility.mappings.propose') && (
-      <Entry title={t('grOuPropose')}>
+      <Entry title={t('vizNewUnit')}>
         <p className="muted">{t('grOuHelp')}</p>
         <Form busy={act.busy} submitLabel={t('grOuPropose')} onSubmit={submit}>
           <Field label={t('grOuRoute')}>{(id) => <select id={id} value={recipientRef} onChange={(e) => setF({ ...f, recipientRef: e.target.value })} required>{routes.map((r) => <option key={r.recipientRef} value={r.recipientRef}>{routeOption(r.recipientRef, lang)}</option>)}</select>}</Field>
@@ -165,7 +165,7 @@ function MappingSection({ mappings, routes }: { mappings: PagedList<Mapping>; ro
       {decide.status}
     </Section>
     {can('reports.facility.mappings.propose') && (
-      <Entry title={t('grPropose')}>
+      <Entry title={t('vizNewMapping')}>
       <p className="muted">{t('grMapHelp')}</p>
       {routes.some((r) => !r.test) && <p className="muted">{t('grMapHelpDhis2')}</p>}
       <details><summary>{t('grAvailable')}</summary><ul>{KEYS.map((k) => <li key={k}><code>{k}</code>: {t(`gri.${k}` as Key)}</li>)}</ul></details>

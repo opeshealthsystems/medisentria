@@ -1,3 +1,4 @@
+import { unfold } from '../e2e/unfold';
 import { expect, test, type Page } from '@playwright/test';
 import { execSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
@@ -430,6 +431,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
   const mapping = async (browser: import('@playwright/test').Browser, label: string, route: string) => {
     const admin = await asUser(browser, 'integration.synthetic', '/reports/facility');
     await expect(admin.getByText('Test route, not DHIS2').first()).toBeVisible();
+    await unfold(admin, 'New report mapping');
     await admin.getByLabel('Version label', { exact: true }).fill(label);
     await admin.getByLabel('Recipient route', { exact: true }).selectOption(route);
     await admin.getByLabel('Mapped figures', { exact: true }).fill(LINES);
@@ -443,6 +445,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
   const run = async (browser: import('@playwright/test').Browser, label: string, month: string) => {
     const officer = await asUser(browser, 'reporter.synthetic', '/reports/facility');
     const value = await officer.locator('option', { hasText: label }).first().getAttribute('value');
+    await unfold(officer, 'Prepare a report');
     await officer.getByLabel('Approved mapping', { exact: true }).selectOption(value ?? '');
     await officer.getByLabel('Reporting month', { exact: true }).fill(month);
     await officer.getByLabel('Due by', { exact: true }).fill(localStamp(5));
@@ -499,6 +502,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     test.setTimeout(150_000);
     const month = '2026-08';
     const district = await asUser(browser, 'district.synthetic', '/reports/facility-performance');
+    await unfold(district, 'Register a reporting obligation');
     await district.getByLabel('Facility', { exact: true }).selectOption({ label: 'SYN-REAL-01' });
     await district.getByLabel('Month', { exact: true }).fill(month);
     await district.getByLabel('Reports expected', { exact: true }).fill('1');
@@ -536,6 +540,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
   test('national dashboard: figures carry freshness, and only a snapshot approved by another person can be exported', async ({ browser }) => {
     test.setTimeout(150_000);
     const national = await asUser(browser, 'national.synthetic', '/dashboard/reports');
+    await unfold(national, 'Prepare a snapshot for export');
     await national.getByLabel('Recipient reference', { exact: true }).fill('recipient:ministry-synthetic');
     await national.getByRole('button', { name: 'Prepare snapshot' }).click();
     await expect(national.getByText('Awaiting review').first()).toBeVisible();
@@ -637,7 +642,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     const steward = await asUser(browser, 'dqsteward.synthetic', '/reports/data-quality');
     await steward.getByRole('button', { name: 'Run quality checks' }).click();
     await expect(steward.getByText(/new issues found/)).toBeVisible();
-    await steward.getByRole('row', { name: /0\/1/ }).first().getByRole('link', { name: /Open/ }).click();
+    await steward.getByRole('row', { name: /0 of 1 reports/ }).first().getByRole('link', { name: /Open/ }).click();
     const path = new URL(steward.url()).pathname;
     await steward.getByLabel('Owner account or correction reference', { exact: true }).fill('dqofficer.synthetic');
     await steward.getByRole('button', { name: 'Assign to owner' }).click();
@@ -906,6 +911,7 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
   test('report exports: an aggregate snapshot is approved by another person, sent, reconciled, and a correction is a new revision', async ({ browser }) => {
     test.setTimeout(150_000);
     const analyst = await asUser(browser, 'analyst.synthetic', '/reports/exports');
+    await unfold(analyst, 'Prepare an export');
     await analyst.getByLabel('Month', { exact: true }).fill('2026-11');
     await analyst.getByRole('button', { name: 'Prepare snapshot' }).click();
     await expect(analyst.getByText('Awaiting approval').first()).toBeVisible();
@@ -923,10 +929,11 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
     await expect(analyst.getByText('Received and reconciled').first()).toBeVisible();
     await analyst.screenshot({ path: `${SHOTS}/export-record-en-desktop.png`, fullPage: true });
     await analyst.goto('/reports/exports');
+    await unfold(analyst, 'Prepare an export');
     await analyst.getByLabel('Month', { exact: true }).fill('2026-11');
     await analyst.getByRole('checkbox').check();
     await analyst.getByRole('button', { name: 'Prepare snapshot' }).click();
-    await expect(analyst.getByText('r2').first()).toBeVisible();
+    await expect(analyst.locator('dt', { hasText: 'Revision' }).locator('xpath=following-sibling::dd[1]')).toHaveText('2');
     await analyst.goto('/reports/exports');
     await expect(analyst.getByText('Superseded by a newer revision').first()).toBeVisible();
     const fr = await asUser(browser, 'reportreviewer.synthetic', '/reports/exports/reports', 'fr');
@@ -1124,12 +1131,13 @@ test.describe.serial('government reporting on the real stack (test adapter, not 
 
 test.describe.serial('programme definitions on the real stack', () => {
   async function draftPack(page: Page, version: string, fixtures: string[]) {
+    await unfold(page, 'Draft a programme pack');
     await page.getByLabel('Version label', { exact: true }).fill(version);
     await page.getByLabel('Case policy', { exact: true }).selectOption({ label: 'A98 (ICD-10-WHO 2019)' });
     await page.getByLabel('Task workflow', { exact: true }).selectOption({ label: 'pack-seed-flow v1' });
     await page.getByLabel('Report policy reference', { exact: true }).fill('report-policy:real-monthly');
     await page.getByLabel('Sample cases', { exact: true }).fill(fixtures.join('\n'));
-    await page.getByLabel('Programme', { exact: true }).first().fill('cholera-real');
+    await page.getByLabel('Programme', { exact: true }).last().fill('cholera-real');
     const saved = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/v1/reports/programme-definitions'), { timeout: 15000 });
     await page.getByRole('button', { name: 'Save the draft' }).click();
     const response = await saved.catch(async () => {
@@ -1155,7 +1163,7 @@ test.describe.serial('programme definitions on the real stack', () => {
     await expect(failing.getByRole('button', { name: 'Sign off clinically' })).toHaveCount(0);
 
     await steward.goto('/reports/programme-definitions');
-    await expect(steward.getByRole('row', { name: /cholera-real real-v0/ })).toBeVisible();
+    await expect(steward.getByRole('row', { name: /Cholera real real-v0/ })).toBeVisible();
     await draftPack(steward, 'real-v1', ['f1, Notified within a day, ICD-10-WHO, 2019, A98, 12, yes, yes', 'f2, Notified late, ICD-10-WHO, 2019, A98, 48, yes, no', 'f3, Different condition, ICD-10-WHO, 2019, B50, , no,']);
     await steward.getByRole('button', { name: 'Run the sample cases' }).click();
     await expect(steward.getByText('Every sample case behaved as expected.')).toBeVisible();
@@ -1179,14 +1187,14 @@ test.describe.serial('programme definitions on the real stack', () => {
     await steward.screenshot({ path: `${SHOTS}/pack-record-en-mobile.png`, fullPage: true });
 
     await steward.goto('/reports/programme-definitions');
-    await steward.getByLabel('Programme', { exact: true }).last().fill('cholera-real');
+    await steward.getByLabel('Programme', { exact: true }).first().fill('cholera-real');
     await steward.getByRole('button', { name: 'Look up' }).click();
     await expect(steward.getByText('was governed by version real-v1')).toBeVisible();
 
     const fr = await asUser(browser, 'reviewer.synthetic', '/reports/programme-definitions/reports', 'fr');
     await fr.setViewportSize({ width: 390, height: 844 });
     await expect(fr.getByText('Paquets en vigueur').first()).toBeVisible();
-    await expect(fr.getByText('cholera-real').first()).toBeVisible();
+    await expect(fr.getByText('Cholera real').first()).toBeVisible();
     await fr.screenshot({ path: `${SHOTS}/pack-reports-fr-mobile.png`, fullPage: true });
   });
 
@@ -1194,6 +1202,7 @@ test.describe.serial('programme definitions on the real stack', () => {
     test.setTimeout(150_000);
     const steward = await asUser(browser, 'indsteward.synthetic', '/analytics/indicators');
     const key = `dose-coverage-${Date.now()}`;
+    await unfold(steward, 'Define an indicator');
     await steward.getByLabel('Indicator identifier', { exact: true }).fill(key);
     await steward.getByLabel('Indicator name', { exact: true }).fill('Dose coverage (synthetic)');
     await steward.getByLabel('Unit label', { exact: true }).fill('% of registered people');
@@ -1222,7 +1231,7 @@ test.describe.serial('programme definitions on the real stack', () => {
     await steward.reload();
     await steward.getByLabel('Month', { exact: true }).fill('2026-11');
     await steward.getByRole('button', { name: 'Generate snapshot' }).click();
-    await expect(steward.getByRole('cell', { name: '2026-11' })).toBeVisible();
+    await expect(steward.getByRole('cell', { name: 'Nov 2026' })).toBeVisible();
     await expect(steward.locator('.badge', { hasText: /Undefined|Value|Withheld/ }).first()).toBeVisible();
     await steward.screenshot({ path: `${SHOTS}/indicator-record-en-desktop.png`, fullPage: true });
     const fr = await asUser(browser, 'reportreviewer.synthetic', '/analytics/indicators/reports', 'fr');
@@ -1324,6 +1333,7 @@ test.describe.serial('population denominators on the real stack', () => {
     test.setTimeout(180_000);
     const steward = await asUser(browser, 'popsteward.synthetic', '/analytics/population');
     await expect(steward.getByRole('heading', { level: 1, name: 'Population denominators' })).toBeVisible();
+    await unfold(steward, 'Propose a population version');
     await steward.getByLabel('Reference year', { exact: true }).last().fill('2020');
     await steward.getByLabel('Source', { exact: true }).fill('census:synthetic-real');
     await steward.getByLabel('Method', { exact: true }).fill('cohort component (synthetic)');
@@ -1706,6 +1716,7 @@ test.describe.serial('research and evaluation on the real stack', () => {
     const expires = new Date(Date.now() + 200 * 86_400_000).toISOString().slice(0, 10);
     const researcher = await asUser(browser, 'researcher.synthetic', '/analytics/research');
     await expect(researcher.getByRole('heading', { level: 1, name: 'Research and evaluation' })).toBeVisible();
+    await unfold(researcher, 'Propose a research request');
     await researcher.getByLabel('Study title', { exact: true }).fill('Real-stack uptake study');
     await researcher.getByLabel('Research question', { exact: true }).fill('Did uptake change after the synthetic campaign?');
     await researcher.getByLabel('Protocol reference', { exact: true }).fill('protocol:real-1');
@@ -1769,14 +1780,15 @@ test.describe.serial('map snapshots on the real stack', () => {
     const year = new Date().getFullYear() - 1;
     const analyst = await asUser(browser, 'geoanalyst.synthetic', '/analytics/maps');
     await expect(analyst.getByRole('heading', { level: 1, name: 'Maps' })).toBeVisible();
+    await unfold(analyst, 'Prepare a map snapshot');
     await analyst.getByLabel('Period start', { exact: true }).fill(`${year}-01-01`);
     await analyst.getByLabel('Period end', { exact: true }).fill(`${year}-12-31`);
     await analyst.getByRole('button', { name: 'Prepare snapshot' }).click();
     await expect(analyst.getByText('Waiting for approval').first()).toBeVisible();
     await expect(analyst.getByText('This snapshot only holds totals for whole administrative areas. It contains no address, coordinate or point for any person.')).toBeVisible();
     // The seeded areas have no facility linked to them, so there is no figure: it says so, and never shows zero.
-    await expect(analyst.getByRole('row', { name: /SYN-POP-D1/ }).getByText('Not available for this area')).toBeVisible();
-    await expect(analyst.getByRole('row', { name: /SYN-POP-D2/ }).getByText('Not available for this area')).toBeVisible();
+    await expect(analyst.getByRole('row', { name: /Synthetic district one/ }).getByText('Not available for this area')).toBeVisible();
+    await expect(analyst.getByRole('row', { name: /Synthetic district two/ }).getByText('Not available for this area')).toBeVisible();
     await expect(analyst.getByText('0 per 100,000')).toHaveCount(0);
     await expect(analyst.getByRole('button', { name: 'Approve snapshot' })).toHaveCount(0);
     await expect(analyst.getByRole('button', { name: 'Release snapshot' })).toHaveCount(0);
@@ -1959,7 +1971,8 @@ test.describe.serial('forecasting on the real stack', () => {
     const analyst = await asUser(browser, 'fcanalyst.synthetic', '/analytics/forecasting');
     await expect(analyst.getByRole('heading', { level: 1, name: 'Forecasting' })).toBeVisible();
     await expect(analyst.getByText('It is not a confirmed outbreak and it is not clinical or public-health guidance.').first()).toBeVisible();
-    await analyst.getByLabel('Season length (periods)', { exact: true }).first().fill('4');
+    await unfold(analyst, 'Propose a model');
+    await analyst.getByLabel('Season length (periods)', { exact: true }).last().fill('4');
     await analyst.getByLabel('Purpose', { exact: true }).fill('Weekly outlook of tests (synthetic)');
     await analyst.getByLabel('Inputs', { exact: true }).fill('complete weekly series');
     await analyst.getByLabel('Assumptions', { exact: true }).fill('the next season repeats the last');
@@ -1977,7 +1990,8 @@ test.describe.serial('forecasting on the real stack', () => {
     // Series: one complete, one too short.
     await analyst.goto('/analytics/forecasting');
     const series = async (description: string, values: string) => {
-      await analyst.getByLabel('Season length (periods)', { exact: true }).last().fill('4');
+      await unfold(analyst, 'New data series');
+      await analyst.getByLabel('Season length (periods)', { exact: true }).first().fill('4');
       await analyst.getByLabel('First period starts on', { exact: true }).fill('2025-01-06');
       await analyst.getByLabel('Description', { exact: true }).fill(description);
       await analyst.getByLabel('Values, oldest first', { exact: true }).fill(values);
@@ -1992,6 +2006,7 @@ test.describe.serial('forecasting on the real stack', () => {
     await expect(reviewer.locator('.badge', { hasText: 'Approved' }).first()).toBeVisible();
     // Run: too little history is no forecast; a complete series gives estimates with intervals and the label.
     await analyst.goto('/analytics/forecasting');
+    await unfold(analyst, 'Run a forecast');
     await analyst.getByLabel('Approved model', { exact: true }).selectOption({ index: 1 });
     await analyst.getByLabel('Series', { exact: true }).selectOption({ label: 'fc real short (8)' });
     await analyst.getByRole('button', { name: 'Run forecast', exact: true }).click();

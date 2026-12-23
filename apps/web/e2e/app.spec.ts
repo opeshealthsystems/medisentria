@@ -1,3 +1,4 @@
+import { unfold } from './unfold';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { appendFileSync, mkdirSync } from 'node:fs';
@@ -1258,7 +1259,7 @@ test.describe('government reporting pages (stubbed API; real-API evidence is in 
     await expect(page.getByRole('button', { name: 'Reconcile with the receiver' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Approve report' })).toHaveCount(0);
     await page.goto('/reports/facility/reports');
-    await expect(page.getByText('Sent, awaiting reconciliation')).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Sent, awaiting reconciliation' })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   const review = (outstanding: string[], decisions: unknown[] = []) => ({ smallCountThreshold: 5, smallCounts: ['MALARIA_DEATHS'], zeros: ['IMMUNISATION_PEOPLE'], roster: { expected: 10, complete: 3, notRegistered: 2, missing: ['SYN-004'] }, decisions, outstanding });
@@ -1305,8 +1306,10 @@ test.describe('government reporting pages (stubbed API; real-API evidence is in 
     await page.goto('/reports/facility');
     await expect(page.getByText('A real connection to DHIS2 is set up.')).toBeVisible();
     await expect(page.getByText('Test route, not DHIS2')).toHaveCount(0);
+    await unfold(page, 'Prepare a report');
     await page.getByLabel('Approved mapping', { exact: true }).selectOption(ID);
     await page.getByLabel('Organisation unit reference', { exact: true }).selectOption(`facility:${ID}`);
+    await unfold(page, 'New organisation unit code');
     await page.getByLabel('Official facility code', { exact: true }).fill('SYN-002');
     await page.getByLabel('Code at the recipient', { exact: true }).fill('ImspTQPwCqd');
     await page.getByLabel('Where the code comes from (reference)', { exact: true }).fill('basis:2');
@@ -1366,9 +1369,10 @@ test.describe('facility performance pages (stubbed API; real-API evidence is in 
     await expect(calendar.getByRole('button', { name: 'Approve' })).toBeDisabled();
     await calendar.getByLabel('Approval reference').fill('approval:1');
     await calendar.getByRole('button', { name: 'Approve' }).click();
-    await calendar.getByLabel('Month to open').fill('2026-11');
-    await calendar.getByRole('button', { name: 'Create expected reports' }).click();
-    await expect(calendar.getByText('4 expected reports created, 1 already there')).toBeVisible();
+    await unfold(page, 'Open a month');
+    await page.getByLabel('Month to open').fill('2026-11');
+    await page.getByRole('button', { name: 'Create expected reports' }).click();
+    await expect(page.getByText('4 expected reports created, 1 already there')).toBeVisible();
   });
   test('no report is shown as no report, never as zero cases; no module codes in the path', async ({ page }) => {
     await stub(page, ['reports.facility-performance.read', 'reports.facility-performance.report.read', 'reports.facility-performance.register'], handlers);
@@ -1376,6 +1380,8 @@ test.describe('facility performance pages (stubbed API; real-API evidence is in 
     await page.goto('/reports/facility-performance');
     await expect(page.getByRole('heading', { level: 1, name: 'Facility performance' })).toBeVisible();
     await expect(page.getByRole('cell', { name: 'No report received' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Register obligation' })).toHaveCount(0); // folded below the list
+    await unfold(page, 'Register a reporting obligation');
     await expect(page.getByRole('button', { name: 'Register obligation' })).toBeVisible();
     await page.goto(`/reports/facility-performance/records/${ID}`);
     await expect(page.getByText('This is not the same as zero cases.')).toBeVisible();
@@ -1493,14 +1499,15 @@ test.describe('national dashboard pages (stubbed API; real-API evidence is in th
     await signIn(page, '/sign-in');
     await page.goto('/dashboard/reports');
     await expect(page.getByRole('table', { name: 'Snapshots' }).getByRole('row').nth(1)).toContainText('All dates');
-    await expect(page.getByRole('table', { name: 'Snapshots' }).getByRole('row').nth(2)).toContainText('2026-10 – 2026-11 · Malaria programme · Centre');
+    await expect(page.getByRole('table', { name: 'Snapshots' }).getByRole('row').nth(2)).toContainText('Oct 2026 – Nov 2026 · Malaria programme · Centre');
+    await unfold(page, 'Prepare a snapshot for export');
     await page.getByLabel('Recipient reference').fill('recipient:ministry');
     await page.getByLabel('From month').fill('2026-10');
     await page.getByLabel('To month').fill('2026-11');
     await page.getByLabel('Programme', { exact: true }).selectOption('MALARIA');
     await page.getByLabel('Region', { exact: true }).selectOption('CM-CE');
     await page.getByRole('button', { name: 'Prepare snapshot' }).click();
-    await expect(page.getByText('2026-10 – 2026-11')).toBeVisible();
+    await expect(page.getByText('Oct 2026 – Nov 2026')).toBeVisible();
     await expect(page.getByText('national-figures-1')).toBeVisible();
     expect(sent[0]).toMatchObject({ from: '2026-10', to: '2026-11', programme: 'MALARIA', area: 'CM-CE' });
   });
@@ -1593,7 +1600,7 @@ test.describe('data quality pages (stubbed API; real-API evidence is in the real
     await signIn(page, '/sign-in');
     await page.goto('/reports/data-quality');
     await expect(page.getByRole('heading', { level: 1, name: 'Data quality' })).toBeVisible();
-    await expect(page.getByText('Corrected, awaiting recalculation')).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Corrected, awaiting recalculation' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Run quality checks' })).toBeVisible();
     await page.goto(`/reports/data-quality/records/${ID}`);
     await expect(page.getByText('The source record itself is not changed here.')).toBeVisible();
@@ -1928,7 +1935,7 @@ test.describe('programme definition pages (stubbed API; real-API evidence is in 
     await expect(page.getByText('A synthetic pack can never go live in a tenant marked as production.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Draft a programme pack' })).toBeVisible();
     await expect(page.getByRole('table', { name: 'Programme packs' }).getByText('malaria')).toBeVisible();
-    await page.getByLabel('Programme', { exact: true }).last().fill('malaria');
+    await page.getByRole('region', { name: 'Pack in force on a date' }).getByLabel('Programme', { exact: true }).fill('malaria');
     await page.getByRole('button', { name: 'Look up' }).click();
     await expect(page.getByText('was governed by version v1')).toBeVisible();
     await page.goto(`/reports/programme-definitions/records/${ID}`);
@@ -2483,6 +2490,7 @@ test.describe('research and evaluation pages (stubbed API; real-API evidence is 
     await page.getByRole('button', { name: 'FR' }).first().click();
     await page.goto('/analytics/research');
     await expect(page.getByRole('heading', { level: 1, name: 'Recherche et évaluation' })).toBeVisible();
+    await unfold(page, 'Proposer une demande de recherche');
     await expect(page.getByRole('button', { name: 'Enregistrer la demande' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Approuver', exact: true })).toHaveCount(0);
   });
@@ -3632,15 +3640,16 @@ test.describe('shared styling components (stubbed API)', () => {
     await expect(badge.locator('svg[aria-hidden="true"]')).toHaveCount(1);
   });
 
-  test('the overview groups areas under section headings; a tile without figures says what it is for in at most three lines', async ({ page }) => {
+  test('the overview groups areas under section headings; an area without figures is a plain link in its group, never a half-empty card', async ({ page }) => {
     await stub(page, everything);
     await signIn(page);
     await page.goto('/overview');
-    await expect(page.getByRole('main').getByRole('heading', { level: 2, name: 'Administration' })).toBeVisible();
-    const tile = page.getByRole('main').getByRole('link', { name: /Health facilities/ }).filter({ has: page.locator('h3') });
-    await expect(tile).toBeVisible();
-    const box = await tile.locator('.tile-text').evaluate((el) => ({ white: getComputedStyle(el).whiteSpace, h: el.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(el).lineHeight) }));
-    expect(box.h).toBeLessThanOrEqual(box.lh * 3 + 1);
+    const group = page.getByRole('main').getByRole('region', { name: 'Administration', exact: true });
+    await expect(group.getByRole('heading', { level: 2, name: 'Administration' })).toBeVisible();
+    const link = group.getByRole('navigation').getByRole('link', { name: 'Health facilities' });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('title', /\w+/); // what the area is for
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
   });
 
   test('the overview shows the figures of an area only with its report permission, and a missing figure as words', async ({ page }) => {

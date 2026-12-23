@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { AreaStrip, Entry } from '../components/AreaBoard';
+import { Bars, CareList, cellBars, Clip, DueSoon, Facts, NextStep, Person, useAreaReport, useDay, type CareRow } from '../components/Programme';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { FacilityPicker } from '../components/FacilityPicker';
@@ -38,7 +40,10 @@ export function HivWorkspace() {
   const [ref, setRef] = useState('');
   const [facility, setFacility] = useState('');
   const records = usePagedList<HivRecord>(`${H}/records`, undefined, 200);
+  const report = useAreaReport<HivReport>('programmesHiv');
   const eligible = useLoad(() => (can('programmes.hiv.enrol') ? api<Eligible[]>('GET', `${H}/eligible-episodes`) : Promise.resolve([] as Eligible[])));
+  const care = (r: HivRecord): CareRow => { const m = [...(r.milestones ?? [])].sort((x, y) => (x.occurredOn ?? '').localeCompare(y.occurredOn ?? '')).at(-1); return { id: r.recordId, ref: r.enrolmentRef, confirmed: r.stillConfirmed,
+    outcome: r.latestOutcome ? label(STATE_LABELS, r.latestOutcome, lang) : null, last: m ? `${label(STATE_LABELS, m.kind, lang)}: ${label(STATE_LABELS, m.resultCode, lang)}` : null, lastOn: m?.occurredOn ?? null, follow: r.followUp, toCheck: (r.milestones ?? []).filter((x) => !x.verification).length }; };
   const submit = async () => {
     const recordId = key.forContent({ pick, ref, facility });
     const v = await enrol.run(() => api<HivRecord>('POST', `${H}/records`, { recordId, episodeId: pick, enrolmentRef: ref, facilityRef: facility || null }));
@@ -46,8 +51,14 @@ export function HivWorkspace() {
   };
   return (
     <Page areaKey="programmesHiv" kind="workspace" title={t('nav.programmesHiv')} description={t('desc.programmesHiv')}>
+      <AreaStrip areaKey="programmesHiv" />
+      <div className="pg-cols">
+        {report && <Section title={t('hivRepTitle')}><Bars label={t('hivRepTitle')} bars={cellBars(report.cascade, (c) => t(`hivc.${c}` as Key), t('hivRepWithheld'))} /></Section>}
+        <DueSoon areaKey="programmesHiv" list={records} of={care} />
+      </div>
+      <CareList areaKey="programmesHiv" list={records} of={care} title={t('hivList')} refLabel={t('hivEnrolRef')} emptyTitle={t('pgx.noPeople')} emptyText={t('pgx.noPeopleSay')} />
       {can('programmes.hiv.enrol') && (
-        <Section title={t('hivEnrol')}>
+        <Entry title={t('hivEnrol')}>
           <Async load={eligible}>{(rows) => rows.length === 0 ? <p className="muted">{t('hivNoneEligible')}</p> : (
             <Form busy={enrol.busy} submitLabel={t('hivEnrol')} onSubmit={submit}>
               <Field label={t('hivEpisode')}>{(id) => (
@@ -59,23 +70,15 @@ export function HivWorkspace() {
               <FacilityPicker base={H} value={facility} onChange={setFacility} />
             </Form>)}</Async>
           {enrol.status}
-        </Section>
+        </Entry>
       )}
-      <Section title={t('hivList')}>
-        <Async load={records}>{(rows) => (
-          <Table paged caption={t('hivList')} head={[t('hivEnrolRef'), t('hivStill'), t('hivOutcome'), t('hivFollowUp'), t('actions')]}
-            rows={rows.map((r) => [r.enrolmentRef, r.stillConfirmed ? t('hivYes') : t('hivNo'), r.latestOutcome ? label(STATE_LABELS, r.latestOutcome, lang) : t('hivNoOutcome'),
-              r.followUp ? t(r.followUp?.done ? 'hivFollowDone' : r.followUp?.overdue ? 'hivFollowOverdue' : 'hivFollowOpen') : '—',
-              <Link key={r.recordId} className="btn small" to={paths.record('programmesHiv', r.recordId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
-        <Pager list={records} count={records.data?.length ?? 0} />
-      </Section>
     </Page>
   );
 }
 
 export function HivRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
+  const day = useDay();
   const rid = encodeURIComponent(id ?? '');
   const rec = useLoad(() => api<HivRecord>('GET', `${H}/records/${rid}`), [id]);
   const add = useAction();
@@ -88,6 +91,7 @@ export function HivRecordPage({ id }: { id?: string }) {
   const [reason, setReason] = useState('SOURCE_CHECKED');
   const [a, setA] = useState({ assignee: '', dueOn: '', reasonCode: 'OVERDUE' });
   const v = current ?? rec.data;
+  const waiting = (v?.milestones ?? []).filter((m) => !m.verification).length;
   const submitMilestone = async () => {
     const milestoneId = addKey.forContent(f);
     const x = await add.run(() => api<HivRecord>('POST', `${H}/records/${rid}/milestones`, { ...f, milestoneId, occurredOn: new Date(f.occurredOn).toISOString() }));
@@ -107,25 +111,12 @@ export function HivRecordPage({ id }: { id?: string }) {
       <Async load={rec}>{() => null}</Async>
       {v && (<>
         <Section title={v.enrolmentRef}>
-          <dl className="facts">
-            <dt>{t('hivStill')}</dt><dd>{v.stillConfirmed ? t('hivYes') : t('hivNo')}</dd>
-            <dt>{t('hivPack')}</dt><dd>{v.policyVersion}</dd>
-            <dt>{t('hivOutcome')}</dt><dd>{v.latestOutcome ? label(STATE_LABELS, v.latestOutcome, lang) : t('hivNoOutcome')}</dd>
-          </dl>
+          <Facts items={[[t('hivStill'), v.stillConfirmed ? t('hivYes') : t('hivNo')], [t('hivOutcome'), v.latestOutcome ? label(STATE_LABELS, v.latestOutcome, lang) : t('hivNoOutcome')],
+            [t('hivFollowUp'), v.followUp ? <StatusBadge text={t(v.followUp.done ? 'hivFollowDone' : v.followUp.overdue ? 'hivFollowOverdue' : 'hivFollowOpen')} tone={v.followUp.done ? 'success' : v.followUp.overdue ? 'danger' : 'info'} /> : t('hivNoFollowUp')],
+            v.followUp && [t('hivDue'), day(v.followUp.dueOn)], v.followUp && [t('hivAssignee'), <Person key="p">{v.followUp.assignee}</Person>], [t('hivPack'), <Clip key="k">{v.policyVersion}</Clip>]]} />
+          <NextStep>{waiting > 0 ? t('pgx.doCheck', { n: waiting }) : v.latestOutcome ? t('pgx.doNothing') : !v.stillConfirmed ? t('pgx.doReview') : v.followUp?.overdue && !v.followUp.done ? t('pgx.doSee') : v.followUp && !v.followUp.done ? t('pgx.doVisit') : t('pgx.doPlan')}</NextStep>
         </Section>
-        <Section title={t('hivMilestones')}>
-          <p className="muted">{t('hivNoClinical')}</p>
-          {can('programmes.hiv.verify') && <Field label={t('hivVerifyReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>}
-          {(v.milestones ?? []).length === 0 ? <p className="muted">{t('hivNoMilestones')}</p> : (
-            <Table caption={t('hivMilestones')} head={[t('hivKind'), t('hivSource'), t('hivResult'), t('hivDate'), t('hivVerification')]}
-              rows={(v.milestones ?? []).map((m) => [label(STATE_LABELS, m.kind, lang), m.sourceEvidence, label(STATE_LABELS, m.resultCode, lang), when(m.occurredOn, lang),
-                m.verification ? <StatusBadge key="s" text={label(STATE_LABELS, m.verification, lang)} tone={m.verification === 'VERIFIED' ? 'success' : 'danger'} />
-                  : can('programmes.hiv.verify')
-                    ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(m.milestoneId, 'VERIFIED')}>{t('hivVerify')}</button>
-                      <button className="btn small" disabled={verify.busy} onClick={() => decide(m.milestoneId, 'REJECTED')}>{t('hivRejectMilestone')}</button></span>
-                    : <StatusBadge key="p" text={t('hivPending')} tone={toneOf('PENDING')} />])} />)}
-          {verify.status}
-          {can('programmes.hiv.milestone') && (
+        {can('programmes.hiv.milestone') && <Entry title={t('hivAdd')} open={waiting === 0 && !v.latestOutcome}>
             <Form busy={add.busy} submitLabel={t('hivAdd')} onSubmit={submitMilestone}>
               <Field label={t('hivKind')}>{(fid) => <select id={fid} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, resultCode: RESULTS[e.target.value][0] })}>
                 {Object.keys(RESULTS).map((k) => <option key={k} value={k}>{label(STATE_LABELS, k, lang)}</option>)}</select>}</Field>
@@ -133,23 +124,29 @@ export function HivRecordPage({ id }: { id?: string }) {
               <Field label={t('hivResult')}>{(fid) => <select id={fid} value={f.resultCode} onChange={(e) => setF({ ...f, resultCode: e.target.value })}>
                 {RESULTS[f.kind].map((x) => <option key={x} value={x}>{label(STATE_LABELS, x, lang)}</option>)}</select>}</Field>
               <Field label={t('hivDate')}>{(fid) => <input id={fid} type="datetime-local" value={f.occurredOn} onChange={(e) => setF({ ...f, occurredOn: e.target.value })} required />}</Field>
-            </Form>)}
+            </Form>
           {add.status}
-        </Section>
-        <Section title={t('hivFollowUp')}>
-          {v.followUp ? (
-            <dl className="facts">
-              <dt>{t('hivAssignee')}</dt><dd>{v.followUp?.assignee}</dd>
-              <dt>{t('hivDue')}</dt><dd>{v.followUp?.dueOn}</dd>
-              <dt>{t('status')}</dt><dd>{t(v.followUp?.done ? 'hivFollowDone' : v.followUp?.overdue ? 'hivFollowOverdue' : 'hivFollowOpen')}</dd>
-            </dl>) : <p className="muted">{t('hivNoFollowUp')}</p>}
-          {can('programmes.hiv.follow-up.assign') && (
+        </Entry>}
+        {can('programmes.hiv.follow-up.assign') && <Entry title={t('hivAssign')}>
             <Form busy={assign.busy} submitLabel={t('hivAssign')} onSubmit={submitAssign}>
               <Field label={t('hivAssignee')}>{(fid) => <input id={fid} value={a.assignee} onChange={(e) => setA({ ...a, assignee: e.target.value })} required />}</Field>
               <Field label={t('hivDue')}>{(fid) => <input id={fid} type="date" value={a.dueOn} onChange={(e) => setA({ ...a, dueOn: e.target.value })} required />}</Field>
               <Field label={t('sigReason')}>{(fid) => <input id={fid} value={a.reasonCode} onChange={(e) => setA({ ...a, reasonCode: e.target.value })} required pattern={CODE} />}</Field>
-            </Form>)}
+            </Form>
           {assign.status}
+        </Entry>}
+        <Section title={t('hivMilestones')}>
+          {can('programmes.hiv.verify') && waiting > 0 && <div className="pg-reason"><Field label={t('hivVerifyReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field></div>}
+          {(v.milestones ?? []).length === 0 ? <p className="muted">{t('hivNoMilestones')}</p> : (
+            <Table caption={t('hivMilestones')} head={[t('hivKind'), t('hivSource'), t('hivResult'), t('hivDate'), t('hivVerification')]}
+              rows={[...(v.milestones ?? [])].sort((x, y) => Number(!!x.verification) - Number(!!y.verification) || (y.occurredOn ?? '').localeCompare(x.occurredOn ?? '')).map((m) => [label(STATE_LABELS, m.kind, lang), <Clip key="e">{m.sourceEvidence}</Clip>, label(STATE_LABELS, m.resultCode, lang), when(m.occurredOn, lang),
+                m.verification ? <StatusBadge key="s" text={label(STATE_LABELS, m.verification, lang)} tone={m.verification === 'VERIFIED' ? 'success' : 'danger'} />
+                  : can('programmes.hiv.verify')
+                    ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(m.milestoneId, 'VERIFIED')}>{t('hivVerify')}</button>
+                      <button className="btn small" disabled={verify.busy} onClick={() => decide(m.milestoneId, 'REJECTED')}>{t('hivRejectMilestone')}</button></span>
+                    : <StatusBadge key="p" text={t('hivPending')} tone={toneOf('PENDING')} />])} />)}
+          {verify.status}
+          <p className="muted pg-note">{t('hivNoClinical')}</p>
         </Section>
       </>)}
     </Page>
@@ -161,15 +158,16 @@ export function HivReports() {
   const report = useLoad(() => api<HivReport>('GET', `${H}/report`));
   return (
     <Page areaKey="programmesHiv" kind="reports" title={t('reportsTitle', { area: t('nav.programmesHiv') })}>
-      <p className="muted">{t('hivRepHelp')}</p>
       <ReportExport path={`${H}/report/export`} filename="hiv-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('hivRepTitle')}>
+          <div className="pg-report-chart"><Bars label={t('hivRepTitle')} bars={cellBars(r.cascade, (c) => t(`hivc.${c}` as Key), t('hivRepWithheld'))} /></div>
           <Table caption={t('hivRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...(r.cascade ?? []).map((c) => [t(`hivc.${c.indicator}` as Key), c.suppressed ? t('hivRepWithheld') : String(c.value)]),
             [t('hivRepPercent'), r.suppressedPercentOfTested ?? t('repNoData')],
             [t('hivRepUnverified'), String(r.unverifiedMilestones)], [t('hivRepOverdue'), String(r.followUpOverdue)],
             [t('hivRepVersion'), r.definitionVersion ?? t('repNoData')], [t('hivRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
+          <p className="muted pg-note">{t('hivRepHelp')}</p>
         </Section>)}</Async>
     </Page>
   );

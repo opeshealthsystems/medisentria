@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { AreaStrip, Entry } from '../components/AreaBoard';
+import { Bars, CareList, cellBars, Clip, DueSoon, Facts, NextStep, Person, useAreaReport, useDay, usePlaces, type CareRow } from '../components/Programme';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { useLoad } from '../components/useLoad';
@@ -38,6 +40,9 @@ export function TbWorkspace() {
   const key = useRequestKey();
   const [f, setF] = useState({ pick: '', ref: '', facility: '' });
   const records = usePagedList<TbRecord>(`${B}/records`, undefined, 200);
+  const report = useAreaReport<TbReport>('programmesTuberculosis');
+  const care = (r: TbRecord): CareRow => { const m = [...(r.milestones ?? [])].sort((x, y) => (x.occurredOn ?? '').localeCompare(y.occurredOn ?? '')).at(-1); return { id: r.recordId, ref: r.enrolmentRef, place: r.holdingFacility, confirmed: r.stillConfirmed,
+    outcome: r.outcome ? t(k(r.outcome)) : null, last: m ? `${t(k(m.kind))}: ${t(k(m.resultCode))}` : null, lastOn: m?.occurredOn ?? null, follow: r.followUp, toCheck: (r.milestones ?? []).filter((x) => !x.verification).length, first: r.pendingTransfer ? t('pgx.doTransfer') : undefined }; };
   const eligible = useLoad(() => (can('programmes.tuberculosis.enrol') ? api<Eligible[]>('GET', `${B}/eligible-episodes`) : Promise.resolve([] as Eligible[])));
   const submit = async () => {
     const recordId = key.forContent(f);
@@ -46,8 +51,14 @@ export function TbWorkspace() {
   };
   return (
     <Page areaKey="programmesTuberculosis" kind="workspace" title={t('nav.programmesTuberculosis')} description={t('desc.programmesTuberculosis')}>
+      <AreaStrip areaKey="programmesTuberculosis" />
+      <div className="pg-cols">
+        {report && <Section title={t('tbRepTitle')}><Bars label={t('tbRepTitle')} bars={cellBars(report.indicators, (c) => t(`tbc.${c}` as Key), t('tbRepWithheld'), ['OUTCOME_DIED', 'OUTCOME_LOST_TO_FOLLOW_UP', 'OUTCOME_TREATMENT_FAILED'])} /></Section>}
+        <DueSoon areaKey="programmesTuberculosis" list={records} of={care} />
+      </div>
+      <CareList areaKey="programmesTuberculosis" list={records} of={care} title={t('tbList')} refLabel={t('tbEnrolRef')} emptyTitle={t('pgx.noPeople')} emptyText={t('pgx.noPeopleSay')} />
       {can('programmes.tuberculosis.enrol') && (
-        <Section title={t('tbEnrol')}>
+        <Entry title={t('tbEnrol')}>
           <Async load={eligible}>{(rows) => rows.length === 0 ? <p className="muted">{t('tbNoneEligible')}</p> : (
             <Form busy={enrol.busy} submitLabel={t('tbEnrol')} onSubmit={submit}>
               <Field label={t('tbEpisode')}>{(id) => (
@@ -59,24 +70,15 @@ export function TbWorkspace() {
               <Field label={t('tbFacility')}>{(id) => <input id={id} value={f.facility} onChange={(e) => setF({ ...f, facility: e.target.value })} required pattern={REF} />}</Field>
             </Form>)}</Async>
           {enrol.status}
-        </Section>
+        </Entry>
       )}
-      <Section title={t('tbList')}>
-        <Async load={records}>{(rows) => (
-          <Table paged caption={t('tbList')} head={[t('tbEnrolRef'), t('tbFacility'), t('tbStill'), t('tbOutcome'), t('tbFollowUp'), t('actions')]}
-            rows={rows.map((r) => [r.enrolmentRef, r.pendingTransfer ? `${r.holdingFacility} (${t('tbTransferWaiting')})` : r.holdingFacility,
-              r.stillConfirmed ? t('tbYes') : t('tbNo'), r.outcome ? t(k(r.outcome)) : t('tbNoOutcome'),
-              r.followUp ? t(r.followUp?.done ? 'tbFollowDone' : r.followUp?.overdue ? 'tbFollowOverdue' : 'tbFollowOpen') : '—',
-              <Link key={r.recordId} className="btn small" to={paths.record('programmesTuberculosis', r.recordId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
-        <Pager list={records} count={records.data?.length ?? 0} />
-      </Section>
     </Page>
   );
 }
 
 export function TbRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
+  const day = useDay(), place = usePlaces();
   const rid = encodeURIComponent(id ?? '');
   const rec = useLoad(() => api<TbRecord>('GET', `${B}/records/${rid}`), [id]);
   const add = useAction();
@@ -93,6 +95,7 @@ export function TbRecordPage({ id }: { id?: string }) {
   const [tr, setTr] = useState({ transferRef: '', toFacility: '' });
   const [a, setA] = useState({ assignee: '', dueOn: '', reasonCode: 'OVERDUE' });
   const v = current ?? rec.data;
+  const waiting = (v?.milestones ?? []).filter((m) => !m.verification).length;
   const submitMilestone = async () => {
     const milestoneId = addKey.forContent(f);
     const x = await add.run(() => api<TbRecord>('POST', `${B}/records/${rid}/milestones`, { ...f, milestoneId, occurredOn: new Date(f.occurredOn).toISOString() }));
@@ -122,26 +125,24 @@ export function TbRecordPage({ id }: { id?: string }) {
       <Async load={rec}>{() => null}</Async>
       {v && (<>
         <Section title={v.enrolmentRef}>
-          <dl className="facts">
-            <dt>{t('tbStill')}</dt><dd>{v.stillConfirmed ? t('tbYes') : t('tbNo')}</dd>
-            <dt>{t('tbPack')}</dt><dd>{v.policyVersion}</dd>
-            <dt>{t('tbFacility')}</dt><dd>{v.holdingFacility}</dd>
-            <dt>{t('tbOutcome')}</dt><dd>{v.outcome ? t(k(v.outcome)) : t('tbNoOutcome')}</dd>
-          </dl>
-          {canDecide && <Field label={t('tbDecisionReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>}
+          <Facts items={[[t('tbStill'), v.stillConfirmed ? t('tbYes') : t('tbNo')], [t('tbFacility'), place(v.holdingFacility)], [t('tbOutcome'), v.outcome ? t(k(v.outcome)) : t('tbNoOutcome')],
+            [t('tbFollowUp'), v.followUp ? <StatusBadge text={t(v.followUp.done ? 'tbFollowDone' : v.followUp.overdue ? 'tbFollowOverdue' : 'tbFollowOpen')} tone={v.followUp.done ? 'success' : v.followUp.overdue ? 'danger' : 'info'} /> : t('tbNoFollowUp')],
+            v.followUp && [t('tbDue'), day(v.followUp.dueOn)], v.followUp && [t('tbAssignee'), <Person key="p">{v.followUp.assignee}</Person>], [t('tbPack'), <Clip key="k">{v.policyVersion}</Clip>]]} />
+          <NextStep>{v.pendingTransfer ? t('pgx.doTransfer') : waiting > 0 ? t('pgx.doCheck', { n: waiting }) : v.outcome ? t('pgx.doNothing') : !v.stillConfirmed ? t('pgx.doReview') : v.followUp?.overdue && !v.followUp.done ? t('pgx.doSee') : v.followUp && !v.followUp.done ? t('pgx.doVisit') : t('pgx.doPlan')}</NextStep>
         </Section>
-        <Section title={t('tbMilestones')}>
-          <p className="muted">{t('tbNoClinical')}</p>
-          {(v.milestones ?? []).length === 0 ? <p className="muted">{t('tbNoMilestones')}</p> : (
-            <Table caption={t('tbMilestones')} head={[t('tbKind'), t('tbSource'), t('tbResult'), t('tbDate'), t('tbVerification')]}
-              rows={(v.milestones ?? []).map((m) => [t(k(m.kind)), m.sourceEvidence, t(k(m.resultCode)), when(m.occurredOn, lang),
-                m.verification ? <StatusBadge key="s" text={t(k(m.verification))} tone={m.verification === 'VERIFIED' ? 'success' : 'danger'} />
-                  : can('programmes.tuberculosis.verify')
-                    ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(m.milestoneId, 'VERIFIED')}>{t('tbVerify')}</button>
-                      <button className="btn small" disabled={verify.busy} onClick={() => decide(m.milestoneId, 'REJECTED')}>{t('tbRejectMilestone')}</button></span>
-                    : <StatusBadge key="p" text={t('tbPending')} tone={toneOf('PENDING')} />])} />)}
-          {verify.status}
-          {can('programmes.tuberculosis.milestone') && !v.outcome && (
+        {canDecide && (waiting > 0 || v.pendingTransfer) && <div className="pg-reason"><Field label={t('tbDecisionReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field></div>}
+        {(v.transfers ?? []).length > 0 && <Section title={t('tbTransfers')}>
+          {(v.transfers ?? []).length === 0 ? <p className="muted">{t('tbNoTransfers')}</p> : (
+            <Table caption={t('tbTransfers')} head={[t('tbTransferRef'), t('tbFrom'), t('tbTo'), t('tbDate'), t('status')]}
+              rows={(v.transfers ?? []).map((x) => [<Clip key="t">{x.transferRef}</Clip>, place(x.fromFacility), place(x.toFacility), when(x.occurredAt, lang),
+                x.decision ? <StatusBadge key="d" text={t(k(x.decision))} tone={x.decision === 'ACCEPTED' ? 'success' : 'danger'} />
+                  : can('programmes.tuberculosis.transfer')
+                    ? <span key="a" className="row-actions"><button className="btn small" disabled={ack.busy} onClick={() => acknowledge(x.transferId, 'ACCEPTED')}>{t('tbAccept')}</button>
+                      <button className="btn small" disabled={ack.busy} onClick={() => acknowledge(x.transferId, 'DECLINED')}>{t('tbDecline')}</button></span>
+                    : <StatusBadge key="p" text={t('tbTransferWaiting')} tone={toneOf('PENDING')} />])} />)}
+          {ack.status}
+        </Section>}
+        {can('programmes.tuberculosis.milestone') && !v.outcome && <Entry title={t('tbAdd')} open={waiting === 0 && !v.pendingTransfer}>
             <Form busy={add.busy} submitLabel={t('tbAdd')} onSubmit={submitMilestone}>
               <Field label={t('tbKind')}>{(fid) => <select id={fid} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, resultCode: RESULTS[e.target.value][0] })}>
                 {Object.keys(RESULTS).map((x) => <option key={x} value={x}>{t(k(x))}</option>)}</select>}</Field>
@@ -149,41 +150,36 @@ export function TbRecordPage({ id }: { id?: string }) {
               <Field label={t('tbResult')}>{(fid) => <select id={fid} value={f.resultCode} onChange={(e) => setF({ ...f, resultCode: e.target.value })}>
                 {RESULTS[f.kind].map((x) => <option key={x} value={x}>{t(k(x))}</option>)}</select>}</Field>
               <Field label={t('tbDate')}>{(fid) => <input id={fid} type="datetime-local" value={f.occurredOn} onChange={(e) => setF({ ...f, occurredOn: e.target.value })} required />}</Field>
-            </Form>)}
+            </Form>
           {add.status}
-        </Section>
-        <Section title={t('tbTransfers')}>
-          <p className="muted">{t('tbTransferHelp')}</p>
-          {(v.transfers ?? []).length === 0 ? <p className="muted">{t('tbNoTransfers')}</p> : (
-            <Table caption={t('tbTransfers')} head={[t('tbTransferRef'), t('tbFrom'), t('tbTo'), t('tbDate'), t('status')]}
-              rows={(v.transfers ?? []).map((x) => [x.transferRef, x.fromFacility, x.toFacility, when(x.occurredAt, lang),
-                x.decision ? <StatusBadge key="d" text={t(k(x.decision))} tone={x.decision === 'ACCEPTED' ? 'success' : 'danger'} />
-                  : can('programmes.tuberculosis.transfer')
-                    ? <span key="a" className="row-actions"><button className="btn small" disabled={ack.busy} onClick={() => acknowledge(x.transferId, 'ACCEPTED')}>{t('tbAccept')}</button>
-                      <button className="btn small" disabled={ack.busy} onClick={() => acknowledge(x.transferId, 'DECLINED')}>{t('tbDecline')}</button></span>
-                    : <StatusBadge key="p" text={t('tbTransferWaiting')} tone={toneOf('PENDING')} />])} />)}
-          {ack.status}
-          {can('programmes.tuberculosis.transfer') && !v.outcome && !v.pendingTransfer && (
-            <Form busy={transfer.busy} submitLabel={t('tbRequestTransfer')} onSubmit={submitTransfer}>
-              <Field label={t('tbTransferRef')}>{(fid) => <input id={fid} value={tr.transferRef} onChange={(e) => setTr({ ...tr, transferRef: e.target.value })} required pattern={REF} />}</Field>
-              <Field label={t('tbTo')}>{(fid) => <input id={fid} value={tr.toFacility} onChange={(e) => setTr({ ...tr, toFacility: e.target.value })} required pattern={REF} />}</Field>
-            </Form>)}
-          {transfer.status}
-        </Section>
-        <Section title={t('tbFollowUp')}>
-          {v.followUp ? (
-            <dl className="facts">
-              <dt>{t('tbAssignee')}</dt><dd>{v.followUp?.assignee}</dd>
-              <dt>{t('tbDue')}</dt><dd>{v.followUp?.dueOn}</dd>
-              <dt>{t('status')}</dt><dd>{t(v.followUp?.done ? 'tbFollowDone' : v.followUp?.overdue ? 'tbFollowOverdue' : 'tbFollowOpen')}</dd>
-            </dl>) : <p className="muted">{t('tbNoFollowUp')}</p>}
-          {can('programmes.tuberculosis.follow-up.assign') && !v.outcome && (
+        </Entry>}
+        {can('programmes.tuberculosis.follow-up.assign') && !v.outcome && <Entry title={t('tbAssign')}>
             <Form busy={assign.busy} submitLabel={t('tbAssign')} onSubmit={submitAssign}>
               <Field label={t('tbAssignee')}>{(fid) => <input id={fid} value={a.assignee} onChange={(e) => setA({ ...a, assignee: e.target.value })} required />}</Field>
               <Field label={t('tbDue')}>{(fid) => <input id={fid} type="date" value={a.dueOn} onChange={(e) => setA({ ...a, dueOn: e.target.value })} required />}</Field>
               <Field label={t('sigReason')}>{(fid) => <input id={fid} value={a.reasonCode} onChange={(e) => setA({ ...a, reasonCode: e.target.value })} required pattern={CODE} />}</Field>
-            </Form>)}
+            </Form>
           {assign.status}
+        </Entry>}
+        {can('programmes.tuberculosis.transfer') && !v.outcome && !v.pendingTransfer && <Entry title={t('tbRequestTransfer')}>
+            <Form busy={transfer.busy} submitLabel={t('tbRequestTransfer')} onSubmit={submitTransfer}>
+              <Field label={t('tbTransferRef')}>{(fid) => <input id={fid} value={tr.transferRef} onChange={(e) => setTr({ ...tr, transferRef: e.target.value })} required pattern={REF} />}</Field>
+              <Field label={t('tbTo')}>{(fid) => <input id={fid} value={tr.toFacility} onChange={(e) => setTr({ ...tr, toFacility: e.target.value })} required pattern={REF} />}</Field>
+            </Form>
+          <p className="muted pg-note">{t('tbTransferHelp')}</p>
+        </Entry>}
+        {transfer.status}
+        <Section title={t('tbMilestones')}>
+          {(v.milestones ?? []).length === 0 ? <p className="muted">{t('tbNoMilestones')}</p> : (
+            <Table caption={t('tbMilestones')} head={[t('tbKind'), t('tbSource'), t('tbResult'), t('tbDate'), t('tbVerification')]}
+              rows={[...(v.milestones ?? [])].sort((x, y) => Number(!!x.verification) - Number(!!y.verification) || (y.occurredOn ?? '').localeCompare(x.occurredOn ?? '')).map((m) => [t(k(m.kind)), <Clip key="e">{m.sourceEvidence}</Clip>, t(k(m.resultCode)), when(m.occurredOn, lang),
+                m.verification ? <StatusBadge key="s" text={t(k(m.verification))} tone={m.verification === 'VERIFIED' ? 'success' : 'danger'} />
+                  : can('programmes.tuberculosis.verify')
+                    ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(m.milestoneId, 'VERIFIED')}>{t('tbVerify')}</button>
+                      <button className="btn small" disabled={verify.busy} onClick={() => decide(m.milestoneId, 'REJECTED')}>{t('tbRejectMilestone')}</button></span>
+                    : <StatusBadge key="p" text={t('tbPending')} tone={toneOf('PENDING')} />])} />)}
+          {verify.status}
+          <p className="muted pg-note">{t('tbNoClinical')}</p>
         </Section>
       </>)}
     </Page>
@@ -192,23 +188,25 @@ export function TbRecordPage({ id }: { id?: string }) {
 
 export function TbReports() {
   const { t, lang } = useSession();
+  const place = usePlaces();
   const report = useLoad(() => api<TbReport>('GET', `${B}/report`));
   const num = (value: number | null, suppressed: boolean) => (suppressed ? t('tbRepWithheld') : String(value));
   return (
     <Page areaKey="programmesTuberculosis" kind="reports" title={t('reportsTitle', { area: t('nav.programmesTuberculosis') })}>
-      <p className="muted">{t('tbRepHelp')}</p>
       <ReportExport path={`${B}/report/export`} filename="tuberculosis-report.csv" />
       <Async load={report}>{(r) => (<>
         <Section title={t('tbRepTitle')}>
+          <div className="pg-report-chart"><Bars label={t('tbRepTitle')} bars={cellBars(r.indicators, (c) => t(`tbc.${c}` as Key), t('tbRepWithheld'), ['OUTCOME_DIED', 'OUTCOME_LOST_TO_FOLLOW_UP', 'OUTCOME_TREATMENT_FAILED'])} /></div>
           <Table caption={t('tbRepTitle')} head={[t('tbRepIndicator'), t('sumCount')]} numeric={[1]} rows={[
             ...(r.indicators ?? []).map((c) => [t(`tbc.${c.indicator}` as Key), num(c.value, c.suppressed)]),
             [t('tbRepSuccess'), r.treatmentSuccessPercent ?? t('repNoData')],
             [t('tbRepPendingTransfers'), String(r.pendingTransfers)], [t('tbRepUnverified'), String(r.unverifiedMilestones)], [t('tbRepOverdue'), String(r.followUpOverdue)],
             [t('tbRepVersion'), r.definitionVersion ?? t('repNoData')], [t('tbRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
+          <p className="muted pg-note">{t('tbRepHelp')}</p>
         </Section>
         <Section title={t('tbRepByFacility')}>
           {(r.byFacility ?? []).length === 0 ? <p className="muted">{t('repNoData')}</p> : (
-            <Table caption={t('tbRepByFacility')} head={[t('tbFacility'), t('sumCount')]} numeric={[1]} rows={(r.byFacility ?? []).map((x) => [x.facilityRef, num(x.enrolled, x.suppressed)])} />)}
+            <Table caption={t('tbRepByFacility')} head={[t('tbFacility'), t('sumCount')]} numeric={[1]} rows={(r.byFacility ?? []).map((x) => [place(x.facilityRef), num(x.enrolled, x.suppressed)])} />)}
         </Section>
       </>)}</Async>
     </Page>

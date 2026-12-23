@@ -25,3 +25,28 @@ export function refText(ref: string | null | undefined): string {
   const s = m[1].replaceAll('-', ' ');
   return s[0].toUpperCase() + s.slice(1);
 }
+
+/** A calendar day for reading: "4 Nov 2026" or "4 nov. 2026". A date without a time never moves to another day. */
+export function dayText(iso: string | null | undefined, lang: string): string {
+  if (!iso) return '—';
+  const plain = /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  const d = new Date(plain ? `${iso}T00:00:00Z` : iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(loc(lang), { day: 'numeric', month: 'short', year: 'numeric', ...(plain ? { timeZone: 'UTC' } : {}) });
+}
+
+/** An account name such as "esther.nkeng" for reading: "Esther Nkeng". Anything else stays as it is. */
+export function personText(subject: string): string {
+  return /^[a-z]+([.-][a-z]+)+$/.test(subject) ? subject.split(/[.-]/).filter((p) => p !== 'synthetic').map((p) => p[0].toUpperCase() + p.slice(1)).join(' ') : subject;
+}
+
+/** A place reference for reading: a plain name when it holds one, otherwise the word for a facility and the end of its identifier. */
+export function placeText(ref: string, facility: string): string {
+  const id = /^(?:facility:)?[0-9a-f]{8}-[0-9a-f-]{23}([0-9a-f]{4})$/.exec(ref);
+  return id ? `${facility} ${id[1].toUpperCase()}` : refText(ref);
+}
+
+/** A link to a person kept without a name ("link:..."): the prefix goes, and a generated identifier is cut to its first eight characters. */
+export function linkText(ref: string | null | undefined): string {
+  if (!ref) return '—';
+  return ref.replace(/^link:/, '').replace(/([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, '$1');
+}

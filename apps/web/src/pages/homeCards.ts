@@ -34,6 +34,9 @@ export const HOME_CARDS: Partial<Record<AreaKey, CardSource>> = {
   programmesTuberculosis: { path: '/programmes/tuberculosis/report', figures: [f('followUpOverdue', 'tbRepOverdue', 'act'), f('pendingTransfers', 'tbRepPendingTransfers', 'wait'), f('unverifiedMilestones', 'tbRepUnverified', 'wait')] },
   programmesHiv: { path: '/programmes/hiv/report', figures: [f('suppressedPercentOfTested', 'hivRepPercent', 'plain', true), f('followUpOverdue', 'hivRepOverdue', 'act'), f('unverifiedMilestones', 'hivRepUnverified', 'wait')] },
   programmesImmunisation: { path: '/programmes/immunisation/report', figures: [f('people', 'imRepPeople'), f('activeDoses', 'imRepDoses'), f('peopleWithOverdueDoses', 'imRepOverdue', 'act')] },
+  reportsFacility: { path: '/reports/government/summary', figures: [f('validated', 'grValidated', 'wait'), f('sendFailed', 'grSendFailed', 'act'), f('accepted', 'grAccepted')] },
+  reportsFacilityPerformance: { path: '/reports/performance/overview', figures: [f('completenessPercent', 'perfOverall', 'plain', true), f('noReport', 'perfs.NO_REPORT_RECEIVED', 'act'), f('openTasks', 'perfOpenTasks', 'wait')] },
+  reportsProgrammeDefinitions: { path: '/reports/programme-definitions/report', figures: [f('count:byState.ACTIVE', 'pks.ACTIVE'), f('packs', 'pkTotal'), f('failedFixtureRuns', 'pkFailedRuns', 'act')] },
   reportsDataQuality: { path: '/reports/data-quality/report', figures: [f('sum:unresolvedBySeverity', 'dqUnresolved', 'wait'), f('resolved', 'dqResolved')] },
   reportsExports: { path: '/reports/exports/report', figures: [f('drafts', 'exps.DRAFT', 'wait'), f('approved', 'exps.APPROVED'), f('sent', 'exps.SENT')] },
   communityHealthWorkers: { path: '/community/health-workers/report', figures: [f('visitsCompleted', 'chwrVisits'), f('overdue', 'chwrOverdue', 'act'), f('referralsUnacknowledged', 'chwAwaiting', 'wait')] },
@@ -47,6 +50,8 @@ export const HOME_CARDS: Partial<Record<AreaKey, CardSource>> = {
   analyticsPopulation: { path: '/analytics/population/report', figures: [f('coveragePercent', 'popCoverage', 'plain', true), f('approvedVersions', 'popApprovedCurrent'), f('pendingVersions', 'popPending', 'wait')] },
   analyticsForecasting: { path: '/analytics/forecasting/report', figures: [f('models', 'fcModelsTotal'), f('runs', 'fcRunsTotal'), f('flaggedModels', 'fcFlaggedCount', 'act')] },
   analyticsIndicators: { path: '/analytics/indicators/report', figures: [f('published', 'indistate.PUBLISHED'), f('drafts', 'indistate.DRAFT', 'wait'), f('snapshots', 'indiSnapshots')] },
+  analyticsMaps: { path: '/analytics/maps/report', figures: [f('count:snapshotsByState.APPROVED', 'mapstate.APPROVED'), f('count:snapshotsByState.EXPORTED', 'mapstate.EXPORTED'), f('count:snapshotsByState.DRAFT', 'mapstate.DRAFT', 'wait')] },
+  analyticsResearch: { path: '/analytics/research/report', figures: [f('count:requestsByState.APPROVED', 'resstate.APPROVED'), f('count:requestsByState.PROPOSED', 'resstate.PROPOSED', 'wait'), f('count:outputsByState.DRAFT', 'vizOutputsWaiting', 'wait')] },
   organisations: { path: '/administration/organisations/report', figures: [f('active', 'tls.ACTIVE'), f('awaitingDecision', 'tlRepAwaiting', 'wait'), f('suspended', 'tls.SUSPENDED', 'wait')] },
   supportIncidents: { path: '/support/incidents/report', figures: [f('open', 'supRepOpen', 'wait'), f('breached', 'supRepBreached', 'act'), f('responded', 'supRepResponded')] },
   operationsBackups: { path: '/operations/backups/report', figures: [f('passed', 'brs.PASSED'), f('scheduled', 'brs.SCHEDULED'), f('unresolvedExceptions', 'brRepExceptions', 'act')] },
@@ -61,6 +66,11 @@ export function readFigure(report: unknown, at: string): number | null {
   if (at.startsWith('sum:')) {
     const parts = r[at.slice(4)];
     return parts && typeof parts === 'object' ? Object.values(parts as Record<string, number>).reduce((a, b) => a + (Number(b) || 0), 0) : null;
+  }
+  if (at.startsWith('count:')) { // one state of a count by state: the server lists only the states that occur, so a state left out of a report that was read is a true zero
+    const [map, state] = at.slice(6).split('.');
+    const counts = r[map];
+    return counts && typeof counts === 'object' ? Number((counts as Record<string, number>)[state] ?? 0) : null;
   }
   if (at.startsWith('cells:')) {
     const cell = (Array.isArray(r.cells) ? (r.cells as { indicator: string; value: number | null; suppressed: boolean }[]) : []).find((c) => c.indicator === at.slice(6));

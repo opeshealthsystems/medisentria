@@ -9,7 +9,8 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
-import { loc } from '../format';
+import { AreaStrip, BarList, Charts, Entry, Facts, useAreaReport } from '../components/AreaBoard';
+import { dayText, loc } from '../format';
 
 interface Mon { monitoringId: string; runId: string; actuals: number[]; mae: number; intervalCoverage: number; toleranceMae: number; exceedsTolerance: boolean; recordedBy: string; recordedAt: string }
 interface Model { modelId: string; modelKey: string; modelVersion: string; indicatorKey: string; seasonLength: number; maxHorizon: number; purpose: string; inputs: string; assumptions: string; knownLimits: string;
@@ -29,7 +30,7 @@ const KEYS = ['SURVEILLANCE_SIGNALS_CLASSIFIED', 'SURVEILLANCE_NOTIFICATIONS_ON_
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 type T = ReturnType<typeof useSession>['t'];
 const tone = (s: string) => (s === 'APPROVED' ? 'success' : s === 'REJECTED' ? 'danger' : s === 'SUSPENDED' ? 'warning' : 'neutral') as 'success' | 'danger' | 'warning' | 'neutral';
-const day = (iso: string, lang: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(loc(lang), { timeZone: 'UTC' });
+const day = dayText;
 const indicator = (t: T, k: string) => t(`fcind.${k}` as Key);
 
 function Disclaimer() { const { t } = useSession(); return <Notice kind="warning" role="note">{t('fcDisclaimer')}</Notice>; }
@@ -51,12 +52,40 @@ function parseValues(text: string, allowMissing: boolean): (number | null)[] | n
   return out;
 }
 
+/** Each period of one forecast: the expected number, and the range it should fall in drawn on one scale. */
+function ForecastBars({ run }: { run: Run }) {
+  const { t, lang } = useSession();
+  const point = run.point ?? [], lower = run.lower ?? [], upper = run.upper ?? [];
+  const top = Math.max(1, ...upper);
+  return (
+    <figure className="fc-chart">
+      <figcaption className="muted">{t('vizForecastHelp', { level: String(run.levelPercent) })}</figcaption>
+      <ul>{(run.periods ?? []).map((d, i) => (
+        <li key={d}><span>{day(d, lang)}</span>
+          <span className="fc-track" aria-hidden="true"><i style={{ left: `${(100 * lower[i]) / top}%`, width: `${(100 * (upper[i] - lower[i])) / top}%` }} /><b style={{ left: `${(100 * point[i]) / top}%` }} /></span>
+          <span><strong>{point[i]?.toLocaleString(loc(lang))}</strong> <span className="muted">({lower[i]?.toLocaleString(loc(lang))} – {upper[i]?.toLocaleString(loc(lang))})</span></span></li>
+      ))}</ul>
+    </figure>
+  );
+}
+/** How far each model was off on average, as a share of the error allowed for it. A model never compared is a word. */
+function Accuracy({ rows }: { rows: Acc[] }) {
+  const { t, lang } = useSession();
+  if (!rows.some((a) => a.meanAbsoluteError !== null)) return null;
+  return (
+    <Charts><BarList title={t('fcAccuracy')} note={t('vizAccuracyHelp')} max={100} bars={rows.slice(0, 8).map((a) => ({ key: a.modelId, label: `${t(`fcmodel.${a.modelKey}` as Key)} ${a.modelVersion}`, to: paths.record('analyticsForecasting', a.modelId),
+      value: a.meanAbsoluteError === null ? null : (100 * a.meanAbsoluteError) / a.toleranceMae, word: t('fcNotCompared'), text: a.meanAbsoluteError === null ? undefined : `${a.meanAbsoluteError.toLocaleString(loc(lang), { maximumFractionDigits: 1 })} / ${a.toleranceMae.toLocaleString(loc(lang))}`, tone: a.meanAbsoluteError !== null && a.meanAbsoluteError > a.toleranceMae ? 'act' : 'good' }))} /></Charts>
+  );
+}
+
 export function ForecastingWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
-  const models = usePagedList<Model>(`${P}/models`);
-  const series = usePagedList<Ser>(`${P}/series`);
-  const runs = usePagedList<Run>(`${P}/runs`);
+  const models = usePagedList<Model>(`${P}/models`, 25);
+  const series = usePagedList<Ser>(`${P}/series`, 25);
+  const runs = usePagedList<Run>(`${P}/runs`, 25);
+  const report = useAreaReport<Rep>('analyticsForecasting');
+  const newest = (runs.data ?? []).find((x) => x.visible && x.point);
   const mKey = useRequestKey(); const sKey = useRequestKey(); const rKey = useRequestKey();
   const mAct = useAction(); const sAct = useAction(); const rAct = useAction();
   const [badValues, setBadValues] = useState(false);
@@ -95,16 +124,53 @@ export function ForecastingWorkspace() {
   const txt = (id: string, key: keyof typeof m, max: number) => <textarea id={id} value={m[key]} maxLength={max} onChange={(e) => setM({ ...m, [key]: e.target.value })} required />;
   return (
     <Page areaKey="analyticsForecasting" kind="workspace" title={t('nav.analyticsForecasting')} description={t('desc.analyticsForecasting')}>
-      <Disclaimer />
+      <AreaStrip areaKey="analyticsForecasting" report={report} />
+      {newest?.point && newest.lower && newest.upper && <Section title={`${t('vizNewestForecast')}: ${indicator(t, newest.indicatorKey)}`}><ForecastBars run={newest} /><p className="row-actions"><Link className="btn small" to={paths.record('analyticsForecasting', newest.runId)}>{t('openRecord')}</Link></p></Section>}
+      {report.data && !report.error && <Accuracy rows={report.data.accuracy ?? []} />}
+      <Section title={t('fcRuns')}>
+        <Async load={runs}>{(rows) => rows.length === 0 ? <p className="muted">{t('fcRunNone')}</p> : (
+          <Table paged caption={t('fcRuns')} head={[t('fcIndicator'), t('fcRunModel'), t('vizMadeOn'), t('fcHorizon'), t('vizCompared'), t('status'), t('actions')]}
+            rows={rows.map((x) => [<strong key="i">{indicator(t, x.indicatorKey)}</strong>, `${t(`fcmodel.${x.modelKey}` as Key)} ${x.modelVersion}`, when(x.createdAt, lang), String(x.horizon), x.monitoring ? <StatusBadge key="m" text={t(x.monitoring.exceedsTolerance ? 'fcAbove' : 'fcWithin')} tone={x.monitoring.exceedsTolerance ? 'danger' : 'success'} /> : t('fcNotCompared'), x.visible ? <StatusBadge key="v" text={t('fcstate.APPROVED')} tone="success" /> : <StatusBadge key="v" text={t(`fcstate.${x.modelState}` as Key)} tone={tone(x.modelState)} />,
+              <Link key={x.runId} className="btn small" to={paths.record('analyticsForecasting', x.runId)}>{t('openRecord')}</Link>])} />
+        )}</Async><Pager list={runs} count={runs.data?.length ?? 0} />
+      </Section>
       <Section title={t('fcModels')}>
         <Async load={models}>{(rows) => rows.length === 0 ? <p className="muted">{t('fcModelNone')}</p> : (
           <Table paged caption={t('fcModels')} head={[t('fcModelKey'), t('fcVersion'), t('fcIndicator'), t('status'), t('actions')]}
-            rows={rows.map((x) => [t(`fcmodel.${x.modelKey}` as Key), x.modelVersion, indicator(t, x.indicatorKey), <ModelState key="s" m={x} />,
+            rows={rows.map((x) => [<strong key="n">{t(`fcmodel.${x.modelKey}` as Key)}</strong>, x.modelVersion, indicator(t, x.indicatorKey), <ModelState key="s" m={x} />,
               <Link key={x.modelId} className="btn small" to={paths.record('analyticsForecasting', x.modelId)}>{t('openRecord')}</Link>])} />
         )}</Async><Pager list={models} count={models.data?.length ?? 0} />
       </Section>
+      <Section title={t('fcSeries')}>
+        <p className="muted">{t('fcSeriesHelp')}</p>
+        <Async load={series}>{(rows) => rows.length === 0 ? <p className="muted">{t('fcSeriesNone')}</p> : (
+          <Table paged caption={t('fcSeries')} head={[t('fcIndicator'), t('fcUnit'), t('fcFirstPeriod'), t('fcPoints'), t('fcMissing'), t('fcComplete')]}
+            rows={rows.map((x) => [indicator(t, x.indicatorKey), t(`fcunit.${x.unit}` as Key), day(x.firstPeriod, lang), String(x.pointCount), String(x.missingCount), String(x.completenessPercent)])} />
+        )}</Async><Pager list={series} count={series.data?.length ?? 0} />
+      </Section>
       {can('analytics.forecasting.propose') && (
-        <Section title={t('fcPropose')}>
+        <Entry title={t('fcRun')}>
+          <p className="muted">{t('fcRunHelp')}</p>
+          <Form busy={rAct.busy} submitLabel={t('fcRunDo')} onSubmit={runModel}>
+            <Field label={t('fcRunModel')}>{(id) => <select id={id} value={r.modelId} onChange={(e) => setR({ ...r, modelId: e.target.value, seriesId: '' })} required><option value="" />{approved.map((x) => <option key={x.modelId} value={x.modelId}>{`${t(`fcmodel.${x.modelKey}` as Key)} ${x.modelVersion} · ${indicator(t, x.indicatorKey)}`}</option>)}</select>}</Field>
+            <Field label={t('fcRunSeries')}>{(id) => <select id={id} value={r.seriesId} onChange={(e) => setR({ ...r, seriesId: e.target.value })} required><option value="" />{usable.map((x) => <option key={x.seriesId} value={x.seriesId}>{`${x.description} (${x.pointCount})`}</option>)}</select>}</Field>
+            <Field label={t('fcHorizon')}>{(id) => <input id={id} type="number" min={1} max={chosen?.maxHorizon ?? 120} value={r.horizon} onChange={(e) => setR({ ...r, horizon: e.target.value })} required />}</Field>
+          </Form>{rAct.status}
+        </Entry>)}
+      {can('analytics.forecasting.propose') && (
+        <Entry title={t('fcSeriesDo')}>
+          <Form busy={sAct.busy} submitLabel={t('fcSeriesDo')} onSubmit={registerSeries}>
+            <Field label={t('fcIndicator')}>{(id) => <select id={id} value={s.indicatorKey} onChange={(e) => setS({ ...s, indicatorKey: e.target.value })}>{KEYS.map((k) => <option key={k} value={k}>{indicator(t, k)}</option>)}</select>}</Field>
+            <Field label={t('fcUnit')}>{(id) => <select id={id} value={s.unit} onChange={(e) => setS({ ...s, unit: e.target.value })}>{['WEEK', 'MONTH'].map((u) => <option key={u} value={u}>{t(`fcunit.${u}` as Key)}</option>)}</select>}</Field>
+            <Field label={t('fcSeason')}>{(id) => <input id={id} type="number" min={1} max={60} value={s.seasonLength} onChange={(e) => setS({ ...s, seasonLength: e.target.value })} required />}</Field>
+            <Field label={t('fcFirstPeriod')}>{(id) => <input id={id} type="date" value={s.firstPeriod} onChange={(e) => setS({ ...s, firstPeriod: e.target.value })} required />}</Field>
+            <Field label={t('fcDescription')}>{(id) => <input id={id} value={s.description} maxLength={300} onChange={(e) => setS({ ...s, description: e.target.value })} required />}</Field>
+            <Field label={t('fcValues')} hint={t('fcValuesHint')}>{(id) => <textarea id={id} rows={5} value={s.values} onChange={(e) => setS({ ...s, values: e.target.value })} required />}</Field>
+          </Form>
+        {badValues && <Notice kind="error" role="alert">{t('fcValuesHint')}</Notice>}{sAct.status}
+        </Entry>)}
+      {can('analytics.forecasting.propose') && (
+        <Entry title={t('fcPropose')}>
           <p className="muted">{t('fcProposeHelp')}</p>
           <Form busy={mAct.busy} submitLabel={t('fcProposeDo')} onSubmit={proposeModel}>
             <Field label={t('fcModelKey')}>{(id) => <select id={id} value={m.modelKey} onChange={(e) => setM({ ...m, modelKey: e.target.value })}><option value="seasonal-naive">{t('fcmodel.seasonal-naive')}</option><option value="seasonal-mean">{t('fcmodel.seasonal-mean')}</option></select>}</Field>
@@ -122,40 +188,8 @@ export function ForecastingWorkspace() {
             <Field label={t('fcValNote')}>{(id) => txt(id, 'validationNote', 500)}</Field>
             <Field label={t('fcTolerance')} hint={t('fcToleranceHint')}>{(id) => num(id, 'toleranceMae', { min: 0.0001 })}</Field>
           </Form>{mAct.status}
-        </Section>)}
-      <Section title={t('fcSeries')}>
-        <p className="muted">{t('fcSeriesHelp')}</p>
-        <Async load={series}>{(rows) => rows.length === 0 ? <p className="muted">{t('fcSeriesNone')}</p> : (
-          <Table paged caption={t('fcSeries')} head={[t('fcIndicator'), t('fcUnit'), t('fcFirstPeriod'), t('fcPoints'), t('fcMissing'), t('fcComplete')]}
-            rows={rows.map((x) => [indicator(t, x.indicatorKey), t(`fcunit.${x.unit}` as Key), day(x.firstPeriod, lang), String(x.pointCount), String(x.missingCount), String(x.completenessPercent)])} />
-        )}</Async><Pager list={series} count={series.data?.length ?? 0} />
-        {can('analytics.forecasting.propose') && (
-          <Form busy={sAct.busy} submitLabel={t('fcSeriesDo')} onSubmit={registerSeries}>
-            <Field label={t('fcIndicator')}>{(id) => <select id={id} value={s.indicatorKey} onChange={(e) => setS({ ...s, indicatorKey: e.target.value })}>{KEYS.map((k) => <option key={k} value={k}>{indicator(t, k)}</option>)}</select>}</Field>
-            <Field label={t('fcUnit')}>{(id) => <select id={id} value={s.unit} onChange={(e) => setS({ ...s, unit: e.target.value })}>{['WEEK', 'MONTH'].map((u) => <option key={u} value={u}>{t(`fcunit.${u}` as Key)}</option>)}</select>}</Field>
-            <Field label={t('fcSeason')}>{(id) => <input id={id} type="number" min={1} max={60} value={s.seasonLength} onChange={(e) => setS({ ...s, seasonLength: e.target.value })} required />}</Field>
-            <Field label={t('fcFirstPeriod')}>{(id) => <input id={id} type="date" value={s.firstPeriod} onChange={(e) => setS({ ...s, firstPeriod: e.target.value })} required />}</Field>
-            <Field label={t('fcDescription')}>{(id) => <input id={id} value={s.description} maxLength={300} onChange={(e) => setS({ ...s, description: e.target.value })} required />}</Field>
-            <Field label={t('fcValues')} hint={t('fcValuesHint')}>{(id) => <textarea id={id} rows={5} value={s.values} onChange={(e) => setS({ ...s, values: e.target.value })} required />}</Field>
-          </Form>)}
-        {badValues && <Notice kind="error" role="alert">{t('fcValuesHint')}</Notice>}{sAct.status}
-      </Section>
-      {can('analytics.forecasting.propose') && (
-        <Section title={t('fcRun')}>
-          <p className="muted">{t('fcRunHelp')}</p>
-          <Form busy={rAct.busy} submitLabel={t('fcRunDo')} onSubmit={runModel}>
-            <Field label={t('fcRunModel')}>{(id) => <select id={id} value={r.modelId} onChange={(e) => setR({ ...r, modelId: e.target.value, seriesId: '' })} required><option value="" />{approved.map((x) => <option key={x.modelId} value={x.modelId}>{`${t(`fcmodel.${x.modelKey}` as Key)} ${x.modelVersion} · ${indicator(t, x.indicatorKey)}`}</option>)}</select>}</Field>
-            <Field label={t('fcRunSeries')}>{(id) => <select id={id} value={r.seriesId} onChange={(e) => setR({ ...r, seriesId: e.target.value })} required><option value="" />{usable.map((x) => <option key={x.seriesId} value={x.seriesId}>{`${x.description} (${x.pointCount})`}</option>)}</select>}</Field>
-            <Field label={t('fcHorizon')}>{(id) => <input id={id} type="number" min={1} max={chosen?.maxHorizon ?? 120} value={r.horizon} onChange={(e) => setR({ ...r, horizon: e.target.value })} required />}</Field>
-          </Form>{rAct.status}
-        </Section>)}
-      <Section title={t('fcRuns')}>
-        <Async load={runs}>{(rows) => rows.length === 0 ? <p className="muted">{t('fcRunNone')}</p> : (
-          <Table paged caption={t('fcRuns')} head={[t('fcIndicator'), t('fcVersion'), t('fcHorizon'), t('status'), t('actions')]}
-            rows={rows.map((x) => [indicator(t, x.indicatorKey), x.modelVersion, String(x.horizon), x.visible ? <StatusBadge key="v" text={t('fcstate.APPROVED')} tone="success" /> : <StatusBadge key="v" text={t(`fcstate.${x.modelState}` as Key)} tone={tone(x.modelState)} />,
-              <Link key={x.runId} className="btn small" to={paths.record('analyticsForecasting', x.runId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={runs} count={runs.data?.length ?? 0} />
-      </Section>
+        </Entry>)}
+      <Disclaimer />
     </Page>
   );
 }
@@ -176,36 +210,21 @@ function ModelRecord({ model, reload }: { model: Model; reload: () => void }) {
   const run = async (decision: string) => { const v = await step.run(() => api<Model>('POST', `${P}/models/${encodeURIComponent(model.modelId)}/decision`, { decision, approvalRef: ref, reason: decision === 'SUSPEND' ? why : null })); if (v) reload(); };
   return (<>
     <Section title={`${t(`fcmodel.${model.modelKey}` as Key)} · ${model.modelVersion}`}>
-      <dl className="facts">
-        <dt>{t('status')}</dt><dd><ModelState m={model} /></dd>
-        <dt>{t('fcIndicator')}</dt><dd>{indicator(t, model.indicatorKey)}</dd>
-        <dt>{t('fcSeason')}</dt><dd>{model.seasonLength}</dd>
-        <dt>{t('fcMaxHorizon')}</dt><dd>{model.maxHorizon}</dd>
-        <dt>{t('fcPurpose')}</dt><dd>{model.purpose}</dd>
-        <dt>{t('fcInputs')}</dt><dd>{model.inputs}</dd>
-        <dt>{t('fcAssumptions')}</dt><dd>{model.assumptions}</dd>
-        <dt>{t('fcLimits')}</dt><dd>{model.knownLimits}</dd>
-        <dt>{t('fcHoldoutStart')}</dt><dd>{day(model.holdoutStart, lang)}</dd>
-        <dt>{t('fcHoldoutEnd')}</dt><dd>{day(model.holdoutEnd, lang)}</dd>
-        <dt>{t('fcValMae')}</dt><dd>{model.validationMae}</dd>
-        <dt>{t('fcValCoverage')}</dt><dd>{model.validationCoverage}</dd>
-        <dt>{t('fcValNote')}</dt><dd>{model.validationNote}</dd>
-        <dt>{t('fcTolerance')}</dt><dd>{model.toleranceMae}</dd>
-        <dt>{t('fcRecordedBy')}</dt><dd>{model.proposedBy} · {when(model.proposedAt, lang)}</dd>
-        {model.decidedBy && <><dt>{t('fcDecidedBy')}</dt><dd>{model.decidedBy}</dd></>}
-        {model.suspensionReason && <><dt>{t('fcSuspendedWhy')}</dt><dd>{model.suspensionReason}</dd></>}
-        <dt>{t('fcFingerprint')}</dt><dd><code>{model.contentHash}</code></dd>
-      </dl>
-      <p className="muted">{t('fcModelNote')}</p>
-      {(model.state === 'PROPOSED' || model.state === 'APPROVED') && can('analytics.forecasting.decide') && (<>
+      <Facts items={[{ label: t('status'), value: <ModelState m={model} /> }, { label: t('fcIndicator'), value: indicator(t, model.indicatorKey) }, { label: t('fcSeason'), value: model.seasonLength }, { label: t('fcMaxHorizon'), value: model.maxHorizon },
+        { label: t('fcValMae'), value: model.validationMae.toLocaleString(loc(lang)) }, { label: t('fcTolerance'), value: model.toleranceMae.toLocaleString(loc(lang)) }, { label: t('fcValCoverage'), value: `${model.validationCoverage.toLocaleString(loc(lang))} %` }, { label: t('fcHoldoutStart'), value: day(model.holdoutStart, lang) }, { label: t('fcHoldoutEnd'), value: day(model.holdoutEnd, lang) },
+        { label: t('fcRecordedBy'), value: `${model.proposedBy} · ${when(model.proposedAt, lang)}` }, model.decidedBy && { label: t('fcDecidedBy'), value: model.decidedBy }, model.suspensionReason && { label: t('fcSuspendedWhy'), value: model.suspensionReason },
+        { label: t('fcLimits'), value: model.knownLimits, wide: true }, { label: t('fcPurpose'), value: model.purpose, wide: true }, { label: t('fcInputs'), value: model.inputs, wide: true }, { label: t('fcAssumptions'), value: model.assumptions, wide: true }, { label: t('fcValNote'), value: model.validationNote, wide: true }]} />
+      {(model.state === 'PROPOSED' || model.state === 'APPROVED') && can('analytics.forecasting.decide') && (<div className="next-step">
         <Field label={t('fcReference')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
         {model.state === 'APPROVED' && <Field label={t('fcSuspendReason')}>{(fid) => <input id={fid} value={why} maxLength={300} onChange={(e) => setWhy(e.target.value)} />}</Field>}
         <div className="row-actions" aria-live="polite">
           {model.state === 'PROPOSED' && <><button className="btn small" disabled={!ref || step.busy} onClick={() => run('APPROVE')}>{t('fcApprove')}</button>
             <button className="btn small" disabled={!ref || step.busy} onClick={() => run('REJECT')}>{t('reject')}</button></>}
           {model.state === 'APPROVED' && <ConfirmButton label={t('fcSuspend')} disabled={!ref || !why.trim() || step.busy} onConfirm={() => run('SUSPEND')} />}
-        </div></>)}
+        </div></div>)}
       {step.status}
+      <p className="muted">{t('fcModelNote')}</p>
+      <details><summary>{t('vizTechnical')}</summary><p>{t('fcFingerprint')}: <code>{model.contentHash}</code></p></details>
     </Section>
     <Section title={t('fcMonitoring')}>
       {(model.monitoring ?? []).length === 0 ? <p className="muted">{t('fcMonitoringNone')}</p> : (model.monitoring ?? []).map((x) => <MonitorTable key={x.monitoringId} x={x} />)}
@@ -230,17 +249,11 @@ function RunRecord({ run, reload }: { run: Run; reload: () => void }) {
   };
   return (<>
     <Section title={`${t('fcForecastRecord')} · ${indicator(t, run.indicatorKey)}`}>
+      <Facts items={[{ label: t('fcRunModel'), value: <><Link to={paths.record('analyticsForecasting', run.modelId)}>{t(`fcmodel.${run.modelKey}` as Key)} {run.modelVersion}</Link> <StatusBadge text={t(`fcstate.${run.modelState}` as Key)} tone={tone(run.modelState)} /></> }, { label: t('fcHorizon'), value: run.horizon }, { label: t('fcLevel'), value: `${run.levelPercent} %` }, { label: t('fcPoints'), value: run.inputPoints }, { label: t('fcComplete'), value: `${run.completenessPercent} %` },
+        { label: t('fcWatermark'), value: run.sourceWatermark ? when(run.sourceWatermark, lang) : t('fcWatermarkUnknown') }, { label: t('fcRecordedBy'), value: `${run.createdBy} · ${when(run.createdAt, lang)}` }]} />
+      {run.visible && run.point && run.lower && run.upper && <ForecastBars run={run} />}
       <Disclaimer />
-      <dl className="facts">
-        <dt>{t('fcRunModel')}</dt><dd>{t(`fcmodel.${run.modelKey}` as Key)} {run.modelVersion} · <StatusBadge text={t(`fcstate.${run.modelState}` as Key)} tone={tone(run.modelState)} /> · <Link to={paths.record('analyticsForecasting', run.modelId)}>{t('fcOpenModel')}</Link></dd>
-        <dt>{t('fcHorizon')}</dt><dd>{run.horizon}</dd>
-        <dt>{t('fcLevel')}</dt><dd>{run.levelPercent}</dd>
-        <dt>{t('fcPoints')}</dt><dd>{run.inputPoints}</dd>
-        <dt>{t('fcComplete')}</dt><dd>{run.completenessPercent}</dd>
-        <dt>{t('fcWatermark')}</dt><dd>{run.sourceWatermark ? when(run.sourceWatermark, lang) : t('fcWatermarkUnknown')}</dd>
-        <dt>{t('fcFingerprint')}</dt><dd><code>{run.seriesHash}</code></dd>
-        <dt>{t('fcRecordedBy')}</dt><dd>{run.createdBy} · {when(run.createdAt, lang)}</dd>
-      </dl>
+      <details><summary>{t('vizTechnical')}</summary><p>{t('fcFingerprint')}: <code>{run.seriesHash}</code></p></details>
     </Section>
     <Section title={t('fcRuns')}>
       {run.visible && run.point && run.lower && run.upper ? (
@@ -285,6 +298,7 @@ export function ForecastingReports() {
             [t('fcModelsTotal'), String(x.models)], ...['PROPOSED', 'APPROVED', 'REJECTED', 'SUSPENDED'].map((s) => [t(`fcstate.${s}` as Key), String(x.modelsByState?.[s] ?? 0)]),
             [t('fcFlaggedCount'), String(x.flaggedModels)], [t('fcRunsTotal'), String(x.runs)], [t('fcRunsVisible'), String(x.visibleRuns)], [t('fcRunsMonitored'), String(x.monitoredRuns)], [t('fcRunsUnmonitored'), String(x.unmonitoredRuns)]]} />
         </Section>
+        <Accuracy rows={x.accuracy ?? []} />
         <Section title={t('fcAccuracy')}>
           {(x.accuracy ?? []).length === 0 ? <p className="muted">{t('fcModelNone')}</p> : (
             <Table caption={t('fcAccuracy')} head={[t('fcModelKey'), t('status'), t('fcMae'), t('fcTolerant'), t('fcCoverage'), t('fcRuns'), t('fcLimits')]}

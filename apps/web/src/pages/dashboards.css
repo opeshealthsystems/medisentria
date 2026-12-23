@@ -53,3 +53,61 @@
 .entry-toggle > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .entry.is-open .entry-arrow { transform: rotate(180deg); }
 .entry-body { padding: 0 var(--space-4) var(--space-4); }
+.entry-body .form, .entry-body .form-actions { max-width: none; }
+.entry-body .form { grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); align-items: start; }
+.entry-body .form > .field:has(textarea), .entry-body .form > fieldset, .entry-body .form > p { grid-column: 1 / -1; }
+.entry-body > .muted:first-child { margin-top: 0; }
+/* Filters: one line of fields that start at the same height, with the button beside them. */
+.mc .filter-bar { grid-template-columns: repeat(auto-fit, minmax(min(11rem, 100%), 1fr)); align-items: start; max-width: none; }
+.mc .filter-bar > .row-actions { padding-top: 1.5rem; margin: 0; }
+@media (max-width: 767px) { .mc .filter-bar > .row-actions { padding-top: 0; } }
+/* Flat bars: label and number on one line, the bar below them. */
+.viz-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--space-4); margin: 0 0 var(--space-4); }
+.viz-grid > .trend, .viz-grid > .bars { height: 100%; }
+.bars { margin: 0; min-width: 0; padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); }
+.bars figcaption, .viz-title { margin: 0 0 var(--space-3); font-size: var(--font-size-md); font-weight: 600; color: var(--color-heading); overflow-wrap: anywhere; }
+.bars ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: baseline; }
+.bars li > .dash-bar-t { grid-column: 1 / -1; }
+.bars-label { min-width: 0; overflow-wrap: anywhere; font-size: var(--font-size-sm); }
+.bars-n { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--color-heading); }
+.bars-word { font-size: var(--font-size-sm); color: var(--color-muted); }
+.bars > p { margin: var(--space-3) 0 0; font-size: var(--font-size-sm); }
+.dash-bar-t i.wait { background: var(--color-warning-border); }
+.dash-bar-t i.good { background: var(--color-success-text); }
+/* Record facts in a grid. */
+.fact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: var(--space-4) var(--space-6); margin: 0 0 var(--space-4); }
+.fact-grid > div { min-width: 0; }
+.fact-grid > .is-wide { grid-column: 1 / -1; }
+.fact-grid dt { font-size: var(--font-size-sm); color: var(--color-muted); }
+.fact-grid dd { margin: var(--space-1) 0 0; font-weight: 500; overflow-wrap: anywhere; }
+.fact-grid code { font-size: var(--font-size-sm); font-weight: 400; }
+/* The next step of a record: a field and its buttons on one line. */
+.next-step { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); padding: var(--space-4); margin: 0 0 var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-subtle); }
+.next-step > .field { flex: 1 1 16rem; max-width: 28rem; }
+.next-step > .row-actions { margin: 0; }
+/* Reports received by place and month: every cell says its numbers; the shade only supports them. */
+.heat { overflow-x: auto; }
+.heat table { width: 100%; min-width: 60rem; border-collapse: separate; border-spacing: 2px; }
+.heat th { padding: var(--space-2); font-size: var(--font-size-sm); font-weight: 600; text-align: center; color: var(--color-muted); background: transparent; white-space: nowrap; }
+.heat th[scope='row'], .heat thead th:first-child { text-align: left; color: var(--color-heading); white-space: normal; min-width: 12rem; }
+.heat td { padding: var(--space-2) var(--space-1); min-width: 3.25rem; text-align: center; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; border-radius: var(--radius-tag, 4px); background: var(--color-neutral-bg); }
+.heat td.full { background: var(--color-success-bg); color: var(--color-success-text); }
+.heat td.part { background: var(--color-warning-bg); color: var(--color-warning-text); }
+.heat td.none { background: var(--color-danger-bg); color: var(--color-danger-text); font-weight: 700; }
+.two-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; margin: 0 0 var(--space-4); }
+.two-cards > .card { margin: 0; height: 100%; }
+@media (min-width: 1100px) { .two-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* A forecast: the expected number on its range. */
+.fc-chart { margin: 0 0 var(--space-4); }
+.fc-chart ul { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.fc-chart li { display: grid; grid-template-columns: 7rem minmax(0, 1fr) minmax(9rem, auto); align-items: center; gap: var(--space-3); min-height: 40px; border-top: 1px solid var(--color-border); font-variant-numeric: tabular-nums; }
+.fc-track { position: relative; height: 16px; background: var(--color-neutral-bg); border-radius: var(--radius-tag, 4px); }
+.fc-track i { position: absolute; top: 0; bottom: 0; background: var(--color-info-border); border-radius: var(--radius-tag, 4px); }
+.fc-track b { position: absolute; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; background: var(--color-primary); }
+@media (max-width: 599px) { .fc-chart li { grid-template-columns: minmax(0, 1fr) auto; padding: var(--space-2) 0; } .fc-track { grid-column: 1 / -1; grid-row: 2; } }
+/* National places: long column names wrap, so all nine measures fit beside the place. */
+@media (min-width: 768px) {
+  .mc .place-table .table-wrap th { white-space: normal; padding-inline: var(--space-2); min-width: 5.25rem; hyphens: auto; }
+  .mc .place-table .table-wrap td { padding-inline: var(--space-2); }
+}

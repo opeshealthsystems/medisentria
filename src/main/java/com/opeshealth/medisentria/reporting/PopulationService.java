@@ -40,7 +40,7 @@ public class PopulationService {
     public record LineInput(String areaCode, String ageBand, String sex, Long population, Long ciLower, Long ciUpper) {}
     public record ProposeCommand(UUID versionId, int referenceYear, String kind, String source, String method, String projectionMethod, BigDecimal confidenceLevel,
                                  UUID supersedesVersionId, String supersessionReason, List<LineInput> lines) {}
-    public record LineView(String areaCode, String ageBand, String sex, Long population, Long ciLower, Long ciUpper, boolean suppressed) {}
+    public record LineView(String areaCode, String ageBand, String sex, Long population, Long ciLower, Long ciUpper, boolean suppressed, String areaName) {}
     public record VersionView(UUID versionId, int referenceYear, String kind, boolean projection, String source, String method, String projectionMethod, BigDecimal confidenceLevel,
                               UUID supersedesVersionId, String supersessionReason, String state, boolean superseded, String contentHash, int lineCount, String proposedBy, Instant proposedAt,
                               String decidedBy, List<LineView> lines, UUID geographyVersionId) {}
@@ -78,10 +78,17 @@ public class PopulationService {
         return db.query("select area_code,age_band,sex,population,ci_lower,ci_upper from pop_line where tenant_id=? and version_id=? order by area_code,sex,age_band limit " + MAX_LINES,
             (rs, n) -> new Cell(rs.getString(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)), t, id);
     }
-    private static LineView line(PopulationRules.Shown s) { return new LineView(s.areaCode(), s.ageBand(), s.sex(), s.population(), s.ciLower(), s.ciUpper(), s.suppressed()); }
+    private static LineView line(PopulationRules.Shown s, Map<String, String> names) { return new LineView(s.areaCode(), s.ageBand(), s.sex(), s.population(), s.ciLower(), s.ciUpper(), s.suppressed(), names.get(s.areaCode())); }
+    /** The names of the areas in the boundaries this version was written for; an area without one keeps its code. */
+    private Map<String, String> areaNames(UUID t, UUID version) {
+        Map<String, String> out = new HashMap<>();
+        db.query("select u.code,u.name from pop_version_geography g join geography_unit u on u.tenant_id=g.tenant_id and u.version_id=g.geography_version_id where g.tenant_id=? and g.version_id=?", rs -> { out.put(rs.getString(1), rs.getString(2)); }, t, version);
+        return out;
+    }
     private VersionView view(UUID t, UUID id, boolean withLines) {
         Head h = head(t, id);
-        List<LineView> lines = withLines ? PopulationRules.disclose(cells(t, id), Settings.smallCountThreshold(db, t)).stream().map(PopulationService::line).toList() : List.of();
+        Map<String, String> names = withLines ? areaNames(t, id) : Map.of();
+        List<LineView> lines = withLines ? PopulationRules.disclose(cells(t, id), Settings.smallCountThreshold(db, t)).stream().map(x -> line(x, names)).toList() : List.of();
         return new VersionView(h.id(), h.year(), h.kind(), h.kind().equals("PROJECTION"), h.source(), h.method(), h.projectionMethod(), h.confidence(), h.supersedes(), h.reason(), h.state(), h.superseded(), h.hash(), h.lines(),
             h.createdBy(), h.createdAt(), h.decidedBy(), lines,
             db.queryForList("select geography_version_id from pop_version_geography where tenant_id=? and version_id=?", UUID.class, t, id).stream().findFirst().orElse(null));
@@ -196,7 +203,7 @@ public class PopulationService {
         List<Cell> area = db.query("select area_code,age_band,sex,population,ci_lower,ci_upper from pop_line where tenant_id=? and version_id=? and area_code=?",
             (rs, n) -> new Cell(rs.getString(1), rs.getString(2), rs.getString(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)), t, d.versionId(), areaCode);
         var shown = PopulationRules.disclose(area, Settings.smallCountThreshold(db, t)).stream().filter(s -> s.ageBand().equals(ageBand) && s.sex().equals(sex)).findFirst().orElseThrow();
-        return new LookupView(true, d.versionId(), d.referenceYear(), d.kind(), d.source(), d.method(), d.projectionMethod(), d.confidenceLevel(), line(shown));
+        return new LookupView(true, d.versionId(), d.referenceYear(), d.kind(), d.source(), d.method(), d.projectionMethod(), d.confidenceLevel(), line(shown, areaNames(t, d.versionId())));
     }
 
     @Transactional(readOnly = true)

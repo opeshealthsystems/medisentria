@@ -20,7 +20,7 @@ export interface HomeKpi { key: string; icon: ReactNode; tone: Tone; label: stri
 export function KpiStrip({ kpis, label }: { kpis: HomeKpi[]; label: string }) {
   return (
     <section className="mw-gap" aria-label={label}>
-      <ul className="mw-kpis">{kpis.map((k) => {
+      <ul className={`mw-kpis${kpis.length > 5 ? ' mw-kpis--tight' : ''}`}>{kpis.map((k) => {
         const body = (
           <>
             <span className={`mw-dot mw-dot--${k.tone}`} aria-hidden="true">{k.icon}</span>

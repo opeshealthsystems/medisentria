@@ -17,6 +17,9 @@ describe('home cards', () => {
     expect(readFigure({ s: { HIGH: 2, LOW: 1 } }, 'sum:s')).toBe(3);
     expect(readFigure({ cells: [{ indicator: 'DEATHS', value: null, suppressed: true }] }, 'cells:DEATHS')).toBeNull();
     expect(readFigure({ cells: [{ indicator: 'DEATHS', value: 7, suppressed: false }] }, 'cells:DEATHS')).toBe(7);
+    expect(readFigure({ byState: { DRAFT: 2 } }, 'count:byState.DRAFT')).toBe(2);
+    expect(readFigure({ byState: { DRAFT: 2 } }, 'count:byState.ACTIVE')).toBe(0); // counted, and none
+    expect(readFigure({}, 'count:byState.ACTIVE')).toBeNull(); // not counted: a word, not zero
     for (const r of [null, undefined, {}, [], { open: null }, { open: '' }]) expect(readFigure(r, 'open')).toBeNull();
   });
 });

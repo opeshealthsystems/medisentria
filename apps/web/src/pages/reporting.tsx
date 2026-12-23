@@ -11,6 +11,8 @@ import { label, parseLines, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { AreaStrip, BarList, Charts, Entry, Facts, useAreaReport, type Bar } from '../components/AreaBoard';
+import { loc, monthText, recipientText, refText } from '../format';
 
 interface Element { indicatorKey: string; elementRef: string }
 interface Mapping { mappingId: string; versionLabel: string; recipientRef: string; state: string; proposedBy: string; elements: Element[] }
@@ -36,16 +38,23 @@ function State({ state }: { state: string }) {
   return <StatusBadge text={REPORT_STATES.includes(state) ? t(`grs.${state}` as Key) : label(STATE_LABELS, state, lang)} tone={stateTone(state)} />;
 }
 
+const unitText = (ref: string, t: ReturnType<typeof useSession>['t']) => (ref === 'orgunit:national' ? t('grWhole') : refText(ref));
+/** The route by its name, and its exact reference where a person must tell two routes apart. */
+const routeOption = (ref: string, lang: 'en' | 'fr') => (recipientText(ref, lang) === ref ? ref : `${recipientText(ref, lang)} (${ref})`);
+const reportBars = (s: Summary, t: ReturnType<typeof useSession>['t']): Bar[] => [
+  { key: 'd', label: t('grDrafts'), value: s.drafts }, { key: 'v', label: t('grValidated'), value: s.validated, tone: 'wait' }, { key: 'a', label: t('grApproved'), value: s.approved, tone: 'wait' }, { key: 's', label: t('grAwaiting'), value: s.awaitingReconciliation },
+  { key: 'c', label: t('grAccepted'), value: s.accepted, tone: 'good' }, { key: 'f', label: t('grValFailed'), value: s.validationFailed, tone: 'act' }, { key: 'x', label: t('grSendFailed'), value: s.sendFailed, tone: 'act' }, { key: 'r', label: t('grRecErrors'), value: s.reconciliationErrors, tone: 'act' }];
 const sourceText = (u: OrgUnit, whole: string) => u.facilityCode ?? (u.sourceRef.startsWith('orgunit:') ? `${whole} (${u.sourceRef.slice(8)})` : u.sourceRef.slice(u.sourceRef.indexOf(':') + 1));
 
 export function ReportsWorkspace() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const nav = useNavigate();
   const prepare = useAction();
+  const summary = useAreaReport<Summary>('reportsFacility');
   const key = useRequestKey();
   const [f, setF] = useState({ mappingId: '', period: '', orgUnitRef: 'orgunit:national', dueAt: '' });
   const filters = useListFilters(REPORT_STATES);
-  const reports = usePagedList<GReport>(`${G}/submissions${filters.query}`);
+  const reports = usePagedList<GReport>(`${G}/submissions${filters.query}`, 25);
   const mappings = usePagedList<Mapping>(`${G}/mappings`);
   const routes = useLoad(() => api<RouteInfo[]>('GET', `${G}/routes`));
   const recipient = mappings.data?.find((m) => m.mappingId === f.mappingId)?.recipientRef;
@@ -59,36 +68,38 @@ export function ReportsWorkspace() {
   };
   return (
     <Page areaKey="reportsFacility" kind="workspace" title={t('nav.reportsFacility')} description={t('desc.reportsFacility')}>
-      <Notice kind={connected ? 'warning' : 'info'} role="note">{t(connected ? 'grConnected' : 'grTestRoute')}</Notice>
+      <AreaStrip areaKey="reportsFacility" report={summary} />
+      {summary.data && !summary.error && <Charts><BarList title={t('vizReportSteps')} bars={reportBars(summary.data, t)} /></Charts>}
+      <Section title={t('grList')}>
+        <ListFilters filters={filters} statusLabel={t('grState')} statusText={(s) => t(`grs.${s}` as Key)} searchLabel={t('lfSearchReport')} dateHint={t('lfDatePrepared')} />
+        <Async load={reports}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'grNone')}</p> : (
+          <Table paged caption={t('grList')} head={[t('grPeriod'), t('grOrgUnit'), t('grRecipient'), t('grDue'), t('grVersionN'), t('grState'), t('actions')]}
+            rows={rows.map((r) => [<strong key="p">{monthText(r.period, lang)}</strong>, unitText(r.orgUnitRef, t), recipientText(r.recipientRef, lang), when(r.dueAt, lang), String(r.version), <span key="s" className="row-actions"><State state={r.state} />{r.partial && <StatusBadge text={t('grPartial')} tone="warning" />}</span>, <Link key={r.reportId} className="btn small" to={paths.record('reportsFacility', r.reportId)}>{t('openRecord')}</Link>])} />
+        )}</Async><Pager list={reports} count={reports.data?.length ?? 0} />
+      </Section>
       {can('reports.facility.prepare') && (
-        <Section title={t('grPrepare')}>
+        <Entry title={t('grPrepare')}>
           <Async load={mappings}>{(rows) => (
             <Form busy={prepare.busy} submitLabel={t('grPrepareDo')} onSubmit={submit}>
-              <Field label={t('grMapping')}>{(id) => <select id={id} value={f.mappingId} onChange={(e) => setF({ ...f, mappingId: e.target.value })} required><option value="">—</option>{rows.filter((m) => m.state === 'APPROVED').map((m) => <option key={m.mappingId} value={m.mappingId}>{m.versionLabel} · {m.recipientRef}</option>)}</select>}</Field>
+              <Field label={t('grMapping')}>{(id) => <select id={id} value={f.mappingId} onChange={(e) => setF({ ...f, mappingId: e.target.value })} required><option value="">—</option>{rows.filter((m) => m.state === 'APPROVED').map((m) => <option key={m.mappingId} value={m.mappingId}>{m.versionLabel} · {recipientText(m.recipientRef, lang)}</option>)}</select>}</Field>
               <Field label={t('grPeriod')}>{(id) => <input id={id} type="month" value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })} required />}</Field>
               <Field label={t('grOrgUnit')}>{(id) => mapped ? <select id={id} value={(units.data ?? []).some((u) => u.sourceRef === f.orgUnitRef) ? f.orgUnitRef : ''} onChange={(e) => setF({ ...f, orgUnitRef: e.target.value })} required><option value="">—</option>{(units.data ?? []).map((u) => <option key={u.mapId} value={u.sourceRef}>{sourceText(u, t('grWhole'))} · {u.externalOrgUnit}</option>)}</select>
                 : <input id={id} value={f.orgUnitRef} onChange={(e) => setF({ ...f, orgUnitRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
               <Field label={t('grDue')}>{(id) => <input id={id} type="datetime-local" value={f.dueAt} onChange={(e) => setF({ ...f, dueAt: e.target.value })} required />}</Field>
             </Form>)}</Async><Pager list={mappings} count={mappings.data?.length ?? 0} /><Pager list={units} count={units.data?.length ?? 0} />
           {prepare.status}
-        </Section>)}
-      <Section title={t('grList')}>
-        <ListFilters filters={filters} statusLabel={t('grState')} statusText={(s) => t(`grs.${s}` as Key)} searchLabel={t('lfSearchReport')} dateHint={t('lfDatePrepared')} />
-        <Async load={reports}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'grNone')}</p> : (
-          <Table paged caption={t('grList')} head={[t('grPeriod'), t('grRecipient'), t('grVersionN'), t('grState'), t('actions')]}
-            rows={rows.map((r) => [r.period, r.recipientRef, String(r.version), <span key="s" className="row-actions"><State state={r.state} />{r.partial && <StatusBadge text={t('grPartial')} tone="warning" />}</span>, <Link key={r.reportId} className="btn small" to={paths.record('reportsFacility', r.reportId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={reports} count={reports.data?.length ?? 0} />
-      </Section>
+        </Entry>)}
       <MappingSection mappings={mappings} routes={routes.data ?? []} />
       <OrgUnitSection routes={routes.data ?? []} />
+      <Notice kind={connected ? 'warning' : 'info'} role="note">{t(connected ? 'grConnected' : 'grTestRoute')}</Notice>
     </Page>
   );
 }
 
 /** Which facility, area or whole organisation is which organisation unit at the recipient. */
 function OrgUnitSection({ routes }: { routes: RouteInfo[] }) {
-  const { t, can } = useSession();
-  const units = usePagedList<OrgUnit>(`${G}/org-units`);
+  const { t, lang, can } = useSession();
+  const units = usePagedList<OrgUnit>(`${G}/org-units`, 25);
   const act = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ recipientRef: '', kind: 'facility', code: '', externalOrgUnit: '', basisRef: '' });
@@ -101,31 +112,33 @@ function OrgUnitSection({ routes }: { routes: RouteInfo[] }) {
   };
   const decide = async (id: string, decision: 'APPROVE' | 'REJECT') => { if (await act.run(() => api<OrgUnit>('POST', `${G}/org-units/${id}/decision`, { decision, approvalRef: approval }))) units.reload(); };
   const review = can('reports.facility.mappings.decide');
-  return (
+  return (<>
     <Section title={t('grOuTitle')}>
-      <p className="muted">{t('grOuHelp')}</p>
-      {can('reports.facility.mappings.propose') && (
-        <Form busy={act.busy} submitLabel={t('grOuPropose')} onSubmit={submit}>
-          <Field label={t('grOuRoute')}>{(id) => <select id={id} value={recipientRef} onChange={(e) => setF({ ...f, recipientRef: e.target.value })} required>{routes.map((r) => <option key={r.recipientRef} value={r.recipientRef}>{r.recipientRef}</option>)}</select>}</Field>
-          <Field label={t('grOuKind')}>{(id) => <select id={id} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, code: '' })}><option value="facility">{t('grOuFacility')}</option><option value="area">{t('grOuArea')}</option><option value="whole">{t('grWhole')}</option></select>}</Field>
-          {f.kind !== 'whole' && <Field label={t(f.kind === 'area' ? 'grOuAreaCode' : 'grOuCode')}>{(id) => <input id={id} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} required maxLength={180} />}</Field>}
-          <Field label={t('grOuExternal')}>{(id) => <input id={id} value={f.externalOrgUnit} onChange={(e) => setF({ ...f, externalOrgUnit: e.target.value })} required maxLength={100} />}</Field>
-          <Field label={t('grOuBasis')}>{(id) => <input id={id} value={f.basisRef} onChange={(e) => setF({ ...f, basisRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
-        </Form>)}
       {review && (units.data ?? []).some((u) => u.state === 'PROPOSED') && <Field label={t('grOuApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       {act.status}
       <Async load={units}>{(rows) => (
         <Table paged caption={t('grOuTitle')} head={[t('grOuKind'), t('grRecipient'), t('grOuExternal'), t('grVersionN'), t('status'), t('actions')]}
-          rows={rows.map((u) => [sourceText(u, t('grWhole')), u.recipientRef, u.externalOrgUnit, String(u.version), u.inForce ? <StatusBadge key="s" text={t('grOuInForce')} tone="success" /> : <State key="s" state={u.state} />,
+          rows={rows.map((u) => [sourceText(u, t('grWhole')), recipientText(u.recipientRef, lang), u.externalOrgUnit, String(u.version), u.inForce ? <StatusBadge key="s" text={t('grOuInForce')} tone="success" /> : <State key="s" state={u.state} />,
             u.state === 'PROPOSED' && review ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || act.busy} onClick={() => decide(u.mapId, 'APPROVE')}>{t('approve')}</button>
               <button className="btn small" disabled={!approval || act.busy} onClick={() => decide(u.mapId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
       )}</Async><Pager list={units} count={units.data?.length ?? 0} />
     </Section>
-  );
+    {can('reports.facility.mappings.propose') && (
+      <Entry title={t('grOuPropose')}>
+        <p className="muted">{t('grOuHelp')}</p>
+        <Form busy={act.busy} submitLabel={t('grOuPropose')} onSubmit={submit}>
+          <Field label={t('grOuRoute')}>{(id) => <select id={id} value={recipientRef} onChange={(e) => setF({ ...f, recipientRef: e.target.value })} required>{routes.map((r) => <option key={r.recipientRef} value={r.recipientRef}>{routeOption(r.recipientRef, lang)}</option>)}</select>}</Field>
+          <Field label={t('grOuKind')}>{(id) => <select id={id} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, code: '' })}><option value="facility">{t('grOuFacility')}</option><option value="area">{t('grOuArea')}</option><option value="whole">{t('grWhole')}</option></select>}</Field>
+          {f.kind !== 'whole' && <Field label={t(f.kind === 'area' ? 'grOuAreaCode' : 'grOuCode')}>{(id) => <input id={id} value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} required maxLength={180} />}</Field>}
+          <Field label={t('grOuExternal')}>{(id) => <input id={id} value={f.externalOrgUnit} onChange={(e) => setF({ ...f, externalOrgUnit: e.target.value })} required maxLength={100} />}</Field>
+          <Field label={t('grOuBasis')}>{(id) => <input id={id} value={f.basisRef} onChange={(e) => setF({ ...f, basisRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+        </Form>{act.status}
+      </Entry>)}
+  </>);
 }
 
 function MappingSection({ mappings, routes }: { mappings: PagedList<Mapping>; routes: RouteInfo[] }) {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const propose = useAction();
   const decide = useAction();
   const key = useRequestKey();
@@ -139,29 +152,31 @@ function MappingSection({ mappings, routes }: { mappings: PagedList<Mapping>; ro
     if (v) { key.done(); mappings.reload(); }
   };
   const act = async (id: string, decision: 'APPROVE' | 'REJECT') => { const r = await decide.run(() => api<Mapping>('POST', `${G}/mappings/${id}/decision`, { decision, approvalRef: approval })); if (r) mappings.reload(); };
-  return (
+  return (<>
     <Section title={t('grMappings')}>
-      <p className="muted">{t('grMapHelp')}</p>
-      {routes.some((r) => !r.test) && <p className="muted">{t('grMapHelpDhis2')}</p>}
-      <details><summary>{t('grAvailable')}</summary><ul>{KEYS.map((k) => <li key={k}><code>{k}</code>: {t(`gri.${k}` as Key)}</li>)}</ul></details>
-      {can('reports.facility.mappings.propose') && (
-        <Form busy={propose.busy} submitLabel={t('grPropose')} onSubmit={submit}>
-          <Field label={t('grVersion')}>{(id) => <input id={id} value={f.versionLabel} onChange={(e) => setF({ ...f, versionLabel: e.target.value })} required maxLength={80} />}</Field>
-          <Field label={t('grRecipient')}>{(id) => <select id={id} value={recipientRef} onChange={(e) => setF({ ...f, recipientRef: e.target.value })} required>{routes.map((r) => <option key={r.recipientRef} value={r.recipientRef}>{r.recipientRef}</option>)}</select>}</Field>
-          <Field label={t('grLines')}>{(id) => <textarea id={id} rows={4} value={f.lines} onChange={(e) => setF({ ...f, lines: e.target.value })} required />}</Field>
-        </Form>)}
-      {propose.status}
-      {can('reports.facility.mappings.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
+      {can('reports.facility.mappings.decide') && (mappings.data ?? []).some((m) => m.state === 'PROPOSED') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={mappings}>{(rows) => (
         <Table paged caption={t('grMappings')} head={[t('grVersion'), t('grRecipient'), t('grLines'), t('status'), t('actions')]}
-          rows={rows.map((m) => [m.versionLabel, m.recipientRef, String((m.elements ?? []).length), <State key="s" state={m.state} />,
+          rows={rows.map((m) => [m.versionLabel, recipientText(m.recipientRef, lang), String((m.elements ?? []).length), <State key="s" state={m.state} />,
             m.state === 'PROPOSED' && can('reports.facility.mappings.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(m.mappingId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(m.mappingId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
       )}</Async><Pager list={mappings} count={mappings.data?.length ?? 0} />
       {decide.status}
     </Section>
-  );
+    {can('reports.facility.mappings.propose') && (
+      <Entry title={t('grPropose')}>
+      <p className="muted">{t('grMapHelp')}</p>
+      {routes.some((r) => !r.test) && <p className="muted">{t('grMapHelpDhis2')}</p>}
+      <details><summary>{t('grAvailable')}</summary><ul>{KEYS.map((k) => <li key={k}><code>{k}</code>: {t(`gri.${k}` as Key)}</li>)}</ul></details>
+        <Form busy={propose.busy} submitLabel={t('grPropose')} onSubmit={submit}>
+          <Field label={t('grVersion')}>{(id) => <input id={id} value={f.versionLabel} onChange={(e) => setF({ ...f, versionLabel: e.target.value })} required maxLength={80} />}</Field>
+          <Field label={t('grRecipient')}>{(id) => <select id={id} value={recipientRef} onChange={(e) => setF({ ...f, recipientRef: e.target.value })} required>{routes.map((r) => <option key={r.recipientRef} value={r.recipientRef}>{routeOption(r.recipientRef, lang)}</option>)}</select>}</Field>
+          <Field label={t('grLines')}>{(id) => <textarea id={id} rows={4} value={f.lines} onChange={(e) => setF({ ...f, lines: e.target.value })} required />}</Field>
+        </Form>
+        {propose.status}
+      </Entry>)}
+  </>);
 }
 
 /** What must be settled, and by whom, before a report can be approved. */
@@ -213,17 +228,14 @@ export function ReportsRecordPage({ id }: { id?: string }) {
   const send = async () => run('dispatch', { attemptId: key.forContent({ id, n: (v?.attempts ?? []).length ?? 0 }) });
   const revise = async () => { const r = await step.run(() => api<GReport>('POST', `${base}/revision`, { reportId: key.forContent({ id, revise: true, newMapping }), ...(newMapping ? { mappingId: newMapping } : {}) })); if (r) { key.done(); nav(paths.record('reportsFacility', r.reportId)); } };
   return (
-    <Page areaKey="reportsFacility" kind="record" title={t('recordTitle', { area: t('nav.reportsFacility') })} recordLabel={v ? `${v.period} v${v.version}` : undefined}>
+    <Page areaKey="reportsFacility" kind="record" title={t('recordTitle', { area: t('nav.reportsFacility') })} recordLabel={v ? `${monthText(v.period, lang)} v${v.version}` : undefined}>
       <Async load={rep}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.period} · ${t('grVersionN')} ${v.version}`}>
+        <Section title={`${monthText(v.period, lang)} · ${t('grVersionN')} ${v.version}`}>
           <Notice kind={isTest(v.recipientRef) ? 'info' : 'warning'} role="note">{t(isTest(v.recipientRef) ? 'grTestRoute' : 'grRealRoute')}</Notice>
           {v.partial && <Notice kind="warning" role="note" label={t('grPartial')}>{t('grPartialNote')}</Notice>}
-          <dl className="facts">
-            <dt>{t('grState')}</dt><dd><State state={v.state} /></dd>
-            <dt>{t('grMapping')}</dt><dd>{mappings.data?.items.find((m) => m.mappingId === v.mappingId)?.versionLabel ?? v.mappingId}</dd>
-            <dt>{t('grRecipient')}</dt><dd>{v.recipientRef}</dd><dt>{t('grOrgUnit')}</dt><dd>{v.orgUnitRef}{v.externalOrgUnit ? ` · ${v.externalOrgUnit}` : ''}</dd><dt>{t('grDue')}</dt><dd>{when(v.dueAt, lang)}</dd>
-          </dl>
+          <Facts items={[{ label: t('grState'), value: <State state={v.state} /> }, { label: t('grMapping'), value: mappings.data?.items.find((m) => m.mappingId === v.mappingId)?.versionLabel ?? '—' }, { label: t('grRecipient'), value: recipientText(v.recipientRef, lang) },
+            { label: t('grOrgUnit'), value: `${unitText(v.orgUnitRef, t)}${v.externalOrgUnit ? ` · ${v.externalOrgUnit}` : ''}` }, { label: t('grDue'), value: when(v.dueAt, lang) }]} />
           {v.detail && <p className="muted">{v.detail}</p>}
           {v.state === 'SENT' && <Notice kind="info" role="status">{t('grNotAccepted')}</Notice>}
           {v.state === 'OUTCOME_UNKNOWN' && <Notice kind="warning" role="status">{t('grUnknownNote')}</Notice>}
@@ -240,7 +252,7 @@ export function ReportsRecordPage({ id }: { id?: string }) {
         </Section>
         <ReviewSection v={v} base={base} onChange={setCurrent} />
         <Section title={t('grValues')}>
-          <Table caption={t('grValues')} head={[t('what'), t('grElement'), t('grValue')]} rows={(Array.isArray(v.values) ? v.values : []).map((x) => [t(`gri.${x.indicatorKey}` as Key), x.elementRef, x.value === null ? t('grMissing') : `${x.value}${v.withheld?.includes(x.indicatorKey) ? ` (${t('grWithheldFig')})` : ''}`])} />
+          <Table caption={t('grValues')} head={[t('what'), t('grElement'), t('grValue')]} rows={(Array.isArray(v.values) ? v.values : []).map((x) => [t(`gri.${x.indicatorKey}` as Key), x.elementRef, x.value === null ? t('grMissing') : `${x.value.toLocaleString(loc(lang))}${v.withheld?.includes(x.indicatorKey) ? ` (${t('grWithheldFig')})` : ''}`])} />
         </Section>
         <Section title={t('grAttempts')}>
           {(v.attempts ?? []).length === 0 ? <p className="muted">{t('grNone')}</p> : (
@@ -272,6 +284,7 @@ export function ReportsReports() {
       <ReportExport path={`${G}/report/export${query}`} filename="facility-reporting-report.csv" />
       <Async load={s}>{(r) => (
         <Section title={t('grSummary')}>
+          <Charts><BarList title={t('vizReportSteps')} bars={reportBars(r, t)} /></Charts>
           <Table caption={t('grSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             [t('grDrafts'), String(r.drafts)], [t('grValidated'), String(r.validated)], [t('grValFailed'), String(r.validationFailed)], [t('grApproved'), String(r.approved)], [t('grSendFailed'), String(r.sendFailed)],
             [t('grAwaiting'), String(r.awaitingReconciliation)], [t('grAccepted'), String(r.accepted)], [t('grOnTime'), String(r.acceptedOnTime)], [t('grRecErrors'), String(r.reconciliationErrors)], [t('grOutcomeUnknown'), String(r.outcomeUnknown ?? 0)]]} />

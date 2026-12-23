@@ -139,7 +139,10 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public Keyset.Page<SnapshotView> listPage(Principal p, ListFilter filter, String cursor, Integer limit) {
         gate.require(p, "DASHBOARD_SNAPSHOT_LIST", READ);
-        return Keyset.filteredIds(db, "dash_snapshot", "snapshot_id", "created_at", "created_at", p.scope().tenantId(), filter, cursor, limit, id -> snapshot(p, id), v -> filter.keep(v.state(), v.definitionVersion(), v.recipientRef(), v.selection() == null ? null : v.selection().programme(), v.selection() == null ? null : v.selection().areaName()));
+        Keyset.Where w = Keyset.Where.start();
+        if (filter.status() != null) w = w.and(STATE.replace("s.", "dash_snapshot.") + "=?", filter.status());
+        if (filter.search() != null) w = w.and("position(? in lower(concat_ws(chr(10),dash_snapshot.definition_version,dash_snapshot.recipient_ref,dash_snapshot.programme,dash_snapshot.area_name)))>0", filter.search());
+        return Keyset.filteredIds(db, "dash_snapshot", "snapshot_id", "created_at", "dash_snapshot.created_at", p.scope().tenantId(), filter, w, cursor, limit, id -> snapshot(p, id));
     }
 
     @Transactional

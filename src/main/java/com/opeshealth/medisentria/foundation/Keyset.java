@@ -124,6 +124,21 @@ public final class Keyset {
         return filter.scans() ? filled(cursor, limit, raw, keep) : raw.apply(cursor, limit);
     }
 
+    /** A filter written in SQL: a condition that starts with " and " (or is empty) and its binds. Columns are named with their table, as in "ex_export.state". */
+    public record Where(String sql, List<Object> binds) {
+        public static Where start() { return new Where("", List.of()); }
+        public Where and(String condition, Object... values) {
+            List<Object> all = new ArrayList<>(binds); all.addAll(java.util.Arrays.asList(values));
+            return new Where(sql + " and " + condition, all);
+        }
+    }
+    /** ofIds with the shared list filter for long lists: the period, and the status and search as written by the service, all run in SQL, so one page costs one page however long the list is. */
+    public static <T> Page<T> filteredIds(org.springframework.jdbc.core.JdbcTemplate db, String table, String idColumn, String atColumn, String periodColumn, UUID tenantId, ListFilter filter, Where where,
+                                          String cursor, Integer limit, java.util.function.Function<UUID, T> view) {
+        List<Object> binds = new ArrayList<>(java.util.Arrays.asList(filter.periodBinds())); binds.addAll(where.binds());
+        return ofIds(db, table, idColumn, atColumn, ListFilter.period(periodColumn) + where.sql(), tenantId, binds.toArray(), cursor, limit, view);
+    }
+
     /** Reads every page of a list (for reports and other totals that must not depend on the page size). The fetch is called with (cursor, page size) and must not re-run the caller's gate. */
     public static <T> List<T> all(java.util.function.BiFunction<String, Integer, Page<T>> fetch) {
         List<T> out = new ArrayList<>();

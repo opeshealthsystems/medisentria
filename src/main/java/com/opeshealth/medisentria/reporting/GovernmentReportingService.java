@@ -447,7 +447,10 @@ public class GovernmentReportingService {
     @Transactional(readOnly = true)
     public Keyset.Page<ReportView> listPage(Principal p, ListFilter filter, String cursor, Integer limit) {
         gate.require(p, "REPORTING_LIST", READ);
-        return Keyset.filteredIds(db, "gr_report", "report_id", "created_at", "created_at", p.scope().tenantId(), filter, cursor, limit, id -> report(p, id), v -> filter.keep(v.state(), v.recipientRef(), v.period(), v.orgUnitRef()));
+        Keyset.Where w = Keyset.Where.start();
+        if (filter.status() != null) w = w.and("(select e.state from gr_report_event e where e.tenant_id=gr_report.tenant_id and e.report_id=gr_report.report_id order by e.seq desc limit 1)=?", filter.status());
+        if (filter.search() != null) w = w.and("(position(? in lower(gr_report.recipient_ref))>0 or position(? in gr_report.period)>0 or position(? in lower(gr_report.org_unit_ref))>0)", filter.search(), filter.search(), filter.search());
+        return Keyset.filteredIds(db, "gr_report", "report_id", "created_at", "gr_report.created_at", p.scope().tenantId(), filter, w, cursor, limit, id -> report(p, id));
     }
 
     @Transactional(readOnly = true)

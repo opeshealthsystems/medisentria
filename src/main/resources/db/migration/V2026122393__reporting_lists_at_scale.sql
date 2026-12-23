@@ -1,0 +1,22 @@
+-- Lists and reports of the reporting and analysis pages stay quick with a hundred thousand rows and more: every work list is read newest first by its own index, and the latest state of a record is one index step.
+create index perf_obligation_newest on perf_obligation(tenant_id,created_at desc,obligation_id desc);
+create index dq_issue_newest on dq_issue(tenant_id,created_at desc,issue_id desc);
+create index dq_issue_event_ref on dq_issue_event(tenant_id,issue_id,seq);
+create index gr_report_newest on gr_report(tenant_id,created_at desc,report_id desc);
+create index gr_attempt_report on gr_attempt(tenant_id,report_id,seq);
+create index ex_export_newest on ex_export(tenant_id,created_at desc,export_id desc);
+create index ex_export_supersedes on ex_export(tenant_id,supersedes) where supersedes is not null;
+create index ex_export_event_ref on ex_export_event(tenant_id,export_id,seq);
+create index ex_attempt_export on ex_attempt(tenant_id,export_id);
+create index dash_snapshot_newest on dash_snapshot(tenant_id,created_at desc,snapshot_id desc);
+create index dash_snapshot_event_ref on dash_snapshot_event(tenant_id,snapshot_id,seq);
+create index dash_export_ref on dash_export(tenant_id,snapshot_id);
+create index ni_snapshot_newest on ni_snapshot(tenant_id,indicator_id,created_at desc,snapshot_id desc);
+create index ni_indicator_event_ref on ni_indicator_event(tenant_id,indicator_id,seq);
+create index map_snapshot_newest on map_snapshot(tenant_id,created_at desc,snapshot_id desc);
+create index fc_run_newest on fc_run(tenant_id,created_at desc,run_id desc);
+create index rs_request_newest on rs_request(tenant_id,created_at desc,request_id desc);
+create index rs_request_event_ref on rs_request_event(tenant_id,request_id,seq);
+create index rs_output_request on rs_output(tenant_id,request_id,created_at);
+create index rs_output_event_ref on rs_output_event(tenant_id,output_id,seq);
+create index pk_fixture_run_pack on pk_fixture_run(tenant_id,pack_id,created_at);

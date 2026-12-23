@@ -112,3 +112,12 @@ test('no plan a century away and no raw disease code reaches a family', async ({
   await citizen(page); await page.goto(`/my-health/family/${JUNIOR}`); await expect(page.getByText('Measles and rubella, dose 1')).toBeVisible(); await expect(page.getByText(/\b21\d\d\b/)).toHaveCount(0);
   await page.goto('/my-health/area'); await expect(page.getByText('Other monitored disease')).toBeVisible(); await expect(page.getByText('Z99')).toHaveCount(0);
 });
+
+test('the app has an icon and a name for the home screen, and explains how to put it there', async ({ page, request }) => {
+  await citizen(page); await page.goto('/my-health/me');
+  const manifest = await (await request.get(await page.locator('link[rel=manifest]').getAttribute('href') ?? '')).json() as { name: string; icons: { src: string; sizes: string; type: string; purpose: string }[] };
+  expect(manifest.name).toContain('MEDISENTRIA'); expect(manifest.icons.map((i) => `${i.sizes} ${i.purpose}`)).toEqual(['192x192 any', '512x512 any', '512x512 maskable']);
+  for (const icon of manifest.icons) { const b = await (await request.get(icon.src)).body(); expect(`${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`).toBe(icon.sizes); }
+  await page.getByRole('button', { name: 'Put the app on my home screen' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Add to Home Screen'); expect(await page.getByRole('dialog').locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(192);
+});

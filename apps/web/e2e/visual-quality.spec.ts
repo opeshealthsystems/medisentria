@@ -41,7 +41,8 @@ async function audit(page: Page) {
       if (!visible(el) || inScene(el)) continue;
       const s = getComputedStyle(el);
       if (el instanceof HTMLElement && (s.overflow === 'hidden' || s.overflowX === 'hidden' || s.textOverflow === 'ellipsis') && el.clientWidth > 2 && el.scrollWidth > el.clientWidth + 1 && (el.textContent ?? '').trim().length > 0 && el.children.length === 0) out.clipped.push(`${who(el)} "${(el.textContent ?? '').trim().slice(0, 30)}"`);
-      if (s.boxShadow !== 'none' && !el.closest('[role="menu"], [role="listbox"], [role="dialog"], .mc-pop, .mc-menu, .mc-popover')) out.glow.push(`${who(el)} shadow`);
+      if (s.boxShadow !== 'none') out.glow.push(`${who(el)} shadow`);
+      if (el.closest('.mc') && s.animationName !== 'none' && s.animationIterationCount.includes('infinite')) out.glow.push(`${who(el)} pulses`);
       if (s.textShadow !== 'none') out.glow.push(`${who(el)} text-shadow`);
       if (s.filter && s.filter !== 'none') out.glow.push(`${who(el)} filter`);
       if (s.backgroundImage.includes('gradient')) out.glow.push(`${who(el)} gradient`);

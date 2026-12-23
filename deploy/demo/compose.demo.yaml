@@ -5,8 +5,8 @@ services:
     environment: { PGPASSWORD: "${DB_ADMIN_PASSWORD:?}" }
     entrypoint: ["bash", "-ceu"]
     # A restart keeps what visitors entered: the invented data is loaded only into an empty system.
-    command: ['p="psql -h db -U postgres -d medisentria"; if [ "$$($$p -Atc "select count(*) from access_grant")" = 0 ]; then $$p -q -v ON_ERROR_STOP=1 --single-transaction -f /seed.sql -f /demo-data.sql > /dev/null; fi']
-    volumes: ["../dev/seed/synthetic-tenant.sql:/seed.sql:ro", "./demo/demo-data.sql:/demo-data.sql:ro"]
+    command: ['p="psql -h db -U postgres -d medisentria"; if [ "$$($$p -Atc "select count(*) from access_grant")" = 0 ]; then sed -f /names.sed /seed.sql > /tmp/seed.sql; $$p -q -v ON_ERROR_STOP=1 --single-transaction -f /tmp/seed.sql -f /demo-data.sql -f /demo-boards.sql > /dev/null; fi']
+    volumes: ["../dev/seed/synthetic-tenant.sql:/seed.sql:ro", "./demo/demo-data.sql:/demo-data.sql:ro", "./demo/demo-boards.sql:/demo-boards.sql:ro", "./demo/names.sed:/names.sed:ro"]
     depends_on:
       migrate: { condition: service_completed_successfully }
   idp:

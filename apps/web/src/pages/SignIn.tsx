@@ -3,7 +3,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical, KeyRound, LifeBuoy, LogIn, LogOut, ShieldCheck, UserPlus, XCircle } from 'lucide-react';
 import { Field, Form, Notice, type NoticeKind } from '../components/ui';
 import { LanguageSwitch, usePub, usePublicTitle } from '../components/PublicShell';
-import { Logo } from '../components/Seal';
+import { Logo, Seal } from '../components/Seal';
 import { SentinelScene } from '../components/SentinelScene';
 import { useAuthText } from '../authText';
 import { useSession } from '../session';
@@ -72,8 +72,10 @@ export function SignIn({ onCallbackDone }: { onCallbackDone?: () => void } = {})
         <SentinelScene variant="band" />
         <div className="auth-aside-body">
           <SentinelScene variant="panel" />
-          <p className="auth-statement">{a('auth.statement')}</p>
-          <p className="auth-statement-sub">{a('auth.statementSub')}</p>
+          <div className="auth-official">
+            <Seal size={168} tone="paper" decorative className="auth-seal" />
+            <div><p className="auth-statement">{a('auth.statement')}</p><p className="auth-statement-sub">{a('auth.statementSub')}</p></div>
+          </div>
         </div>
         <p className="auth-aside-foot"><FlaskConical {...icon} /><span>{p('pub.footerPilot')}</span></p>
       </aside>
@@ -83,6 +85,7 @@ export function SignIn({ onCallbackDone }: { onCallbackDone?: () => void } = {})
           <LanguageSwitch />
         </div>
         <div className="auth-content">
+          <Seal size={112} tone="ink" className="auth-seal-top" label={t('appName')} />
           <p className="auth-eyebrow">{a('auth.eyebrow')}</p>
           <h1>{p('pub.siTitle')}</h1>
           {notice === 'sessionEnded' && <AuthNotice kind="warning" label={p('pub.siEnded')}><strong className="auth-notice-title">{a('auth.endedTitle')}</strong><p>{t('sessionEnded')} {a('auth.endedLead')}</p></AuthNotice>}

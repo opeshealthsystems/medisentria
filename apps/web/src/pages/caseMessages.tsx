@@ -8,6 +8,7 @@ import type { Key } from '../i18n';
 import { reasonText } from '../codes';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { conditionText } from '../format';
 
 interface Message { messageId: string; signalId: string; conditionCode: string; kind: string; reasonCode: string; sentBy: string; sentAt: string; outcome: string | null; answerReason: string | null; evidenceRef: string | null; answeredBy: string | null; answeredAt: string | null; sentByMe: boolean }
 interface FollowUp { severity: string | null; severityBy: string | null; severityAt: string | null; messages: Message[] }
@@ -75,7 +76,7 @@ export function CaseMessageSection() {
     <Section title={t('cmListTitle')}>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('cmNone')}</p> : (
         <Table paged caption={t('cmListTitle')} head={[t('sigCondition'), t('cmWhat'), t('sigReason'), t('cmFrom'), t('actions')]}
-          rows={rows.map((m) => [m.conditionCode, t(`cmKind.${m.kind}` as Key), reasonText(m.reasonCode, lang), when(m.sentAt, lang), <Link key={m.messageId} className="btn small" to={paths.record('surveillanceCases', m.signalId)}>{t('openRecord')}</Link>])} />)}</Async>
+          rows={rows.map((m) => [conditionText(m.conditionCode, lang), t(`cmKind.${m.kind}` as Key), reasonText(m.reasonCode, lang), when(m.sentAt, lang), <Link key={m.messageId} className="btn small" to={paths.record('surveillanceCases', m.signalId)}>{t('openRecord')}</Link>])} />)}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />
     </Section>
   );

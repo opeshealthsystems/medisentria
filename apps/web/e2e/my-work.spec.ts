@@ -17,7 +17,7 @@ test.describe('content and behaviour', () => {
   test('officer sees the pattern home: welcome, three actions, alert, figures, queue, attention, recent', async ({ page }) => {
     await open(page);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('My work');
-    await expect(page.getByText('Welcome back,')).toBeVisible();
+    await expect(page.getByText('Welcome back,')).toHaveCount(0); // content first: no welcome block
     await expect(page.getByRole('link', { name: 'Review next signal' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open case register' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Weekly report' })).toBeVisible();

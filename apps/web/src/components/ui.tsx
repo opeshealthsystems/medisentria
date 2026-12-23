@@ -8,9 +8,10 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { markSubmitting, settleSubmit } from '../hooks/unsavedRegistry';
 import { Circle, CircleAlert, CircleCheck, Clock, Info, Inbox, TriangleAlert } from 'lucide-react';
 import './components.css';
+import { loc } from '../format';
 
 export function PageHeader({ title, description }: { title: string; description?: string }) {
-  return <header className="page-header"><h1 tabIndex={-1} id="page-title">{title}</h1>{description && <p className="muted">{description}</p>}</header>;
+  return <header className="page-header"><h1 tabIndex={-1} id="page-title">{title}</h1>{description && <p className="muted" title={description}>{description}</p>}</header>;
 }
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -116,7 +117,7 @@ export function Pager({ list, count }: { list: { hasMore: boolean; loadMore: () 
 }
 
 export const uuid = (): string => crypto.randomUUID();
-export const when = (iso: string | undefined, lang: string) => (iso ? new Date(iso).toLocaleString(lang) : '');
+export const when = (iso: string | undefined, lang: string) => (iso ? new Date(iso).toLocaleString(loc(lang), { dateStyle: 'medium', timeStyle: 'short' }) : '');
 
 const BADGE_ICON = { neutral: Circle, info: Info, warning: Clock, success: CircleCheck, danger: CircleAlert } as const;
 export function StatusBadge({ text, tone }: { text: string; tone: 'neutral' | 'info' | 'warning' | 'success' | 'danger' }) {

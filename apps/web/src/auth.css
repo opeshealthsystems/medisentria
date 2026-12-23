@@ -112,3 +112,12 @@
 /* Notice heading, then a single body paragraph. */
 .auth .auth-notice-title { display:block; margin-bottom:var(--space-1); }
 .auth .auth-notice-body p { margin:0; }
+
+/* The official seal: in the ink panel on wide screens, above the title on phones and tablets. */
+.auth .auth-official { display:flex; align-items:center; gap:var(--space-6); }
+.auth .auth-official > div { min-width:0; }
+.auth .auth-seal { flex:none; width:clamp(120px, 11vw, 168px); height:auto; }
+.auth .auth-seal-top { display:block; margin:0 0 var(--space-4); }
+@media (min-width:1024px) { .auth .auth-seal-top { display:none; } }
+/* The sign-in notices bring their own icon; the shared one would be a second. */
+.auth .notice > svg { display:none; }

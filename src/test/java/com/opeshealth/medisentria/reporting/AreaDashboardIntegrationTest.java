@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 class AreaDashboardIntegrationTest extends FoundationTestBase {
     @Autowired AreaDashboardService svc;
     @Autowired AccessService access;
+    @Autowired DashboardExploreService explore;
     @Autowired DataQualityService dq;
 
     /** Region R1 holds districts D1 (areas H1, H2) and D2 (area H3); region R2 holds district D3 (area H4). One active facility in each health area. */
@@ -186,5 +187,38 @@ class AreaDashboardIntegrationTest extends FoundationTestBase {
         assertEquals("NO_DATA", q.status(), "a denied attempt is not a check that ran");
         dq.detect(principal(w.tenant(), steward));
         assertEquals("OK", fig(svc.facility(principal(w.tenant(), a)).rows().getFirst(), "QUALITY_ISSUES_OPEN").status());
+    }
+
+    private void confirmed(UUID t, UUID f, int n) {
+        for (int i = 0; i < n; i++) {
+            UUID g = UUID.randomUUID();
+            adminSql("insert into case_signal(tenant_id,signal_id,facility_id,evidence_ref,source_version,patient_link,code_system,code_version,condition_code,event_time,ingested_by) values (?,?,?,?,'1',?,'ICD-10-WHO','2019','B50',now(),'fixture')", t, g, f, "ev:" + g, "link:" + g);
+            adminSql("insert into case_signal_event(tenant_id,signal_id,state,classification,actor) values (?,?,'CLASSIFIED','CONFIRMED','fixture')", t, g);
+        }
+    }
+    private static Long classified(DashboardExploreService.Trends v) { return v.measures().stream().filter(m -> m.key().equals("SURVEILLANCE_SIGNALS_CLASSIFIED")).findFirst().orElseThrow().trend().getLast().value(); }
+
+    @Test void monthlyTrendsCoverOnlyTheCallersPlaceAndAreRefusedElsewhere() { // T09
+        World w = world();
+        UUID rule = UUID.randomUUID();
+        adminSql("insert into case_policy(tenant_id,policy_id,code_system,code_version,disease_code,notify_within_hours,legal_basis,proposed_by) values (?,?,'ICD-10-WHO','2019','B50',48,'basis:syn','fixture')", w.tenant(), rule);
+        adminSql("insert into case_policy_event(tenant_id,policy_id,state,actor,approval_ref) values (?,?,'APPROVED','fixture','fixture:approval')", w.tenant(), rule);
+        confirmed(w.tenant(), w.f1(), 7); confirmed(w.tenant(), w.f2(), 9); confirmed(w.tenant(), w.f3(), 21); confirmed(w.tenant(), w.f4(), 2);
+        String fa = subject("tf"), dd = subject("td"), rr = subject("tr"), none = subject("tn"), wide = subject("tw");
+        grant(w.tenant(), fa, "surveillance_officer", "disease_surveillance", "facility:" + w.f1());
+        grant(w.tenant(), dd, "district_data_officer", "area_dashboard", "area:" + w.d1());
+        grant(w.tenant(), rr, "regional_data_officer", "area_dashboard", "area:" + w.r2());
+        grant(w.tenant(), wide, "surveillance_officer", "disease_surveillance", "tenant");
+        var own = explore.trends(principal(w.tenant(), fa), "FACILITY", null);
+        assertEquals(12, own.measures().getFirst().trend().size());
+        assertEquals(7L, classified(own), "a facility sees its own exact count");
+        assertTrue(own.measures().stream().noneMatch(m -> m.source().equals("IMMUNISATION")), "a source without a facility grant is left out");
+        assertEquals(15L, classified(explore.trends(principal(w.tenant(), dd), "DISTRICT", w.d1())), "7 + 9 rounded to the nearest 5");
+        assertNull(classified(explore.trends(principal(w.tenant(), rr), "REGION", w.r2())), "two cases are withheld");
+        assertThrows(FoundationExceptions.Denied.class, () -> explore.trends(principal(w.tenant(), dd), "DISTRICT", w.d3()));
+        assertThrows(FoundationExceptions.Denied.class, () -> explore.trends(principal(w.tenant(), dd), "REGION", w.r1()));
+        assertThrows(FoundationExceptions.Denied.class, () -> explore.trends(principal(w.tenant(), none), "FACILITY", null));
+        assertThrows(FoundationExceptions.Denied.class, () -> explore.trends(principal(w.tenant(), wide), "FACILITY", null), "an organisation-wide grant is not a facility");
+        assertThrows(IllegalArgumentException.class, () -> explore.trends(principal(w.tenant(), dd), "NATION", null));
     }
 }

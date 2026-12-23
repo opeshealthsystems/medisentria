@@ -1,7 +1,7 @@
 /* Application tokens and shared component rules. Single source for the signed-in app; docs/ui-ux/tokens.css mirrors the :root block.
    The values are the Medicuria drawing pack's (docs/ui-ux/medicuria-pattern.md): 12-director.theme.css and COLOURS.md, copied exactly.
    Existing token NAMES are kept so every page inherits; the --mc-* names in components/pattern/pattern.css are aliases of these.
-   Flat only: no gradients, glow, glass or blur; the ONE permitted shadow is --shadow-floating on menus and popovers. */
+   Flat only: no gradients, glow, glass, blur, pulsing or shadows, menus and popovers included (a stronger edge sets those apart). */
 @font-face { font-family: 'McInter'; font-weight: 100 900; font-display: swap; src: url('./assets/fonts/inter-latin-wght-normal.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: 'McInter'; font-weight: 100 900; font-display: swap; src: url('./assets/fonts/inter-latin-ext-wght-normal.woff2') format('woff2');
@@ -68,8 +68,6 @@
   --layer-base: 0; --layer-sticky: 10; --layer-menu: 30; --layer-bar: 40; --layer-drawer-backdrop: 45; --layer-drawer: 50;
   --layer-modal-backdrop: 60; --layer-modal: 70; --layer-toast: 80; --layer-tooltip: 85; --layer-skip: 90;
   --z-sticky: var(--layer-sticky); --z-dropdown: var(--layer-menu); --z-overlay: var(--layer-drawer-backdrop); --z-dialog: var(--layer-modal); --z-toast: var(--layer-toast);
-  /* The one permitted shadow: menus and popovers that float over the page. Never on cards, buttons, badges or dialogs. */
-  --shadow-floating: 0 4px 12px rgba(0, 0, 0, .12);
   /* Breakpoints (media queries repeat them literally): 360 small phone, 600 narrow, 768 tablet, 1024 laptop, 1200 desktop, 1440 wide.
      Acceptance widths: 360, 390, 768, 1024, 1280, 1440. */
 }

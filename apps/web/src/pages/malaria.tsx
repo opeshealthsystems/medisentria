@@ -8,10 +8,12 @@ import { useLoad } from '../components/useLoad';
 import { usePagedList, type PagedList } from '../components/usePagedList';
 import { ListFilters, useListFilters } from '../components/ListFilters';
 import { isoMonth, registerCode, useUrlFilters, writeFilters } from '../hooks/useUrlFilters';
-import { lastMonths, monthName, period } from './dashboardExplore';
+import { lastMonths, period } from './dashboardExplore';
+import { monthName } from '../components/Trend';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { conditionText, loc } from '../format';
 
 interface Evidence { evidenceId: string; kind: string; evidenceRef: string; resultCode: string; occurredOn: string; actor: string }
 interface Review { reconciliationId: string; decision: string; relatedRecordId: string | null; reasonCode: string; actor: string }
@@ -79,7 +81,7 @@ export function MalariaWorkspace() {
 }
 
 function DefinitionSection({ definitions }: { definitions: PagedList<Definition> }) {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const propose = useAction();
   const decide = useAction();
   const key = useRequestKey();
@@ -109,7 +111,7 @@ function DefinitionSection({ definitions }: { definitions: PagedList<Definition>
       {can('programmes.malaria.definitions.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={definitions}>{(rows) => (
         <Table paged caption={t('malDefs')} head={[t('polCondition'), t('polVersion'), t('status'), t('actions')]}
-          rows={rows.map((d) => [d.conditionCode, `${d.codeSystem} ${d.codeVersion}`, <Badge key="b" state={d.state} />,
+          rows={rows.map((d) => [conditionText(d.conditionCode, lang), `${d.codeSystem} ${d.codeVersion}`, <Badge key="b" state={d.state} />,
             d.state === 'PROPOSED' && can('programmes.malaria.definitions.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(d.definitionId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(d.definitionId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
@@ -232,8 +234,8 @@ export function MalariaReports() {
 function SliceView({ x, toArea }: { x: MalariaSlice; toArea: (code: string) => { search: string } }) {
   const { t, lang } = useSession();
   if (!x.total) return null;
-  const cell = (c: RCell) => (c.status === 'OK' ? (c.value ?? 0).toLocaleString(lang) : <span className="muted">{t(`dashs.${c.status}` as TKey)}</span>); // never a zero for something missing or withheld
-  const rate = (i: Incidence) => (i.per1000 !== null ? i.per1000.toLocaleString(lang, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : <span className="muted">{t((i.status === 'NO_DENOMINATOR' || i.status === 'MIXED_VERSIONS' ? `malx.${i.status}` : `dashs.${i.status}`) as TKey)}</span>);
+  const cell = (c: RCell) => (c.status === 'OK' ? (c.value ?? 0).toLocaleString(loc(lang)) : <span className="muted">{t(`dashs.${c.status}` as TKey)}</span>); // never a zero for something missing or withheld
+  const rate = (i: Incidence) => (i.per1000 !== null ? i.per1000.toLocaleString(loc(lang), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : <span className="muted">{t((i.status === 'NO_DENOMINATOR' || i.status === 'MIXED_VERSIONS' ? `malx.${i.status}` : `dashs.${i.status}`) as TKey)}</span>);
   const names = x.measures.map((m) => t(`malx.${m}` as TKey));
   const numeric = names.map((_, i) => i + 1);
   const place = x.area?.name ?? t('dashx.nation');
@@ -247,9 +249,9 @@ function SliceView({ x, toArea }: { x: MalariaSlice; toArea: (code: string) => {
     <Notice kind="info" role="note">{t('dashx.note', { n: String(x.smallCellThreshold) })}</Notice>
     <dl className="facts">
       <dt>{t('malx.incidence')}</dt><dd>{rate(i)}</dd>
-      <dt>{t('malx.population')}</dt><dd>{i.population !== null ? t('malx.populationValue', { n: i.population.toLocaleString(lang), year: String(i.year), source: i.source ?? '', version: (i.versionId ?? '').slice(0, 8) }) : t('malx.noPopulation')}{i.kind === 'PROJECTION' ? ` ${t('malx.projection')}` : ''}</dd>
-      <dt>{t('malx.completeness')}</dt><dd>{c.percent === null ? t('malx.noneExpected') : t('malx.completenessValue', { p: c.percent, got: c.received.toLocaleString(lang), due: c.expected.toLocaleString(lang) })}</dd>
-      <dt>{t('malx.facilities')}</dt><dd>{t('malx.facilitiesValue', { n: c.reportingFacilities.toLocaleString(lang), all: c.facilities.toLocaleString(lang) })}</dd>
+      <dt>{t('malx.population')}</dt><dd>{i.population !== null ? t('malx.populationValue', { n: i.population.toLocaleString(loc(lang)), year: String(i.year), source: i.source ?? '', version: (i.versionId ?? '').slice(0, 8) }) : t('malx.noPopulation')}{i.kind === 'PROJECTION' ? ` ${t('malx.projection')}` : ''}</dd>
+      <dt>{t('malx.completeness')}</dt><dd>{c.percent === null ? t('malx.noneExpected') : t('malx.completenessValue', { p: c.percent, got: c.received.toLocaleString(loc(lang)), due: c.expected.toLocaleString(loc(lang)) })}</dd>
+      <dt>{t('malx.facilities')}</dt><dd>{t('malx.facilitiesValue', { n: c.reportingFacilities.toLocaleString(loc(lang)), all: c.facilities.toLocaleString(loc(lang)) })}</dd>
       {!x.area && <><dt>{t('malx.undated')}</dt><dd>{cell(x.undated)}</dd></>}
       <dt>{t('malx.received')}</dt><dd>{x.sourceWatermark ? when(x.sourceWatermark, lang) : t('repNoData')}{x.freshness === 'STALE' ? ` · ${t('malx.stale')}` : ''}</dd>
       <dt>{t('malx.definitions')}</dt><dd>{x.definitions.length ? x.definitions.map((d) => `${d.conditionCode} · ${d.codeSystem} ${d.codeVersion} · v${d.version}`).join('; ') : t('repNoData')}</dd>

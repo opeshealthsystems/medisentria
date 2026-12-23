@@ -6,12 +6,14 @@ import { useSession } from '../session';
 import { beginSignIn, oidcConfigured, RETURN_KEY, setCitizenSession } from '../oidc';
 import { SIGN_IN_PATH } from '../routes';
 import { CertificatePhone } from '../certificates/CertificateCard';
+import { offerInstall, type InstallEvent } from './install';
 import { ApiError, BASE, Citizen, get, isKeeping, keep, kept, list, post, type Overview } from './model';
 import { Button, Field, Group, Icon, LinkButton, Loaded, Note, Row, Say, Screen, Sheet, useWords } from './kit';
 import { day, nameVaccines } from './words';
 import * as P from './pages';
 import './citizen.css';
 
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offerInstall(e as InstallEvent); });
 /** Its own name, colour and icon when added to a home screen, and the pages without a connection. Only while the app is open: the staff platform stays as it is. */
 function useHomeScreen() {
   useEffect(() => {

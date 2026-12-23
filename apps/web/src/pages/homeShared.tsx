@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Banner, ErrorLine, NotAvailable, Skeleton, StatusPill, type Tone } from '../components/pattern/kit';
 import { useSession } from '../session';
+import { loc } from '../format';
 
 /** Building blocks shared by the Administrator and Auditor homes. Same frame and classes as My work (.mw-*). */
 export interface LoadState { loading: boolean; error: string | null; reload: () => void }
@@ -78,11 +79,11 @@ export function HomeFrame({ title, lead, anyAllowed, partial, onRefresh, updated
   useEffect(() => { document.title = `${title} · ${t('appName')}`; }, [title, t]);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setBusy(false); }, [updated]);
-  const time = updated ? updated.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : null;
+  const time = updated ? updated.toLocaleTimeString(loc(lang), { hour: '2-digit', minute: '2-digit' }) : null;
   return (
     <div className="mw">
       <header className="mw-head">
-        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{title}</h1><p className="mc-muted mw-lead">{lead}</p></div>
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{title}</h1><p className="mc-muted mw-lead" title={lead}>{lead}</p></div>
         <div className="mw-tools">
           <span className="mc-small mc-muted" role="status">{busy ? t('mwRefreshing') : time ? t('mwUpdated', { time }) : ''}</span>
           <button type="button" className="mc-btn" disabled={busy} onClick={() => { setBusy(true); onRefresh(); window.setTimeout(() => setBusy(false), 1500); }}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button>

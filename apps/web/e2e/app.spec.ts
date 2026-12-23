@@ -113,7 +113,7 @@ test.describe('facility register, suspension and governed exports', () => {
     await expect(page.getByRole('table', { name: 'Facility register' }).getByText('FAC-DEMO-1')).toBeVisible();
     await page.getByLabel('Status').selectOption('SUSPENDED');
     await expect.poll(() => seen).toContain('?status=SUSPENDED&page=0'); // paged by number: the first page is asked for explicitly
-    await expect(page.getByText('Your view covers the whole organisation (org-synthetic).')).toBeVisible();
+    await expect(page.getByText('Your view covers the whole organisation.')).toBeVisible();
     await page.getByRole('button', { name: 'Download CSV' }).click();
     expect(seen).not.toContain('export'); // nobody named: the file is not asked for
     await page.getByLabel('Who will receive this file').fill('Ministry of Health');
@@ -1545,10 +1545,10 @@ test.describe('national dashboard pages (stubbed API; real-API evidence is in th
     await signIn(page, '/sign-in');
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', { level: 1, name: 'National dashboard' })).toBeVisible();
-    const figuresTable = page.getByRole('table', { name: 'Figures' });
+    const figuresTable = page.getByRole('list', { name: 'Figures' });
     await expect(figuresTable.getByText('Not configured at the source')).toBeVisible();
     await expect(figuresTable.getByText('Withheld (small count)')).toBeVisible();
-    await expect(figuresTable.getByRole('cell', { name: '0', exact: true })).toHaveCount(1); // only the genuinely configured zero
+    await expect(figuresTable.getByText('0', { exact: true })).toHaveCount(1); // only the genuinely configured zero
     await expect(figuresTable.getByText('No data received').first()).toBeVisible();
     await expect(page.getByText('At least one data feed is silent or stale.').first()).toBeVisible();
     await page.goto(`/dashboard/records/${ID}`);
@@ -3706,7 +3706,7 @@ test.describe('shared styling components (stubbed API)', () => {
     await expect(badge.locator('svg[aria-hidden="true"]')).toHaveCount(1);
   });
 
-  test('the overview groups areas under section headings with one line per tile', async ({ page }) => {
+  test('the overview groups areas under section headings; a tile without figures says what it is for in at most three lines', async ({ page }) => {
     await stub(page, everything);
     await signIn(page);
     await page.goto('/overview');
@@ -3714,8 +3714,23 @@ test.describe('shared styling components (stubbed API)', () => {
     const tile = page.getByRole('main').getByRole('link', { name: /Health facilities/ }).filter({ has: page.locator('h3') });
     await expect(tile).toBeVisible();
     const box = await tile.locator('.tile-text').evaluate((el) => ({ white: getComputedStyle(el).whiteSpace, h: el.getBoundingClientRect().height, lh: parseFloat(getComputedStyle(el).lineHeight) }));
-    expect(box.white).toBe('nowrap');
-    expect(box.h).toBeLessThanOrEqual(box.lh + 1);
+    expect(box.h).toBeLessThanOrEqual(box.lh * 3 + 1);
+  });
+
+  test('the overview shows the figures of an area only with its report permission, and a missing figure as words', async ({ page }) => {
+    const asked: string[] = [];
+    page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.endsWith('/report')) asked.push(u.pathname); });
+    await stub(page, ['programmes.immunisation.read', 'programmes.immunisation.report.read', 'logistics.commodities.read'], {
+      '/api/v1/programmes/immunisation/report$': (r: Route) => r.fulfill({ json: { people: 1168, activeDoses: null, peopleWithOverdueDoses: 60 } }),
+    });
+    await signIn(page);
+    await page.goto('/overview');
+    const card = page.getByRole('main').getByRole('link', { name: /Immunisation/ }).first();
+    await expect(card.getByText('1,168')).toBeVisible();
+    await expect(card.getByText('60', { exact: true })).toBeVisible();
+    await expect(card.getByText('No data')).toHaveCount(1);
+    await expect(page.getByRole('main').getByRole('link', { name: /Medical commodities/ })).toBeVisible();
+    expect(new Set(asked)).toEqual(new Set(['/api/v1/programmes/immunisation/report'])); // stock is open to read, but not its report
   });
 
   test('the dashboard says nothing is waiting when no queue applies to the user', async ({ page }) => {

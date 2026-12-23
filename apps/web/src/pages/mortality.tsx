@@ -8,6 +8,7 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ExportCsv } from '../components/ExportCsv';
+import { conditionText } from '../format';
 
 interface OutcomeView { outcomeId: string; outcome: string; eventTime: string; evidenceKind: string; evidenceRef: string; sourceVersion: number; supersedes: string | null; reasonCode: string | null; actor: string; at: string }
 interface LineView { section: string; lineNo: number; text: string; intervalValue: number | null; intervalUnit: string | null }
@@ -181,7 +182,7 @@ export function MortalityRecordPage({ id }: { id?: string }) {
             <dt>{t('moOutcome')}</dt><dd>{t(`moo.${v.outcome}` as Key)}</dd>
             <dt>{t('moEventTime')}</dt><dd>{when(v.eventTime, lang)}</dd>
             <dt>{t('moPerson')}</dt><dd>{v.patientLink}</dd>
-            <dt>{t('moCondition')}</dt><dd>{v.conditionCode ?? '—'}</dd>
+            <dt>{t('moCondition')}</dt><dd>{conditionText(v.conditionCode, lang)}</dd>
           </dl>
           {v.outcome === 'LOST_TO_FOLLOW_UP' && <p className="muted">{t('moLostNote')}</p>}
           {v.causeRestricted && <Notice kind="info" role="note">{t('moRestricted')}</Notice>}

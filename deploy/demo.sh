@@ -38,6 +38,17 @@ certificate_key() {
   openssl pkey -in "$dir/signing.pem" -pubout -out "$dir/public.pem"; chmod 444 "$dir/public.pem"
 }
 
+# The first data quality check, run by an invented data steward through the normal address, so its record and its result are real. Once only; the demonstration works without it.
+first_check() {
+  [ ! -e "$data/checked" ] || return 0
+  local port url base key verifier challenge grant token code; port="$(of HTTPS_PORT)"; url="$(of DEMO_URL)"; base="https://localhost:$port"; key="$(link)"; key="${key##*/}"
+  verifier="$(openssl rand -hex 32)"; challenge="$(printf %s "$verifier" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
+  grant="$(curl -sk -H "Cookie: demo_access=$key" -o /dev/null -w '%{redirect_url}' --data-urlencode user=dqsteward.synthetic --data-urlencode "redirect_uri=$url/auth/callback" --data-urlencode "code_challenge=$challenge" "$base/synthetic/authorize" | sed -n 's/.*[?&]code=\([^&]*\).*/\1/p')"
+  token="$(curl -sk -H "Cookie: demo_access=$key" -d grant_type=authorization_code -d client_id=medisentria-web --data-urlencode "code=$grant" --data-urlencode "redirect_uri=$url/auth/callback" -d "code_verifier=$verifier" "$base/synthetic/token" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')"
+  code="$(curl -sk -H "Cookie: demo_access=$key" -H "Authorization: Bearer $token" -X POST -o /dev/null -w '%{http_code}' "$base/api/v1/reports/data-quality/detections")"
+  case "$code" in 2*) touch "$data/checked" ;; *) echo "WARNING: the first data quality check did not run ($code); those figures stay empty until somebody runs it" >&2 ;; esac
+}
+
 start() {
   local url="${1:-}"
   if [ -z "$(docker ps -q -f "name=^$COMPOSE_PROJECT_NAME-web-1\$")" ]; then # before anything is built or written
@@ -84,6 +95,7 @@ EOF
       if [ -n "$(of CERT_EMAIL)" ]; then
         if renew; then schedule; else echo "WARNING: no certificate was obtained: does the address point to this server and is port 80 open? Run 'deploy/demo.sh renew' afterwards" >&2; fi
       fi
+      first_check
       echo "Demonstration is running. Access link (share only with people you invite):"; link; return
     fi
     sleep 2

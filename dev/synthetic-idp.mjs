@@ -138,6 +138,30 @@ const USERS = {
   'paul.citizen': 'Invented citizen: Paul (needs a code from a health centre)',
   'nobody.synthetic': 'Synthetic user with no grants',
 };
+/** Invented people of the demonstration (deploy/demo/demo-boards.sql gives them their permissions). Offered only where the demonstration runs. */
+const DEMO = RETURN_TO !== '';
+const PEOPLE = [
+  ['grace.ekani', 'Dr Grace Ekani', 'National surveillance director', 'Directrice nationale de la surveillance', 'The whole country: trends, outbreaks, programmes', 'Tout le pays : tendances, flambées, programmes'],
+  ['samuel.ondoa', 'Samuel Ondoa', 'Regional health manager', 'Responsable régional de la santé', 'One region, its districts side by side', 'Une région, ses districts comparés'],
+  ['aicha.bello', 'Aïcha Bello', 'District health officer', 'Responsable de district', 'One district: cases, reports, contacts', 'Un district : cas, rapports, contacts'],
+  ['daniel.fotso', 'Daniel Fotso', 'Facility manager', 'Responsable de formation sanitaire', 'One health centre and its own figures', 'Un centre de santé et ses propres chiffres'],
+  ['marie.tchoua', 'Dr Marie Tchoua', 'Epidemiologist', 'Épidémiologiste', 'Alerts, outbreaks, laboratory, One Health', 'Alertes, flambées, laboratoire, Une seule santé'],
+  ['joseph.mbarga', 'Joseph Mbarga', 'Malaria programme manager', 'Responsable du programme paludisme', 'Malaria cases, stock and campaigns', 'Cas de paludisme, stocks et campagnes'],
+  ['fatima.oumarou', 'Fatima Oumarou', 'Vaccination manager', 'Responsable de la vaccination', 'Doses, certificates, cold chain, safety', 'Doses, certificats, chaîne du froid, sécurité'],
+  ['esther.nkeng', 'Dr Esther Nkeng', 'Clinician', 'Clinicienne', 'Mothers, children, HIV, TB, chronic disease', 'Mères, enfants, VIH, tuberculose, maladies chroniques'],
+  ['paul.essomba', 'Paul Essomba', 'Pharmacist', 'Pharmacien', 'Medical stock, fridges, medicine safety', 'Stocks, réfrigérateurs, sécurité des médicaments'],
+  ['ruth.manga', 'Ruth Manga', 'Data and reporting manager', 'Responsable des données', 'Data quality, reports, exchanges', 'Qualité des données, rapports, échanges'],
+  ['andre.nguema', 'André Nguema', 'Ministry reviewer', 'Vérificateur du ministère', 'Approves rules, reports and publications', 'Approuve règles, rapports et publications'],
+  ['claire.abena', 'Claire Abena', 'System administrator', 'Administratrice du système', 'People, settings, backups, monitoring', 'Personnes, réglages, sauvegardes, supervision'],
+  ['victor.talla', 'Victor Talla', 'Auditor and privacy officer', 'Auditeur et protection des données', 'Audit trail, consent, requests', 'Piste d’audit, consentement, demandes'],
+];
+const CITIZENS = [
+  ['amina.citizen', 'Amina', 'Citizen, app already linked', 'Citoyenne, application déjà liée', 'Her cards, her children, her messages', 'Ses cartes, ses enfants, ses messages'],
+  ['paul.citizen', 'Paul', 'Citizen, first use', 'Citoyen, première utilisation', 'Needs a code from a health centre', 'A besoin d’un code d’un centre de santé'],
+];
+if (DEMO) for (const p of PEOPLE) USERS[p[0]] = p[1];
+const nameOf = (u) => [...(DEMO ? PEOPLE : []), ...CITIZENS].find((p) => p[0] === u)?.[1] ?? USERS[u].replace(/^Synthetic (.)/, (_, c) => c.toUpperCase());
+
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const KID = `synthetic-${crypto.randomBytes(4).toString('hex')}`; // new key at every start, so a cached older key is never tried
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: KID, use: 'sig', alg: 'RS256' };
@@ -154,6 +178,44 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const send = (res, status, body, type = 'application/json') => { res.writeHead(status, { 'content-type': type, ...cors }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** The page where a visitor picks an account. Plain HTML and one small script: the search and the language switch. Every account is one button that posts its form. */
+function chooser(p, state) {
+  const hidden = ['redirect_uri', 'code_challenge'].map((k) => `<input type="hidden" name="${k}" value="${esc(p.get(k))}">`).join('') + `<input type="hidden" name="state" value="${esc(state)}">`;
+  const form = (u, inner, cls) => `<li><form method="post" action="${ISSUER}/authorize"><input type="hidden" name="user" value="${esc(u)}">${hidden}<button type="submit" class="${cls}">${inner}</button></form></li>`;
+  const two = (en, fr) => `<span lang="en">${esc(en)}</span><span lang="fr">${esc(fr)}</span>`;
+  const initials = (n) => n.replace(/^Dr /, '').split(' ').map((w) => w[0]).slice(0, 2).join('');
+  const card = ([u, n, en, fr, den, dfr]) => form(u, `<span class="face" aria-hidden="true">${esc(initials(n))}</span><span class="who"><strong>${esc(n)}</strong><span class="job">${two(en, fr)}</span><span class="does">${two(den, dfr)}</span></span>`, 'person');
+  const shown = new Set([...(DEMO ? PEOPLE : []), ...CITIZENS].map((x) => x[0]));
+  const rest = Object.entries(USERS).filter(([u]) => !DEMO || !shown.has(u));
+  const all = `<ul class="all" id="all">${rest.map(([u, n]) => form(u, `${esc(n)} (${esc(u)})`, 'plain')).join('')}</ul>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Synthetic sign-in · MEDISENTRIA</title><style>
+:root{--ink:#08202B;--navy:#073656;--bone:#EFE9DC;--paper:#F2EEE4;--card:#FBF9F3;--amber:#8F4A00;--slate:#47606B;--rule:#CFC8B8}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.5 Inter,system-ui,"Segoe UI",Roboto,sans-serif}
+html[lang=en] [lang=fr],html[lang=fr] [lang=en]{display:none}
+header{background:var(--ink);color:var(--bone)}.bar{max-width:1200px;margin:0 auto;padding:28px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:20px 28px}
+.bar img{width:112px;height:112px;flex:none}.bar div{flex:1 1 320px;min-width:0}h1{font:400 clamp(1.9rem,1.4rem + 2vw,2.75rem)/1.12 Georgia,"Times New Roman",serif;margin:0 0 8px}.bar p{margin:0;color:#C9D3D3;max-width:62ch}
+.lang{flex:none!important;display:flex}.lang button{min-width:48px;min-height:44px;border:1px solid var(--bone);background:transparent;color:var(--bone);font:600 15px inherit;cursor:pointer}.lang button[aria-pressed=true]{background:var(--bone);color:var(--ink)}
+main{max-width:1200px;margin:0 auto;padding:28px 24px 64px}h2{font:600 1.25rem/1.4 inherit;margin:0 0 4px;font-size:1.25rem}.lead{margin:0 0 16px;color:var(--slate)}section{margin:0 0 36px}
+ul{list-style:none;margin:0;padding:0}.people{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,21rem),1fr));gap:12px}form{height:100%;margin:0}
+button.person{width:100%;height:100%;min-height:104px;display:flex;gap:16px;align-items:flex-start;text-align:left;padding:16px;background:var(--card);border:1px solid var(--rule);border-radius:6px;color:inherit;font:inherit;cursor:pointer}
+button.person:hover{border-color:var(--ink);background:#fff}.face{flex:none;width:48px;height:48px;display:grid;place-items:center;border-radius:50%;background:var(--navy);color:#fff;font-weight:600}.who{display:block;min-width:0}.who>*{display:block}.job{color:var(--amber);font-weight:600}.does{color:var(--slate);font-size:.9375rem}
+details{border:1px solid var(--rule);border-radius:6px;background:var(--card);padding:0 16px}summary{min-height:56px;display:flex;align-items:center;cursor:pointer;font-weight:600}.find{width:100%;min-height:48px;margin:4px 0 12px;padding:0 14px;border:1px solid var(--slate);border-radius:4px;background:#fff;color:inherit;font:inherit}
+.all{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr));gap:6px;padding-bottom:16px}button.plain{width:100%;min-height:44px;height:100%;padding:8px 12px;text-align:left;background:#fff;border:1px solid var(--rule);border-radius:4px;color:inherit;font:inherit;font-size:.9375rem;cursor:pointer;overflow-wrap:anywhere}button.plain:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}header :focus-visible{outline-color:var(--bone)}li[hidden]{display:none}@media(max-width:600px){.bar img{width:72px;height:72px}.bar,main{padding-left:16px;padding-right:16px}}
+</style></head><body><header><div class="bar"><img src="/seal.svg" alt="" onerror="this.remove()"><div><h1>${two('Choose who you want to be', 'Choisissez qui vous voulez être')}</h1><p>${two('Synthetic sign-in (test only). Every person and every figure here is invented. No password exists.', 'Connexion fictive (test uniquement). Toutes les personnes et tous les chiffres sont inventés. Aucun mot de passe n’existe.')}</p></div>
+<div class="lang" role="group" aria-label="Language / Langue"><button type="button" data-l="en" aria-pressed="true">EN</button><button type="button" data-l="fr" aria-pressed="false">FR</button></div></div></header><main>
+${DEMO ? `<section aria-labelledby="h-staff"><h2 id="h-staff">${two('People of the health system', 'Personnel du système de santé')}</h2><p class="lead">${two('Each one sees only what that job needs. Start with the national director for the widest view.', 'Chacun voit seulement ce que son travail exige. Commencez par la directrice nationale pour la vue la plus large.')}</p><ul class="people">${PEOPLE.map(card).join('')}</ul></section>
+<section aria-labelledby="h-citizen"><h2 id="h-citizen">${two('Citizens, in the phone app', 'Citoyens, dans l’application mobile')}</h2><p class="lead">${two('Best opened on a phone.', 'À ouvrir de préférence sur un téléphone.')}</p><ul class="people">${CITIZENS.map(card).join('')}</ul></section>
+<section><details><summary>${two('All other test accounts, one permission each', 'Tous les autres comptes de test, une permission chacun')}&nbsp;(${rest.length})</summary>` : `<section><h2>${two('Test accounts', 'Comptes de test')}</h2>`}
+<input class="find" id="find" type="search" aria-label="Search accounts / Chercher un compte" placeholder="Search · Chercher" autocomplete="off">${all}${DEMO ? '</details></section>' : '</section>'}
+</main><script>
+var root=document.documentElement;function say(l){root.lang=l;document.querySelectorAll('.lang button').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.l===l))});try{localStorage.setItem('medisentria.lang',l)}catch(e){}}
+var l0='en';try{l0=localStorage.getItem('medisentria.lang')==='fr'?'fr':'en'}catch(e){}say(l0);
+document.querySelectorAll('.lang button').forEach(function(b){b.addEventListener('click',function(){say(b.dataset.l)})});
+document.getElementById('find').addEventListener('input',function(e){var q=e.target.value.toLowerCase();document.querySelectorAll('#all li').forEach(function(i){i.hidden=i.textContent.toLowerCase().indexOf(q)<0})});
+</script></body></html>`;
+}
+
 http.createServer(async (req, res) => {
   const url = new URL(req.url, BASE);
   if (req.method === 'OPTIONS') return send(res, 204, '');
@@ -166,10 +228,7 @@ http.createServer(async (req, res) => {
     const p = url.searchParams;
     if (p.get('client_id') !== CLIENT || p.get('response_type') !== 'code' || p.get('code_challenge_method') !== 'S256' || !p.get('code_challenge') || !p.get('redirect_uri')) return send(res, 400, { error: 'invalid_request' });
     const state = p.get('state') ?? '';
-    const rows = Object.entries(USERS).map(([u, n]) => `<li><form method="post" action="${ISSUER}/authorize"><input type="hidden" name="user" value="${esc(u)}">`
-      + ['redirect_uri', 'code_challenge'].map((k) => `<input type="hidden" name="${k}" value="${esc(p.get(k))}">`).join('') + `<input type="hidden" name="state" value="${esc(state)}">`
-      + `<button type="submit">${esc(n)} (${esc(u)})</button></form></li>`).join('');
-    return send(res, 200, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Synthetic sign-in</title></head><body><main><h1>Synthetic sign-in (test only)</h1><p>Choose a synthetic user. No real credentials exist here.</p><ul>${rows}</ul></main></body></html>`, 'text/html');
+    return send(res, 200, chooser(p, state), 'text/html; charset=utf-8');
   }
   if (req.method === 'POST' && url.pathname === '/synthetic/authorize') {
     const f = new URLSearchParams(await new Promise((r) => { let d = ''; req.on('data', (c) => (d += c)); req.on('end', () => r(d)); }));
@@ -192,7 +251,7 @@ http.createServer(async (req, res) => {
       && b64(crypto.createHash('sha256').update(verifier).digest()) === entry.challenge;
     if (!ok) return send(res, 400, { error: 'invalid_grant' });
     const now = Math.floor(Date.now() / 1000);
-    const claims = { iss: ISSUER, aud: ['medisentria'], sub: entry.user, tenant_id: TENANT, facility_id: FACILITY, // A citizen's sign-in carries the citizen permission only, so it cannot reach any staff address.
+    const claims = { iss: ISSUER, aud: ['medisentria'], sub: entry.user, name: nameOf(entry.user), tenant_id: TENANT, facility_id: FACILITY, // A citizen's sign-in carries the citizen permission only, so it cannot reach any staff address.
       scope: entry.user.endsWith('.citizen') ? 'citizen:self' : 'foundation:read foundation:write surveillance:read surveillance:write',
       iat: now, exp: now + 1800, auth_time: now, amr: ['pwd', 'mfa'], jti: crypto.randomUUID() };
     return send(res, 200, { access_token: sign(claims), token_type: 'Bearer', expires_in: 1800 });

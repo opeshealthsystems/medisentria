@@ -477,6 +477,49 @@ function EvidenceSnapshotSection() {
 }
 
 // ---------------------------------------------------------------- overview
+interface WorkItem { kind: 'NOTIFICATION' | 'FACILITY_REPORT'; id: string; facilityRef: string; officialCode: string | null; recipientRef: string | null; period: string | null; deadline: string; overdue: boolean }
+interface Sources { asOf: string; activeFacilities: number; neverSent: number; withReportsOverdue: number; withGaps: number; gaps: { facilityRef: string; officialCode: string | null; lastSignalAt: string | null; reportsOverdue: number }[] }
+
+/** Open notifications and owed facility reports, nearest deadline first; each opens its own record where the person may read it. */
+function DeadlineSection() {
+  const { t, lang, can } = useSession();
+  const list = usePagedList<WorkItem>(`${S}/work`, 50);
+  const open = (w: WorkItem) => {
+    if (w.kind === 'NOTIFICATION') return can('surveillance.notifications.read') ? paths.record('surveillanceNotifications', w.id) : null;
+    return can('reports.facility-performance.read') ? paths.record('reportsFacilityPerformance', w.id) : null;
+  };
+  return (
+    <Section title={t('ovDeadlines')}>
+      <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('ovNoDeadlines')}</p> : (
+        <Table caption={t('ovDeadlines')} head={[t('ovWork'), t('ovFacility'), t('notDeadline'), t('actions')]}
+          rows={rows.map((w) => { const to = open(w); return [w.kind === 'NOTIFICATION' ? `${t('ovNotification')}: ${w.recipientRef ?? ''}` : `${t('ovReport')}: ${w.period ?? ''}`, w.officialCode ?? '—',
+            <span key="d">{when(w.deadline, lang)} {w.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />}</span>, to ? <Link key={w.id} className="btn small" to={to}>{t('openRecord')}</Link> : '—']; })} paged />
+      )}</Async>
+      <Pager list={list} count={list.data?.length ?? 0} />
+    </Section>
+  );
+}
+
+/** Facilities whose data is missing. No data is said in words, never as zero cases. */
+function SourceSection() {
+  const { t, lang } = useSession();
+  const load = useLoad(() => api<Sources>('GET', `${S}/sources`), []);
+  return (
+    <Section title={t('ovSources')}>
+      <Async load={load}>{(r) => !Array.isArray(r.gaps) ? <p className="muted">{t('repNoData')}</p> : (<>
+        <Counts title={t('ovSources')} keys={[{ label: t('ovActive'), value: r.activeFacilities }, { label: t('ovNeverSent'), value: r.neverSent }, { label: t('ovReportsLate'), value: r.withReportsOverdue }]} />
+        {r.activeFacilities === 0 ? <p className="muted">{t('ovNoFacilities')}</p> : r.withGaps === 0 ? <p className="muted">{t('ovNoGaps')}</p> : <>
+          <Notice kind="warning">{t('ovMissingNote')}</Notice>
+          <Table caption={t('ovSources')} head={[t('ovFacility'), t('ovLastSignal'), t('ovReportsLate')]}
+            rows={r.gaps.map((g) => [g.officialCode ?? '—', g.lastSignalAt ? when(g.lastSignalAt, lang) : <StatusBadge key="n" text={t('ovNothing')} tone="warning" />, g.reportsOverdue])} />
+          {r.withGaps > r.gaps.length && <p className="muted">{t('ovMoreGaps')} {r.withGaps - r.gaps.length}</p>}
+        </>}
+        <p className="muted">{t('ovAsOf')} {when(r.asOf, lang)}</p>
+      </>)}</Async>
+    </Section>
+  );
+}
+
 export function OverviewWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
@@ -500,6 +543,8 @@ export function OverviewWorkspace() {
           {can('surveillance.notifications.read') && <p><Link className="btn small" to={paths.area('surveillanceNotifications')}>{t('ovGoNotifications')}</Link></p>}
         </Section>
       </>)}</Async>
+      <DeadlineSection />
+      <SourceSection />
       <Async load={episodes}>{(r) => r !== DENIED && (
         <Section title={t('ovEpisodes')}>
           <Counts title={t('ovEpisodes')} keys={[...Object.entries(r.episodesByEffectiveClassification ?? {}).map(([k, v]) => ({ label: label(STATE_LABELS, k, lang), value: v })),

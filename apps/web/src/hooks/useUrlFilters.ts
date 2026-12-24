@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 /**
@@ -57,8 +57,12 @@ export function writeFilters<S extends FilterSpec>(spec: S, values: Partial<Filt
 export function useUrlFilters<S extends FilterSpec>(spec: S): [FilterValues<S>, (patch: Partial<FilterValues<S>>) => void] {
   const [params, setParams] = useSearchParams();
   const values = useMemo(() => parseFilters(params, spec), [params, spec]);
+  // Two choices made before the page has redrawn must both count, so the second starts from the first and not from what is on screen.
+  const latest = useRef(params);
+  useEffect(() => { latest.current = params; }, [params]);
   const set = useCallback((patch: Partial<FilterValues<S>>) => {
-    setParams((prev) => writeFilters(spec, { ...parseFilters(prev, spec), ...patch }), { replace: true });
+    latest.current = new URLSearchParams(writeFilters(spec, { ...parseFilters(latest.current, spec), ...patch }));
+    setParams(latest.current, { replace: true });
   }, [setParams, spec]);
   return [values, set];
 }

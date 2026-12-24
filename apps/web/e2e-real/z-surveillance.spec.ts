@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { RECORD, RUN, asUser, closeAll, day, failures, field, fill, localStamp, opensCleanly, path, press } from './journey';
+import { RECORD, RUN, asUser, closeAll, day, failures, field, fill, localStamp, opensCleanly, path, press, unfold } from './journey';
 
 // Surveillance registers the earlier journeys never opened. Code set releases for SNOMED and ATC are published by z-administration.
 const upper = RUN.toUpperCase();
@@ -20,6 +20,7 @@ test('surveillance overview: an episode with no evidence history opens without a
 test('mortality and civil registration: a death is recorded and certified, then notified to the civil registry', async ({ browser }) => {
   test.setTimeout(180_000);
   const officer = await asUser(browser, 'mortofficer.synthetic', '/surveillance/mortality');
+  await unfold(officer, 'Record verified outcome evidence');
   await fill(officer, { 'Record reference': `M-${upper}`, 'Disease episode ID': '44444444-4444-4444-8444-444444444444', 'Time of event': localStamp(-1), 'Evidence reference': `death:${RUN}`, 'Source version': '1' });
   await field(officer, 'Outcome').selectOption('DIED');
   await press(officer, 'Record outcome');
@@ -53,6 +54,7 @@ test('mortality and civil registration: a death is recorded and certified, then 
 
 test('One Health: a signal is captured, validated by another officer and referred', async ({ browser }) => {
   const officer = await asUser(browser, 'ohofficer.synthetic', '/surveillance/one-health');
+  await unfold(officer, 'Capture a signal');
   const capture = officer.getByRole('region', { name: 'Capture a signal' });
   for (const [label, value] of Object.entries({ 'Signal reference': `OH-${upper}`, 'Source reference': 'source:vet-post', 'Signal type': 'ANIMAL_DIEOFF', 'Area code': 'SYN-POP-D1', 'Observed at': localStamp(-0.2), 'Evidence reference': `oh:${RUN}` })) await capture.getByLabel(label, { exact: true }).fill(value);
   await capture.getByRole('button', { name: 'Capture signal' }).click();
@@ -71,6 +73,7 @@ test('antimicrobial resistance: a verified laboratory result becomes a susceptib
   test.setTimeout(180_000);
   const specimen = `spec:amr-${RUN}`;
   const lab = await asUser(browser, 'officer.synthetic', '/surveillance/laboratory');
+  await unfold(lab, 'Receive a result');
   await fill(lab, { 'Specimen reference': specimen, 'Test code': `CULT-${upper}`, 'Method code': 'CULTURE', 'Result value': 'growth', 'Source version': '1' });
   await field(lab, 'Interpretation').selectOption({ label: 'Positive' });
   await field(lab, 'Result type').selectOption({ label: 'Final' });
@@ -81,6 +84,7 @@ test('antimicrobial resistance: a verified laboratory result becomes a susceptib
   await press(verifier, 'Verify result');
   await expect(verifier.getByText('Verified', { exact: true }).first()).toBeVisible();
   await verifier.goto('/surveillance/antimicrobial-resistance');
+  await unfold(verifier, 'Record a susceptibility result');
   await fill(verifier, { 'Verified laboratory result': resultId, 'Isolate reference': `iso:${RUN}`, Organism: '3092008', Antimicrobial: 'J01CA04', 'Collected on': day(-2) });
   await field(verifier, 'Test method').selectOption('DISK_DIFFUSION');
   await field(verifier, 'Breakpoint version').fill('breakpoints:synthetic-1');

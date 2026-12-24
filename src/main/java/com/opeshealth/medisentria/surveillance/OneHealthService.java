@@ -280,26 +280,36 @@ public class OneHealthService {
     public Report report(Principal p, Instant from, Instant to) {
         String[] scope = areas(p, gate.requireScoped(p, "ONE_HEALTH_REPORT", REPORT));
         UUID t = p.scope().tenantId();
-        var all = db.queryForList("select s.signal_id from oh_signal s where s.tenant_id=? and " + IN_AREAS, UUID.class, t, scope, scope, scope, scope).stream().map(i -> view(t, i)).toList();
-        Instant watermark = all.stream().map(SignalView::createdAt).max(Comparator.naturalOrder()).orElse(null);
-        var in = all.stream().filter(v -> (from == null || !v.observedAt().isBefore(from)) && (to == null || v.observedAt().isBefore(to))).toList();
-        Map<String, Long> raw = new LinkedHashMap<>();
-        boolean none = all.isEmpty();
-        raw.put("ONE_HEALTH_SIGNALS", none ? null : (long) in.size());
-        raw.put("ONE_HEALTH_SIGNALS_VALIDATED", none ? null : in.stream().filter(v -> v.validation() != null && v.validation().decision().equals("VALIDATED")).count());
-        raw.put("ONE_HEALTH_SIGNALS_REJECTED", none ? null : in.stream().filter(v -> v.status().equals("REJECTED")).count());
-        raw.put("ONE_HEALTH_SIGNALS_AWAITING_VALIDATION", none ? null : in.stream().filter(v -> v.validation() == null).count());
-        raw.put("ONE_HEALTH_REFERRALS", none ? null : in.stream().mapToLong(v -> v.referrals().size()).sum());
-        raw.put("ONE_HEALTH_REFERRALS_WITH_FEEDBACK", none ? null : in.stream().mapToLong(v -> v.feedback().stream().map(Feedback::referralId).distinct().count()).sum());
-        raw.put("ONE_HEALTH_INCIDENT_LINKS", none ? null : in.stream().mapToLong(v -> v.incidents().size()).sum());
+        // Counted by the database: the register can hold far more signals than may be read one by one. The stage is derived as in view().
+        var have = db.queryForObject("select count(*),max(s.created_at) from oh_signal s where s.tenant_id=? and " + IN_AREAS, (rs, n) -> new Object[] { rs.getLong(1), rs.getTimestamp(2) }, t, scope, scope, scope, scope);
+        Instant watermark = have[1] == null ? null : ts((java.sql.Timestamp) have[1]);
+        boolean none = (Long) have[0] == 0;
+        java.sql.Timestamp since = from == null ? null : java.sql.Timestamp.from(from), until = to == null ? null : java.sql.Timestamp.from(to);
         Map<String, Long> grid = new TreeMap<>();
-        for (SignalView v : in) grid.merge(v.sector() + "|" + v.status(), 1L, Long::sum);
+        long[] n = new long[4]; // referrals, referrals with feedback, incident links, validated
+        db.query("select sector,stage,count(*),sum(refs),sum(answered),sum(links),count(*) filter (where validated) from (select s.sector,"
+            + "case when v.signal_id is null then 'CAPTURED' when v.decision='REJECTED' then 'REJECTED' when exists(select 1 from oh_feedback f join oh_referral r on r.tenant_id=f.tenant_id and r.referral_id=f.referral_id where r.tenant_id=s.tenant_id and r.signal_id=s.signal_id) then 'FEEDBACK_RECEIVED'"
+            + " when exists(select 1 from oh_incident_link l where l.tenant_id=s.tenant_id and l.signal_id=s.signal_id) then 'LINKED' when exists(select 1 from oh_referral r where r.tenant_id=s.tenant_id and r.signal_id=s.signal_id) then 'REFERRED' else 'VALIDATED' end as stage,"
+            + "v.decision='VALIDATED' as validated,(select count(*) from oh_referral r where r.tenant_id=s.tenant_id and r.signal_id=s.signal_id) as refs,"
+            + "(select count(*) from oh_referral r where r.tenant_id=s.tenant_id and r.signal_id=s.signal_id and exists(select 1 from oh_feedback f where f.tenant_id=r.tenant_id and f.referral_id=r.referral_id)) as answered,"
+            + "(select count(*) from oh_incident_link l where l.tenant_id=s.tenant_id and l.signal_id=s.signal_id) as links"
+            + " from oh_signal s left join oh_validation v on v.tenant_id=s.tenant_id and v.signal_id=s.signal_id where s.tenant_id=? and (?::timestamptz is null or s.observed_at>=?::timestamptz) and (?::timestamptz is null or s.observed_at<?::timestamptz) and " + IN_AREAS + ") x group by 1,2",
+            rs -> { grid.put(rs.getString(1) + "|" + rs.getString(2), rs.getLong(3)); for (int k = 0; k < 4; k++) n[k] += rs.getLong(4 + k); }, t, since, since, until, until, scope, scope, scope, scope);
+        java.util.function.Function<String, Long> stage = x -> grid.entrySet().stream().filter(e -> x == null || e.getKey().endsWith("|" + x)).mapToLong(Map.Entry::getValue).sum();
+        Map<String, Long> raw = new LinkedHashMap<>();
+        raw.put("ONE_HEALTH_SIGNALS", none ? null : stage.apply(null));
+        raw.put("ONE_HEALTH_SIGNALS_VALIDATED", none ? null : n[3]);
+        raw.put("ONE_HEALTH_SIGNALS_REJECTED", none ? null : stage.apply("REJECTED"));
+        raw.put("ONE_HEALTH_SIGNALS_AWAITING_VALIDATION", none ? null : stage.apply("CAPTURED"));
+        raw.put("ONE_HEALTH_REFERRALS", none ? null : n[0]);
+        raw.put("ONE_HEALTH_REFERRALS_WITH_FEEDBACK", none ? null : n[1]);
+        raw.put("ONE_HEALTH_INCIDENT_LINKS", none ? null : n[2]);
         int threshold = Settings.smallCountThreshold(db, t);
         List<Disclosure.Figure> figures = Disclosure.apply(raw, threshold);
         Set<String> hidden = complementarySuppression(grid, figures, threshold);
         if (hidden.contains(ALL_FIGURES)) figures = figures.stream().map(f -> SIGNAL_GROUP.contains(f.key()) && "OK".equals(f.status()) ? new Disclosure.Figure(f.key(), null, "SUPPRESSED") : f).toList();
         List<Row> rows = new ArrayList<>();
-        grid.forEach((k, n) -> { boolean small = hidden.contains(k); String[] x = k.split("\\|"); rows.add(new Row(x[0], x[1], small ? null : n, small)); });
+        grid.forEach((k, c) -> { boolean small = hidden.contains(k); String[] x = k.split("\\|"); rows.add(new Row(x[0], x[1], small ? null : c, small)); });
         return new Report(DEFINITION_VERSION, watermark, Disclosure.freshness(watermark, Instant.now(), Settings.feedStaleAfter(db, t)), figures, rows);
     }
 

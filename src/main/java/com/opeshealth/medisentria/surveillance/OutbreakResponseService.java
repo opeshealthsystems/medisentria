@@ -354,15 +354,17 @@ public class OutbreakResponseService {
     public Report report(Principal p) {
         gate.require(p, "OUTBREAK_INCIDENT_REPORT", READ);
         UUID t = p.scope().tenantId();
-        var all = db.queryForList("select incident_id from ob_incident where tenant_id=?", UUID.class, t).stream().map(i -> view(p, i)).toList();
-        long inv = all.stream().filter(v -> v.status().equals("INVESTIGATING")).count(), conf = all.stream().filter(v -> v.status().equals("CONFIRMED")).count(),
-            out = all.stream().filter(v -> v.status().equals("RULED_OUT")).count(), closed = all.stream().filter(v -> v.status().equals("CLOSED")).count();
-        long tasks = all.stream().mapToLong(v -> v.tasks().size()).sum(), done = all.stream().mapToLong(v -> v.tasks().stream().filter(TaskView::done).count()).sum(), overdue = all.stream().mapToLong(v -> v.tasks().stream().filter(TaskView::overdue).count()).sum();
+        // Counted by the database: the register can hold far more incidents than may be read one by one.
+        Map<String, Long> by = new HashMap<>();
+        db.query("select st,count(*) from (select " + STATE + " as st from ob_incident i where i.tenant_id=?) x group by st", rs -> { by.put(rs.getString(1), rs.getLong(2)); }, t);
+        long inv = by.getOrDefault("INVESTIGATING", 0L), conf = by.getOrDefault("CONFIRMED", 0L), out = by.getOrDefault("RULED_OUT", 0L), closed = by.getOrDefault("CLOSED", 0L), all = by.values().stream().mapToLong(Long::longValue).sum();
+        long[] k = db.queryForObject("select count(*),count(d.task_id),count(*) filter (where d.task_id is null and k.due_at<now()) from ob_task k left join ob_task_done d on d.tenant_id=k.tenant_id and d.task_id=k.task_id where k.tenant_id=?",
+            (rs, n) -> new long[] { rs.getLong(1), rs.getLong(2), rs.getLong(3) }, t);
         var firstAt = db.query("select i.created_at,(select min(x.t) from (select s.occurred_at t from ob_state s where s.tenant_id=i.tenant_id and s.incident_id=i.incident_id union all select l.occurred_at from ob_link l where l.tenant_id=i.tenant_id and l.incident_id=i.incident_id"
             + " union all select k.created_at from ob_task k where k.tenant_id=i.tenant_id and k.incident_id=i.incident_id union all select tr.created_at from ob_transfer tr where tr.tenant_id=i.tenant_id and tr.incident_id=i.incident_id) x) from ob_incident i where i.tenant_id=?",
             (rs, n) -> rs.getTimestamp(2) == null ? null : (rs.getTimestamp(2).getTime() - rs.getTimestamp(1).getTime()) / 3600000.0, t);
         var measured = firstAt.stream().filter(Objects::nonNull).toList();
         double mean = measured.isEmpty() ? 0 : measured.stream().mapToDouble(Double::doubleValue).average().getAsDouble();
-        return new Report(all.size(), all.size() - closed, inv, conf, out, closed, firstAt.size() - measured.size(), tasks, done, overdue, Math.round(mean * 100) / 100.0);
+        return new Report(all, all - closed, inv, conf, out, closed, firstAt.size() - measured.size(), k[0], k[1], k[2], Math.round(mean * 100) / 100.0);
     }
 }

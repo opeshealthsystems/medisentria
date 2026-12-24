@@ -1,0 +1,50 @@
+/* Surveillance and emergency pages: charts beside each other, facts across the width. Tokens only, flat, nothing under 14px. */
+.sb-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-4); margin: 0 0 var(--space-4); }
+.mc .sb-side > .card { margin: 0; min-width: 0; max-width: none; }
+.mc .sb-chart h2 { font-size: var(--font-size-md); line-height: 1.5rem; }
+.sb-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.sb-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: baseline; }
+.sb-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); }
+.sb-bars strong { font-variant-numeric: tabular-nums; color: var(--color-heading); }
+.sb-bars strong.is-word { font-weight: 500; font-size: var(--font-size-sm); color: var(--color-muted); }
+.sb-bar-track { grid-column: 1 / -1; display: block; height: 8px; border-radius: 4px; background: var(--color-neutral-bg); overflow: hidden; }
+.sb-bar-track i { display: block; height: 100%; border-radius: 4px; background: var(--color-primary); }
+.sb-bar-track i.act { background: var(--color-danger-text); }
+.sb-bar-track i.wait { background: var(--color-warning-text); }
+.sb-bar-track i.ok { background: var(--color-success-text); }
+.sb-chart > .muted:last-child { margin: var(--space-3) 0 0; font-size: var(--font-size-sm); }
+.sb-clip { display: inline-block; max-width: min(100%, 18rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.sb-step { color: var(--color-heading); font-weight: 600; }
+.sb-foot { margin: var(--space-2) 0 var(--space-4); font-size: var(--font-size-sm); }
+
+/* Facts of a record: label over value, as many columns as fit. */
+.mc .facts.sb-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--space-4) var(--space-6); }
+.facts.sb-facts > div { min-width: 0; }
+.mc .facts.sb-facts dt { margin: 0 0 var(--space-1); }
+.mc .facts.sb-facts dd { margin: 0; font-weight: 600; }
+.sb-facts ul { margin: 0; padding-inline-start: 1.25rem; font-weight: 400; }
+
+/* Forms folded on these pages use the whole card: two or three fields in a row, long texts across. */
+.mc .entry-body .form { max-width: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); align-items: start; }
+.mc .entry-body .field:has(textarea), .mc .entry-body .form > fieldset, .mc .entry-body .form > .notice, .mc .entry-body .form > p { grid-column: 1 / -1; }
+.mc .entry-body .form-actions { max-width: none; }
+.mc .card > .card.entry { margin: var(--space-4) 0 0; max-width: none; }
+/* A next step inside a record: field and button on one line. */
+.mc .card .row-actions { align-items: end; }
+.mc .table-wrap .row-actions { align-items: center; }
+
+/* A hint under one filter must not push its field out of line with the others, and one filter alone is not stretched across the page. */
+.mc .filter-bar { align-items: start; max-width: none; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); }
+.mc .filter-bar > .field:only-child { grid-column: 1 / -1; width: min(100%, 20rem); }
+.mc .filter-bar > .row-actions { padding-top: 1.5rem; }
+
+.sb-two { display: inline-flex; flex-direction: column; white-space: nowrap; }
+.sb-two small { color: var(--color-muted); font-size: var(--font-size-sm); }
+.sb-go { margin: 0 0 var(--space-4); }
+@media (min-width: 1100px) { .dash-headline.sb-four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Long column names wrap on these pages, so the last column stays in view. */
+@media (min-width: 768px) { .mc :has(> .sb-foot) .table-wrap th, .mc :has(> .sb-side) .table-wrap th { white-space: normal; min-width: 4.5rem; } }
+.sb-facts .badge { white-space: normal; }
+/* Fields of a next step start on the same line even when one has a hint under it; a single reference field is not stretched across the card. */
+.mc .card .form { align-items: start; }
+.mc .card > .field { max-width: 26rem; margin: 0 0 var(--space-3); }

@@ -93,9 +93,10 @@ for (const c of CASES) {
       await expect(page.getByRole('status').filter({ hasText: 'All 7 entries are shown' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
       for (let i = 1; i <= TOTAL; i++) await expect(page.getByText(c.cell(i), { exact: true })).toHaveCount(1);
+      const asked = urls.map((u) => u.replace(/([?&])limit=\d+(&|$)/, (_, a: string, b: string) => (b ? a : ''))); // the page size is the page's own choice
       const base = c.q ? `${c.api}?${c.q}` : c.api, join = c.q ? '&' : '?';
       // the signed-in shell reads the same list once for the bell, so count the bare request once
-      const seen = urls.filter((u, i) => u !== base || urls.indexOf(u) === i);
+      const seen = asked.filter((u, i) => u !== base || asked.indexOf(u) === i);
       expect(seen).toEqual([base, `${base}${join}cursor=3`, `${base}${join}cursor=6`]);
       expect(await rows.count()).toBeGreaterThanOrEqual(TOTAL);
     });

@@ -68,8 +68,6 @@ test.describe.serial('real stack', () => {
 
 // ---------------------------------------------------------------------------------------------
 // Surveillance journey on the real stack: reporting rule -> case signal -> classification -> notification -> receipt -> audit.
-/** Data-entry forms are folded behind their title: open one before filling it in. */
-const unfold = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true }).click();
 async function asUser(browser: import('@playwright/test').Browser, user: string, to: string, lang: 'en' | 'fr' = 'en') {
   const context = await browser.newContext();
   const page = await context.newPage();

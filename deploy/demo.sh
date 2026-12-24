@@ -72,8 +72,9 @@ first_check() {
 # The national totals are counted now, so that the first visitor does not wait for them.
 count_ahead() {
   local who page token pages
+  [ "${DEMO_FIGURES_KEEP_SECONDS:-1}" != 0 ] || return 0
   pages="dashboard/figures dashboard/explore dashboard/region dashboard/district surveillance/episode-report surveillance/sources $(grep -oE "path: '/[^']+'" ../apps/web/src/pages/homeCards.ts | sed "s/path: '.\(.*\)'/\1/" | tr '\n' ' ')"
-  for who in grace.ekani samuel.ondoa esther.nkeng ruth.manga; do token="$(signin "$who")"; for page in $pages; do ask "$token" "$page" >/dev/null || true; done; done
+  for who in grace.ekani samuel.ondoa esther.nkeng ruth.manga; do token="$(signin "$who")"; for page in $pages; do ask "$token" "$page" >/dev/null || true; sleep 0.1; done; done # gently: visitors share the limit on requests
 }
 
 start() {

@@ -1,4 +1,3 @@
-import { unfold } from '../e2e/unfold';
 import { expect, test, type Page } from '@playwright/test';
 import { RECORD, RUN, asUser, closeAll, confirmedEpisode, day, field, fill, localStamp, opensCleanly, openForms, packInForce, path, press, unfold } from './journey';
 

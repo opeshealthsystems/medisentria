@@ -36,9 +36,10 @@ export const fill = async (page: Page, values: Record<string, string>) => {
   if (!(await first.isVisible())) await openForms(page);
   for (const [label, value] of Object.entries(values)) await field(page, label).fill(value);
 };
-/** Data-entry forms are folded behind their title: open one before filling it in. */
-export const unfold = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true }).click();
-export const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+/** Presses an action button. The heading of a folded form may carry the same words, so only real action buttons count. */
+export const press = (page: Page, name: string) => page.locator('button.btn').and(page.getByRole('button', { name, exact: true })).click();
+/** Data-entry forms are folded behind their heading, below the list: opens one. */
+export const unfold = (page: Page, title: string) => page.locator('.entry-toggle[aria-expanded=false]').filter({ hasText: title }).first().click();
 export const RECORD = /\/records\/[^/]+$/;
 export const path = (page: Page) => new URL(page.url()).pathname;
 

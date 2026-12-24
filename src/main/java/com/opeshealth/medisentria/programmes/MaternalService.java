@@ -330,50 +330,54 @@ public class MaternalService {
     }
     private static UUID[] facilityArray(Set<UUID> facilities) { return facilities == null ? null : facilities.toArray(UUID[]::new); }
 
+    private static final String STATE = "coalesce((select s.state from mn_episode_event s where s.tenant_id=mn_episode.tenant_id and s.episode_id=mn_episode.episode_id order by s.seq desc limit 1),'PROPOSED')";
+    private static final String NARROWED = " and (?::text is null or (?='DECIDE' and " + STATE + "='PROPOSED') or (?='IN' and " + STATE + "='APPROVED') or (?='END' and " + STATE + " in ('CLOSED','REJECTED'))"
+        + " or (?='CHECK' and (exists (select 1 from mn_service_event e where e.tenant_id=mn_episode.tenant_id and e.episode_id=mn_episode.episode_id and not exists (select 1 from mn_service_verification v where v.tenant_id=e.tenant_id and v.event_id=e.event_id))"
+        + " or exists (select 1 from mn_newborn_link l where l.tenant_id=mn_episode.tenant_id and l.episode_id=mn_episode.episode_id and not exists (select 1 from mn_newborn_link_review q where q.tenant_id=l.tenant_id and q.link_id=l.link_id)))))"
+        + " and (?::text is null or lower(episode_ref) like ?)";
+
     /** Every episode the caller may see, read page by page; the web reads listPage. */
     @Transactional
     public List<EpisodeView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
 
     @Transactional
-    public Keyset.Page<EpisodeView> listPage(Principal p, String cursor, Integer limit) {
+    public Keyset.Page<EpisodeView> listPage(Principal p, String cursor, Integer limit) { return listPage(p, cursor, limit, null, null); }
+
+    /** The working list narrowed in SQL before the page cut: DECIDE = awaiting approval, CHECK = services or newborn links to check, IN = approved, END = closed or rejected; search = part of the reference (a name is never asked for in an address). */
+    @Transactional
+    public Keyset.Page<EpisodeView> listPage(Principal p, String cursor, Integer limit, String show, String search) {
+        String w = show == null || show.isBlank() ? null : show, like = ProgrammePaging.like(search);
+        if (w != null) Check.in(w, Set.of("DECIDE", "CHECK", "IN", "END"), "show");
         UUID[] fac = facilityArray(gate.requireScoped(p, "MATERNAL_LIST", READ));
         // The facility predicate runs in SQL before the page cut.
-        return Keyset.ofIds(db, "mn_episode", "episode_id", "created_at", " and (?::uuid[] is null or facility_ref = any(?::uuid[]))", p.scope().tenantId(), new Object[] { fac, fac }, cursor, limit, id -> episode(p, id));
+        return Keyset.ofIds(db, "mn_episode", "episode_id", "created_at", " and (?::uuid[] is null or facility_ref = any(?::uuid[]))" + NARROWED, p.scope().tenantId(), new Object[] { fac, fac, w, w, w, w, w, like, like }, cursor, limit, id -> episode(p, id));
     }
+
+    /**
+     * Every figure of the report in one statement (binds: tenant twice, the facility scope twice, tenant three times), over the episodes whose latest state is approved or closed. Only verified services count; deaths are
+     * counted per distinct subject (mother, newborn), never per event, before small-cell suppression. {@link #episode} says the same for one episode: keep in step, the comparison test checks both.
+     */
+    private static final String FIGURES = "with ep as materialized (select e.episode_id,e.mother_id,e.expected_delivery from mn_episode e"
+        + " join (select distinct on (s.episode_id) s.episode_id,s.state from mn_episode_event s where s.tenant_id=? order by s.episode_id,s.seq desc) st on st.episode_id=e.episode_id and st.state in ('APPROVED','CLOSED')"
+        + " where e.tenant_id=? and (?::uuid[] is null or e.facility_ref = any(?::uuid[]))),"
+        + " ev as (select ep.episode_id,ep.mother_id,x.service_code,x.outcome,x.newborn_id,v.decision from ep join mn_service_event x on x.tenant_id=? and x.episode_id=ep.episode_id"
+        + " left join mn_service_verification v on v.tenant_id=x.tenant_id and v.event_id=x.event_id),"
+        + " per as (select episode_id,count(*) filter (where service_code='ANC_VISIT') as anc,bool_or(service_code='DELIVERY') as delivered,bool_or(service_code='POSTNATAL_MOTHER') as mother,"
+        + "count(distinct newborn_id) filter (where service_code='POSTNATAL_NEWBORN') as newborns from ev where decision='VERIFIED' group by episode_id)"
+        + " select (select count(*) from ep),(select count(*) from ep where expected_delivery is null),count(*) filter (where anc>=1),count(*) filter (where anc>=4),count(*) filter (where delivered),"
+        + "(select count(*) from ev where decision='VERIFIED' and service_code='DELIVERY' and outcome='LIVE_BIRTH'),(select count(*) from ev where decision='VERIFIED' and service_code='DELIVERY' and outcome<>'LIVE_BIRTH'),"
+        + "count(*) filter (where mother),coalesce(sum(newborns),0),(select count(distinct mother_id) from ev where decision='VERIFIED' and service_code='POSTNATAL_MOTHER' and outcome='MATERNAL_DEATH'),"
+        + "(select count(distinct newborn_id) from ev where decision='VERIFIED' and service_code='POSTNATAL_NEWBORN' and outcome='NEONATAL_DEATH'),(select count(*) from ev where decision is null),"
+        + "(select count(*) from ep join mn_newborn_link l on l.tenant_id=? and l.episode_id=ep.episode_id where not exists (select 1 from mn_newborn_link_review q where q.tenant_id=l.tenant_id and q.link_id=l.link_id)),"
+        + "(select count(*) from ep join mn_referral f on f.tenant_id=? and f.episode_id=ep.episode_id) from per";
 
     @Transactional
     public Report report(Principal p) {
         UUID[] fac = facilityArray(gate.requireScoped(p, "MATERNAL_REPORT", REPORT));
-        long approved = 0, anc1 = 0, anc4 = 0, deliveries = 0, live = 0, still = 0, pncMother = 0, pncNewborn = 0;
-        // Deaths are counted per distinct subject (mother, newborn), never per event, before small-cell suppression.
-        Set<UUID> maternalDeaths = new HashSet<>(), neonatalDeaths = new HashSet<>();
-        long unverifiedEvents = 0, unverifiedLinks = 0, referrals = 0, eddUnknown = 0;
-        for (UUID id : db.queryForList("select episode_id from mn_episode where tenant_id=? and (?::uuid[] is null or facility_ref = any(?::uuid[]))", UUID.class, p.scope().tenantId(), fac, fac)) {
-            EpisodeView v = episode(p, id);
-            if (!v.state().equals("APPROVED") && !v.state().equals("CLOSED")) continue;
-            approved++;
-            if (v.expectedDelivery() == null) eddUnknown++;
-            referrals += v.referrals().size();
-            unverifiedLinks += v.newbornLinks().stream().filter(l -> l.review() == null).count();
-            long anc = 0; boolean delivered = false, pm = false;
-            Set<UUID> pn = new HashSet<>();
-            for (EventView e : v.events()) {
-                if (e.verification() == null) { unverifiedEvents++; continue; }
-                if (!e.verification().equals("VERIFIED")) continue;
-                switch (e.serviceCode()) {
-                    case "ANC_VISIT" -> anc++;
-                    case "DELIVERY" -> { delivered = true; if (e.outcome().equals("LIVE_BIRTH")) live++; else still++; }
-                    case "POSTNATAL_MOTHER" -> { pm = true; if (e.outcome().equals("MATERNAL_DEATH")) maternalDeaths.add(v.motherId()); }
-                    case "POSTNATAL_NEWBORN" -> { pn.add(e.newbornId()); if (e.outcome().equals("NEONATAL_DEATH")) neonatalDeaths.add(e.newbornId()); }
-                    default -> { }
-                }
-            }
-            if (anc >= 1) anc1++;
-            if (anc >= 4) anc4++;
-            if (delivered) deliveries++;
-            if (pm) pncMother++;
-            pncNewborn += pn.size();
-        }
+        UUID t = p.scope().tenantId();
+        long[] n = com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.queryForObject(FIGURES, (rs, i) -> { long[] r = new long[14]; for (int k = 0; k < r.length; k++) r[k] = rs.getLong(k + 1); return r; }, t, t, fac, fac, t, t, t));
+        long approved = n[0], eddUnknown = n[1], anc1 = n[2], anc4 = n[3], deliveries = n[4], live = n[5], still = n[6], pncMother = n[7], pncNewborn = n[8], maternalDeaths = n[9], neonatalDeaths = n[10], unverifiedEvents = n[11],
+            unverifiedLinks = n[12], referrals = n[13];
         Instant watermark = db.queryForObject("select greatest((select max(created_at) from mn_episode where tenant_id=? and (?::uuid[] is null or facility_ref = any(?::uuid[]))),"
             + "(select max(e.recorded_at) from mn_service_event e join mn_episode m on m.tenant_id=e.tenant_id and m.episode_id=e.episode_id where e.tenant_id=? and (?::uuid[] is null or m.facility_ref = any(?::uuid[]))))",
             (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), p.scope().tenantId(), fac, fac, p.scope().tenantId(), fac, fac);
@@ -381,7 +385,7 @@ public class MaternalService {
         int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
         List<Cell> cells = List.of(cell("EPISODES_APPROVED", approved, threshold), cell("ANC_AT_LEAST_ONE", anc1, threshold), cell("ANC_AT_LEAST_FOUR", anc4, threshold), cell("DELIVERIES_VERIFIED", deliveries, threshold),
             cell("LIVE_BIRTHS", live, threshold), cell("STILLBIRTHS", still, threshold), cell("POSTNATAL_MOTHERS_SEEN", pncMother, threshold), cell("POSTNATAL_NEWBORNS_SEEN", pncNewborn, threshold),
-            cell("MATERNAL_DEATHS", maternalDeaths.size(), threshold), cell("NEONATAL_DEATHS", neonatalDeaths.size(), threshold));
+            cell("MATERNAL_DEATHS", maternalDeaths, threshold), cell("NEONATAL_DEATHS", neonatalDeaths, threshold));
         audit.record(p, "MATERNAL_REPORT", "mn_report", PROGRAMME_REF, PURPOSE_NAME, "GENERATED");
         return new Report(PROGRAMME_REF, pack == null ? null : pack.versionLabel(), threshold, cells, unverifiedEvents, unverifiedLinks, referrals, eddUnknown, watermark);
     }

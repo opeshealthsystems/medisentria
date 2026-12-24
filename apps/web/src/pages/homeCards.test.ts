@@ -29,6 +29,11 @@ describe('home cards', () => {
     expect(missingWord({ figures: [{ key: 'A', value: null, status: 'SUPPRESSED' }] }, 'fig:A')).toBe('ohfs.SUPPRESSED');
     expect(missingWord({ figures: [] }, 'fig:A')).toBe('areas.NO_DATA');
     for (const at of ['rows:positive', 'in:completeness.validated', 'fig:A']) expect(readFigure({}, at)).toBeNull();
+    expect(readFigure({ rounds: [{ administered: 5 }, { administered: 7 }] }, 'total:rounds.administered')).toBe(12);
+    expect(readFigure({ rounds: [] }, 'total:rounds.administered')).toBeNull();
+    expect(readFigure({ rounds: [{ administered: 5 }, {}] }, 'total:rounds.administered')).toBeNull();
+    expect(readFigure({ exceptions: [] }, 'count:exceptions')).toBe(0);
+    expect(readFigure({}, 'count:exceptions')).toBeNull();
     for (const r of [null, undefined, {}, [], { open: null }, { open: '' }]) expect(readFigure(r, 'open')).toBeNull();
   });
 });

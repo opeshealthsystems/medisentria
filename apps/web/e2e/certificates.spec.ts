@@ -91,8 +91,9 @@ test.describe('the certificate as it is drawn', () => {
   });
   test('cancelling removes printing', async ({ page }) => {
     await staff(page, [`${N}.read`, `${N}.issue`], `/programmes/vaccination-certificates/records/${ID}`);
+    await page.locator('.entry-toggle', { hasText: 'Cancel certificate' }).click(); // folded: cancelling is rare
     await page.getByLabel('Why it is cancelled').fill('ISSUED_IN_ERROR');
-    await page.getByRole('button', { name: 'Cancel certificate' }).click();
+    await page.locator('.entry-body').getByRole('button', { name: 'Cancel certificate' }).click();
     await page.getByRole('button', { name: /^(Confirm|Yes)/ }).click();
     await expect(page.getByText('This certificate is cancelled. Every check says so.', { exact: false })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toHaveCount(0);

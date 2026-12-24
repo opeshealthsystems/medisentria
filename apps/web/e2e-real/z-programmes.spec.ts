@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { RECORD, RUN, asUser, closeAll, confirmedEpisode, day, field, fill, localStamp, opensCleanly, openForms, packInForce, path, press } from './journey';
+import { RECORD, RUN, asUser, closeAll, confirmedEpisode, day, field, fill, localStamp, opensCleanly, openForms, packInForce, path, press, unfold } from './journey';
 
 // Programme and logistics screens the earlier journeys never opened. Definitions, cases and records are all created through the UI.
 const upper = RUN.toUpperCase();
@@ -9,12 +9,13 @@ const verifyFirst = async (page: Page, button: string) => { await page.getByRole
 
 test('child health: an officer registers a child and records a measurement, a clinician verifies it', async ({ browser }) => {
   const officer = await asUser(browser, 'chofficer.synthetic', '/programmes/child-health');
+  await unfold(officer, 'Register a child');
   const register = officer.getByRole('region', { name: 'Register a child' });
   await register.getByLabel('Family name', { exact: true }).fill(`Journey${upper}`);
   await register.getByLabel('Given name', { exact: true }).fill('Ada');
   await register.getByLabel('Date of birth', { exact: true }).fill(day(-500));
   await register.getByLabel('Area code', { exact: true }).fill('SYN-POP-D1');
-  await register.getByRole('button', { name: 'Register a child' }).click();
+  await register.locator('form').getByRole('button', { name: 'Register a child' }).click();
   await expect(officer).toHaveURL(RECORD);
   await fill(officer, { Value: '130', 'Measurement method': 'TAPE', 'Source evidence reference': `card:${RUN}`, 'Measured on': day(-1) });
   await press(officer, 'Record measurement');
@@ -29,12 +30,14 @@ test('maternal health: a midwife registers a mother and proposes an episode, an 
   test.setTimeout(240_000);
   await packInForce(browser, 'maternal', 'O80');
   const midwife = await asUser(browser, 'midwife.synthetic', '/programmes/maternal-health');
+  await unfold(midwife, 'Register a mother');
   const register = midwife.getByRole('region', { name: 'Register a mother' });
   await register.getByLabel('Family name', { exact: true }).fill(`Mother${upper}`);
   await register.getByLabel('Given name', { exact: true }).fill('Bea');
   await register.getByLabel('Date of birth', { exact: true }).fill('1998-03-04');
-  await register.getByRole('button', { name: 'Register a mother' }).click();
+  await register.locator('form').getByRole('button', { name: 'Register a mother' }).click();
   await expect(midwife.getByText(/Person reference:/)).toBeVisible();
+  await unfold(midwife, 'Propose a care episode');
   await field(midwife, 'Episode reference').fill(`mat:${RUN}`);
   await press(midwife, 'Propose a care episode');
   await expect(midwife).toHaveURL(RECORD);
@@ -56,6 +59,7 @@ test('noncommunicable diseases: a confirmed case gets a care plan and a verified
   await packInForce(browser, 'ncd', 'E11');
   await confirmedEpisode(browser, 'E11', `link:ncd-${RUN}`);
   const clinician = await asUser(browser, 'ncdclinician.synthetic', '/programmes/noncommunicable-diseases');
+  await unfold(clinician, 'Link care plan and enrol');
   const pick = field(clinician, 'Confirmed episode identifier');
   await pick.selectOption((await pick.locator('option', { hasText: `ncd-${RUN}` }).getAttribute('value'))!);
   await fill(clinician, { 'Enrolment reference': `ncd:${RUN}`, 'Care plan reference': 'careplan:journey' });
@@ -80,6 +84,7 @@ for (const p of [
     await packInForce(browser, p.name, p.code);
     await confirmedEpisode(browser, p.code, `link:${p.name}-${RUN}`);
     const officer = await asUser(browser, p.officer, p.url);
+    await unfold(officer, p.enrol);
     const pick = field(officer, 'Confirmed episode');
     await pick.selectOption((await pick.locator('option', { hasText: `${p.name}-${RUN}` }).getAttribute('value'))!);
     await field(officer, 'Enrolment reference').fill(`${p.name}:${RUN}`);
@@ -100,6 +105,7 @@ test('neglected tropical diseases: a package is activated, a cohort registered a
   test.setTimeout(240_000);
   await packInForce(browser, 'ntd-schisto', 'B65');
   const officer = await asUser(browser, 'ntdofficer.synthetic', '/programmes/neglected-tropical-diseases');
+  await unfold(officer, 'Activate condition package');
   const pick = field(officer, 'Active condition package');
   await pick.selectOption((await pick.locator('option', { hasText: 'ntd-schisto' }).first().getAttribute('value'))!);
   await field(officer, 'Indicator version').fill('journey-v1');
@@ -133,6 +139,7 @@ test('prevention campaigns: planned, approved by a second manager against an app
   await expect(approvePop.locator('.badge', { hasText: 'Approved' }).first()).toBeVisible();
 
   const planner = await asUser(browser, 'pcmanager.synthetic', '/programmes/prevention-campaigns');
+  await unfold(planner, 'Plan a prevention campaign');
   await fill(planner, { 'Campaign reference': `PC-${upper}`, Name: 'Journey campaign', Intervention: 'MDA', Round: 'R1', 'Area code': 'SYN-POP-D2', 'Population year': year, 'Starts on': day(0), 'Ends on': day(10) });
   await press(planner, 'Plan campaign');
   await expect(planner).toHaveURL(RECORD);

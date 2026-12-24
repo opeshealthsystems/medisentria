@@ -191,8 +191,9 @@ test.describe.serial('malaria programme on the real stack', () => {
     await approver.getByRole('button', { name: 'Approve' }).click();
     await expect(approver.getByRole('row', { name: /B50/ }).getByText('Approved')).toBeVisible();
     await proposer.goto('/programmes/malaria');
-    await proposer.getByLabel('Approved surveillance rule').selectOption({ label: 'B50 · ICD-10-WHO 2019' });
-    await proposer.getByRole('button', { name: 'Propose definition' }).click();
+    await proposer.locator('.entry-toggle').filter({ hasText: 'Propose definition' }).click();
+    await proposer.getByLabel('Approved surveillance rule').selectOption({ label: 'Malaria (B50) · ICD-10-WHO 2019' });
+    await proposer.locator('form').getByRole('button', { name: 'Propose definition' }).click();
     await expect(proposer.getByRole('row', { name: /B50/ })).toBeVisible();
     await proposer.getByLabel('Approval reference').fill('CHG-SELF');
     await proposer.getByRole('button', { name: 'Approve' }).click();
@@ -223,19 +224,20 @@ test.describe.serial('malaria programme on the real stack', () => {
     await expect(district.getByText('Signals in this episode')).toBeVisible();
 
     const mal = await asUser(browser, 'malaria.synthetic', '/programmes/malaria');
-    await mal.getByLabel('Confirmed episode', { exact: true }).selectOption({ label: 'B50 · link:synthetic-malaria-1' });
-    await mal.getByRole('button', { name: 'Link a confirmed episode' }).click();
+    await mal.locator('.entry-toggle').filter({ hasText: 'Link a confirmed episode' }).click();
+    await mal.getByLabel('Confirmed episode', { exact: true }).selectOption({ label: 'Malaria (B50) · synthetic-malaria-1' });
+    await mal.locator('form').getByRole('button', { name: 'Link a confirmed episode' }).click();
     await expect(mal.getByText('No treatment dose is stored')).toBeVisible();
     await mal.getByLabel('Evidence reference', { exact: true }).fill('evidence:rdt-real-1');
     await mal.getByLabel('Result', { exact: true }).selectOption('POSITIVE');
     await mal.getByLabel('Date', { exact: true }).fill(localStamp(-0.05));
-    await mal.getByRole('button', { name: 'Add evidence' }).click();
+    await mal.locator('form').getByRole('button', { name: 'Add evidence' }).click();
     await expect(mal.getByRole('cell', { name: 'evidence:rdt-real-1' })).toBeVisible();
     await mal.getByLabel('Type of evidence', { exact: true }).selectOption('OUTCOME');
     await mal.getByLabel('Evidence reference', { exact: true }).fill('evidence:outcome-real-1');
     await mal.getByLabel('Result', { exact: true }).selectOption('RECOVERED');
     await mal.getByLabel('Date', { exact: true }).fill(localStamp(-0.04));
-    await mal.getByRole('button', { name: 'Add evidence' }).click();
+    await mal.locator('form').getByRole('button', { name: 'Add evidence' }).click();
     await expect(mal.getByRole('cell', { name: 'evidence:outcome-real-1' })).toBeVisible();
     await mal.screenshot({ path: `${SHOTS}/malaria-record-en-desktop.png`, fullPage: true });
 
@@ -270,10 +272,11 @@ test.describe.serial('immunisation on the real stack', () => {
   test('the schedule is approved data: the proposer is refused, another reviewer approves', async ({ browser }) => {
     test.setTimeout(90_000);
     const proposer = await asUser(browser, 'policy.synthetic', '/programmes/immunisation');
+    await proposer.locator('.entry-toggle').filter({ hasText: 'Propose schedule' }).click();
     await proposer.getByLabel('Schedule name', { exact: true }).fill('Synthetic test schedule');
     await proposer.getByLabel('Version label', { exact: true }).fill('real-v1');
     await proposer.getByLabel('Doses', { exact: true }).fill('PENTA, 1, 42, , 42, 14\nPENTA, 2, 0, 28, 28, 14');
-    await proposer.getByRole('button', { name: 'Propose schedule' }).click();
+    await proposer.locator('form').getByRole('button', { name: 'Propose schedule' }).click();
     await expect(proposer.getByRole('row', { name: /real-v1/ })).toBeVisible();
     await proposer.getByLabel('Approval reference').fill('CHG-SELF');
     await proposer.getByRole('button', { name: 'Approve' }).click();
@@ -288,6 +291,7 @@ test.describe.serial('immunisation on the real stack', () => {
   test('one real person is never two records; similar people go to an officer; doses obey the schedule', async ({ browser }) => {
     test.setTimeout(150_000);
     const vac = await asUser(browser, 'vaccinator.synthetic', '/programmes/immunisation');
+    await vac.locator('.entry-toggle').filter({ hasText: 'Register a person' }).click();
     await fill(vac, 'Mbarga', 'Amina');
     await vac.getByRole('button', { name: 'Register person' }).click();
     await expect(vac.getByText('New person registered.')).toBeVisible();
@@ -301,6 +305,7 @@ test.describe.serial('immunisation on the real stack', () => {
     await expect(vac.getByRole('button', { name: 'This is a different person' })).toHaveCount(0); // identity decisions need the officer role
     await vac.screenshot({ path: `${SHOTS}/immunisation-possible-duplicate-en-desktop.png`, fullPage: true });
     const epi = await asUser(browser, 'epi.synthetic', '/programmes/immunisation');
+    await epi.locator('.entry-toggle').filter({ hasText: 'Register a person' }).click();
     await fill(epi, 'Mbarga', 'Amira');
     await epi.getByRole('button', { name: 'Register person' }).click();
     await epi.getByRole('button', { name: 'This is a different person' }).click();
@@ -315,7 +320,7 @@ test.describe.serial('immunisation on the real stack', () => {
       await vac.getByLabel('Facility reference', { exact: true }).fill('SYN-REAL-01');
       await vac.getByLabel(/^Batch/).fill(`LOT-REAL-${n}`);
       await vac.getByLabel('Evidence reference', { exact: true }).fill(ev);
-      await vac.getByRole('button', { name: 'Record dose' }).click();
+      await vac.locator('form').getByRole('button', { name: 'Record dose' }).click();
     };
     await give('1', 100, 'evidence:card-real-1');
     await expect(vac.getByRole('cell', { name: 'evidence:card-real-1' })).toBeVisible();
@@ -342,13 +347,14 @@ test.describe.serial('immunisation on the real stack', () => {
     test.setTimeout(150_000);
     const area = '/programmes/vaccination-certificates';
     const proposer = await asUser(browser, 'policy.synthetic', area);
+    await proposer.locator('.entry-toggle').filter({ hasText: 'Propose rule' }).click();
     await proposer.getByLabel('Disease', { exact: true }).selectOption({ label: 'Meningitis' });
     await proposer.getByLabel('Vaccine code in the schedule').fill('PENTA');
     await proposer.getByLabel('Doses needed').fill('2');
     await proposer.getByLabel('Counts after (days)').fill('10');
     await proposer.getByLabel('Reference of the decision or text').fill('synthetic:rule-1');
     await proposer.getByLabel('Vaccines: one per line', { exact: false }).fill('synthetic-product-1; Synthetic combined vaccine; Synthetic maker');
-    await proposer.getByRole('button', { name: 'Propose rule' }).click();
+    await proposer.locator('form').getByRole('button', { name: 'Propose rule' }).click();
     await expect(proposer.getByRole('row', { name: /Synthetic combined vaccine/ }).getByText('Waiting for approval')).toBeVisible();
     await expect(proposer.getByRole('button', { name: 'Approve' })).toHaveCount(0); // not one's own
     const approver = await asUser(browser, 'reviewer.synthetic', area);
@@ -358,10 +364,11 @@ test.describe.serial('immunisation on the real stack', () => {
 
     const epi = await asUser(browser, 'epi.synthetic', '/programmes/immunisation');
     await epi.getByRole('row').filter({ hasText: 'Amina' }).getByRole('link', { name: 'Open' }).click();
+    await epi.locator('.entry-toggle').filter({ hasText: 'Issue certificate' }).click();
     await epi.getByLabel('Name of the institution, as printed').fill('Synthetic Health Centre');
     await epi.getByLabel('Clinician', { exact: false }).fill('Dr Synthetic');
     await epi.getByLabel('Nationality', { exact: false }).fill('CMR');
-    await epi.getByRole('button', { name: 'Issue certificate' }).click();
+    await epi.locator('form').getByRole('button', { name: 'Issue certificate' }).click();
     await epi.getByRole('table', { name: 'Vaccination certificates' }).getByRole('link', { name: 'Open' }).click();
     await epi.setViewportSize({ width: 1440, height: 1100 });
     await expect(epi.locator('.cert-fit').getByText('MBARGA Amina')).toBeVisible();
@@ -377,8 +384,9 @@ test.describe.serial('immunisation on the real stack', () => {
     await expect(anyone.locator('.ck__result h2')).toHaveText('Valid');
     await expect(anyone.getByText('MBARGA Amina')).toBeVisible();
     await anyone.screenshot({ path: `${SHOTS}/certificate-check-en.png`, fullPage: true });
+    await epi.locator('.entry-toggle').filter({ hasText: 'Cancel certificate' }).click();
     await epi.getByLabel('Why it is cancelled').fill('ISSUED_IN_ERROR');
-    await epi.getByRole('button', { name: 'Cancel certificate' }).click();
+    await epi.locator('.entry-body').getByRole('button', { name: 'Cancel certificate' }).click();
     await epi.getByRole('button', { name: /^(Confirm|Yes)/ }).click();
     await expect(epi.getByText('Every check says so', { exact: false })).toBeVisible();
     await scan();
@@ -389,6 +397,7 @@ test.describe.serial('immunisation on the real stack', () => {
     test.setTimeout(150_000);
     const epi = await asUser(browser, 'epi.synthetic', '/programmes/immunisation');
     await epi.getByRole('row').filter({ hasText: 'Amina' }).getByRole('link', { name: 'Open' }).click();
+    await epi.locator('.entry-toggle').filter({ hasText: 'Citizen app' }).click();
     await epi.getByLabel('Identity document seen').fill('ID:123456');
     await epi.getByRole('button', { name: 'Give a code' }).click();
     const code = (await epi.getByRole('status').filter({ hasText: 'Code:' }).locator('b').innerText()).trim();
@@ -1396,6 +1405,7 @@ test.describe.serial('vaccination campaigns on the real stack', () => {
     const later = localStamp(3).slice(0, 10);
     const planner = await asUser(browser, 'campplanner.synthetic', '/programmes/vaccination-campaigns');
     await expect(planner.getByRole('heading', { level: 1, name: 'Vaccination campaigns' })).toBeVisible();
+    await planner.locator('.entry-toggle').filter({ hasText: 'Plan a campaign round' }).click();
     await planner.getByLabel('Campaign reference', { exact: true }).fill('CMP-REAL-1');
     await planner.getByLabel('Name', { exact: true }).fill('Synthetic campaign (real stack)');
     await planner.getByLabel('Vaccine code', { exact: true }).fill('NOTAVACCINE');
@@ -1412,14 +1422,15 @@ test.describe.serial('vaccination campaigns on the real stack', () => {
     await planner.getByLabel('Area', { exact: true }).fill('area-real');
     await planner.getByLabel('Target size', { exact: true }).fill('1000');
     await planner.getByLabel('Source reference', { exact: true }).fill('census:real-1');
-    await planner.getByRole('button', { name: 'Propose target population' }).click();
+    await planner.locator('form').getByRole('button', { name: 'Propose target population' }).click();
     await expect(planner.getByRole('row', { name: /area-real/ }).getByText('Waiting for approval')).toBeVisible();
+    await planner.locator('.entry-toggle').filter({ hasText: 'Assign site and lot' }).click();
     await planner.getByLabel('Site', { exact: true }).fill('site-real-a');
     await planner.getByLabel('Team', { exact: true }).fill('team-1');
     await planner.getByLabel('Site lead', { exact: true }).fill('camplead.synthetic');
     await planner.getByLabel('Lot', { exact: true }).fill('LOT-REAL-1');
     await planner.getByLabel('Doses issued', { exact: true }).fill('600');
-    await planner.getByRole('button', { name: 'Assign site and lot' }).click();
+    await planner.locator('form').getByRole('button', { name: 'Assign site and lot' }).click();
     await expect(planner.getByRole('row', { name: /LOT-REAL-1/ })).toBeVisible();
     await expect(planner.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
 
@@ -1436,12 +1447,13 @@ test.describe.serial('vaccination campaigns on the real stack', () => {
     await lead.getByLabel('Administered', { exact: true }).fill('400');
     await lead.getByLabel('Wasted', { exact: true }).fill('20');
     await lead.getByLabel('Evidence reference', { exact: true }).fill('tally:real-1');
-    await lead.getByRole('button', { name: 'Record counts' }).click();
+    await lead.locator('form').getByRole('button', { name: 'Record counts' }).click();
     await expect(lead.getByRole('row', { name: /tally:real-1/ })).toBeVisible();
     await expect(lead.getByText('40.0 %').first()).toBeVisible();
 
     // 180 doses are unaccounted for: the close is refused until the lot is reconciled with a reason.
     await epi.goto(path);
+    await epi.locator('.entry-toggle').filter({ hasText: 'Approve the close' }).click();
     await epi.getByLabel('Closing review reference', { exact: true }).fill('review:real-close-1');
     await epi.getByRole('button', { name: 'Close campaign' }).click();
     await epi.getByRole('button', { name: 'Confirm', exact: true }).click();
@@ -1882,6 +1894,7 @@ test.describe.serial('patient identity on the real stack', () => {
     await expect(reg.getByRole('heading', { level: 1, name: 'Patient identity' })).toBeVisible();
     const register = async (ns: string, ref: string, family: string) => {
       await reg.goto('/identity/patients');
+      await reg.locator('.entry-toggle').filter({ hasText: 'Register a source record' }).click();
       await reg.getByLabel('Source system', { exact: true }).fill(ns);
       await reg.getByLabel('Reference in the source system', { exact: true }).fill(ref);
       await reg.getByLabel('Identifier issuer', { exact: true }).last().fill('syn-nid');
@@ -1965,6 +1978,7 @@ test.describe.serial('community health workers on the real stack', () => {
   test('a supervisor assigns a visit in a published area, the worker records a device-signed visit, a tampered one is refused, and another supervisor accepts it', async ({ browser }) => {
     const { createPrivateKey, sign } = await import('node:crypto');
     const sup = await asUser(browser, 'chwsup.synthetic', '/community/health-workers');
+    await sup.locator('.entry-toggle').filter({ hasText: 'Assign a household visit' }).click();
     await sup.getByLabel('Registered health worker', { exact: true }).fill('21212121-2121-4121-8121-212121212121');
     await sup.getByLabel('Catchment', { exact: true }).fill('geo:SYN-POP-R1');
     await sup.getByLabel('Household link', { exact: true }).fill(`household:real-${Date.now()}`);

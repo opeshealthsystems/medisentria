@@ -105,12 +105,10 @@ public class HivService {
         if (pack == null) return List.of();
         List<Eligible> out = new ArrayList<>();
         // Confirmation is derived by the episode engine, so it is checked batch by batch until enough are found; none is lost behind a cap.
-        for (UUID id : ProgrammePaging.collect(db, "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+        for (var e : ProgrammePaging.confirmed(db, p.scope().tenantId(), "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
             + " and not exists (select 1 from hiv_enrolment r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc, e.episode_id limit ? offset ?",
-            List.of(p.scope().tenantId(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode()),
-            id -> "CONFIRMED".equals(episodes.episodeFor(p, id).effectiveClassification()), ProgrammePaging.PAGE)) {
-            var e = episodes.episodeFor(p, id);
-            out.add(new Eligible(id, e.patientLink(), e.conditionCode()));
+            List.of(p.scope().tenantId(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode()))) {
+            out.add(new Eligible(e.episodeId(), e.patientLink(), e.conditionCode()));
         }
         return out;
     }
@@ -195,36 +193,45 @@ public class HivService {
 
     /** One page of records; the facility scope is part of the query, so the page is never thinned after the limit. */
     @Transactional
-    public List<RecordView> list(Principal p, int page) {
+    public List<RecordView> list(Principal p, int page) { return list(p, page, null, null, null); }
+
+    /** The same list narrowed for work (see {@link ProgrammePaging#narrowed}) and in smaller pages; both apply in SQL before the limit. */
+    @Transactional
+    public List<RecordView> list(Principal p, int page, String show, String search, Integer limit) {
         Set<String> scopes = gate.requireScopes(p, "HIV_LIST", READ);
         Object[] sa = ProgrammePaging.scopeArgs(scopes);
+        String w = ProgrammePaging.show(show), like = ProgrammePaging.like(search);
+        int size = ProgrammePaging.size(limit);
         return db.queryForList("select r.record_id from hiv_enrolment r where r.tenant_id=? and (? or " + ProgrammePaging.placed(PROGRAMME_REF) + " = any(?))"
-            + " order by r.created_at desc, r.record_id limit ? offset ?", UUID.class, p.scope().tenantId(), sa[0], sa[1], ProgrammePaging.PAGE, ProgrammePaging.offset(page))
+            + ProgrammePaging.narrowed("hiv_milestone", "hiv_milestone_verification", "milestone_id", "hiv_follow_up", "m.kind='FOLLOW_UP_VISIT' and m.recorded_at>=f.occurred_at")
+            + " order by r.created_at desc, r.record_id limit ? offset ?", UUID.class, p.scope().tenantId(), sa[0], sa[1], w, w, w, w, w, like, like, size, ProgrammePaging.offset(page, size))
             .stream().map(id -> record(p, id)).toList();
     }
+
+    /**
+     * Every figure of the report in one statement over the whole register (binds: tenant twice, today, tenant twice, then the facility scope). Counts follow the shared episode engine
+     * ({@link EpisodeService#states}); only the caller's facilities count; the latest verified viral load and the latest follow-up win by entry order. {@link #record} says the same for one record: keep in step,
+     * the comparison test checks both.
+     */
+    private static final String FIGURES = "with ms as (select m.record_id,count(*) filter (where v.decision is null) as unverified,coalesce(bool_or(v.decision='VERIFIED' and m.kind='TREATMENT_START'),false) as treated,"
+        + "(array_agg(m.result_code order by m.seq desc) filter (where v.decision='VERIFIED' and m.kind='VIRAL_LOAD' and m.result_code<>'INVALID_SAMPLE'))[1] as load,max(m.recorded_at) filter (where m.kind='FOLLOW_UP_VISIT') as visited"
+        + " from hiv_milestone m left join hiv_milestone_verification v on v.tenant_id=m.tenant_id and v.milestone_id=m.milestone_id where m.tenant_id=? group by m.record_id),"
+        + " fu as (select distinct on (f.record_id) f.record_id,f.due_on,f.occurred_at from hiv_follow_up f where f.tenant_id=? order by f.record_id,f.seq desc)"
+        + " select count(*),count(*) filter (where ms.treated),count(*) filter (where ms.treated and ms.load is not null),count(*) filter (where ms.treated and ms.load='SUPPRESSED'),coalesce(sum(ms.unverified),0),"
+        + "count(*) filter (where fu.due_on<x.today and (ms.visited is null or ms.visited<fu.occurred_at))"
+        + " from (select s.*,?::date as today from " + EpisodeService.states("select tenant_id,episode_id from hiv_enrolment where tenant_id=?") + " s) x"
+        + " join hiv_enrolment r on r.tenant_id=x.tenant_id and r.episode_id=x.episode_id left join ms on ms.record_id=r.record_id left join fu on fu.record_id=r.record_id"
+        + " where r.tenant_id=? and x.effective='CONFIRMED' and (? or " + ProgrammePaging.placed(PROGRAMME_REF) + " = any(?))";
 
     @Transactional
     public Report report(Principal p) {
         Set<String> scopes = gate.requireScopes(p, "HIV_REPORT", REPORT);
-        long enrolled = 0, onTreatment = 0, vlTested = 0, vlSuppressed = 0, unverified = 0, overdue = 0;
-        Instant watermark = null;
-        for (UUID id : db.queryForList("select record_id from hiv_enrolment where tenant_id=?", UUID.class, p.scope().tenantId())) {
-            RecordView v = record(p, id);
-            if (!Gate.covers(scopes, v.facilityRef())) continue; // facility-scoped callers see only their facilities
-            if (!v.stillConfirmed()) continue; // counts follow the shared episode engine
-            enrolled++;
-            boolean tr = false, tested = false; String lastVl = null;
-            for (MilestoneView m : v.milestones()) {
-                if (m.verification() == null) { unverified++; continue; }
-                if (!m.verification().equals("VERIFIED")) continue;
-                if (m.kind().equals("TREATMENT_START")) tr = true;
-                if (m.kind().equals("VIRAL_LOAD") && !m.resultCode().equals("INVALID_SAMPLE")) { tested = true; lastVl = m.resultCode(); }
-            }
-            if (tr) onTreatment++;
-            if (tr && tested) { vlTested++; if ("SUPPRESSED".equals(lastVl)) vlSuppressed++; }
-            if (v.followUp() != null && v.followUp().overdue()) overdue++;
-        }
-        watermark = db.queryForObject("select greatest((select max(created_at) from hiv_enrolment where tenant_id=?),(select max(recorded_at) from hiv_milestone where tenant_id=?))",
+        Object[] sa = ProgrammePaging.scopeArgs(scopes);
+        UUID t = p.scope().tenantId();
+        long[] n = com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.queryForObject(FIGURES, (rs, i) -> new long[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6) },
+            t, t, java.sql.Date.valueOf(LocalDate.now()), t, t, sa[0], sa[1]));
+        long enrolled = n[0], onTreatment = n[1], vlTested = n[2], vlSuppressed = n[3], unverified = n[4], overdue = n[5];
+        Instant watermark = db.queryForObject("select greatest((select max(created_at) from hiv_enrolment where tenant_id=?),(select max(recorded_at) from hiv_milestone where tenant_id=?))",
             (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), p.scope().tenantId(), p.scope().tenantId());
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
         int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());

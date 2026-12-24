@@ -3,7 +3,7 @@ import { Field } from './ui';
 import { useLoad } from './useLoad';
 import { useSession } from '../session';
 
-export interface FacilityOption { facilityRef: string; officialCode: string }
+export interface FacilityOption { facilityRef: string; officialCode: string; name?: string }
 
 /** Server page size for facility options (ProgrammePaging.PAGE). */
 export const FACILITY_PAGE = 200;
@@ -27,7 +27,7 @@ export function FacilityPicker({ base, value, onChange }: { base: string; value:
     <Field label={t('progFacility')} hint={t('progFacilityHelp')}>{(id) => (
       <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{t('progFacilityNone')}</option>
-        {(options.data ?? []).map((o) => <option key={o.facilityRef} value={o.facilityRef}>{o.officialCode}</option>)}
+        {(options.data ?? []).map((o) => <option key={o.facilityRef} value={o.facilityRef}>{o.name && o.name !== o.officialCode ? `${o.name} (${o.officialCode})` : o.officialCode}</option>)}
       </select>)}</Field>
   );
 }

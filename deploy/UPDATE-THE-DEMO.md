@@ -33,7 +33,7 @@ The logo, seals, icons and colours are in [`branding/`](../branding/README.md). 
 
 ```
 for f in favicon.svg seal.svg seal-light.svg app-icon-512.png apple-touch-icon.png og-image.png; do
-  curl -fsS "$(deploy/demo.sh link | grep -o 'https://[^ ]*' | head -1 | sed 's,/*$,,')/$f" | cmp - "apps/web/public/$f" && echo "$f is the agreed one"
+  curl -fsS "$(deploy/demo.sh link | grep -oE 'https://[^/ ]+' | head -1)/$f" | cmp - "apps/web/public/$f" && echo "$f is the agreed one"
 done
 ```
 

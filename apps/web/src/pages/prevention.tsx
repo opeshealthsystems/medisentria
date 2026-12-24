@@ -114,6 +114,7 @@ export function PreventionRecordPage({ id }: { id?: string }) {
   const [voidReason, setVoidReason] = useState<Record<string, string>>({});
   const v = cur ?? camp.data;
   const send = async (path: string, body?: unknown, after?: () => void) => { const r = await step.run(() => api<Campaign>('POST', `${C}/campaigns/${cid}/${path}`, body ?? {})); if (r) { setCur(r); after?.(); } };
+  const n = (x: number) => x.toLocaleString(loc(lang));
   const live = v && v.status !== 'CLOSED';
   const na = t('pcNotAvailable');
   const ind = dv.evidenceKind === 'INDIVIDUAL';
@@ -164,8 +165,8 @@ export function PreventionRecordPage({ id }: { id?: string }) {
         </Entry>}
         <Section title={t('pcAllocations')}>
           {(v.allocations ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
-            <Table caption={t('pcAllocations')} head={[t('pcSite'), t('pcLot'), t('pcSupervisor'), t('pcQuantity'), t('pcDelivered'), t('pcUnused'), t('pcWrittenOff'), t('pcUnaccounted'), t('actions')]}
-              rows={(v.allocations ?? []).map((a) => [place(a.siteRef), a.lotRef, <Person key="p">{a.supervisor}</Person>, String(a.quantity), String(a.delivered), String(a.unusedReturned), String(a.writtenOff), String(a.unaccounted),
+            <Table caption={t('pcAllocations')} head={[`${t('pcSite')} · ${t('pcLot')}`, t('pcSupervisor'), t('pcQuantity'), t('pcDelivered'), t('pcUnused'), t('pcWrittenOff'), t('pcUnaccounted'), t('actions')]}
+              rows={(v.allocations ?? []).map((a) => [<Two key="s" main={place(a.siteRef)} sub={a.lotRef} />, <Person key="p">{a.supervisor}</Person>, n(a.quantity), n(a.delivered), n(a.unusedReturned), n(a.writtenOff), n(a.unaccounted),
                 a.reconciled ? <StatusBadge key="r" text={t('pcReconciled')} tone="success" /> : live && can('programmes.prevention-campaigns.reconcile') ? (
                   <span key="b" className="row-actions">
                     <input aria-label={`${t('pcUnused')} ${a.siteRef}`} type="number" min={0} value={unused[a.allocationId] ?? ''} onChange={(e) => setUnused({ ...unused, [a.allocationId]: e.target.value })} />
@@ -175,7 +176,7 @@ export function PreventionRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('pcDeliveries')}>
           {(v.deliveries ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
-            <Table caption={t('pcDeliveries')} head={[t('pcDay'), t('pcSite'), t('pcKind'), t('pcDeliveryRef'), t('pcCohortRef'), t('pcPersons'), t('pcQuantity'), t('pcStatus')]}
+            <Table caption={t('pcDeliveries')} head={[t('pcDay'), t('pcSite'), t('pcKind'), t('pcCohortRef'), t('pcPersons'), t('pcQuantity'), t('pcStatus')]}
               rows={[...(v.deliveries ?? [])].sort((x, y) => y.day.localeCompare(x.day)).map((d) => {
                 const reconciled = (v.allocations ?? []).find((a) => a.allocationId === d.allocationId)?.reconciled ?? false;
                 const status = d.voided ? <StatusBadge key="v" text={`${t('pcVoided')}: ${d.voidReason ?? ''}`} tone="danger" />
@@ -184,7 +185,7 @@ export function PreventionRecordPage({ id }: { id?: string }) {
                       <input aria-label={`${t('pcVoidReason')} ${d.deliveryRef}`} value={voidReason[d.deliveryId] ?? ''} onChange={(e) => setVoidReason({ ...voidReason, [d.deliveryId]: e.target.value })} pattern={CODERE} />
                       <ConfirmButton className="btn small" label={t('pcVoid')} disabled={step.busy || !voidReason[d.deliveryId]} onConfirm={() => send('voids', { deliveryId: d.deliveryId, reasonCode: voidReason[d.deliveryId] })} />
                     </span>) : <StatusBadge key="k" text={t('pcCounted')} tone="success" />;
-                return [day(d.day), place((v.allocations ?? []).find((a) => a.allocationId === d.allocationId)?.siteRef), t(`pcs.${d.evidenceKind}` as Key), <Clip key="r">{d.deliveryRef}</Clip>, <Clip key="c">{d.cohortRef}</Clip>, String(d.personsReached), String(d.quantity), status];
+                return [day(d.day), place((v.allocations ?? []).find((a) => a.allocationId === d.allocationId)?.siteRef), <Two key="r" main={t(`pcs.${d.evidenceKind}` as Key)} sub={<Clip>{d.deliveryRef}</Clip>} />, <Clip key="c">{d.cohortRef}</Clip>, n(d.personsReached), n(d.quantity), status];
               })} />)}
           <p className="muted pg-note">{t('pcDeliveryNote')}</p>
         </Section>

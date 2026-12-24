@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api';
 import { Async, Pager, Field, Form, Notice, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { AreaStrip, Entry } from '../components/AreaBoard';
-import { Bars, Clip, Facts, NextStep, useAreaReport, useDay, usePlaces, vaccineText, WorkList } from '../components/Programme';
+import { Bars, Clip, Facts, NextStep, Two, useAreaReport, useDay, usePlaces, vaccineText, WorkList } from '../components/Programme';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { ListFilters, useListFilters } from '../components/ListFilters';
@@ -211,8 +211,8 @@ export function ImmunisationRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('imDoses')}>
           {(v.doses ?? []).length === 0 ? <p className="muted">{t('imNoDoses')}</p> : <>
-            <Table caption={t('imDoses')} head={[t('imVaccine'), t('imDose'), t('imWhen'), t('imBatchShown'), t('imFacilityShown'), t('imSource'), t('imEvidence'), t('actions')]}
-              rows={(v.doses ?? []).map((d) => [vaccineText(d.vaccineCode, lang), String(d.doseNumber), when(d.administeredAt, lang), <Clip key="b">{d.batchRef}</Clip>, place(d.facilityRef), label(STATE_LABELS, d.source, lang), <Clip key="e">{d.evidenceRef}</Clip>,
+            <Table caption={t('imDoses')} head={[t('imVaccine'), t('imDose'), t('imWhen'), `${t('imFacilityShown')} · ${t('imBatchShown')}`, `${t('imSource')} · ${t('imEvidence')}`, t('actions')]}
+              rows={(v.doses ?? []).map((d) => [vaccineText(d.vaccineCode, lang), String(d.doseNumber), when(d.administeredAt, lang), <Two key="b" main={place(d.facilityRef)} sub={d.batchRef && <Clip>{d.batchRef}</Clip>} />, <Two key="e" main={label(STATE_LABELS, d.source, lang)} sub={<Clip>{d.evidenceRef}</Clip>} />,
                 d.voided ? <StatusBadge key="v" text={t('imVoided')} tone="neutral" />
                   : can('programmes.immunisation.review') ? <ConfirmButton key={d.doseId} label={t('imVoid')} disabled={voidAct.busy || !voidReason} onConfirm={() => withdraw(d.doseId)} /> : ''])} />
             {can('programmes.immunisation.review') && (v.doses ?? []).some((d) => !d.voided) && <div className="pg-reason"><Field label={t('imReason')}>{(fid) => <input id={fid} value={voidReason} onChange={(e) => setVoidReason(e.target.value)} pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field></div>}

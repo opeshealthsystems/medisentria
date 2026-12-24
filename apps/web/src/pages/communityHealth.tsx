@@ -9,7 +9,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
-import { refText, today } from '../format';
+import { codeText, refText, today } from '../format';
 import { ExportCsv } from '../components/ExportCsv';
 
 interface EventView { kind: string; ref: string | null; actor: string; at: string }
@@ -143,7 +143,7 @@ export function CommunityHealthRecordPage({ id }: { id?: string }) {
         {step.status}
         <Section title={t('chwTimeline')}>
           <Table caption={t('chwTimeline')} head={[t('what'), t('chwRef'), t('chwBy'), t('chwWhen')]}
-            rows={(v.timeline ?? []).map((e) => [t(`chwe.${e.kind}` as Key), <Clip key="r">{e.ref}</Clip>, <Person key="a">{e.actor}</Person>, when(e.at, lang)])} />
+            rows={(v.timeline ?? []).map((e) => [t(`chwe.${e.kind}` as Key), <Clip key="r">{e.ref && codeText(refText(e.ref))}</Clip>, <Person key="a">{e.actor}</Person>, when(e.at, lang)])} />
         </Section>
       </>)}
     </Page>

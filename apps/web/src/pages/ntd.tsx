@@ -173,7 +173,7 @@ export function NtdRecordPage({ id }: { id?: string }) {
           {(v.cohorts ?? []).length === 0 ? <p className="muted">{t('ntdNoCohorts')}</p> : (
             <Table caption={t('ntdCohorts')} head={[t('ntdCohortRef'), t('ntdCohortKind'), t('ntdCases'), t('ntdTreated'), t('ntdDenominator'), t('ntdCoverage')]}
               rows={(v.cohorts ?? []).map((x) => [<Two key="r" main={x.cohortRef} sub={[x.areaCode && area(x.areaCode), x.ageBand === 'all' ? t('pgx.allAges') : x.ageBand, x.referenceYear].filter(Boolean).join(' · ')} />, label(STATE_LABELS, x.kind, lang), x.kind === 'CASE' ? String((x.cases ?? []).filter((y) => y.stillConfirmed).length) : '—',
-                x.kind === 'INTERVENTION' ? String(x.verifiedTreated) : '—', x.kind === 'INTERVENTION' ? (x.approvedDenominator == null ? t('ntdNoDenominator') : String(x.approvedDenominator)) : '—',
+                x.kind === 'INTERVENTION' ? x.verifiedTreated.toLocaleString(loc(lang)) : '—', x.kind === 'INTERVENTION' ? (x.approvedDenominator == null ? t('ntdNoDenominator') : x.approvedDenominator.toLocaleString(loc(lang))) : '—',
                 x.kind === 'INTERVENTION' ? (x.coveragePercent ? `${x.coveragePercent} %` : t('repNoData')) : '—'])} />)}
           <p className="muted pg-note">{t('ntdSeparate')}</p>
         </Section>
@@ -206,7 +206,7 @@ export function NtdReports() {
           {(r.programmes ?? []).length === 0 ? <p className="muted">{t('ntdNone')}</p> : (
             <Table caption={t('ntdRepTitle')} head={[t('ntdProgramme'), t('status'), t('ntdRepConfirmed'), t('ntdRepTreated'), t('ntdDenominator'), t('ntdCoverage'), t('ntdRepUnverified'), t('ntdRepNoDen')]}
               rows={(r.programmes ?? []).map((x) => [<Two key="n" main={ntdName(x.conditionCode, lang)} sub={`${x.programmeRef} · ${x.packVersion} · ${x.indicatorVersion}`} />, <Badge key="s" state={x.status} />, x.confirmedCases.toLocaleString(loc(lang)), x.verifiedTreated.toLocaleString(loc(lang)),
-                x.approvedDenominator == null ? t('ntdNoDenominator') : String(x.approvedDenominator), x.coveragePercent ?? t('repNoData'), String(x.unverifiedEvents), String(x.cohortsWithoutApprovedDenominator)])} />)}
+                x.approvedDenominator == null ? t('ntdNoDenominator') : x.approvedDenominator.toLocaleString(loc(lang)), x.coveragePercent ?? t('repNoData'), String(x.unverifiedEvents), String(x.cohortsWithoutApprovedDenominator)])} />)}
           <p className="muted pg-note">{t('ntdRepSource')} {t('ntdWatermark', { n: String(r.sourceWatermark) })}</p>
         </Section>)}</Async>
     </Page>

@@ -107,6 +107,7 @@ export function CampaignsRecordPage({ id }: { id?: string }) {
   const [review, setReview] = useState('');
   const v = cur ?? camp.data;
   const send = async (path: string, body?: unknown, after?: () => void) => { const r = await step.run(() => api<Campaign>('POST', `${C}/campaigns/${cid}/${path}`, body ?? {})); if (r) { setCur(r); after?.(); } };
+  const n = (x: number) => x.toLocaleString(loc(lang));
   const live = v && v.status !== 'CLOSED';
   const plan = can('programmes.vaccination-campaigns.plan');
   const na = t('vcNotAvailable');
@@ -165,7 +166,7 @@ export function CampaignsRecordPage({ id }: { id?: string }) {
         <Section title={t('vcAssignments')}>
           {(v.assignments ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('vcAssignments')} head={[t('vcSite'), t('vcTeam'), t('vcLead'), t('vcLot'), t('vcIssued'), t('vcAdministered'), t('vcWasted'), t('vcReturned'), t('vcUnaccounted'), t('actions')]}
-              rows={(v.assignments ?? []).map((a) => [place(a.siteRef), refText(a.teamRef), <Person key="p">{a.siteLead}</Person>, a.lotRef, String(a.dosesIssued), String(a.administered), String(a.wasted), String(a.returned), String(a.unaccounted),
+              rows={(v.assignments ?? []).map((a) => [place(a.siteRef), refText(a.teamRef), <Person key="p">{a.siteLead}</Person>, a.lotRef, n(a.dosesIssued), n(a.administered), n(a.wasted), n(a.returned), n(a.unaccounted),
                 a.reconciled ? <StatusBadge key="r" text={t('vcReconciled')} tone="success" /> : live && can('programmes.vaccination-campaigns.reconcile') ? (
                   <button key="b" className="btn small" disabled={step.busy || (a.unaccounted > 0 && !reason)} onClick={() => send('reconcile', { assignmentId: a.assignmentId, reasonCode: a.unaccounted > 0 ? reason : null })}>{t('vcReconcile')}</button>) : ''])} />)}
           {live && can('programmes.vaccination-campaigns.reconcile') && (v.assignments ?? []).some((a) => !a.reconciled && a.unaccounted > 0) && <div className="pg-reason"><Field label={t('vcWriteOffReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODERE} />}</Field></div>}
@@ -173,7 +174,7 @@ export function CampaignsRecordPage({ id }: { id?: string }) {
         <Section title={t('vcEvidence')}>
           {(v.evidence ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('vcEvidence')} head={[t('vcDay'), t('vcSite'), t('vcAdministered'), t('vcWasted'), t('vcReturned'), t('vcEvidenceRef'), t('vcStatus'), t('actions')]}
-              rows={[...(v.evidence ?? [])].sort((x, y) => y.day.localeCompare(x.day)).map((e) => [day(e.day), place((v.assignments ?? []).find((a) => a.assignmentId === e.assignmentId)?.siteRef), String(e.administered), String(e.wasted), String(e.returned), <Clip key="r">{e.evidenceRef}</Clip>,
+              rows={[...(v.evidence ?? [])].sort((x, y) => y.day.localeCompare(x.day)).map((e) => [day(e.day), place((v.assignments ?? []).find((a) => a.assignmentId === e.assignmentId)?.siteRef), n(e.administered), n(e.wasted), n(e.returned), <Clip key="r">{e.evidenceRef}</Clip>,
                 e.voided ? <StatusBadge key="v" text={t('vcVoided')} tone="danger" /> : <StatusBadge key="k" text={t('pcCounted')} tone="success" />,
                 live && !e.voided && can('programmes.vaccination-campaigns.reconcile') && !(v.assignments ?? []).find((a) => a.assignmentId === e.assignmentId)?.reconciled ? <ConfirmButton key="x" className="btn small" label={t('vcVoid')} disabled={!voidReason || step.busy} onConfirm={() => send(`evidence/${e.evidenceId}/void`, { reasonCode: voidReason })} /> : ''])} />)}
           {live && can('programmes.vaccination-campaigns.reconcile') && (v.evidence ?? []).some((e) => !e.voided) && <div className="pg-reason"><Field label={t('vcVoidReason')}>{(fid) => <input id={fid} value={voidReason} onChange={(e) => setVoidReason(e.target.value)} pattern={CODERE} />}</Field></div>}

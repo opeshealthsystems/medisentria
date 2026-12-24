@@ -6,7 +6,6 @@ import { AreaStrip, Entry } from '../components/AreaBoard';
 import { Bars, Clip, Facts, NextStep, Person, Two, useAreaReport, useDay } from '../components/Programme';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
-import { reasonText } from '../codes';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { codeText, loc } from '../format';
@@ -138,7 +137,7 @@ export function PatientIdentityRecordPage({ id }: { id?: string }) {
           {(x.changes ?? []).length > 0 && <Section title={t('piChanges')}>
             {(
               <Table caption={t('piChanges')} head={[t('piKind'), t('piReason'), t('piEvidence'), t('piProposedBy'), t('status'), t('actions')]}
-                rows={(x.changes ?? []).map((c) => [t(`pik.${c.kind}` as Key), reasonText(c.reasonCode, lang), <Clip key="e">{c.evidenceRef}</Clip>, <Person key="p">{c.proposedBy}</Person>, <St key="s" s={c.state} />,
+                rows={(x.changes ?? []).map((c) => [t(`pik.${c.kind}` as Key), codeText(c.reasonCode), <Clip key="e">{c.evidenceRef}</Clip>, <Person key="p">{c.proposedBy}</Person>, <St key="s" s={c.state} />,
                   c.state === 'PROPOSED' && can('identity.patients.decide') ? <span key="a" className="row-actions">
                     <button className="btn small" disabled={!reason || act.busy} onClick={() => decide(c, 'APPROVED')}>{t('approve')}</button>
                     <button className="btn small" disabled={!reason || act.busy} onClick={() => decide(c, 'REJECTED')}>{t('reject')}</button></span> : ''])} />)}

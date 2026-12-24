@@ -251,8 +251,8 @@ export function ChildHealthRecordPage({ id }: { id?: string }) {
         <Section title={t('chMeasurements')}>
           {can('programmes.child-health.verify') && (v.measurements ?? []).some((x) => !x.verification) && <div className="pg-reason"><Field label={t('chVerifyReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field></div>}
           {(v.measurements ?? []).length === 0 ? <p className="muted">{t('chNoMeasurements')}</p> : (
-            <Table caption={t('chMeasurements')} head={[t('chKind'), t('chValue'), t('chMethod'), t('chSource'), t('chAge'), t('chVerification'), t('chClassification')]}
-              rows={[...(v.measurements ?? [])].sort((x, y) => Number(!!x.verification) - Number(!!y.verification)).map((x) => [st(lang, x.measurementCode), `${x.measurement.toLocaleString(loc(lang))} ${x.unit}`, st(lang, x.measurementMethod), <Clip key="e">{x.sourceEvidence}</Clip>, t('chMonths', { n: String(x.ageAtEventMonths) }),
+            <Table caption={t('chMeasurements')} head={[t('chKind'), t('chValue'), `${t('chMethod')} · ${t('chSource')}`, t('chAge'), t('chVerification'), t('hivResult')]}
+              rows={[...(v.measurements ?? [])].sort((x, y) => Number(!!x.verification) - Number(!!y.verification)).map((x) => [st(lang, x.measurementCode), `${x.measurement.toLocaleString(loc(lang))} ${x.unit}`, <Two key="e" main={st(lang, x.measurementMethod)} sub={<Clip>{x.sourceEvidence}</Clip>} />, t('chMonths', { n: String(x.ageAtEventMonths) }),
                 x.verification ? <StatusBadge key="s" text={st(lang, x.verification)} tone={x.verification === 'VERIFIED' ? 'success' : 'danger'} />
                   : can('programmes.child-health.verify')
                     ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(x.measurementId, 'VERIFIED')}>{t('chVerify')}</button>
@@ -272,11 +272,11 @@ export function ChildHealthRecordPage({ id }: { id?: string }) {
                   : can('programmes.child-health.referral.outcome') && subject === x.assignee
                     ? <button key="o" className="btn small" disabled={outcome.busy} onClick={() => submitOutcome(x.referralId)}>{t('chRecordOutcome')}</button>
                     : <StatusBadge key="w" text={x.overdue ? t('chOverdue') : t('chOpen')} tone={x.overdue ? 'danger' : toneOf('PENDING')} />])} />)}
-          {can('programmes.child-health.referral.outcome') && (v.referrals ?? []).some((x) => !x.outcome) && (<>
+          {can('programmes.child-health.referral.outcome') && (v.referrals ?? []).some((x) => !x.outcome) && (<div className="pg-two">
             <Field label={t('chOutcome')}>{(fid) => <select id={fid} value={o.outcome} onChange={(e) => setO({ ...o, outcome: e.target.value })}>
               {['COMPLETED', 'NOT_COMPLETED', 'DECLINED'].map((x) => <option key={x} value={x}>{st(lang, x)}</option>)}</select>}</Field>
             <Field label={t('sigReason')}>{(fid) => <input id={fid} value={o.reasonCode} onChange={(e) => setO({ ...o, reasonCode: e.target.value })} pattern={CODE} />}</Field>
-          </>)}
+          </div>)}
           {outcome.status}
         </Section>
       </>)}

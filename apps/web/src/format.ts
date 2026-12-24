@@ -42,7 +42,7 @@ export function dayText(iso: string | null | undefined, lang: string): string {
 
 /** An account name such as "esther.nkeng" for reading: "Esther Nkeng". Anything else stays as it is. */
 export function personText(subject: string): string {
-  return /^[a-z]+([.-][a-z]+)+$/.test(subject) ? subject.split(/[.-]/).filter((p) => p !== 'synthetic').map((p) => p[0].toUpperCase() + p.slice(1)).join(' ') : subject;
+  return /^[a-z]+[0-9]?([.-][a-z]+)+$/.test(subject) ? subject.split(/[.-]/).filter((p) => p !== 'synthetic').map((p) => p[0].toUpperCase() + p.slice(1)).join(' ') : subject;
 }
 
 /** A place reference for reading: a plain name when it holds one, otherwise the word for a facility and the end of its identifier. */

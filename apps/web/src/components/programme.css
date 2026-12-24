@@ -23,7 +23,7 @@
 .pg-next { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin: var(--space-4) 0 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--color-border); }
 .pg-next > strong { color: var(--color-heading); }
 .pg-reason { max-width: 24rem; margin: 0 0 var(--space-3); }
-.mc .pg-note { margin: 0 0 var(--space-3); font-size: var(--font-size-sm); }
+.mc .pg-note { margin: var(--space-3) 0 0; font-size: var(--font-size-sm); }
 /* Two or three columns of fields on wide screens inside a folded form. */
 @media (min-width: 1024px) { .mc .entry-body .form { max-width: none; grid-template-columns: repeat(3, minmax(0, 1fr)); } .mc .entry-body .form > .form { grid-column: 1 / -1; } }
 @media (min-width: 768px) { .mc .filter-bar.pg-wide, .mc .pg-filters .filter-bar { max-width: none; } }
@@ -41,3 +41,5 @@
   .mc .pg-filters .filter-bar { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); align-items: start; }
   .mc .pg-filters .filter-bar > .row-actions { margin-top: 1.5rem; }
 }
+.mc .table-wrap td .row-actions input { width: 8rem; }
+@media (min-width: 768px) { .mc .table-wrap td .pg-cell > span:first-child { min-width: 7.5rem; } }

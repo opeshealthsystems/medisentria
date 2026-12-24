@@ -177,7 +177,7 @@ export function MalariaRecordPage({ id }: { id?: string }) {
         <Section title={linkText(v.patientLink)}>
           <Facts items={[[t('malStill'), `${v.stillConfirmed ? t('malStillYes') : t('malStillNo')}${v.caseClassification ? ` · ${label(STATE_LABELS, v.caseClassification, lang)}` : ''}`],
             [t('malOutcome'), v.latestOutcome ? <StatusBadge key="o" text={label(STATE_LABELS, v.latestOutcome, lang)} tone={outcomeTone(v.latestOutcome)} /> : t('malNoOutcome')],
-            [t('malEpisode'), can('surveillance.overview.read') ? <Link key="l" to={paths.record('surveillanceOverview', v.episodeId)}>{t('openRecord')}</Link> : <Clip key="c">{v.episodeId}</Clip>],
+            [t('malEpisode'), can('surveillance.overview.read') ? <Link key="l" to={paths.record('surveillanceOverview', v.episodeId)}>{t('openRecord')}</Link> : <span key="c" title={v.episodeId}>{v.episodeId.slice(0, 8)}</span>],
             [t('malPossible'), (v.possibleRecurrences ?? []).length === 0 ? '—' : <span key="p" className="row-actions">{(v.possibleRecurrences ?? []).map((x) => <Link key={x} to={paths.record('programmesMalaria', x)}>{`${t('pgx.record')} ${x.slice(0, 8)}`}</Link>)}</span>], [t('polVersion'), v.policyVersion]]} />
           <NextStep>{t(nextFor(v))}</NextStep>
         </Section>

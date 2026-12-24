@@ -1001,7 +1001,7 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await signIn(page, '/sign-in');
     await page.goto('/surveillance/notifications');
     await expect(page.getByRole('heading', { level: 1, name: 'Surveillance notifications' })).toBeVisible();
-    await expect(page.getByText('Overdue').first()).toBeVisible();
+    await expect(page.getByText('Overdue').filter({ visible: true }).first()).toBeVisible();
     await page.goto(`/surveillance/notifications/records/${ID}`);
     await expect(page.getByText('Sent is not complete')).toBeVisible();
     await expect(page.getByText('This system does not transmit notifications.')).toBeVisible();

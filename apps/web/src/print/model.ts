@@ -17,7 +17,7 @@ export type Block =
   | { type: 'figures'; title?: string; items: FigureItem[] }
   | { type: 'months'; title: string; points: Point[]; note?: string }
   | { type: 'bars'; title: string; items: Point[]; note?: string }
-  | { type: 'table'; title?: string; columns: Column[]; rows: Cell[][]; /** All rows that match, when only the first are printed. */ total?: number | null; more?: boolean; empty?: string; note?: string; /** Rows left empty, to fill in by hand. */ blank?: number }
+  | { type: 'table'; title?: string; columns: Column[]; rows: Cell[][]; /** All rows that match, when only the first are printed. */ total?: number | null; more?: boolean; empty?: string; note?: string; /** Rows left empty, to fill in by hand. */ blank?: number; /** To be written on: ruled cells, high enough for a pen. */ byHand?: boolean }
   | { type: 'facts'; title?: string; items: [string, Cell][] }
   | { type: 'text'; title?: string; text: string; tone?: Tone }
   | { type: 'form'; title?: string; fields: FormField[] }

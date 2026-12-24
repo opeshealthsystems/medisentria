@@ -25,7 +25,7 @@ const M = 42, FOOT = 50, RUN = 62;
 
 /** The official seal from its own geometry; faint: one very pale ink, for the watermark. */
 export function sealParts(ink: 'official' | 'faint'): { d: string; c?: string; sc?: string; sw?: number }[] {
-  const o = ink === 'official', bg = o ? '#08202B' : '', fg = o ? '#EFE9DC' : '#E9EEF1', dim = o ? '#8FA0A6' : '#E9EEF1', acc = o ? '#F0A640' : '#E9EEF1', r = SEAL_R;
+  const o = ink === 'official', bg = o ? '#08202B' : '', pale = '#EDF1F4', fg = o ? '#EFE9DC' : pale, dim = o ? '#8FA0A6' : pale, acc = o ? '#F0A640' : pale, r = SEAL_R;
   const ring = (at: number, sw: number, sc = fg) => ({ d: circlePath(300, 300, at), sc, sw });
   const all = [
     ...(o ? [{ d: circlePath(300, 300, r.disc), c: bg }] : []), ring(r.rim1, 3), ring(r.rim2, 1), { d: SEAL_TICKMINOR, sc: fg, sw: 1.2 }, { d: SEAL_TICKMAJOR, sc: fg, sw: 2.4 }, { d: SEAL_TOP, c: fg }, { d: SEAL_BOTTOM, c: fg },
@@ -100,12 +100,12 @@ export function layout(doc: Doc, paper: Paper, fonts: Fonts): Sheet[] {
     const word = [paper.demonstration && w('demonstration'), doc.classification === 'CONFIDENTIAL' && w('confidential'), paper.copy && w('copy')].filter(Boolean).join(' · ');
     if (word) {
       const angle = Math.atan2(H * 0.62, W * 0.8), room = Math.hypot(H * 0.62, W * 0.8), s = fix(word, 'b'), z = Math.min(64, room / (width(s, 1, 'b') || 1)), len = width(s, z, 'b');
-      back.push({ k: 't', x: W / 2 - Math.cos(angle) * len / 2 + Math.sin(angle) * z * 0.35, y: H / 2 + 14 + Math.sin(angle) * len / 2 + Math.cos(angle) * z * 0.35, s, z, f: 'b', c: '#E3E9ED', rot: -angle * 180 / Math.PI });
+      back.push({ k: 't', x: W / 2 - Math.cos(angle) * len / 2 + Math.sin(angle) * z * 0.35, y: H / 2 + 14 + Math.sin(angle) * len / 2 + Math.cos(angle) * z * 0.35, s, z, f: 'b', c: '#E9EEF1', rot: -angle * 180 / Math.PI });
     }
     sheets.push({ w: W, h: H, back, ops });
     if (sheets.length > 1) {
       logo(L, 24, 15);
-      const right = paper.registration?.number ?? w('noNumber'), room = T - 110 - width(fix(right), 8) - 16;
+      const right = paper.registration?.number ?? (doc.form ? '' : w('noNumber')), room = T - 110 - width(fix(right), 8) - 16;
       text(wrap(doc.title + (doc.place ? ` · ${doc.place}` : ''), room, 8)[0], L + 104, 34.5, 8, { c: MUTED });
       text(right, R, 34.5, 8, { align: 'right', c: MUTED });
       line(L, 45, R, 45, HEAD, 0.8); y = RUN;
@@ -249,7 +249,7 @@ export function layout(doc: Doc, paper: Paper, fonts: Fonts): Sheet[] {
       y += headH;
     };
     const lines = b.rows.map((r) => r.map((c, i) => wrap(cellText(c, lang), ws[i] - 2 * pad + 0.5 - (cellTone(c) !== 'plain' && cellText(c, lang) ? z + 2 : 0), z, strong(c) || cellTone(c) !== 'plain' ? 'b' : 'r')));
-    const rowH = (i: number) => Math.max(...lines[i].map((q) => q.length)) * lh + 7;
+    const rowH = (i: number) => Math.max(Math.max(...lines[i].map((q) => q.length)) * lh + 7, b.byHand ? 21 : 0);
     heading(b.title, headH + (cut ? 14 : 0) + (b.rows.length ? rowH(0) + (b.rows.length > 1 ? rowH(1) : 0) : 48));
     if (cut) note(cut, 'waiting');
     head();
@@ -269,7 +269,8 @@ export function layout(doc: Doc, paper: Paper, fonts: Fonts): Sheet[] {
         const x = right ? xs[i + 1] - pad : xs[i] + pad + (tone !== 'plain' ? z + 2 : 0);
         rows.forEach((s, j) => text(s, x, y + z + 2.5 + j * lh, z, { f, c, align: cols[i].align }));
       });
-      y += h; line(L, y, R, y, HAIR, 0.5);
+      if (b.byHand) for (const x of xs) line(x, y, x, y + h, LINE, 0.5);
+      y += h; line(L, y, R, y, b.byHand ? LINE : HAIR, 0.5);
     }
     for (let i = 0; i < (b.blank ?? 0); i++) { const h = 23; if (y + h > END) { newPage(); head(); } for (const x of xs) line(x, y, x, y + h, LINE, 0.5); y += h; line(L, y, R, y, LINE, 0.6); }
     y += 5; note(b.note); y += 6;

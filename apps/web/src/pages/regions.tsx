@@ -12,6 +12,7 @@ import { ReportBoard } from '../components/OpsBoard';
 import { dayText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
+import { today } from '../format';
 import { label, parseLines, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
@@ -136,7 +137,7 @@ export function RegionsReports() {
 
 function RegionsReportExport() {
   const { t, can } = useSession();
-  const [asOf, setAsOf] = useState(new Date().toLocaleDateString('en-CA'));
+  const [asOf, setAsOf] = useState(today());
   return (
     <DataExport kind="ADMINISTRATIVE_AREAS" canRequest={can('administrative-areas.read')} canDecide={can('administrative-areas.publish')} selection={asOf ? { asOf } : null}>
       <Field label={t('regAsOf')}>{(id) => <input id={id} type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} required />}</Field>

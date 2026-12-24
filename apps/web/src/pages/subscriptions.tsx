@@ -12,6 +12,7 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { today as localToday } from '../format';
 
 interface EventView { kind: string; ref: string | null; actor: string; at: string }
 interface Ent { entitlementId: string; orgRef: string; planRef: string; planKind: string; sponsorRef: string | null; contractRef: string | null; seats: number; features: string[];
@@ -48,7 +49,7 @@ export function SubscriptionsWorkspace() {
   const [applied, setApplied] = useState(filter);
   const list = usePagedList<Ent>(`${A}/entitlements?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`, 15);
   const sel = useAction();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const [f, setF] = useState({ orgRef: '', planRef: '', planKind: 'SPONSORED', sponsorRef: '', contractRef: '', seats: '1', features: [] as string[], validFrom: today, validTo: '' });
   const doSelect = async () => {
     const body = { ...f, seats: Number(f.seats), sponsorRef: f.sponsorRef || null, contractRef: f.contractRef || null };

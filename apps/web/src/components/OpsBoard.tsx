@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { api } from '../api';
-import { loc } from '../format';
+import { loc, today } from '../format';
 import type { Key } from '../i18n';
 import { HOME_CARDS } from '../pages/homeCards';
 import { readable } from '../pages/opsText';
@@ -93,7 +93,7 @@ export function usePlaceNames(capability: string): PlaceName {
 export function useAreaNames(): (code: string) => string {
   const { can } = useSession();
   const ask = can('administrative-areas.read');
-  const units = useLoad(() => (ask ? api<{ code: string; name: string }[]>('GET', `/geography/units?asOf=${new Date().toISOString().slice(0, 10)}`) : Promise.resolve([])), [ask]);
+  const units = useLoad(() => (ask ? api<{ code: string; name: string }[]>('GET', `/geography/units?asOf=${today()}`) : Promise.resolve([])), [ask]);
   return useMemo(() => {
     const known = new Map((Array.isArray(units.data) ? units.data : []).map((u) => [u.code, u.name]));
     return (code) => known.get(code) ?? readable(code);

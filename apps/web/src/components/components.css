@@ -5,10 +5,8 @@
 /* ---------- Page header and breadcrumbs ---------- */
 .mc .page-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mc-s1) var(--mc-s4); margin: 0 0 var(--mc-s3); }
 .mc .page-top .page-header { flex: 1 1 20rem; }
-.mc .page-header { display: flex; flex-wrap: nowrap; align-items: baseline; gap: var(--mc-s3); min-width: 0; margin: 0; }
+.mc .page-header { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--mc-s1); min-width: 0; margin: 0; }
 .mc .page-header h1 { margin: 0; color: var(--mc-navy); font-size: 1.375rem; line-height: 1.75rem; font-weight: 600; overflow-wrap: anywhere; }
-.mc .page-header p { display: none; flex: 1 1 0; min-width: 0; margin: 0; font-size: .875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (min-width: 1024px) { .mc .page-header p { display: block; } .mc .page-header h1 { flex: none; max-width: 70%; } }
 .mc .page-sub { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--mc-s4); }
 .mc .page-sub .action-bar { flex: 1 1 auto; } .mc .page-sub .view-scope { margin: 0 0 var(--mc-s3); font-size: .875rem; }
 .mc .muted { color: var(--mc-muted); }
@@ -175,3 +173,9 @@
 .mc .kpi-value.kpi-na { font-size: 1rem; line-height: 1.5rem; font-weight: 600; color: var(--mc-muted); }
 
 @media (prefers-reduced-motion: reduce) { .mc .btn, .mc .chip { transition: none; } }
+/* The explanation of a page, beside its title. */
+.mc .page-about { position: relative; flex: none; }
+.mc .page-about summary { display: grid; place-items: center; width: var(--mc-control); height: var(--mc-control); border-radius: var(--mc-r-control); color: var(--mc-muted); cursor: pointer; list-style: none; }
+.mc .page-about summary::-webkit-details-marker { display: none; }
+.mc .page-about summary:hover, .mc .page-about[open] summary { background: var(--mc-selected-bg); color: var(--mc-navy); }
+.mc .page-about p { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: min(24rem, 70vw); margin: 0; padding: var(--mc-s3) var(--mc-s4); border: 1px solid var(--mc-ctl); border-radius: var(--mc-r-card); background: var(--mc-surface); color: var(--mc-text); font-size: 1rem; line-height: 1.5; white-space: normal; }

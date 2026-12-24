@@ -48,3 +48,4 @@ create index access_grant_newest on access_grant(tenant_id, requested_at desc, g
 create index identity_event_type on identity_event(tenant_id, event_type, seq desc);
 create index audit_event_decision on audit_event(tenant_id, decision, reason_code);
 create index audit_event_action on audit_event(tenant_id, action, decision);
+create index cc_reading_assessment on cc_reading(tenant_id, assessment);

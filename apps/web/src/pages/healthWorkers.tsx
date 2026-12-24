@@ -13,6 +13,7 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { today } from '../format';
 
 interface EventView { kind: string; ref: string | null; actor: string; at: string }
 interface Worker { workerId: string; practitionerRef: string; facilityRef: string; cadreCode: string; status: string; licenceRef: string | null; licenceExpiry: string | null; licenceStatus: string;
@@ -78,7 +79,7 @@ export function HealthWorkersRecordPage({ id }: { id?: string }) {
   const [cur, setCur] = useState<Worker | null>(null);
   const [auth, setAuth] = useState<Authority[]>([]);
   const [vf, setVf] = useState({ licenceRef: '', licenceExpiry: '', appointmentRef: '' });
-  const [gf, setGf] = useState({ scopeRef: '', assignmentStart: new Date().toISOString().slice(0, 10), assignmentEnd: '' });
+  const [gf, setGf] = useState({ scopeRef: '', assignmentStart: today(), assignmentEnd: '' });
   const [reason, setReason] = useState('');
   const v = cur ?? w.data;
   const post = async (path: string, body: object) => { const r = await step.run(() => api<Worker>('POST', `${A}/workers/${enc}/${path}`, body)); if (r) { setCur(r); setAuth([]); } };

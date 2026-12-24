@@ -10,7 +10,10 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/dashboard")
 class AreaDashboardController {
     private final AreaDashboardService service;
-    AreaDashboardController(AreaDashboardService service) { this.service = service; }
+    private final DashboardExploreService trends;
+    AreaDashboardController(AreaDashboardService service, DashboardExploreService trends) { this.service = service; this.trends = trends; }
+
+    @GetMapping("/trends") DashboardExploreService.Trends trends(@AuthenticationPrincipal Jwt jwt, @RequestParam String level, @RequestParam(required = false) String area) { return trends.trends(Principal.from(jwt), level, area); }
 
     @GetMapping("/facility") View facility(@AuthenticationPrincipal Jwt jwt) { return service.facility(Principal.from(jwt)); }
     @GetMapping("/district") View district(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String area) { return service.district(Principal.from(jwt), area); }

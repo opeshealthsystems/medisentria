@@ -1,15 +1,17 @@
 import './pageWidgets.css';
 import { useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Bug } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { Async, Field, Form, KpiCard, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { ListFilters, useListFilters } from '../components/ListFilters';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { loc } from '../format';
+import { SOURCE_ICON } from './areaFigures';
 import { DashboardExplore } from './dashboardExplore';
 
 interface Figure { key: string; value: number | null; status: string; source: string; freshness: string }
@@ -42,6 +44,21 @@ function Figures({ figures }: { figures: Figure[] }) {
   );
 }
 
+/** The national figures as tiles. A figure that is missing or withheld is a word, never a zero. */
+function FigureTiles({ figures }: { figures: Figure[] }) {
+  const { t, lang } = useSession();
+  return (
+    <ul className="dash-headline" aria-label={t('dashFigures')}>
+      {figures.map((f) => {
+        const ok = f.status === 'OK' && f.value !== null;
+        const act = f.key === 'SURVEILLANCE_NOTIFICATIONS_OVERDUE';
+        const Ic = SOURCE_ICON[f.source] ?? Bug;
+        return <li key={f.key}><KpiCard label={t(`gri.${f.key}` as Key)} value={ok ? f.value!.toLocaleString(loc(lang)) : ''} unavailable={ok ? undefined : t(`dashs.${f.status}` as Key)} tone={!ok ? 'neutral' : act ? (f.value! > 0 ? 'danger' : 'success') : 'info'} icon={<Ic size={20} aria-hidden="true" focusable="false" />} hint={f.freshness === 'FRESH' ? t(`dashsrc.${f.source}` as Key) : `${t(`dashsrc.${f.source}` as Key)} · ${t(`dashf.${f.freshness}` as Key)}`} /></li>;
+      })}
+    </ul>
+  );
+}
+
 /** What every aggregate on this page covers: scope, period, freshness and completeness (missing is never shown as zero). */
 function MetaStrip({ d }: { d: Dash }) {
   const { t, lang } = useSession();
@@ -62,12 +79,13 @@ export function DashboardWorkspace() {
   return (
     <Page areaKey="dashboard" kind="workspace" title={t('nav.dashboard')} description={t('desc.dashboard')}>
       <Async load={d}>{(x) => (<>
+        {(x.feeds ?? []).some((f) => f.freshness !== 'FRESH') && <Notice kind="warning" role="status">{t('dashStaleWarning')}</Notice>}
+        <Section title={t('dashFigures')}><FigureTiles figures={x.figures ?? []} /><p className="muted">{t('dashAsOf', { when: when(x.generatedAt, lang) })}</p></Section>
+        <DashboardExplore />
+        <Section title={t('dashFeeds')}><Feeds feeds={x.feeds ?? []} />
         <MetaStrip d={x} />
         <Notice kind="info" role="note">{t('dashAggregateNote', { n: String(x.smallCellThreshold) })}</Notice>
-        {(x.feeds ?? []).some((f) => f.freshness !== 'FRESH') && <Notice kind="warning" role="status">{t('dashStaleWarning')}</Notice>}
-        <Section title={t('dashFigures')}><Figures figures={x.figures ?? []} /><p className="muted">{t('dashAsOf', { when: when(x.generatedAt, lang) })}</p></Section>
-        <DashboardExplore />
-        <Section title={t('dashFeeds')}><Feeds feeds={x.feeds ?? []} /></Section>
+        </Section>
         <Section title={t('dashQueues')}>
           {can('dashboard.snapshot.generate') || can('reports.facility-performance.read') || can('surveillance.notifications.read') ? <ul className="queue-list">
             {can('dashboard.snapshot.generate') && <li><Link to={paths.area('dashboard') + '/reports'}>{t('dashQueueSnapshots')}<ArrowRight size={16} aria-hidden="true" focusable="false" /></Link></li>}

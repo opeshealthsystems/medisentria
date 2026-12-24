@@ -17,6 +17,7 @@ import { CaseMessageSection, FollowUpPanel } from './caseMessages';
 import { CorrectionPanel, CorrectionSection } from './notificationCorrections';
 import { reasonText } from '../codes';
 import { NotificationIntake } from './notificationIntake';
+import { conditionText, refText, today } from '../format';
 
 interface Signal { signalId: string; evidenceRef: string; sourceVersion: string; patientLink: string; codeSystem: string; codeVersion: string; conditionCode: string; eventTime: string;
   state: string; classification: string | null; reasonCode: string | null; ingestedBy: string; ingestedAt: string; notificationId: string | null; notificationState: string | null; episodeId: string | null }
@@ -72,7 +73,7 @@ export function CasesWorkspace() {
             <Field label={t('sigCodeVersion')}>{(id) => <input id={id} value={f.codeVersion} onChange={set('codeVersion')} required />}</Field>
             <Field label={t('sigCondition')}>{(id) => <input id={id} value={f.conditionCode} onChange={set('conditionCode')} required />}</Field>
             <Field label={t('sigEventTime')}>{(id) => <input id={id} type="datetime-local" value={f.eventTime} onChange={set('eventTime')} required />}</Field>
-            <Field label={t('sigOnset')}>{(id) => <input id={id} type="date" max={new Date().toISOString().slice(0, 10)} value={f.onsetDate} onChange={set('onsetDate')} />}</Field>
+            <Field label={t('sigOnset')}>{(id) => <input id={id} type="date" max={today()} value={f.onsetDate} onChange={set('onsetDate')} />}</Field>
           </Form>
           {ingest.status}
         </Section>
@@ -81,7 +82,7 @@ export function CasesWorkspace() {
         <ListFilters filters={filters} statusLabel={t('sigFilter')} statusText={(s) => (s === 'RETRACTED' ? t('sigDiscarded') : label(STATE_LABELS, s, lang))} searchLabel={t('lfSearchSignals')} dateHint={t('lfDateEvent')} />
         <Async load={signals}>{(rows) => rows.length === 0 && filters.active ? <p className="muted">{t('filterNoMatch')}</p> : (
           <Table caption={t('sigList')} head={[t('sigCondition'), t('status'), t('sigEventTime'), t('sigIngested'), t('actions')]}
-            rows={rows.map((s) => [s.conditionCode, <Badge key="b" state={s.state} />, when(s.eventTime, lang), when(s.ingestedAt, lang),
+            rows={rows.map((s) => [conditionText(s.conditionCode, lang), <Badge key="b" state={s.state} />, when(s.eventTime, lang), when(s.ingestedAt, lang),
               <Link key={s.signalId} className="btn small" to={paths.record('surveillanceCases', s.signalId)}>{t('openRecord')}</Link>])} paged />
         )}</Async>
         <Pager list={signals} count={signals.data?.length ?? 0} />
@@ -96,7 +97,7 @@ export function CasesWorkspace() {
 }
 
 function PolicySection({ policies }: { policies: PagedList<Policy> }) {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const propose = useAction();
   const decide = useAction();
   const key = useRequestKey();
@@ -127,7 +128,7 @@ function PolicySection({ policies }: { policies: PagedList<Policy> }) {
       {can('surveillance.cases.policies.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={policies}>{(rows) => (
         <Table paged caption={t('polTitle')} head={[t('polCondition'), t('polVersion'), t('polRuleVersion'), t('polCriteria'), t('polHours'), t('polLegal'), t('status'), t('actions')]}
-          rows={rows.map((p) => [p.diseaseCode, `${p.codeSystem} ${p.codeVersion}`,
+          rows={rows.map((p) => [conditionText(p.diseaseCode, lang), `${p.codeSystem} ${p.codeVersion}`,
             <span key="v">{`v${p.definitionVersion}`}{p.effective ? <> <strong>{t('polInForce')}</strong></> : p.state === 'APPROVED' ? <span className="muted"> {t('polSuperseded')}</span> : null}</span>,
             p.criteria ?? '', String(p.notifyWithinHours), p.legalBasis, <Badge key="b" state={p.state} />,
             p.state === 'PROPOSED' && can('surveillance.cases.policies.decide')
@@ -161,10 +162,10 @@ export function CasesRecord({ id }: { id?: string }) {
     if (r) { key.done(); nav(paths.record('surveillanceNotifications', r.notificationId)); }
   };
   return (
-    <Page areaKey="surveillanceCases" kind="record" title={t('recordTitle', { area: t('nav.surveillanceCases') })} recordLabel={v?.conditionCode}>
+    <Page areaKey="surveillanceCases" kind="record" title={t('recordTitle', { area: t('nav.surveillanceCases') })} recordLabel={v ? conditionText(v.conditionCode, lang) : undefined}>
       <Async load={sig}>{() => null}</Async>
       {v && (
-        <Section title={v.conditionCode}>
+        <Section title={conditionText(v.conditionCode, lang)}>
           <dl className="facts">
             <dt>{t('status')}</dt><dd><Badge state={v.state} /></dd>
             <dt>{t('sigClassification')}</dt><dd>{v.classification ? label(STATE_LABELS, v.classification, lang) : '—'}</dd>
@@ -416,7 +417,7 @@ function EpisodeRegister() {
       <Async load={list}>{(shown) => {
         return shown.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'none')}</p> : (
           <Table paged caption={t('epRegister')} head={[t('epCondition'), t('epPatient'), t('epSignals'), t('epEffective'), t('actions')]} numeric={[2]}
-            rows={shown.map((e) => [e.conditionCode, e.patientLink, String((e.signalIds ?? []).length),
+            rows={shown.map((e) => [conditionText(e.conditionCode, lang), e.patientLink, String((e.signalIds ?? []).length),
               <span key="c">{e.effectiveClassification ? label(STATE_LABELS, e.effectiveClassification, lang) : t('repNoData')}{e.correctedClassification ? ` (${t('epCorrected')})` : ''}</span>,
               <Link key={e.episodeId} className="btn small" to={episodePath(e.episodeId)}>{t('epOpen')}</Link>])} />);
       }}</Async>
@@ -431,7 +432,7 @@ function EpisodeDetail({ id }: { id: string }) {
     if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return DENIED; throw e; }), [id]);
   return (
     <Async load={ep}>{(e) => e === DENIED ? null : (
-      <Section title={`${t('epTitle')} · ${e.conditionCode}`}>
+      <Section title={`${t('epTitle')} · ${conditionText(e.conditionCode, lang)}`}>
         <dl className="facts">
           <dt>{t('epCondition')}</dt><dd>{e.conditionCode}{e.codeSystem ? ` (${e.codeSystem} ${e.codeVersion ?? ''})` : ''}</dd>
           <dt>{t('epPatient')}</dt><dd>{e.patientLink}</dd>
@@ -482,13 +483,13 @@ function EvidenceSnapshotSection() {
 }
 
 // ---------------------------------------------------------------- overview
-interface WorkItem { kind: 'NOTIFICATION' | 'FACILITY_REPORT'; id: string; facilityRef: string; officialCode: string | null; recipientRef: string | null; period: string | null; deadline: string; overdue: boolean }
-interface Sources { asOf: string; activeFacilities: number; neverSent: number; withReportsOverdue: number; withGaps: number; gaps: { facilityRef: string; officialCode: string | null; lastSignalAt: string | null; reportsOverdue: number }[] }
+interface WorkItem { kind: 'NOTIFICATION' | 'FACILITY_REPORT'; id: string; facilityRef: string; officialCode: string | null; facilityName?: string | null; recipientRef: string | null; period: string | null; deadline: string; overdue: boolean }
+interface Sources { asOf: string; activeFacilities: number; neverSent: number; withReportsOverdue: number; withGaps: number; gaps: { facilityRef: string; officialCode: string | null; facilityName?: string | null; lastSignalAt: string | null; reportsOverdue: number }[] }
 
 /** Open notifications and owed facility reports, nearest deadline first; each opens its own record where the person may read it. */
 function DeadlineSection() {
   const { t, lang, can } = useSession();
-  const list = usePagedList<WorkItem>(`${S}/work`, 50);
+  const list = usePagedList<WorkItem>(`${S}/work`, 10);
   const open = (w: WorkItem) => {
     if (w.kind === 'NOTIFICATION') return can('surveillance.notifications.read') ? paths.record('surveillanceNotifications', w.id) : null;
     return can('reports.facility-performance.read') ? paths.record('reportsFacilityPerformance', w.id) : null;
@@ -497,7 +498,7 @@ function DeadlineSection() {
     <Section title={t('ovDeadlines')}>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('ovNoDeadlines')}</p> : (
         <Table caption={t('ovDeadlines')} head={[t('ovWork'), t('ovFacility'), t('notDeadline'), t('actions')]}
-          rows={rows.map((w) => { const to = open(w); return [w.kind === 'NOTIFICATION' ? `${t('ovNotification')}: ${w.recipientRef ?? ''}` : `${t('ovReport')}: ${w.period ?? ''}`, w.officialCode ?? '—',
+          rows={rows.map((w) => { const to = open(w); return [w.kind === 'NOTIFICATION' ? `${t('ovNotification')}: ${refText(w.recipientRef)}` : `${t('ovReport')}: ${w.period ?? ''}`, w.facilityName ?? w.officialCode ?? '—',
             <span key="d">{when(w.deadline, lang)} {w.overdue && <StatusBadge text={t('notOverdue')} tone="danger" />}</span>, to ? <Link key={w.id} className="btn small" to={to}>{t('openRecord')}</Link> : '—']; })} paged />
       )}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />
@@ -516,7 +517,7 @@ function SourceSection() {
         {r.activeFacilities === 0 ? <p className="muted">{t('ovNoFacilities')}</p> : r.withGaps === 0 ? <p className="muted">{t('ovNoGaps')}</p> : <>
           <Notice kind="warning">{t('ovMissingNote')}</Notice>
           <Table caption={t('ovSources')} head={[t('ovFacility'), t('ovLastSignal'), t('ovReportsLate')]}
-            rows={r.gaps.map((g) => [g.officialCode ?? '—', g.lastSignalAt ? when(g.lastSignalAt, lang) : <StatusBadge key="n" text={t('ovNothing')} tone="warning" />, g.reportsOverdue])} />
+            rows={r.gaps.map((g) => [g.facilityName ?? g.officialCode ?? '—', g.lastSignalAt ? when(g.lastSignalAt, lang) : <StatusBadge key="n" text={t('ovNothing')} tone="warning" />, g.reportsOverdue])} />
           {r.withGaps > r.gaps.length && <p className="muted">{t('ovMoreGaps')} {r.withGaps - r.gaps.length}</p>}
         </>}
         <p className="muted">{t('ovAsOf')} {when(r.asOf, lang)}</p>

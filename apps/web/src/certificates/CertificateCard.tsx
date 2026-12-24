@@ -5,6 +5,7 @@ import { design, type CertificateData } from './designs';
 import { certText, isCertKey, type CertKey } from './text';
 import { CertificateSeal } from './CertificateSeal';
 import './certificate.css';
+import { loc } from '../format';
 
 /** The platform's mark, in the middle of the large code. Error correction Q leaves room for it; the browser test scans the rendered picture. */
 export function QrCode({ text, size, logo = true, label }: { text: string; size: number; logo?: boolean; label: string }) {
@@ -31,7 +32,7 @@ export function Germ({ k, ink, size }: { k: GermKey; ink: string; size: number }
 function LiveSeal({ c, lang }: { c: CertificateData; lang: string }) {
   const [now, setNow] = useState(() => new Date()), d = design(c.diseaseCode);
   useEffect(() => { const h = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(h); }, []);
-  return <><CertificateSeal ink={d.ink} paper={d.paper} lang={lang} number={c.number} fingerprint={c.fingerprint} live /><p className="cert-live"><span>{certText(lang, 'liveNow')}</span><b className="cert-num">{now.toLocaleTimeString(lang === 'fr' ? 'fr-FR' : 'en-GB')}</b></p></>;
+  return <><CertificateSeal ink={d.ink} paper={d.paper} lang={lang} number={c.number} fingerprint={c.fingerprint} live /><p className="cert-live"><span>{certText(lang, 'liveNow')}</span><b className="cert-num">{now.toLocaleTimeString(loc(lang))}</b></p></>;
 }
 
 const TINY = 'MEDISENTRIA TEST CERTIFICATE NOT VALID FOR TRAVEL ';

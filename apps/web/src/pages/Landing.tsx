@@ -17,6 +17,7 @@ import { SignInLink } from '../components/SignInLink';
 import { AREAS, GROUP_ORDER, PUBLIC_PATHS, type AreaKey } from '../routes';
 import { getConfig } from '../runtimeConfig';
 import { useSession } from '../session';
+import { loc } from '../format';
 
 const FIGURES = [FigEarly, FigPicture, FigProgrammes, FigRecords] as const;
 const PROGRAMMES: readonly AreaKey[] = ['programmesMalaria', 'programmesHiv', 'programmesTuberculosis', 'programmesImmunisation', 'programmesMaternal', 'programmesChildHealth', 'programmesNcd', 'programmesNtd'];
@@ -38,7 +39,7 @@ export function Landing(): ReactElement {
   const { lang, t } = useSession();
   const counts = useCounts();
   const demo = getConfig().demoUrl !== '';
-  const n = (v: number) => v.toLocaleString(lang);
+  const n = (v: number) => v.toLocaleString(loc(lang));
   usePublicTitle(`${l('hero.titleA')}${l('hero.titleEm')}${l('hero.titleB')}`);
   const k = (key: string) => key as LandingKey;
   const { hash } = useLocation();

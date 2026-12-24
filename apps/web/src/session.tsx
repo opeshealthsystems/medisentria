@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, ApiError, decodeSubject, getToken, onSessionExpired, setToken } from './api';
+import { api, ApiError, decodeName, decodeSubject, getToken, onSessionExpired, setToken } from './api';
 import { endProviderSession, oidcConfigured } from './oidc';
 import { SIGN_IN_PATH } from './routes';
 import { getConfig } from './runtimeConfig';
@@ -13,7 +13,7 @@ interface Session {
   /** The installation's country and data controller. */
   profile: CountryProfile;
   lang: Lang; setLang: (l: Lang) => void; t: (k: Key, v?: Record<string, string | number>) => string;
-  token: string | null; subject: string | null; roles: string[]; capabilities: string[]; ready: boolean; unreachable: boolean; can: (key: string) => boolean;
+  token: string | null; subject: string | null; /** What to call the person on screen: their name, or the account when the provider gives none. */ displayName: string; roles: string[]; capabilities: string[]; ready: boolean; unreachable: boolean; can: (key: string) => boolean;
   signIn: (token: string) => boolean; signOut: () => void;
   /** True after an explicit sign-out: the shell then goes to sign-in without a returnTo. */
   signedOut: boolean;
@@ -73,7 +73,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [token]);
 
   const value = useMemo<Session>(() => ({
-    lang, setLang, t: (k, v) => translate(lang, k, { country: lang === 'fr' ? profile.countryNameFr : profile.countryNameEn, timezone: profile.timezone, currency: profile.currency, ...v }), profile, token, subject: token ? decodeSubject(token) : null, roles, capabilities, ready, unreachable, can: (k) => capabilities.includes(k),
+    lang, setLang, t: (k, v) => translate(lang, k, { country: lang === 'fr' ? profile.countryNameFr : profile.countryNameEn, timezone: profile.timezone, currency: profile.currency, ...v }), profile, token, subject: token ? decodeSubject(token) : null, displayName: decodeName(token) ?? (token ? decodeSubject(token) : null) ?? '', roles, capabilities, ready, unreachable, can: (k) => capabilities.includes(k),
     signIn: (raw) => {
       const clean = raw.trim();
       if (!decodeSubject(clean)) return false;

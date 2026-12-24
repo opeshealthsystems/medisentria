@@ -17,7 +17,7 @@ test.describe('content and behaviour', () => {
   test('officer sees the pattern home: welcome, three actions, alert, figures, queue, attention, recent', async ({ page }) => {
     await open(page);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('My work');
-    await expect(page.getByText('Welcome back,')).toBeVisible();
+    await expect(page.getByText('Welcome back,')).toHaveCount(0); // content first: no welcome block
     await expect(page.getByRole('link', { name: 'Review next signal' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open case register' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Weekly report' })).toBeVisible();
@@ -119,7 +119,7 @@ test.describe('language and codes', () => {
   test('French is complete: no raw keys, translated headings and statuses', async ({ page }) => {
     await open(page, { lang: 'fr' });
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mon travail');
-    await expect(page.getByText('Bon retour,')).toBeVisible();
+    await expect(page.getByText('Bon retour,')).toHaveCount(0);
     await expect(page.getByRole('tab', { name: /En attente/ })).toBeVisible();
     const body = await page.locator('body').innerText();
     expect(body).not.toMatch(/\bmw[A-Z][A-Za-z.]+\b|nav\.myWork|desc\.myWork/);

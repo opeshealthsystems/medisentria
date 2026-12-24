@@ -9,6 +9,7 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { loc } from '../format';
 
 interface Mon { monitoringId: string; runId: string; actuals: number[]; mae: number; intervalCoverage: number; toleranceMae: number; exceedsTolerance: boolean; recordedBy: string; recordedAt: string }
 interface Model { modelId: string; modelKey: string; modelVersion: string; indicatorKey: string; seasonLength: number; maxHorizon: number; purpose: string; inputs: string; assumptions: string; knownLimits: string;
@@ -28,7 +29,7 @@ const KEYS = ['SURVEILLANCE_SIGNALS_CLASSIFIED', 'SURVEILLANCE_NOTIFICATIONS_ON_
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 type T = ReturnType<typeof useSession>['t'];
 const tone = (s: string) => (s === 'APPROVED' ? 'success' : s === 'REJECTED' ? 'danger' : s === 'SUSPENDED' ? 'warning' : 'neutral') as 'success' | 'danger' | 'warning' | 'neutral';
-const day = (iso: string, lang: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(lang, { timeZone: 'UTC' });
+const day = (iso: string, lang: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(loc(lang), { timeZone: 'UTC' });
 const indicator = (t: T, k: string) => t(`fcind.${k}` as Key);
 
 function Disclaimer() { const { t } = useSession(); return <Notice kind="warning" role="note">{t('fcDisclaimer')}</Notice>; }

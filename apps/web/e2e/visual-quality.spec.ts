@@ -30,7 +30,7 @@ async function audit(page: Page) {
         const s = getComputedStyle(el);
         if (s.fill !== 'none' && s.fill !== 'rgba(0, 0, 0, 0)') out.filledStroke.push(`${who(el)} fill ${s.fill}`);
         const fg = rgb(s.stroke === 'none' || s.stroke.startsWith('url') ? s.color : s.stroke) ?? rgb(s.color);
-        if (fg) { const bg = bgOf(el); const a = lum(fg), b = lum(bg); const cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); if (cr < 3) out.lowContrast.push(`${who(el)} icon ${cr.toFixed(2)}:1`); }
+        if (fg) { const bg = bgOf(el); const a = lum(fg), b = lum(bg); const cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); if (cr < 3) out.lowContrast.push(`${who(el)} ${el.getAttribute("class")} in ${el.parentElement ? who(el.parentElement) : ""} icon ${cr.toFixed(2)}:1`); }
       }
     }
     for (const el of document.querySelectorAll('img')) {
@@ -41,7 +41,8 @@ async function audit(page: Page) {
       if (!visible(el) || inScene(el)) continue;
       const s = getComputedStyle(el);
       if (el instanceof HTMLElement && (s.overflow === 'hidden' || s.overflowX === 'hidden' || s.textOverflow === 'ellipsis') && el.clientWidth > 2 && el.scrollWidth > el.clientWidth + 1 && (el.textContent ?? '').trim().length > 0 && el.children.length === 0) out.clipped.push(`${who(el)} "${(el.textContent ?? '').trim().slice(0, 30)}"`);
-      if (s.boxShadow !== 'none' && !el.closest('[role="menu"], [role="listbox"], [role="dialog"], .mc-pop, .mc-menu, .mc-popover')) out.glow.push(`${who(el)} shadow`);
+      if (s.boxShadow !== 'none') out.glow.push(`${who(el)} shadow`);
+      if (el.closest('.mc') && s.animationName !== 'none' && s.animationIterationCount.includes('infinite')) out.glow.push(`${who(el)} pulses`);
       if (s.textShadow !== 'none') out.glow.push(`${who(el)} text-shadow`);
       if (s.filter && s.filter !== 'none') out.glow.push(`${who(el)} filter`);
       if (s.backgroundImage.includes('gradient')) out.glow.push(`${who(el)} gradient`);

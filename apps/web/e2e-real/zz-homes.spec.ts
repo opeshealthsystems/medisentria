@@ -16,7 +16,7 @@ for (const [home, user, heading] of [
 ] as const) {
   test(`${home} shows real figures with no failed call`, async ({ browser }) => {
     const page = await asUser(browser, user, home);
-    await expect(heading ? page.getByRole('heading', { level: 1, name: heading }) : page.locator('.mw-hero')).toBeVisible();
+    await expect(heading ? page.getByRole('heading', { level: 1, name: heading }) : page.locator('.mw-head')).toBeVisible();
     await page.waitForLoadState('networkidle');
     // A midwife holds maternal health only: the home says so for the other sections rather than showing zero.
     if (home === '/my-clinic') await expect(page.getByRole('link', { name: 'Open maternal health' })).toBeVisible();

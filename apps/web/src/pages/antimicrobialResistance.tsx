@@ -9,6 +9,7 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ExportCsv } from '../components/ExportCsv';
+import { today } from '../format';
 
 interface Observation {
   observationId: string; labResultId: string; isolateRef: string; organismCode: string; antimicrobialCode: string; method: string | null; breakpointVersion: string | null; interpretation: string;
@@ -30,7 +31,7 @@ const SCOPE_RE = `scope:national|facility:${UUID_RE}`;
 const tone = (s: string) => (s === 'VALIDATED' || s === 'APPROVED' ? 'success' : s === 'QUARANTINED' || s === 'RETURNED' ? 'warning' : s === 'REJECTED' ? 'danger' : 'info') as 'success' | 'warning' | 'danger' | 'info';
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`amrs.${s}` as Key)} tone={tone(s)} />; }
 const pct = (v: number | null) => (v === null ? '—' : `${v} %`);
-const thisMonth = () => new Date().toISOString().slice(0, 7);
+const thisMonth = () => today().slice(0, 7);
 
 export function AntimicrobialResistanceWorkspace() {
   const { t, lang, can } = useSession();
@@ -39,7 +40,7 @@ export function AntimicrobialResistanceWorkspace() {
   const [filter, setFilter] = useState({ period: thisMonth(), status: '', search: '' });
   const list = usePagedList<Observation>(`${A}/observations?period=${encodeURIComponent(filter.period)}${filter.status ? `&state=${filter.status}` : ''}`);
   const recv = useAction();
-  const [f, setF] = useState({ labResultId: '', isolateRef: '', organismCode: '', antimicrobialCode: '', method: '', breakpointVersion: '', interpretation: 'R', collectedOn: new Date().toISOString().slice(0, 10), facilityRef: '' });
+  const [f, setF] = useState({ labResultId: '', isolateRef: '', organismCode: '', antimicrobialCode: '', method: '', breakpointVersion: '', interpretation: 'R', collectedOn: today(), facilityRef: '' });
   const doReceive = async () => {
     const observationId = key.forContent(f);
     const v = await recv.run(() => api<Observation>('POST', `${A}/observations`, { observationId, ...f, method: f.method || null, breakpointVersion: f.breakpointVersion || null, facilityRef: f.facilityRef || null }));

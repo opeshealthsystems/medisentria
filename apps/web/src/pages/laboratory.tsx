@@ -8,6 +8,7 @@ import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { today } from '../format';
 
 interface Result { resultId: string; specimenRef: string; testCode: string; systemUri: string; methodCode: string; resultValue: string; interpretation: string; resultKind: string; sourceVersion: number; state: string; reasonCode: string | null; effective: boolean; confirmsCase: boolean; supersededByVersion: number | null; episodeId: string | null; linkStillConfirms: boolean; receivedBy: string; verifiedBy: string | null; receivedAt: string; verifiedAt: string | null }
 interface Denominator { denominatorId: string; testCode: string; period: string; testsPerformed: number; basisRef: string; state: string; proposedBy: string }
@@ -19,7 +20,7 @@ type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const sTone = (s: string) => (s === 'VERIFIED' ? 'success' : s === 'REJECTED' || s === 'WITHDRAWN' ? 'danger' : s === 'SUPERSEDED' ? 'warning' : 'info') as 'success' | 'danger' | 'warning' | 'info';
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`lbs.${s}` as Key)} tone={sTone(s)} />; }
 const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
-const thisMonth = () => new Date().toISOString().slice(0, 7);
+const thisMonth = () => today().slice(0, 7);
 
 export function LaboratoryWorkspace() {
   const { t, can } = useSession();

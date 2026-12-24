@@ -445,12 +445,13 @@ public final class Capabilities {
 
     public static List<String> effective(Gate gate, Principal p) {
         List<String> keys = new ArrayList<>();
+        Gate.Held held = gate.held(p); // read once: this list is asked for on every page load
+        boolean steppedUp = p.hasStepUp(java.time.Instant.now());
         ALL.forEach((key, requirement) -> {
-            boolean held = FACILITY_SCOPED.contains(key) ? gate.canScoped(p, requirement) : gate.can(p, requirement);
-            if (held || (facilityScoped(key) && !gate.heldScopes(p, requirement).isEmpty()
-                    && (!requirement.stepUp() || p.hasStepUp(java.time.Instant.now())))) keys.add(key);
+            boolean has = FACILITY_SCOPED.contains(key) ? held.canScoped(requirement) : held.can(requirement);
+            if (has || (facilityScoped(key) && !held.scopesFor(requirement).isEmpty() && (!requirement.stepUp() || steppedUp))) keys.add(key);
         });
-        com.opeshealth.medisentria.reporting.AreaDashboardService.capabilities(gate, p).forEach((k) -> { if (!keys.contains(k)) keys.add(k); });
+        com.opeshealth.medisentria.reporting.AreaDashboardService.capabilities(held).forEach((k) -> { if (!keys.contains(k)) keys.add(k); });
         return keys;
     }
 

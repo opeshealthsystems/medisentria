@@ -23,6 +23,16 @@ token="$(token_for national.synthetic)"
 board="$(curl -sk -b "$jar" -H "Authorization: Bearer $token" "$url/api/v1/dashboard/explore?programme=MALARIA")"
 check "an invented user sees twelve months of invented malaria figures" "$(printf %s "$board" | grep -c '"key":"MALARIA_CONFIRMED_CASES","source":"MALARIA","freshness":"FRESH","total":{"value":[1-9]')" 1
 for list in access/grants audit/coverage; do check "a role without permission is refused, and the refusal is recorded: $list" "$(code -b "$jar" -H "Authorization: Bearer $token" "$url/api/v1/foundation/$list")" 403; done
+# The people of the sign-in page and the figures behind their dashboards.
+page="$(curl -sk -b "$jar" "$url/synthetic/authorize?client_id=medisentria-web&response_type=code&code_challenge_method=S256&code_challenge=$challenge&redirect_uri=$url/auth/callback")"
+check "the page to choose an account names the invented people" "$(printf %s "$page" | grep -c 'Dr Grace Ekani')" 1
+region="$(token_for samuel.ondoa)"; view="$(curl -sk -b "$jar" -H "Authorization: Bearer $region" "$url/api/v1/dashboard/region")"
+check "a regional manager sees the region by name" "$(printf %s "$view" | grep -c '"areaName":"Savannah region"')" 1
+check "every source of the regional dashboard has data" "$(printf %s "$view" | grep -c '"freshness":"NO_DATA"')" 0
+check "the region has twelve months of figures" "$(curl -sk -b "$jar" -H "Authorization: Bearer $region" "$url/api/v1/dashboard/trends?level=REGION&area=SYN-DASH-R1" | grep -o '"month":' | wc -l | awk '{print ($1 >= 48)}')" 1
+check "another region is refused" "$(code -b "$jar" -H "Authorization: Bearer $region" "$url/api/v1/dashboard/trends?level=REGION&area=SYN-DASH-R2")" 403
+script="$(curl -sk -b "$jar" "$url/" | sed -n 's/.*src="\(\/assets\/[^"]*\.js\)".*/\1/p' | head -1)"
+check "pages are sent compressed and kept by the browser" "$(curl -sk -b "$jar" -H 'Accept-Encoding: gzip' -D - -o /dev/null "$url$script" | grep -icE '^(content-encoding: gzip|cache-control: public, max-age=31536000)')" 2
 check "an unsigned caller is refused" "$(code -b "$jar" "$url/api/v1/dashboard/explore")" 401
 # A vaccination certificate: issued, checked by number, still genuine after a restart, cancelled. A dose given three days ago does not count yet.
 epi="$(token_for epi.synthetic)"; certs="$url/api/v1/programmes/vaccination-certificates"
@@ -53,4 +63,13 @@ check "a second copy finds history intact" "$(./audit-copy.sh "$copy" >/dev/null
 docker exec "$DB_CONTAINER" psql -U postgres -d medisentria -q -c "alter table audit_event disable trigger user; update audit_event set hash=repeat('0',64) where seq=(select max(seq) from audit_event); alter table audit_event enable trigger user;"
 check "a rewritten event raises the alarm" "$(./audit-copy.sh "$copy" 2>&1 >/dev/null | grep -c 'changed or missing')" 1
 rm -rf "$copy"
+./demo.sh open >/dev/null; for _ in $(seq 1 20); do [ "$(code "$url/sign-in")" != 200 ] || break; sleep 1; done
+check "the owner can open it to everyone" "$(code "$url/sign-in") $(curl -sk "$url/sign-in" | grep -c 'Demonstration only') $(code "$url/api/v1/dashboard/explore")" "200 1 401"
+./demo.sh close >/dev/null; for _ in $(seq 1 20); do [ "$(code "$url/sign-in")" != 403 ] || break; sleep 1; done
+check "and close it again" "$(code "$url/sign-in") $(code -b "$jar" "$url/sign-in")" "403 200"
+# An update that loads the invented data again keeps the link and forgets what visitors entered.
+was="$(./demo.sh link)"; ./demo.sh refresh >/dev/null
+check "a refresh keeps the access link" "$(./demo.sh link)" "$was"
+check "the old visitors still get in" "$(code -b "$jar" "$url/sign-in")" 200
+check "the certificate issued before the refresh is gone" "$(state "$one")" '{"state":"UNKNOWN"}'
 echo "DEMONSTRATION VERIFIED"

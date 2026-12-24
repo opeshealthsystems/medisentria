@@ -62,8 +62,6 @@
   --layer-base: 0; --layer-sticky: 10; --layer-menu: 30; --layer-bar: 40; --layer-drawer-backdrop: 45; --layer-drawer: 50;
   --layer-modal-backdrop: 60; --layer-modal: 70; --layer-toast: 80; --layer-tooltip: 85; --layer-skip: 90;
   --z-sticky: var(--layer-sticky); --z-dropdown: var(--layer-menu); --z-overlay: var(--layer-drawer-backdrop); --z-dialog: var(--layer-modal); --z-toast: var(--layer-toast);
-  /* The one permitted shadow: menus and popovers that float over the page. Never on cards, buttons, badges or dialogs. */
-  --shadow-floating: 0 4px 12px rgba(0, 0, 0, .12);
   /* Breakpoints (media queries repeat them literally): 360 small phone, 600 narrow, 768 tablet, 1024 laptop, 1200 desktop, 1440 wide.
      Acceptance widths: 360, 390, 768, 1024, 1280, 1440. */
 }

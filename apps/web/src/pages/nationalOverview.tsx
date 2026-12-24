@@ -8,6 +8,8 @@ import type { Key } from '../i18n';
 import { allowed, AREAS, paths, type AreaKey } from '../routes';
 import { useSession } from '../session';
 import './homes.css';
+import { loc } from '../format';
+import { About } from '../components/ui';
 
 /** Shapes of the existing server replies: /dashboard/region (pages/dashboards.tsx), the outbreak report and the emergency report. */
 interface Figure { key: string; value: number | null; status: string; source: string; freshness: string }
@@ -23,7 +25,7 @@ const asObject = <T,>(d: unknown): T | null => (d && typeof d === 'object' && !A
 /** A number only when the server returned one and says it is OK; every other state is a word, never a zero. */
 function FigureValue({ f, lang, t }: { f: Figure; lang: string; t: (k: Key) => string }) {
   if (f.status === 'OK' && f.value !== null) {
-    return <>{PERCENT.has(f.key) ? `${(f.value / 10).toLocaleString(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %` : f.value.toLocaleString(lang)}</>;
+    return <>{PERCENT.has(f.key) ? `${(f.value / 10).toLocaleString(loc(lang), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %` : f.value.toLocaleString(loc(lang))}</>;
   }
   return <NotAvailable>{t(`areas.${f.status}` as Key)}</NotAvailable>;
 }
@@ -93,7 +95,7 @@ export function NationalOverview() {
   return (
     <div className="mw">
       <header className="mw-head">
-        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.nationalOverview')}</h1><p className="mc-muted mw-lead">{t('desc.nationalOverview')}</p></div>
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.nationalOverview')}</h1><About text={t('desc.nationalOverview')} /></div>
         <div className="mw-tools"><button type="button" className="mc-btn" onClick={refresh}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
       </header>
 
@@ -126,7 +128,7 @@ export function NationalOverview() {
                     <select id="nv-area" value={areaPick || (view.areaCode ?? '')} onChange={(e) => setAreaPick(e.target.value)}>{view.areas.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}</select>
                   </div>
                 )}
-                <p className="mc-small mc-muted">{t('nvAsOf', { when: new Date(view.generatedAt).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>
+                <p className="mc-small mc-muted">{t('nvAsOf', { when: new Date(view.generatedAt).toLocaleString(loc(lang), { dateStyle: 'medium', timeStyle: 'short' }) })}</p>
               </>
             )}
         </section>

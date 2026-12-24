@@ -185,7 +185,8 @@
   .mw-kpi { grid-template-columns: auto 1fr auto; } .mw-kpi .mw-kpi-body { grid-column: 1 / -1; grid-row: 2; } .mw-kpi .mw-kpi-go { grid-column: 3; grid-row: 1; }
   .mw-table, .mw-table tbody, .mw-table tr, .mw-table td { display: block; } .mw-table thead { position: absolute; left: -9999px; }
   .mw-table { border-spacing: 0; }
-  .mw-table tr { background: var(--mc-surface); border: 1.5px solid var(--mc-navy); border-radius: var(--mc-r-card); margin-bottom: var(--mc-s2); padding: var(--mc-s2); }
+  .mw-what { text-align: right; min-width: 0; }
+  .mw-table tr { background: var(--mc-surface); border: 1px solid var(--mc-border); border-radius: var(--mc-r-card); margin-bottom: var(--mc-s2); padding: var(--mc-s2); }
   .mw-table tr.is-urgent { border: 1px solid var(--mc-danger); }
   .mw-table td, .mw-table td:first-child, .mw-table td:last-child { border: 0; border-radius: 0; padding: var(--mc-s1) var(--mc-s2); display: flex; gap: var(--mc-s3); justify-content: space-between; align-items: center; }
   .mw-table td::before { content: attr(data-label); font-weight: 700; color: var(--mc-navy); font-size: .875rem; flex: none; }

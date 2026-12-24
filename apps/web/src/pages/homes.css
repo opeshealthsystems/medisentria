@@ -19,3 +19,4 @@
 .ap-kinds li > * { display: flex; align-items: center; justify-content: space-between; gap: var(--mc-s3); min-height: 52px; padding: var(--mc-s1) var(--mc-s1); color: var(--mc-text); text-decoration: none; }
 .ap-kinds a:hover { background: var(--mc-hover); }
 .ap-kinds li > * > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+@media (min-width: 900px) { .hm-two { columns: 2; column-gap: var(--mc-s6, 24px); display: block; } .hm-two > div { break-inside: avoid; } }

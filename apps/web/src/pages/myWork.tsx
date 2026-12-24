@@ -224,7 +224,7 @@ export function MyWork() {
                         const od = overdueBySignal.has(s.signalId); const nt = notificationOf.get(s.signalId);
                         return (
                           <tr key={s.signalId} className={od || s.notificationState === 'ESCALATED' ? 'is-urgent' : undefined}>
-                            <td data-label={t('mwColCondition')}><strong>{conditionText(s.conditionCode, lang)}</strong><span className="mw-ref" title={s.evidenceRef}>{shortRef(s.evidenceRef)}</span></td>
+                            <td data-label={t('mwColCondition')}><div className="mw-what"><strong>{conditionText(s.conditionCode, lang)}</strong><span className="mw-ref" title={s.evidenceRef}>{shortRef(s.evidenceRef)}</span></div></td>
                             <td data-label={t('mwColReported')}>{new Date(s.eventTime).toLocaleString(loc(lang), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                             <td data-label={t('mwColStatus')}><StatusPill tone={toneOfSignal(s, od)}>{pillText(s, od)}</StatusPill></td>
                             <td data-label={t('mwColAction')}><div className="mw-act">

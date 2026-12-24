@@ -119,3 +119,8 @@
 .trend-grid:has(> :nth-child(4):last-child) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr)); }
 @media (min-width: 1280px) { .dash-headline--five { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .next-step:empty { display: none; }
+@media (max-width: 479px) {
+  .dash-headline:not(.area-strip) .kpi-dot { display: none; }
+  .mc .filter-bar { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767px) { .mc .table-wrap td > * { min-width: 0; } .mc .table-wrap td .badge { white-space: normal; max-width: 100%; } }

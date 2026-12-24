@@ -84,7 +84,7 @@ export function NationalOverview() {
   const indicatorSources = [...bySource.keys()].filter((s) => !REPORTING_SOURCES.includes(s));
   const reportingSources = [...bySource.keys()].filter((s) => REPORTING_SOURCES.includes(s));
   const figureList = (sources: string[]) => (
-    <dl className="hm-rows">
+    <dl className="hm-rows hm-two">
       {sources.flatMap((s) => bySource.get(s) ?? []).map((f) => (
         <div key={f.key}><dt className="mc-small mc-muted">{t(`areafig.${f.key}` as Key)}</dt><dd><FigureValue f={f} lang={lang} t={t as (k: Key) => string} /></dd></div>
       ))}
@@ -129,7 +129,7 @@ export function NationalOverview() {
         <section className="mc-card" aria-labelledby="nv-trend-h"><div className="mc-card-head"><h2 id="nv-trend-h" className="mc-h2">{t('vizTrends')}</h2></div><AreaTrends level="REGION" area={view.areaCode} limit={6} /></section>
       )}
       {canDash && (
-        <div className="hm-grid hm-grid--2">
+        <div className="hm-grid">
           <section className="mc-card" aria-labelledby="nv-ind-h">
             <div className="mc-card-head"><h2 id="nv-ind-h" className="mc-h2">{t('nvIndicators')}</h2></div>
             {dash.error ? <p><NotAvailable>{NA}</NotAvailable></p> : dash.loading || switching ? <Skeleton h={80} />

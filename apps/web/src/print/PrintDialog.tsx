@@ -92,6 +92,10 @@ export function PrintDialog({ entries, areaKey, pageKind, recordId, onClose }: {
     <dialog ref={dialog} className="prn" aria-labelledby={`${id}t`} onClose={onClose}>
       <header className="prn-bar">
         <h2 id={`${id}t`}>{w('title')}</h2>
+        <div className="prn-go">
+          <button type="button" className="btn primary" disabled={!ready} onClick={() => void leave('PRINT')}><Printer size={18} aria-hidden="true" focusable="false" />{w('print')}</button>
+          <button type="button" className="btn" disabled={!ready} onClick={() => void leave('PDF')}><FileText size={18} aria-hidden="true" focusable="false" />{w('pdf')}</button>
+        </div>
         <button type="button" className="btn" onClick={() => dialog.current?.close()}><X size={18} aria-hidden="true" focusable="false" />{w('close')}</button>
       </header>
       <div className="prn-body">
@@ -107,10 +111,6 @@ export function PrintDialog({ entries, areaKey, pageKind, recordId, onClose }: {
           </div>
           {sections.length > 1 && <fieldset className="prn-sections"><legend>{w('sections')}</legend>{sections.map((s) => <label key={s}><input type="checkbox" checked={!hidden.has(s)} onChange={(e) => { const n = new Set(hidden); if (e.target.checked) n.delete(s); else n.add(s); setHidden(n); }} />{s}</label>)}</fieldset>}
           <label className="prn-check"><input type="checkbox" checked={copy} onChange={(e) => setCopy(e.target.checked)} />{w('asCopy')}</label>
-          <div className="prn-go">
-            <button type="button" className="btn primary" disabled={!ready} onClick={() => void leave('PRINT')}><Printer size={18} aria-hidden="true" focusable="false" />{w('print')}</button>
-            <button type="button" className="btn" disabled={!ready} onClick={() => void leave('PDF')}><FileText size={18} aria-hidden="true" focusable="false" />{w('pdf')}</button>
-          </div>
           {data && <div className="prn-go"><h3>{w('dataTitle')}</h3>
             <button type="button" className="btn" disabled={!ready} onClick={() => void leave('CSV')}><Download size={18} aria-hidden="true" focusable="false" />{w('csv')}</button>
             {doc.aggregate && <button type="button" className="btn" disabled={!ready} onClick={() => void leave('FHIR')}><Download size={18} aria-hidden="true" focusable="false" />{w('fhir')}</button>}</div>}
@@ -125,7 +125,7 @@ export function PrintDialog({ entries, areaKey, pageKind, recordId, onClose }: {
             <button type="button" className="btn icon" aria-label={w('zoomIn')} title={w('zoomIn')} disabled={!first} onClick={() => step(0.15)}><Plus size={18} aria-hidden="true" focusable="false" /></button>
             <button type="button" className="btn small" disabled={!first} onClick={() => setZoom(null)}>{w('fit')}</button>
           </div>
-          <div className="prn-view" ref={view} tabIndex={0} role="region" aria-label={w('document')} aria-busy={!first && !error}>
+          <div className="prn-view" ref={view} tabIndex={0} role="region" aria-label={w('preview')} aria-busy={!first && !error}>
             {error ? <div className="prn-none"><p role="alert">{error}</p><button type="button" className="btn" onClick={() => setTick(tick + 1)}>{w('retry')}</button></div>
               : !first ? <p className="prn-none" role="status">{w('loading')}</p>
                 : <ol className="prn-pages">{sheets.map((s, i) => <li key={i} style={{ width: s.w * scale, height: s.h * scale }}><SheetView sheet={s} label={w('pageLabel', { n: String(i + 1), total: String(sheets.length), title: doc?.title ?? '' })} /></li>)}</ol>}

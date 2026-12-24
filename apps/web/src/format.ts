@@ -12,7 +12,7 @@ export function today(days = 0): string {
 const CONDITIONS: Record<string, [string, string]> = {
   A00: ['Cholera', 'Choléra'], A01: ['Typhoid fever', 'Fièvre typhoïde'], A15: ['Tuberculosis', 'Tuberculose'], A16: ['Tuberculosis', 'Tuberculose'], A20: ['Plague', 'Peste'], A22: ['Anthrax', 'Charbon'],
   A33: ['Neonatal tetanus', 'Tétanos néonatal'], A35: ['Tetanus', 'Tétanos'], A36: ['Diphtheria', 'Diphtérie'], A37: ['Whooping cough', 'Coqueluche'], A39: ['Meningococcal disease', 'Infection à méningocoque'],
-  'A41.9': ['Sepsis', 'Sepsis'], A80: ['Poliomyelitis', 'Poliomyélite'], A82: ['Rabies', 'Rage'], A90: ['Dengue', 'Dengue'], A92: ['Mosquito-borne viral fever', 'Fièvre virale transmise par les moustiques'], A95: ['Yellow fever', 'Fièvre jaune'],
+  A41: ['Sepsis', 'Sepsis'], 'A41.9': ['Sepsis', 'Sepsis'], A80: ['Poliomyelitis', 'Poliomyélite'], A82: ['Rabies', 'Rage'], A90: ['Dengue', 'Dengue'], A92: ['Mosquito-borne viral fever', 'Fièvre virale transmise par les moustiques'], A95: ['Yellow fever', 'Fièvre jaune'],
   'A96.2': ['Lassa fever', 'Fièvre de Lassa'], A97: ['Dengue', 'Dengue'], A98: ['Viral haemorrhagic fever', 'Fièvre hémorragique virale'], 'A98.4': ['Ebola disease', 'Maladie à virus Ebola'], B04: ['Mpox', 'Mpox'], B05: ['Measles', 'Rougeole'],
   B50: ['Malaria', 'Paludisme'], B51: ['Malaria (vivax)', 'Paludisme (vivax)'], B54: ['Malaria, unspecified', 'Paludisme, sans précision'], J10: ['Influenza', 'Grippe'], J11: ['Influenza', 'Grippe'], 'U07.1': ['COVID-19', 'COVID-19'],
 };

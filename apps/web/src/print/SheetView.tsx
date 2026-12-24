@@ -8,7 +8,7 @@ function draw(o: Op, i: number) {
     case 't': return <text key={i} x={n(o.x)} y={n(o.y)} fontSize={o.z} fontFamily={`${FAMILY[o.f]}, Inter, sans-serif`} fill={o.c} xmlSpace="preserve" transform={o.rot ? `rotate(${n(o.rot)} ${n(o.x)} ${n(o.y)})` : undefined}>{o.s}</text>;
     case 'r': return <rect key={i} x={n(o.x)} y={n(o.y)} width={n(o.w)} height={n(o.h)} fill={o.c ?? 'none'} stroke={o.sc} strokeWidth={o.sw} strokeDasharray={o.dash} />;
     case 'l': return <line key={i} x1={n(o.x1)} y1={n(o.y1)} x2={n(o.x2)} y2={n(o.y2)} stroke={o.c} strokeWidth={o.sw} />;
-    case 'p': return <path key={i} d={o.d} transform={`translate(${n(o.x)} ${n(o.y)}) scale(${o.z})`} fill={o.c ?? 'none'} stroke={o.sc} strokeWidth={o.sw} strokeLinecap="round" strokeLinejoin="round" shapeRendering={o.d.length > 4000 && o.c === '#08202B' ? 'crispEdges' : undefined} />;
+    case 'p': return <path key={i} d={o.d} transform={`translate(${n(o.x)} ${n(o.y)}) scale(${o.z})`} fill={o.c ?? 'none'} stroke={o.sc} strokeWidth={o.sw} strokeLinecap="round" strokeLinejoin="round" shapeRendering={o.crisp ? 'crispEdges' : undefined} />;
     case 'seal': return <g key={i} transform={`translate(${n(o.x)} ${n(o.y)}) scale(${o.size / 600})`}>{sealParts(o.ink).map((s, j) => <path key={j} d={s.d} fill={s.c ?? 'none'} stroke={s.sc} strokeWidth={s.sw} strokeLinecap="round" strokeLinejoin="round" />)}</g>;
   }
 }

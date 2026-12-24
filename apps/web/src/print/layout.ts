@@ -12,7 +12,7 @@ export type Op =
   | { k: 't'; x: number; y: number; s: string; z: number; f: Face; c: string; rot?: number }
   | { k: 'r'; x: number; y: number; w: number; h: number; c?: string; sc?: string; sw?: number; dash?: number }
   | { k: 'l'; x1: number; y1: number; x2: number; y2: number; c: string; sw: number }
-  | { k: 'p'; d: string; x: number; y: number; z: number; c?: string; sc?: string; sw?: number; even?: boolean }
+  | { k: 'p'; d: string; x: number; y: number; z: number; c?: string; sc?: string; sw?: number; /** Square modules: no smoothing. */ crisp?: boolean }
   | { k: 'seal'; x: number; y: number; size: number; ink: 'official' | 'faint' };
 export interface Sheet { w: number; h: number; back: Op[]; ops: Op[] }
 
@@ -160,7 +160,9 @@ export function layout(doc: Doc, paper: Paper, fonts: Fonts): Sheet[] {
 
   // ------------------------------------------------------------- blocks
   const figures = (b: Extract<Block, { type: 'figures' }>) => {
-    const n = b.items.length, most = paper.landscape ? 6 : 4, cols = n <= most ? Math.max(n, 3) : n % most === 0 || n > most * 2 ? most : Math.ceil(n / 2) <= most ? Math.ceil(n / 2) : most, gap = 7, cw = (T - gap * (cols - 1)) / cols;
+    const n = b.items.length, most = paper.landscape ? 6 : 4, spare = (q: number) => (q - (n % q)) % q;
+    // The number in a row that leaves the fewest empty places in the last one.
+    const cols = n <= most ? Math.max(n, 3) : [most, most - 1, ...(paper.landscape ? [most - 2] : [])].reduce((a, q) => (spare(q) < spare(a) ? q : a)), gap = 7, cw = (T - gap * (cols - 1)) / cols;
     const prep = b.items.map((it: FigureItem) => {
       const tone = it.value.n === null ? 'plain' : it.tone ?? 'plain', value = numText(it.value, lang), z = it.value.n === null ? 11.5 : width(fix(value, 'b'), 20, 'b') > cw - 18 ? 14 : 20;
       const labels = wrap(it.label, cw - 18, 8.5), values = wrap(value, cw - 18, z, 'b'), notes = it.note ? wrap(it.note, cw - 18, 7.5) : [];
@@ -235,7 +237,11 @@ export function layout(doc: Doc, paper: Paper, fonts: Fonts): Sheet[] {
     for (; ; z -= 0.5) {
       const extra = (c: Cell) => (cellTone(c) !== 'plain' && cellText(c, lang) ? z + 2 : 0);
       const min = cols.map((c, i) => 2 * pad + Math.max(...[c.label].flatMap((s) => fix(s, 'b').split(' ')).map((s) => width(s, z, 'b')), ...b.rows.map((r) => extra(r[i]) + Math.max(0, ...fix(cellText(r[i], lang)).split(' ').map((s) => Math.min(width(s, z, 'b'), s.length > 24 ? 90 : 1e4))))));
-      const max = cols.map((c, i) => 2 * pad + 1 + Math.max(width(fix(c.label, 'b'), z, 'b'), ...b.rows.map((r) => extra(r[i]) + width(fix(cellText(r[i], lang)), z, 'b'))));
+      // A long heading may take two or three lines; it does not make its column wide.
+      const max = cols.map((c, i) => { const body = Math.max(0, ...b.rows.map((r) => extra(r[i]) + width(fix(cellText(r[i], lang)), z, 'b'))); return Math.max(min[i], 2 * pad + 1 + Math.max(body, Math.min(width(fix(c.label, 'b'), z, 'b'), Math.max(body, 74)))); });
+      // Short values (dates, states) stay on one line, then the columns that name a row, as far as there is room.
+      cols.map((_, i) => i).sort((i, j) => max[i] - max[j]).forEach((i) => { if (max[i] > 112) return; const rest = min.reduce((q, r, j) => q + (j === i ? 0 : r), 0); if (rest + max[i] <= T * 0.96) min[i] = max[i]; });
+      cols.forEach((c, i) => { if (!c.grow) return; const rest = min.reduce((q, r, j) => q + (j === i ? 0 : r), 0); min[i] = Math.max(min[i], Math.min(max[i], T * 0.3, T * 0.96 - rest)); });
       const sum = (a: number[]) => a.reduce((q, r) => q + r, 0);
       if (sum(max) <= T) { const share = cols.map((c) => c.grow ?? (c.align === 'right' ? 0 : 1)), s = sum(share) || cols.length; ws = max.map((q, i) => q + (T - sum(max)) * (sum(share) ? share[i] : 1) / s); break; }
       if (sum(min) <= T) { const spare = sum(max) - sum(min) || 1; ws = min.map((q, i) => q + (T - sum(min)) * (max[i] - q) / spare); break; }
@@ -365,7 +371,7 @@ export function layout(doc: Doc, paper: Paper, fonts: Fonts): Sheet[] {
 }
 
 /** Wide tables read better on their side. */
-export const wantsLandscape = (doc: Doc): boolean => doc.landscape ?? doc.blocks.some((b) => b.type === 'table' && (b.columns as Column[]).length >= 8);
+export const wantsLandscape = (doc: Doc): boolean => doc.landscape ?? doc.blocks.some((b) => b.type === 'table' && (b.columns as Column[]).length >= 9);
 
 const day = (iso: string, lang: string) => new Date(iso).toLocaleDateString(loc(lang), { day: 'numeric', month: 'long', year: 'numeric' });
 export const when = (iso: string, lang: string) => new Date(iso).toLocaleString(loc(lang), { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -374,6 +380,6 @@ export const when = (iso: string, lang: string) => new Date(iso).toLocaleString(
 function qr(value: string, x: number, y: number, size: number): Op[] {
   const q = qrcode(0, 'M'); q.addData(value, 'Byte'); q.make(); const n = q.getModuleCount(), quiet = 3, z = size / (n + quiet * 2); let d = '';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) { let e = c; while (e + 1 < n && q.isDark(r, e + 1)) e++; d += `M${c} ${r}L${e + 1} ${r}L${e + 1} ${r + 1}L${c} ${r + 1}Z`; c = e; }
-  return [{ k: 'r', x, y, w: size, h: size, c: '#FFFFFF' }, { k: 'p', d, x: x + quiet * z, y: y + quiet * z, z, c: '#08202B' }];
+  return [{ k: 'r', x, y, w: size, h: size, c: '#FFFFFF' }, { k: 'p', d, x: x + quiet * z, y: y + quiet * z, z, c: '#08202B', crisp: true }];
 }
 export type { Point };

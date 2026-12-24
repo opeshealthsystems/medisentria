@@ -65,7 +65,7 @@ export const CATALOGUE: readonly Entry[] = [
 /** Pages that are only a menu, a personal account or a set of settings: nothing on them is a document. */
 const NO_DOCUMENT = new Set<AreaKey>(['overview', 'account', 'administrationSettings', 'programmesCertificates']);
 /** Areas whose lists and records name people or carry their references. */
-export const PEOPLE = new Set<AreaKey>(['identityPatients', 'surveillanceContacts', 'programmesHiv', 'programmesTuberculosis', 'programmesNcd', 'programmesMaternal', 'programmesChildHealth', 'programmesNtd', 'programmesImmunisation', 'surveillanceCases', 'surveillanceNotifications',
+export const PEOPLE = new Set<AreaKey>(['identityPatients', 'surveillanceContacts', 'programmesHiv', 'programmesTuberculosis', 'programmesNcd', 'programmesMaternal', 'programmesChildHealth', 'programmesNtd', 'programmesImmunisation', 'surveillanceOverview', 'surveillanceCases', 'surveillanceNotifications',
   'surveillanceLaboratory', 'surveillanceMortality', 'integrationsCivilRegistration', 'surveillanceVaccineSafety', 'surveillancePharmacovigilance', 'communityHealthWorkers', 'communityCitizenRequests', 'healthWorkers', 'teamAccess', 'accountSecurity', 'auditTrail', 'supportIncidents', 'governanceConsent',
   'myClinic', 'myRecords', 'myAudit', 'myWork', 'myAdmin']);
 

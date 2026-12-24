@@ -15,8 +15,8 @@ const red = (v: Num): Num => ({ ...v, tone: (v.n ?? 0) > 0 ? 'critical' : undefi
 const diseaseBlocks = (c: Ctx, x: Bulletin): Block[] => {
   const k = kit(c), shown = x.diseases.filter(has), silent = x.diseases.filter((d) => !has(d));
   const change = (d: Disease): Cell => {
-    const a = d.cases.value, b = d.before.value; if (a === null || b === null) return ''; if (a === b) return k.s('No change', 'Stable');
-    if (b === 0) return toned(k.s('New', 'Nouveau'), 'waiting');
+    const a = d.cases.value, b = d.before.value; if (a === null || b === null) return { n: null, gap: 'WITHHELD' }; if (a === b) return k.s('No change', 'Stable');
+    if (b === 0) return k.s('None before', 'Aucun avant');
     const q = Math.round((a - b) / b * 100), text = `${q > 0 ? '+' : ''}${q}${k.l === 'fr' ? '\u00a0' : ''}%`; return q >= 100 && a - b >= 10 ? toned(text, 'critical') : q >= 25 ? toned(text, 'waiting') : text;
   };
   return [
@@ -36,7 +36,7 @@ export const bulletin: Definition = {
   kind: 'WEEKLY_BULLETIN', capability: 'surveillance.overview.report.read',
   choices: (c) => {
     const k = kit(c), list = Array.from({ length: 26 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7) - 7 * i); const mon = daysAgo(0, d), sun = daysAgo(-6, d); return { mon, sun: sun > today() ? today() : sun, week: isoWeek(d) }; });
-    return [{ id: 'week', label: k.s('Week', 'Semaine'), kind: 'select', value: `${list[0].mon}_${list[0].sun}`, options: list.map((w) => ({ value: `${w.mon}_${w.sun}`, label: `${k.s('Week', 'Semaine')} ${w.week} · ${k.date(w.mon)}` })) }];
+    return [{ id: 'week', label: k.s('Week', 'Semaine'), kind: 'select', value: `${list[1].mon}_${list[1].sun}`, options: list.map((w) => ({ value: `${w.mon}_${w.sun}`, label: `${k.s('Week', 'Semaine')} ${w.week} · ${k.date(w.mon)}` })) }];
   },
   build: async (c, v) => {
     const k = kit(c), [from, to] = v.week.split('_'), x = await get<Bulletin>(`${S}/disease-bulletin${query({ from, to })}`), week = isoWeek(new Date(`${from}T12:00:00`));
@@ -89,7 +89,7 @@ export const cases: Definition = {
     return k.doc({
       kind: 'CASE_LIST', capability: 'surveillance.cases.read', personal: true, landscape: true, title: k.s('List of reported cases', 'Liste des cas signalés'), subtitle: [v.disease ? conditionText(v.disease, c.lang) : k.s('All diseases', 'Toutes les maladies'), v.state && k.state(v.state)].filter(Boolean).join(' · '),
       period: { label: span(c, v.from, v.to), start: v.from, end: v.to }, sources: [sourceOf(k.s('Case notifications', 'Notifications de cas'), list.items[0]?.ingestedAt ?? undefined)],
-      blocks: [{ type: 'table', title: `${total.total.toLocaleString(c.lang === 'fr' ? 'fr-FR' : 'en-GB')} ${k.s('cases match', 'cas correspondent')}`, total: total.total, columns: [{ label: k.s('Disease', 'Maladie'), grow: 1 }, { label: k.t('sigEventTime') }, { label: k.s('Received', 'Reçu le') }, { label: k.t('status') }, { label: k.s('Notification', 'Notification') }, { label: k.t('sigPatientLink'), grow: 1 }, { label: k.t('sigEvidence'), grow: 1 }],
+      blocks: [{ type: 'table', title: `${total.total.toLocaleString(c.lang === 'fr' ? 'fr-FR' : 'en-GB')} ${k.s('cases match', 'cas correspondent')}`, total: total.total, columns: [{ label: k.s('Disease', 'Maladie'), grow: 1 }, { label: k.s('Event', 'Événement') }, { label: k.s('Received', 'Reçu le') }, { label: k.t('status') }, { label: k.s('Notification', 'Notification') }, { label: k.s('Person reference', 'Référence de la personne'), grow: 1 }, { label: k.t('sigEvidence'), grow: 1 }],
         rows: list.items.map((s) => [conditionText(s.conditionCode, c.lang), k.date(s.eventTime), k.date(s.ingestedAt), toned(k.state(s.state === 'CLASSIFIED' && s.classification ? s.classification : s.state), tone(s)), s.notificationState ? k.state(s.notificationState) : k.s('None', 'Aucune'), short(s.patientLink), short(s.evidenceRef)]) }],
     });
   },
@@ -136,7 +136,7 @@ export const outbreak: Definition = {
       blocks: [
         { type: 'figures', title: k.s('Response', 'Riposte'), items: [{ label: k.s('Actions overdue', 'Actions en retard'), value: num(late), tone: toneFor(num(late), 'act') }, { label: k.s('Actions done', 'Actions faites'), value: num(done) }, { label: k.s('Actions planned', 'Actions prévues'), value: num(x.tasks.length) }, { label: k.s('Linked cases', 'Cas liés'), value: num(x.caseRefs.length) }, { label: k.s('Linked samples', 'Prélèvements liés'), value: num(x.sampleRefs.length) }] },
         { type: 'facts', title: k.s('The outbreak', 'La flambée'), items: [[k.s('Disease', 'Maladie'), conditionText(x.conditionCode, c.lang)], [k.t('obStatus'), toned(k.t(`obs.${x.status}`), obTone(x.status))], [k.s('Opened on', 'Ouverte le'), k.time(x.createdAt)], [k.t('obCommanderIs'), person(x.commander)], [k.s('Protocol', 'Protocole'), x.protocolRef ? `${refText(x.protocolRef)}${x.protocolVersion ? ` v${x.protocolVersion}` : ''}` : toned(k.s('None attached', 'Aucun protocole joint'), 'waiting')], [k.s('Closing review', 'Revue de clôture'), x.reviewRef ?? k.s('Not closed', 'Non clôturée')]] },
-        ...(d ? [{ type: 'months' as const, title: `${conditionText(x.conditionCode, c.lang)}, ${k.s('all reported cases by month', 'tous les cas signalés par mois')}`, points: d.trend.map((q) => ({ label: k.monthLabel(q.month), key: q.month, value: cell(q) })), note: rule(c, b!) }] : []),
+        ...(d?.trend.some((q) => q.value !== 0) ? [{ type: 'months' as const, title: `${conditionText(x.conditionCode, c.lang)}, ${k.s('all reported cases by month', 'tous les cas signalés par mois')}`, points: d.trend.map((q) => ({ label: k.monthLabel(q.month), key: q.month, value: cell(q) })), note: rule(c, b!) }] : []),
         { type: 'table', title: k.s('Actions', 'Actions'), columns: taskColumns(c), rows: taskRows(c, x.tasks), empty: k.s('No action has been recorded yet.', 'Aucune action enregistrée.') },
         { type: 'sign', title: k.s('Approval', 'Validation'), people: [k.t('obCommanderIs')] },
       ],
@@ -159,17 +159,18 @@ export const outbreaks: Definition = {
 
 interface LabResult { resultId: string; specimenRef: string; testCode: string; methodCode: string; resultValue: string; interpretation: string; resultKind: string; sourceVersion: number; state: string; reasonCode: string | null; effective: boolean; receivedBy: string; verifiedBy: string | null; receivedAt: string; verifiedAt: string | null; systemUri: string }
 const L = `${S}/laboratory`;
-const testName = (s: string) => { const q = s.replace(/[-_]/g, ' '); return q[0].toUpperCase() + q.slice(1).replace(/\b(rdt|igm|igg|pcr|dst|afb)\b/gi, (x) => x.toUpperCase().replace('IGM', 'IgM').replace('IGG', 'IgG')); };
+const TESTS: Record<string, string> = { 'cholera-culture': 'Culture du choléra', 'malaria-rdt': 'Test rapide du paludisme', 'malaria-smear': 'Frottis du paludisme', 'measles-igm': 'IgM de la rougeole', 'yellow-fever-igm': 'IgM de la fièvre jaune', 'meningitis-pcr': 'PCR de la méningite' };
+const testName = (s: string, lang: string) => { if (lang === 'fr' && TESTS[s]) return TESTS[s]; const q = s.replace(/[-_]/g, ' '); return q[0].toUpperCase() + q.slice(1).replace(/\b(rdt|igm|igg|pcr|dst|afb)\b/gi, (x) => x.toUpperCase().replace('IGM', 'IgM').replace('IGG', 'IgG')); };
 const lbTone = (i: string): Tone => (i === 'POSITIVE' ? 'critical' : i === 'NEGATIVE' ? 'good' : 'waiting');
 export const labResult: Definition = {
   kind: 'LABORATORY_RESULT', capability: 'surveillance.laboratory.read',
   build: async (c) => {
     const k = kit(c), x = await get<LabResult>(`${L}/results/${encodeURIComponent(c.recordId ?? '')}`), verified = x.state === 'VERIFIED';
     return k.doc({
-      kind: 'LABORATORY_RESULT', capability: 'surveillance.laboratory.read', personal: true, title: k.s('Laboratory result', 'Résultat de laboratoire'), subtitle: testName(x.testCode), sources: [sourceOf(k.s('Laboratory register', 'Registre du laboratoire'), x.receivedAt)],
+      kind: 'LABORATORY_RESULT', capability: 'surveillance.laboratory.read', personal: true, title: k.s('Laboratory result', 'Résultat de laboratoire'), subtitle: testName(x.testCode, c.lang), sources: [sourceOf(k.s('Laboratory register', 'Registre du laboratoire'), x.receivedAt)],
       blocks: [
         ...(verified ? [] : [{ type: 'text' as const, tone: (x.state === 'UNVERIFIED' ? 'waiting' : 'critical') as Tone, text: x.state === 'UNVERIFIED' ? k.s('Not verified yet. Do not decide on treatment or notification from this slip.', 'Résultat non vérifié. Ne fondez ni traitement ni notification sur ce document.') : `${k.t(`lbs.${x.state}`)}. ${k.s('Do not use this slip.', 'N’utilisez pas ce document.')}` }]),
-        { type: 'facts', title: k.s('Result', 'Résultat'), items: [[k.t('lbTest'), testName(x.testCode)], [k.t('lbInterp'), toned(k.t(`lbi.${x.interpretation}`), lbTone(x.interpretation))], [k.s('Measured', 'Valeur'), x.resultValue], [k.s('Method', 'Méthode'), x.methodCode], [k.t('lbSpecimen'), refText(x.specimenRef)], [k.t('lbVersion'), `${x.sourceVersion} · ${k.t(`lbk.${x.resultKind}`)}`]] },
+        { type: 'facts', title: k.s('Result', 'Résultat'), items: [[k.t('lbTest'), testName(x.testCode, c.lang)], [k.t('lbInterp'), toned(k.t(`lbi.${x.interpretation}`), lbTone(x.interpretation))], [k.s('Measured', 'Valeur'), c.lang === 'fr' ? ({ 'not detected': 'non détecté', detected: 'détecté' }[x.resultValue] ?? x.resultValue) : x.resultValue], [k.s('Method', 'Méthode'), x.methodCode], [k.t('lbSpecimen'), refText(x.specimenRef)], [k.t('lbVersion'), `${x.sourceVersion} · ${k.t(`lbk.${x.resultKind}`)}`]] },
         { type: 'facts', title: k.s('Verification', 'Vérification'), items: [[k.t('status'), toned(k.t(`lbs.${x.state}`), verified ? 'good' : x.state === 'UNVERIFIED' ? 'waiting' : 'critical')], [k.s('Received', 'Reçu le'), k.time(x.receivedAt)], [k.s('Verified on', 'Vérifié le'), k.time(x.verifiedAt)], [k.s('Verified by', 'Vérifié par'), x.verifiedBy ? person(x.verifiedBy) : '']] },
         { type: 'sign', people: [k.s('Biologist', 'Biologiste')] },
       ],
@@ -187,9 +188,9 @@ export const labSummary: Definition = {
       kind: 'LABORATORY_SUMMARY', capability: 'surveillance.laboratory.report.read', aggregate: true, place: k.nation, title: k.s('Laboratory summary', 'Synthèse du laboratoire'), period: { label: k.monthLong(v.month), start: `${v.month}-01`, end }, sources: [sourceOf(k.s('Laboratory register', 'Registre du laboratoire'))],
       blocks: [
         { type: 'figures', title: k.s('All tests', 'Tous les examens'), items: [{ label: k.t('lbPositive'), value: sum((r) => r.positive) }, { label: k.t('lbPending'), value: sum((r) => r.pendingVerification), tone: toneFor(sum((r) => r.pendingVerification), 'wait') }, { label: k.t('lbVerifiedTotal'), value: sum((r) => r.verifiedEffective) }, { label: k.t('lbCorrected'), value: sum((r) => r.corrected) }] },
-        { type: 'bars', title: k.s('Positive results by test', 'Résultats positifs par examen'), items: x.rows.map((r) => ({ label: testName(r.testCode), key: r.testCode, value: num(r.positive) })) },
+        { type: 'bars', title: k.s('Positive results by test', 'Résultats positifs par examen'), items: x.rows.map((r) => ({ label: testName(r.testCode, c.lang), key: r.testCode, value: num(r.positive) })) },
         { type: 'table', title: k.t('lbPositivity'), empty: k.t('lbNone'), note: k.t('lbReportHelp'), columns: [{ label: k.t('lbTest'), grow: 1 }, ...['lbVerifiedTotal', 'lbPositive', 'lbNegative', 'lbIndeterminate', 'lbPending', 'lbDenominator', 'lbPositivityPct'].map((q) => ({ label: k.t(q), align: 'right' as const }))],
-          rows: x.rows.map((r) => [testName(r.testCode), num(r.verifiedEffective), num(r.positive), num(r.negative), num(r.indeterminate), { ...num(r.pendingVerification), tone: r.pendingVerification ? 'waiting' : undefined }, num(r.denominator), num(r.positivityPercent, 'MISSING', '%')]) },
+          rows: x.rows.map((r) => [testName(r.testCode, c.lang), num(r.verifiedEffective), num(r.positive), num(r.negative), num(r.indeterminate), { ...num(r.pendingVerification), tone: r.pendingVerification ? 'waiting' : undefined }, num(r.denominator), num(r.positivityPercent, 'MISSING', '%')]) },
       ],
     });
   },

@@ -68,7 +68,7 @@ test.describe('printed documents', () => {
     await open(page, CAPS, REPORTS); const d = await preview(page);
     const take = async (name: RegExp) => { const [f] = await Promise.all([page.waitForEvent('download'), d.getByRole('button', { name }).click()]); return { name: f.suggestedFilename(), data: readFileSync(await f.path()) }; };
     const pdf = await take(/Download PDF/); expect(pdf.name).toBe('malaria-report-DOC-7K3M-9QXA-en.pdf'); expect(pdf.data.subarray(0, 5).toString()).toBe('%PDF-'); expect(pdf.data.toString('latin1')).toContain('/ToUnicode'); expect(pdf.data.toString('latin1')).not.toContain('/DCTDecode');
-    const csv = (await take(/CSV/)).data.toString('utf8'); expect(csv).toMatch(/In this period,,Deaths,,,withheld,/); expect(csv).toMatch(/DOC-7K3M-9QXA,2026-01-01\/2026-12-31,Cameroon/); expect(csv).toMatch(/Region 0,Confirmed cases,,,withheld,/);
+    const csv = (await take(/CSV/)).data.toString('utf8'); expect(csv).toMatch(/In this period,,Deaths recorded,,,withheld,/); expect(csv).toMatch(/DOC-7K3M-9QXA,2026-01-01\/2026-12-31,Cameroon/); expect(csv).toMatch(/Region 0,Confirmed cases,,,withheld,/);
     const fhir = JSON.parse((await take(/FHIR/)).data.toString('utf8')); expect(fhir.resourceType).toBe('MeasureReport'); expect(JSON.stringify(fhir)).toContain('"masked"');
     expect(posts.map((x) => x.body.output)).toEqual(['PDF', 'CSV', 'FHIR']); expect(new Set(posts.map((x) => x.body.contentHash)).size).toBe(1); expect(new Set(posts.slice(1).map((x) => x.body.documentId))).toEqual(new Set([issued.documentId]));
   });

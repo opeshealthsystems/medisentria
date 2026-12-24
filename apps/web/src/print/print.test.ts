@@ -52,7 +52,7 @@ describe('layout', () => {
   });
   it('says how many rows are printed out of how many', () => {
     expect(words(layout(big, paper(), metrics))[0]).toContain('First 260 of 81,204.');
-    expect(words(layout({ ...big, lang: 'fr' }, paper(), metrics))[0]).toMatch(/260 premiers sur 81.204\./);
+    expect(words(layout({ ...big, lang: 'fr' }, paper(), metrics))[0]).toMatch(/260 premières lignes sur 81.204\./);
   });
   it('breaks a word that is wider than its column instead of cutting it, and a row longer than a page goes on', () => {
     const long = 'facility:0123456789abcdef'.repeat(12), wide = make([{ type: 'table', columns: Array.from({ length: 12 }, (_, i) => ({ label: `Column number ${i}` })), rows: [Array.from({ length: 12 }, () => long)] }]);

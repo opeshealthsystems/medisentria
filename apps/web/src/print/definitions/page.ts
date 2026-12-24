@@ -44,7 +44,7 @@ export function readPage(root: ParentNode, lang: string): Block[] {
 export const pageOf = (entry: Entry): Definition => ({
   kind: entry.kind, capability: entry.capability,
   build: async (c) => {
-    const k = kit(c), main = document.querySelector('main') ?? document.body, h1 = text(main.querySelector('h1')), blocks = readPage(main, c.lang), personal = PEOPLE.has(c.areaKey) && c.pageKind !== 'reports';
+    const k = kit(c), main = document.querySelector('main') ?? document.body, h1 = text(main.querySelector('h1')), blocks = readPage(main, c.lang), personal = (PEOPLE.has(c.areaKey) && c.pageKind !== 'reports') || /\blink:/.test(JSON.stringify(blocks)); // a reference that leads to a person makes any page confidential
     return k.doc({
       kind: entry.kind, capability: entry.capability, personal, noData: true, title: h1 || k.t(`nav.${c.areaKey}`), subtitle: k.s('As shown on the platform when this document was prepared', 'Tel qu’affiché sur la plateforme au moment de l’établissement du document'),
       blocks: blocks.length ? blocks : [{ type: 'text', text: k.s('There is no table or figure on this page yet.', 'Il n’y a pas encore de tableau ni de chiffre sur cette page.') }],

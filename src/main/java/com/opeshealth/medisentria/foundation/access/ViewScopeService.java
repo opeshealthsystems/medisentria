@@ -27,7 +27,8 @@ public class ViewScopeService {
 
     private final Gate gate;
     private final FacilityService facilities;
-    public ViewScopeService(Gate gate, FacilityService facilities) { this.gate = gate; this.facilities = facilities; }
+    private final com.opeshealth.medisentria.foundation.geography.GeographyService geography;
+    public ViewScopeService(Gate gate, FacilityService facilities, com.opeshealth.medisentria.foundation.geography.GeographyService geography) { this.gate = gate; this.facilities = facilities; this.geography = geography; }
 
     @Transactional(readOnly = true)
     public ViewScope of(Principal p, String capability) {
@@ -35,14 +36,17 @@ public class ViewScopeService {
         if (r == null) throw new IllegalArgumentException("Invalid capability");
         gate.requireAuthenticated(p, "ACCESS_SELF");
         String organisation = p.scope().tenantId().toString();
-        if (capability.equals("dashboard.district.read") || capability.equals("dashboard.region.read")) return new ViewScope(organisation, false, List.of(), List.copyOf(gate.heldAreas(p, r)));
+        if (capability.equals("dashboard.district.read") || capability.equals("dashboard.region.read")) {
+            var names = geography.unitsEffective(p.scope(), java.time.LocalDate.now()).stream().collect(Collectors.toMap(u -> u.code(), u -> u.name(), (a, b) -> a));
+            return new ViewScope(organisation, false, List.of(), gate.heldAreas(p, r).stream().map(c -> names.getOrDefault(c, c)).toList());
+        }
         // A facility grant counts only where the page's service accepts one; elsewhere it opens nothing.
         boolean perFacility = capability.equals("dashboard.facility.read") || Capabilities.FACILITY_SCOPED.contains(capability) || Capabilities.facilityScoped(capability);
         var held = gate.heldScopes(p, r);
         if (held.contains(Gate.TENANT)) return new ViewScope(organisation, true, List.of(), List.of());
         List<UUID> refs = new ArrayList<>();
         if (perFacility) for (String s : held) try { refs.add(UUID.fromString(s.substring("facility:".length()))); } catch (IllegalArgumentException ignored) { /* not a facility id: opens nothing */ }
-        var codes = facilities.facilityAreas(p.scope(), refs).stream().collect(Collectors.toMap(FacilityService.AreaFacility::facilityRef, FacilityService.AreaFacility::officialCode));
+        var codes = facilities.facilityAreas(p.scope(), refs).stream().collect(Collectors.toMap(FacilityService.AreaFacility::facilityRef, FacilityService.AreaFacility::name));
         return new ViewScope(organisation, false, refs.stream().map(f -> codes.getOrDefault(f, f.toString())).sorted().toList(), List.of());
     }
 }

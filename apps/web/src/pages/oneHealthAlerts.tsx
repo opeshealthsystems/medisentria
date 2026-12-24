@@ -7,6 +7,7 @@ import type { Key } from '../i18n';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { conditionText } from '../format';
 
 interface Alert { alertId: string; kind: string; districtCode: string; districtName: string; signalId: string; signalRef: string; sector: string; signalType: string; observedAt: string; humanSignalId: string | null; humanSignalRef: string | null;
   conditionCode: string | null; humanCases: { value: number | null; status: string } | null; windowDays: number; createdAt: string; state: string; reasonCode: string | null }
@@ -30,7 +31,7 @@ export function OneHealthAlerts() {
   const decide = async (a: Alert) => { const r = await step.run(() => api<Alert>('POST', `${V}/alerts/${encodeURIComponent(a.alertId)}/decision`, f)); if (r) { setOpen(null); list.reload(); } };
   const signal = (id: string, ref: string) => (can('surveillance.one-health.read') ? <Link to={paths.record('surveillanceOneHealth', id)}>{ref}</Link> : ref);
   const people = (a: Alert) => (a.kind === 'SIGNALS' ? <>{t('ohaHumanSignal')} {signal(a.humanSignalId ?? '', a.humanSignalRef ?? '')}</>
-    : <>{t('ohaCases', { condition: a.conditionCode ?? '' })} {a.humanCases?.status === 'OK' ? t('ohaAbout', { n: String(a.humanCases.value) }) : t('ohaFew')}</>);
+    : <>{t('ohaCases', { condition: conditionText(a.conditionCode, lang) })} {a.humanCases?.status === 'OK' ? t('ohaAbout', { n: String(a.humanCases.value) }) : t('ohaFew')}</>);
   return (
     <Section title={t('ohaTitle')}>
       <p className="muted">{t('ohaHelp')}</p>

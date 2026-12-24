@@ -27,12 +27,6 @@
 .map-legend .band-none { background:var(--color-disabled-bg); border-style:dashed; border-color:var(--color-control-border); }
 
 /* Overview: welcome strip and grouped index cards. */
-.ov-welcome { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-3) var(--space-6); margin:0 0 var(--space-6); padding:var(--space-4); background:var(--color-selected-bg); border:1px solid var(--color-border); border-radius:var(--radius-card); }
-.ov-welcome-who { min-width:0; }
-.ov-welcome-who p { margin:0; }
-.ov-welcome-name { font-size:var(--font-size-h2); font-weight:600; color:var(--color-primary-hover); overflow-wrap:anywhere; }
-.ov-welcome-meta { margin:0; font-size:var(--font-size-sm); color:var(--color-muted); }
-.ov-count { margin:0; font-size:var(--font-size-sm); font-weight:600; color:var(--color-selected-text); }
 .ov-group-head { display:flex; align-items:center; gap:var(--space-2); }
 .ov-group-head svg { color:var(--color-primary); flex-shrink:0; }
 .tile-group .grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,16rem),1fr)); gap:var(--space-3); }

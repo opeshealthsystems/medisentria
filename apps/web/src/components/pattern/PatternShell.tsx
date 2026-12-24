@@ -12,6 +12,7 @@ import type { Key } from '../../i18n';
 import { Icon } from '../icons';
 import { SealMark } from './Seal';
 import './pattern.css';
+import { loc } from '../../format';
 
 export interface PatternNotification { notificationId: string; signalId: string; deadline: string; state: string; overdue: boolean }
 export interface PatternContext { notifications: { data: PatternNotification[] | null; error: string | null; loading: boolean; reload: () => void; more: boolean }; canNotifications: boolean }
@@ -24,7 +25,7 @@ const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.tagN
 
 /** The Medicuria frame: white top bar, navy sidebar, warm canvas. Menus come from the same capability-filtered route registry as the existing shell. */
 export function PatternShell() {
-  const { t, lang, setLang, subject, roles, capabilities, signOut, unreachable, can } = useSession();
+  const { t, lang, setLang, displayName, roles, capabilities, signOut, unreachable, can } = useSession();
   const location = useLocation();
   const navigate = useNavigate();
   const active = activeArea(location.pathname);
@@ -114,8 +115,10 @@ export function PatternShell() {
 
   const open = (notifications.data ?? []).filter((n) => OPEN_STATES.includes(n.state));
   const bell = open.length;
-  const initials = (subject ?? '?').split(/[.\s_-]/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
-  const roleText = roles.length ? roles.map((r) => label(ROLE_LABELS, r, lang)).join(', ') : t('noRoles');
+  const initials = (displayName || '?').replace(/^Dr\.? /, '').split(/[.\s_-]/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '?';
+  // The bar and the menu name the first roles and count the others; the account page lists them all.
+  const roleNames = roles.map((r) => label(ROLE_LABELS, r, lang));
+  const roleText = roleNames.length ? roleNames.slice(0, 2).join(', ') + (roleNames.length > 2 ? ` +${roleNames.length - 2}` : '') : t('noRoles');
 
   return (
     <div className="mc mc-app">
@@ -128,7 +131,7 @@ export function PatternShell() {
           <SealMark size={40} decorative />
           <span className="mc-brand-word">{t('appName')}</span>
         </Link>
-        <div className="mc-brand-scope" aria-label={t('scopeLabel')}><strong>{t('scopeValue')}</strong><span>{roleText}</span></div>
+        <div className="mc-brand-scope" aria-label={t('scopeLabel')}><strong>{t('scopeValue')}</strong><span title={roleNames.join(', ')}>{roleText}</span></div>
         <div className="mc-spacer" />
         <div className="mc-search mc-rel" data-pop>
           <Search className="mc-search-icon" size={20} aria-hidden="true" focusable="false" />
@@ -178,7 +181,7 @@ export function PatternShell() {
                   <ul>{open.slice(0, 5).map((n) => (
                     <li key={n.notificationId}><Link to={paths.record('surveillanceNotifications', n.notificationId)}>
                       <Bell size={20} aria-hidden="true" focusable="false" />
-                      <span><strong>{n.overdue ? t('mwNotifOverdue') : t(`mwNt.${n.state}` as Key)}</strong><span className="mc-pop-meta">{t('mwNotifDue', { when: new Date(n.deadline).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' }) })}</span></span>
+                      <span><strong>{n.overdue ? t('mwNotifOverdue') : t(`mwNt.${n.state}` as Key)}</strong><span className="mc-pop-meta">{t('mwNotifDue', { when: new Date(n.deadline).toLocaleString(loc(lang), { dateStyle: 'medium', timeStyle: 'short' }) })}</span></span>
                     </Link></li>
                   ))}</ul>
                 )}
@@ -190,7 +193,7 @@ export function PatternShell() {
         <div className="mc-rel" data-pop>
           <button type="button" className="mc-user" aria-haspopup="true" aria-expanded={pop === 'user'} onClick={() => setPop(pop === 'user' ? null : 'user')}>
             <span className="mc-avatar" aria-hidden="true">{initials}</span>
-            <span className="mc-user-text"><strong>{subject}</strong><span>{roleText}</span></span>
+            <span className="mc-user-text"><strong>{displayName}</strong><span>{roleText}</span></span>
             <ChevronDown size={16} aria-hidden="true" focusable="false" />
           </button>
           {pop === 'user' && (
@@ -219,7 +222,7 @@ export function PatternShell() {
         ))}
         </div>
         <div className="mc-who">
-          <div className="mc-who-label">{t('signedInAs')}</div><div className="mc-who-subject">{subject}</div>
+          <div className="mc-who-label">{t('signedInAs')}</div><div className="mc-who-subject">{displayName}</div>
           <div className="mc-who-label">{t('roles')}</div><div className="mc-who-roles">{roleText}</div>
           <Link to={paths.area('account')} aria-current={active === 'account' ? 'page' : undefined}><User size={20} aria-hidden="true" focusable="false" />{t('nav.account')}</Link>
           <button type="button" onClick={signOut}><LogOut size={20} aria-hidden="true" focusable="false" />{t('signOut')}</button>

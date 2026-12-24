@@ -43,7 +43,7 @@ final class PlaceGroups {
         Set<UUID> others = new HashSet<>(withData); others.removeAll(known.keySet());
         if (!others.isEmpty()) facilities.facilityAreas(scope, others).forEach(f -> known.put(f.facilityRef(), f));
         if (rowLevel.equals("FACILITY")) {
-            for (AreaFacility f : known.values()) if (tree.within(f.geographyCode(), area)) { inside.add(f.facilityRef()); groups.add(new Group("FACILITY", null, f.officialCode(), Set.of(f.facilityRef()))); }
+            for (AreaFacility f : known.values()) if (tree.within(f.geographyCode(), area)) { inside.add(f.facilityRef()); groups.add(new Group("FACILITY", null, f.name(), Set.of(f.facilityRef()))); }
             groups.sort(Comparator.comparing(Group::name));
             return this;
         }

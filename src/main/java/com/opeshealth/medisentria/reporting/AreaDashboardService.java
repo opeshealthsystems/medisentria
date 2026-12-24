@@ -101,11 +101,11 @@ public class AreaDashboardService {
     }
 
     // ---------- capability display (not authorisation: every request is authorised again) ----------
-    public static List<String> capabilities(Gate gate, Principal p) {
+    public static List<String> capabilities(Gate.Held held) {
         List<String> keys = new ArrayList<>();
-        if (SOURCES.values().stream().anyMatch(r -> !facilityScopes(gate.heldScopes(p, r)).isEmpty())) keys.add("dashboard.facility.read");
-        if (!gate.heldAreas(p, DISTRICT).isEmpty()) keys.add("dashboard.district.read");
-        if (!gate.heldAreas(p, REGION).isEmpty()) keys.add("dashboard.region.read");
+        if (SOURCES.values().stream().anyMatch(r -> !facilityScopes(held.scopesFor(r)).isEmpty())) keys.add("dashboard.facility.read");
+        if (!held.areasFor(DISTRICT).isEmpty()) keys.add("dashboard.district.read");
+        if (!held.areasFor(REGION).isEmpty()) keys.add("dashboard.region.read");
         return keys;
     }
 
@@ -262,7 +262,7 @@ public class AreaDashboardService {
             for (Metric m : IMM_METRICS) figs.add(facilityImm(m, raw, readable.contains("IMMUNISATION"), now, staleAfter));
             AreaFacility af = byRef.get(f);
             String g = af == null ? null : af.geographyCode();
-            rows.add(new RowView(af == null ? null : af.officialCode(), af == null ? null : af.officialCode(), "FACILITY", f.toString(),
+            rows.add(new RowView(af == null ? null : af.officialCode(), af == null ? null : af.name(), "FACILITY", f.toString(),
                 g == null ? null : tree.name(tree.ancestorAt(g, "DISTRICT")), g == null ? null : tree.name(tree.ancestorAt(g, "REGION")), 1, figs));
         }
         List<FeedView> feeds = new ArrayList<>();
@@ -296,7 +296,7 @@ public class AreaDashboardService {
         List<Group> groups = new ArrayList<>();
         String regionName = tree.name(tree.ancestorAt(chosen.code(), "REGION"));
         if (level.equals("DISTRICT")) {
-            for (AreaFacility f : inside) groups.add(new Group(f.officialCode(), f.officialCode(), "FACILITY", f.facilityRef().toString(), chosen.name(), regionName, Set.of(f.facilityRef())));
+            for (AreaFacility f : inside) groups.add(new Group(f.officialCode(), f.name(), "FACILITY", f.facilityRef().toString(), chosen.name(), regionName, Set.of(f.facilityRef())));
         } else {
             Map<String, Set<UUID>> byDistrict = new TreeMap<>();
             for (AreaFacility f : inside) byDistrict.computeIfAbsent(Optional.ofNullable(tree.ancestorAt(f.geographyCode(), "DISTRICT")).orElse(""), k -> new TreeSet<>()).add(f.facilityRef());

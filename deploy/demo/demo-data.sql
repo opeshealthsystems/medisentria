@@ -83,7 +83,7 @@ begin
   end loop;
   insert into mh_preference(tenant_id,account_id,region_code,due,notices,answers) values (t,'66666666-6666-4666-8666-666666664002','SYN-DASH-R1',true,true,true);
   for i in 1..4 loop
-    insert into mh_centre(tenant_id,facility_id,name,place,days,opens,closes,vaccines,listed,actor) values (t,('55555555-5555-4555-8555-55555555000' || i)::uuid,'Demonstration Health Centre ' || i,'Demonstration district ' || (array['one','one','two','three'])[i],(array['MON,THU','TUE','MON,WED,FRI','SAT'])[i],'08:00','13:00',(array['YF,PENTA','PENTA','YF,PENTA,OCV','PENTA'])[i],true,'demo');
+    insert into mh_centre(tenant_id,facility_id,name,place,days,opens,closes,vaccines,listed,actor) values (t,('55555555-5555-4555-8555-55555555000' || i)::uuid,(array['Baobab North Health Centre','Baobab South Health Centre','Riverside Health Centre','Harbour District Hospital'])[i],(array['Baobab district','Baobab district','Riverside district','Harbour district'])[i],(array['MON,THU','TUE','MON,WED,FRI','SAT'])[i],'08:00','13:00',(array['YF,PENTA','PENTA','YF,PENTA,OCV','PENTA'])[i],true,'demo');
   end loop;
   insert into mh_thread(tenant_id,thread_id,account_id,about,facility_id,topic,created_at) values (t,'66666666-6666-4666-8666-666666664003','66666666-6666-4666-8666-666666664002','CENTRE','55555555-5555-4555-8555-555555550001','VACCINE_CHILD',now() - interval '1 day');
   insert into mh_message(tenant_id,message_id,thread_id,from_staff,author,body,created_at) values (t,gen_random_uuid(),'66666666-6666-4666-8666-666666664003',false,'amina.citizen','Junior lost his vaccination card. Can he still have dose 2?',now() - interval '1 day');

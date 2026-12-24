@@ -165,6 +165,15 @@ export function decodeSubject(token: string): string | null {
   } catch { return null; }
 }
 
+/** The name the identity provider gave for this person, for greeting them. Shown only, never used to decide anything; the account identifier stays what records carry. */
+export function decodeName(token: string | null): string | null {
+  try {
+    const bytes = Uint8Array.from(atob(token!.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
+    const j = JSON.parse(new TextDecoder().decode(bytes));
+    return [j.name, j.preferred_username].find((v): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= 120)?.trim() ?? null;
+  } catch { return null; }
+}
+
 /** Downloads a server-generated, already-gated and suppressed report export. The server re-checks access on every call. */
 export async function downloadExport(path: string, filename: string): Promise<void> {
   const response = await authFetch(v1() + path, { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });

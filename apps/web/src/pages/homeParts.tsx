@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { NotAvailable, Skeleton, type Tone } from '../components/pattern/kit';
+import { loc } from '../format';
 
 /** A figure is a number only when the server returned one; anything else is the words "Not available", never 0. */
 export const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -36,5 +37,5 @@ export function KpiStrip({ kpis, label }: { kpis: HomeKpi[]; label: string }) {
 /** A calendar date from the server ("2026-03-04", no time or zone) shown as that same day in every time zone. Parsed as UTC midnight and formatted in UTC, so a browser behind UTC never shows the day before. */
 export const calendarDate = (iso: string, lang: string): string => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(lang, { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(loc(lang), { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
 };

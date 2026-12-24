@@ -12,6 +12,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 /** CORE-07-T01 .. T03 (component proofs; scenarios remain PARTIAL until reviewed). */
 class AccessServiceIntegrationTest extends FoundationTestBase {
     @Autowired AccessService access;
+    @Autowired Gate gate;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
 
     private RequestCommand request(UUID id, String subject, String role, String scope) {
         return new RequestCommand(id, subject, role, scope, role.equals("auditor") || role.equals("privacy_officer") ? "audit_review" : "registry_management",
@@ -138,5 +140,33 @@ class AccessServiceIntegrationTest extends FoundationTestBase {
         assertThrows(IllegalArgumentException.class, () -> access.request(p, request(UUID.randomUUID(), subject("u"), "auditor", "national")));
         var tooLong = new RequestCommand(UUID.randomUUID(), subject("u"), "auditor", "tenant", "audit_review", Instant.now(), Instant.now().plusSeconds(400L * 86400));
         assertThrows(FoundationExceptions.Rejected.class, () -> access.request(p, tooLong));
+    }
+
+    /** The list is read from one query; it must answer exactly what the gate answers when asked for each capability. */
+    @Test void capabilitiesReadAtOnceEqualTheGateAskedOneByOne() {
+        UUID tenant = UUID.randomUUID();
+        String many = subject("many"), facility = subject("fac"), area = subject("area"), blocked = subject("blocked"), nobody = subject("nobody");
+        String f = "facility:" + UUID.randomUUID();
+        for (String[] g : new String[][] { {"surveillance_officer", "disease_surveillance"}, {"epi_officer", "immunisation_programme"}, {"hiv_programme_officer", "hiv_programme"}, {"auditor", "audit_review"}, {"national_programme_officer", "national_dashboard"} })
+            grant(tenant, many, g[0], g[1]);
+        for (String[] g : new String[][] { {"surveillance_officer", "disease_surveillance"}, {"assigned_clinician", "hiv_programme"}, {"facility_admin", "facility_performance"}, {"pharmacist", "commodity_monitoring"} }) grant(tenant, facility, g[0], g[1], f);
+        grant(tenant, facility, "pharmacist", "cold_chain_monitoring", "facility:not-an-id");
+        grant(tenant, area, "district_data_officer", "area_dashboard", "area:D1-X"); grant(tenant, area, "regional_data_officer", "area_dashboard", "area:R1-X");
+        grant(tenant, blocked, "surveillance_officer", "disease_surveillance");
+        adminSql("insert into identity_event(tenant_id,event_type,subject,actor) values (?,'SUSPENDED',?,'fixture')", tenant, blocked);
+        for (String who : java.util.List.of(many, facility, area, blocked, nobody)) for (boolean mfa : new boolean[] { true, false }) {
+            Principal p = principal(tenant, who, mfa);
+            new org.springframework.transaction.support.TransactionTemplate(transactions).executeWithoutResult(s -> {
+                Gate.Held held = gate.held(p);
+                com.opeshealth.medisentria.foundation.access.Capabilities.ALL.forEach((key, r) -> {
+                    assertEquals(gate.can(p, r), held.can(r), who + " " + key);
+                    assertEquals(gate.canScoped(p, r), held.canScoped(r), who + " " + key);
+                    assertEquals(gate.heldScopes(p, r), held.scopesFor(r), who + " " + key);
+                    assertEquals(gate.heldAreas(p, r), held.areasFor(r), who + " " + key);
+                });
+            });
+        }
+        assertTrue(access.myAccess(principal(tenant, many)).capabilities().size() > 10);
+        assertThrows(FoundationExceptions.Denied.class, () -> access.myAccess(principal(tenant, blocked)));
     }
 }

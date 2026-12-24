@@ -9,6 +9,7 @@ import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { conditionText, today } from '../format';
 
 interface Contact {
   contactId: string; incidentId: string; personLink: string; exposureDate: string; exposureKind: string; purposeRef: string; assignee: string | null; outcome: string | null; outcomeAt: string | null;
@@ -39,7 +40,7 @@ function RecordForm({ onDone }: { onDone: (id: string) => void }) {
   const key = useRequestKey();
   const incs = useLoad(() => apiAll<Incident>('/surveillance/outbreaks/incidents'));
   const rec = useAction();
-  const [f, setF] = useState({ incidentId: '', personLink: '', exposureDate: new Date().toISOString().slice(0, 10), exposureKind: 'HOUSEHOLD', purposeRef: '', retentionUntil: '' });
+  const [f, setF] = useState({ incidentId: '', personLink: '', exposureDate: today(), exposureKind: 'HOUSEHOLD', purposeRef: '', retentionUntil: '' });
   const go = async () => {
     const contactId = key.forContent(f); const { incidentId, retentionUntil, ...rest } = f;
     const v = await rec.run(() => api<Contact>('POST', `${C}/incidents/${encodeURIComponent(incidentId)}/contacts`, { contactId, ...rest, retentionUntil: retentionUntil || null }));
@@ -91,7 +92,7 @@ function SetCard({ s, onClosed }: { s: SetView; onClosed: () => void }) {
 }
 
 export function ContactsWorkspace() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const nav = useNavigate();
   const sets = usePagedList<SetView>(`${C}/sets`);
   const mine = usePagedList<Contact>(can('surveillance.contacts.outcome') ? `${C}/assigned` : null);
@@ -106,7 +107,7 @@ export function ContactsWorkspace() {
         <Async load={sets}>{(rows) => (rows.length === 0 ? <p className="muted">{t('ctNoSets')}</p> : (
           <>{rows.map((s) => (
             <div key={s.incidentId} className="subsection" role="group" aria-label={s.incidentRef}>
-              <h3>{s.incidentRef} · {s.conditionCode}</h3>
+              <h3>{s.incidentRef} · {conditionText(s.conditionCode, lang)}</h3>
               <dl className="facts">
                 <dt>{t('ctSetRetention')}</dt><dd>{s.retentionUntil}</dd>
                 <dt>{t('ctSetContacts')}</dt><dd>{s.contacts}</dd><dt>{t('ctSetAssigned')}</dt><dd>{s.assigned}</dd>

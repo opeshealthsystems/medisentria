@@ -6,9 +6,10 @@ import { useLoad } from '../components/useLoad';
 import { usePattern } from '../components/pattern/PatternShell';
 import { Banner, ErrorLine, NotAvailable, Skeleton, StatusPill, type Tone } from '../components/pattern/kit';
 import { dictionaries, type Key } from '../i18n';
-import { label, ROLE_LABELS } from '../labels';
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
+import { conditionText, loc } from '../format';
+import { About } from '../components/ui';
 
 /** Shapes of the existing server replies (see pages/surveillance.tsx). Every call is limited by the server to the facilities this person is granted. */
 interface Signal { signalId: string; conditionCode: string; eventTime: string; evidenceRef: string; state: string; classification: string | null; ingestedAt: string; notificationId: string | null; notificationState: string | null }
@@ -48,7 +49,7 @@ function Figure({ value, loading, error, na }: { value: number | undefined; load
 }
 
 export function MyWork() {
-  const { t, lang, subject, roles, can, capabilities } = useSession();
+  const { t, lang, can, capabilities } = useSession();
   const { notifications } = usePattern();
   const canOverview = can('surveillance.overview.read');
   const canCases = can('surveillance.cases.read');
@@ -99,9 +100,8 @@ export function MyWork() {
   const openOutbreaks = outbreaks.data ? outbreaks.data.filter((i) => i.status !== 'CLOSED' && i.status !== 'RULED_OUT').length : undefined;
   const partial = [canOverview && report.error, canCases && signals.error, canNotif && notifications.error, canLab && lab.error, canOutbreaks && outbreaks.error].some(Boolean);
   const NA = t('mwNA');
-  const time = updated ? updated.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : null;
-  const roleText = roles.length ? roles.map((x) => label(ROLE_LABELS, x, lang)).join(', ') : t('noRoles');
-  const dateText = new Date().toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const time = updated ? updated.toLocaleTimeString(loc(lang), { hour: '2-digit', minute: '2-digit' }) : null;
+  const dateText = new Date().toLocaleDateString(loc(lang), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const canReports = allowed(area('surveillanceCases'), 'reports', capabilities);
   const ok = (key: 'surveillanceCases' | 'surveillanceNotifications' | 'surveillanceOutbreaks' | 'surveillanceLaboratory') => allowed(area(key), 'workspace', capabilities);
   const toNotif = ok('surveillanceNotifications') ? paths.area('surveillanceNotifications') : undefined;
@@ -144,8 +144,14 @@ export function MyWork() {
   return (
     <div className="mw">
       <header className="mw-head">
-        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myWork')}</h1><p className="mc-muted mw-lead">{t('desc.myWork')}</p></div>
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myWork')}</h1><About text={t('desc.myWork')} /></div>
         <div className="mw-tools">
+        {canCases && (nextWaiting
+          ? <Link className="mc-btn mc-btn--navy" to={paths.record('surveillanceCases', nextWaiting.signalId)}><Stethoscope size={20} aria-hidden="true" focusable="false" />{t('mwActionReview')}</Link>
+          : null)}
+        {toCases && <Link className="mc-btn" to={toCases}><ClipboardList size={20} aria-hidden="true" focusable="false" />{t('mwActionRegister')}</Link>}
+        {canReports && <Link className="mc-btn" to={paths.reports('surveillanceCases')}><FileText size={20} aria-hidden="true" focusable="false" />{t('mwActionReport')}</Link>}
+         
           <span className="mc-small mc-muted" role="status">{busy ? t('mwRefreshing') : time ? `${t('mwUpdated', { time })} · ${t('mwAuto')}` : ''}</span>
           <button type="button" className="mc-btn" onClick={refreshAll} disabled={busy}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button>
           <button type="button" className="mc-btn" onClick={() => window.print()}><Printer size={16} aria-hidden="true" focusable="false" />{t('mwPrint')}</button>
@@ -153,20 +159,6 @@ export function MyWork() {
       </header>
 
       {partial && <Banner tone="warning">{t('mwPartial')}</Banner>}
-
-      <section className="mw-hero" aria-label={t('mwWelcome')}>
-        <div className="mw-welcome">
-          <p className="mc-small">{t('mwWelcome')}</p>
-          <p className="mw-name">{subject}</p>
-          <p className="mc-small mc-muted">{roleText} · {dateText}</p>
-          <p className="mc-small mc-muted">{t('mwScopeLine')}</p>
-        </div>
-        {canCases && (nextWaiting
-          ? <Link className="mc-btn mc-btn--navy mw-big" to={paths.record('surveillanceCases', nextWaiting.signalId)}><Stethoscope size={20} aria-hidden="true" focusable="false" />{t('mwActionReview')}</Link>
-          : <span className="mc-btn mc-btn--navy mw-big" aria-disabled="true">{signals.loading ? t('mwLoading') : t('mwActionNoSignal')}</span>)}
-        {toCases && <Link className="mc-btn mw-big" to={toCases}><ClipboardList size={20} aria-hidden="true" focusable="false" />{t('mwActionRegister')}</Link>}
-        {canReports && <Link className="mc-btn mw-big" to={paths.reports('surveillanceCases')}><FileText size={20} aria-hidden="true" focusable="false" />{t('mwActionReport')}</Link>}
-      </section>
 
       {overdue > 0 && toNotif && (
         <div className="mc-alert mw-gap" role="alert">
@@ -220,8 +212,8 @@ export function MyWork() {
                         const od = overdueBySignal.has(s.signalId); const nt = notificationOf.get(s.signalId);
                         return (
                           <tr key={s.signalId} className={od || s.notificationState === 'ESCALATED' ? 'is-urgent' : undefined}>
-                            <td data-label={t('mwColCondition')}><strong>{s.conditionCode}</strong></td>
-                            <td data-label={t('mwColReported')}>{new Date(s.eventTime).toLocaleString(lang, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+                            <td data-label={t('mwColCondition')}><strong>{conditionText(s.conditionCode, lang)}</strong></td>
+                            <td data-label={t('mwColReported')}>{new Date(s.eventTime).toLocaleString(loc(lang), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
                             <td data-label={t('mwColSource')} className="mw-mono">{s.evidenceRef}</td>
                             <td data-label={t('mwColStatus')}><StatusPill tone={toneOfSignal(s, od)}>{pillText(s, od)}</StatusPill></td>
                             <td data-label={t('mwColAction')}><div className="mw-act">
@@ -270,7 +262,7 @@ export function MyWork() {
             <div className="mc-card-head"><h2 id="mw-rec-h" className="mc-h2">{t('mwRecent')}</h2></div>
             {!canCases ? <p className="mc-muted">{t('mwForbidden')}</p> : signals.error ? <p><NotAvailable>{NA}</NotAvailable></p> : signals.loading ? <Skeleton h={80} /> : sorted.length === 0 ? <p className="mc-muted">{t('mwRecentNone')}</p> : (
               <ol className="mw-timeline">{sorted.slice(0, 5).map((s) => (
-                <li key={s.signalId}><span className="mw-tl-dot" aria-hidden="true" /><div><span>{t('mwRecentItem', { code: s.conditionCode })}</span><span className="mc-small mc-muted">{new Date(s.ingestedAt).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })}</span></div></li>
+                <li key={s.signalId}><span className="mw-tl-dot" aria-hidden="true" /><div><span>{t('mwRecentItem', { code: conditionText(s.conditionCode, lang) })}</span><span className="mc-small mc-muted">{new Date(s.ingestedAt).toLocaleString(loc(lang), { dateStyle: 'medium', timeStyle: 'short' })}</span></div></li>
               ))}</ol>
             )}
           </section>

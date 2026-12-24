@@ -60,7 +60,6 @@ async function scan(page: Page): Promise<Findings> {
     const colours: Record<string, string[]> = {};
     const note = (c: string | null, who: string) => { if (!c || PAL.has(c)) return; (colours[c] ??= []).length < 3 && colours[c].push(who); };
     const shadows: string[] = []; const effects: string[] = []; const small: string[] = []; const targets: string[] = []; const overlaps: string[] = [];
-    const FLOAT = 'rgba(0, 0, 0, 0.12) 0px 4px 12px 0px';
     const all = [...document.body.querySelectorAll('*')].filter(visible);
     for (const e of all) {
       const s = getComputedStyle(e); const who = label(e);
@@ -75,9 +74,8 @@ async function scan(page: Page): Promise<Findings> {
       }
       if (parseFloat(s.outlineWidth) > 0 && s.outlineStyle !== 'none') note(hex(s.outlineColor), who + ' outline');
       if (e instanceof SVGElement && e.tagName.toLowerCase() !== 'svg') { if (s.fill && s.fill !== 'none') note(hex(s.fill), who + ' fill'); if (s.stroke && s.stroke !== 'none') note(hex(s.stroke), who + ' stroke'); }
-      if (s.boxShadow !== 'none' && s.boxShadow !== FLOAT && !(e.closest('[role="menu"], [role="listbox"], [role="dialog"], [popover], .mc-pop') && s.boxShadow === FLOAT)) shadows.push(`${who} box-shadow ${s.boxShadow.slice(0, 60)}`);
+      if (s.boxShadow !== 'none') shadows.push(`${who} box-shadow ${s.boxShadow.slice(0, 60)}`);
       if (s.textShadow !== 'none') shadows.push(`${who} text-shadow`);
-      if (s.boxShadow === FLOAT && !e.closest('[role="menu"], [role="listbox"], [role="dialog"], [popover], .mc-pop, .mc-menu, .mc-popover')) shadows.push(`${who} floating shadow outside a menu`);
       if (s.backgroundImage.includes('gradient')) effects.push(`${who} gradient`);
       if (s.backdropFilter && s.backdropFilter !== 'none') effects.push(`${who} backdrop-filter`);
       if (s.filter && s.filter !== 'none') effects.push(`${who} filter ${s.filter.slice(0, 30)}`);

@@ -7,8 +7,8 @@ import { PageHeader, when } from './ui';
 import { ViewScope } from './ViewScope';
 
 /** Breadcrumbs, title, and links between an area's workspace and its reports. Titles never contain record content. */
-export function Page({ areaKey, kind, title, description, recordLabel, children }: {
-  areaKey: AreaKey; kind: PageKind; title: string; description?: string; recordLabel?: string; children: ReactNode;
+export function Page({ areaKey, kind, title, description, recordLabel, actions, children }: {
+  areaKey: AreaKey; kind: PageKind; title: string; description?: string; recordLabel?: string; /** Buttons at the end of the title line. */ actions?: ReactNode; children: ReactNode;
 }) {
   const { t, lang, capabilities } = useSession();
   const [opened] = useState(() => new Date().toISOString());
@@ -23,21 +23,27 @@ export function Page({ areaKey, kind, title, description, recordLabel, children 
 
   return (
     <>
-      {areaKey !== 'overview' && (
-        <nav aria-label={t('breadcrumb')} className="breadcrumbs">
-          <ol>{crumbs.map((c, i) => (
-            <li key={i}>{c.to ? <Link to={c.to}>{c.label}</Link> : <span aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{c.label}</span>}</li>
-          ))}</ol>
-        </nav>
-      )}
-      <PageHeader title={title} description={description} />
-      <ViewScope areaKey={areaKey} />
-      {a.hasReports && (
-        <div className="action-bar" role="group" aria-label={areaName}>
-          <Link className={`btn small${kind === 'workspace' ? ' active' : ''}`} to={paths.area(areaKey)} aria-current={kind === 'workspace' ? 'page' : undefined}>{areaName}</Link>
-          {allowed(a, 'reports', capabilities) && <Link className={`btn small${kind === 'reports' ? ' active' : ''}`} to={paths.reports(areaKey)} aria-current={kind === 'reports' ? 'page' : undefined}>{t('viewReports')}</Link>}
-        </div>
-      )}
+      {/* One slim line, then the content: title, what the page is for, and the way back. */}
+      <div className="page-top">
+        <PageHeader title={title} description={description} />
+        {areaKey !== 'overview' && (
+          <nav aria-label={t('breadcrumb')} className="breadcrumbs">
+            <ol>{crumbs.map((c, i) => (
+              <li key={i}>{c.to ? <Link to={c.to}>{c.label}</Link> : <span aria-current={i === crumbs.length - 1 ? 'page' : undefined}>{c.label}</span>}</li>
+            ))}</ol>
+          </nav>
+        )}
+        {actions}
+      </div>
+      <div className="page-sub">
+        {a.hasReports && (
+          <div className="action-bar" role="group" aria-label={areaName}>
+            <Link className={`btn small${kind === 'workspace' ? ' active' : ''}`} to={paths.area(areaKey)} aria-current={kind === 'workspace' ? 'page' : undefined}>{areaName}</Link>
+            {allowed(a, 'reports', capabilities) && <Link className={`btn small${kind === 'reports' ? ' active' : ''}`} to={paths.reports(areaKey)} aria-current={kind === 'reports' ? 'page' : undefined}>{t('viewReports')}</Link>}
+          </div>
+        )}
+        <ViewScope areaKey={areaKey} />
+      </div>
       {kind === 'reports' && <p className="muted report-basis">{t('reportBasis', { when: when(opened, lang) })}</p>}
       {children}
     </>

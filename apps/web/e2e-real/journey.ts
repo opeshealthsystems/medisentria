@@ -4,7 +4,7 @@ import { expect, type Browser, type Page } from '@playwright/test';
 export const SHOTS = process.env.SHOT_DIR ?? 'test-results/real';
 export const RUN = Date.now().toString(36);
 export const localStamp = (days: number) => { const d = new Date(Date.now() + days * 864e5); d.setSeconds(0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16); };
-export const day = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+export const day = (days: number) => localStamp(days).slice(0, 10);
 
 /** Server replies of 400 and above, so a journey can prove a page opened without a failing call. */
 export const failures = new WeakMap<Page, string[]>();

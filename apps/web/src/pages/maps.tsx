@@ -9,6 +9,7 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { today as localToday } from '../format';
 
 interface Cell { areaCode: string; areaName: string; numerator: number | null; denominator: number | null; denominatorRef: string | null; ratePer100k: number | null; reportingFacilities: number; status: string }
 interface Snap { snapshotId: string; geographyVersionId: string; geographyAuthorityRef: string; geographyEffectiveFrom: string; level: string; indicatorRef: string; conditionCode: string | null; periodStart: string; periodEnd: string;
@@ -64,7 +65,7 @@ export function MapsWorkspace() {
   const list = usePagedList<Snap>(P);
   const rep = useLoad(() => api<Rep>('GET', `${P}/report`));
   const create = useAction();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const [f, setF] = useState({ geographyVersionId: '', level: 'DISTRICT', indicatorRef: 'CASE_SIGNALS_CLASSIFIED', conditionCode: '', periodStart: today.slice(0, 4) + '-01-01', periodEnd: today });
   const submit = async () => {
     const body = { geographyVersionId: f.geographyVersionId || null, level: f.level, indicatorRef: f.indicatorRef, conditionCode: f.conditionCode.trim() || null, periodStart: f.periodStart, periodEnd: f.periodEnd };

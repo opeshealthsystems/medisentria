@@ -10,6 +10,7 @@ import { dictionaries, type Key } from '../i18n';
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
 import { conditionText, loc } from '../format';
+import { About } from '../components/ui';
 
 /** Shapes of the existing server replies (see pages/surveillance.tsx). Every call is limited by the server to the facilities this person is granted. */
 interface Signal { signalId: string; conditionCode: string; eventTime: string; evidenceRef: string; state: string; classification: string | null; ingestedAt: string; notificationId: string | null; notificationState: string | null }
@@ -144,7 +145,7 @@ export function MyWork() {
   return (
     <div className="mw">
       <header className="mw-head">
-        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myWork')}</h1><p className="mc-muted mw-lead" title={t('desc.myWork')}>{t('desc.myWork')}</p></div>
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myWork')}</h1><About text={t('desc.myWork')} /></div>
         <div className="mw-tools">
         {canCases && (nextWaiting
           ? <Link className="mc-btn mc-btn--navy" to={paths.record('surveillanceCases', nextWaiting.signalId)}><Stethoscope size={20} aria-hidden="true" focusable="false" />{t('mwActionReview')}</Link>

@@ -8,6 +8,7 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ExportCsv } from '../components/ExportCsv';
+import { today } from '../format';
 
 interface OutcomeEvent { outcomeId: string; outcome: string; reviewRef: string; actor: string; at: string }
 interface Product { productId: string; productRef: string; medicineCode: string; batchRef: string; registeredBy: string }
@@ -134,7 +135,7 @@ function EvaluateForm({ thresholds, onDone }: { thresholds: Threshold[]; onDone:
   const key = useRequestKey();
   const act = useAction();
   const approved = thresholds.filter((x) => x.state === 'APPROVED');
-  const [f, setF] = useState({ thresholdId: '', asOf: new Date().toISOString().slice(0, 10) });
+  const [f, setF] = useState({ thresholdId: '', asOf: today() });
   const go = async () => {
     const body = { evaluationId: key.forContent(f), thresholdId: f.thresholdId || approved[0]?.thresholdId, asOf: f.asOf };
     const v = await act.run(() => api<Evaluation>('POST', `${V}/evaluations`, body));

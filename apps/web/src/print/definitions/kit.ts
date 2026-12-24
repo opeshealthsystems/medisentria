@@ -1,5 +1,5 @@
 import { api, apiPage, apiPageBody, pagedPath } from '../../api';
-import { loc } from '../../format';
+import { loc, today } from '../../format';
 import { translate, type Key } from '../../i18n';
 import { label, STATE_LABELS } from '../../labels';
 import type { Choice, Ctx, Definition } from '../catalogue';
@@ -54,7 +54,7 @@ export const rowsChoice = (c: Ctx): Choice => ({ id: 'rows', label: p(c.lang, 'r
 export const rowsOf = (v: Record<string, string>) => Math.min(MAX_ROWS, Math.max(1, Number(v.rows) || 100));
 
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-export const today = () => iso(new Date());
+export { today };
 export const daysAgo = (n: number, from = new Date()) => { const d = new Date(from); d.setDate(d.getDate() - n); return iso(d); };
 export const dates = (c: Ctx, from: string, to: string): Choice[] => [{ id: 'from', label: p(c.lang, 'from'), kind: 'date', value: c.search.get('from') ?? from }, { id: 'to', label: p(c.lang, 'to'), kind: 'date', value: c.search.get('to') ?? to }];
 export const query = (o: Record<string, string | undefined>) => { const q = new URLSearchParams(Object.entries(o).filter((e): e is [string, string] => !!e[1])).toString(); return q ? `?${q}` : ''; };

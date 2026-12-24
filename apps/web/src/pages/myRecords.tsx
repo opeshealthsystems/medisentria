@@ -8,6 +8,7 @@ import { ErrorLine, Skeleton, StatusPill } from '../components/pattern/kit';
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
 import { HomeFigure, KpiStrip, num, type HomeKpi, calendarDate } from './homeParts';
+import { About } from '../components/ui';
 
 /** Shapes of the existing server replies (see pages/patientIdentity.tsx, pages/childHealth.tsx, pages/maternal.tsx). The server limits every list to what this person is granted. */
 interface Person { recordId: string; familyName: string; givenName: string; birthDate: string; status: string; sourceNamespace: string }
@@ -66,7 +67,7 @@ export function MyRecords() {
   return (
     <div className="mw">
       <header className="mw-head">
-        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myRecords')}</h1><p className="mc-muted mw-lead" title={t('desc.myRecords')}>{t('desc.myRecords')}</p></div>
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myRecords')}</h1><About text={t('desc.myRecords')} /></div>
         <div className="mw-tools">
         {toId && <Link className="mc-btn mc-btn--navy" to={toId}><IdCard size={20} aria-hidden="true" focusable="false" />{t('mrcActPeople')}</Link>}
         {toChild && <Link className="mc-btn" to={toChild}><Baby size={20} aria-hidden="true" focusable="false" />{t('mrcActChild')}</Link>}

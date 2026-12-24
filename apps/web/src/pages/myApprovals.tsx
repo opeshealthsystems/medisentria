@@ -8,6 +8,7 @@ import type { Key } from '../i18n';
 import { allowed, AREAS, paths, type AreaKey } from '../routes';
 import { useSession } from '../session';
 import './homes.css';
+import { About } from '../components/ui';
 
 /**
  * Every maker-checker queue the app already has, read from the lists those pages already read. A source is read only when the server
@@ -71,7 +72,7 @@ export function MyApprovals() {
   return (
     <div className="mw">
       <header className="mw-head">
-        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myApprovals')}</h1><p className="mc-muted mw-lead" title={t('desc.myApprovals')}>{t('desc.myApprovals')}</p></div>
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myApprovals')}</h1><About text={t('desc.myApprovals')} /></div>
         <div className="mw-tools"><PrintButton areaKey="myApprovals" className="mc-btn" /><button type="button" className="mc-btn" onClick={refresh}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
       </header>
 

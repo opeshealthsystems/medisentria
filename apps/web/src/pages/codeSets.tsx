@@ -9,6 +9,9 @@ import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, use
 import { usePagedList } from '../components/usePagedList';
 import { oneOf } from '../hooks/useUrlFilters';
 import { HeldRows } from '../components/HeldRows';
+import { Entry } from '../components/AreaBoard';
+import { ChartCard, ChartRow, Mono } from '../components/OpsBoard';
+import { personText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { label, parseLines, STATE_LABELS } from '../labels';
@@ -36,7 +39,7 @@ const SYSTEM_FILTER = { system: oneOf(SYSTEMS.map(([u]) => u)) };
 export function CodeSetsWorkspace() {
   const { t, lang, can } = useSession();
   const filters = useListFilters(RELEASE_STATUSES, SYSTEM_FILTER);
-  const releases = usePagedList<Release>(`/terminology/releases${filters.query}`);
+  const releases = usePagedList<Release>(`/terminology/releases${filters.query}`, 25);
   const imp = useAction(); const look = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ system: SYSTEMS[0][0], version: '', licence: '', concepts: '' });
@@ -54,8 +57,30 @@ export function CodeSetsWorkspace() {
   };
   return (
     <Page areaKey="codeSets" kind="workspace" title={t('nav.codeSets')} description={t('desc.codeSets')}>
+      {(releases.data?.length ?? 0) > 0 && <ChartRow>
+        <ChartCard chart={{ title: t('opsCodesHeld'), rows: [...(releases.data ?? [])].sort((a, b) => b.conceptCount - a.conceptCount).map((r) => ({ label: `${systemName(r.systemUri)} ${r.version}`, value: r.conceptCount, tone: r.status === 'ACTIVE' ? 'ok' as const : undefined })) }} />
+        <ChartCard chart={{ title: t('opsReleasesByState'), rows: RELEASE_STATUSES.map((x) => ({ label: label(STATE_LABELS, x, lang), value: (releases.data ?? []).filter((r) => r.status === x).length, tone: x === 'ACTIVE' ? 'ok' as const : x === 'IMPORTED' ? 'wait' as const : undefined })), note: releases.hasMore ? t('opsLoadedOnly', { n: releases.data?.length ?? 0 }) : undefined }} />
+      </ChartRow>}
+      <Section title={t('csReleases')}>
+        <ListFilters filters={filters} statusText={(x) => label(STATE_LABELS, x, lang)} searchLabel={t('lfSearchRelease')} dateHint={t('lfDateImported')}>
+          <Field label={t('csSystem')}>{(id) => <select id={id} value={filters.v.system} onChange={(e) => filters.set({ system: e.target.value })}><option value="">{t('filterAll')}</option>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
+        </ListFilters>
+        <Async load={releases}>{(list) => list.length === 0 ? <p className="muted">{t('filterNoMatch')}</p> : (
+        <Table paged caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('sumCount'), t('status'), t('actions')]} numeric={[3]}
+          rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), String(r.conceptCount), <StatusBadge key="s" text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} />,
+            <Link key={r.releaseId} className="btn small" to={paths.record('codeSets', r.releaseId)}>{t('openRecord')}</Link>])} />
+        )}</Async><Pager list={releases} count={releases.data?.length ?? 0} />
+      </Section>
+      <Entry title={t('opsFindCode')}>
+        <Form busy={look.busy} submitLabel={t('csLookup')} onSubmit={async () => { setFound(null); const c = await look.run(() => api<Concept[]>('GET', `/terminology/codes?system=${encodeURIComponent(lk.system)}&code=${encodeURIComponent(lk.code)}`)); if (c) setFound(c); }}>
+          <Field label={t('csSystem')}>{(id) => <select id={id} value={lk.system} onChange={(e) => setLk({ ...lk, system: e.target.value })}>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
+          <Field label={t('csCode')}>{(id) => <input id={id} value={lk.code} onChange={(e) => setLk({ ...lk, code: e.target.value })} required />}</Field>
+        </Form>
+        {look.status}
+        {found && <Table caption={t('csLookup')} head={[t('csCode'), t('colDisplay'), t('csVersion')]} rows={found.map((c) => [c.code, c.display, c.version])} />}
+      </Entry>
       {can('code-sets.import') && (
-        <Section title={t('csImport')}>
+        <Entry title={t('opsNewRelease')} open={!can('code-sets.read')}>
           <Form busy={imp.busy} submitLabel={t('csImport')} onSubmit={doImport}>
             <Field label={t('csSystem')}>{(id) => <select id={id} value={f.system} onChange={set('system')}>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
             <Field label={t('csVersion')}>{(id) => <input id={id} value={f.version} onChange={set('version')} required />}</Field>
@@ -63,26 +88,8 @@ export function CodeSetsWorkspace() {
             <Field label={t('csConcepts')}>{(id) => <textarea id={id} rows={5} value={f.concepts} onChange={set('concepts')} required placeholder={t('csConceptsExample')} />}</Field>
           </Form>
           {imp.status}
-        </Section>
+        </Entry>
       )}
-      <Section title={t('csReleases')}>
-        <ListFilters filters={filters} statusText={(x) => label(STATE_LABELS, x, lang)} searchLabel={t('lfSearchRelease')} dateHint={t('lfDateImported')}>
-          <Field label={t('csSystem')}>{(id) => <select id={id} value={filters.v.system} onChange={(e) => filters.set({ system: e.target.value })}><option value="">{t('filterAll')}</option>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
-        </ListFilters>
-        <Async load={releases}>{(list) => list.length === 0 ? <p className="muted">{t('filterNoMatch')}</p> : (
-        <Table paged caption={t('csReleases')} head={[t('csSystem'), t('csVersion'), t('csEdition'), t('status'), t('actions')]}
-          rows={list.map((r) => [systemName(r.systemUri), r.version, editionName(r.edition, lang), <StatusBadge key="s" text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} />,
-            <Link key={r.releaseId} className="btn small" to={paths.record('codeSets', r.releaseId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={releases} count={releases.data?.length ?? 0} />
-      </Section>
-      <Section title={t('csLookup')}>
-        <Form busy={look.busy} submitLabel={t('csLookup')} onSubmit={async () => { setFound(null); const c = await look.run(() => api<Concept[]>('GET', `/terminology/codes?system=${encodeURIComponent(lk.system)}&code=${encodeURIComponent(lk.code)}`)); if (c) setFound(c); }}>
-          <Field label={t('csSystem')}>{(id) => <select id={id} value={lk.system} onChange={(e) => setLk({ ...lk, system: e.target.value })}>{SYSTEMS.map(([u, n]) => <option key={u} value={u}>{n}</option>)}</select>}</Field>
-          <Field label={t('csCode')}>{(id) => <input id={id} value={lk.code} onChange={(e) => setLk({ ...lk, code: e.target.value })} required />}</Field>
-        </Form>
-        {look.status}
-        {found && <Table caption={t('csLookup')} head={[t('csCode'), t('colDisplay'), t('csVersion')]} rows={found.map((c) => [c.code, c.display, c.version])} />}
-      </Section>
     </Page>
   );
 }
@@ -101,23 +108,11 @@ export function CodeSetsRecord({ id }: { id?: string }) {
       <Async load={rel}>{() => null}</Async>
       {r && (
         <Section title={`${systemName(r.systemUri)} ${r.version}`}>
-          <dl className="facts">
-            <dt>{t('csSystem')}</dt><dd>{systemName(r.systemUri)}</dd><dt>{t('csEdition')}</dt><dd>{editionName(r.edition, lang)}</dd><dt>{t('csLicence')}</dt><dd>{r.sourceLicence}</dd>
-            <dt>{t('status')}</dt><dd><StatusBadge text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} /></dd>
-            <dt>{t('integrityDigest')}</dt><dd className="mono">{r.contentSha256}</dd>
+          <dl className="facts across">
+            <div><dt>{t('csSystem')}</dt><dd>{systemName(r.systemUri)}</dd></div><div><dt>{t('csEdition')}</dt><dd>{editionName(r.edition, lang)}</dd></div><div><dt>{t('csLicence')}</dt><dd>{readable(r.sourceLicence)}</dd></div>
+            <div><dt>{t('status')}</dt><dd><StatusBadge text={label(STATE_LABELS, r.status, lang)} tone={toneOf(r.status)} /></dd></div>
+            <div><dt>{t('integrityDigest')}</dt><dd><Mono>{r.contentSha256}</Mono></dd></div>
           </dl>
-        </Section>
-      )}
-      {r && <HeldRows<Concept> title={t('csHeld')} path={`/terminology/releases/${encodeURIComponent(r.releaseId)}/concepts`} head={[t('csHeldCode'), t('csHeldText'), t('csHeldLang')]} row={(c) => [c.code, c.display, c.language ?? '—']} />}
-      <Section title={t('csImpact')}>
-        <Async load={impact}>{(i) => <><p>{t('added')}: {(i.added ?? []).join(', ') || '–'}</p><p>{t('removed')}: {(i.removed ?? []).join(', ') || '–'}</p>
-          <p>{t('displayChanged')}: {(i.displayChanged ?? []).join(', ') || '–'}</p><p>{t('unmappedCodes')}: {(i.unmappedCodes ?? []).join(', ') || '–'}</p></>}</Async>
-        {can('code-sets.export') && can('code-sets.report.read') && <p><Link className="btn small" to={paths.reports('codeSets')}>{t('dxGo')}</Link></p>}
-      </Section>
-      {r && history.data && (history.data ?? []).length > 0 && (
-        <Section title={t('csHistory')}>
-          <Table caption={t('csHistory')} head={[t('when'), t('what'), t('grantApproval'), t('requestedBy')]}
-            rows={(history.data ?? []).map((h) => [when(h.occurredAt, lang), h.action === 'ROLLBACK' ? t('csRollback') : t('csPublish'), h.approvalRef, h.actor])} />
         </Section>
       )}
       {r && can('code-sets.publish') && (
@@ -129,6 +124,18 @@ export function CodeSetsRecord({ id }: { id?: string }) {
             {r.status === 'ACTIVE' && <ConfirmButton className="btn" label={t('csRollback')} disabled={!approval || act.busy} onConfirm={() => post('/terminology/rollbacks', { systemUri: r.systemUri, approvalRef: approval })} />}
           </div>
           {act.status}
+        </Section>
+      )}
+      {r && <HeldRows<Concept> title={t('csHeld')} path={`/terminology/releases/${encodeURIComponent(r.releaseId)}/concepts`} head={[t('csHeldCode'), t('csHeldText'), t('csHeldLang')]} row={(c) => [c.code, c.display, c.language ?? '—']} />}
+      <Section title={t('csImpact')}>
+        <Async load={impact}>{(i) => <><p>{t('added')}: {(i.added ?? []).join(', ') || '–'}</p><p>{t('removed')}: {(i.removed ?? []).join(', ') || '–'}</p>
+          <p>{t('displayChanged')}: {(i.displayChanged ?? []).join(', ') || '–'}</p><p>{t('unmappedCodes')}: {(i.unmappedCodes ?? []).join(', ') || '–'}</p></>}</Async>
+        {can('code-sets.export') && can('code-sets.report.read') && <p><Link className="btn small" to={paths.reports('codeSets')}>{t('dxGo')}</Link></p>}
+      </Section>
+      {r && history.data && (history.data ?? []).length > 0 && (
+        <Section title={t('csHistory')}>
+          <Table caption={t('csHistory')} head={[t('when'), t('what'), t('grantApproval'), t('requestedBy')]}
+            rows={(history.data ?? []).map((h) => [when(h.occurredAt, lang), h.action === 'ROLLBACK' ? t('csRollback') : t('csPublish'), h.approvalRef, personText(h.actor)])} />
         </Section>
       )}
     </Page>

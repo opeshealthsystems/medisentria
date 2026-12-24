@@ -204,9 +204,10 @@ public class ExchangeService {
         gate.require(p, "EXCHANGE_REPORT", READ);
         UUID t = p.scope().tenantId();
         long pending = 0, dead = 0; Instant oldest = null;
-        for (OutboxView o : Keyset.all((c, n) -> Keyset.ofIds(db, "ix_outbox", "event_id", "", t, new Object[0], c, n, i -> outbox(p, i)))) {
-            if (Set.of("PENDING", "FAILED", "REQUEUED").contains(o.state())) { pending++; if (oldest == null || o.createdAt().isBefore(oldest)) oldest = o.createdAt(); }
-            if (o.state().equals("DEAD_LETTERED")) dead++;
+        for (var g : db.query("select coalesce(e.state,'PENDING'),count(*),min(o.created_at) from ix_outbox o left join (select distinct on (event_id) event_id,state from ix_outbox_event where tenant_id=? order by event_id,seq desc) e on e.event_id=o.event_id where o.tenant_id=? group by 1",
+                (rs, n) -> new Object[] { rs.getString(1), rs.getLong(2), rs.getTimestamp(3).toInstant() }, t, t)) {
+            if (Set.of("PENDING", "FAILED", "REQUEUED").contains((String) g[0])) { pending += (Long) g[1]; if (oldest == null || ((Instant) g[2]).isBefore(oldest)) oldest = (Instant) g[2]; }
+            if (g[0].equals("DEAD_LETTERED")) dead = (Long) g[1];
         }
         long quarantined = db.queryForObject("select count(*) from ix_inbox i where i.tenant_id=? and i.outcome='QUARANTINED' and not exists(select 1 from ix_inbox_event e where e.tenant_id=i.tenant_id and e.inbox_seq=i.seq)", Long.class, t);
         Map<String, Long> rejected = new TreeMap<>(), applied = new TreeMap<>(); Map<String, Integer> highest = new TreeMap<>();

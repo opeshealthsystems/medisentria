@@ -285,10 +285,8 @@ public class EntitlementService {
         if (status != null && !status.isBlank()) Check.in(status, STATUSES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
-        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "sub_entitlement", "entitlement_id", "created_at", "", p.scope().tenantId(), new Object[0], c, n, i -> view(p, i)),
-            v -> (status == null || status.isBlank() || v.status().equals(status))
-                && (q.isEmpty() || v.orgRef().toLowerCase(Locale.ROOT).contains(q) || v.planRef().toLowerCase(Locale.ROOT).contains(q)
-                    || (v.sponsorRef() != null && v.sponsorRef().toLowerCase(Locale.ROOT).contains(q)) || (v.contractRef() != null && v.contractRef().toLowerCase(Locale.ROOT).contains(q))));
+        String st = status == null || status.isBlank() ? null : status;
+        return Keyset.ofIds(db, "sub_entitlement", "entitlement_id", "created_at", " and (?::text is null or case when exists(select 1 from sub_event e where e.tenant_id=sub_entitlement.tenant_id and e.entitlement_id=sub_entitlement.entitlement_id and e.kind='EXPIRED') then 'EXPIRED' when exists(select 1 from sub_event e where e.tenant_id=sub_entitlement.tenant_id and e.entitlement_id=sub_entitlement.entitlement_id and e.kind='ACTIVATED') then 'ACTIVE' when exists(select 1 from sub_event e where e.tenant_id=sub_entitlement.tenant_id and e.entitlement_id=sub_entitlement.entitlement_id and e.kind='APPROVED') then 'APPROVED' else 'SELECTED' end=?) and (?='' or strpos(lower(org_ref),?)>0 or strpos(lower(plan_ref),?)>0 or strpos(lower(coalesce(sponsor_ref,'')),?)>0 or strpos(lower(coalesce((select e.contract_ref from sub_event e where e.tenant_id=sub_entitlement.tenant_id and e.entitlement_id=sub_entitlement.entitlement_id and e.kind='RENEWED' and e.contract_ref is not null order by e.seq desc limit 1),contract_ref,'')),?)>0)", p.scope().tenantId(), new Object[] { st, st, q, q, q, q, q }, cursor, limit, i -> view(p, i));
     }
 
     /** Active tenants and sponsored seats. Counts entitlements whose validity overlaps the period (default: today). Missing is never zero: no events means no watermark. */
@@ -299,16 +297,26 @@ public class EntitlementService {
         LocalDate ps = periodStart == null ? today : periodStart, pe = periodEnd == null ? ps : periodEnd;
         if (pe.isBefore(ps) || ps.plusDays(3660).isBefore(pe)) throw new IllegalArgumentException("Invalid period");
         UUID t = p.scope().tenantId();
-        var all = db.queryForList("select entitlement_id from sub_entitlement where tenant_id=?", UUID.class, t).stream().map(i -> view(p, i)).toList();
-        var inPeriod = all.stream().filter(v -> !v.validTo().isBefore(ps) && !pe.isBefore(v.validFrom())).toList();
-        var active = inPeriod.stream().filter(v -> v.status().equals("ACTIVE")).toList();
-        long sponsored = active.stream().filter(v -> v.planKind().equals("SPONSORED")).mapToLong(EntitlementView::seats).sum();
-        long contracted = active.stream().filter(v -> v.planKind().equals("CONTRACTED")).mapToLong(EntitlementView::seats).sum();
-        long expiring = active.stream().filter(v -> EntitlementRules.expiringWithin(v.validTo(), today, EntitlementRules.EXPIRING_DAYS)).count();
-        var wm = db.query("select greatest((select max(occurred_at) from sub_event where tenant_id=?),(select max(created_at) from sub_entitlement where tenant_id=?))", (rs, n) -> rs.getTimestamp(1), t, t);
+        long[] n = new long[9]; Set<String> tenants = new HashSet<>();
+        // One row per plan, read in a single pass: its latest dates and seats, and how far it has come.
+        db.query("select e.org_ref,e.plan_kind,coalesce(c.seats,e.seats),e.valid_from,coalesce(r.valid_to,e.valid_to),coalesce(x.expired,false),coalesce(x.active,false),coalesce(x.approved,false),coalesce(l.kind='PAYMENT_LAPSED',false) from sub_entitlement e"
+            + " left join (select distinct on (entitlement_id) entitlement_id,seats from sub_event where tenant_id=? and kind='CHANGED' order by entitlement_id,seq desc) c on c.entitlement_id=e.entitlement_id"
+            + " left join (select distinct on (entitlement_id) entitlement_id,valid_to from sub_event where tenant_id=? and kind='RENEWED' order by entitlement_id,seq desc) r on r.entitlement_id=e.entitlement_id"
+            + " left join (select distinct on (entitlement_id) entitlement_id,kind from sub_event where tenant_id=? and kind in ('PAYMENT_LAPSED','PAYMENT_RESTORED') order by entitlement_id,seq desc) l on l.entitlement_id=e.entitlement_id"
+            + " left join (select entitlement_id,bool_or(kind='EXPIRED') as expired,bool_or(kind='ACTIVATED') as active,bool_or(kind='APPROVED') as approved from sub_event where tenant_id=? group by entitlement_id) x on x.entitlement_id=e.entitlement_id"
+            + " where e.tenant_id=?", (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                LocalDate vf = date(rs.getDate(4)), vt = date(rs.getDate(5));
+                if (vt.isBefore(ps) || pe.isBefore(vf)) return;
+                n[0]++;
+                if (rs.getBoolean(6)) { n[4]++; return; }
+                if (!rs.getBoolean(7)) { n[rs.getBoolean(8) ? 2 : 1]++; return; }
+                n[3]++; tenants.add(rs.getString(1));
+                if (rs.getString(2).equals("SPONSORED")) n[5] += rs.getInt(3); else n[6] += rs.getInt(3);
+                if (rs.getBoolean(9)) n[7]++;
+                if (EntitlementRules.expiringWithin(vt, today, EntitlementRules.EXPIRING_DAYS)) n[8]++;
+            }, t, t, t, t, t);
+        var wm = db.query("select greatest((select max(occurred_at) from sub_event where tenant_id=?),(select max(created_at) from sub_entitlement where tenant_id=?))", (rs, i) -> rs.getTimestamp(1), t, t);
         Instant watermark = wm.isEmpty() || wm.getFirst() == null ? null : wm.getFirst().toInstant();
-        return new Report(inPeriod.size(), inPeriod.stream().filter(v -> v.status().equals("SELECTED")).count(), inPeriod.stream().filter(v -> v.status().equals("APPROVED")).count(),
-            active.size(), inPeriod.stream().filter(v -> v.status().equals("EXPIRED")).count(), active.stream().map(EntitlementView::orgRef).distinct().count(), sponsored, contracted,
-            active.stream().filter(EntitlementView::paymentLapsed).count(), expiring, EntitlementRules.EXPIRING_DAYS, ps, pe, "active-tenants-sponsored-seats/v1", watermark);
+        return new Report(n[0], n[1], n[2], n[3], n[4], tenants.size(), n[5], n[6], n[7], n[8], EntitlementRules.EXPIRING_DAYS, ps, pe, "active-tenants-sponsored-seats/v1", watermark);
     }
 }

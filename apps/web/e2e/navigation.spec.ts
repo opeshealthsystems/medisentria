@@ -1,3 +1,4 @@
+import { openForms } from './forms';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { AREAS } from '../src/routes';
 
@@ -56,6 +57,7 @@ test('canonical and legacy addresses redirect to the friendly lower-case path', 
 test('leaving a form with unsaved changes asks for confirmation; cancelling stays, confirming leaves', async ({ page }) => {
   await boot(page);
   await page.goto('/operations/backups');
+  await openForms(page);
   await page.getByLabel('Backup reference').fill('draft');
   let asked = '';
   page.once('dialog', (d) => { asked = d.message(); void d.dismiss(); });
@@ -106,6 +108,7 @@ test('a failed save keeps the unsaved-changes warning', async ({ page }) => {
   await page.goto('/operations/backups');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.waitForLoadState('networkidle');
+  await openForms(page);
   const form = page.locator('form.form').first();
   for (const input of await form.locator('input:not([type=checkbox]), textarea').all()) {
     const type = await input.getAttribute('type');

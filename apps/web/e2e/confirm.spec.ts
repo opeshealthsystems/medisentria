@@ -1,3 +1,4 @@
+import { openForms } from './forms';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 // Every destructive action asks first. Cancelling ("Keep as is" or Escape) sends nothing, leaves the record as it was and
@@ -114,6 +115,7 @@ test.describe('confirmation before destructive actions', () => {
     const posts: { url: string; body: unknown }[] = [];
     await boot(page, ['account-security.read', 'account-security.contain'], { '/identity/report': (r) => r.fulfill({ json: { revocationsAndSuspensions: [], deniedByReason: {}, registeredSessions: 0 } }), '/identity/revocations$': (r) => r.fulfill({ json: {} }) }, posts);
     await page.goto('/account-security');
+    await openForms(page);
     for (const kind of ['SESSION', 'DEVICE', 'SUBJECT']) {
       posts.length = 0;
       await page.getByLabel('What to end').selectOption(kind);

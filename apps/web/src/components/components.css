@@ -109,7 +109,9 @@
 .mc legend { padding: 0 var(--mc-s2); color: var(--mc-navy); font-weight: 600; }
 .mc fieldset label { display: inline-flex; align-items: center; gap: var(--mc-s2); min-height: var(--mc-control); margin-right: var(--mc-s4); }
 .mc .field-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); gap: var(--mc-s3) var(--mc-s4); align-items: end; }
-.mc .filter-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: var(--mc-s3) var(--mc-s4); align-items: end; margin: 0 0 var(--mc-s4); max-width: 960px; }
+.mc .filter-bar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(11.5rem, 100%), 1fr)); gap: var(--mc-s3); align-items: start; margin: 0 0 var(--mc-s4); }
+/* Buttons beside labelled fields sit level with the controls, whether or not a field carries a hint. */
+@media (min-width: 600px) { .mc .filter-bar > .btn, .mc .filter-bar > .row-actions { margin-top: 1.5rem; } }
 .mc .filter-bar > * { min-width: 0; }
 
 /* ---------- Inline confirmation for irreversible actions ---------- */

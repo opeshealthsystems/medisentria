@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote, barsOf } from '../components/OpsBoard';
+import { readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
@@ -22,8 +25,8 @@ function OState({ s }: { s: string }) { const { t } = useSession(); return <Stat
 export function ExchangesWorkspace() {
   const { t, lang, can } = useSession();
   const key = useRequestKey();
-  const inbox = usePagedList<In>(`${X}/inbound`);
-  const outbox = usePagedList<Out>(`${X}/outbound`);
+  const inbox = usePagedList<In>(`${X}/inbound`, 10);
+  const outbox = usePagedList<Out>(`${X}/outbound`, 10);
   const act = useAction(); const enq = useAction();
   const [f, setF] = useState({ destination: 'mock:ok', purpose: '', payload: '' });
   const [note, setNote] = useState<string | null>(null);
@@ -34,34 +37,37 @@ export function ExchangesWorkspace() {
   const doEnq = async () => { const eventId = key.forContent(f); const r = await enq.run(() => api<Out>('POST', `${X}/outbound`, { eventId, ...f, contractVersion: 'v1' })); if (r) { key.done(); outbox.reload(); } };
   return (
     <Page areaKey="integrationsExchanges" kind="workspace" title={t('nav.integrationsExchanges')} description={t('desc.integrationsExchanges')}>
-      <Notice kind="info" role="note">{t('exTestRoute')}</Notice>
-      <Section title={t('exInbound')}>
-        {can('integrations.exchanges.operate') && <div className="row-actions"><button className="btn small" disabled={act.busy} onClick={redrive}>{t('exRedrive')}</button></div>}
-        {note && <p role="status">{note}</p>}
-        <Async load={inbox}>{(rows) => rows.length === 0 ? <p className="muted">{t('exNone')}</p> : (
-          <Table caption={t('exInbound')} head={[t('exSource'), t('exRecord'), t('exVersion'), t('status'), t('ntWhen')]}
-            rows={rows.map((i) => [i.sourceNamespace, i.sourceRef, `v${i.sourceVersion}`, <span key="s"><StatusBadge text={t(`exi.${i.outcome}` as Key)} tone={iTone(i.outcome)} />{i.reason ? ` ${t(`exr.${i.reason}` as Key)}` : ''}</span>, when(i.receivedAt, lang)])} paged />
-        )}</Async>
-        <Pager list={inbox} count={inbox.data?.length ?? 0} />
-      </Section>
-      {can('integrations.exchanges.operate') && (
-        <Section title={t('exEnqueue')}>
-          <Form busy={enq.busy} submitLabel={t('exEnqueueDo')} onSubmit={doEnq}>
-            <Field label={t('exDestination')}>{(id) => <select id={id} value={f.destination} onChange={(e) => setF({ ...f, destination: e.target.value })}>{['mock:ok', 'mock:fail', 'mock:down'].map((d) => <option key={d} value={d}>{d}</option>)}</select>}</Field>
-            <Field label={t('exPurpose')}>{(id) => <input id={id} value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
-            <Field label={t('exPayload')}>{(id) => <textarea id={id} rows={3} value={f.payload} onChange={(e) => setF({ ...f, payload: e.target.value })} required maxLength={4000} />}</Field>
-          </Form>{enq.status}
-        </Section>)}
+      <ReportBoard<Rep> areaKey="integrationsExchanges" charts={(r) => [
+        { title: t('exCompleteness'), empty: t('opsNoneReceived'), rows: barsOf(r.appliedBySource, readable) },
+        { title: t('opsRefusedByReason'), empty: t('opsNoRefusals'), rows: barsOf(r.rejectedByReason, (k) => t(`exr.${k}` as Key), () => 'act') }]} />
       <Section title={t('exOutbound')}>
         <Async load={outbox}>{(rows) => rows.length === 0 ? <p className="muted">{t('exNone')}</p> : (
-          <Table caption={t('exOutbound')} head={[t('exDestination'), t('exPurpose'), t('exAttempts'), t('status'), t('actions')]}
-            rows={rows.map((o) => [o.destination, o.purpose, String(o.attempts), <OState key="s" s={o.state} />,
+          <Table caption={t('exOutbound')} head={[t('exDestination'), t('exPurpose'), t('ntWhen'), t('exAttempts'), t('status'), t('actions')]}
+            rows={rows.map((o) => [t(`exd.${o.destination}` as Key).startsWith('exd.') ? readable(o.destination) : t(`exd.${o.destination}` as Key), readable(o.purpose), when(o.createdAt, lang), String(o.attempts), <OState key="s" s={o.state} />,
               <span key="a" className="row-actions"><Link className="btn small" to={paths.record('integrationsExchanges', o.eventId)}>{t('openRecord')}</Link>
                 {can('integrations.exchanges.operate') && ['PENDING', 'FAILED', 'REQUEUED'].includes(o.state) && <button className="btn small" disabled={act.busy} onClick={() => deliver(o)}>{t('exDeliver')}</button>}
                 {can('integrations.exchanges.operate') && o.state === 'SENT' && <button className="btn small" disabled={act.busy} onClick={() => ack(o)}>{t('exAck')}</button>}
                 {can('integrations.exchanges.operate') && o.state === 'DEAD_LETTERED' && <button className="btn small" disabled={act.busy} onClick={() => requeue(o)}>{t('exRequeue')}</button>}</span>])} paged />
         )}</Async><Pager list={outbox} count={outbox.data?.length ?? 0} />{act.status}
       </Section>
+      <Section title={t('exInbound')}>
+        {can('integrations.exchanges.operate') && <div className="row-actions"><button className="btn small" disabled={act.busy} onClick={redrive}>{t('exRedrive')}</button></div>}
+        {note && <p role="status">{note}</p>}
+        <Async load={inbox}>{(rows) => rows.length === 0 ? <p className="muted">{t('exNone')}</p> : (
+          <Table caption={t('exInbound')} head={[t('exSource'), t('exRecord'), t('exVersion'), t('status'), t('ntWhen')]}
+            rows={rows.map((i) => [readable(i.sourceNamespace), i.sourceRef, `v${i.sourceVersion}`, <span key="s"><StatusBadge text={t(`exi.${i.outcome}` as Key)} tone={iTone(i.outcome)} />{i.reason ? ` ${t(`exr.${i.reason}` as Key)}` : ''}</span>, when(i.receivedAt, lang)])} paged />
+        )}</Async>
+        <Pager list={inbox} count={inbox.data?.length ?? 0} />
+      </Section>
+      {can('integrations.exchanges.operate') && (
+        <Entry title={t('exEnqueue')}>
+          <Form busy={enq.busy} submitLabel={t('exEnqueueDo')} onSubmit={doEnq}>
+            <Field label={t('exDestination')}>{(id) => <select id={id} value={f.destination} onChange={(e) => setF({ ...f, destination: e.target.value })}>{['mock:ok', 'mock:fail', 'mock:down'].map((d) => <option key={d} value={d}>{d}</option>)}</select>}</Field>
+            <Field label={t('exPurpose')}>{(id) => <input id={id} value={f.purpose} onChange={(e) => setF({ ...f, purpose: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
+            <Field label={t('exPayload')}>{(id) => <textarea id={id} rows={3} value={f.payload} onChange={(e) => setF({ ...f, payload: e.target.value })} required maxLength={4000} />}</Field>
+          </Form>{enq.status}
+        </Entry>)}
+      <PageNote>{t('exTestRoute')}</PageNote>
     </Page>
   );
 }
@@ -74,11 +80,11 @@ export function ExchangesRecordPage({ id }: { id?: string }) {
       <Async load={list}>{(o) => {
         return (
           <Section title={o.destination}>
-            <Notice kind="info" role="note">{t('exTestRoute')}</Notice>
-            <dl className="facts">
-              <dt>{t('status')}</dt><dd><OState s={o.state} /></dd><dt>{t('exPurpose')}</dt><dd>{o.purpose}</dd><dt>{t('exAttempts')}</dt><dd>{o.attempts}</dd><dt>{t('ntWhen')}</dt><dd>{when(o.createdAt, lang)}</dd>
+            <dl className="facts across">
+              <div><dt>{t('status')}</dt><dd><OState s={o.state} /></dd></div><div><dt>{t('exPurpose')}</dt><dd>{readable(o.purpose)}</dd></div><div><dt>{t('exAttempts')}</dt><dd>{o.attempts}</dd></div><div><dt>{t('ntWhen')}</dt><dd>{when(o.createdAt, lang)}</dd></div>
             </dl>
             {o.state === 'ACKNOWLEDGED' && <Notice kind="info" role="status">{t('exAckNote')}</Notice>}
+            <p className="muted">{t('exTestRoute')}</p>
           </Section>);
       }}</Async>
     </Page>

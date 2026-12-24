@@ -124,20 +124,25 @@ public class AuditService {
     @Transactional(readOnly = true)
     public Verification verify(Scope scope) {
         DatabaseScope.bind(db, scope);
-        var rows = db.query("select " + COLUMNS + " from audit_event where tenant_id=? order by seq", MAP, scope.tenantId());
         String expectedPrev = GENESIS;
         long expectedSeq = 1;
-        for (Row row : rows) {
-            if (row.seq() != expectedSeq || !expectedPrev.equals(row.prevHash()))
-                return new Verification(false, expectedSeq - 1, row.seq(), "SEQUENCE_OR_PREV_HASH_MISMATCH");
-            String recomputed = hash(row.prevHash(), scope.tenantId().toString(), row.seq(), row.actor(), row.action(),
-                row.resourceType(), row.resourceRef(), row.decision(), row.purpose(), row.reasonCode(), row.correlationId(), row.occurredAt(), row.resourceVersion());
-            if (!recomputed.equals(row.hash())) return new Verification(false, expectedSeq - 1, row.seq(), "HASH_MISMATCH");
-            expectedPrev = row.hash();
-            expectedSeq++;
+        // The chain is read in pieces, so checking a long audit trail never holds it all in memory.
+        while (true) {
+            var rows = db.query("select " + COLUMNS + " from audit_event where tenant_id=? and seq>=? order by seq limit " + VERIFY_BATCH, MAP, scope.tenantId(), expectedSeq);
+            if (expectedSeq == 1 && !db.queryForList("select 1 from audit_event where tenant_id=? and seq<1 limit 1", Integer.class, scope.tenantId()).isEmpty()) return new Verification(false, 0, 0L, "SEQUENCE_OR_PREV_HASH_MISMATCH");
+            for (Row row : rows) {
+                if (row.seq() != expectedSeq || !expectedPrev.equals(row.prevHash()))
+                    return new Verification(false, expectedSeq - 1, row.seq(), "SEQUENCE_OR_PREV_HASH_MISMATCH");
+                String recomputed = hash(row.prevHash(), scope.tenantId().toString(), row.seq(), row.actor(), row.action(),
+                    row.resourceType(), row.resourceRef(), row.decision(), row.purpose(), row.reasonCode(), row.correlationId(), row.occurredAt(), row.resourceVersion());
+                if (!recomputed.equals(row.hash())) return new Verification(false, expectedSeq - 1, row.seq(), "HASH_MISMATCH");
+                expectedPrev = row.hash();
+                expectedSeq++;
+            }
+            if (rows.size() < VERIFY_BATCH) return new Verification(true, expectedSeq - 1, null, null);
         }
-        return new Verification(true, rows.size(), null, null);
     }
+    private static final int VERIFY_BATCH = 5000;
 
     @Transactional(readOnly = true)
     public List<Row> export(Scope scope, long afterSeq, int limit) {
@@ -147,8 +152,13 @@ public class AuditService {
             scope.tenantId(), Math.max(afterSeq, 0), limit);
     }
 
+    public record Figures(long total, long allowed, long denied, Map<String, Long> byAction) {}
     @Transactional(readOnly = true)
-    public Coverage coverage(Scope scope) {
+    public Coverage coverage(Scope scope) { Figures f = figures(scope); return new Coverage(f.total(), f.allowed(), f.denied(), f.byAction(), verify(scope)); }
+
+    /** The counts of the coverage report alone, without checking the chain again: for a page that is opened often. */
+    @Transactional(readOnly = true)
+    public Figures figures(Scope scope) {
         DatabaseScope.bind(db, scope);
         Map<String, Long> byAction = new TreeMap<>();
         long[] totals = new long[3];
@@ -159,7 +169,7 @@ public class AuditService {
                 totals[0] += n;
                 if ("DENY".equals(rs.getString(2))) totals[2] += n; else totals[1] += n;
             }, scope.tenantId());
-        return new Coverage(totals[0], totals[1], totals[2], byAction, verify(scope));
+        return new Figures(totals[0], totals[1], totals[2], byAction);
     }
 
     @Transactional(readOnly = true)

@@ -1,0 +1,51 @@
+/* Operations, logistics, administration and governance pages: charts beside each other, facts across the width. Tokens only, flat. */
+.ops-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: var(--space-4); margin: 0 0 var(--space-4); align-items: stretch; }
+.mc .ops-charts > .card { margin: 0; min-width: 0; max-width: none; }
+.mc .ops-chart h2 { font-size: var(--font-size-md); line-height: 1.5rem; }
+.ops-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.ops-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: baseline; }
+.ops-bar-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); }
+.ops-bar-n { font-variant-numeric: tabular-nums; color: var(--color-heading); }
+.ops-bar-t { grid-column: 1 / -1; display: block; height: 8px; border-radius: 4px; background: var(--color-neutral-bg); overflow: hidden; }
+.ops-bar-t i { display: block; height: 100%; border-radius: 4px; background: var(--color-primary); }
+.ops-bar-t i.act { background: var(--color-danger-text); }
+.ops-bar-t i.wait { background: var(--color-warning-text); }
+.ops-bar-t i.ok { background: var(--color-success-text); }
+.ops-chart > .muted:last-child { margin: var(--space-3) 0 0; font-size: var(--font-size-sm); }
+.ops-note { margin: var(--space-2) 0 var(--space-4); font-size: var(--font-size-sm); }
+.ops-mono { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+td .ops-mono { max-width: 14rem; }
+.ops-sub { display: block; color: var(--color-muted); font-size: var(--font-size-sm); }
+
+/* Facts of a record: label over value, as many columns as fit. */
+.mc .facts.across { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--space-4) var(--space-6); }
+.facts.across > div { min-width: 0; }
+.facts.across > .wide { grid-column: 1 / -1; }
+.mc .facts.across dt { margin: 0 0 var(--space-1); }
+.mc .facts.across dd { margin: 0; font-weight: 600; }
+.mc .facts.across dd.mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Forms on these pages use the whole card: two or three fields in a row, long texts across. */
+.mc .entry-body .form { max-width: none; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); align-items: start; }
+.mc .entry-body .field:has(textarea), .mc .entry-body .form > fieldset, .mc .entry-body .form > .notice { grid-column: 1 / -1; }
+.mc .entry-body .form-actions { max-width: none; }
+
+/* Fridge temperatures against the approved limits. */
+.ops-temps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: var(--space-4); margin: 0; }
+.ops-temp { margin: 0; min-width: 0; }
+.ops-temp figcaption { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); font-size: var(--font-size-sm); }
+.ops-temp figcaption strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ops-temp svg { display: block; width: 100%; height: 120px; margin: var(--space-2) 0 var(--space-1); }
+.ops-temp .band { fill: var(--color-success-bg); }
+.ops-temp .limit { stroke: var(--color-success-text); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.ops-temp .line { fill: none; stroke: var(--color-primary); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ops-temp .out { fill: var(--color-danger-text); }
+.ops-temp .bad { color: var(--color-danger-text); font-weight: 700; }
+.ops-temp p { display: flex; justify-content: space-between; margin: 0; font-size: var(--font-size-sm); }
+.ops-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); font-size: var(--font-size-sm); }
+.ops-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr)); gap: var(--space-4); margin: 0 0 var(--space-4); align-items: start; }
+.mc .ops-settings > .card { margin: 0; max-width: none; }
+.ops-roles { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; padding: 0; }
+.mc .ops-roles .badge { white-space: normal; }
+.ops-charts:has(> :only-child) .ops-bars { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-3) var(--space-6); }
+.ops-settings .form { margin: var(--space-2) 0 var(--space-3); }

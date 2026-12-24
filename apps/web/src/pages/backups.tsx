@@ -3,6 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote, Mono } from '../components/OpsBoard';
+import { personText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { oneOf, isoDate, useUrlFilters } from '../hooks/useUrlFilters';
@@ -55,18 +58,20 @@ function ScheduleForm({ onDone }: { onDone: (id: string) => void }) {
 const FILTERS = { status: oneOf(STATUSES), from: isoDate, to: isoDate };
 
 export function BackupsWorkspace() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const nav = useNavigate();
   // Status and period live in the address bar (validated); the free-text search never does.
   const [{ status, from, to }, setFilters] = useUrlFilters(FILTERS);
   const setStatus = (v: string) => setFilters({ status: v }); const setFrom = (v: string) => setFilters({ from: v }); const setTo = (v: string) => setFilters({ to: v });
   const [search, setSearch] = useState('');
   const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(search ? { search } : {}), ...(from ? { periodStart: new Date(from).toISOString() } : {}), ...(to ? { periodEnd: new Date(to).toISOString() } : {}) }).toString();
-  const list = usePagedList<Backup>(`${B}/records${qs ? `?${qs}` : ''}`);
+  const list = usePagedList<Backup>(`${B}/records${qs ? `?${qs}` : ''}`, 15);
   return (
     <Page areaKey="operationsBackups" kind="workspace" title={t('nav.operationsBackups')} description={t('desc.operationsBackups')}>
-      <Notice kind="info" role="note">{t('brNote')}</Notice>
-      {can('operations.backups.schedule') && <Section title={t('brScheduleTitle')}><ScheduleForm onDone={(id) => nav(paths.record('operationsBackups', id))} /></Section>}
+      <ReportBoard<Rep> areaKey="operationsBackups" charts={(r) => [
+        { title: t('opsBackupsByState'), rows: (['SCHEDULED', 'VALIDATED', 'RESTORED', 'PASSED', 'QUARANTINED', 'FAILED'] as const).map((x) => ({ label: t(`brs.${x}`), value: ({ SCHEDULED: r.scheduled, VALIDATED: r.validated, RESTORED: r.restored, PASSED: r.passed, QUARANTINED: r.quarantined, FAILED: r.failed })[x], tone: x === 'PASSED' ? 'ok' as const : x === 'FAILED' || x === 'QUARANTINED' ? 'act' as const : undefined })) },
+        { title: t('opsRecovery'), rows: [{ label: t('brRepRpo'), value: r.meanRpoMinutes, text: mins(r.meanRpoMinutes, t('brNotYet')) }, { label: t('brRepRto'), value: r.meanRtoMinutes, text: mins(r.meanRtoMinutes, t('brNotYet')) }, { label: t('brRepRtoMax'), value: r.maxRtoMinutes, text: mins(r.maxRtoMinutes, t('brNotYet')) }],
+          note: `${t('brRepRate')}: ${r.restoreSuccessRate === null ? t('brNotYet') : `${r.restoreSuccessRate} %`}` }]} />
       <Section title={t('brList')}>
         <FilterBar>
           <Field label={t('brStatus')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t('brAll')}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`brs.${s}` as Key)}</option>)}</select>}</Field>
@@ -75,9 +80,11 @@ export function BackupsWorkspace() {
           <Field label={t('brPeriodEnd')}>{(id) => <input id={id} type="date" value={to} onChange={(e) => setTo(e.target.value)} />}</Field>
         </FilterBar>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('brNone')}</p> : (
-          <Table paged caption={t('brList')} head={[t('brBackupRef'), t('brService'), t('brStatus'), t('brStorage'), t('actions')]}
-            rows={rows.map((x) => [x.backupRef, x.serviceRef, <Stage key="s" s={x.status} />, x.storageRegion, <Link key={x.backupId} className="btn small" to={paths.record('operationsBackups', x.backupId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
+          <Table paged caption={t('brList')} head={[t('brBackupRef'), t('brService'), t('brWatermark'), t('brStatus'), t('brStorage'), t('actions')]}
+            rows={rows.map((x) => [x.backupRef, readable(x.serviceRef), when(x.watermark, lang), <Stage key="s" s={x.status} />, readable(x.storageRegion), <Link key={x.backupId} className="btn small" to={paths.record('operationsBackups', x.backupId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
+      {can('operations.backups.schedule') && <Entry title={t('brScheduleTitle')}><ScheduleForm onDone={(id) => nav(paths.record('operationsBackups', id))} /></Entry>}
+      <PageNote>{t('brNote')}</PageNote>
     </Page>
   );
 }
@@ -100,18 +107,18 @@ export function BackupsRecordPage({ id }: { id?: string }) {
         <Section title={v.backupRef}>
           {v.status === 'QUARANTINED' && <Notice kind="warning" role="status">{t('brQuarantined')} {reasonText(v.reasonCode, lang)}</Notice>}
           {v.status === 'FAILED' && <Notice kind="warning" role="status">{reasonText(v.reasonCode, lang)}</Notice>}
-          <dl className="facts">
-            <dt>{t('brStatus')}</dt><dd><Stage s={v.status} /></dd>
-            <dt>{t('brService')}</dt><dd>{v.serviceRef}</dd>
-            <dt>{t('brStorage')}</dt><dd>{v.storageRegion}</dd>
-            <dt>{t('brKey')}</dt><dd>{v.encryptionKeyRef}</dd>
-            <dt>{t('brWatermark')}</dt><dd>{when(v.watermark, lang)}</dd>
-            <dt>{t('brChecksum')}</dt><dd>{v.expectedChecksum}</dd>
-            <dt>{t('brInventory')}</dt><dd>{v.inventoryCount}</dd>
-            <dt>{t('brScheduledBy')}</dt><dd>{v.scheduledBy}</dd>
-            <dt>{t('brRpo')}</dt><dd>{mins(v.rpoMinutes, t('brNotYet'))}</dd>
-            <dt>{t('brTarget')}</dt><dd>{v.restoreTarget ?? '—'}</dd>
-            <dt>{t('brRto')}</dt><dd>{mins(v.rtoMinutes, t('brNotYet'))}</dd>
+          <dl className="facts across">
+            <div><dt>{t('brStatus')}</dt><dd><Stage s={v.status} /></dd></div>
+            <div><dt>{t('brService')}</dt><dd>{readable(v.serviceRef)}</dd></div>
+            <div><dt>{t('brStorage')}</dt><dd>{readable(v.storageRegion)}</dd></div>
+            <div><dt>{t('brKey')}</dt><dd>{v.encryptionKeyRef}</dd></div>
+            <div><dt>{t('brWatermark')}</dt><dd>{when(v.watermark, lang)}</dd></div>
+            <div><dt>{t('brChecksum')}</dt><dd><Mono>{v.expectedChecksum ?? '—'}</Mono></dd></div>
+            <div><dt>{t('brInventory')}</dt><dd>{v.inventoryCount}</dd></div>
+            <div><dt>{t('brScheduledBy')}</dt><dd>{personText(v.scheduledBy)}</dd></div>
+            <div><dt>{t('brRpo')}</dt><dd>{mins(v.rpoMinutes, t('brNotYet'))}</dd></div>
+            <div><dt>{t('brTarget')}</dt><dd>{v.restoreTarget ?? '—'}</dd></div>
+            <div><dt>{t('brRto')}</dt><dd>{mins(v.rtoMinutes, t('brNotYet'))}</dd></div>
           </dl>
           {step.status}
         </Section>
@@ -144,7 +151,7 @@ export function BackupsRecordPage({ id }: { id?: string }) {
         <Section title={t('brTimeline')}>
           {(v.timeline ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('brTimeline')} head={[t('brStatus'), t('brBy'), t('brWhen'), t('brEvidence'), t('brReason')]}
-              rows={(v.timeline ?? []).map((e, i) => [<Stage key={`s${i}`} s={e.state} />, e.actor, when(e.at, lang), [e.evidenceRef, e.detailRef].filter(Boolean).join(' · '), e.reasonCode ? reasonText(e.reasonCode, lang) : '—'])} />)}
+              rows={(v.timeline ?? []).map((e, i) => [<Stage key={`s${i}`} s={e.state} />, personText(e.actor), when(e.at, lang), [e.evidenceRef, e.detailRef].filter(Boolean).join(' · '), e.reasonCode ? reasonText(e.reasonCode, lang) : '—'])} />)}
         </Section>
       </>)}
     </Page>

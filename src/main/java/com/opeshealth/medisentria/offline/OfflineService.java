@@ -63,6 +63,7 @@ public class OfflineService {
     private Instant now() { return Instant.ofEpochMilli(wall.getAsLong()); }
 
     // ------------------------------------------------------------------ devices
+    static final int MAX_DEVICE_LINKS = 50;
     private static final String STATE = "coalesce((select e.state from offline_device_event e where e.tenant_id=d.tenant_id and e.device_ref=d.device_ref order by e.seq desc limit 1),'ENROLLED')";
 
     private static String keyId(String publicKeyB64) { return hex(sha256(publicKeyB64.getBytes(StandardCharsets.UTF_8))).substring(0, 32); }
@@ -281,11 +282,12 @@ public class OfflineService {
         Map<String, Long> states = new TreeMap<>();
         List<UUID> rejectedDevices = new ArrayList<>();
         long wipe = 0;
-        for (UUID id : db.queryForList("select device_ref from offline_device where tenant_id=?", UUID.class, t)) {
-            DeviceView d = device(p, id); states.merge(d.state(), 1L, Long::sum);
-            if (d.state().equals("REVOKED")) wipe++;
-            if (d.state().equals("REVOKED") || d.state().equals("WIPE_CONFIRMED") || d.state().equals("EXPIRED")) rejectedDevices.add(id);
-        }
+        String each = "(select d.device_ref,d.created_at,case when " + STATE + "='ENROLLED' and d.expires_at<=? then 'EXPIRED' else " + STATE + " end as st from offline_device d where d.tenant_id=?) x";
+        java.sql.Timestamp now = java.sql.Timestamp.from(now());
+        db.query("select x.st,count(*) from " + each + " group by x.st", (org.springframework.jdbc.core.RowCallbackHandler) rs -> states.put(rs.getString(1), rs.getLong(2)), now, t);
+        wipe = states.getOrDefault("REVOKED", 0L);
+        // The counts above cover every device; the links lead to the newest ones only, so the report stays readable however many devices were withdrawn.
+        rejectedDevices.addAll(db.query("select x.device_ref from " + each + " where x.st in ('REVOKED','WIPE_CONFIRMED','EXPIRED') order by x.created_at desc,x.device_ref limit " + MAX_DEVICE_LINKS, (rs, n) -> rs.getObject(1, UUID.class), now, t));
         Map<String, Long> rejected = new TreeMap<>();
         for (var row : db.queryForList("select reason, count(*) as n from offline_tx where tenant_id=? and outcome='REJECTED' group by reason", t)) rejected.put((String) row.get("reason"), ((Number) row.get("n")).longValue());
         long total = db.queryForObject("select count(*) from offline_tx where tenant_id=?", Long.class, t);

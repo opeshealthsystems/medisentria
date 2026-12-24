@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, authFetch, getToken } from '../api';
 import { Async, Field, Section, StatusBadge, Table, useAction, when, Notice, FilterBar } from '../components/ui';
+import { Entry } from '../components/AreaBoard';
+import { ChartCard, ChartRow, PageNote } from '../components/OpsBoard';
+import { personText } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
@@ -54,8 +57,8 @@ function Templates({ sets }: { sets: ImportDataset[] }) {
         rows={sets.map((d) => [
           <span key="n"><strong>{lang === 'fr' ? d.titleFr : d.titleEn}</strong><br /><span className="muted">{lang === 'fr' ? d.descriptionFr : d.descriptionEn}</span></span>,
           String((d.columns ?? []).length),
-          <span key="a" className="actions">
-            <button type="button" className="btn small" onClick={() => act.run(() => download(`${B}/datasets/${encodeURIComponent(d.code)}/template`, `${d.code}-template.csv`))}>{t('impDownloadTemplate')}</button>{' '}
+          <span key="a" className="row-actions">
+            <button type="button" className="btn small" onClick={() => act.run(() => download(`${B}/datasets/${encodeURIComponent(d.code)}/template`, `${d.code}-template.csv`))}>{t('impDownloadTemplate')}</button>
             <button type="button" className="btn small secondary" onClick={() => act.run(() => download(`${B}/datasets/${encodeURIComponent(d.code)}/guide`, `${d.code}-guide.csv`))}>{t('impDownloadGuide')}</button>
           </span>])} />
       {act.status}
@@ -77,7 +80,7 @@ function Upload({ sets, onDone }: { sets: ImportDataset[]; onDone: (id: string) 
     if (v) onDone(v.batchId);
   };
   return (
-    <Section title={t('impUpload')}>
+    <Entry title={t('impUpload')}>
       <form className="form" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         <Field label={t('impDataset')}>{(id) => <select id={id} value={dataset} onChange={(e) => setDataset(e.target.value)}>{sets.map((d) => <option key={d.code} value={d.code}>{lang === 'fr' ? d.titleFr : d.titleEn}</option>)}</select>}</Field>
         <Field label={t('impFile')} hint={t('impFileHint')}>{(id) => <input id={id} type="file" accept=".csv,text/csv" required onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setTooBig(!!f && f.size > MAX_BYTES); }} />}</Field>
@@ -87,7 +90,7 @@ function Upload({ sets, onDone }: { sets: ImportDataset[]; onDone: (id: string) 
         <button type="submit" className="btn" disabled={act.busy || !file || tooBig}>{t('impUploadDo')}</button>
         {act.status}
       </form>
-    </Section>
+    </Entry>
   );
 }
 
@@ -104,12 +107,10 @@ export function ImportsWorkspace() {
   const title = (code: string) => { const d = sets.data?.find((x) => x.code === code); return d ? (lang === 'fr' ? d.titleFr : d.titleEn) : code; };
   return (
     <Page areaKey="administrationImports" kind="workspace" title={t('nav.administrationImports')} description={t('desc.administrationImports')}>
-      <Notice kind="info" role="note">{t('impNote')}</Notice>
-      <p className="muted">{t('impOtherImports')} <Link to={paths.area('regions')}>{t('nav.regions')}</Link> · <Link to={paths.area('codeSets')}>{t('nav.codeSets')}</Link></p>
-      <Async load={sets}>{(ds) => (<>
-        <Templates sets={ds} />
-        {can('administration.imports.upload') && <Upload sets={ds} onDone={(id) => nav(paths.record('administrationImports', id))} />}
-      </>)}</Async>
+      {!state && cursor === null && (list.data?.items ?? []).length > 0 && <ChartRow>
+        <ChartCard chart={{ title: t('opsImportsByState'), note: list.data?.nextCursor == null ? undefined : t('opsLoadedOnly', { n: list.data.items.length }), rows: STATES.map((x) => ({ label: t(`imps.${x}` as Key), value: (list.data?.items ?? []).filter((b) => b.state === x).length, tone: x === 'COMMITTED' ? 'ok' as const : x === 'VALIDATED' ? 'wait' as const : 'act' as const })) }} />
+        <ChartCard chart={{ title: t('opsImportRows'), rows: (list.data?.items ?? []).slice(0, 5).map((b) => ({ label: b.fileName, value: b.rowCount, text: `${b.rowCount} · ${t('opsErrors', { n: b.errorCount })}`, tone: b.errorCount ? 'act' as const : undefined })) }} />
+      </ChartRow>}
       <Section title={t('impBatches')}>
         <FilterBar>
           <Field label={t('impState')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setCursor(null); }}><option value="">{t('brAll')}</option>{STATES.map((s) => <option key={s} value={s}>{t(`imps.${s}` as Key)}</option>)}</select>}</Field>
@@ -121,6 +122,12 @@ export function ImportsWorkspace() {
           {p.nextCursor !== null && <button type="button" className="btn small secondary" onClick={() => setCursor(p.nextCursor)}>{t('impMore')}</button>}
         </>)}</Async>
       </Section>
+      <Async load={sets}>{(ds) => (<>
+        {can('administration.imports.upload') && <Upload sets={ds} onDone={(id) => nav(paths.record('administrationImports', id))} />}
+        <Templates sets={ds} />
+      </>)}</Async>
+      <p className="muted">{t('impOtherImports')} <Link to={paths.area('regions')}>{t('nav.regions')}</Link> · <Link to={paths.area('codeSets')}>{t('nav.codeSets')}</Link></p>
+      <PageNote>{t('impNote')}</PageNote>
     </Page>
   );
 }
@@ -151,15 +158,15 @@ export function ImportsRecordPage({ id }: { id?: string }) {
         {tab === 'summary' && (
           <Section title={v.fileName}>
             {(v.state === 'COMMIT_FAILED' || v.state === 'REJECTED') && v.reasonCode && <Notice kind="warning" role="status">{v.reasonCode?.split(':').map((x) => (/^ROW_\d+$/.test(x) ? `${t('impRow')} ${x.slice(4)}` : reasonText(x, lang))).join(' — ')}</Notice>}
-            <dl className="facts">
-              <dt>{t('impState')}</dt><dd><State s={v.state} /></dd>
-              <dt>{t('impDataset')}</dt><dd>{sets.data?.find((d) => d.code === v.dataset)?.[lang === 'fr' ? 'titleFr' : 'titleEn'] ?? v.dataset}</dd>
-              <dt>{t('impRows')}</dt><dd>{v.rowCount}</dd>
-              <dt>{t('impErrors')}</dt><dd>{v.errorCount}</dd>
-              <dt>{t('impUploadedBy')}</dt><dd>{v.uploadedBy}</dd>
-              <dt>{t('impUploadedAt')}</dt><dd>{when(v.uploadedAt, lang)}</dd>
-              <dt>{t('impDecidedBy')}</dt><dd>{v.decidedBy ?? '—'}</dd>
-              <dt>{t('impFileHash')}</dt><dd className="mono">{v.fileHash?.slice(0, 16)}…</dd>
+            <dl className="facts across">
+              <div><dt>{t('impState')}</dt><dd><State s={v.state} /></dd></div>
+              <div><dt>{t('impDataset')}</dt><dd>{sets.data?.find((d) => d.code === v.dataset)?.[lang === 'fr' ? 'titleFr' : 'titleEn'] ?? v.dataset}</dd></div>
+              <div><dt>{t('impRows')}</dt><dd>{v.rowCount}</dd></div>
+              <div><dt>{t('impErrors')}</dt><dd>{v.errorCount}</dd></div>
+              <div><dt>{t('impUploadedBy')}</dt><dd>{personText(v.uploadedBy)}</dd></div>
+              <div><dt>{t('impUploadedAt')}</dt><dd>{when(v.uploadedAt, lang)}</dd></div>
+              <div><dt>{t('impDecidedBy')}</dt><dd>{personText(v.decidedBy)}</dd></div>
+              <div><dt>{t('impFileHash')}</dt><dd className="mono">{v.fileHash?.slice(0, 16)}…</dd></div>
             </dl>
             {v.state === 'VALIDATED' && <p className="muted">{t('impReviewHint')}</p>}
             {can('administration.imports.review') && v.state === 'VALIDATED' && (

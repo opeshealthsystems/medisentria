@@ -44,6 +44,7 @@ class CommodityController {
     @GetMapping("/redistributions") ResponseEntity<List<RedistributionView>> redistributions(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.redistributionsPage(Principal.from(jwt), cursor, limit).response(); }
     @PostMapping("/redistributions/{id}/response") RedistributionView respond(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ResponseBody b) { return service.respond(Principal.from(jwt), id, b.decision(), b.ref()); }
     @PostMapping("/redistributions/{id}/receipt") RedistributionView receipt(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ReceiptBody b) { return service.reconcileReceipt(Principal.from(jwt), id, b.receiptRef(), b.receivedBaseQuantity()); }
+    @GetMapping("/days-of-stock") List<CommodityService.ProductDays> daysOfStock(@AuthenticationPrincipal Jwt jwt) { return service.daysOfStock(Principal.from(jwt)); }
     @GetMapping("/report") Report report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) LocalDate periodStart, @RequestParam(required = false) LocalDate periodEnd) {
         return service.report(Principal.from(jwt), periodStart, periodEnd);
     }

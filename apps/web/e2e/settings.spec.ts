@@ -31,13 +31,15 @@ const ALL = ['administration.settings.read', 'administration.settings.propose', 
 test('a second person proposes and approves through the server', async ({ page }) => {
   const posts = await open(page, ALL);
   const card = page.getByRole('region', { name: 'Small-count hiding threshold' });
-  await expect(card.getByText('Waiting for approval: change from 5 to 8, proposed by maker.one.')).toBeVisible();
+  await expect(card.getByText('Waiting for approval: change from 5 to 8, proposed by Maker One.')).toBeVisible();
   await expect(card.getByRole('button', { name: 'Approve', exact: true })).toBeDisabled();
   await card.getByLabel('Reason for your decision').fill('Agreed');
   await card.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0].path).toContain('/proposals/11111111-1111-1111-1111-111111111111/decision');
   expect(posts[0].body).toEqual({ decision: 'APPROVE', reason: 'Agreed' });
+  await expect(card.getByLabel('New value')).toBeHidden(); // the change form opens on request
+  await card.getByText('Change this value').click();
   await card.getByLabel('New value').fill('9');
   await card.getByLabel('Reason', { exact: true }).fill('Synthetic');
   await card.getByRole('button', { name: 'Propose change' }).click();
@@ -67,6 +69,7 @@ test('no capability: the page is not offered', async ({ page }) => {
 for (const [lang, width] of [['en', 360], ['fr', 390], ['en', 1440], ['fr', 1440]] as const) {
   test(`axe, no overflow, targets >= 44px, text >= 14px (${lang} ${width})`, async ({ page }) => {
     await open(page, ALL, { lang, width });
+    await page.locator('main summary').first().click();
     await expect(page.locator('main input[type=number]')).toBeVisible();
     const r = await new AxeBuilder({ page }).analyze();
     expect(r.violations.map((v) => v.id)).toEqual([]);

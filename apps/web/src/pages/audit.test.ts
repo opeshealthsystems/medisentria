@@ -28,7 +28,7 @@ describe('audit evidence export helpers', () => {
 
 describe('audit register query', () => {
   it('asks newest-first with no filters and no cursor', () => {
-    expect(registerQuery(EMPTY_FILTER, null)).toBe('/audit/register?limit=50');
+    expect(registerQuery(EMPTY_FILTER, null)).toBe('/audit/register?limit=25');
   });
   it('sends period, actor, action, record type, result and the cursor', () => {
     const q = registerQuery({ from: '2026-01-01', to: '2026-01-31', actor: ' user-1 ', action: 'FACILITY_APPROVE', resourceType: 'facility', decision: 'DENY' }, 42)!;

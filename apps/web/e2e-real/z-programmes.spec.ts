@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { RECORD, RUN, asUser, closeAll, confirmedEpisode, day, field, fill, localStamp, opensCleanly, packInForce, path, press } from './journey';
+import { RECORD, RUN, asUser, closeAll, confirmedEpisode, day, field, fill, localStamp, opensCleanly, openForms, packInForce, path, press } from './journey';
 
 // Programme and logistics screens the earlier journeys never opened. Definitions, cases and records are all created through the UI.
 const upper = RUN.toUpperCase();
@@ -154,13 +154,15 @@ test('prevention campaigns: planned, approved by a second manager against an app
 
 test('commodities: a stock snapshot is recorded and a unit conversion is approved by a different person', async ({ browser }) => {
   const officer = await asUser(browser, 'logofficer.synthetic', '/logistics/commodities');
-  const receive = officer.getByRole('region', { name: 'Receive a stock snapshot' });
+  await openForms(officer);
+  const receive = officer.getByRole('region', { name: 'Receive a stock snapshot' }).first();
   for (const [label, value] of Object.entries({ 'Product code': `ACT-${upper}`, Lot: `LOT-${upper}`, 'Location': 'facility:journey', 'Quantity as reported': '12', 'Unit as reported': 'BOX', 'Observed at': localStamp(-0.1), 'Source version': '1' })) await receive.getByLabel(label, { exact: true }).fill(value);
   await receive.getByRole('button', { name: 'Record snapshot' }).click();
   await expect(officer.getByRole('row', { name: new RegExp(`ACT-${upper}`) }).first()).toBeVisible();
   const conversions = officer.getByRole('region', { name: 'Approved unit conversions' });
-  for (const [label, value] of Object.entries({ 'Product code': `ACT-${upper}`, 'Reported unit': 'BOX', 'Base unit': 'TABLET', 'Base units per reported unit': '30' })) await conversions.getByLabel(label, { exact: true }).fill(value);
-  await conversions.getByRole('button', { name: 'Propose conversion' }).click();
+  const proposal = officer.getByRole('region', { name: 'New unit conversion' });
+  for (const [label, value] of Object.entries({ 'Product code': `ACT-${upper}`, 'Reported unit': 'BOX', 'Base unit': 'TABLET', 'Base units per reported unit': '30' })) await proposal.getByLabel(label, { exact: true }).fill(value);
+  await proposal.getByRole('button', { name: 'Propose conversion' }).click();
   await expect(conversions.getByRole('row', { name: new RegExp(`ACT-${upper}`) })).toBeVisible();
   const pharmacist = await asUser(browser, 'pharmacist.synthetic', '/logistics/commodities');
   await field(pharmacist, 'Approval reference').fill(`approval:conv-${RUN}`);

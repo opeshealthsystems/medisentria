@@ -247,23 +247,15 @@ public class NotificationService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "NOTIFICATION_REPORT", READ);
-        Map<String, Long> byState = new TreeMap<>(); long failures = 0, onTime = 0, late = 0, overdue = 0;
-        // Every message, page by page: a report must not silently stop at the first page.
-        List<MessageView> all = new ArrayList<>();
-        String cursor = null;
-        do {
-            var pg = page(p, "", new Object[] { p.scope().tenantId() }, cursor, null, "en");
-            all.addAll(pg.items()); cursor = pg.nextCursor();
-        } while (cursor != null);
-        for (MessageView m : all) {
-            byState.merge(m.state(), 1L, Long::sum);
-            if (m.attempts().stream().anyMatch(a -> a.httpStatus() >= 300)) failures++;
-            if (m.ackBy() == null) continue;
-            if (m.state().equals("ACKNOWLEDGED")) {
-                Instant at = db.queryForObject("select max(occurred_at) from nt_event where tenant_id=? and message_id=? and state='ACKNOWLEDGED'", Timestamp.class, p.scope().tenantId(), m.messageId()).toInstant();
-                if (at.isAfter(m.ackBy())) late++; else onTime++;
-            } else if (!Set.of("QUEUED", "EXPIRED").contains(m.state()) && m.ackBy().isBefore(Instant.now())) overdue++;
-        }
-        return new Report(byState, failures, onTime, late, overdue);
+        Map<String, Long> byState = new TreeMap<>(); long[] n = new long[4];
+        UUID t = p.scope().tenantId();
+        // Every message in one pass: its latest state, whether any attempt failed, and when it was last acknowledged.
+        db.query("select coalesce(l.state,'QUEUED'),count(*),count(*) filter (where f.message_id is not null),count(*) filter (where l.state='ACKNOWLEDGED' and m.ack_by is not null and a.at<=m.ack_by),"
+            + "count(*) filter (where l.state='ACKNOWLEDGED' and m.ack_by is not null and a.at>m.ack_by),count(*) filter (where coalesce(l.state,'QUEUED') not in ('QUEUED','EXPIRED','ACKNOWLEDGED') and m.ack_by<?) from nt_message m"
+            + " left join (select distinct on (message_id) message_id,state from nt_event where tenant_id=? order by message_id,seq desc) l on l.message_id=m.message_id"
+            + " left join (select message_id,max(occurred_at) as at from nt_event where tenant_id=? and state='ACKNOWLEDGED' group by message_id) a on a.message_id=m.message_id"
+            + " left join (select distinct message_id from nt_attempt where tenant_id=? and http_status>=300) f on f.message_id=m.message_id where m.tenant_id=? group by 1",
+            (org.springframework.jdbc.core.RowCallbackHandler) rs -> { byState.put(rs.getString(1), rs.getLong(2)); for (int k = 0; k < 4; k++) n[k] += rs.getLong(k + 3); }, Timestamp.from(Instant.now()), t, t, t, t);
+        return new Report(byState, n[0], n[1], n[2], n[3]);
     }
 }

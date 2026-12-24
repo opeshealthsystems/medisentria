@@ -114,4 +114,14 @@ class RegisterFilterIntegrationTest extends FoundationTestBase {
         assertEquals(List.of(), scopes.of(principal(t, district), "surveillance.cases.read").areas());
         assertThrows(IllegalArgumentException.class, () -> scopes.of(principal(t, all), "anything"));
     }
+
+    @Test void facilityNamesRepeatOnlyTheCallersOwnAccess() {
+        UUID t = UUID.randomUUID(), other = UUID.randomUUID(); String all = subject("all"), one = subject("one"), none = subject("none");
+        UUID f = facility(t, "SYN-ALPHA", "CE-01", "ACTIVATED"); facility(t, "SYN-BETA", "CE-01", "ACTIVATED"); facility(other, "SYN-FOREIGN", "CE-01", "ACTIVATED");
+        grant(t, all, "logistics_officer", "commodity_monitoring"); grant(t, one, "logistics_officer", "commodity_monitoring", "facility:" + f); grant(t, none, "auditor", "audit_review");
+        assertEquals(List.of("SYN-ALPHA", "SYN-BETA"), scopes.facilityNames(principal(t, all), "logistics.commodities.read").stream().map(ViewScopeService.FacilityName::name).toList());
+        assertEquals(List.of(new ViewScopeService.FacilityName(f, "SYN-ALPHA")), scopes.facilityNames(principal(t, one), "logistics.commodities.read"));
+        assertEquals(List.of(), scopes.facilityNames(principal(t, none), "logistics.commodities.read"));
+        assertThrows(IllegalArgumentException.class, () -> scopes.facilityNames(principal(t, all), "anything"));
+    }
 }

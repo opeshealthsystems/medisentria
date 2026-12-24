@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { RUN, approvedRule, asUser, closeAll, failures, field, path, press } from './journey';
+import { RUN, approvedRule, asUser, closeAll, failures, field, openForms, path, press } from './journey';
 
 // The role home pages and national overview on the real stack. They run last so the other journeys have given them something to show,
 // and each also holds on its own: every page must load from the real server without a failed call.
@@ -29,6 +29,7 @@ for (const [home, user, heading] of [
 test('my approvals: a pending request is listed as the requester’s own, and another person opens their queue', async ({ browser }) => {
   const person = `approval-${RUN}.synthetic`;
   const requester = await asUser(browser, 'admin.synthetic', '/team-access');
+  await openForms(requester);
   await requester.getByLabel('Person (account ID)').fill(person);
   await requester.getByLabel('Starts').fill(new Date(Date.now() - 864e5).toISOString().slice(0, 16));
   await requester.getByLabel('Ends').fill(new Date(Date.now() + 864e5 * 20).toISOString().slice(0, 16));

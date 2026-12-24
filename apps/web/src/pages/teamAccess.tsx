@@ -7,6 +7,9 @@ import { ListFilters, useListFilters } from '../components/ListFilters';
 import { oneOf } from '../hooks/useUrlFilters';
 import { DataExport } from '../components/DataExport';
 import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, barsOf } from '../components/OpsBoard';
+import { personText } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
@@ -37,7 +40,7 @@ export function scopeText(scope: string | undefined, t: (k: 'scopeTenant' | 'sco
 export function TeamAccessWorkspace() {
   const { t, lang, can } = useSession();
   const filters = useListFilters(GRANT_STATES, ROLE_FILTER);
-  const grants = usePagedList<Grant>(`/access/grants${filters.query}`);
+  const grants = usePagedList<Grant>(`/access/grants${filters.query}`, 15);
   const create = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ subject: '', role: 'auditor', purpose: 'audit_review', scope: 'tenant', from: '', to: '' });
@@ -53,8 +56,28 @@ export function TeamAccessWorkspace() {
   };
   return (
     <Page areaKey="teamAccess" kind="workspace" title={t('nav.teamAccess')} description={t('desc.teamAccess')}>
+      <ReportBoard<Report> areaKey="teamAccess" charts={(r) => {
+        const roles: Record<string, number> = {};
+        for (const g of r.expiringWithin30Days ?? []) roles[g.role] = (roles[g.role] ?? 0) + 1;
+        return [{ title: t('opsExpiringByRole'), empty: t('opsNoExpiring'), rows: barsOf(roles, (k) => label(ROLE_LABELS, k, lang), () => 'wait') },
+          { title: t('opsDeniedByReason'), empty: t('opsNoRefusals'), rows: barsOf(r.deniedAccessesByReason, (k) => reasonText(k, lang), () => 'act') }];
+      }} />
+      {can('team-access.read') && (
+        <Section title={t('grants')}>
+          <ListFilters filters={filters} statusText={(s) => label(STATE_LABELS, s, lang)} searchLabel={t('lfSearchAccount')} dateHint={t('lfDateRequested')}>
+            <Field label={t('lfRole')}>{(id) => <select id={id} value={filters.v.role} onChange={(e) => filters.set({ role: e.target.value })}><option value="">{t('filterAll')}</option>{KNOWN_ROLES.map((r) => <option key={r} value={r}>{label(ROLE_LABELS, r, lang)}</option>)}</select>}</Field>
+          </ListFilters>
+          <Async load={grants}>{(list) => list.length === 0 && filters.active ? <p className="muted">{t('filterNoMatch')}</p> : (
+          <Table caption={t('grants')} head={[t('grantSubject'), t('grantRole'), t('grantPurpose'), t('grantScope'), t('grantTo'), t('status'), t('actions')]}
+            rows={list.map((g) => [<span key="p" title={g.subject}>{personText(g.subject)}</span>, label(ROLE_LABELS, g.role, lang), label(PURPOSE_LABELS, g.purpose, lang), scopeText(g.resourceScope, t), when(g.validTo, lang),
+              <StatusBadge key="s" text={label(STATE_LABELS, g.state, lang)} tone={toneOf(g.state)} />,
+              <Link key={g.grantId} className="btn small" to={paths.record('teamAccess', g.grantId)}>{t('openRecord')}</Link>])} paged />
+          )}</Async>
+          <Pager list={grants} count={grants.data?.length ?? 0} />
+        </Section>
+      )}
       {can('team-access.request') && (
-        <Section title={t('grantRequest')}>
+        <Entry title={t('opsNewGrant')} open={!can('team-access.read')}>
           <Form busy={create.busy} submitLabel={t('grantRequest')} onSubmit={submit}>
             <Field label={t('grantSubject')}>{(id) => <input id={id} value={f.subject} onChange={set('subject')} required />}</Field>
             <Field label={t('grantRole')}>{(id) => <select id={id} value={f.role} onChange={set('role')}>{KNOWN_ROLES.map((r) => <option key={r} value={r}>{label(ROLE_LABELS, r, lang)}</option>)}</select>}</Field>
@@ -64,21 +87,7 @@ export function TeamAccessWorkspace() {
             <Field label={t('grantTo')}>{(id) => <input id={id} type="datetime-local" value={f.to} onChange={set('to')} required />}</Field>
           </Form>
           {create.status}
-        </Section>
-      )}
-      {can('team-access.read') && (
-        <Section title={t('grants')}>
-          <ListFilters filters={filters} statusText={(s) => label(STATE_LABELS, s, lang)} searchLabel={t('lfSearchAccount')} dateHint={t('lfDateRequested')}>
-            <Field label={t('lfRole')}>{(id) => <select id={id} value={filters.v.role} onChange={(e) => filters.set({ role: e.target.value })}><option value="">{t('filterAll')}</option>{KNOWN_ROLES.map((r) => <option key={r} value={r}>{label(ROLE_LABELS, r, lang)}</option>)}</select>}</Field>
-          </ListFilters>
-          <Async load={grants}>{(list) => list.length === 0 && filters.active ? <p className="muted">{t('filterNoMatch')}</p> : (
-          <Table caption={t('grants')} head={[t('grantSubject'), t('grantRole'), t('grantPurpose'), t('grantScope'), t('grantTo'), t('status'), t('actions')]}
-            rows={list.map((g) => [g.subject, label(ROLE_LABELS, g.role, lang), label(PURPOSE_LABELS, g.purpose, lang), scopeText(g.resourceScope, t), when(g.validTo, lang),
-              <StatusBadge key="s" text={label(STATE_LABELS, g.state, lang)} tone={toneOf(g.state)} />,
-              <Link key={g.grantId} className="btn small" to={paths.record('teamAccess', g.grantId)}>{t('openRecord')}</Link>])} paged />
-          )}</Async>
-          <Pager list={grants} count={grants.data?.length ?? 0} />
-        </Section>
+        </Entry>
       )}
     </Page>
   );
@@ -99,11 +108,11 @@ export function TeamAccessRecord({ id }: { id?: string }) {
       <Async load={history}>{() => !g ? <p role="alert">{t('recordMissing')}</p> : null}</Async>
       {g && (
         <Section title={g.subject}>
-          <dl className="facts">
-            <dt>{t('grantSubject')}</dt><dd>{g.subject}</dd><dt>{t('grantRole')}</dt><dd>{label(ROLE_LABELS, g.role, lang)}</dd>
-            <dt>{t('grantScope')}</dt><dd>{scopeText(g.resourceScope, t)}</dd>
-            <dt>{t('grantPurpose')}</dt><dd>{label(PURPOSE_LABELS, g.purpose, lang)}</dd><dt>{t('grantFrom')}</dt><dd>{when(g.validFrom, lang)}</dd><dt>{t('grantTo')}</dt><dd>{when(g.validTo, lang)}</dd>
-            <dt>{t('requestedBy')}</dt><dd>{g.requestedBy}</dd><dt>{t('status')}</dt><dd><StatusBadge text={label(STATE_LABELS, g.state, lang)} tone={toneOf(g.state)} /></dd>
+          <dl className="facts across">
+            <div><dt>{t('grantSubject')}</dt><dd>{g.subject}</dd></div><div><dt>{t('grantRole')}</dt><dd>{label(ROLE_LABELS, g.role, lang)}</dd></div>
+            <div><dt>{t('grantScope')}</dt><dd>{scopeText(g.resourceScope, t)}</dd></div>
+            <div><dt>{t('grantPurpose')}</dt><dd>{label(PURPOSE_LABELS, g.purpose, lang)}</dd></div><div><dt>{t('grantFrom')}</dt><dd>{when(g.validFrom, lang)}</dd></div><div><dt>{t('grantTo')}</dt><dd>{when(g.validTo, lang)}</dd></div>
+            <div><dt>{t('requestedBy')}</dt><dd>{personText(g.requestedBy)}</dd></div><div><dt>{t('status')}</dt><dd><StatusBadge text={label(STATE_LABELS, g.state, lang)} tone={toneOf(g.state)} /></dd></div>
           </dl>
           {can('team-access.decide') && (g.state === 'REQUESTED' || g.state === 'APPROVED') && <>
             <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>
@@ -121,7 +130,7 @@ export function TeamAccessRecord({ id }: { id?: string }) {
         <Section title={t('grantHistory')}>
           <Table caption={t('grantHistory')} head={[t('when'), t('status'), t('grantApproval'), t('requestedBy')]}
             rows={[[when(history.data.requestedAt, lang), label(STATE_LABELS, 'REQUESTED', lang), '–', g.requestedBy],
-              ...(history.data.decisions ?? []).map((d) => [when(d.occurredAt, lang), label(STATE_LABELS, d.state, lang), d.approvalRef ?? '–', d.actor])]} />
+              ...(history.data.decisions ?? []).map((d) => [when(d.occurredAt, lang), label(STATE_LABELS, d.state, lang), d.approvalRef ?? '–', personText(d.actor)])]} />
         </Section>
       )}
     </Page>

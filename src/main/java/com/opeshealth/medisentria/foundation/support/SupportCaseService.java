@@ -244,12 +244,12 @@ public class SupportCaseService {
         if (status != null && !status.isBlank()) Check.in(status, STATES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 200) throw new IllegalArgumentException("Invalid search");
-        // Stored-column predicates run in SQL before the page cut; the derived status is filtered after each row is built, so the page is filled (Keyset.filled).
+        // Every filter, the derived status included, runs in SQL before the page cut.
         String like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "sc_case", "case_id", "created_at",
-                " and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz) and (?='' or lower(ticket_ref) like ? or lower(summary) like ?)",
-                p.scope().tenantId(), new Object[] { ts(from), ts(from), ts(to), ts(to), q, like, like }, c, n, i -> view(p, i)),
-            v -> status == null || status.isBlank() || v.status().equals(status));
+        String st = status == null || status.isBlank() ? null : status;
+        return Keyset.ofIds(db, "sc_case", "case_id", "created_at",
+            " and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz) and (?='' or lower(ticket_ref) like ? or lower(summary) like ?) and (?::text is null or coalesce((select e.event_type from sc_event e where e.tenant_id=sc_case.tenant_id and e.case_id=sc_case.case_id and e.event_type in ('CLASSIFIED','RESOLVED') order by e.seq desc limit 1),'OPENED')=?)",
+            p.scope().tenantId(), new Object[] { ts(from), ts(from), ts(to), ts(to), q, like, like, st, st }, cursor, limit, i -> view(p, i));
     }
 
     private static java.sql.Timestamp ts(Instant i) { return i == null ? null : java.sql.Timestamp.from(i); }
@@ -259,27 +259,34 @@ public class SupportCaseService {
     public Report report(Principal p, Instant from, Instant to) {
         gate.require(p, "SUPPORT_CASE_REPORT", READ);
         Instant now = Instant.now();
-        var all = db.queryForList("select case_id from sc_case where tenant_id=?", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i))
-            .filter(v -> from == null || !v.createdAt().isBefore(from)).filter(v -> to == null || v.createdAt().isBefore(to)).toList();
-        long responded = 0, within = 0, breached = 0; List<Double> hours = new ArrayList<>();
-        for (CaseView v : all) {
-            // The target in force when the case was opened, so a later change never rewrites whether it was met.
-            Duration target = Duration.ofHours(Settings.valueAt(db, p.scope().tenantId(), SLA_SETTINGS.get(v.openedSeverity()), v.createdAt()));
-            var first = v.timeline().stream().filter(e -> e.type().equals("CLASSIFIED")).findFirst();
-            if (first.isPresent()) {
-                responded++;
-                Duration took = Duration.between(v.createdAt(), first.get().at());
-                hours.add(took.toMillis() / 3600000.0);
-                if (took.compareTo(target) <= 0) within++; else breached++;
-            } else if (Duration.between(v.createdAt(), now).compareTo(target) > 0) breached++;
+        UUID t = p.scope().tenantId();
+        // The target in force when each case was opened, so a later change never rewrites whether it was met. Targets change rarely: one lookup per severity and period between changes.
+        List<Instant> changes = db.query("select occurred_at from policy_setting_event where tenant_id=? and state='APPROVED' order by occurred_at", (rs, n) -> rs.getTimestamp(1).toInstant(), t);
+        Map<String, Duration> targets = new HashMap<>();
+        long[] n = new long[8]; double[] hours = new double[1]; Map<String, Long> byCat = new TreeMap<>(); Instant[] mark = new Instant[1];
+        List<Object[]> judged = new ArrayList<>();
+        db.query("select c.severity,c.created_at,f.at,coalesce(l.category,c.category),coalesce(d.done,false),coalesce(d.grants,0),d.last from sc_case c left join (select distinct on (case_id) case_id,occurred_at as at from sc_event where tenant_id=? and event_type='CLASSIFIED' order by case_id,seq) f on f.case_id=c.case_id"
+            + " left join (select distinct on (case_id) case_id,category from sc_event where tenant_id=? and event_type='CLASSIFIED' order by case_id,seq desc) l on l.case_id=c.case_id"
+            + " left join (select case_id,(array_agg(event_type order by seq desc) filter (where event_type in ('CLASSIFIED','RESOLVED')))[1]='RESOLVED' as done,count(*) filter (where event_type='ACCESS_GRANTED') as grants,max(occurred_at) as last from sc_event where tenant_id=? group by case_id) d on d.case_id=c.case_id"
+            + " where c.tenant_id=? and (?::timestamptz is null or c.created_at>=?) and (?::timestamptz is null or c.created_at<?)", (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                Instant created = rs.getTimestamp(2).toInstant(), first = rs.getTimestamp(3) == null ? null : rs.getTimestamp(3).toInstant(), last = rs.getTimestamp(7) == null ? created : rs.getTimestamp(7).toInstant();
+                judged.add(new Object[] { rs.getString(1), created, first });
+                n[0]++; byCat.merge(rs.getString(4), 1L, Long::sum);
+                if (rs.getBoolean(5)) n[1]++;
+                n[2] += rs.getLong(6);
+                if (last.isBefore(created)) last = created;
+                if (mark[0] == null || last.isAfter(mark[0])) mark[0] = last;
+            }, t, t, t, t, ts(from), ts(from), ts(to), ts(to));
+        for (Object[] c : judged) {
+            Instant created = (Instant) c[1], first = (Instant) c[2];
+            int k = java.util.Collections.binarySearch(changes, created); int period = k >= 0 ? k + 1 : -k - 1;
+            Duration target = targets.computeIfAbsent(c[0] + "|" + period, x -> Duration.ofHours(Settings.valueAt(db, t, SLA_SETTINGS.get((String) c[0]), created)));
+            if (first != null) {
+                n[3]++; Duration took = Duration.between(created, first); hours[0] += took.toMillis() / 3600000.0;
+                if (took.compareTo(target) <= 0) n[4]++; else n[5]++;
+            } else if (Duration.between(created, now).compareTo(target) > 0) n[5]++;
         }
-        Double mean = hours.isEmpty() ? null : Math.round(hours.stream().mapToDouble(Double::doubleValue).average().getAsDouble() * 100) / 100.0;
-        Map<String, Long> byCat = new TreeMap<>();
-        for (CaseView v : all) byCat.merge(v.category(), 1L, Long::sum);
         List<CategoryCount> recurring = byCat.entrySet().stream().filter(e -> e.getValue() >= 2).map(e -> new CategoryCount(e.getKey(), e.getValue())).toList();
-        long grants = all.stream().flatMap(v -> v.timeline().stream()).filter(e -> e.type().equals("ACCESS_GRANTED")).count();
-        Instant watermark = all.stream().flatMap(v -> java.util.stream.Stream.concat(java.util.stream.Stream.of(v.createdAt()), v.timeline().stream().map(Event::at))).max(Comparator.naturalOrder()).orElse(null);
-        return new Report("support-sla-v1", all.size(), all.stream().filter(v -> !v.status().equals("RESOLVED")).count(), all.stream().filter(v -> v.status().equals("RESOLVED")).count(),
-            responded, within, breached, mean, all.stream().filter(v -> "SECURITY".equals(v.category())).count(), grants, recurring, watermark);
+        return new Report("support-sla-v1", n[0], n[0] - n[1], n[1], n[3], n[4], n[5], n[3] == 0 ? null : Math.round(hours[0] / n[3] * 100) / 100.0, byCat.getOrDefault("SECURITY", 0L), n[2], recurring, mark[0]);
     }
 }

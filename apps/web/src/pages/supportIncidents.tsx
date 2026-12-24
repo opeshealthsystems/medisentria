@@ -3,6 +3,9 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote } from '../components/OpsBoard';
+import { personText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
@@ -26,6 +29,7 @@ const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
 const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
 const STATUSES = ['OPENED', 'CLASSIFIED', 'RESOLVED'];
 const CATEGORIES = ['GENERAL', 'ACCESS', 'DATA_QUALITY', 'PERFORMANCE', 'INTEGRATION', 'SECURITY'];
+const SEV: Record<string, 'neutral' | 'info' | 'warning' | 'danger'> = { LOW: 'neutral', MEDIUM: 'info', HIGH: 'warning', CRITICAL: 'danger' };
 const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const tone = (s: string) => (s === 'RESOLVED' ? 'success' : s === 'OPENED' ? 'warning' : 'info') as 'success' | 'warning' | 'info';
@@ -56,26 +60,30 @@ function OpenForm({ onDone }: { onDone: (id: string) => void }) {
 const FILTERS = { status: oneOf(STATUSES) };
 
 export function SupportIncidentsWorkspace() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const nav = useNavigate();
   const [{ status }, setFilters] = useUrlFilters(FILTERS);
   const setStatus = (v: string) => setFilters({ status: v });
   const [search, setSearch] = useState('');
   const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(search ? { search } : {}) }).toString();
-  const list = usePagedList<SupportCase>(`${B}/cases${qs ? `?${qs}` : ''}`);
+  const list = usePagedList<SupportCase>(`${B}/cases${qs ? `?${qs}` : ''}`, 15);
   return (
     <Page areaKey="supportIncidents" kind="workspace" title={t('nav.supportIncidents')} description={t('desc.supportIncidents')}>
-      <Notice kind="info" role="note">{t('supNote')}</Notice>
-      {can('support.incidents.open') && <Section title={t('supOpenTitle')}><OpenForm onDone={(id) => nav(paths.record('supportIncidents', id))} /></Section>}
+      <ReportBoard<Rep> areaKey="supportIncidents" charts={(r) => [
+        { title: t('opsAnswersInTime'), rows: [{ label: t('supRepWithin'), value: r.withinSla, tone: 'ok' }, { label: t('supRepBreached'), value: r.breached, tone: 'act' }, { label: t('supRepOpen'), value: r.open, tone: 'wait' }, { label: t('sups.RESOLVED'), value: r.resolved }],
+          note: r.meanHoursToResponse === null ? undefined : `${t('supRepMean')}: ${r.meanHoursToResponse} h` },
+        { title: t('supRecurring'), empty: t('supNoRecurring'), rows: (r.recurring ?? []).map((x) => ({ label: t(`supc.${x.category}` as Key), value: x.cases })) }]} />
       <Section title={t('supList')}>
         <FilterBar>
           <Field label={t('supStatus')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t('supAll')}</option>{STATUSES.map((s) => <option key={s} value={s}>{t(`sups.${s}` as Key)}</option>)}</select>}</Field>
           <Field label={t('supSearch')}>{(id) => <input id={id} type="search" value={search} onChange={(e) => setSearch(e.target.value)} maxLength={200} />}</Field>
         </FilterBar>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('supNone')}</p> : (
-          <Table paged caption={t('supList')} head={[t('supTicket'), t('supCategory'), t('supSeverity'), t('supStatus'), t('actions')]}
-            rows={rows.map((x) => [x.ticketRef, t(`supc.${x.category}` as Key), t(`supv.${x.severity}` as Key), <Stage key="s" s={x.status} />, <Link key={x.caseId} className="btn small" to={paths.record('supportIncidents', x.caseId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
+          <Table paged caption={t('supList')} head={[t('supTicket'), t('supCategory'), t('supSeverity'), t('supCreated'), t('supStatus'), t('actions')]}
+            rows={rows.map((x) => [<span key="t"><strong>{x.ticketRef}</strong><span className="ops-sub">{x.summary}</span></span>, t(`supc.${x.category}` as Key), <StatusBadge key="v" text={t(`supv.${x.severity}` as Key)} tone={SEV[x.severity] ?? 'neutral'} />, when(x.createdAt, lang), <Stage key="s" s={x.status} />, <Link key={x.caseId} className="btn small" to={paths.record('supportIncidents', x.caseId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
+      {can('support.incidents.open') && <Entry title={t('supOpenTitle')}><OpenForm onDone={(id) => nav(paths.record('supportIncidents', id))} /></Entry>}
+      <PageNote>{t('supNote')}</PageNote>
     </Page>
   );
 }
@@ -110,18 +118,18 @@ export function SupportIncidentsRecordPage({ id }: { id?: string }) {
       {v && (<>
         <Section title={v.ticketRef}>
           {v.category === 'SECURITY' && <Notice kind="warning" role="status">{t('supSecurityNote', { ref: v.responsePlanRef ?? '—' })}</Notice>}
-          <dl className="facts">
-            <dt>{t('supStatus')}</dt><dd><Stage s={v.status} /></dd>
-            <dt>{t('supCategory')}</dt><dd>{t(`supc.${v.category}` as Key)}</dd>
-            <dt>{t('supSeverity')}</dt><dd>{t(`supv.${v.severity}` as Key)}</dd>
-            <dt>{t('supSummary')}</dt><dd>{v.summary}</dd>
-            <dt>{t('supAttachment')}</dt><dd>{v.attachmentRef ? `${v.attachmentRef} (${v.redactionRef})` : '—'}</dd>
-            <dt>{t('supRoute')}</dt><dd>{v.routeRef ?? '—'}</dd>
-            <dt>{t('supAccess')}</dt><dd>{t(`supa.${v.accessStatus}` as Key)}{v.accessScopeRef ? ` · ${v.accessScopeRef}` : ''}{v.accessExpiresAt ? ` · ${t('supUntil')} ${when(v.accessExpiresAt, lang)}` : ''}</dd>
-            {v.accessStatus === 'GRANTED' && <><dt>{t('supSession')}</dt><dd>{live === null ? '…' : t(live ? 'supSessionLive' : 'supSessionEnded')}</dd></>}
-            <dt>{t('supClosure')}</dt><dd>{v.closureRef ?? '—'}</dd>
-            <dt>{t('supOpenedBy')}</dt><dd>{v.openedBy}</dd>
-            <dt>{t('supCreated')}</dt><dd>{when(v.createdAt, lang)}</dd>
+          <dl className="facts across">
+            <div><dt>{t('supStatus')}</dt><dd><Stage s={v.status} /></dd></div>
+            <div><dt>{t('supCategory')}</dt><dd>{t(`supc.${v.category}` as Key)}</dd></div>
+            <div><dt>{t('supSeverity')}</dt><dd>{t(`supv.${v.severity}` as Key)}</dd></div>
+            <div className="wide"><dt>{t('supSummary')}</dt><dd>{v.summary}</dd></div>
+            <div><dt>{t('supAttachment')}</dt><dd>{v.attachmentRef ? `${v.attachmentRef} (${v.redactionRef})` : '—'}</dd></div>
+            <div><dt>{t('supRoute')}</dt><dd>{readable(v.routeRef)}</dd></div>
+            <div><dt>{t('supAccess')}</dt><dd>{t(`supa.${v.accessStatus}` as Key)}{v.accessScopeRef ? ` · ${v.accessScopeRef}` : ''}{v.accessExpiresAt ? ` · ${t('supUntil')} ${when(v.accessExpiresAt, lang)}` : ''}</dd></div>
+            {v.accessStatus === 'GRANTED' && <><div><dt>{t('supSession')}</dt><dd>{live === null ? '…' : t(live ? 'supSessionLive' : 'supSessionEnded')}</dd></div></>}
+            <div><dt>{t('supClosure')}</dt><dd>{v.closureRef ?? '—'}</dd></div>
+            <div><dt>{t('supOpenedBy')}</dt><dd>{personText(v.openedBy)}</dd></div>
+            <div><dt>{t('supCreated')}</dt><dd>{when(v.createdAt, lang)}</dd></div>
           </dl>
           {step.status}
         </Section>
@@ -165,7 +173,7 @@ export function SupportIncidentsRecordPage({ id }: { id?: string }) {
         <Section title={t('supTimeline')}>
           {(v.timeline ?? []).length === 0 ? <p className="muted">{t('none')}</p> : (
             <Table caption={t('supTimeline')} head={[t('what'), t('who'), t('when'), t('supEvidence')]}
-              rows={(v.timeline ?? []).map((e) => [t(`supe.${e.type}` as Key), e.actor, when(e.at, lang), [e.scopeRef, e.evidenceRef, e.minutes ? `${e.minutes} min` : null].filter(Boolean).join(' · ') || '—'])} />)}
+              rows={(v.timeline ?? []).map((e) => [t(`supe.${e.type}` as Key), personText(e.actor), when(e.at, lang), [e.scopeRef, e.evidenceRef, e.minutes ? `${e.minutes} min` : null].filter(Boolean).join(' · ') || '—'])} />)}
         </Section>
       </>)}
     </Page>

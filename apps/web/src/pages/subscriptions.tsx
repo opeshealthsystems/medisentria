@@ -2,8 +2,11 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, authFetch, getToken } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager, FilterBar } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote } from '../components/OpsBoard';
+import { personText, readable, dayText } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -39,12 +42,12 @@ function FeaturePicker({ value, onChange }: { value: string[]; onChange: (v: str
 }
 
 export function SubscriptionsWorkspace() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
   const [filter, setFilter] = useState({ status: '', search: '' });
   const [applied, setApplied] = useState(filter);
-  const list = usePagedList<Ent>(`${A}/entitlements?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`);
+  const list = usePagedList<Ent>(`${A}/entitlements?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`, 15);
   const sel = useAction();
   const today = localToday();
   const [f, setF] = useState({ orgRef: '', planRef: '', planKind: 'SPONSORED', sponsorRef: '', contractRef: '', seats: '1', features: [] as string[], validFrom: today, validTo: '' });
@@ -62,9 +65,24 @@ export function SubscriptionsWorkspace() {
   };
   return (
     <Page areaKey="subscriptions" kind="workspace" title={t('nav.subscriptions')} description={t('desc.subscriptions')}>
-      <Notice kind="info" role="note">{t('subNote')}</Notice>
+      <ReportBoard<Rep> areaKey="subscriptions" charts={(r) => [
+        { title: t('opsSubsByState'), rows: [{ label: t('subs.SELECTED'), value: r.selected, tone: 'wait' }, { label: t('subs.APPROVED'), value: r.approved }, { label: t('subs.ACTIVE'), value: r.active, tone: 'ok' }, { label: t('subs.EXPIRED'), value: r.expired, tone: 'act' }] },
+        { title: t('opsSeats'), rows: [{ label: t('subrSponsoredSeats'), value: r.sponsoredSeats }, { label: t('subrContractedSeats'), value: r.contractedSeats }] }]} />
+      <Section title={t('subList')}>
+        <FilterBar onSubmit={(e) => { e.preventDefault(); setApplied(filter); }}>
+          <Field label={t('status')}>{(id) => <select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}><option value="">{t('subAny')}</option>{['SELECTED', 'APPROVED', 'ACTIVE', 'EXPIRED'].map((s) => <option key={s} value={s}>{t(`subs.${s}` as Key)}</option>)}</select>}</Field>
+          <Field label={t('subSearch')}>{(id) => <input id={id} value={filter.search} maxLength={100} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />}</Field>
+          <div className="row-actions"><button type="submit" className="btn">{t('subFilterDo')}</button></div>
+        </FilterBar>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('subNone')}</p> : (
+          <Table paged caption={t('subList')} head={[t('subOrg'), t('subPlan'), t('subKind'), t('subSeats'), t('status'), t('subValidity'), t('actions')]}
+            rows={rows.map((x) => [readable(x.orgRef), readable(x.planRef), t(`subk.${x.planKind}` as Key), String(x.seats), <EStatus key="s" s={x.status} />, `${dayText(x.validFrom, lang)} – ${dayText(x.validTo, lang)}`,
+              <Link key={x.entitlementId} className="btn small" to={paths.record('subscriptions', x.entitlementId)}>{t('openRecord')}</Link>])} />
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
+        <button className="btn small" onClick={exportCsv}>{t('subExport')}</button>
+      </Section>
       {can('administration.subscriptions.select') && (
-        <Section title={t('subSelect')}>
+        <Entry title={t('subSelect')}>
           <Form busy={sel.busy} submitLabel={t('subSelectDo')} onSubmit={doSelect}>
             <Field label={t('subOrg')}>{(id) => <input id={id} value={f.orgRef} onChange={(e) => setF({ ...f, orgRef: e.target.value })} required pattern={REF} />}</Field>
             <Field label={t('subPlan')}>{(id) => <input id={id} value={f.planRef} onChange={(e) => setF({ ...f, planRef: e.target.value })} required pattern={REF} />}</Field>
@@ -76,19 +94,8 @@ export function SubscriptionsWorkspace() {
             <Field label={t('subFrom')}>{(id) => <input id={id} type="date" value={f.validFrom} onChange={(e) => setF({ ...f, validFrom: e.target.value })} required />}</Field>
             <Field label={t('subTo')}>{(id) => <input id={id} type="date" value={f.validTo} onChange={(e) => setF({ ...f, validTo: e.target.value })} required />}</Field>
           </Form>{sel.status}
-        </Section>)}
-      <Section title={t('subList')}>
-        <Form busy={false} submitLabel={t('subFilterDo')} onSubmit={async () => setApplied(filter)}>
-          <Field label={t('status')}>{(id) => <select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}><option value="">{t('subAny')}</option>{['SELECTED', 'APPROVED', 'ACTIVE', 'EXPIRED'].map((s) => <option key={s} value={s}>{t(`subs.${s}` as Key)}</option>)}</select>}</Field>
-          <Field label={t('subSearch')}>{(id) => <input id={id} value={filter.search} maxLength={100} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />}</Field>
-        </Form>
-        <button className="btn small" onClick={exportCsv}>{t('subExport')}</button>
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('subNone')}</p> : (
-          <Table paged caption={t('subList')} head={[t('subOrg'), t('subPlan'), t('subKind'), t('subSeats'), t('status'), t('subValidity'), t('actions')]}
-            rows={rows.map((x) => [x.orgRef, x.planRef, t(`subk.${x.planKind}` as Key), String(x.seats), <EStatus key="s" s={x.status} />, `${x.validFrom} – ${x.validTo}`,
-              <Link key={x.entitlementId} className="btn small" to={paths.record('subscriptions', x.entitlementId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
-      </Section>
+        </Entry>)}
+      <PageNote>{t('subNote')}</PageNote>
     </Page>
   );
 }
@@ -113,17 +120,17 @@ export function SubscriptionsRecordPage({ id }: { id?: string }) {
     <Page areaKey="subscriptions" kind="record" title={t('recordTitle', { area: t('nav.subscriptions') })} recordLabel={v ? v.orgRef : undefined}>
       <Async load={w}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.orgRef} · ${v.planRef}`}>
+        <Section title={`${readable(v.orgRef)} · ${readable(v.planRef)}`}>
           {v.paymentLapsed && <Notice kind="warning" role="status">{t('subLapsedNote')}</Notice>}
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><EStatus s={v.status} /></dd>
-            <dt>{t('subKind')}</dt><dd>{t(`subk.${v.planKind}` as Key)}</dd>
-            <dt>{t('subSponsor')}</dt><dd>{v.sponsorRef ?? '—'}</dd>
-            <dt>{t('subContract')}</dt><dd>{v.contractRef ?? '—'}</dd>
-            <dt>{t('subSeats')}</dt><dd>{v.seats}</dd>
-            <dt>{t('subFeatures')}</dt><dd>{(v.features ?? []).map((x) => t(`subf.${x}` as Key)).join(', ')}</dd>
-            <dt>{t('subValidity')}</dt><dd>{`${v.validFrom} – ${v.validTo}`}</dd>
-            <dt>{t('subDecision')}</dt><dd>{v.decisionRef ?? '—'}</dd>
+          <dl className="facts across">
+            <div><dt>{t('status')}</dt><dd><EStatus s={v.status} /></dd></div>
+            <div><dt>{t('subKind')}</dt><dd>{t(`subk.${v.planKind}` as Key)}</dd></div>
+            <div><dt>{t('subSponsor')}</dt><dd>{readable(v.sponsorRef)}</dd></div>
+            <div><dt>{t('subContract')}</dt><dd>{v.contractRef ?? '—'}</dd></div>
+            <div><dt>{t('subSeats')}</dt><dd>{v.seats}</dd></div>
+            <div><dt>{t('subFeatures')}</dt><dd>{(v.features ?? []).map((x) => t(`subf.${x}` as Key)).join(', ')}</dd></div>
+            <div><dt>{t('subValidity')}</dt><dd>{`${dayText(v.validFrom, lang)} – ${dayText(v.validTo, lang)}`}</dd></div>
+            <div><dt>{t('subDecision')}</dt><dd>{v.decisionRef ?? '—'}</dd></div>
           </dl>
           <button className="btn small" onClick={check}>{t('subCheckAccess')}</button>
           {acc.length > 0 && (
@@ -167,7 +174,7 @@ export function SubscriptionsRecordPage({ id }: { id?: string }) {
         {step.status}
         <Section title={t('subTimeline')}>
           <Table caption={t('subTimeline')} head={[t('what'), t('subRef'), t('subBy'), t('subWhen')]}
-            rows={(v.timeline ?? []).map((e) => [t(`sube.${e.kind}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />
+            rows={(v.timeline ?? []).map((e) => [t(`sube.${e.kind}` as Key), e.ref ?? '—', personText(e.actor), when(e.at, lang)])} />
         </Section>
       </>)}
     </Page>
@@ -182,10 +189,11 @@ export function SubscriptionsReports() {
   return (
     <Page areaKey="subscriptions" kind="reports" title={t('reportsTitle', { area: t('nav.subscriptions') })}>
       <Section title={t('subPeriod')}>
-        <Form busy={false} submitLabel={t('subFilterDo')} onSubmit={async () => setApplied(period)}>
+        <FilterBar onSubmit={(e) => { e.preventDefault(); setApplied(period); }}>
           <Field label={t('subFrom')}>{(id) => <input id={id} type="date" value={period.start} onChange={(e) => setPeriod({ ...period, start: e.target.value })} />}</Field>
           <Field label={t('subTo')}>{(id) => <input id={id} type="date" value={period.end} onChange={(e) => setPeriod({ ...period, end: e.target.value })} />}</Field>
-        </Form>
+          <div className="row-actions"><button type="submit" className="btn">{t('subFilterDo')}</button></div>
+        </FilterBar>
       </Section>
       <Async load={r}>{(x) => (
         <Section title={t('subSummary')}>

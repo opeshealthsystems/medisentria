@@ -193,11 +193,13 @@ export function Chips<T extends string>({ label, value, onChange, options }: { l
   );
 }
 
+const KPI_ICON = { neutral: Circle, info: Info, warning: Clock, success: CircleCheck, danger: CircleAlert } as const;
 /** One figure: small label, large tabular number, optional status dot and link. A missing figure is "Not available", never 0. */
 export function KpiCard({ label, value, tone = 'neutral', unavailable, icon, hint }: { label: string; value: ReactNode; tone?: 'neutral' | 'info' | 'warning' | 'success' | 'danger'; unavailable?: string; icon?: ReactNode; hint?: string }) {
+  const Fallback = KPI_ICON[tone];
   return (
     <div className={`kpi ${tone}`}>
-      <span className="kpi-dot" aria-hidden="true">{icon}</span>
+      <span className="kpi-dot" aria-hidden="true">{icon ?? <Fallback size={20} aria-hidden="true" focusable="false" />}</span>
       <div className="kpi-body">
         <span className="kpi-label">{label}</span>
         {unavailable ? <span className="kpi-value kpi-na">{unavailable}</span> : <span className="kpi-value">{value}</span>}

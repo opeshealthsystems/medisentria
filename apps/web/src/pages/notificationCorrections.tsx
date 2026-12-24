@@ -14,6 +14,7 @@ import { Clip, When } from '../components/SurvBoard';
 interface Correction { correctionId: string; notificationId: string; signalId: string; conditionCode: string; recipientRef: string; kind: string; classification: string | null; reasonCode: string; state: string; route: string | null; receiptRef: string | null; createdBy: string; createdAt: string }
 
 const C = '/surveillance/notification-corrections';
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const TONE: Record<string, 'warning' | 'info' | 'success' | 'neutral'> = { TO_SEND: 'warning', SENT: 'info', ACKNOWLEDGED: 'success', REPLACED: 'neutral' };
 
 function useWhat() {
@@ -59,7 +60,7 @@ export function CorrectionPanel({ notificationId }: { notificationId: string }) 
     <Section title={t('ncTitle')}>
       <Async load={list}>{() => (<>
         <Table caption={t('ncTitle')} head={[t('ncWhat'), t('sigReason'), t('status'), t('notRoute'), t('notReceipt'), t('ncSince')]}
-          rows={rows.map((c) => [what(c), reasonText(c.reasonCode, lang), <CorrectionBadge key="s" state={c.state} />, c.route ? label(STATE_LABELS, c.route, lang) : '—', <Clip key="p">{refText(c.receiptRef)}</Clip>, <When key="w30" at={c.createdAt} />])} />
+          rows={rows.map((c) => [what(c), cap(reasonText(c.reasonCode, lang)), <CorrectionBadge key="s" state={c.state} />, c.route ? label(STATE_LABELS, c.route, lang) : '—', <Clip key="p">{refText(c.receiptRef)}</Clip>, <When key="w30" at={c.createdAt} />])} />
         {toSend && can('surveillance.notifications.send') && <div className="row-actions">
           <Field label={t('ncRoute')}>{(fid) => <select id={fid} value={route} onChange={(e) => setRoute(e.target.value)}>{['FACILITY', 'OHN'].map((r) => <option key={r} value={r}>{label(STATE_LABELS, r, lang)}</option>)}</select>}</Field>
           <button type="button" className="btn small" disabled={step.busy} onClick={() => post(toSend, 'dispatch', { route })}>{t('ncSend')}</button></div>}

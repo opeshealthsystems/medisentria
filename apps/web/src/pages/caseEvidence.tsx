@@ -22,6 +22,7 @@ interface Suggestion { suggestionId: string; resultVersion: number; specimenRef:
 interface LabLink { linkId: string; systemUri: string; testCode: string; interpretation: string; codeSystem: string; codeVersion: string; conditionCode: string; basisRef: string; version: number; state: string; effective: boolean }
 
 const S = '/surveillance';
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
 const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
 const tone = (s: string) => (s === 'VERIFIED' ? 'success' : ['AMENDED', 'WITHDRAWN', 'REJECTED'].includes(s) ? 'danger' : 'warning') as 'success' | 'danger' | 'warning';
@@ -59,12 +60,12 @@ export function EvidencePanel({ signalId, closed }: { signalId: string; closed: 
           {results.length > 0 && <>
             <h3>{t('evcResults')}</h3>
             {results.some((r) => r.interpretation === null) && <p className="muted">{t('evcValuesHidden')}</p>}
-            <Table caption={t('evcResults')} head={[t('lbTest'), t('evcVersion'), t('status'), t('lbInterp'), t('lbValue'), t('lbMethod'), t('lbVerifiedAt')]}
-              rows={results.map((r) => [r.testCode, `${r.version}${r.cited ? ` (${t('evcCited')})` : ''}`, r.resultId ? <Link key="s" to={paths.record('surveillanceLaboratory', r.resultId)}>{t(`lbs.${r.state}` as Key)}</Link> : t(`lbs.${r.state}` as Key),
+            <Table caption={t('evcResults')} head={[t('lbTest'), cap(t('evcVersion')), t('status'), t('lbInterp'), t('lbValue'), t('lbMethod'), t('lbVerifiedAt')]}
+              rows={results.map((r) => [codeText(r.testCode, lang), `${r.version}${r.cited ? ` (${t('evcCited')})` : ''}`, r.resultId ? <Link key="s" to={paths.record('surveillanceLaboratory', r.resultId)}>{t(`lbs.${r.state}` as Key)}</Link> : t(`lbs.${r.state}` as Key),
                 mark(r, 'interpretation', r.interpretation ? t(`lbi.${r.interpretation}` as Key) : t('evcHidden')), mark(r, 'value', r.value ?? t('evcHidden')), mark(r, 'methodCode', r.methodCode ?? t('evcHidden')), r.verifiedAt ? when(r.verifiedAt, lang) : '—'])} /></>}
           {cases.length > 1 && <>
             <h3>{t('evcCases')}</h3>
-            <Table caption={t('evcCases')} head={[t('evcVersion'), t('sigCondition'), t('sigPatientLink'), t('sigEventTime'), t('sigOnset'), t('status'), t('sigClassification'), t('actions')]}
+            <Table caption={t('evcCases')} head={[cap(t('evcVersion')), t('sigCondition'), t('sigPatientLink'), t('sigEventTime'), t('sigOnset'), t('status'), t('sigClassification'), t('actions')]}
               rows={cases.map((c) => [c.sourceVersion, mark(c, 'conditionCode', c.conditionCode), mark(c, 'patientLink', c.patientLink), mark(c, 'eventTime', when(c.eventTime, lang)), mark(c, 'onsetDate', c.onsetDate ?? '—'),
                 label(STATE_LABELS, c.state, lang), mark(c, 'classification', cls(c.classification)), c.signalId === signalId ? t('evcThis') : <Link key="o" className="btn small" to={paths.record('surveillanceCases', c.signalId)}>{t('openRecord')}</Link>])} /></>}
           {v.reviewNeeded && !closed && can('surveillance.cases.review') && (

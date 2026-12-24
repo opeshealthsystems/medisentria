@@ -228,8 +228,8 @@ export function PharmacovigilanceWorkspace() {
       <Side>
         <Section title={t('pvThresholds')}>
           <Async load={thresholds}>{(rows) => rows.length === 0 ? <p className="muted">{t('pvNoThresholds')}</p> : (
-            <Table paged caption={t('pvThresholds')} head={[t('pvMedicine'), t('pvReaction'), t('pvWindow'), t('pvMinPatients'), t('pvVersion'), t('pvStatus')]} numeric={[2, 3]}
-              rows={rows.map((x) => [codeText(x.medicineCode, lang), codeText(x.reactionCode, lang), String(x.windowDays), String(x.minPatients), x.versionLabel, t(`pvth.${x.state}` as Key)])} />)}</Async>
+            <Table paged caption={t('pvThresholds')} head={[t('pvMedicine'), t('pvReaction'), t('pvWindow'), t('pvMinPatients'), t('pvStatus')]} numeric={[2, 3]}
+              rows={rows.map((x) => [<Two key="m" main={codeText(x.medicineCode, lang)} sub={x.versionLabel} />, codeText(x.reactionCode, lang), String(x.windowDays), String(x.minPatients), t(`pvth.${x.state}` as Key)])} />)}</Async>
           <Pager list={thresholds} count={thresholds.data?.length ?? 0} />
         </Section>
         <Section title={t('pvProducts')}>

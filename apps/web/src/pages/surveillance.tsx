@@ -459,8 +459,8 @@ function EpisodeDetail({ id }: { id: string }) {
           <div><dt>{t('epRuleVersions')}</dt><dd>{e.ruleVersions?.length ? e.ruleVersions.join(', ') : t('repNoData')}</dd></div>
           {e.correctionReason && <><div><dt>{t('epCorrectionReason')}</dt><dd>{e.correctionReason}</dd></div></>}
         </dl>
-        <Table caption={t('epSignalList')} head={[t('epSignalList'), t('actions')]}
-          rows={(e.signalIds ?? []).map((s, i) => [`${i + 1}`, <Link key={s} className="btn small" to={paths.record('surveillanceCases', s)}>{t('sigOpen')}</Link>])} />
+        {(e.signalIds ?? []).length > 0 && <Table caption={t('epSignalList')} head={[t('epSignalList'), t('actions')]}
+          rows={(e.signalIds ?? []).map((s, i) => [`${i + 1}`, <Link key={s} className="btn small" to={paths.record('surveillanceCases', s)}>{t('sigOpen')}</Link>])} />}
       </Section>)}</Async>
   );
 }
@@ -598,7 +598,7 @@ export function OverviewWorkspace() {
 export function OverviewRecord({ id }: { id?: string }) {
   const { t } = useSession();
   return (
-    <Page areaKey="surveillanceOverview" kind="record" title={t('recordTitle', { area: t('nav.surveillanceOverview') })} recordLabel={id?.slice(0, 8)}>
+    <Page areaKey="surveillanceOverview" kind="record" title={t('recordTitle', { area: t('nav.surveillanceOverview') })} recordLabel={t('epTitle')}>
       <EpisodeDetail id={id ?? ''} />
       <EvidenceHistory episodeId={id ?? ''} />
     </Page>

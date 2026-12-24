@@ -34,7 +34,8 @@
 .mc .table-wrap .row-actions { align-items: center; }
 
 /* A hint under one filter must not push its field out of line with the others, and one filter alone is not stretched across the page. */
-.mc .filter-bar { align-items: start; max-width: none; grid-template-columns: repeat(auto-fill, minmax(min(11rem, 100%), 1fr)); }
+.mc .filter-bar { align-items: start; max-width: none; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); }
+.mc .filter-bar > .field:only-child { grid-column: 1 / -1; width: min(100%, 20rem); }
 .mc .filter-bar > .row-actions { padding-top: 1.5rem; }
 
 .sb-two { display: inline-flex; flex-direction: column; white-space: nowrap; }
@@ -43,3 +44,7 @@
 @media (min-width: 1100px) { .dash-headline.sb-four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 /* Long column names wrap on these pages, so the last column stays in view. */
 @media (min-width: 768px) { .mc :has(> .sb-foot) .table-wrap th, .mc :has(> .sb-side) .table-wrap th { white-space: normal; min-width: 4.5rem; } }
+.sb-facts .badge { white-space: normal; }
+/* Fields of a next step start on the same line even when one has a hint under it; a single reference field is not stretched across the card. */
+.mc .card .form { align-items: start; }
+.mc .card > .field { max-width: 26rem; margin: 0 0 var(--space-3); }

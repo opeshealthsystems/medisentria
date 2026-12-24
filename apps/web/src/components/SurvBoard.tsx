@@ -13,9 +13,13 @@ import './survBoard.css';
 export interface Bar { label: string; /** null: no figure. The word is shown and no bar is drawn. */ value: number | null; /** Written in place of the number. */ text?: string; tone?: 'act' | 'wait' | 'ok' }
 export interface Chart { title: string; bars: Bar[]; /** Full length of a bar (100 for percentages); otherwise the largest value. */ max?: number; note?: string }
 
+/** A figure the report does not carry is missing, never zero. */
+const number = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
 /** One measure over a few categories, as flat bars. The number is always written, so length and colour only support it. */
-export function BarChart({ chart, limit = 8 }: { chart: Chart; limit?: number }) {
+export function BarChart({ chart: given, limit = 8 }: { chart: Chart; limit?: number }) {
   const { t, lang } = useSession();
+  const chart = { ...given, bars: given.bars.map((b) => ({ ...b, value: number(b.value) })) };
   const top = chart.max ?? Math.max(0, ...chart.bars.map((b) => b.value ?? 0));
   const shown = chart.bars.slice(0, limit);
   return (
@@ -36,7 +40,7 @@ export function BarChart({ chart, limit = 8 }: { chart: Chart; limit?: number })
 export function Side({ children }: { children: ReactNode }) { return <div className="sb-side">{children}</div>; }
 
 /** A chart with nothing but withheld or missing figures says nothing: the words stand in the list of figures and in the report. */
-export const drawable = (c: Chart) => c.bars.some((b) => b.value !== null);
+export const drawable = (c: Chart) => c.bars.some((b) => number(b.value) !== null);
 
 /** The figures and charts at the top of an area, read once from its own report, only with the area's report permission (the one the server checks). Without it the page starts with its list. */
 export function ReportTop<T>({ areaKey, charts }: { areaKey: AreaKey; charts?: (report: T) => Chart[] }) {

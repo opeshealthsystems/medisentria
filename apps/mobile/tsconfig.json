@@ -1,0 +1,1 @@
+{ "extends": "expo/tsconfig.base", "compilerOptions": { "strict": true, "resolveJsonModule": true, "allowImportingTsExtensions": true, "noUnusedLocals": true, "types": [] }, "include": ["App.tsx", "index.ts", "src"], "exclude": ["src/*.test.ts", "node_modules", "android", "ios"] }

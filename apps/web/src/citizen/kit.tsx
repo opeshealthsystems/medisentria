@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, House, MapPin, MessageCircle, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react';
 import { useSession } from '../session';
+import { PoweredBy } from '../components/PoweredBy';
 import { BASE } from './model';
 import { words, type Word } from './words';
 
@@ -20,7 +21,7 @@ export function Screen({ title, big = false, up = BASE, tabs = false, unread = 0
   return (
     <>
       {!big && <header className="ca-bar"><button type="button" className="ca-bar__back" onClick={() => (at.key === 'default' ? go(up) : go(-1))}><Icon of={ChevronLeft} size={26} /><span className="sr-only">{w('back')}</span></button><h1 ref={head} tabIndex={-1}>{title}</h1><span /></header>}
-      <main id="main" ref={main} tabIndex={0} aria-label={title} className={`ca-main ${className}`}><div key={at.key} className={how === 'POP' ? 'ca-in ca-in--back' : 'ca-in'}>{top}{big && <h1 ref={head} tabIndex={-1} className="ca-title">{title}</h1>}{children}</div></main>
+      <main id="main" ref={main} tabIndex={0} aria-label={title} className={`ca-main ${className}`}><div key={at.key} className={how === 'POP' ? 'ca-in ca-in--back' : 'ca-in'}>{top}{big && <h1 ref={head} tabIndex={-1} className="ca-title">{title}</h1>}{children}{tabs && <PoweredBy className="ca-powered" />}</div></main>
       {foot && <section className="ca-foot" aria-label={w('actions')}>{foot}</section>}
       {tabs && <nav className="ca-tabs" aria-label={w('tabs')}>{TABS.map(([to, k, I]) => <NavLink key={to} to={to} end={to === BASE}><Icon of={I} /><span>{w(k)}</span>{k === 'messages' && unread > 0 && <em>{unread}<span className="sr-only"> {w('isNew')}</span></em>}</NavLink>)}</nav>}
     </>

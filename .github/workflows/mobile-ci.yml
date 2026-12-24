@@ -1,0 +1,44 @@
+name: mobile-ci
+# The demonstration phone app: types, unit tests, browser export, and a walk-through against a local mock server. No secrets, no signing, no phone build, nothing deployed.
+on:
+  pull_request:
+    paths: ['apps/mobile/**', '.github/workflows/mobile-ci.yml']
+  push:
+    branches: [main]
+    paths: ['apps/mobile/**', '.github/workflows/mobile-ci.yml']
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: { run: { working-directory: apps/mobile } }
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      E2E_DIST: ${{ github.workspace }}/apps/mobile/dist
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            apps/mobile/package-lock.json
+            apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run web
+      # The walk-through uses the website's Playwright and axe, so the project has one version of each.
+      - run: npm ci
+        working-directory: apps/web
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: mobile-walk-through
+          path: apps/mobile/e2e/test-results
+          if-no-files-found: ignore

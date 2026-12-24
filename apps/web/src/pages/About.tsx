@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { PublicShell, usePublicTitle, usePub } from '../components/PublicShell';
 import { PageHero, HelixLines } from '../components/PageHero';
 import { aboutText, type AboutKey } from '../aboutText';
-import { PUBLIC_PATHS, SIGN_IN_PATH } from '../routes';
+import { SignInLink } from '../components/SignInLink';
+import { PUBLIC_PATHS } from '../routes';
 import { useSession } from '../session';
 import './about.css';
 
@@ -94,7 +95,7 @@ export function About() {
       <section className="p-surface-ink" aria-labelledby="about-cta">
         <div className="p-section p-container about-cta">
           <div><h2 id="about-cta" className="p-h2">{a('about.ctaTitle')}</h2><p className="p-muted about-cta-body">{a('about.ctaBody')}</p></div>
-          <Link className="p-btn p-btn--primary p-on-ink" to={SIGN_IN_PATH}>{p('pub.signIn')} <ArrowRight size={18} aria-hidden="true" focusable="false" /></Link>
+          <SignInLink className="p-btn p-btn--primary p-on-ink" arrow>{p('pub.signIn')}</SignInLink>
         </div>
       </section>
     </PublicShell>

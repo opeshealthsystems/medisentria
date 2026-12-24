@@ -37,7 +37,7 @@ export const SIGN_IN_PATH = '/sign-in';
 /** Public pages anyone can open without signing in. They show no health data and are never part of the signed-in shell. */
 /** The citizen app: its own frame, sign-in permission and pages (docs/design/citizen-app.md). */
 export const CITIZEN_PATH = '/my-health';
-export const PUBLIC_PATHS = { about: '/about', monitor: '/what-we-monitor', audience: '/who-it-is-for', access: '/request-access', certificates: '/certificates', verify: '/verify' } as const;
+export const PUBLIC_PATHS = { about: '/about', monitor: '/what-we-monitor', audience: '/who-it-is-for', access: '/request-access', certificates: '/certificates', verify: '/verify', countries: '/for-countries', licensing: '/licensing', platform: '/platform' } as const;
 export const GROUP_ORDER: readonly GroupKey[] = ['overview', 'surveillance', 'programmes', 'reports', 'analytics', 'community', 'logistics', 'emergencies', 'governance', 'integrations', 'administration', 'operations'];
 
 

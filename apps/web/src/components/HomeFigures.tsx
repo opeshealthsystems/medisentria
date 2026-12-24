@@ -57,3 +57,26 @@ export function FigRecords() {
     </Frame>
   );
 }
+
+/** A phone holding saved reports, a broken line (no connection), and the platform it reaches when the person sends. */
+export function FigPhone() {
+  return (
+    <svg viewBox="0 0 400 230" role="presentation" aria-hidden="true" focusable="false">
+      <rect x="52" y="14" width="112" height="202" rx="12" className="f-stroke f-bold" />
+      <line x1="94" x2="122" y1="26" y2="26" className="f-stroke" />
+      {[44, 92, 140].map((y, i) => (
+        <g key={y}>
+          <rect x="64" y={y} width="88" height="38" className={i === 0 ? 'f-amber' : 'f-paper'} />
+          <line x1="74" x2="126" y1={y + 14} y2={y + 14} className="f-stroke" /><line x1="74" x2="108" y1={y + 25} y2={y + 25} className="f-stroke" />
+        </g>
+      ))}
+      <circle cx="108" cy="198" r="6" className="f-stroke" />
+      <line x1="164" x2="262" y1="63" y2="63" className="f-dash" />
+      <path d="M213 63 V115 H262" className="f-dash" />
+      <polygon points={hex(304, 100, 44)} className="f-stroke f-bold" />
+      <polygon points={hex(304, 100, 24)} className="f-paper" />
+      <circle cx="304" cy="100" r="6" className="f-solid" />
+      <circle cx="164" cy="63" r="5" className="f-amber" />
+    </svg>
+  );
+}

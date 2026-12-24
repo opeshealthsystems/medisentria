@@ -61,3 +61,5 @@ a.ca-row, button.ca-row { cursor: pointer; } a.ca-row:active, button.ca-row:acti
 .ca-notice { white-space: pre-line; }
 .ca-record { font: 400 12pt/1.4 'Inter Variable', sans-serif; padding: 16mm; color: #000; background: #fff; } .ca-record h1 { font-size: 20pt; margin: 0 0 4mm; } .ca-record table { width: 100%; border-collapse: collapse; margin: 6mm 0; } .ca-record th, .ca-record td { text-align: left; border-bottom: .3mm solid #888; padding: 2.5mm 2mm; } .ca-record strong { color: #A3200F; }
 @media print { .cert-print:has(.ca-record) { width: 210mm; height: 296mm; } }
+
+.ca-powered { margin-top:24px; text-align:center; }

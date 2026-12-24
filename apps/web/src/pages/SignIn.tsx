@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical, KeyRound, LifeBuo
 import { Field, Form, Notice, type NoticeKind } from '../components/ui';
 import { LanguageSwitch, usePub, usePublicTitle } from '../components/PublicShell';
 import { Logo, Seal } from '../components/Seal';
+import { PoweredBy } from '../components/PoweredBy';
 import { SentinelScene } from '../components/SentinelScene';
 import { useAuthText } from '../authText';
 import { useSession } from '../session';
@@ -107,6 +108,7 @@ export function SignIn({ onCallbackDone }: { onCallbackDone?: () => void } = {})
             <span className="auth-hint auth-help"><LifeBuoy {...icon} /><span>{p('pub.siHelp')}</span></span>
           </div>
           <p className="auth-hint auth-pilot"><FlaskConical {...icon} /><span>{p('pub.footerPilot')}</span></p>
+          <PoweredBy className="auth-powered" />
         </div>
       </main>
     </div>

@@ -6,10 +6,10 @@ const PAGES = [
   { path: '/', nav: null },
   { path: '/about', nav: { en: 'About', fr: 'À propos' } },
   { path: '/what-we-monitor', nav: { en: 'What we monitor', fr: 'Ce que nous surveillons' } },
-  { path: '/who-it-is-for', nav: { en: 'Who it is for', fr: 'À qui cela s’adresse' } },
+  { path: '/who-it-is-for', nav: { en: 'Who it is for', fr: 'Publics concernés' } },
   { path: '/certificates', nav: null },
   { path: '/verify', nav: null },
-  { path: '/request-access', nav: { en: 'Request access', fr: /demander l.acc[eè]s/i } },
+  { path: '/request-access', nav: { en: 'Request access', fr: /demander un acc[eè]s/i } },
 ];
 type NavLabel = string | RegExp;
 const label = (n: { en: string; fr: NavLabel }, lang: 'en' | 'fr'): NavLabel => (lang === 'en' ? n.en : n.fr);
@@ -21,6 +21,17 @@ const openMenuIfNeeded = async (page: Page) => {
   const toggle = header(page).locator('button[aria-expanded][aria-controls]');
   if (await toggle.count() && await toggle.first().isVisible() && (await toggle.first().getAttribute('aria-expanded')) !== 'true') await toggle.first().click();
 };
+/** On wide screens the Platform pages sit in a drop-down: open it when the wanted link is inside and not yet shown. */
+const navLink = async (page: Page, name: NavLabel) => {
+  const link = pageNav(page).getByRole('link', { name, exact: typeof name === 'string' });
+  const group = pageNav(page).getByRole('button', { name: /^(Platform|Plateforme)$/ });
+  const inside = pageNav(page).getByRole('list', { includeHidden: true }).getByRole('link', { name, exact: typeof name === 'string', includeHidden: true });
+  if (await group.isVisible() && await group.getAttribute('aria-expanded') === 'false' && await inside.count()) await group.click();
+  await expect(link).toBeVisible();
+  return link;
+};
+/** Following a link closes the Platform drop-down. The address changes just before the new page is drawn, so wait for this before using the menu again. */
+const menuClosed = (page: Page) => expect(pageNav(page).getByRole('button', { name: /^(Platform|Plateforme)$/ })).toHaveAttribute('aria-expanded', 'false');
 const WIDTHS = [360, 390, 768, 1024, 1280, 1440];
 const CODE = /\b(CORE|MS|MF)[-_ ]?\d+|\b[MS]\d{2}\b/;
 const jwt = `x.${Buffer.from(JSON.stringify({ sub: 'tester' })).toString('base64url')}.y`;
@@ -107,10 +118,11 @@ test('header nav reaches every public page and marks the current one', async ({ 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   for (const { path, nav: l } of PAGES.filter((p) => p.nav)) {
-    await pageNav(page).getByRole('link', { name: label(l!, 'en'), exact: typeof l!.en === 'string' }).click();
+    await (await navLink(page, label(l!, 'en'))).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
-    await expect(pageNav(page).getByRole('link', { name: label(l!, 'en'), exact: true })).toHaveAttribute('aria-current', 'page');
-    for (const other of PAGES.filter((p) => p.nav && p.path !== path)) await expect(pageNav(page).getByRole('link', { name: label(other.nav!, 'en') })).not.toHaveAttribute('aria-current', 'page');
+    await menuClosed(page);
+    await expect(await navLink(page, label(l!, 'en'))).toHaveAttribute('aria-current', 'page');
+    for (const other of PAGES.filter((p) => p.nav && p.path !== path)) await expect(await navLink(page, label(other.nav!, 'en'))).not.toHaveAttribute('aria-current', 'page');
   }
   await header(page).getByRole('link', { name: /MEDISENTRIA/ }).first().click();
   await expect(page).toHaveURL(/\/$/);
@@ -137,21 +149,40 @@ test('mobile menu: opens from a button, lists every page, Escape closes it and r
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('wide screens show the page links without a menu button', async ({ page }) => {
+test('wide screens reach every page link without the phone menu button', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/about');
   await expect(header(page).locator('button[aria-expanded][aria-controls]:visible')).toHaveCount(0);
-  for (const { nav: l } of PAGES.filter((p) => p.nav)) await expect(pageNav(page).getByRole('link', { name: label(l!, 'en') })).toBeVisible();
+  for (const { nav: l } of PAGES.filter((p) => p.nav)) await navLink(page, label(l!, 'en'));
 });
 
-test('nav is reachable by keyboard', async ({ page }) => {
+test('nav is reachable by keyboard, including the Platform drop-down', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/about');
+  const group = pageNav(page).getByRole('button', { name: 'Platform' });
   const link = pageNav(page).getByRole('link', { name: 'What we monitor', exact: true });
-  for (let i = 0; i < 14; i++) { await page.keyboard.press('Tab'); if (await link.evaluate((e) => e === document.activeElement)) break; }
+  await expect(group).toBeVisible();
+  for (let i = 0; i < 14; i++) { await page.keyboard.press('Tab'); if (await group.evaluate((e) => e === document.activeElement)) break; }
+  await expect(group).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(group).toHaveAttribute('aria-expanded', 'true');
+  // Escape closes it and gives the focus back; moving on past the last link closes it too.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Escape');
+  await expect(group).toBeFocused();
+  await expect(link).toBeHidden();
+  await page.keyboard.press('Space');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
+  await expect(pageNav(page).getByRole('link', { name: 'For countries' })).toBeFocused();
+  await expect(link).toBeHidden();
+  await group.focus();
+  await page.keyboard.press('Enter');
+  for (let i = 0; i < 2; i++) await page.keyboard.press('Tab');
   await expect(link).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/what-we-monitor$/);
+  await expect(group).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('main')).toBeFocused();
 });
 
 test('language choice switches the page, nav and persists across public pages', async ({ page }) => {
@@ -159,12 +190,13 @@ test('language choice switches the page, nav and persists across public pages', 
   await page.goto('/about');
   await header(page).getByRole('button', { name: 'FR' }).click();
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('fr');
-  await expect(pageNav(page).getByRole('link', { name: 'Ce que nous surveillons', exact: true })).toBeVisible();
-  await pageNav(page).getByRole('link', { name: 'Ce que nous surveillons', exact: true }).click();
+  await navLink(page, 'Ce que nous surveillons');
+  await (await navLink(page, 'Ce que nous surveillons')).click();
   await expect(page).toHaveURL(/\/what-we-monitor$/);
+  await menuClosed(page);
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('fr');
-  await pageNav(page).getByRole('link', { name: 'À qui cela s’adresse', exact: true }).click();
-  await pageNav(page).getByRole('link', { name: /demander l.acc[eè]s/i }).click();
+  await (await navLink(page, 'Publics concernés')).click();
+  await pageNav(page).getByRole('link', { name: /demander un acc[eè]s/i }).click();
   await expect(page).toHaveURL(/\/request-access$/);
   expect(await page.evaluate(() => localStorage.getItem('medisentria.lang'))).toBe('fr');
   await header(page).getByRole('button', { name: 'EN' }).click();

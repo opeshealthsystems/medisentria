@@ -1,11 +1,13 @@
 import { useId, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { PublicShell, usePublicTitle, usePub } from '../components/PublicShell';
 import { PageHero, RingLines } from '../components/PageHero';
 import { Icon } from '../components/icons';
 import { monitorText, type MonitorKey } from '../monitorText';
-import { AREAS, GROUP_ORDER, SIGN_IN_PATH, type AreaDef, type GroupKey } from '../routes';
+import { SignInLink } from '../components/SignInLink';
+import { FaqSection, NumberedSteps, useBi } from '../components/PublicSections';
+import { DISEASE_GROUPS, DISEASES_TEXT as D, OUTBREAK_STEPS } from '../content/diseases';
+import { AREAS, GROUP_ORDER, type AreaDef, type GroupKey } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
 import './monitor.css';
@@ -17,6 +19,7 @@ const fold = (s: string): string => s.toLowerCase().normalize('NFD').replace(/[Ì
 export function WhatWeMonitor() {
   const { t, lang } = useSession();
   const p = usePub();
+  const x = useBi();
   const m = (key: MonitorKey, vars?: Record<string, string | number>) => monitorText(lang, key, vars);
   usePublicTitle(m('mon.title'));
   const [query, setQuery] = useState('');
@@ -40,6 +43,28 @@ export function WhatWeMonitor() {
           <div><dt>{m('mon.statGroups')}</dt><dd className="p-num">{groupTotal}</dd></div>
         </dl>
       </PageHero>
+
+      <section className="p-surface-paper p-section" id="diseases" aria-labelledby="mon-diseases">
+        <div className="p-container">
+          <div className="mk-head"><h2 id="mon-diseases" className="p-h2">{x(D.title)}</h2><p className="p-lead">{x(D.lead)}</p></div>
+          <ul className="mk-diseases">
+            {DISEASE_GROUPS.map((g) => (
+              <li key={g.id}>
+                <h3 className="p-h3">{x(g.name)}</h3><p className="p-small p-muted">{x(g.note)}</p>
+                <ul className="mk-list">{g.items.map((i) => <li key={i.en}>{x(i)}</li>)}</ul>
+              </li>
+            ))}
+          </ul>
+          <p className="mk-notice mk-gap">{x(D.demo)}</p>
+        </div>
+      </section>
+
+      <section className="p-surface-bone p-section" id="outbreaks" aria-labelledby="mon-outbreaks">
+        <div className="p-container">
+          <div className="mk-head"><h2 id="mon-outbreaks" className="p-h2">{x(D.outTitle)}</h2><p className="p-lead">{x(D.outLead)}</p></div>
+          <NumberedSteps items={OUTBREAK_STEPS} />
+        </div>
+      </section>
 
       <div className="p-container mon-layout">
         <aside className="mon-side">
@@ -94,10 +119,12 @@ export function WhatWeMonitor() {
         </div>
       </section>
 
+      <FaqSection path="/what-we-monitor" />
+
       <section className="p-surface-ink" aria-labelledby="mon-cta">
         <div className="p-section p-container mon-cta">
           <div><h2 id="mon-cta" className="p-h2">{m('mon.ctaTitle')}</h2><p className="p-muted mon-cta-body">{m('mon.ctaBody')}</p></div>
-          <Link className="p-btn p-btn--primary p-on-ink" to={SIGN_IN_PATH}>{p('pub.signIn')} <ArrowRight size={18} aria-hidden="true" focusable="false" /></Link>
+          <SignInLink className="p-btn p-btn--primary p-on-ink" arrow>{p('pub.signIn')}</SignInLink>
         </div>
       </section>
     </PublicShell>

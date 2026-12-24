@@ -15,3 +15,7 @@ A row moved to "met" only where a named change and its tests cover it. Rows that
 Still open, in short: signed code-set releases (who holds the signing key is not decided); separate mapping of organisation units and tariffs in the code sets; a notification filled in from an encounter, and one prepared by itself after classification; sending corrections through the automatic sender; a facility malaria report of its own; drug efficacy and vector data (needs the research authority); malaria vaccine specifics (needs an approved schedule); and a few page details.
 
 Row by row: [current-phase-requirements-2026-12-23.csv](current-phase-requirements-2026-12-23.csv).
+
+## Phone app (demonstration only)
+
+`apps/mobile` holds a first phone app for reporting and following case signals. It is not counted in the table above: no row was changed because of it. It talks to the public demonstration with invented data, and its checks run in a browser against a local stand-in, not on a phone. What it does, and what is not verified, is in [its README](../../apps/mobile/README.md). It is not accepted, and all eight release gates stay OPEN.

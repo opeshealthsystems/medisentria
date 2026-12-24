@@ -12,9 +12,11 @@ export interface RuntimeConfig {
   oidcClientId: string;
   /** Where the server API lives. Empty means the same address as the app (the usual case, behind one reverse proxy). Otherwise an https address with no trailing slash. */
   apiBase: string;
+  /** Set only on a website that presents the platform: where "Try the demo" leads. Empty means the normal sign-in. */
+  demoUrl: string;
 }
 
-export const DEFAULT_CONFIG: RuntimeConfig = { oidcIssuer: '', oidcClientId: 'medisentria-web', apiBase: '' };
+export const DEFAULT_CONFIG: RuntimeConfig = { oidcIssuer: '', oidcClientId: 'medisentria-web', apiBase: '', demoUrl: '' };
 
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** An https address, or http only on this machine; no query, fragment or credentials; no trailing slash. */
@@ -51,6 +53,11 @@ export function resolveConfig(file: unknown, env: Record<string, unknown> = {}):
   if (typeof base === 'string' && base.trim() !== '') {
     const ok = cleanOrigin(base.trim(), false);
     if (ok) config.apiBase = ok; else problems.push('apiBase must be an https origin (http only on this machine) with no path, query or credentials');
+  }
+  const demo = f.demoUrl;
+  if (typeof demo === 'string' && demo.trim() !== '') {
+    const ok = cleanOrigin(demo.trim(), true);
+    if (ok) config.demoUrl = ok; else problems.push('demoUrl must be an https address (http only on this machine) with no query or credentials');
   }
   return { config, problems };
 }

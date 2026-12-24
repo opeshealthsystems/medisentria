@@ -4,7 +4,8 @@ import { ArrowRight, Search, X } from 'lucide-react';
 import { PublicShell, usePublicTitle } from '../components/PublicShell';
 import { PageHero, HelixLines } from '../components/PageHero';
 import { useSession } from '../session';
-import { PUBLIC_PATHS, SIGN_IN_PATH } from '../routes';
+import { SignInLink } from '../components/SignInLink';
+import { PUBLIC_PATHS } from '../routes';
 import { AUDIENCE_GROUP_IDS, AUDIENCE_ROLES, audienceRoleCount, type AudienceGroupId } from '../audience';
 import { audienceText, type AudienceKey } from '../audienceText';
 import { label, ROLE_LABELS } from '../labels';
@@ -110,7 +111,7 @@ export function WhoItIsFor() {
           </div>
           <div className="wi-cta-actions">
             <Link className="p-btn p-btn--primary p-on-ink" to={PUBLIC_PATHS.access}>{a('aud.accessCta')} <ArrowRight size={18} aria-hidden="true" focusable="false" /></Link>
-            <Link className="p-btn p-btn--ghost p-on-ink" to={SIGN_IN_PATH}>{a('aud.signIn')}</Link>
+            <SignInLink className="p-btn p-btn--ghost p-on-ink">{a('aud.signIn')}</SignInLink>
           </div>
         </div>
       </section>

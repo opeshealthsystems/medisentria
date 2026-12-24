@@ -45,14 +45,14 @@ const fr: Record<AuthKey, string> = {
   'auth.endedTitle': 'Pour votre sécurité',
   'auth.endedLead': 'Les sessions se terminent après une période d’inactivité ou lorsque les accès changent.',
   'auth.naEyebrow': 'Accès en attente',
-  'auth.naHow': 'L’accès est délivré par votre organisation et approuvé par une seconde personne. Rien ne peut être débloqué depuis cet écran.',
+  'auth.naHow': 'L’accès est accordé par votre organisation et approuvé par une seconde personne. Rien ne peut être débloqué depuis cet écran.',
   'auth.scanTitle': 'Balayage en direct · illustration uniquement',
   'auth.scanVirus': 'Virus',
   'auth.scanBacterium': 'Bactérie',
   'auth.scanParasite': 'Parasite',
-  'auth.scanCocci': 'Bactéries en coques',
+  'auth.scanCocci': 'Coques (bactéries)',
   'auth.scanBlood': 'Parasite au stade sanguin',
-  'auth.scanDetected': 'Détecté',
+  'auth.scanDetected': 'Détection',
   'auth.scanSub': 'Illustration uniquement. Aucune donnée réelle.',
 };
 

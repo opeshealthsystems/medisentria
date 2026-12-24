@@ -7,6 +7,7 @@ The web app reads `/config.js` at start-up. It is a small script that sits next 
 | `oidcIssuer` | The organisation's sign-in (OpenID Connect) address | `https://...`; `http://` only on this machine; no query, no credentials | The build-time `VITE_OIDC_ISSUER`, else no organisation sign-in is shown |
 | `oidcClientId` | The public client id registered with that provider (no secret: sign-in uses PKCE). Leave empty to use the default `medisentria-web` (or `VITE_OIDC_CLIENT_ID` in development) | letters, digits and `. _ ~ : -`, up to 128 | `VITE_OIDC_CLIENT_ID`, else `medisentria-web` |
 | `apiBase` | Where the server API lives | empty (same address as the app, behind one reverse proxy; the usual case) or an `https://` origin with no path | Same address as the app |
+| `demoUrl` | Only for a website that presents the platform: the public pages' sign-in links become "Try the demo" and lead here, and the working pages redirect here | empty, or an `https://` address with no query | Normal sign-in |
 
 Rules the app enforces
 - The file is public to every visitor. Never put a secret in it. Only the three keys above are read; anything else is ignored.

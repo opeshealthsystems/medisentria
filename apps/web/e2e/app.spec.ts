@@ -2064,7 +2064,7 @@ test.describe('outbreak response pages (stubbed API; real-API evidence is in the
     await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('button', { name: 'Confirmer l’épidémie' })).toBeVisible();
     await page.goto('/surveillance/outbreaks');
-    await expect(page.getByRole('heading', { level: 1, name: 'Réponse aux épidémies' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Riposte aux épidémies' })).toBeVisible();
   });
 });
 
@@ -2135,7 +2135,7 @@ test.describe('contact tracing pages (stubbed API; real-API evidence is in the r
     await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByText('Délai moyen d’accusé de réception d’un signalement').first()).toBeVisible();
     await page.goto('/surveillance/contacts');
-    await expect(page.getByRole('heading', { level: 1, name: 'Traçage des contacts' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Recherche des contacts' })).toBeVisible();
   });
 });
 
@@ -3414,7 +3414,7 @@ test.describe('medical commodity pages (stubbed API; backend evidence is in Comm
     await page.getByRole('button', { name: 'FR' }).first().click();
     await expect(page.getByRole('button', { name: 'Accepter la demande' })).toBeVisible();
     await page.goto('/logistics/commodities');
-    await expect(page.getByRole('heading', { level: 1, name: 'Produits médicaux' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Produits de santé' })).toBeVisible();
   });
   test('a source pull goes through the contract connector and an unreachable source is shown as unavailable, never as zero', async ({ page }) => {
     const pulls = [{ runId: ID, sourceRef: 'mock:down', contractVersion: 'commodity-stock-source-v1', outcome: 'UNAVAILABLE', received: 0, unchanged: 0, stale: 0, refused: 0, actor: 'logofficer.synthetic', at: '2026-12-12T08:00:00Z' }];

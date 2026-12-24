@@ -1,0 +1,81 @@
+/* Pages for countries and organisations (for countries, licensing, platform) and the disease sections of "What we monitor".
+   Flat, mobile-first (360px base), hairlines instead of cards; tokens and primitives from public.css. */
+.public .mk-stack > * + *{ margin-top:var(--p-s-4); }
+.public .mk-head{ max-width:62ch; }
+.public .mk-head > * + *{ margin-top:var(--p-s-4); }
+.public .mk-actions{ display:flex; flex-wrap:wrap; gap:var(--p-s-3); }
+.public .mk-actions .p-btn{ flex:1 1 13rem; }
+.public .mk-links{ display:flex; flex-wrap:wrap; gap:0 var(--p-s-8); margin-top:var(--p-s-6); }
+.public .mk-links a{ gap:var(--p-s-2); }
+@media (min-width:768px){ .public .mk-actions .p-btn{ flex:0 0 auto; } }
+
+/* Numbered steps */
+.public .mk-steps{ display:grid; grid-template-columns:minmax(0,1fr); gap:var(--p-s-8); margin-top:var(--p-s-8); }
+.public .mk-steps li{ min-width:0; border-top:1px solid var(--p-text); padding-top:var(--p-s-4); }
+.public .mk-steps li > * + *{ margin-top:var(--p-s-2); }
+.public .mk-num{ display:block; font:300 2.5rem/1 var(--p-font-serif); color:var(--p-amber-ink); }
+.public .mk-steps p{ max-width:46ch; }
+@media (min-width:768px){ .public .mk-steps{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (min-width:1024px){ .public .mk-steps[data-columns="3"]{ grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (min-width:1280px){ .public .mk-steps[data-columns="4"]{ grid-template-columns:repeat(4,minmax(0,1fr)); } }
+
+/* Ruled list and questions */
+.public .mk-ruled, .public .mk-faq{ border-top:1px solid var(--p-text); }
+.public .mk-ruled > li{ display:grid; grid-template-columns:minmax(0,1fr); gap:var(--p-s-1) var(--p-s-6); padding:var(--p-s-4) 0; border-bottom:1px solid var(--p-rule); }
+.public .mk-ruled p{ max-width:56ch; }
+@media (min-width:768px){ .public .mk-ruled > li{ grid-template-columns:minmax(0,4fr) minmax(0,8fr); } }
+.public .mk-faq > div{ padding:var(--p-s-6) 0; border-bottom:1px solid var(--p-rule); }
+.public .mk-faq p{ margin-top:var(--p-s-2); max-width:68ch; }
+
+.public .mk-stack .p-link{ gap:var(--p-s-2); }
+
+/* A statement the reader must not miss */
+.public .mk-notice{ border-left:3px solid var(--p-amber); padding-left:var(--p-s-4); max-width:72ch; }
+.public .mk-notice > * + *{ margin-top:var(--p-s-2); }
+.public .mk-gap{ margin-top:var(--p-s-12); }
+
+/* Plain bulleted lists: a short amber rule instead of a dot */
+.public .mk-list li{ position:relative; padding:var(--p-s-2) 0 var(--p-s-2) var(--p-s-6); max-width:62ch; }
+.public .mk-list li::before{ content:''; position:absolute; left:0; top:1.3em; width:12px; height:2px; background:var(--p-amber); }
+.public .mk-block > * + *{ margin-top:var(--p-s-3); }
+
+/* Feature areas and disease groups */
+.public .mk-jump{ margin-top:var(--p-s-8); }
+.public .mk-jump ul{ display:grid; grid-template-columns:minmax(0,1fr); border-top:1px solid var(--p-text); }
+.public .mk-jump li{ border-bottom:1px solid var(--p-rule); min-width:0; }
+.public .mk-jump a{ display:flex; align-items:center; min-height:var(--p-target); padding:var(--p-s-2) 0; text-decoration:none; line-height:1.35; }
+.public .mk-jump a:hover{ text-decoration:underline; text-underline-offset:.2em; }
+@media (min-width:640px){ .public .mk-jump ul{ grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:var(--p-s-8); } }
+.public .mk-area{ display:grid; grid-template-columns:minmax(0,1fr); gap:var(--p-s-3) var(--p-s-8); padding:var(--p-s-8) 0; border-top:1px solid var(--p-text); scroll-margin-top:var(--p-s-24); }
+.public .mk-area > div > * + *{ margin-top:var(--p-s-2); }
+.public .mk-areas{ margin-top:var(--p-s-12); }
+@media (min-width:1024px){ .public .mk-area{ grid-template-columns:minmax(0,4fr) minmax(0,8fr); } }
+.public .mk-diseases{ display:grid; grid-template-columns:minmax(0,1fr); gap:var(--p-s-8); margin-top:var(--p-s-8); }
+.public .mk-diseases > li{ min-width:0; border-top:1px solid var(--p-text); padding-top:var(--p-s-4); }
+.public .mk-diseases > li > * + *{ margin-top:var(--p-s-2); }
+@media (min-width:768px){ .public .mk-diseases{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (min-width:1280px){ .public .mk-diseases{ grid-template-columns:repeat(3,minmax(0,1fr)); } }
+
+@media (min-width:1280px){ .public .mk-diseases.mk-four{ grid-template-columns:repeat(4,minmax(0,1fr)); } }
+
+/* Licence comparison: a real table on wide screens, one block for each licence on phones (roles keep it a table for screen readers) */
+.public .mk-table{ width:100%; border-collapse:collapse; margin-top:var(--p-s-8); text-align:left; }
+.public .mk-table caption{ text-align:left; font-family:var(--p-font-mono); font-size:var(--p-fs-small); color:var(--p-muted); padding-bottom:var(--p-s-3); }
+.public .mk-table th, .public .mk-table td{ padding:var(--p-s-3) var(--p-s-4) var(--p-s-3) 0; vertical-align:top; border-bottom:1px solid var(--p-rule); font-weight:400; background:none; color:var(--p-text); }
+.public .mk-table thead th{ font-weight:600; font-size:var(--p-fs-small); border-bottom-color:var(--p-text); }
+.public .mk-table tbody th{ font-weight:600; }
+@media (max-width:767.98px){
+  .public .mk-table, .public .mk-table caption, .public .mk-table tbody, .public .mk-table tr, .public .mk-table th, .public .mk-table td{ display:block; }
+  .public .mk-table thead{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+  .public .mk-table tr{ border-top:1px solid var(--p-text); padding:var(--p-s-3) 0; }
+  .public .mk-table tbody th, .public .mk-table td{ border:0; padding:var(--p-s-1) 0; }
+  .public .mk-table td::before{ content:attr(data-label) ': '; color:var(--p-muted); }
+}
+.public .mk-licence dl{ margin:0; display:grid; gap:var(--p-s-4); }
+.public .mk-licence dt{ font-weight:600; font-size:var(--p-fs-small); color:var(--p-muted); }
+.public .mk-licence dd{ margin:var(--p-s-1) 0 0; max-width:64ch; }
+
+/* Closing band */
+.public .mk-ready{ border-top:1px solid var(--p-rule-ink); padding-top:var(--p-s-4); }
+.public .mk-ready ul{ margin-top:var(--p-s-2); }
+.public .mk-ready li{ padding:var(--p-s-3) 0; border-bottom:1px solid var(--p-rule-ink); }

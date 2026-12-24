@@ -67,9 +67,9 @@ public class DashboardExploreService {
         List<PeriodCount> counts = new ArrayList<>();
         Map<String, Set<UUID>> reporting = new HashMap<>();
         for (String s : sources) if (on.contains(s)) switch (s) {
-            case "SURVEILLANCE" -> { counts.addAll(surveillance.monthly(p, from, to)); reporting.put(s, surveillance.reportingFacilities(p)); }
-            case "MALARIA" -> { var m = malaria.monthly(p, from, to); counts.addAll(m.counts()); reporting.put(s, m.reporting()); }
-            default -> { counts.addAll(immunisation.monthly(p, from, to)); reporting.put(s, immunisation.reportingFacilities(p)); }
+            case "SURVEILLANCE" -> { counts.addAll(surveillanceMonths(p, from, to)); reporting.put(s, surveillanceSenders(p)); }
+            case "MALARIA" -> { var m = KeptFigures.read(p, "months|malaria|" + from + to, () -> malaria.monthly(p, from, to)); counts.addAll(m.counts()); reporting.put(s, m.reporting()); }
+            default -> { counts.addAll(doseMonths(p, from, to)); reporting.put(s, doseSenders(p)); }
         }
 
         Set<UUID> withData = new HashSet<>(); reporting.values().forEach(withData::addAll);
@@ -148,8 +148,8 @@ public class DashboardExploreService {
         allowed.forEach((s, mine) -> {
             if (!on.contains(s)) return;
             boolean cases = s.equals("SURVEILLANCE");
-            List<PeriodCount> counts = (cases ? surveillance.monthly(p, from, to) : immunisation.monthly(p, from, to)).stream().filter(c -> mine.contains(c.facility())).toList();
-            boolean any = !Collections.disjoint(cases ? surveillance.reportingFacilities(p) : immunisation.reportingFacilities(p), mine);
+            List<PeriodCount> counts = (cases ? surveillanceMonths(p, from, to) : doseMonths(p, from, to)).stream().filter(c -> mine.contains(c.facility())).toList();
+            boolean any = !Collections.disjoint(cases ? surveillanceSenders(p) : doseSenders(p), mine);
             for (String key : KEYS.get(s)) {
                 Map<YearMonth, Long> byMonth = counts.stream().filter(c -> c.key().equals(key)).collect(Collectors.groupingBy(PeriodCount::month, Collectors.summingLong(PeriodCount::count)));
                 List<Point> trend = new ArrayList<>();
@@ -159,6 +159,10 @@ public class DashboardExploreService {
         });
         return new Trends(from.toString(), to.toString(), areaCode, measures);
     }
+    private List<PeriodCount> surveillanceMonths(Principal p, YearMonth from, YearMonth to) { return KeptFigures.read(p, "months|surveillance|" + from + to, () -> surveillance.monthly(p, from, to)); }
+    private List<PeriodCount> doseMonths(Principal p, YearMonth from, YearMonth to) { return KeptFigures.read(p, "months|doses|" + from + to, () -> immunisation.monthly(p, from, to)); }
+    private Set<UUID> surveillanceSenders(Principal p) { return KeptFigures.read(p, "senders|surveillance", () -> surveillance.reportingFacilities(p)); }
+    private Set<UUID> doseSenders(Principal p) { return KeptFigures.read(p, "senders|doses", () -> immunisation.reportingFacilities(p)); }
     private static Cell own(boolean exact, boolean reported, long n, int threshold) { return exact && reported ? new Cell(n, AreaDisclosure.OK) : cell(true, reported, n, threshold); }
 
     private static List<AreaRef> refs(List<PlaceGroups.AreaRef> l) { return l.stream().map(a -> new AreaRef(a.code(), a.name(), a.level())).toList(); }

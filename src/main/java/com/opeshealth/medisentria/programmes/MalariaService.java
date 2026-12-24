@@ -183,7 +183,7 @@ public class MalariaService {
             DefinitionView d = definition(p, defId);
             if (!d.state().equals("APPROVED")) continue;
             // The state is decided for every unlinked episode before the newest are taken, so a confirmed one is never lost behind newer unconfirmed ones.
-            out.addAll(com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.query("select e.episode_id,e.condition_code,e.patient_link from " + EpisodeService.states("select e.tenant_id,e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+            out.addAll(com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> db.query("select e.episode_id,e.condition_code,e.patient_link from " + EpisodeService.allStates("select e.tenant_id,e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
                 + " and not exists (select 1 from malaria_record r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id)") + " x join disease_episode e on e.tenant_id=x.tenant_id and e.episode_id=x.episode_id"
                 + " where x.effective='CONFIRMED' order by e.opened_at desc, e.episode_id limit ?",
                 (rs, i) -> new Eligible(rs.getObject(1, UUID.class), defId, rs.getString(2), rs.getString(3)), p.scope().tenantId(), d.codeSystem(), d.codeVersion(), d.conditionCode(), ProgrammePaging.PAGE)));
@@ -217,7 +217,7 @@ public class MalariaService {
     @Transactional(readOnly = true)
     public Dashboard report(Principal p) {
         gate.require(p, "MALARIA_REPORT", READ);
-        return publish(reportFor(p), Settings.smallCountThreshold(db, p.scope().tenantId()));
+        return publish(com.opeshealth.medisentria.foundation.KeptFigures.read(p, "malaria", () -> reportFor(p)), Settings.smallCountThreshold(db, p.scope().tenantId()));
     }
 
     /** Aggregate CSV of the same suppressed dashboard; audited as an export. No record-level or patient data leaves. */
@@ -292,7 +292,7 @@ public class MalariaService {
     private static final String CASES = "(select r.tenant_id,r.record_id,e.patient_link,coalesce(x.effective='CONFIRMED',false) as confirmed,x.started,x.facility_id,coalesce(v.tested,false) as tested,coalesce(v.positive,false) as positive,"
         + "coalesce(v.treated,false) as treated,coalesce(v.prevented,false) as prevented,v.outcome,count(*) over (partition by e.patient_link,e.condition_code)>1 as repeated,coalesce(q.compared,false) as compared,"
         + "coalesce(v.followed,false) or coalesce(q.followed,false) as followed,q.death from malaria_record r join disease_episode e on e.tenant_id=r.tenant_id and e.episode_id=r.episode_id"
-        + " join " + EpisodeService.states("select tenant_id,episode_id from malaria_record where tenant_id=?") + " x on x.tenant_id=r.tenant_id and x.episode_id=r.episode_id"
+        + " join " + EpisodeService.allStates("select tenant_id,episode_id from malaria_record where tenant_id=?") + " x on x.tenant_id=r.tenant_id and x.episode_id=r.episode_id"
         + " left join (select record_id,bool_or(kind='TEST') as tested,bool_or(kind='TEST' and result_code='POSITIVE') as positive,bool_or(kind='TREATMENT') as treated,bool_or(kind='PREVENTION') as prevented,"
         + "bool_or(kind='FOLLOW_UP') as followed,(array_agg(result_code order by seq desc) filter (where kind='OUTCOME'))[1] as outcome from malaria_evidence where tenant_id=? group by record_id) v on v.record_id=r.record_id"
         + " left join (select record_id,bool_or(decision in ('RECURRENCE','NEW_ILLNESS')) as compared,bool_or(decision='FOLLOW_UP_DONE') as followed,(array_agg(decision order by seq desc) filter (where decision in ('DEATH_MALARIA','DEATH_OTHER')))[1] as death"

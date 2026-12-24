@@ -169,6 +169,8 @@ public class SurveillanceService {
     private UUID[] scope(Principal p, String action, Gate.Requirement r) { return arr(gate.requireScoped(p, action, r)); }
 
     // ---------- signals ----------
+    /** The state of every signal at once (one bind: tenant): for figures over the whole register. */
+    private static final String SIG_LATEST = " left join (select distinct on (signal_id) signal_id,state from case_signal_event where tenant_id=? order by signal_id,seq desc) v on v.signal_id=s.signal_id";
     private static final String SIG_STATE = "(select e.state from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1)";
     private static final String SIG_CLASS = "(select e.classification from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id and e.state='CLASSIFIED' order by e.seq desc limit 1)";
     private static final String SIG_REASON = "(select e.reason_code from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1)";
@@ -321,6 +323,8 @@ public class SurveillanceService {
 
     // ---------- notifications ----------
     private static final String N_STATE = "(select e.state from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id order by e.seq desc limit 1)";
+    /** The same for every notification at once (one bind: tenant). */
+    private static final String N_LATEST = " left join (select notification_id,(array_agg(state order by seq desc))[1] as state,max(occurred_at) filter (where state='ACKNOWLEDGED') as ack from notification_event where tenant_id=? group by notification_id) v on v.notification_id=n.notification_id";
     private static final String N_ACKNOWLEDGED = "(select max(e.occurred_at) from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.state='ACKNOWLEDGED')";
     private static final String N_SELECT = "select n.created_at,n.notification_id,n.signal_id,n.recipient_ref,n.legal_basis,n.deadline,n.notification_version,n.created_by," + N_STATE + " as state,"
         + "(select e.route from notification_event e where e.tenant_id=n.tenant_id and e.notification_id=n.notification_id and e.route is not null order by e.seq desc limit 1) as route,"
@@ -471,7 +475,10 @@ public class SurveillanceService {
 
     /** The same figures for signals whose event, and notifications whose preparation, falls in the period. */
     @Transactional(readOnly = true)
-    public Report report(Principal p, ListFilter period) { return reportFor(p, scope(p, "SURVEILLANCE_REPORT", READ), period); }
+    public Report report(Principal p, ListFilter period) {
+        UUID[] fac = scope(p, "SURVEILLANCE_REPORT", READ);
+        return fac == null ? KeptFigures.read(p, "surveillance|" + Arrays.toString(period.periodBinds()), () -> reportFor(p, null, period)) : reportFor(p, fac, period);
+    }
 
     /** The same figures over exactly these facilities, for roll-up dashboards that enforce their own area authorisation. Missing facilities never widen the scope: an empty set reads nothing. */
     @Transactional(readOnly = true)
@@ -489,18 +496,24 @@ public class SurveillanceService {
     @Transactional(readOnly = true)
     public Report reportFor(Principal p) { return reportFor(p, null, ListFilter.NONE); }
     private Report reportFor(Principal p, UUID[] fac, ListFilter period) {
-        // One statement per table: the figures must not cost more round trips when there are more cases.
-        List<Object> binds = new ArrayList<>(Arrays.asList(p.scope().tenantId(), fac, fac));
-        binds.addAll(Arrays.asList(period.periodBinds()));
-        Object[] args = binds.toArray();
-        Object[] s = db.queryForObject("select count(*) filter (where st='CANDIDATE'),count(*) filter (where st='QUARANTINED'),count(*) filter (where st='CLASSIFIED'),"
-            + "floor(avg(trunc(floor(extract(epoch from (ingested_at-event_time)))/60)) filter (where st<>'RETRACTED')+0.5)::bigint from (select s.ingested_at,s.event_time," + SIG_STATE + " as st from case_signal s where s.tenant_id=?" + IN_SCOPE + ListFilter.period("s.event_time") + ") x",
-            (rs, i) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getObject(4) }, args);
+        // One statement per table: the figures must not cost more round trips when there are more cases. For everyone the latest entries are read in one pass; for a few facilities, case by case.
+        UUID t = p.scope().tenantId();
+        boolean whole = fac == null;
+        List<Object> sb = new ArrayList<>(), nb = new ArrayList<>();
+        if (whole) { sb.add(t); nb.add(t); }
+        for (List<Object> b : List.of(sb, nb)) { b.addAll(Arrays.asList(t, fac, fac)); b.addAll(Arrays.asList(period.periodBinds())); }
+        String signals = "select count(*) filter (where st='CANDIDATE'),count(*) filter (where st='QUARANTINED'),count(*) filter (where st='CLASSIFIED'),"
+            + "floor(avg(trunc(floor(extract(epoch from (ingested_at-event_time)))/60)) filter (where st<>'RETRACTED')+0.5)::bigint from (select s.ingested_at,s.event_time," + (whole ? "v.state" : SIG_STATE) + " as st from case_signal s"
+            + (whole ? SIG_LATEST : "") + " where s.tenant_id=?" + IN_SCOPE + ListFilter.period("s.event_time") + ") x";
         // Overdue includes a draft that was never sent.
-        return db.queryForObject("select count(*) filter (where st='ACKNOWLEDGED' and ack<=deadline),count(*) filter (where st='SENT' and not late),count(*) filter (where late),count(*) filter (where st='ESCALATED')"
-            + " from (select y.*,(st not in ('ACKNOWLEDGED','WITHDRAWN') and deadline<clock_timestamp()) as late from (select n.deadline," + N_STATE + " as st," + N_ACKNOWLEDGED + " as ack"
-            + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id where n.tenant_id=?" + IN_SCOPE + ListFilter.period("n.created_at") + ") y) x",
-            (rs, i) -> new Report((Long) s[0], (Long) s[1], (Long) s[2], (Long) s[3], rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)), args);
+        String notices = "select count(*) filter (where st='ACKNOWLEDGED' and ack<=deadline),count(*) filter (where st='SENT' and not late),count(*) filter (where late),count(*) filter (where st='ESCALATED')"
+            + " from (select y.*,(st not in ('ACKNOWLEDGED','WITHDRAWN') and deadline<clock_timestamp()) as late from (select n.deadline," + (whole ? "v.state" : N_STATE) + " as st," + (whole ? "v.ack" : N_ACKNOWLEDGED) + " as ack"
+            + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id" + (whole ? N_LATEST : "") + " where n.tenant_id=?" + IN_SCOPE + ListFilter.period("n.created_at") + ") y) x";
+        java.util.function.Supplier<Report> count = () -> {
+            Object[] s = db.queryForObject(signals, (rs, i) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getObject(4) }, sb.toArray());
+            return db.queryForObject(notices, (rs, i) -> new Report((Long) s[0], (Long) s[1], (Long) s[2], (Long) s[3], rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4)), nb.toArray());
+        };
+        return whole ? WholeTable.read(db, count) : count.get();
     }
 
     /**
@@ -511,16 +524,20 @@ public class SurveillanceService {
     public List<PeriodCount> monthly(Principal p, java.time.YearMonth from, java.time.YearMonth to) {
         com.opeshealth.medisentria.DatabaseScope.bind(db, p.scope());
         String month = "to_char(s.event_time at time zone current_setting('TimeZone'),'YYYY-MM')", range = " s.tenant_id=? and s.event_time>=? and s.event_time<? ";
-        Object[] args = { p.scope().tenantId(), PeriodCount.start(from), PeriodCount.start(to.plusMonths(1)) };
-        List<PeriodCount> out = new ArrayList<>(db.query("select " + month + ",s.facility_id,count(*) from case_signal s where" + range + "and " + SIG_STATE + "='CLASSIFIED' group by 1,2",
-            (rs, i) -> new PeriodCount("SURVEILLANCE_SIGNALS_CLASSIFIED", java.time.YearMonth.parse(rs.getString(1)), rs.getObject(2, UUID.class), rs.getLong(3)), args));
-        db.query("select m,facility_id,count(*) filter (where st='ACKNOWLEDGED' and ack<=deadline),count(*) filter (where st not in ('ACKNOWLEDGED','WITHDRAWN') and deadline<now()) from (select " + month + " as m,s.facility_id,n.deadline," + N_STATE + " as st,"
-            + N_ACKNOWLEDGED + " as ack"
-            + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id where" + range + ") x group by 1,2", rs -> {
-                java.time.YearMonth m = java.time.YearMonth.parse(rs.getString(1)); UUID f = rs.getObject(2, UUID.class);
-                out.add(new PeriodCount("SURVEILLANCE_NOTIFICATIONS_ON_TIME", m, f, rs.getLong(3)));
-                out.add(new PeriodCount("SURVEILLANCE_NOTIFICATIONS_OVERDUE", m, f, rs.getLong(4)));
-            }, args);
+        UUID t = p.scope().tenantId();
+        Object[] args = { t, t, PeriodCount.start(from), PeriodCount.start(to.plusMonths(1)) };
+        List<PeriodCount> out = new ArrayList<>();
+        WholeTable.read(db, () -> {
+            out.addAll(db.query("select " + month + ",s.facility_id,count(*) from case_signal s" + SIG_LATEST + " where" + range + "and v.state='CLASSIFIED' group by 1,2",
+                (rs, i) -> new PeriodCount("SURVEILLANCE_SIGNALS_CLASSIFIED", java.time.YearMonth.parse(rs.getString(1)), rs.getObject(2, UUID.class), rs.getLong(3)), args));
+            db.query("select m,facility_id,count(*) filter (where st='ACKNOWLEDGED' and ack<=deadline),count(*) filter (where st not in ('ACKNOWLEDGED','WITHDRAWN') and deadline<now()) from (select " + month + " as m,s.facility_id,n.deadline,v.state as st,v.ack"
+                + " from notification n join case_signal s on s.tenant_id=n.tenant_id and s.signal_id=n.signal_id" + N_LATEST + " where" + range + ") x group by 1,2", rs -> {
+                    java.time.YearMonth m = java.time.YearMonth.parse(rs.getString(1)); UUID f = rs.getObject(2, UUID.class);
+                    out.add(new PeriodCount("SURVEILLANCE_NOTIFICATIONS_ON_TIME", m, f, rs.getLong(3)));
+                    out.add(new PeriodCount("SURVEILLANCE_NOTIFICATIONS_OVERDUE", m, f, rs.getLong(4)));
+                }, args);
+            return null;
+        });
         return out;
     }
 

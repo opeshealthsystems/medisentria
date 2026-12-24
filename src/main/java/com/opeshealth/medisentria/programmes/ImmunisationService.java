@@ -428,7 +428,7 @@ public class ImmunisationService {
     @Transactional(readOnly = true)
     public Report report(Principal p, com.opeshealth.medisentria.foundation.ListFilter period) {
         gate.require(p, "IMMUNISATION_REPORT", READ);
-        return reportFor(p, period);
+        return com.opeshealth.medisentria.foundation.KeptFigures.read(p, "immunisation|" + Arrays.toString(period.periodBinds()), () -> reportFor(p, period));
     }
 
     /** The same figures for in-process composition by other modules (government reporting, performance, dashboard). The caller enforces its own authorisation. */

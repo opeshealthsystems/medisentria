@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { dayText, loc, personText, placeText } from '../format';
+import { dayText, loc, personText, placeText, today } from '../format';
 import { vaccine } from '../citizen/words';
 import type { Key, Lang } from '../i18n';
 import { HOME_CARDS } from '../pages/homeCards';
@@ -84,7 +84,7 @@ export function usePlaces(): (ref: string | null | undefined) => ReactNode {
 export function useAreas(): (code: string | null | undefined) => string {
   const { can } = useSession();
   const ask = can('administrative-areas.read');
-  const known = useLoad<{ code: string; name: string }[]>(() => (ask ? api<{ code: string; name: string }[]>('GET', `/geography/units?asOf=${new Date().toISOString().slice(0, 10)}`) : Promise.resolve([])), [ask]);
+  const known = useLoad<{ code: string; name: string }[]>(() => (ask ? api<{ code: string; name: string }[]>('GET', `/geography/units?asOf=${today()}`) : Promise.resolve([])), [ask]);
   return (code) => (code ? (Array.isArray(known.data) ? known.data.find((u) => u.code === code)?.name : undefined) ?? code : '—');
 }
 

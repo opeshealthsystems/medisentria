@@ -9,7 +9,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
-import { refText } from '../format';
+import { refText, today } from '../format';
 import { ExportCsv } from '../components/ExportCsv';
 
 interface EventView { kind: string; ref: string | null; actor: string; at: string }
@@ -32,7 +32,7 @@ function TStatus({ s }: { s: string }) { const { t } = useSession(); return <Sta
 const lag = (s: number | null, none: string) => (s == null ? none : s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`);
 
 /** Not visited and the date has passed. */
-const late = (x: Task) => x.status === 'ASSIGNED' && x.dueDate < new Date().toLocaleDateString('en-CA');
+const late = (x: Task) => x.status === 'ASSIGNED' && x.dueDate < today();
 /** The next allowed step of a visit; an urgent referral always comes first. */
 const nextStep = (x: Task): Key => ((x.referrals ?? []).some((r) => !r.acknowledged) ? 'pgx.chwReferral' : x.status === 'VISITED' ? 'pgx.chwReview' : x.status === 'RETURNED' ? 'pgx.chwCorrect' : x.status === 'ASSIGNED' ? 'pgx.chwVisit' : 'pgx.nothing');
 
@@ -133,7 +133,7 @@ export function CommunityHealthRecordPage({ id }: { id?: string }) {
               rows={(v.referrals ?? []).map((r) => [<Clip key="r">{r.referralRef}</Clip>, t(`chwc.${r.channel}` as Key), <StatusBadge key="a" text={r.acknowledged ? t('chwAcknowledged') : t('chwAwaiting')} tone={r.acknowledged ? 'success' : 'danger'} />,
                 supervisor && !r.acknowledged ? <button key="b" className="btn small" disabled={step.busy} onClick={() => post('referrals/acknowledge', { referralRef: r.referralRef })}>{t('chwAcknowledgeDo')}</button> : '—'])} />)}
         </Section>}
-        {referrer && <Entry title={t('chwRefer')} open={!worker}>
+        {referrer && <Entry title={t('chwRefer')} open={!(worker && (v.status === 'ASSIGNED' || v.status === 'RETURNED'))}>
             <Form busy={step.busy} submitLabel={t('chwReferDo')} onSubmit={() => post('referrals', rf)}>
               <Field label={t('chwReferralRef')}>{(fid) => <input id={fid} value={rf.referralRef} onChange={(e) => setRf({ ...rf, referralRef: e.target.value })} required pattern={REF} />}</Field>
               <Field label={t('chwChannel')}>{(fid) => <select id={fid} value={rf.channel} onChange={(e) => setRf({ ...rf, channel: e.target.value })}>{CHANNELS.map((c) => <option key={c} value={c}>{t(`chwc.${c}` as Key)}</option>)}</select>}</Field>

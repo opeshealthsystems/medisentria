@@ -38,7 +38,7 @@ const tone = (s: string) => (['APPROVED'].includes(s) ? 'success' : ['REJECTED']
 const Badge = ({ state }: { state: string }) => { const { lang } = useSession(); return <StatusBadge text={label(STATE_LABELS, state, lang)} tone={tone(state)} />; };
 
 const outcomeTone = (o: string) => (o === 'RECOVERED' ? 'success' : o === 'DIED' ? 'danger' : o === 'LOST_TO_FOLLOW_UP' ? 'warning' : 'neutral');
-const nextFor = (r: MalariaRecord) => (!r.stillConfirmed ? 'pgx.doReview' : (r.possibleRecurrences ?? []).length > 0 && !(r.reconciliations ?? []).some((x) => ['RECURRENCE', 'NEW_ILLNESS'].includes(x.decision)) ? 'pgx.malCompare' : !(r.evidence ?? []).some((e) => e.kind === 'TREATMENT') && !r.latestOutcome ? 'pgx.malTreat' : !r.latestOutcome ? 'pgx.malOutcome' : 'pgx.nothing') as Key;
+const nextFor = (r: MalariaRecord) => (!r.stillConfirmed ? 'pgx.doReview' : (r.possibleRecurrences ?? []).length > 0 && !(r.reconciliations ?? []).some((x) => ['RECURRENCE', 'NEW_ILLNESS'].includes(x.decision)) ? 'pgx.malCompare' : r.latestOutcome === 'DIED' && !(r.reconciliations ?? []).some((x) => x.decision.startsWith('DEATH_')) ? 'pgx.malDeath' : !(r.evidence ?? []).some((e) => e.kind === 'TREATMENT') && !r.latestOutcome ? 'pgx.malTreat' : !r.latestOutcome ? 'pgx.malOutcome' : 'pgx.nothing') as Key;
 
 /** The last twelve months of confirmed cases and the regions side by side, from the same report as the Reports page. */
 function MalariaBoard() {
@@ -192,7 +192,7 @@ export function MalariaRecordPage({ id }: { id?: string }) {
             </Form>
           {add.status}
         </Entry>}
-        {can('programmes.malaria.reconcile') && <Entry title={t('malReconcile')} open={nextFor(v) === 'pgx.malCompare'}>
+        {can('programmes.malaria.reconcile') && <Entry title={t('malReconcile')} open={['pgx.malCompare', 'pgx.malDeath'].includes(nextFor(v))}>
             <Form busy={review.busy} submitLabel={t('malReconcileDo')} onSubmit={submitReview}>
               <Field label={t('malDecision')}>{(fid) => <select id={fid} value={r.decision} onChange={(e) => setR({ ...r, decision: e.target.value })}>{['RECURRENCE', 'NEW_ILLNESS', 'FOLLOW_UP_DONE', ...(v.latestOutcome === 'DIED' ? ['DEATH_MALARIA', 'DEATH_OTHER'] : [])].map((k) => <option key={k} value={k}>{label(STATE_LABELS, k, lang)}</option>)}</select>}</Field>
               <Field label={t('malRelated')}>{(fid) => <select id={fid} value={r.relatedRecordId} onChange={(e) => setR({ ...r, relatedRecordId: e.target.value })}><option value="">—</option>{(v.possibleRecurrences ?? []).map((x) => <option key={x} value={x}>{`${t('pgx.record')} ${x.slice(0, 8)}`}</option>)}</select>}</Field>

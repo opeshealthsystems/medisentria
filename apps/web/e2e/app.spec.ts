@@ -2573,7 +2573,7 @@ test.describe('child health pages (stubbed API; real-API evidence is in the real
     await expect(page.getByRole('button', { name: 'Record measurement' })).toBeVisible();
     await expect(page.getByText('1 overdue, 0 due now, 3 given')).toBeVisible();
     await page.goto('/programmes/child-health/reports');
-    await expect(page.getByText('Withheld (small number)').first()).toBeVisible();
+    await expect(page.getByRole('table').getByText('Withheld (small number)').first()).toBeVisible();
     await expect(page.getByText('Not available for this area and year')).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
@@ -2668,7 +2668,7 @@ test.describe('HIV programme pages (stubbed API; real-API evidence is in the rea
     await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Assign follow-up' })).toBeVisible();
     await page.goto('/programmes/hiv/reports');
-    await expect(page.getByText('Withheld (small number)')).toBeVisible();
+    await expect(page.getByRole('table').getByText('Withheld (small number)')).toBeVisible();
     const download = page.waitForEvent('download');
     await page.getByLabel('Who will receive this file').fill('Ministry of Health');
     await page.getByRole('button', { name: 'Download report as CSV' }).click();
@@ -2922,7 +2922,7 @@ test.describe('maternal and newborn health pages (stubbed API; real-API evidence
     await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Record service' })).toBeVisible();
     await page.goto('/programmes/maternal-health/reports');
-    await expect(page.getByText('Withheld (small number)')).toBeVisible();
+    await expect(page.getByRole('table').getByText('Withheld (small number)')).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a maternal health officer can verify; French labels', async ({ page }) => {
@@ -3098,7 +3098,7 @@ test.describe('tuberculosis programme pages (stubbed API; real-API evidence is t
     await expect(page.getByRole('button', { name: 'Accept transfer' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Request transfer' })).toHaveCount(0);
     await page.goto('/programmes/tuberculosis/reports');
-    await expect(page.getByText('Withheld (small number)').first()).toBeVisible();
+    await expect(page.getByRole('table').getByText('Withheld (small number)').first()).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a clinician can verify but not move records; French labels', async ({ page }) => {
@@ -3213,8 +3213,8 @@ test.describe('noncommunicable diseases pages (stubbed API; real-API evidence is
     await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Assign follow-up' })).toBeVisible();
     await page.goto('/programmes/noncommunicable-diseases/reports');
-    await expect(page.getByText('Withheld (small number)')).toHaveCount(3);
-    await expect(page.getByText('Follow-ups overdue')).toBeVisible();
+    await expect(page.getByRole('table').getByText('Withheld (small number)')).toHaveCount(3);
+    await expect(page.getByRole('table').getByText('Follow-ups overdue')).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
   });
   test('a clinician can link a care plan and verify; French labels', async ({ page }) => {

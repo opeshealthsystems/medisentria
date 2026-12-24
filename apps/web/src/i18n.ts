@@ -4872,6 +4872,7 @@ const en = {
   "apType.grant": "Access request",
   "apType.export": "Evidence export",
   // Health programme and community pages.
+  'pgx.malDeath': 'Say whether malaria caused the death',
   'pgx.area': 'Area',
   'pgx.worker': 'Health worker',
   'pgx.waiting': 'Waiting: {n}',
@@ -9854,6 +9855,7 @@ const fr: Record<Key, string> = {
   "apType.grant": "Demande d’accès",
   "apType.export": "Export de preuves",
   // Health programme and community pages.
+  'pgx.malDeath': 'Dire si le paludisme a causé le décès',
   'pgx.area': 'Zone',
   'pgx.worker': 'Agent de santé',
   'pgx.waiting': 'En attente : {n}',

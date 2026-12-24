@@ -77,6 +77,15 @@ insert into pop_line(tenant_id,version_id,area_code,age_band,sex,population,ci_l
     lateral (select x.code, greatest(20,round(x.doses * b.m * 1.16))::bigint as n from (
       select coalesce(u.region,u.code) as code, sum(c.doses) as doses from (select d.region,d.code from v_district d where d.region like 'SYN-V-%') u join (select nf.district, count(*) as doses from v_child ch join v_new nf on ch.f = 'facility:' || nf.id where ch.at >= date_trunc('year',now()) group by 1) c on c.district=u.code group by 1
       union all select nf.district,count(*) from v_child ch join v_new nf on ch.f = 'facility:' || nf.id where ch.at >= date_trunc('year',now()) and nf.district like 'SYN-V-%' group by 1) x) a where p.tenant_id=v.t and p.source='Invented demonstration estimate';
+-- The first districts and regions now have hospitals too: their invented population grows to fit, or coverage would pass 100 %. Population lines are otherwise never changed.
+create temp table v_grown as
+  with recursive up as (select code as start, code, parent_code from geography_unit, v where tenant_id=v.t union all select u.start, g.code, g.parent_code from up u join geography_unit g on g.code=u.parent_code)
+  select up.code, round(count(*) * 1.16) as young from imm_dose d join facility_submission f on 'facility:' || f.facility_ref = d.facility_ref join up on up.start = f.geography_code
+   where d.vaccine_code='PENTA' and d.dose_number=1 and d.administered_at >= date_trunc('year',now()) and up.code in ('SYN-DASH-R1','SYN-DASH-R2','SYN-DASH-D1','SYN-DASH-D2','SYN-DASH-D3') group by 1;
+alter table pop_line disable trigger user;
+update pop_line l set population=x.n, ci_lower=round(x.n * 0.95), ci_upper=round(x.n * 1.05) from (select code, band, young * m as n from v_grown, (values ('all',38),('0-4',1)) b(band,m)) x
+ where l.area_code=x.code and l.age_band=x.band and l.sex='all' and x.n > l.population;
+alter table pop_line enable trigger user;
 
 -- 4. Laboratory.
 create temp table v_lab as select gen_random_uuid() as id, i, pg_temp.fac(random()) as f, random() as r, now() - make_interval(secs => (random() * 94000000)::float8 + 7200) as at from v, generate_series(1,(480000 * k)::int) i;
@@ -220,5 +229,8 @@ begin
   insert into ix_inbox(tenant_id,source_namespace,event_id,source_ref,source_version,contract_version,payload,payload_hash,outcome,reason,received_at) select t,'clinic-' || (i % 12),'evt-v-' || i,'record:v-' || i,1,'v1','{"invented":true}',repeat('0',64),case when i % 700 = 0 then 'QUARANTINED' when i % 450 = 0 then 'REJECTED' else 'APPLIED' end,case when i % 700 = 0 then 'UNKNOWN_FACILITY' when i % 450 = 0 then 'INVALID_PAYLOAD' end,at from v_ix;
   create temp table v_case2 as select gen_random_uuid() as id, i, random() as x, now() - make_interval(secs => (random() * 60000000)::float8 + 600) as at from v, generate_series(1,greatest(40,(2500 * k)::int)) i;
   insert into sc_case(tenant_id,case_id,ticket_ref,category,severity,summary,opened_by,created_at) select t,id,'SUP-V-' || i,(array['GENERAL','ACCESS','DATA_QUALITY','PERFORMANCE','INTEGRATION'])[1 + i % 5],(array['LOW','MEDIUM','HIGH','CRITICAL'])[case when x < .5 then 1 when x < .85 then 2 when x < .97 then 3 else 4 end],(array['Cannot open a report','New colleague needs access','A facility is missing from a list','A page opens slowly','A clinic stopped sending'])[1 + i % 5] || ' (invented)','supportagent.synthetic',at from v_case2;
+  -- Almost every old case is answered in time and solved; the last weeks still have open ones.
+  insert into sc_event(tenant_id,case_id,event_type,category,severity,evidence_ref,scope_ref,actor,occurred_at) select t,id,'CLASSIFIED',(array['GENERAL','ACCESS','DATA_QUALITY','PERFORMANCE','INTEGRATION'])[1 + i % 5],(array['LOW','MEDIUM','HIGH','CRITICAL'])[case when x < .5 then 1 when x < .85 then 2 when x < .97 then 3 else 4 end],null,'team:help-desk','claire.abena',at + make_interval(mins => case when i % 40 = 0 then 600 else 5 + i % 20 end) from v_case2 where at < now() - interval '11 hours';
+  insert into sc_event(tenant_id,case_id,event_type,evidence_ref,actor,occurred_at) select t,id,'RESOLVED','note:solved','claire.abena',least(now(),at + make_interval(hours => 12 + i % 60)) from v_case2 where at < now() - interval '4 days' and (at < now() - interval '30 days' or i % 5 <> 0);
 end $$;
 analyze;

@@ -10,7 +10,7 @@ import { useLoad } from '../components/useLoad';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
-import { dayText, loc } from '../format';
+import { dayText, loc, decimalText } from '../format';
 import type { Key } from '../i18n';
 import { ExportCsv } from '../components/ExportCsv';
 
@@ -303,9 +303,9 @@ export function ChildHealthReports() {
           <div className="pg-report-chart"><Bars label={t('chRepTitle')} bars={cellBars(r.cells, (c) => t(`chc.${c}` as Key), t('chRepWithheld'), ['REFERRALS_OVERDUE', 'IMMUNISATION_OVERDUE'])} /></div>
           <Table caption={t('chRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...(r.cells ?? []).map((c) => [t(`chc.${c.indicator}` as Key), c.suppressed ? t('chRepWithheld') : String(c.value)]),
-            [t('chRepCoverage'), r.screeningCoveragePercent ?? t('repNoData')],
+            [t('chRepCoverage'), r.screeningCoveragePercent ? decimalText(r.screeningCoveragePercent, lang) : t('repNoData')],
             [t('chRepDenominator'), r.denominatorAvailable ? `${r.denominatorSource ?? ''} (${r.denominatorYear ?? ''})` : t('chRepNoDenominator')],
-            [t('chRepCompletion'), r.referralCompletionPercent ?? t('repNoData')],
+            [t('chRepCompletion'), r.referralCompletionPercent ? decimalText(r.referralCompletionPercent, lang) : t('repNoData')],
             [t('chRepUnverified'), String(r.unverifiedMeasurements)],
             [t('chRepVersion'), r.definitionVersion ? `${r.definitionVersion} / ${r.packVersion ?? ''}` : t('repNoData')],
             [t('chRepPeriod'), `${dayText(r.periodStart, lang)} – ${dayText(r.periodEnd, lang)}`],

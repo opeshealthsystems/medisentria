@@ -1,3 +1,4 @@
+import { decimalText } from '../format';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -172,7 +173,7 @@ export function NcdReports() {
           <div className="pg-report-chart"><Bars label={t('ncdRepTitle')} bars={cellBars(r.cells, (c) => t(`ncdc.${c}` as Key), t('ncdRepWithheld'), ['FOLLOW_UP_OVERDUE'])} /></div>
           <Table caption={t('ncdRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...(r.cells ?? []).map((c) => [t(`ncdc.${c.indicator}` as Key), c.suppressed ? t('ncdRepWithheld') : String(c.value)]),
-            [t('ncdRepAdherence'), r.followUpAdherencePercent ? `${r.followUpAdherencePercent} %` : t('repNoData')],
+            [t('ncdRepAdherence'), r.followUpAdherencePercent ? `${decimalText(r.followUpAdherencePercent, lang)} %` : t('repNoData')],
             [t('ncdRepUnverified'), String(r.unverifiedMonitoring)],
             [t('ncdRepVersion'), r.definitionVersion ?? t('repNoData')], [t('ncdRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
           <Table caption={t('ncdRepByCondition')} head={[t('ncdRepCondition'), t('sumCount')]} numeric={[1]}

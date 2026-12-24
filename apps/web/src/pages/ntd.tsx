@@ -11,7 +11,7 @@ import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
 import { oneOf, useUrlFilters } from '../hooks/useUrlFilters';
 import { label, STATE_LABELS } from '../labels';
-import { conditionText, linkText, loc } from '../format';
+import { conditionText, linkText, loc, decimalText } from '../format';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
@@ -174,7 +174,7 @@ export function NtdRecordPage({ id }: { id?: string }) {
             <Table caption={t('ntdCohorts')} head={[t('ntdCohortRef'), t('ntdCohortKind'), t('ntdCases'), t('ntdTreated'), t('ntdDenominator'), t('ntdCoverage')]}
               rows={(v.cohorts ?? []).map((x) => [<Two key="r" main={x.cohortRef} sub={[x.areaCode && area(x.areaCode), x.ageBand === 'all' ? t('pgx.allAges') : x.ageBand, x.referenceYear].filter(Boolean).join(' · ')} />, label(STATE_LABELS, x.kind, lang), x.kind === 'CASE' ? String((x.cases ?? []).filter((y) => y.stillConfirmed).length) : '—',
                 x.kind === 'INTERVENTION' ? x.verifiedTreated.toLocaleString(loc(lang)) : '—', x.kind === 'INTERVENTION' ? (x.approvedDenominator == null ? t('ntdNoDenominator') : x.approvedDenominator.toLocaleString(loc(lang))) : '—',
-                x.kind === 'INTERVENTION' ? (x.coveragePercent ? `${x.coveragePercent} %` : t('repNoData')) : '—'])} />)}
+                x.kind === 'INTERVENTION' ? (x.coveragePercent ? `${decimalText(x.coveragePercent, lang)} %` : t('repNoData')) : '—'])} />)}
           <p className="muted pg-note">{t('ntdSeparate')}</p>
         </Section>
         <Section title={t('ntdEvents')}>

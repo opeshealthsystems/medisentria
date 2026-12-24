@@ -43,3 +43,5 @@
 }
 .mc .table-wrap td .row-actions input { width: 8rem; }
 @media (min-width: 768px) { .mc .table-wrap td .pg-cell > span:first-child { min-width: 7.5rem; } }
+/* A long status (French ones are longer) wraps inside its card on a phone instead of being cut off. */
+@media (max-width: 767px) { .mc .table-wrap td .badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; } }

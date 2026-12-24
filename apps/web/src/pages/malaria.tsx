@@ -16,7 +16,7 @@ import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
-import { conditionText, linkText, loc } from '../format';
+import { conditionText, linkText, loc, decimalText } from '../format';
 
 interface Evidence { evidenceId: string; kind: string; evidenceRef: string; resultCode: string; occurredOn: string; actor: string }
 interface Review { reconciliationId: string; decision: string; relatedRecordId: string | null; reasonCode: string; actor: string }
@@ -251,7 +251,7 @@ export function MalariaReports() {
           <p className="muted">{t('malx.allTime')}</p>
           <Table caption={t('malRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...(r.cells ?? []).map((c) => [t(CELL_LABELS[c.indicator as keyof typeof CELL_LABELS] ?? 'what'), c.suppressed ? t('ncdRepWithheld') : String(c.value)]),
-            [t('malRepCoverage'), r.interventionCoveragePercent ?? t('repNoData')]]} />
+            [t('malRepCoverage'), r.interventionCoveragePercent ? decimalText(r.interventionCoveragePercent, lang) : t('repNoData')]]} />
           {(r.cells ?? []).some((c) => c.suppressed) && <p className="muted">{t('moRepSuppressed')}</p>}
         </Section>)}</Async>
     </Page>
@@ -276,7 +276,7 @@ function SliceView({ x, toArea }: { x: MalariaSlice; toArea: (code: string) => {
     <dl className="facts">
       <dt>{t('malx.incidence')}</dt><dd>{rate(i)}</dd>
       <dt>{t('malx.population')}</dt><dd>{i.population !== null ? t('malx.populationValue', { n: i.population.toLocaleString(loc(lang)), year: String(i.year), source: i.source ?? '', version: (i.versionId ?? '').slice(0, 8) }) : t('malx.noPopulation')}{i.kind === 'PROJECTION' ? ` ${t('malx.projection')}` : ''}</dd>
-      <dt>{t('malx.completeness')}</dt><dd>{c.percent === null ? t('malx.noneExpected') : t('malx.completenessValue', { p: c.percent, got: c.received.toLocaleString(loc(lang)), due: c.expected.toLocaleString(loc(lang)) })}</dd>
+      <dt>{t('malx.completeness')}</dt><dd>{c.percent === null ? t('malx.noneExpected') : t('malx.completenessValue', { p: decimalText(c.percent, lang), got: c.received.toLocaleString(loc(lang)), due: c.expected.toLocaleString(loc(lang)) })}</dd>
       <dt>{t('malx.facilities')}</dt><dd>{t('malx.facilitiesValue', { n: c.reportingFacilities.toLocaleString(loc(lang)), all: c.facilities.toLocaleString(loc(lang)) })}</dd>
       {!x.area && <><dt>{t('malx.undated')}</dt><dd>{cell(x.undated)}</dd></>}
       <dt>{t('malx.received')}</dt><dd>{x.sourceWatermark ? when(x.sourceWatermark, lang) : t('repNoData')}{x.freshness === 'STALE' ? ` · ${t('malx.stale')}` : ''}</dd>

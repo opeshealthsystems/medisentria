@@ -1,3 +1,4 @@
+import { decimalText } from '../format';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -162,7 +163,7 @@ export function HivReports() {
           <div className="pg-report-chart"><Bars label={t('hivRepTitle')} bars={cellBars(r.cascade, (c) => t(`hivc.${c}` as Key), t('hivRepWithheld'))} /></div>
           <Table caption={t('hivRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...(r.cascade ?? []).map((c) => [t(`hivc.${c.indicator}` as Key), c.suppressed ? t('hivRepWithheld') : String(c.value)]),
-            [t('hivRepPercent'), r.suppressedPercentOfTested ?? t('repNoData')],
+            [t('hivRepPercent'), r.suppressedPercentOfTested ? decimalText(r.suppressedPercentOfTested, lang) : t('repNoData')],
             [t('hivRepUnverified'), String(r.unverifiedMilestones)], [t('hivRepOverdue'), String(r.followUpOverdue)],
             [t('hivRepVersion'), r.definitionVersion ?? t('repNoData')], [t('hivRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
           <p className="muted pg-note">{t('hivRepHelp')}</p>

@@ -1,3 +1,4 @@
+import { decimalText } from '../format';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
@@ -197,7 +198,7 @@ export function TbReports() {
           <div className="pg-report-chart"><Bars label={t('tbRepTitle')} bars={cellBars(r.indicators, (c) => t(`tbc.${c}` as Key), t('tbRepWithheld'), ['OUTCOME_DIED', 'OUTCOME_LOST_TO_FOLLOW_UP', 'OUTCOME_TREATMENT_FAILED'])} /></div>
           <Table caption={t('tbRepTitle')} head={[t('tbRepIndicator'), t('sumCount')]} numeric={[1]} rows={[
             ...(r.indicators ?? []).map((c) => [t(`tbc.${c.indicator}` as Key), num(c.value, c.suppressed)]),
-            [t('tbRepSuccess'), r.treatmentSuccessPercent ?? t('repNoData')],
+            [t('tbRepSuccess'), r.treatmentSuccessPercent ? decimalText(r.treatmentSuccessPercent, lang) : t('repNoData')],
             [t('tbRepPendingTransfers'), String(r.pendingTransfers)], [t('tbRepUnverified'), String(r.unverifiedMilestones)], [t('tbRepOverdue'), String(r.followUpOverdue)],
             [t('tbRepVersion'), r.definitionVersion ?? t('repNoData')], [t('tbRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
           <p className="muted pg-note">{t('tbRepHelp')}</p>

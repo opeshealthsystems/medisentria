@@ -11,7 +11,7 @@ import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
-import { loc, refText } from '../format';
+import { loc, refText, decimalText } from '../format';
 import { ExportCsv } from '../components/ExportCsv';
 
 interface Target { targetId: string; areaRef: string; targetSize: number; sourceRef: string; proposedBy: string; state: string; decidedBy: string | null; approvalRef: string | null }
@@ -31,7 +31,7 @@ type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const tone = (s: string) => (s === 'APPROVED' || s === 'CLOSED' ? 'success' : s === 'REJECTED' ? 'danger' : 'info') as 'danger' | 'success' | 'info';
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`vcs.${s}` as Key)} tone={tone(s)} />; }
 /** A missing figure is shown as unavailable, never as zero. */
-const pct = (v: string | null, na: string) => (v === null ? na : `${v} %`);
+const pct = (v: string | null, na: string, lang: string) => (v === null ? na : `${decimalText(v, lang)} %`);
 const REFRE = '[A-Za-z0-9_.:/#\\-]{1,200}';
 const OPAQUE = '[A-Za-z0-9_.:\\-]{1,255}';
 const CODERE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
@@ -81,7 +81,7 @@ export function CampaignsWorkspace() {
         <WorkList list={list} caption={t('vcList')} text={(x) => `${x.campaignRef} ${x.name} ${x.roundLabel}`} searchLabel={t('pgx.campSearch')} emptyTitle={t('vcNone')} emptyText={t('pgx.campNoneSay')}
           chips={['OPEN', 'CLOSED'].map((v) => ({ value: v, label: t(`vcs.${v}` as Key), test: (x: Campaign) => x.status === v }))}
           head={[t('vcName'), t('vcRound'), t('vcVaccine'), t('pgx.period'), t('vcCoverage'), t('vcStatus'), t('pgx.next'), t('actions')]}
-          row={(x) => [<Two key="n" main={<strong>{x.name}</strong>} sub={x.campaignRef} />, x.roundLabel, vaccineText(x.vaccineCode, lang), `${day(x.startsOn)} – ${day(x.endsOn)}`, pct(x.coveragePercent, t('vcNotAvailable')), <State key="s" s={x.status} />, t(nextStep(x)),
+          row={(x) => [<Two key="n" main={<strong>{x.name}</strong>} sub={x.campaignRef} />, x.roundLabel, vaccineText(x.vaccineCode, lang), `${day(x.startsOn)} – ${day(x.endsOn)}`, pct(x.coveragePercent, t('vcNotAvailable'), lang), <State key="s" s={x.status} />, t(nextStep(x)),
             <Link key={x.campaignId} className="btn small" to={paths.record('programmesVaccinationCampaigns', x.campaignId)}>{t('openRecord')}</Link>]} />
         <p className="muted pg-note">{t('vcNote')}</p>
       </Section>
@@ -117,7 +117,7 @@ export function CampaignsRecordPage({ id }: { id?: string }) {
       {v && (<>
         <Section title={`${v.campaignRef} · ${v.name}`}>
           <Facts items={[[t('vcStatus'), <State key="s" s={v.status} />], [t('vcVaccine'), vaccineText(v.vaccineCode, lang)], [t('vcRound'), v.roundLabel], [t('pgx.period'), `${day(v.startsOn)} – ${day(v.endsOn)}`],
-            [t('vcDenominator'), v.approvedDenominator === null ? na : v.approvedDenominator.toLocaleString(loc(lang))], [t('vcAdministered'), v.administered.toLocaleString(loc(lang))], [t('vcCoverage'), pct(v.coveragePercent, na)], [t('vcWastage'), pct(v.wastagePercent, na)],
+            [t('vcDenominator'), v.approvedDenominator === null ? na : v.approvedDenominator.toLocaleString(loc(lang))], [t('vcAdministered'), v.administered.toLocaleString(loc(lang))], [t('vcCoverage'), pct(v.coveragePercent, na, lang)], [t('vcWastage'), pct(v.wastagePercent, na, lang)],
             [t('vcPlanner'), <Person key="p">{v.planner}</Person>], [t('vcSchedule'), <Clip key="c">{v.scheduleVersion}</Clip>], !!v.reviewRef && [t('vcReviewIs'), <Clip key="r">{v.reviewRef}</Clip>]]} />
           <NextStep>{t(nextStep(v))}</NextStep>
           {v.approvedDenominator === null && <p className="muted pg-note">{t('vcNoDenominator')}</p>}
@@ -198,7 +198,7 @@ export function CampaignsReports() {
           {(x.rounds ?? []).length === 0 ? <p className="muted">{t('vcNone')}</p> : (<>
             <div className="pg-report-chart"><Bars label={t('pgx.covRound')} max={100} bars={x.rounds.map((o) => pctBar(o.roundLabel, o.coveragePercent, na, lang))} /></div>
             <Table caption={t('vcByRound')} head={[t('vcRound'), t('vcCampaigns'), t('vcIssued'), t('vcAdministered'), t('vcWasted'), t('vcReturned'), t('vcDenominator'), t('vcCoverage'), t('vcWastage')]}
-              rows={(x.rounds ?? []).map((o) => [o.roundLabel, `${o.closed} / ${o.campaigns}`, String(o.issued), String(o.administered), String(o.wasted), String(o.returned), o.approvedDenominator === null ? na : String(o.approvedDenominator), pct(o.coveragePercent, na), pct(o.wastagePercent, na)])} /></>)}
+              rows={(x.rounds ?? []).map((o) => [o.roundLabel, `${o.closed} / ${o.campaigns}`, String(o.issued), String(o.administered), String(o.wasted), String(o.returned), o.approvedDenominator === null ? na : String(o.approvedDenominator), pct(o.coveragePercent, na, lang), pct(o.wastagePercent, na, lang)])} /></>)}
           <p className="muted pg-note">{t('vcCoverageNote')}</p>
         </Section>
         <Section title={t('vcExceptions')}>

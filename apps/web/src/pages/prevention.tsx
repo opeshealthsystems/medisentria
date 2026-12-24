@@ -9,7 +9,7 @@ import { AreaStrip, Entry } from '../components/AreaBoard';
 import { Bars, Clip, Facts, NextStep, Person, Two, useAreaReport, useAreas, useDay, usePlaces, WorkList, type Bar } from '../components/Programme';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
-import { codeText, loc, placeText, refText } from '../format';
+import { codeText, loc, placeText, refText, decimalText } from '../format';
 import { paths } from '../routes';
 import { useSession } from '../session';
 
@@ -33,7 +33,7 @@ type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const tone = (s: string) => (s === 'APPROVED' || s === 'CLOSED' ? 'success' : s === 'REJECTED' ? 'danger' : 'info') as 'danger' | 'success' | 'info';
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`pcs.${s}` as Key)} tone={tone(s)} />; }
 /** A missing figure is shown as unavailable, never as zero. */
-const pct = (v: string | null, na: string) => (v === null ? na : `${v} %`);
+const pct = (v: string | null, na: string, lang: string) => (v === null ? na : `${decimalText(v, lang)} %`);
 const REFRE = '[A-Za-z0-9_.:/#\\-]{1,200}';
 const OPAQUE = '[A-Za-z0-9_.:\\-]{1,255}';
 /** A site is an activated facility of the registry, referenced as facility:<id>. */
@@ -88,7 +88,7 @@ export function PreventionWorkspace() {
         <div className="pg-reason"><Field label={t('pcStatus')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">{t('pcAll')}</option>{['PLANNED', 'APPROVED', 'REJECTED', 'CLOSED'].map((s) => <option key={s} value={s}>{t(`pcs.${s}` as Key)}</option>)}</select>}</Field></div>
         <WorkList list={list} caption={t('pcList')} filtered={!!status} emptyTitle={t('pcNone')} emptyText={t('pgx.campNoneSay')} head={[t('pcName'), t('pcRound'), t('pcIntervention'), t('pcCoverage'), t('pcStatus'), t('pgx.next'), t('actions')]}
-          row={(x) => [<Two key="n" main={<strong>{x.name}</strong>} sub={x.campaignRef} />, x.roundRef, codeText(x.interventionCode), pct(x.coveragePercent, t('pcNotAvailable')), <State key="s" s={x.status} />, t(PC_NEXT[x.status] ?? 'pgx.nothing'),
+          row={(x) => [<Two key="n" main={<strong>{x.name}</strong>} sub={x.campaignRef} />, x.roundRef, codeText(x.interventionCode), pct(x.coveragePercent, t('pcNotAvailable'), lang), <State key="s" s={x.status} />, t(PC_NEXT[x.status] ?? 'pgx.nothing'),
             <Link key={x.campaignId} className="btn small" to={paths.record(AREA, x.campaignId)}>{t('openRecord')}</Link>]} />
         <p className="muted pg-note">{t('pcNote')}</p>
       </Section>
@@ -125,7 +125,7 @@ export function PreventionRecordPage({ id }: { id?: string }) {
         <Section title={`${v.campaignRef} · ${v.name}`}>
           <Facts items={[[t('pcStatus'), <State key="s" s={v.status} />], [t('pcIntervention'), codeText(v.interventionCode)], [t('pcRound'), v.roundRef], [t('pgx.period'), `${day(v.startsOn)} – ${day(v.endsOn)}`],
             [t('pcCohort'), `${area(v.areaCode)} · ${v.ageBand === 'all' ? t('pgx.allAges') : v.ageBand} · ${t(v.sex === 'female' ? 'pcSexFemale' : v.sex === 'male' ? 'pcSexMale' : 'pgx.bothSexes')} · ${v.populationYear}`],
-            [t('pcDenominator'), v.denominator === null ? na : v.denominator.toLocaleString(loc(lang))], [t('pcReachedAggregate'), v.personsAggregate.toLocaleString(loc(lang))], [t('pcReachedIndividual'), v.personsIndividual.toLocaleString(loc(lang))], [t('pcCoverage'), pct(v.coveragePercent, na)],
+            [t('pcDenominator'), v.denominator === null ? na : v.denominator.toLocaleString(loc(lang))], [t('pcReachedAggregate'), v.personsAggregate.toLocaleString(loc(lang))], [t('pcReachedIndividual'), v.personsIndividual.toLocaleString(loc(lang))], [t('pcCoverage'), pct(v.coveragePercent, na, lang)],
             [t('pcPlanner'), <Person key="p">{v.plannedBy}</Person>], [t('pcApprovedBy'), <Person key="a">{v.approvedBy}</Person>], !!v.reviewRef && [t('pcReviewIs'), <Clip key="r">{v.reviewRef}</Clip>]]} />
           <NextStep>{t(nextStep(v))}</NextStep>
           {v.denominator === null && <p className="muted pg-note">{t('pcNoDenominator')}</p>}
@@ -250,7 +250,7 @@ export function PreventionReports() {
             <div className="pg-report-chart"><Bars label={t('pgx.covRound')} max={100} bars={x.rounds.map((o) => pctBar(o.roundRef, o.coveragePercent, na, lang))} /></div>
             <Table caption={t('pcByRound')} head={[t('pcRound'), t('pcCampaigns'), t('pcQuantity'), t('pcDelivered'), t('pcUnused'), t('pcWrittenOff'), t('pcUnaccounted'), t('pcReachedAggregate'), t('pcReachedIndividual'), t('pcDenominator'), t('pcCoverage'), t('pcVariance')]}
               rows={(x.rounds ?? []).map((o) => [o.roundRef, `${o.closed} / ${o.campaigns}`, String(o.allocated), String(o.delivered), String(o.unusedReturned), String(o.writtenOff), String(o.unaccounted), String(o.personsAggregate), String(o.personsIndividual),
-                o.denominator === null ? na : String(o.denominator), pct(o.coveragePercent, na), pct(o.deliveryVariancePercent, na)])} /></>)}
+                o.denominator === null ? na : String(o.denominator), pct(o.coveragePercent, na, lang), pct(o.deliveryVariancePercent, na, lang)])} /></>)}
           <Facts items={[[t('pcDefinition'), x.definitionVersion], [t('pcFreshness'), t(`pcs.${x.freshness}` as Key)], [t('pcWatermark'), x.sourceWatermark ? when(x.sourceWatermark, lang) : na]]} />
           <p className="muted pg-note">{t('pcCoverageNote')}</p>
         </Section>

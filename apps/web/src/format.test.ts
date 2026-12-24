@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { conditionText, loc, refText } from './format';
+import { conditionText, decimalText, loc, refText } from './format';
 
 describe('format', () => {
   it('writes the day before the month in both languages', () => {
@@ -18,5 +18,9 @@ describe('format', () => {
     expect(refText('facility:55555555-5555-4555-8555-555555550001')).toBe('facility:55555555-5555-4555-8555-555555550001');
     expect(refText('SYN-DASH-F1')).toBe('SYN-DASH-F1');
     expect(refText(null)).toBe('');
+  });
+  it('writes a rounded figure with the decimal mark of the language and keeps its decimals', () => {
+    expect(decimalText('46.4', 'fr')).toBe('46,4');
+    expect(decimalText('90.0', 'en')).toBe('90.0');
   });
 });

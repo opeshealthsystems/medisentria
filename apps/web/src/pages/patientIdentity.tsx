@@ -8,7 +8,7 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
-import { codeText, loc } from '../format';
+import { codeText, loc, decimalText } from '../format';
 import { ReportExport } from '../components/ReportExport';
 
 interface Rec { recordId: string; sourceNamespace: string; sourcePatientRef: string; identifierIssuer: string; identifierValue: string; familyName: string; givenName: string; birthDate: string; gender: string; linkId: string; linkVersion: number; status: string; nationalLinked: boolean; registeredBy: string; createdAt: string }
@@ -181,7 +181,7 @@ export function PatientIdentityReports() {
   const act = useAction();
   const [pf, setPf] = useState({ sourceNamespace: '', permitRef: '' });
   const doPermit = async () => { const permitId = key.forContent(pf); const v = await act.run(() => api('POST', `${A}/permits`, { permitId, ...pf })); if (v) { key.done(); permits.reload(); r.reload(); } };
-  const pct = (v: number | null) => (v === null ? '—' : `${v} %`);
+  const pct = (v: number | null) => (v === null ? '—' : `${decimalText(v, lang)} %`);
   return (
     <Page areaKey="identityPatients" kind="reports" title={t('reportsTitle', { area: t('nav.identityPatients') })}>
       <Async load={r}>{(x) => (<>

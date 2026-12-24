@@ -63,3 +63,6 @@ export function codeText(code: string): string {
   const s = code.toLowerCase().replaceAll(/[_-]/g, ' ');
   return s[0].toUpperCase() + s.slice(1);
 }
+
+/** A decimal figure the server already rounded, with the reader's own decimal mark; its decimals are kept as sent. */
+export const decimalText = (v: string | number, lang: string): string => (lang === 'fr' ? String(v).replace('.', ',') : String(v));

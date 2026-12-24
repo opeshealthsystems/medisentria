@@ -85,10 +85,12 @@ public class CaseEvidenceService {
 
     private static final String VERIFIED = "exists(select 1 from lab_result_event v where v.tenant_id=%1$s.tenant_id and v.result_id=%1$s.result_id and v.state='VERIFIED')";
     /** Cheap SQL test for "may need a review"; each hit is then assessed exactly. Of two conflicting cases, the one citing the result that is not positive is always found by it. */
+    /** The results whose standing may have changed, looked up once per question rather than once per case: with many cases and few changes the list would otherwise read every result for every case. */
+    private static final String CHANGED_RESULT = " from lab_result r where r.tenant_id=? and (exists(select 1 from lab_result_withdrawal w where w.tenant_id=r.tenant_id and w.result_id=r.result_id)"
+        + " or (r.interpretation<>'POSITIVE' and " + VERIFIED.formatted("r") + ")"
+        + " or exists(select 1 from lab_result n where n.tenant_id=r.tenant_id and n.specimen_ref=r.specimen_ref and n.test_code=r.test_code and n.source_version>r.source_version and " + VERIFIED.formatted("n") + "))";
     private static final String MAY_NEED_REVIEW = " and (?::uuid[] is null or facility_id = any(?::uuid[])) and not exists(select 1 from case_signal_event e where e.tenant_id=case_signal.tenant_id and e.signal_id=case_signal.signal_id and e.state='RETRACTED')"
-        + " and exists(select 1 from lab_result r where r.tenant_id=case_signal.tenant_id and (r.specimen_ref=case_signal.evidence_ref or r.result_id=(case when case_signal.evidence_ref ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then case_signal.evidence_ref::uuid end))"
-        + " and (exists(select 1 from lab_result_withdrawal w where w.tenant_id=r.tenant_id and w.result_id=r.result_id) or (r.interpretation<>'POSITIVE' and " + VERIFIED.formatted("r") + ")"
-        + " or exists(select 1 from lab_result n where n.tenant_id=r.tenant_id and n.specimen_ref=r.specimen_ref and n.test_code=r.test_code and n.source_version>r.source_version and " + VERIFIED.formatted("n") + ")))";
+        + " and (evidence_ref in (select r.specimen_ref" + CHANGED_RESULT + ") or lower(evidence_ref) in (select r.result_id::text" + CHANGED_RESULT + "))";
 
     /** Cases whose laboratory evidence was amended, withdrawn, contradicts the classification or conflicts with another result, and that nobody has reviewed since. */
     @Transactional(readOnly = true)
@@ -96,7 +98,8 @@ public class CaseEvidenceService {
         Set<UUID> facilities = gate.requireScoped(p, "CASE_EVIDENCE_LIST", SurveillanceService.READ);
         Reader reader = reader(p, facilities);
         UUID[] fac = facilities == null ? null : facilities.toArray(UUID[]::new);
-        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "case_signal", "signal_id", "ingested_at", MAY_NEED_REVIEW, p.scope().tenantId(), new Object[] { fac, fac }, c, n, id -> {
+        UUID t = p.scope().tenantId();
+        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "case_signal", "signal_id", "ingested_at", MAY_NEED_REVIEW, p.scope().tenantId(), new Object[] { fac, fac, t, t }, c, n, id -> {
             SignalView s = surveillance.signal(p, id);
             Assessment a = assess(p, s, reader);
             return new ReviewItem(id, s.conditionCode(), s.eventTime(), classification(p, s), a.status(), a.contradicts(), a.mixed(), needed(p, s, a));

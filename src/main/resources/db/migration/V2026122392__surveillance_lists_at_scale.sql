@@ -29,3 +29,4 @@ create index if not exists od_threshold_event_by_threshold_id on od_threshold_ev
 create index if not exists oh_feedback_by_referral_id on oh_feedback (tenant_id, referral_id);
 create index if not exists lab_episode_link_by_result_id on lab_episode_link (tenant_id, result_id);
 create index if not exists amr_observation_by_period on amr_observation (tenant_id, period, received_at);
+create index if not exists amr_observation_same_isolate on amr_observation (tenant_id, isolate_ref, organism_code, antimicrobial_code, period);

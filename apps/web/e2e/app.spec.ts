@@ -1002,6 +1002,26 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await page.goto('/surveillance/overview');
     await expect(page.getByRole('heading', { level: 1, name: 'You do not have access to this area' })).toBeVisible();
   });
+  test('a page starts with its figures and its list; the form is folded below and keeps what was typed; a missing figure is a word', async ({ page }) => {
+    await stub(page, [...caps, 'surveillance.cases.ingest'], { ...handlers, '/api/v1/surveillance/report$': (r: Route) => r.fulfill({ json: { signalsPendingClassification: 1, quarantined: null, classified: 4, notificationsOverdue: 2 } }) });
+    await signIn(page, '/sign-in');
+    await page.goto('/surveillance/cases');
+    const figures = page.getByRole('list', { name: 'Headline figures' });
+    await expect(figures.getByRole('listitem').filter({ hasText: 'Awaiting classification' })).toContainText('1');
+    await expect(figures.getByRole('listitem').filter({ hasText: 'Held without an approved rule' })).toContainText('No data');
+    await expect(page.getByRole('region', { name: 'Case signals by state' }).getByRole('listitem').filter({ hasText: 'Held without an approved rule' })).toContainText('No data');
+    await expect(page.getByRole('table', { name: 'Case signals' }).getByRole('row').nth(1)).toContainText('Cholera (A00)');
+    const reference = page.getByLabel('Evidence reference', { exact: true });
+    await expect(reference).toBeHidden();
+    const list = await page.getByRole('region', { name: 'Case signals', exact: true }).first().boundingBox(), toggle = page.getByRole('button', { name: 'Report a case', exact: true });
+    expect((await toggle.boundingBox())!.y).toBeGreaterThan(list!.y);
+    await toggle.click();
+    await reference.fill('evidence:kept');
+    await toggle.click();
+    await expect(reference).toBeHidden();
+    await toggle.click();
+    await expect(reference).toHaveValue('evidence:kept');
+  });
   test('friendly addresses, no module codes, overdue and not-done states are shown', async ({ page }) => {
     await stub(page, caps, handlers);
     await signIn(page, '/sign-in');

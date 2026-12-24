@@ -1,7 +1,7 @@
 import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api } from '../api';
+import { api, apiPage } from '../api';
 import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
@@ -9,6 +9,9 @@ import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { AreaStrip, Charts, Entry, Facts } from '../components/AreaBoard';
+import { Trend, type TrendPoint } from '../components/Trend';
+import { monthText } from '../format';
 
 interface Fixture { fixtureId: string; label: string; numerator: number | null; denominator: number | null; exclusions: number; expectedStatus: string; expectedValue: number | null; actualStatus: string; actualValue: number | null; passed: boolean }
 interface Ind { indicatorId: string; key: string; version: number; name: string; numeratorKey: string; denominatorKey: string; exclusionKeys: string[]; scale: string; unit: string; provenance: string; formulaHash: string; state: string; createdBy: string; fixtures: Fixture[]; snapshots: number }
@@ -22,6 +25,7 @@ const FIGURES = ['SURVEILLANCE_SIGNALS_CLASSIFIED', 'SURVEILLANCE_NOTIFICATIONS_
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const tone = (s: string) => (s === 'PUBLISHED' ? 'success' : s === 'REJECTED' ? 'danger' : s === 'RETIRED' ? 'warning' : 'neutral') as 'success' | 'danger' | 'warning' | 'neutral';
 const resTone = (s: string) => (s === 'VALUE' ? 'success' : s === 'UNDEFINED' ? 'warning' : 'info') as 'success' | 'warning' | 'info';
+const unitOf = (x: { scale: string; unit: string }) => (x.scale === 'PERCENT' && x.unit.startsWith('%') ? ' %' : ` ${x.unit}`);
 const num = (s: string): number | null => (s.trim() === '' ? null : Number(s));
 function State({ x }: { x: Ind }) { const { t } = useSession(); return <StatusBadge text={t(`indistate.${x.state}` as Key)} tone={tone(x.state)} />; }
 function Result({ s }: { s: Snap }) {
@@ -30,19 +34,38 @@ function Result({ s }: { s: Snap }) {
   return <span><StatusBadge text={t(`indires.${s.status}` as Key)} tone={resTone(s.status)} />{s.status === 'VALUE' && s.value !== null ? <> <strong>{s.value}</strong> {s.unit}</> : null}</span>;
 }
 
+/** The last twelve values of one published indicator. A value that could not be worked out or is withheld is a word, never a number. */
+function IndicatorTrend({ x }: { x: Ind }) {
+  const { t } = useSession();
+  const load = useLoad(() => apiPage<Snap>(`${I}/${x.indicatorId}/snapshots?limit=24`), [x.indicatorId]);
+  if (load.error) return <p className="muted">{x.name}: {load.error}</p>;
+  if (!load.data) return <p className="muted" role="status">{t('loading')}</p>;
+  const trend: TrendPoint[] = [...load.data.items].sort((a, b) => a.period.localeCompare(b.period)).slice(-12).map((s) => ({ month: s.period, value: s.status === 'VALUE' ? s.value : null, status: s.status === 'VALUE' ? 'OK' : s.status === 'SUPPRESSED' ? 'SUPPRESSED' : 'NO_DATA' }));
+  return <Trend name={x.name} trend={trend} unit={unitOf(x)} />;
+}
+
 export function IndicatorsWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const list = usePagedList<Ind>(I);
+  const list = usePagedList<Ind>(I, 25);
+  const published = (list.data ?? []).filter((x) => x.state === 'PUBLISHED' && x.snapshots > 0).slice(0, 6);
   const create = useAction();
   const [f, setF] = useState({ key: '', version: '1', name: '', numeratorKey: FIGURES[8], denominatorKey: FIGURES[7], exclusionKeys: [] as string[], scale: 'PERCENT', unit: '', provenance: '' });
   const toggle = (k: string) => setF({ ...f, exclusionKeys: f.exclusionKeys.includes(k) ? (f.exclusionKeys ?? []).filter((x) => x !== k) : [...f.exclusionKeys, k] });
   const submit = async () => { const indicatorId = key.forContent(f); const v = await create.run(() => api<Ind>('POST', I, { indicatorId, ...f, version: Number(f.version) })); if (v) { key.done(); nav(paths.record('analyticsIndicators', v.indicatorId)); } };
   return (
     <Page areaKey="analyticsIndicators" kind="workspace" title={t('nav.analyticsIndicators')} description={t('desc.analyticsIndicators')}>
+      <AreaStrip areaKey="analyticsIndicators" />
+      {published.length > 0 && <Section title={t('vizIndicatorValues')}><div className="trend-grid">{published.map((x) => <IndicatorTrend key={x.indicatorId} x={x} />)}</div></Section>}
+      <Section title={t('indiList')}>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('indiNone')}</p> : (
+          <Table paged caption={t('indiList')} head={[t('indiName'), t('vizFormula'), t('indiVersion'), t('indiSnapshots'), t('status'), t('actions')]}
+            rows={rows.map((x) => [<strong key="n">{x.name}</strong>, `${t(`gri.${x.numeratorKey}` as Key)} / ${t(`gri.${x.denominatorKey}` as Key)}`, String(x.version), String(x.snapshots), <State key="s" x={x} />, <Link key={x.indicatorId} className="btn small" to={paths.record('analyticsIndicators', x.indicatorId)}>{t('openRecord')}</Link>])} />
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
+      </Section>
       {can('analytics.indicators.define') && (
-        <Section title={t('indiCreate')}>
+        <Entry title={t('indiCreate')}>
           <p className="muted">{t('indiCreateHelp')}</p>
           <Form busy={create.busy} submitLabel={t('indiCreateDo')} onSubmit={submit}>
             <Field label={t('indiKey')} hint={t('indiKeyHint')}>{(id) => <input id={id} value={f.key} pattern="[a-z][a-z0-9_\-]{1,59}" onChange={(e) => setF({ ...f, key: e.target.value })} required />}</Field>
@@ -57,13 +80,7 @@ export function IndicatorsWorkspace() {
             <Field label={t('indiUnit')}>{(id) => <input id={id} value={f.unit} maxLength={60} onChange={(e) => setF({ ...f, unit: e.target.value })} required />}</Field>
             <Field label={t('indiProvenance')}>{(id) => <textarea id={id} value={f.provenance} maxLength={500} onChange={(e) => setF({ ...f, provenance: e.target.value })} required />}</Field>
           </Form>{create.status}
-        </Section>)}
-      <Section title={t('indiList')}>
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('indiNone')}</p> : (
-          <Table paged caption={t('indiList')} head={[t('indiName'), t('indiVersion'), t('status'), t('actions')]}
-            rows={rows.map((x) => [x.name, `v${x.version}`, <State key="s" x={x} />, <Link key={x.indicatorId} className="btn small" to={paths.record('analyticsIndicators', x.indicatorId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
-      </Section>
+        </Entry>)}
     </Page>
   );
 }
@@ -72,7 +89,7 @@ export function IndicatorsRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
   const base = `${I}/${encodeURIComponent(id ?? '')}`;
   const ind = useLoad(() => api<Ind>('GET', base), [id]);
-  const snaps = usePagedList<Snap>(`${base}/snapshots`);
+  const snaps = usePagedList<Snap>(`${base}/snapshots`, 25);
   const step = useAction();
   const fxStep = useAction();
   const gen = useAction();
@@ -95,24 +112,37 @@ export function IndicatorsRecordPage({ id }: { id?: string }) {
       <Async load={ind}>{() => null}</Async>
       {v && (<>
         <Section title={`${v.name} · v${v.version}`}>
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><State x={v} /></dd>
-            <dt>{t('indiNumerator')}</dt><dd>{t(`gri.${v.numeratorKey}` as Key)}</dd>
-            <dt>{t('indiDenominator')}</dt><dd>{t(`gri.${v.denominatorKey}` as Key)}</dd>
-            <dt>{t('indiExclusions')}</dt><dd>{(v.exclusionKeys ?? []).length === 0 ? t('indiNoExclusions') : (v.exclusionKeys ?? []).map((k) => t(`gri.${k}` as Key)).join(', ')}</dd>
-            <dt>{t('indiScale')}</dt><dd>{t(`indiscale.${v.scale}` as Key)} · {v.unit}</dd>
-            <dt>{t('indiProvenance')}</dt><dd>{v.provenance}</dd>
-            <dt>{t('indiHash')}</dt><dd><code>{v.formulaHash}</code></dd>
-          </dl>
-          <p className="muted">{t('indiVersionNote')}</p>
-          <Field label={t('indiReference')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
-          <div className="row-actions" aria-live="polite">
-            {v.state === 'DRAFT' && can('analytics.indicators.decide') && (<>
-              <button className="btn small" disabled={!ref || step.busy} onClick={() => run('decision', { decision: 'PUBLISH', approvalRef: ref })}>{t('indiPublish')}</button>
-              <button className="btn small" disabled={!ref || step.busy} onClick={() => run('decision', { decision: 'REJECT', approvalRef: ref })}>{t('reject')}</button></>)}
-            {v.state === 'PUBLISHED' && can('analytics.indicators.decide') && <ConfirmButton label={t('indiRetire')} disabled={!ref || step.busy} onConfirm={() => run('retirement', { approvalRef: ref })} />}
-          </div>
+          <Facts items={[{ label: t('status'), value: <State x={v} /> }, { label: t('indiNumerator'), value: t(`gri.${v.numeratorKey}` as Key) }, { label: t('indiDenominator'), value: t(`gri.${v.denominatorKey}` as Key) }, { label: t('indiScale'), value: `${t(`indiscale.${v.scale}` as Key)} · ${v.unit}` },
+            { label: t('indiExclusions'), value: (v.exclusionKeys ?? []).length === 0 ? t('indiNoExclusions') : v.exclusionKeys.map((k) => t(`gri.${k}` as Key)).join(', ') }, { label: t('indiProvenance'), value: v.provenance, wide: true }]} />
+          {['DRAFT', 'PUBLISHED'].includes(v.state) && can('analytics.indicators.decide') && <div className="next-step">
+            <Field label={t('indiReference')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
+            <div className="row-actions" aria-live="polite">
+              {v.state === 'DRAFT' && (<>
+                <button className="btn small" disabled={!ref || step.busy} onClick={() => run('decision', { decision: 'PUBLISH', approvalRef: ref })}>{t('indiPublish')}</button>
+                <button className="btn small" disabled={!ref || step.busy} onClick={() => run('decision', { decision: 'REJECT', approvalRef: ref })}>{t('reject')}</button></>)}
+              {v.state === 'PUBLISHED' && <ConfirmButton label={t('indiRetire')} disabled={!ref || step.busy} onConfirm={() => run('retirement', { approvalRef: ref })} />}
+            </div>
+          </div>}
           {step.status}
+          <p className="muted">{t('indiVersionNote')}</p>
+          <details><summary>{t('vizTechnical')}</summary><p>{t('indiHash')}: <code>{v.formulaHash}</code></p></details>
+        </Section>
+        {v.snapshots > 0 && <Charts><IndicatorTrend x={v} /></Charts>}
+        {v.state === 'PUBLISHED' && can('analytics.indicators.generate') && (
+          <Section title={t('indiGenerate')}>
+            <p className="muted">{t('indiGenerateHelp')}</p>
+            <Form busy={gen.busy} submitLabel={t('indiGenerateDo')} onSubmit={generate}>
+              <Field label={t('indiPeriod')}>{(fid) => <input id={fid} type="month" value={period} onChange={(e) => setPeriod(e.target.value)} required />}</Field>
+            </Form>{gen.status}
+          </Section>)}
+        <Section title={t('indiSnapshots')}>
+          <Async load={snaps}>{(rows) => rows.length === 0 ? <p className="muted">{t('indiSnapshotNone')}</p> : (
+            <Table paged caption={t('indiSnapshots')} head={[t('indiPeriod'), t('indiResult'), t('indiSampleNum'), t('indiSampleDen'), t('dashFreshness')]}
+              rows={rows.map((s) => [monthText(s.period, lang), <Result key="r" s={s} />, s.status === 'VALUE' ? String(s.numerator) : '—', s.status === 'VALUE' ? String(s.denominator) : '—',
+                (s.feeds ?? []).map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ')])} />
+          )}</Async><Pager list={snaps} count={snaps.data?.length ?? 0} />
+          {snaps.data?.some((s) => s.status === 'UNDEFINED') && <Notice kind="info" role="note">{t('indiUndefinedNote')}</Notice>}
+          {snaps.data?.some((s) => s.status === 'SUPPRESSED') && <Notice kind="info" role="note">{t('indiSuppressedNote')}</Notice>}
         </Section>
         <Section title={t('indiFixtures')}>
           <p className="muted">{t('indiFixturesHelp')}</p>
@@ -130,22 +160,6 @@ export function IndicatorsRecordPage({ id }: { id?: string }) {
               {fx.expectedStatus === 'VALUE' && <Field label={t('indiExpectedValue')}>{(fid) => <input id={fid} type="number" step="0.1" value={fx.expectedValue} onChange={(e) => setFx({ ...fx, expectedValue: e.target.value })} required />}</Field>}
             </Form>)}
           {fxStep.status}
-        </Section>
-        {v.state === 'PUBLISHED' && can('analytics.indicators.generate') && (
-          <Section title={t('indiGenerate')}>
-            <p className="muted">{t('indiGenerateHelp')}</p>
-            <Form busy={gen.busy} submitLabel={t('indiGenerateDo')} onSubmit={generate}>
-              <Field label={t('indiPeriod')}>{(fid) => <input id={fid} type="month" value={period} onChange={(e) => setPeriod(e.target.value)} required />}</Field>
-            </Form>{gen.status}
-          </Section>)}
-        <Section title={t('indiSnapshots')}>
-          <Async load={snaps}>{(rows) => rows.length === 0 ? <p className="muted">{t('indiSnapshotNone')}</p> : (
-            <Table paged caption={t('indiSnapshots')} head={[t('indiPeriod'), t('indiResult'), t('indiSampleNum'), t('indiSampleDen'), t('dashFreshness')]}
-              rows={rows.map((s) => [s.period, <Result key="r" s={s} />, s.status === 'VALUE' ? String(s.numerator) : '—', s.status === 'VALUE' ? String(s.denominator) : '—',
-                (s.feeds ?? []).map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ')])} />
-          )}</Async><Pager list={snaps} count={snaps.data?.length ?? 0} />
-          {snaps.data?.some((s) => s.status === 'UNDEFINED') && <Notice kind="info" role="note">{t('indiUndefinedNote')}</Notice>}
-          {snaps.data?.some((s) => s.status === 'SUPPRESSED') && <Notice kind="info" role="note">{t('indiSuppressedNote')}</Notice>}
         </Section>
       </>)}
     </Page>

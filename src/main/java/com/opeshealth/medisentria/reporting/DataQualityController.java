@@ -19,7 +19,7 @@ class DataQualityController {
     DataQualityController(DataQualityService service) { this.service = service; }
 
     @PostMapping("/detections") DetectionResult detect(@AuthenticationPrincipal Jwt jwt) { return service.detect(Principal.from(jwt)); }
-    @GetMapping("/issues") ResponseEntity<List<IssueView>> list(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), cursor, limit).response(); }
+    @GetMapping("/issues") ResponseEntity<List<IssueView>> list(@AuthenticationPrincipal Jwt jwt, com.opeshealth.medisentria.foundation.ListFilter filter, @RequestParam(required = false) String rule, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.listPage(Principal.from(jwt), filter, rule, cursor, limit).response(); }
     @GetMapping("/issues/{id}") IssueView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/issues/{id}/assignment") IssueView assign(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody AssignBody b) { return service.assign(Principal.from(jwt), id, b.owner()); }
     @PostMapping("/issues/{id}/correction") IssueView correct(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody CorrectBody b) { return service.reportCorrection(Principal.from(jwt), id, b.correctionRef()); }

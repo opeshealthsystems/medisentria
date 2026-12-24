@@ -1,3 +1,4 @@
+import { unfold } from '../e2e/unfold';
 import { expect, type Browser, type Page } from '@playwright/test';
 
 // Shared helpers for the journey files. Real browser -> real API -> real PostgreSQL; synthetic users only.
@@ -92,12 +93,13 @@ export async function confirmedEpisode(browser: Browser, code: string, link: str
 export async function packInForce(browser: Browser, programme: string, code: string) {
   await approvedRule(browser, code);
   const steward = await asUser(browser, 'progsteward.synthetic', '/reports/programme-definitions');
+  await unfold(steward, 'Draft a programme pack');
   await field(steward, 'Version label').fill(`${programme}-${RUN}`);
   await field(steward, 'Case policy').selectOption({ label: `${code} (ICD-10-WHO 2019)` });
   await field(steward, 'Task workflow').selectOption({ label: 'pack-seed-flow v1' });
   await field(steward, 'Report policy reference').fill(`report-policy:${programme}`);
   await field(steward, 'Sample cases').fill(`f1, Same condition, ICD-10-WHO, 2019, ${code}, 1, yes, yes\nf2, Other condition, ICD-10-WHO, 2019, ZZ9, , no,`);
-  await steward.getByLabel('Programme', { exact: true }).first().fill(programme);
+  await steward.getByLabel('Programme', { exact: true }).last().fill(programme);
   await press(steward, 'Save the draft');
   await expect(steward).toHaveURL(RECORD);
   await press(steward, 'Run the sample cases');

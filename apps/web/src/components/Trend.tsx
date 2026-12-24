@@ -8,7 +8,7 @@ export interface TrendPoint { month: string; value: number | null; status: strin
 export const monthName = (m: string, lang: string, style: 'short' | 'long' = 'short') => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(loc(lang), { month: style, year: 'numeric', timeZone: 'UTC' });
 
 /** One measure by month: a single series, so no legend. The line above always reads one month out; arrow keys and pointer choose it. */
-export function Trend({ trend, name }: { trend: TrendPoint[]; name: string }) {
+export function Trend({ trend, name, unit = '' }: { trend: TrendPoint[]; name: string; /** Written after the number, for example " %". */ unit?: string }) {
   const { t, lang } = useSession();
   const [picked, setPicked] = useState<number | null>(null);
   const at = Math.min(picked ?? trend.length - 1, trend.length - 1);
@@ -27,9 +27,9 @@ export function Trend({ trend, name }: { trend: TrendPoint[]; name: string }) {
   return (
     <figure className="trend">
       <figcaption>{name}</figcaption>
-      <p className="trend-read" aria-live="polite">{cell.status === 'OK' ? <strong>{(cell.value ?? 0).toLocaleString(loc(lang))}</strong> : <span>{t(`dashs.${cell.status}` as Key)}</span>} <span className="muted">{monthName(cell.month, lang)}</span></p>
+      <p className="trend-read" aria-live="polite">{cell.status === 'OK' ? <strong>{(cell.value ?? 0).toLocaleString(loc(lang))}{unit}</strong> : <span>{t(`dashs.${cell.status}` as Key)}</span>} <span className="muted">{monthName(cell.month, lang)}</span></p>
       <div className="trend-plot" role="group" tabIndex={0} aria-label={t('dashx.trendLabel', { name })} onKeyDown={onKeyDown} onPointerMove={onPointer} onPointerDown={onPointer} onPointerLeave={() => setPicked(null)}>
-        <span className="trend-max" aria-hidden="true">{max > 0 ? max.toLocaleString(loc(lang)) : ''}</span>
+        <span className="trend-max" aria-hidden="true">{max > 0 ? `${max.toLocaleString(loc(lang))}${unit}` : ''}</span>
         <div className="trend-bars" aria-hidden="true">
           {trend.map((p, i) => (
             <span key={p.month} className={`trend-slot${i === at && picked !== null ? ' on' : ''}`}>

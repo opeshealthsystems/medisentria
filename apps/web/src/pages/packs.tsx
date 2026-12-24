@@ -10,7 +10,8 @@ import { parseLines } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
-import { today } from '../format';
+import { AreaStrip, BarList, Charts, Entry, Facts, useAreaReport } from '../components/AreaBoard';
+import { conditionText, dayText, refText, today } from '../format';
 
 interface Fixture { fixtureId: string; label: string; codeSystem: string; codeVersion: string; conditionCode: string; hoursToNotify: number | null; expectMatch: boolean; expectOnTime: boolean | null; passed: boolean | null }
 interface RunSummary { runId: string; total: number; failed: number; passed: boolean; at: string }
@@ -34,13 +35,28 @@ const P = '/reports/programme-definitions';
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const sTone = (s: string) => (s === 'ACTIVE' ? 'success' : s === 'RETIRED' ? 'neutral' : s === 'DRAFT' ? 'info' : 'warning') as 'success' | 'neutral' | 'info' | 'warning';
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`pks.${s}` as Key)} tone={sTone(s)} />; }
+/** "yellow-fever" as "Yellow fever", "hiv" as "HIV". */
+const programme = (ref: string) => (/^[a-z][a-z-]*$/.test(ref) ? ref.length <= 3 ? ref.toUpperCase() : ref[0].toUpperCase() + ref.slice(1).replaceAll('-', ' ') : ref);
 const yn = (v: boolean | null, t: (k: Key) => string) => (v === null ? '—' : v ? t('pkYes') : t('pkNo'));
 
+const STEPS = ['DRAFT', 'FIXTURES_PASSED', 'CLINICALLY_SIGNED', 'AUTHORITY_APPROVED', 'ACTIVE', 'RETIRED'] as const;
+/** Where the definitions stand on their way to being in force, and what is in force now. */
+function PackCharts({ x }: { x: Rep }) {
+  const { t, lang } = useSession();
+  return (
+    <Charts>
+      <BarList title={t('vizPackSteps')} bars={STEPS.map((s) => ({ key: s, label: t(`pks.${s}` as Key), value: x.byState?.[s] ?? 0, tone: s === 'ACTIVE' ? 'good' as const : s === 'RETIRED' ? undefined : 'wait' as const }))} />
+      <figure className="bars"><figcaption>{t('pkActiveHdr')}</figcaption>{(x.active ?? []).length === 0 ? <p className="muted">{t('pkNone')}</p> : <ul>{x.active.slice(0, 8).map((a) => <li key={a.packId}><span className="bars-label"><Link to={paths.record('reportsProgrammeDefinitions', a.packId)}>{programme(a.programmeRef)} {a.versionLabel}</Link></span><span className="bars-word">{dayText(a.effectiveFrom, lang)}</span></li>)}</ul>}</figure>
+    </Charts>
+  );
+}
+
 export function PacksWorkspace() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const packs = usePagedList<Pack>(P);
+  const packs = usePagedList<Pack>(P, 25);
+  const report = useAreaReport<Rep>('reportsProgrammeDefinitions');
   const refs = useLoad(() => (can('reports.programme-definitions.draft') ? api<Refs>('GET', `${P}/references`) : Promise.resolve(null as Refs | null)));
   const draft = useAction(); const look = useAction();
   const [f, setF] = useState({ programmeRef: '', versionLabel: '', environment: 'SYNTHETIC', casePolicyId: '', workflowDefId: '', formId: '', valueSetReleaseId: '', reportPolicyRef: '', fixtures: '' });
@@ -58,9 +74,24 @@ export function PacksWorkspace() {
   const opts = (xs: RefItem[] | undefined) => (xs ?? []).map((x) => <option key={x.id} value={x.id}>{x.label}</option>);
   return (
     <Page areaKey="reportsProgrammeDefinitions" kind="workspace" title={t('nav.reportsProgrammeDefinitions')} description={t('desc.reportsProgrammeDefinitions')}>
-      <Notice kind="info" role="note">{t('pkNote')}</Notice>
+      <AreaStrip areaKey="reportsProgrammeDefinitions" report={report} />
+      {report.data && !report.error && <PackCharts x={report.data} />}
+      <Section title={t('pkPacks')}>
+        <Async load={packs}>{(rows) => rows.length === 0 ? <p className="muted">{t('pkNone')}</p> : (
+          <Table paged caption={t('pkPacks')} head={[t('pkProgramme'), t('pkVersion'), t('pkEnv'), t('status'), t('pkInForceFrom'), t('actions')]}
+            rows={rows.map((x) => [<strong key="p">{programme(x.programmeRef)}</strong>, x.versionLabel, t(`pke.${x.environment}` as Key), <State key="s" s={x.state} />, dayText(x.effectiveFrom, lang), <Link key={x.packId} className="btn small" to={paths.record('reportsProgrammeDefinitions', x.packId)}>{t('openRecord')}</Link>])} />
+        )}</Async><Pager list={packs} count={packs.data?.length ?? 0} />
+      </Section>
+      <Section title={t('pkAtDate')}>
+        <p className="muted">{t('pkKeeps')}</p>
+        <Form busy={look.busy} submitLabel={t('pkLookup')} onSubmit={doLook}>
+          <Field label={t('pkProgramme')}>{(id) => <input id={id} value={q.programmeRef} onChange={(e) => setQ({ ...q, programmeRef: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
+          <Field label={t('pkDate')}>{(id) => <input id={id} type="date" value={q.date} onChange={(e) => setQ({ ...q, date: e.target.value })} required />}</Field>
+        </Form>{look.status}
+        {found && <Notice kind="info" role="status">{found.pack ? t('pkInForce', { programme: found.pack.programmeRef, version: found.pack.versionLabel, date: found.date }) : t('pkNoPack')}</Notice>}
+      </Section>
       {can('reports.programme-definitions.draft') && (
-        <Section title={t('pkDraft')}>
+        <Entry title={t('pkDraft')}>
           <Async load={refs}>{(r) => (
             <Form busy={draft.busy} submitLabel={t('pkDraftDo')} onSubmit={doDraft}>
               <Field label={t('pkProgramme')}>{(id) => <input id={id} value={f.programmeRef} onChange={(e) => setF({ ...f, programmeRef: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
@@ -73,21 +104,8 @@ export function PacksWorkspace() {
               <Field label={t('pkReportPolicy')}>{(id) => <input id={id} value={f.reportPolicyRef} onChange={(e) => setF({ ...f, reportPolicyRef: e.target.value })} required />}</Field>
               <Field label={t('pkFixtures')} hint={t('pkFixturesHelp')}>{(id) => <textarea id={id} rows={5} value={f.fixtures} onChange={(e) => setF({ ...f, fixtures: e.target.value })} required />}</Field>
             </Form>)}</Async>{draft.status}
-        </Section>)}
-      <Section title={t('pkPacks')}>
-        <Async load={packs}>{(rows) => rows.length === 0 ? <p className="muted">{t('pkNone')}</p> : (
-          <Table paged caption={t('pkPacks')} head={[t('pkProgramme'), t('pkVersion'), t('pkEnv'), t('status'), t('pkInForceFrom'), t('actions')]}
-            rows={rows.map((x) => [x.programmeRef, x.versionLabel, t(`pke.${x.environment}` as Key), <State key="s" s={x.state} />, x.effectiveFrom ?? '—', <Link key={x.packId} className="btn small" to={paths.record('reportsProgrammeDefinitions', x.packId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={packs} count={packs.data?.length ?? 0} />
-      </Section>
-      <Section title={t('pkAtDate')}>
-        <p className="muted">{t('pkKeeps')}</p>
-        <Form busy={look.busy} submitLabel={t('pkLookup')} onSubmit={doLook}>
-          <Field label={t('pkProgramme')}>{(id) => <input id={id} value={q.programmeRef} onChange={(e) => setQ({ ...q, programmeRef: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
-          <Field label={t('pkDate')}>{(id) => <input id={id} type="date" value={q.date} onChange={(e) => setQ({ ...q, date: e.target.value })} required />}</Field>
-        </Form>{look.status}
-        {found && <Notice kind="info" role="status">{found.pack ? t('pkInForce', { programme: found.pack.programmeRef, version: found.pack.versionLabel, date: found.date }) : t('pkNoPack')}</Notice>}
-      </Section>
+        </Entry>)}
+      <Notice kind="info" role="note">{t('pkNote')}</Notice>
     </Page>
   );
 }
@@ -106,24 +124,16 @@ export function PacksRecordPage({ id }: { id?: string }) {
   const go = async (path: string, body: unknown) => { const r = await step.run(() => api<Pack>('POST', `${base}/${path}`, body)); if (r) { key.done(); setCur(r); } };
   const run = () => go('fixture-runs', { runId: key.forContent({ id, n: (v?.history ?? []).length ?? 0, runs: v?.run?.runId ?? '' }) });
   return (
-    <Page areaKey="reportsProgrammeDefinitions" kind="record" title={t('recordTitle', { area: t('nav.reportsProgrammeDefinitions') })} recordLabel={v ? `${v.programmeRef} ${v.versionLabel}` : undefined}>
+    <Page areaKey="reportsProgrammeDefinitions" kind="record" title={t('recordTitle', { area: t('nav.reportsProgrammeDefinitions') })} recordLabel={v ? `${programme(v.programmeRef)} ${v.versionLabel}` : undefined}>
       <Async load={pk}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.programmeRef} · ${v.versionLabel}`}>
+        <Section title={`${programme(v.programmeRef)} · ${v.versionLabel}`}>
           {v.run && !v.run?.passed && <Notice kind="error" role="alert">{t('pkRunFail', { n: v.run?.failed, m: v.run?.total })}</Notice>}
           {v.run && v.run?.passed && <Notice kind="success" role="status">{t('pkRunPass')}</Notice>}
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><State s={v.state} /></dd><dt>{t('pkEnv')}</dt><dd>{t(`pke.${v.environment}` as Key)}</dd>
-            <dt>{t('pkPolicy')}</dt><dd>{v.diseaseCode} ({v.codeSystem} {v.codeVersion}, {v.notifyWithinHours} h)</dd>
-            <dt>{t('pkWorkflow')}</dt><dd>{v.workflowKey} v{v.workflowVersion}</dd>
-            <dt>{t('pkForm')}</dt><dd>{v.formKey ? `${v.formKey} v${v.formVersion}` : '—'}</dd>
-            <dt>{t('pkValueSet')}</dt><dd>{v.valueSetSystem ? `${v.valueSetSystem} ${v.valueSetVersion}` : '—'}</dd>
-            <dt>{t('pkReportPolicy')}</dt><dd>{v.reportPolicyRef}</dd>
-            <dt>{t('pkAuthor')}</dt><dd>{v.authoredBy}</dd><dt>{t('pkClinical')}</dt><dd>{v.clinicalSigner ?? '—'}</dd><dt>{t('pkAuthority')}</dt><dd>{v.authorityApprover ?? '—'}</dd>
-            <dt>{t('grantApproval')}</dt><dd>{v.approvalRef ?? '—'}</dd>
-            <dt>{t('pkInForceFrom')}</dt><dd>{v.effectiveFrom ?? '—'}</dd><dt>{t('pkInForceUntil')}</dt><dd>{v.effectiveTo ?? '—'}</dd>
-          </dl>
-          <div className="row-actions" aria-live="polite">
+          <Facts items={[{ label: t('status'), value: <State s={v.state} /> }, { label: t('pkEnv'), value: t(`pke.${v.environment}` as Key) }, { label: t('pkPolicy'), value: `${conditionText(v.diseaseCode, lang)} · ${v.notifyWithinHours} h` }, { label: t('pkWorkflow'), value: `${v.workflowKey} v${v.workflowVersion}` },
+            { label: t('pkForm'), value: v.formKey ? `${v.formKey} v${v.formVersion}` : '—' }, { label: t('pkValueSet'), value: v.valueSetSystem ? `${v.valueSetSystem} ${v.valueSetVersion}` : '—' }, { label: t('pkReportPolicy'), value: refText(v.reportPolicyRef) }, { label: t('pkInForceFrom'), value: dayText(v.effectiveFrom, lang) }, { label: t('pkInForceUntil'), value: dayText(v.effectiveTo, lang) },
+            { label: t('pkAuthor'), value: v.authoredBy }, { label: t('pkClinical'), value: v.clinicalSigner ?? '—' }, { label: t('pkAuthority'), value: v.authorityApprover ?? '—' }, { label: t('grantApproval'), value: v.approvalRef ?? '—' }]} />
+          <div className="next-step" aria-live="polite">
             {v.state === 'DRAFT' && can('reports.programme-definitions.fixtures') && <button className="btn small" disabled={step.busy} onClick={run}>{t('pkRunDo')}</button>}
             {['FIXTURES_PASSED', 'CLINICALLY_SIGNED', 'AUTHORITY_APPROVED', 'ACTIVE'].includes(v.state) && (
               (v.state === 'FIXTURES_PASSED' && can('reports.programme-definitions.sign')) || (v.state === 'CLINICALLY_SIGNED' && can('reports.programme-definitions.approve'))
@@ -142,7 +152,7 @@ export function PacksRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('pkSamples')}>
           <Table caption={t('pkSamples')} head={[t('pkLabel'), t('pkCondition'), t('pkHours'), t('pkExpectMatch'), t('pkExpectOnTime'), t('pkResult')]}
-            rows={(v.fixtures ?? []).map((x) => [x.label, `${x.conditionCode} (${x.codeSystem} ${x.codeVersion})`, x.hoursToNotify === null ? '—' : String(x.hoursToNotify), yn(x.expectMatch, t), yn(x.expectOnTime, t),
+            rows={(v.fixtures ?? []).map((x) => [x.label, conditionText(x.conditionCode, lang), x.hoursToNotify === null ? '—' : String(x.hoursToNotify), yn(x.expectMatch, t), yn(x.expectOnTime, t),
               x.passed === null ? '—' : <StatusBadge key="r" text={x.passed ? t('pkPass') : t('pkFail')} tone={x.passed ? 'success' : 'danger'} />])} />
         </Section>
         <Section title={t('pkHistory')}>
@@ -160,18 +170,19 @@ export function PacksReports() {
   return (
     <Page areaKey="reportsProgrammeDefinitions" kind="reports" title={t('reportsTitle', { area: t('nav.reportsProgrammeDefinitions') })}>
       <Async load={r}>{(x) => (<>
+        <PackCharts x={x} />
         <Section title={t('pkSummary')}>
           <Table caption={t('pkSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('pkTotal'), String(x.packs)], ...Object.entries(x.byState ?? {}).map(([s, n]) => [t(`pks.${s}` as Key), String(n)]), [t('pkRuns'), String(x.fixtureRuns)], [t('pkFailedRuns'), String(x.failedFixtureRuns)]]} />
         </Section>
         <Section title={t('pkActiveHdr')}>
           {(x.active ?? []).length === 0 ? <p className="muted">{t('pkNone')}</p> : (
             <Table caption={t('pkActiveHdr')} head={[t('pkProgramme'), t('pkVersion'), t('pkEnv'), t('pkInForceFrom')]}
-              rows={(x.active ?? []).map((a) => [a.programmeRef, a.versionLabel, t(`pke.${a.environment}` as Key), a.effectiveFrom])} />)}
+              rows={(x.active ?? []).map((a) => [programme(a.programmeRef), a.versionLabel, t(`pke.${a.environment}` as Key), a.effectiveFrom])} />)}
         </Section>
         <Section title={t('pkApprovals')}>
           {(x.approvals ?? []).length === 0 ? <p className="muted">{t('pkNone')}</p> : (
             <Table caption={t('pkApprovals')} head={[t('pkProgramme'), t('pkVersion'), t('pkClinical'), t('pkAuthority'), t('grantApproval')]}
-              rows={(x.approvals ?? []).map((a) => [a.programmeRef, a.versionLabel, a.clinicalSigner, a.authorityApprover ?? '—', a.approvalRef ?? '—'])} />)}
+              rows={(x.approvals ?? []).map((a) => [programme(a.programmeRef), a.versionLabel, a.clinicalSigner, a.authorityApprover ?? '—', a.approvalRef ?? '—'])} />)}
         </Section>
       </>)}</Async>
       {r.data && <ReportExport path={`${P}/report/export`} filename="programme-definitions-report.csv" />}

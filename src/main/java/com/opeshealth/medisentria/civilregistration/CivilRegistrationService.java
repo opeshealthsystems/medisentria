@@ -317,8 +317,8 @@ public class CivilRegistrationService {
             + "='REGISTERED' and not exists(select 1 from civil_notice c where c.tenant_id=n.tenant_id and c.corrects_notice_id=n.notice_id))), max(at) from ("
             + "select r.tenant_id, r.record_id, (select o.outcome from mort_outcome o where o.tenant_id=r.tenant_id and o.record_id=r.record_id order by o.seq desc limit 1) cur,"
             + " (select o.occurred_at from mort_outcome o where o.tenant_id=r.tenant_id and o.record_id=r.record_id order by o.seq desc limit 1) at"
-            + " from mort_record r join disease_episode e on e.tenant_id=r.tenant_id and e.episode_id=r.episode_id where r.tenant_id=? and " + MortalityService.EPISODE_FACILITY + " = any(?::uuid[])) r where cur='DIED'",
-            (rs, i) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getTimestamp(3) }, t, fac);
+            + " from mort_record r join disease_episode e on e.tenant_id=r.tenant_id and e.episode_id=r.episode_id where r.tenant_id=? and " + MortalityService.EPISODE_NEAR + " and " + MortalityService.EPISODE_FACILITY + " = any(?::uuid[])) r where cur='DIED'",
+            (rs, i) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getTimestamp(3) }, t, t, fac, fac);
         long notices = (long) nt[2], deaths = (long) dt[0];
         if (notices == 0 && deaths == 0) return new FacilityFigures(null, null, null, null);
         java.sql.Timestamp a = (java.sql.Timestamp) nt[3], b = (java.sql.Timestamp) dt[2];

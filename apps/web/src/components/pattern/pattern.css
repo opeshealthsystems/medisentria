@@ -126,7 +126,7 @@
 /* ===== My work (the pattern's home screen) ===== */
 .mw { display: flex; flex-direction: column; min-width: 0; }
 .mw-gap { margin-top: var(--mc-s4); }
-.mw-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--mc-s2) var(--mc-s4); margin-bottom: var(--mc-s3); }
+.mw-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--mc-s2) var(--mc-s4); margin-bottom: var(--mc-s3); }
 .mw-head > div:first-child { display: flex; align-items: center; gap: var(--mc-s1); flex: 1 1 14rem; min-width: 0; }
 .mw-head .mc-h1 { font-size: 1.375rem; line-height: 1.75rem; }
 .mw-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mc-s2) var(--mc-s3); }
@@ -148,12 +148,19 @@
 .mw-chip:hover { background: var(--mc-selected-bg); }
 .mw-chip[aria-selected='true'], .mw-chip[aria-pressed='true'] { background: var(--mc-navy); border-color: var(--mc-navy); color: #fff; }
 .mw-chip-n { font-variant-numeric: tabular-nums; }
+.mw-table td .mw-ref { display: block; font-size: .875rem; color: var(--mc-muted); overflow-wrap: anywhere; }
+.mw-icon-btn { width: 44px; padding: 0; justify-content: center; }
+@media (min-width: 1280px) {
+  .mw-tools { flex-wrap: nowrap; } .mw-kpis--tight { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+  .mw-kpis--tight .mw-dot { display: none; } .mw-kpis--tight .mw-kpi { grid-template-columns: minmax(0, 1fr); align-items: start; } .mw-kpis--tight .mw-kpi-body { grid-column: 1; justify-content: space-between; height: 100%; } .mw-kpis--tight .mw-kpi-go { display: none; }
+  .mw-kpis--tight .mw-kpi-body > span:first-child { hyphens: auto; overflow-wrap: break-word; }
+}
 .mw-skel-rows { display: grid; gap: var(--mc-s2); }
 .mw-table { width: 100%; border-collapse: separate; border-spacing: 0 8px; }
 .mw-table th { background: transparent; border: 0; text-align: left; font-size: .875rem; font-weight: 700; color: var(--mc-navy); padding: 0 var(--mc-s3); white-space: nowrap; }
-.mw-table td { font-size: 1rem; background: var(--mc-surface); padding: var(--mc-s3) 10px; border-top: 1.5px solid var(--mc-navy); border-bottom: 1.5px solid var(--mc-navy); vertical-align: middle; min-width: 0; overflow-wrap: anywhere; }
-.mw-table td:first-child { border-left: 1.5px solid var(--mc-navy); border-radius: var(--mc-r-card) 0 0 var(--mc-r-card); }
-.mw-table td:last-child { border-right: 1.5px solid var(--mc-navy); border-radius: 0 var(--mc-r-card) var(--mc-r-card) 0; }
+.mw-table td { font-size: 1rem; background: var(--mc-surface); padding: var(--mc-s3) 10px; border-top: 1px solid var(--mc-border); border-bottom: 1px solid var(--mc-border); vertical-align: middle; min-width: 0; overflow-wrap: anywhere; }
+.mw-table td:first-child { border-left: 1px solid var(--mc-border); border-radius: var(--mc-r-card) 0 0 var(--mc-r-card); }
+.mw-table td:last-child { border-right: 1px solid var(--mc-border); border-radius: 0 var(--mc-r-card) var(--mc-r-card) 0; }
 .mw-table tr.is-urgent td { border-color: var(--mc-danger); border-width: 1px; }
 .mw-mono { font-variant-numeric: tabular-nums; color: var(--mc-muted); white-space: nowrap; font-size: .9375rem; }
 .mw-act { display: flex; flex-wrap: nowrap; gap: var(--mc-s2); align-items: center; }
@@ -178,7 +185,8 @@
   .mw-kpi { grid-template-columns: auto 1fr auto; } .mw-kpi .mw-kpi-body { grid-column: 1 / -1; grid-row: 2; } .mw-kpi .mw-kpi-go { grid-column: 3; grid-row: 1; }
   .mw-table, .mw-table tbody, .mw-table tr, .mw-table td { display: block; } .mw-table thead { position: absolute; left: -9999px; }
   .mw-table { border-spacing: 0; }
-  .mw-table tr { background: var(--mc-surface); border: 1.5px solid var(--mc-navy); border-radius: var(--mc-r-card); margin-bottom: var(--mc-s2); padding: var(--mc-s2); }
+  .mw-what { text-align: right; min-width: 0; }
+  .mw-table tr { background: var(--mc-surface); border: 1px solid var(--mc-border); border-radius: var(--mc-r-card); margin-bottom: var(--mc-s2); padding: var(--mc-s2); }
   .mw-table tr.is-urgent { border: 1px solid var(--mc-danger); }
   .mw-table td, .mw-table td:first-child, .mw-table td:last-child { border: 0; border-radius: 0; padding: var(--mc-s1) var(--mc-s2); display: flex; gap: var(--mc-s3); justify-content: space-between; align-items: center; }
   .mw-table td::before { content: attr(data-label); font-weight: 700; color: var(--mc-navy); font-size: .875rem; flex: none; }

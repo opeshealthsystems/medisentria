@@ -63,3 +63,22 @@ export function codeText(code: string): string {
   const s = code.toLowerCase().replaceAll(/[_-]/g, ' ');
   return s[0].toUpperCase() + s.slice(1);
 }
+
+/** A long technical reference for reading: an identifier inside it is cut to its first eight characters. The whole reference stays in the title of the cell. */
+export function shortRef(ref: string | null | undefined): string {
+  if (!ref) return '—';
+  const s = ref.replace(/([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '$1');
+  return s.length > 32 ? `${s.slice(0, 30)}…` : s;
+}
+/** A receiving route for reading: the built-in test routes are said to be tests, any other reference is shown by its name. */
+const ROUTES: Record<string, [string, string]> = {
+  'mock:ok': ['Test receiver', 'Destinataire de test'], 'mock:accept': ['Test receiver', 'Destinataire de test'], 'mock:fail': ['Test receiver that refuses', 'Destinataire de test qui refuse'], 'mock:down': ['Test receiver that is down', 'Destinataire de test en panne'],
+  'mock:partial': ['Test receiver that keeps part', 'Destinataire de test partiel'], 'mock:conflict': ['Test receiver with a conflict', 'Destinataire de test en conflit'],
+};
+export const recipientText = (ref: string | null | undefined, lang: Lang): string => (ref && ROUTES[ref] ? ROUTES[ref][lang === 'fr' ? 1 : 0] : refText(ref) || '—');
+
+/** "2026-03" as "Mar 2026". */
+export const monthText = (month: string | null | undefined, lang: string): string => (month && /^\d{4}-\d{2}$/.test(month) ? new Date(`${month}-01T00:00:00Z`).toLocaleDateString(loc(lang), { month: 'short', year: 'numeric', timeZone: 'UTC' }) : month || '—');
+export const dayRange = (from: string, to: string, lang: string): string => `${dayText(from, lang)} – ${dayText(to, lang)}`;
+/** The day of a moment, in the reader's own time zone: for lists, where the hour matters less than a line that stays whole. */
+export const dateText = (iso: string | null | undefined, lang: string): string => (iso ? new Date(iso).toLocaleDateString(loc(lang), { day: 'numeric', month: 'short', year: 'numeric' }) : '—');

@@ -6,6 +6,8 @@ import { useLoad } from '../components/useLoad';
 import { ErrorLine, Skeleton, StatusPill } from '../components/pattern/kit';
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
+import { dictionaries } from '../i18n';
+import { refText } from '../format';
 import { HomeFigure, KpiStrip, num, type HomeKpi, calendarDate } from './homeParts';
 import { About } from '../components/ui';
 
@@ -24,8 +26,8 @@ export function MyRecords() {
   const canMaternal = can('programmes.maternal-health.report.read');
 
   const report = useLoad<IdentityReport | null>(() => (canId ? api<IdentityReport>('GET', '/identity/patients/report') : Promise.resolve(null)), [canId]);
-  const people = useLoad<PersonPage | null>(() => (canId ? api<PersonPage>('GET', '/identity/patients/records') : Promise.resolve(null)), [canId]);
-  const child = useLoad<ChildPage | null>(() => (canChild ? api<ChildPage>('GET', '/programmes/child-health/records') : Promise.resolve(null)), [canChild]);
+  const people = useLoad<PersonPage | null>(() => (canId ? api<PersonPage>('GET', '/identity/patients/records?limit=15') : Promise.resolve(null)), [canId]);
+  const child = useLoad<ChildPage | null>(() => (canChild ? api<ChildPage>('GET', '/programmes/child-health/records?limit=1') : Promise.resolve(null)), [canChild]);
   const maternal = useLoad<MaternalReport | null>(() => (canMaternal ? api<MaternalReport>('GET', '/programmes/maternal-health/report') : Promise.resolve(null)), [canMaternal]);
   useEffect(() => { document.title = `${t('nav.myRecords')} · ${t('appName')}`; }, [t]);
 
@@ -50,6 +52,7 @@ export function MyRecords() {
     kpis.push({ key: 'nb', icon: <Baby {...si} />, tone: 'neutral', label: t('mrcKpiNewborn'), value: fig(maternal.data?.unverifiedNewbornLinks, maternal), to: toMaternal });
   }
 
+  const statusWord = (s: string) => (dictionaries[lang] as Record<string, string>)[`pis.${s}`] ?? s;
   const reload = () => { report.reload(); people.reload(); child.reload(); maternal.reload(); };
   const items = Array.isArray(people.data?.items) ? people.data!.items! : [];
   const checks: { key: string; label: string; n: number; to?: string }[] = [];
@@ -71,7 +74,7 @@ export function MyRecords() {
         {toId && <Link className="mc-btn mc-btn--navy" to={toId}><IdCard size={20} aria-hidden="true" focusable="false" />{t('mrcActPeople')}</Link>}
         {toChild && <Link className="mc-btn" to={toChild}><Baby size={20} aria-hidden="true" focusable="false" />{t('mrcActChild')}</Link>}
         {toMaternal && <Link className="mc-btn" to={toMaternal}><HeartPulse size={20} aria-hidden="true" focusable="false" />{t('mrcActMaternal')}</Link>}
-         <button type="button" className="mc-btn" onClick={reload}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
+        <button type="button" className="mc-btn mw-icon-btn" onClick={reload} aria-label={t('mwRefresh')} title={t('mwRefresh')}><RefreshCw size={20} aria-hidden="true" focusable="false" /></button></div>
       </header>
 
       {kpis.length > 0 && <KpiStrip kpis={kpis} label={t('mrcFigures')} />}
@@ -88,12 +91,12 @@ export function MyRecords() {
               <table className="mw-table">
                 <caption className="sr-only">{t('mrcCaption')}</caption>
                 <thead><tr><th scope="col">{t('mrcColPerson')}</th><th scope="col">{t('mrcColBirth')}</th><th scope="col">{t('mrcColSource')}</th><th scope="col">{t('mwColStatus')}</th><th scope="col">{t('mwColAction')}</th></tr></thead>
-                <tbody>{items.slice(0, 10).map((p) => (
+                <tbody>{items.slice(0, 15).map((p) => (
                   <tr key={p.recordId}>
                     <td data-label={t('mrcColPerson')}><strong>{p.givenName} {p.familyName}</strong></td>
                     <td data-label={t('mrcColBirth')}>{calendarDate(p.birthDate, lang)}</td>
-                    <td data-label={t('mrcColSource')} className="mw-mono">{p.sourceNamespace}</td>
-                    <td data-label={t('mwColStatus')}><StatusPill tone="neutral">{p.status}</StatusPill></td>
+                    <td data-label={t('mrcColSource')} className="mw-mono" title={p.sourceNamespace}>{refText(p.sourceNamespace)}</td>
+                    <td data-label={t('mwColStatus')}><StatusPill tone={p.status === 'LINKED' || p.status === 'MERGED' ? 'success' : p.status === 'REVIEW' ? 'warning' : 'neutral'}>{statusWord(p.status)}</StatusPill></td>
                     <td data-label={t('mwColAction')}><Link className="mc-btn mc-btn--navy" to={paths.record('identityPatients', p.recordId)}>{t('mrcOpenRecord')}</Link></td>
                   </tr>
                 ))}</tbody>

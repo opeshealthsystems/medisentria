@@ -34,6 +34,9 @@ describe('home cards', () => {
     expect(readFigure({ rounds: [{ administered: 5 }, {}] }, 'total:rounds.administered')).toBeNull();
     expect(readFigure({ exceptions: [] }, 'count:exceptions')).toBe(0);
     expect(readFigure({}, 'count:exceptions')).toBeNull();
+    expect(readFigure({ byState: { DRAFT: 2 } }, 'map:byState.DRAFT')).toBe(2);
+    expect(readFigure({ byState: { DRAFT: 2 } }, 'map:byState.ACTIVE')).toBe(0); // counted, and none
+    expect(readFigure({}, 'map:byState.ACTIVE')).toBeNull(); // not counted: a word, not zero
     for (const r of [null, undefined, {}, [], { open: null }, { open: '' }]) expect(readFigure(r, 'open')).toBeNull();
   });
 });

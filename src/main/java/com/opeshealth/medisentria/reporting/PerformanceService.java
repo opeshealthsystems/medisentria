@@ -28,7 +28,9 @@ public class PerformanceService {
     public static final Gate.Requirement VERIFY = Gate.Requirement.of(Set.of("district_officer"), PURPOSE, false);
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("facility_admin", "district_officer", "analyst"), PURPOSE, false);
 
-    public record Facility(UUID facilityRef, String officialCode) {}
+    public record Facility(UUID facilityRef, String officialCode, String facilityName) {
+        Facility(UUID facilityRef, String officialCode) { this(facilityRef, officialCode, null); }
+    }
     public record Receipt(UUID receiptId, String reportRef, int reportedCases, String quality, Instant receivedAt, boolean onTime, Boolean zeroConfirmed, Integer statedRecords, Integer receivedRecords, int revisions) {
         /** Fewer records arrived than the sender says the report holds. */
         public boolean isShortened() { return statedRecords != null && receivedRecords != null && receivedRecords < statedRecords; }
@@ -36,7 +38,7 @@ public class PerformanceService {
     /** What a report says. The two record counts are optional and go together: what the sender states, and what arrived. */
     public record ReceiptCommand(String reportRef, int reportedCases, String quality, boolean zeroConfirmed, Integer statedRecords, Integer receivedRecords) {}
     public record TaskView(UUID taskId, UUID obligationId, String reasonCode, String assignedTo, String state, String createdBy, String explanation) {}
-    public record ObligationView(UUID obligationId, UUID facilityRef, String officialCode, String period, int expected, Instant dueAt, boolean eligible, List<Receipt> receipts, String status, List<TaskView> tasks, boolean unusual, Long usualCases) {}
+    public record ObligationView(UUID obligationId, UUID facilityRef, String officialCode, String period, int expected, Instant dueAt, boolean eligible, List<Receipt> receipts, String status, List<TaskView> tasks, boolean unusual, Long usualCases, String facilityName) {}
     public record Row(UUID facilityRef, String officialCode, int expected, int received, String completenessPercent, int onTime, String timelinessPercent, Long casesReported, String status, long openTasks, boolean unusual, String month) {
         /** A row of a report on one month needs no month of its own. */
         public Row(UUID facilityRef, String officialCode, int expected, int received, String completenessPercent, int onTime, String timelinessPercent, Long casesReported, String status, long openTasks, boolean unusual) {
@@ -44,6 +46,11 @@ public class PerformanceService {
         }
     }
     public record Report(String period, List<Row> rows, long facilitiesNoReport, long excludedIneligible, String overallCompletenessPercent) {}
+
+    /** The name a facility is published under for citizens, else its official code; null for an unknown facility. */
+    public static String facilityName(String tenant, String ref) {
+        return "coalesce((select nm.name from mh_centre nm where nm.tenant_id=" + tenant + " and nm.facility_id=" + ref + " order by nm.seq desc limit 1),(select fs.official_code from facility_submission fs where fs.tenant_id=" + tenant + " and fs.facility_ref=" + ref + " order by fs.revision desc limit 1))";
+    }
 
     private final JdbcTemplate db;
     private final Gate gate;
@@ -56,8 +63,8 @@ public class PerformanceService {
     @Transactional(readOnly = true)
     public List<Facility> eligibleFacilities(Principal p) {
         gate.require(p, "PERFORMANCE_FACILITIES", REGISTER);
-        return db.query("select s.facility_ref,s.official_code from facility_submission s where s.tenant_id=? and s.revision=(select max(x.revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref) and " + FAC_ACTIVE + " order by s.official_code",
-            (rs, i) -> new Facility(rs.getObject(1, UUID.class), rs.getString(2)), p.scope().tenantId());
+        return db.query("select s.facility_ref,s.official_code," + facilityName("s.tenant_id", "s.facility_ref") + " from facility_submission s where s.tenant_id=? and s.revision=(select max(x.revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref) and " + FAC_ACTIVE + " order by s.official_code",
+            (rs, i) -> new Facility(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3)), p.scope().tenantId());
     }
     private boolean eligible(UUID tenant, UUID facility, String period) {
         return db.queryForObject("select count(*) from facility_submission s where s.tenant_id=? and s.facility_ref=? and s.revision=(select max(x.revision) from facility_submission x where x.tenant_id=s.tenant_id and x.facility_ref=s.facility_ref) and " + OWES, Long.class, tenant, facility, endOf(period)) > 0;
@@ -241,7 +248,63 @@ public class PerformanceService {
     @Transactional(readOnly = true)
     public Keyset.Page<ObligationView> listPage(Principal p, ListFilter filter, String cursor, Integer limit) {
         gate.require(p, "PERFORMANCE_LIST", READ);
-        return Keyset.filteredIds(db, "perf_obligation", "obligation_id", "created_at", "due_at", p.scope().tenantId(), filter, cursor, limit, id -> view(p, id), v -> filter.keep(v.status(), v.officialCode(), v.period()));
+        // The status is decided here exactly as assemble() decides it, so a page costs one page however many obligations there are.
+        String got = "(select count(*) from perf_receipt g where g.tenant_id=perf_obligation.tenant_id and g.obligation_id=perf_obligation.obligation_id)";
+        String poor = "exists(select 1 from perf_receipt_now g where g.tenant_id=perf_obligation.tenant_id and g.obligation_id=perf_obligation.obligation_id and (g.quality='INCOMPLETE' or g.received_at>perf_obligation.due_at))";
+        Keyset.Where w = Keyset.Where.start();
+        if (filter.status() != null) w = w.and(switch (filter.status()) {
+            case "NO_REPORT_RECEIVED" -> got + "=0 and perf_obligation.due_at<=clock_timestamp()";
+            case "NOT_YET_DUE" -> got + "=0 and perf_obligation.due_at>clock_timestamp()";
+            case "INCOMPLETE" -> got + ">0 and " + got + "<perf_obligation.expected_count";
+            case "COMPLETE_BUT_LATE_OR_POOR" -> got + ">=perf_obligation.expected_count and " + poor;
+            case "ON_TRACK" -> got + ">=perf_obligation.expected_count and not " + poor;
+            default -> "false";
+        });
+        if (filter.search() != null) w = w.and("(position(? in perf_obligation.period)>0 or perf_obligation.facility_ref in (select fs.facility_ref from facility_submission fs where fs.tenant_id=? and position(? in lower(" + facilityName("fs.tenant_id", "fs.facility_ref") + "||' '||fs.official_code))>0))",
+            filter.search(), p.scope().tenantId(), filter.search());
+        return Keyset.filteredIds(db, "perf_obligation", "obligation_id", "created_at", "perf_obligation.due_at", p.scope().tenantId(), filter, w, cursor, limit, id -> view(p, id));
+    }
+
+    /** One month of all facilities together; facilities: how many owed reports, noReport: how many sent nothing although the day has passed. */
+    public record MonthFigures(String month, long facilities, long expected, long received, long onTime, long noReport) {}
+    public record PlaceMonth(String month, long expected, long received, boolean due) {}
+    /** One facility over the period. */
+    public record Place(UUID facilityRef, String officialCode, String facilityName, String completenessPercent, long noReport, List<PlaceMonth> months) {}
+    /** Counted in the database: a few hundred figures however many facilities and reports there are. The places are those furthest behind; placesTotal says how many there are in all. */
+    public record Overview(String from, String to, String completenessPercent, String timelinessPercent, long expected, long received, long noReport, long openTasks, List<MonthFigures> months, List<Place> places, long placesTotal) {}
+    static final int PLACES = 15;
+
+    /** The dashboard of the reporting work: the same rules and figures as report(), for the last twelve months unless a period is given. */
+    @Transactional(readOnly = true)
+    public Overview overview(Principal p, String first, String last) {
+        gate.require(p, "PERFORMANCE_REPORT", READ);
+        String to = Months.optional(last, "periodEnd"), from = Months.optional(first, "period");
+        if (to == null) to = from != null ? from : YearMonth.now(java.time.ZoneId.of(com.opeshealth.medisentria.foundation.settings.CountryProfile.current().timezone())).toString();
+        if (from == null) from = YearMonth.parse(to).minusMonths(11).toString();
+        Months.range(from, to);
+        UUID t = p.scope().tenantId();
+        String owed = "with o as (select o.obligation_id,o.facility_ref,o.period,o.expected_count,o.due_at from perf_obligation o where o.tenant_id=? and o.period>=? and o.period<=? and " + OBLIGATION_OWED + "),"
+            + " g as (select r.obligation_id,count(*) as got,count(*) filter (where r.received_at<=o.due_at) as in_time from o join perf_receipt r on r.tenant_id=? and r.obligation_id=o.obligation_id group by 1),"
+            + " x as (select o.*,coalesce(g.got,0) as got,coalesce(g.in_time,0) as in_time,o.due_at<=clock_timestamp() as due from o left join g on g.obligation_id=o.obligation_id) ";
+        List<MonthFigures> months = db.query(owed + "select period,count(distinct facility_ref),sum(expected_count),sum(got),sum(in_time),count(*) filter (where got=0 and due) from x group by period order by period",
+            (rs, i) -> new MonthFigures(rs.getString(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)), t, from, to, t);
+        Map<UUID, List<PlaceMonth>> cells = new LinkedHashMap<>();
+        Map<UUID, String[]> named = new HashMap<>(); long[] total = new long[1];
+        db.query(owed + ", w as (select facility_ref,sum(got) filter (where due)::numeric/nullif(sum(expected_count) filter (where due),0) as share,count(*) over () as places from x group by facility_ref order by share nulls last,facility_ref limit " + PLACES + ")"
+            + " select x.facility_ref,x.period,sum(x.expected_count),sum(x.got),bool_and(x.due),w.places,(select fs.official_code from facility_submission fs where fs.tenant_id=? and fs.facility_ref=x.facility_ref order by fs.revision desc limit 1),(select nm.name from mh_centre nm where nm.tenant_id=? and nm.facility_id=x.facility_ref order by nm.seq desc limit 1)"
+            + " from x join w on w.facility_ref=x.facility_ref group by x.facility_ref,x.period,w.share,w.places order by w.share nulls last,x.facility_ref,x.period", rs -> {
+                UUID f = rs.getObject(1, UUID.class); total[0] = rs.getLong(6);
+                named.putIfAbsent(f, new String[] { rs.getString(7), rs.getString(8) == null ? rs.getString(7) : rs.getString(8) });
+                cells.computeIfAbsent(f, k -> new ArrayList<>()).add(new PlaceMonth(rs.getString(2), rs.getLong(3), rs.getLong(4), rs.getBoolean(5)));
+            }, t, from, to, t, t, t);
+        List<Place> places = cells.entrySet().stream().map(e -> {
+            long due = e.getValue().stream().filter(PlaceMonth::due).mapToLong(PlaceMonth::expected).sum(), got = e.getValue().stream().filter(PlaceMonth::due).mapToLong(PlaceMonth::received).sum();
+            return new Place(e.getKey(), named.get(e.getKey())[0], named.get(e.getKey())[1], due == 0 ? null : pct(got, due), e.getValue().stream().filter(m -> m.due() && m.received() == 0).count(), e.getValue());
+        }).toList();
+        long expected = months.stream().mapToLong(MonthFigures::expected).sum(), received = months.stream().mapToLong(MonthFigures::received).sum(), inTime = months.stream().mapToLong(MonthFigures::onTime).sum();
+        long tasks = db.queryForObject("select count(*) from perf_task k join perf_obligation o on o.tenant_id=k.tenant_id and o.obligation_id=k.obligation_id where k.tenant_id=? and o.period>=? and o.period<=? and " + OBLIGATION_OWED
+            + " and coalesce((select e.state from perf_task_event e where e.tenant_id=k.tenant_id and e.task_id=k.task_id order by e.seq desc limit 1),'OPEN')<>'VERIFIED'", Long.class, t, from, to);
+        return new Overview(from, to, expected == 0 ? null : pct(received, expected), received == 0 ? null : pct(inTime, received), expected, received, months.stream().mapToLong(MonthFigures::noReport).sum(), tasks, months, places, total[0]);
     }
 
     private ObligationView view(Principal p, UUID id) {
@@ -256,11 +319,11 @@ public class PerformanceService {
             var tv = db.query("select reason_code,created_by from perf_task where tenant_id=? and task_id=?", (rs, i) -> new String[] { rs.getString(1), rs.getString(2) }, p.scope().tenantId(), t).getFirst();
             return new TaskView(t, id, tv[0], r.assignee(), r.state(), tv[1], r.explanation());
         }).toList();
-        return assemble(new Facts(id, fac, code.isEmpty() ? null : code.getFirst(), (String) h.getFirst()[1], expected, due, eligible(p.scope().tenantId(), fac, (String) h.getFirst()[1]), rec, tasks, usualCases(p.scope().tenantId(), fac, (String) h.getFirst()[1])),
+        return assemble(new Facts(id, fac, code.isEmpty() ? null : code.getFirst(), (String) h.getFirst()[1], expected, due, eligible(p.scope().tenantId(), fac, (String) h.getFirst()[1]), rec, tasks, usualCases(p.scope().tenantId(), fac, (String) h.getFirst()[1]), db.queryForObject("select " + facilityName("?::uuid", "?::uuid"), String.class, p.scope().tenantId(), fac, p.scope().tenantId(), fac)),
             Settings.value(db, p.scope().tenantId(), Setting.UNUSUAL_REPORT_FACTOR), Settings.value(db, p.scope().tenantId(), Setting.UNUSUAL_REPORT_MIN_CASES));
     }
 
-    private record Facts(UUID id, UUID facility, String code, String period, int expected, Instant due, boolean eligible, List<Receipt> receipts, List<TaskView> tasks, Long usual) {}
+    private record Facts(UUID id, UUID facility, String code, String period, int expected, Instant due, boolean eligible, List<Receipt> receipts, List<TaskView> tasks, Long usual, String name) {}
     /** The one place where a status and the "unusual" question are decided, for a single record and for a whole month alike. */
     private static ObligationView assemble(Facts f, int factor, int minCases) {
         List<Receipt> rec = f.receipts();
@@ -271,7 +334,7 @@ public class PerformanceService {
         else status = late || rec.stream().anyMatch(r -> r.quality().equals("INCOMPLETE")) ? "COMPLETE_BUT_LATE_OR_POOR" : "ON_TRACK";
         if (rec.isEmpty() && Instant.now().isBefore(f.due())) status = "NOT_YET_DUE";
         boolean unusual = f.usual() != null && rec.size() >= f.expected() && unusual(rec.stream().mapToLong(Receipt::reportedCases).sum(), f.usual(), factor, minCases);
-        return new ObligationView(f.id(), f.facility(), f.code(), f.period(), f.expected(), f.due(), f.eligible(), rec, status, f.tasks(), unusual, f.usual());
+        return new ObligationView(f.id(), f.facility(), f.code(), f.period(), f.expected(), f.due(), f.eligible(), rec, status, f.tasks(), unusual, f.usual(), f.name());
     }
 
     /** Every obligation of one month, in a fixed number of statements however many facilities there are. */
@@ -297,7 +360,7 @@ public class PerformanceService {
         db.query("select facility_ref,total from (select o.facility_ref,sum(r.reported_cases)::bigint as total,row_number() over (partition by o.facility_ref order by o.period desc) as n from perf_obligation o join perf_receipt_now r on r.tenant_id=o.tenant_id and r.obligation_id=o.obligation_id"
             + " where o.tenant_id=? and o.period<? group by o.facility_ref,o.period,o.expected_count having count(*)>=o.expected_count) x where n<=" + HISTORY, rs -> { past.computeIfAbsent(rs.getObject(1, UUID.class), k -> new ArrayList<>()).add(rs.getLong(2)); }, t, period);
         int factor = Settings.value(db, t, Setting.UNUSUAL_REPORT_FACTOR), min = Settings.value(db, t, Setting.UNUSUAL_REPORT_MIN_CASES);
-        return heads.stream().map(h -> assemble(new Facts(h.id(), h.facility(), h.code(), period, h.expected(), h.due(), h.eligible(), receipts.getOrDefault(h.id(), List.of()), tasks.getOrDefault(h.id(), List.of()), median(past.getOrDefault(h.facility(), List.of()))), factor, min)).toList();
+        return heads.stream().map(h -> assemble(new Facts(h.id(), h.facility(), h.code(), period, h.expected(), h.due(), h.eligible(), receipts.getOrDefault(h.id(), List.of()), tasks.getOrDefault(h.id(), List.of()), median(past.getOrDefault(h.facility(), List.of())), h.code()), factor, min)).toList();
     }
 
     /** Reports that fell due for these months and facilities (null: all) and how many of them arrived, counting active facilities only; for reports of other modules that enforce their own authorisation. Nothing expected is unknown, not complete. */

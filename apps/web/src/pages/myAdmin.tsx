@@ -4,19 +4,22 @@ import { api } from '../api';
 import { useLoad } from '../components/useLoad';
 import { allowed, area, paths, type AreaKey } from '../routes';
 import { useSession } from '../session';
+import { BarList, type Bar } from '../components/AreaBoard';
+import { reasonText } from '../codes';
+import type { Key } from '../i18n';
 import { AttentionCard, Figure, HomeFrame, KpiGrid, SectionCard, num, type Attention, type Kpi, type Section } from './homeShared';
 
 /** Shapes of the existing report replies (see teamAccess, monitoring, backups, supportIncidents, exchanges). Every report is computed by the server. */
 interface AccessRep { expiringWithin30Days: unknown[]; deniedAccessesByReason: Record<string, number> }
-interface MonRep { incidents: number; open: number }
-interface BackRep { backups: number; restoreSuccessRate: number | null; meanRtoMinutes: number | null; unresolvedExceptions: number }
+interface MonRep { incidents: number; open: number; bySeverity?: Record<string, number> }
+interface BackRep { scheduled?: number; validated?: number; quarantined?: number; restored?: number; passed?: number; failed?: number; backups: number; restoreSuccessRate: number | null; meanRtoMinutes: number | null; unresolvedExceptions: number }
 interface SupRep { cases: number; open: number; breached: number; securityIncidents: number }
 interface ExRep { outboxPending: number; outboxDeadLettered: number; quarantined: number }
 
 const sum = (o: Record<string, number> | undefined) => (o && typeof o === 'object' ? Object.values(o).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0) : undefined);
 
 export function MyAdmin() {
-  const { t, capabilities, can } = useSession();
+  const { t, lang, capabilities, can } = useSession();
   const cAccess = can('team-access.report.read'), cMon = can('operations.monitoring.report.read'), cBack = can('operations.backups.report.read');
   const cSup = can('support.incidents.report.read'), cEx = can('integrations.exchanges.report.read');
 
@@ -65,12 +68,14 @@ export function MyAdmin() {
   const rate = num(back.data?.restoreSuccessRate);
   const rto = num(back.data?.meanRtoMinutes);
 
+  const counts = (o: Record<string, number> | undefined, name: (k: string) => string): Bar[] => Object.entries(o ?? {}).filter(([, n]) => num(n)).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, n]) => ({ key: k, label: name(k), value: n }));
+  const states: Bar[] = (['validated', 'restored', 'passed', 'failed', 'quarantined'] as const).filter((k) => num(back.data?.[k])).map((k) => ({ key: k, label: t(`brs.${k.toUpperCase()}` as Key), value: back.data![k]!, tone: k === 'failed' || k === 'quarantined' ? 'act' : undefined }));
   const sections: Section[] = [
-    { key: 'access', title: t('maSecAccess'), show: cAccess, state: access, to: to('teamAccess'), toLabel: t('mwOpen'), rows: [
+    { key: 'access', title: t('maSecAccess'), show: cAccess, state: access, to: to('teamAccess'), toLabel: t('mwOpen'), chart: <BarList title={t('vizDeniedWhy')} bars={counts(access.data?.deniedAccessesByReason, (k) => reasonText(k, lang))} />, rows: [
       { key: 'a', label: t('maKpiExpiring'), value: val(expiring, access) }, { key: 'b', label: t('maDenied'), value: val(denied, access) }] },
-    { key: 'mon', title: t('maSecMonitoring'), show: cMon, state: mon, to: to('operationsMonitoring'), toLabel: t('mwOpen'), rows: [
+    { key: 'mon', title: t('maSecMonitoring'), show: cMon, state: mon, to: to('operationsMonitoring'), toLabel: t('mwOpen'), chart: <BarList title={t('vizSeverity')} bars={counts(mon.data?.bySeverity, (k) => t(`monsev.${k}` as Key))} />, rows: [
       { key: 'a', label: t('maIncidentsTotal'), value: val(mon.data?.incidents, mon) }, { key: 'b', label: t('maKpiIncidents'), value: val(mon.data?.open, mon) }] },
-    { key: 'bk', title: t('maSecBackups'), show: cBack, state: back, to: to('operationsBackups'), toLabel: t('mwOpen'), rows: [
+    { key: 'bk', title: t('maSecBackups'), show: cBack, state: back, to: to('operationsBackups'), toLabel: t('mwOpen'), chart: <BarList title={t('vizBackups')} bars={states} />, rows: [
       { key: 'a', label: t('maBackupsTotal'), value: val(back.data?.backups, back) },
       { key: 'b', label: t('maRestoreRate'), value: back.error || rate === undefined ? NA : `${rate} %` }, // the server already sends a percentage (0 to 100)
       { key: 'c', label: t('maMeanRto'), value: rto === undefined ? NA : `${rto} min` }] },
@@ -86,9 +91,8 @@ export function MyAdmin() {
   return (
     <HomeFrame title={t('nav.myAdmin')} lead={t('desc.myAdmin')} anyAllowed={visible.length > 0} partial={partial} onRefresh={refresh} updated={updated}>
       <KpiGrid kpis={kpis} label={t('maBasis')} />
-      <p className="mc-small mc-muted mw-basis">{t('maBasis')}</p>
       <div className="mw-cols mw-gap">
-        <div className="hm-grid">{visible.map((s) => <SectionCard key={s.key} s={s} />)}</div>
+        <div className="hm-grid hm-grid--2 hm-grid--flush">{visible.map((s) => <SectionCard key={s.key} s={s} />)}</div>
         <div className="mw-side-col"><AttentionCard items={att} ready={ready} error={allErr} partial={partial} unknown={unknown} title={t('mwAttention')} none={t('maAttNone')} /></div>
       </div>
     </HomeFrame>

@@ -5,6 +5,8 @@ import { useLoad } from '../components/useLoad';
 import { StatusPill } from '../components/pattern/kit';
 import { allowed, area, paths, type AreaKey } from '../routes';
 import { useSession } from '../session';
+import { BarList } from '../components/AreaBoard';
+import { actionText, reasonText } from '../codes';
 import { AttentionCard, Figure, HomeFrame, KpiGrid, SectionCard, num, type Attention, type Kpi, type Section } from './homeShared';
 
 /** Shapes of the existing server replies (see pages/audit.tsx, teamAccess.tsx, exports.tsx). Every figure is computed by the server. */
@@ -15,7 +17,7 @@ interface ExpRep { drafts: number; approved: number; sent: number; reconciled: n
 const sum = (o: Record<string, number> | undefined) => (o && typeof o === 'object' ? Object.values(o).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0) : undefined);
 
 export function MyAudit() {
-  const { t, capabilities, can } = useSession();
+  const { t, lang, capabilities, can } = useSession();
   const cAudit = can('audit-trail.read'), cAccess = can('team-access.report.read'), cExp = can('reports.exports.report.read');
   const ver = useLoad<Verification | null>(() => (cAudit ? api<Verification>('GET', '/audit/verification') : Promise.resolve(null)), [cAudit]);
   const cov = useLoad<Coverage | null>(() => (cAudit ? api<Coverage>('GET', '/audit/coverage') : Promise.resolve(null)), [cAudit]);
@@ -62,11 +64,12 @@ export function MyAudit() {
 
   // A figure the server did not send is unknown, not zero: then the card must not say that nothing needs attention.
   const unknown = (!!cAudit && valid === undefined) || (!!cAccess && expiring === undefined) || (!!cExp && (failed === undefined || pending === undefined));
+  const top = (o: Record<string, number> | undefined, name: (k: string) => string, most: number) => Object.entries(o ?? {}).filter(([, n]) => num(n)).sort((a, b) => b[1] - a[1]).slice(0, most).map(([k, n]) => ({ key: k, label: name(k), value: n }));
   const sections: Section[] = [
-    { key: 'trail', title: t('auSecTrail'), show: cAudit, state: { loading: ver.loading || cov.loading, error: ver.error ?? cov.error, reload: () => { ver.reload(); cov.reload(); } }, to: to('auditTrail'), toLabel: t('mwOpen'), rows: [
+    { key: 'trail', title: t('auSecTrail'), show: cAudit, state: { loading: ver.loading || cov.loading, error: ver.error ?? cov.error, reload: () => { ver.reload(); cov.reload(); } }, to: to('auditTrail'), toLabel: t('mwOpen'), chart: <BarList title={t('vizActions')} bars={top(cov.data?.byAction, (k) => actionText(k, lang), 8)} />, rows: [
       { key: 'a', label: t('auKpiIntegrity'), value: integrity }, { key: 'b', label: t('auVerified'), value: val(v?.verifiedCount, ver) },
       { key: 'c', label: t('auKpiEntries'), value: val(cov.data?.total, cov) }, { key: 'd', label: t('auAllowed'), value: val(cov.data?.allowed, cov) }, { key: 'e', label: t('auKpiDenied'), value: val(cov.data?.denied, cov) }] },
-    { key: 'access', title: t('auSecAccess'), show: cAccess, state: access, to: to('teamAccess'), toLabel: t('mwOpen'), rows: [
+    { key: 'access', title: t('auSecAccess'), show: cAccess, state: access, to: to('teamAccess'), toLabel: t('mwOpen'), chart: <BarList title={t('vizDeniedWhy')} bars={top(access.data?.deniedAccessesByReason, (k) => reasonText(k, lang), 6)} />, rows: [
       { key: 'a', label: t('auKpiExpiring'), value: val(expiring, access) }, { key: 'b', label: t('auDeniedAccess'), value: val(denied, access) }] },
     { key: 'exports', title: t('auSecExports'), show: cExp, state: exp, to: to('reportsExports'), toLabel: t('mwOpen'), rows: [
       { key: 'a', label: t('auKpiExports'), value: val(exp.data?.drafts, exp) }, { key: 'b', label: t('auApproved'), value: val(exp.data?.approved, exp) },
@@ -79,9 +82,8 @@ export function MyAudit() {
   return (
     <HomeFrame title={t('nav.myAudit')} lead={t('desc.myAudit')} anyAllowed={visible.length > 0} partial={partial} onRefresh={refresh} updated={updated}>
       <KpiGrid kpis={kpis} label={t('auBasis')} />
-      <p className="mc-small mc-muted mw-basis">{t('auBasis')}</p>
       <div className="mw-cols mw-gap">
-        <div className="hm-grid">{visible.map((s) => <SectionCard key={s.key} s={s} />)}</div>
+        <div className="hm-grid hm-grid--2 hm-grid--flush">{visible.map((s) => <SectionCard key={s.key} s={s} />)}</div>
         <div className="mw-side-col"><AttentionCard items={att} ready={ready} error={allErr} partial={partial} unknown={unknown} title={t('mwAttention')} none={t('auAttNone')} /></div>
       </div>
     </HomeFrame>

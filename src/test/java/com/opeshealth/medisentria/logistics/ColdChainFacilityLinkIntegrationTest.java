@@ -153,4 +153,52 @@ class ColdChainFacilityLinkIntegrationTest extends FoundationTestBase {
         link(c, "sensor-room", c.f2());
         assertNull(svc.figuresForFacilities(c.as(c.reviewer()), Set.of(c.f2())).watermark(), "linking only the sensor's room shows nothing for a lot kept elsewhere");
     }
+
+    /** The grouped figures must be the figures a reader would get by opening every excursion one after the other. */
+    @Test void theFiguresOfManyExcursionsAreTheSumOfTheirRecordsInEveryState() { // T06
+        Ctx c = ctx();
+        store(c, "store-1", "S-1", "LOT-1", "VAC-A"); store(c, "store-2", "S-2", "LOT-2", "VAC-A"); policy(c, "VAC-A");
+        excursion(c, "S-1", "LOT-1"); excursion(c, "S-2", "LOT-2");
+        link(c, "store-1", c.f1()); link(c, "store-2", c.f2());
+        UUID t = c.tenant();
+        // 200 excursions a lot: 5 quarantine histories x 5 disposition histories x reconciled or not, each 4 times. The minutes to a disposition differ.
+        adminSql("insert into cc_excursion(tenant_id,excursion_id,lot_id,sensor_ref,policy_id,first_reading_id,detected_at,detected_by)"
+            + " select ?,md5(l.lot_ref||':'||n)::uuid,l.lot_id,e.sensor_ref,e.policy_id,e.first_reading_id,now()-interval '40 days'-n*interval '1 hour','fixture'"
+            + " from cc_lot l join cc_excursion e on e.tenant_id=l.tenant_id and e.lot_id=l.lot_id cross join generate_series(0,199) n where l.tenant_id=?", t, t);
+        String each = " from cc_lot l cross join generate_series(0,199) n where l.tenant_id=? and ";
+        for (int round = 1; round <= 2; round++) { // the second request only follows a declined one
+            String who = round == 1 ? "n%5>0" : "n%5=4";
+            adminSql("insert into cc_quarantine_request(tenant_id,request_id,excursion_id,reason_code,requested_by,addressed_to) select l.tenant_id,md5('q" + round + "'||l.lot_ref||':'||n)::uuid,md5(l.lot_ref||':'||n)::uuid,'x','fixture','fixture'" + each + who, t);
+            if (round == 1) adminSql("insert into cc_quarantine_response(tenant_id,request_id,state,ref,reason_code,actor) select l.tenant_id,md5('q1'||l.lot_ref||':'||n)::uuid,case when n%5=2 then 'CONFIRMED' else 'DECLINED' end,"
+                + "case when n%5=2 then 'location:x' end,case when n%5<>2 then 'x' end,'fixture'" + each + "n%5>1", t);
+        }
+        String[] first = { null, "RETEST", "RETEST", "RELEASE", "DISCARD" }, then = { null, null, "RELEASE", null, null };
+        for (int k = 1; k < 5; k++) for (String decision : new String[] { first[k], then[k] }) if (decision != null)
+            adminSql("insert into cc_disposition(tenant_id,excursion_id,decision,basis_ref,actor,occurred_at) select l.tenant_id,md5(l.lot_ref||':'||n)::uuid,'" + decision + "','basis:x','fixture',now()-interval '39 days'+n*interval '97 seconds'" + each + "(n/5)%5=" + k, t);
+        adminSql("insert into cc_reconciliation(tenant_id,excursion_id,execution_ref,actor) select l.tenant_id,md5(l.lot_ref||':'||n)::uuid,'stock:x','fixture'" + each + "(n/25)%2=1", t);
+
+        Principal p = c.as(c.reviewer());
+        java.util.List<UUID> ids = com.opeshealth.medisentria.foundation.Keyset.all((cur, n) -> svc.excursionsPage(p, cur, n)).stream().map(ExcursionView::excursionId).toList();
+        java.util.List<ExcursionView> all = ids.stream().map(id -> svc.detail(p, id)).toList();
+        assertEquals(402, all.size());
+        java.util.function.Function<java.util.function.Predicate<ExcursionView>, Long> count = q -> all.stream().filter(q).count();
+        var minutes = all.stream().map(ExcursionView::minutesToDisposition).filter(java.util.Objects::nonNull).mapToLong(Long::longValue).toArray();
+        assertTrue(minutes.length > 100);
+        assertEquals(8, all.stream().map(ExcursionView::state).distinct().count(), "every state is present");
+        Report r = svc.report(p);
+        assertEquals(402, r.excursions());
+        assertEquals(count.apply(e -> !e.state().equals("RECONCILED")), r.openExcursions());
+        assertEquals(count.apply(e -> e.state().equals("DETECTED") || e.state().equals("QUARANTINE_DECLINED")), r.awaitingQuarantineRequest());
+        assertEquals(count.apply(e -> ColdChainRules.openQuarantine(e.state())), r.openQuarantines());
+        assertEquals(count.apply(e -> e.state().equals("RELEASED")), r.released()); assertEquals(count.apply(e -> e.state().equals("DISCARDED")), r.discarded());
+        assertEquals(count.apply(e -> e.state().equals("RETEST_PENDING")), r.retestPending()); assertEquals(count.apply(e -> e.state().equals("RECONCILED")), r.reconciled());
+        assertEquals(minutes.length, r.dispositioned()); assertEquals(Math.round(java.util.Arrays.stream(minutes).average().orElseThrow()), r.averageMinutesToDisposition());
+        for (var place : java.util.Map.of("store-1", c.f1(), "store-2", c.f2()).entrySet()) {
+            FacilityFigures f = svc.figuresForFacilities(p, Set.of(place.getValue()));
+            assertEquals(count.apply(e -> e.locationRef().equals(place.getKey()) && !e.state().equals("RECONCILED")), f.openExcursions());
+            assertEquals(count.apply(e -> e.locationRef().equals(place.getKey()) && ColdChainRules.openQuarantine(e.state())), f.openQuarantines());
+        }
+        FacilityFigures both = svc.figuresForFacilities(p, Set.of(c.f1(), c.f2()));
+        assertEquals(r.openExcursions(), both.openExcursions()); assertEquals(r.openQuarantines(), both.openQuarantines());
+    }
 }

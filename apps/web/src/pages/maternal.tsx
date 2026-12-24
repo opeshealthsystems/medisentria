@@ -2,11 +2,14 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when, Pager } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { AreaStrip, Entry } from '../components/AreaBoard';
+import { Bars, cellBars, Clip, Facts, NextStep, Person, Two, useAreaReport, useDay, usePlaces, useRemote, WorkList } from '../components/Programme';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
+import { label, STATE_LABELS } from '../labels';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
 import { ExportCsv } from '../components/ExportCsv';
@@ -41,6 +44,7 @@ type Decision = { type: 'SAME' | 'DIFFERENT'; targetPersonId: string | null; rea
 function PersonForm({ title, gender, onDone }: { title: string; gender: string; onDone: (r: Registration) => void }) {
   const { t, can } = useSession();
   const reg = useAction();
+  const day = useDay();
   const key = useRequestKey();
   const [p, setP] = useState({ familyName: '', givenName: '', birthDate: '', gender, phone: '' });
   const [reason, setReason] = useState('REVIEWED');
@@ -68,7 +72,7 @@ function PersonForm({ title, gender, onDone }: { title: string; gender: string; 
         <Field label={t('mnGiven')}>{(id) => <input id={id} value={p.givenName} onChange={(e) => setP({ ...p, givenName: e.target.value })} required maxLength={120} />}</Field>
         <Field label={t('mnBirth')}>{(id) => <input id={id} type="date" value={p.birthDate} onChange={(e) => setP({ ...p, birthDate: e.target.value })} required />}</Field>
         <Field label={t('mnGender')}>{(id) => <select id={id} value={p.gender} onChange={(e) => setP({ ...p, gender: e.target.value })}>
-          {['female', 'male', 'other', 'unknown'].map((g) => <option key={g} value={g}>{g}</option>)}</select>}</Field>
+          {['female', 'male', 'other', 'unknown'].map((g) => <option key={g} value={g}>{t(`chg.${g}` as Key)}</option>)}</select>}</Field>
         <Field label={t('mnPhone')}>{(id) => <input id={id} value={p.phone} onChange={(e) => setP({ ...p, phone: e.target.value })} pattern="[0-9+ ]{6,20}" />}</Field>
       </Form>
       {reg.status}
@@ -78,7 +82,7 @@ function PersonForm({ title, gender, onDone }: { title: string; gender: string; 
           <h3>{t('mnMatches')}</h3>
           {matches.length === 0 ? <p className="muted">{t('mnNoMatches')}</p> : (
             <Table caption={t('mnMatches')} head={[t('mnFamily'), t('mnGiven'), t('mnBirth'), t('mnScore'), t('actions')]}
-              rows={matches.map((m) => [m.familyName, m.givenName, m.birthDate, m.score.toFixed(2),
+              rows={matches.map((m) => [m.familyName, m.givenName, day(m.birthDate), m.score.toFixed(2),
                 reviewer ? <button key={m.personId} type="button" className="btn small" disabled={reg.busy || !reason} onClick={() => submit({ type: 'SAME', targetPersonId: m.personId, reasonCode: reason })}>{t('mnSame')}</button> : ''])} />)}
           {reviewer ? <>
             <Field label={t('mnReason')}>{(id) => <input id={id} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>
@@ -89,6 +93,10 @@ function PersonForm({ title, gender, onDone }: { title: string; gender: string; 
   );
 }
 
+const mnTone = (s: string) => (s === 'APPROVED' ? 'success' : s === 'PROPOSED' ? 'warning' : s === 'REJECTED' ? 'danger' : 'neutral');
+/** The next allowed step of an episode, the most urgent first. */
+const mnNext = (r: Episode): Key => (r.state === 'PROPOSED' ? 'pgx.mnDecide' : ['CLOSED', 'REJECTED'].includes(r.state) ? 'pgx.doNothing' : (r.events ?? []).some((e) => !e.verification) ? 'pgx.mnCheck' : (r.newbornLinks ?? []).some((l) => !l.review) ? 'pgx.mnLink' : (r.events ?? []).some((e) => e.serviceCode === 'DELIVERY') ? 'pgx.mnAfter' : 'pgx.mnVisit');
+
 export function MaternalWorkspace() {
   const { t, can } = useSession();
   const code = useCode();
@@ -97,7 +105,10 @@ export function MaternalWorkspace() {
   const key = useRequestKey();
   const [registered, setRegistered] = useState<string | null>(null);
   const [e, setE] = useState({ motherId: '', episodeRef: '', expectedDelivery: '', expectedDeliveryBasis: '', facilityRef: '' });
-  const records = usePagedList<Episode>(`${M}/records`);
+  const remote = useRemote(`${M}/records`);
+  const records = usePagedList<Episode>(remote.path);
+  const report = useAreaReport<MnReport>('programmesMaternal');
+  const day = useDay();
   const submit = async () => {
     const episodeId = key.forContent(e);
     const body = { episodeId, motherId: e.motherId, episodeRef: e.episodeRef, expectedDelivery: e.expectedDelivery || null, expectedDeliveryBasis: e.expectedDelivery ? e.expectedDeliveryBasis : null, facilityRef: e.facilityRef || null };
@@ -106,15 +117,24 @@ export function MaternalWorkspace() {
   };
   return (
     <Page areaKey="programmesMaternal" kind="workspace" title={t('nav.programmesMaternal')} description={t('desc.programmesMaternal')}>
+      <AreaStrip areaKey="programmesMaternal" />
+      {report && (report.indicators ?? []).length > 0 && <Section title={t('mnRepTitle')}><Bars label={t('mnRepTitle')} bars={cellBars(report.indicators, (c) => t(`mni.${c}` as Key), t('mnRepWithheld'), ['STILLBIRTHS', 'MATERNAL_DEATHS', 'NEONATAL_DEATHS'])} /></Section>}
+      <Section title={t('mnList')}>
+        <WorkList list={records} remote={remote} caption={t('mnList')} text={(r) => r.episodeRef} emptyTitle={t('pgx.mnNone')} emptyText={t('pgx.mnNoneSay')}
+          chips={[{ value: 'DECIDE', label: code('PROPOSED'), test: (r) => r.state === 'PROPOSED' }, { value: 'CHECK', label: t('pgx.toCheck'), test: (r) => (r.events ?? []).some((e) => !e.verification) || (r.newbornLinks ?? []).some((l) => !l.review) }, { value: 'IN', label: t('pgx.inCare'), test: (r) => r.state === 'APPROVED' }, { value: 'END', label: t('pgx.ended'), test: (r) => ['CLOSED', 'REJECTED'].includes(r.state) }]}
+          head={[t('mnEpisodeRef'), t('pgx.mother'), t('pgx.expected'), t('mnState'), t('pgx.last'), t('pgx.next'), t('actions')]}
+          row={(r) => { const e = [...(r.events ?? [])].sort((x, y) => (x.eventTime ?? '').localeCompare(y.eventTime ?? '')).at(-1); return [<strong key="r">{r.episodeRef}</strong>, r.motherName ?? '—', r.expectedDelivery ? day(r.expectedDelivery) : t('mnEddUnknown'), <StatusBadge key="s" text={code(r.state)} tone={mnTone(r.state)} />,
+            e ? <Two key="e" main={`${code(e.serviceCode)}: ${code(e.outcome)}`} sub={day(e.eventTime)} /> : <span key="e" className="muted">{t('pgx.noEntry')}</span>, t(mnNext(r)),
+            <Link key={r.episodeId} className="btn small" to={paths.record('programmesMaternal', r.episodeId)}>{t('openRecord')}</Link>]; }} />
+      </Section>
       {can('programmes.maternal-health.register') && (
-        <Section title={t('mnRegister')}>
+        <Entry title={t('mnRegister')}>
           <PersonForm title={t('mnRegister')} gender="female" onDone={(r) => { setRegistered(r.personId); setE((x) => ({ ...x, motherId: r.personId })); }} />
           {registered && <p role="status">{t('mnRegistered', { id: registered })}</p>}
-        </Section>
+        </Entry>
       )}
       {can('programmes.maternal-health.record') && (
-        <Section title={t('mnOpen')}>
-          <p className="muted">{t('mnNoDates')}</p>
+        <Entry title={t('mnOpen')}>
           <Form busy={open.busy} submitLabel={t('mnOpen')} onSubmit={submit}>
             <Field label={t('mnMother')}>{(id) => <input id={id} value={e.motherId} onChange={(x) => setE({ ...e, motherId: x.target?.value })} required pattern={UUID_RE} />}</Field>
             <Field label={t('mnEpisodeRef')}>{(id) => <input id={id} value={e.episodeRef} onChange={(x) => setE({ ...e, episodeRef: x.target?.value })} required pattern={REF} />}</Field>
@@ -124,16 +144,9 @@ export function MaternalWorkspace() {
             <Field label={t('mnFacility')} hint={t('mnFacilityHint')}>{(id) => <input id={id} value={e.facilityRef} onChange={(x) => setE({ ...e, facilityRef: x.target?.value })} pattern="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" />}</Field>
           </Form>
           {open.status}
-        </Section>
+          <p className="muted pg-note">{t('mnNoDates')}</p>
+        </Entry>
       )}
-      <Section title={t('mnList')}>
-        <Async load={records}>{(rows) => (
-          <Table paged caption={t('mnList')} head={[t('mnEpisodeRef'), t('mnState'), t('mnExceptions'), t('actions')]}
-            rows={rows.map((r) => [r.episodeRef, <StatusBadge key="s" text={code(r.state)} tone={toneOf(r.state)} />,
-              (r.exceptions ?? []).length === 0 ? t('mnNoExceptions') : (r.exceptions ?? []).map(code).join(', '),
-              <Link key={r.episodeId} className="btn small" to={paths.record('programmesMaternal', r.episodeId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={records} count={records.data?.length ?? 0} />
-      </Section>
     </Page>
   );
 }
@@ -141,6 +154,7 @@ export function MaternalWorkspace() {
 export function MaternalRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
   const code = useCode();
+  const day = useDay(), place = usePlaces();
   const rid = encodeURIComponent(id ?? '');
   const rec = useLoad(() => api<Episode>('GET', `${M}/records/${rid}`), [id]);
   const decide = useAction();
@@ -176,15 +190,10 @@ export function MaternalRecordPage({ id }: { id?: string }) {
       <Async load={rec}>{() => null}</Async>
       {v && (<>
         <Section title={v.episodeRef}>
-          <dl className="facts">
-            <dt>{t('mnState')}</dt><dd><StatusBadge text={code(v.state)} tone={toneOf(v.state)} /></dd>
-            <dt>{t('mnMother')}</dt><dd>{v.motherName}</dd>
-            <dt>{t('mnEdd')}</dt><dd>{v.expectedDelivery ? `${v.expectedDelivery} (${code(v.expectedDeliveryBasis)})` : t('mnEddUnknown')}</dd>
-            <dt>{t('mnDefinition')}</dt><dd>{v.definitionVersion}</dd>
-            <dt>{t('mnProposedBy')}</dt><dd>{v.proposedBy}</dd>
-            <dt>{t('mnExceptions')}</dt><dd>{(v.exceptions ?? []).length === 0 ? t('mnNoExceptions') : (v.exceptions ?? []).map(code).join(', ')}</dd>
-          </dl>
-          {review_ && <Field label={t('mnReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>}
+          <Facts items={[[t('mnState'), <StatusBadge key="s" text={code(v.state)} tone={mnTone(v.state)} />], [t('pgx.mother'), v.motherName], [t('pgx.expected'), v.expectedDelivery ? `${day(v.expectedDelivery)} (${code(v.expectedDeliveryBasis)})` : t('mnEddUnknown')],
+            !!v.facilityRef && [t('mnFacility'), place(v.facilityRef)], [t('mnExceptions'), (v.exceptions ?? []).length === 0 ? t('mnNoExceptions') : (v.exceptions ?? []).map(code).join(', ')], [t('mnProposedBy'), <Person key="p">{v.proposedBy}</Person>], [t('mnDefinition'), <Clip key="d">{v.definitionVersion}</Clip>]]} />
+          <NextStep>{t(mnNext(v))}</NextStep>
+          {review_ && !['CLOSED', 'REJECTED'].includes(v.state) && <div className="pg-reason pg-first"><Field label={t('mnReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field></div>}
           {review_ && v.state === 'PROPOSED' && (
             <span className="row-actions">
               <button className="btn" disabled={decide.busy} onClick={() => post(decide, '/decision', { decision: 'APPROVED', reasonCode: reason })}>{t('mnApprove')}</button>
@@ -193,36 +202,7 @@ export function MaternalRecordPage({ id }: { id?: string }) {
           {review_ && v.state === 'APPROVED' && <ConfirmButton className="btn" label={t('mnClose')} disabled={decide.busy} onConfirm={() => post(decide, '/decision', { decision: 'CLOSED', reasonCode: reason })} />}
           {decide.status}
         </Section>
-        <Section title={t('mnNewborns')}>
-          <p className="muted">{t('mnNewbornNote')}</p>
-          {(v.newbornLinks ?? []).length === 0 ? <p className="muted">{t('mnNoNewborns')}</p> : (
-            <Table caption={t('mnNewborns')} head={[t('mnNewborn'), t('mnBirth'), t('mnEvidence'), t('mnReview')]}
-              rows={(v.newbornLinks ?? []).map((x) => [x.newbornName, x.newbornBirthDate, x.evidenceRef,
-                x.review ? <StatusBadge key="s" text={code(x.review)} tone={x.review === 'VERIFIED' ? 'success' : 'danger'} />
-                  : review_ ? <span key="a" className="row-actions">
-                    <button className="btn small" disabled={review.busy} onClick={() => post(review, `/newborn-links/${encodeURIComponent(x.linkId)}/review`, { decision: 'VERIFIED', reasonCode: reason })}>{t('mnVerify')}</button>
-                    <button className="btn small" disabled={review.busy} onClick={() => post(review, `/newborn-links/${encodeURIComponent(x.linkId)}/review`, { decision: 'REJECTED', reasonCode: reason })}>{t('mnReject')}</button></span>
-                    : <StatusBadge key="p" text={t('mnPending')} tone={toneOf('PENDING')} />])} />)}
-          {review.status}
-          {record_ && v.state === 'APPROVED' && (<>
-            <PersonForm title={t('mnRegisterNewborn')} gender="unknown" onDone={(x) => setL((y) => ({ ...y, newbornId: x.personId }))} />
-            <Form busy={link.busy} submitLabel={t('mnLink')} onSubmit={submitLink}>
-              <Field label={t('mnNewborn')}>{(fid) => <input id={fid} value={l.newbornId} onChange={(e) => setL({ ...l, newbornId: e.target.value })} required pattern={UUID_RE} />}</Field>
-              <Field label={t('mnEvidence')}>{(fid) => <input id={fid} value={l.evidenceRef} onChange={(e) => setL({ ...l, evidenceRef: e.target.value })} required pattern={REF} />}</Field>
-            </Form>
-            {link.status}
-          </>)}
-        </Section>
-        <Section title={t('mnEvents')}>
-          {(v.events ?? []).length === 0 ? <p className="muted">{t('mnNoEvents')}</p> : (
-            <Table caption={t('mnEvents')} head={[t('mnService'), t('mnVisit'), t('mnOutcome'), t('mnTime'), t('mnReview')]}
-              rows={(v.events ?? []).map((x) => [code(x.serviceCode), x.visitRef, code(x.outcome), when(x.eventTime, lang),
-                x.verification ? <StatusBadge key="s" text={code(x.verification)} tone={x.verification === 'VERIFIED' ? 'success' : 'danger'} />
-                  : review_ ? <span key="a" className="row-actions">
-                    <button className="btn small" disabled={review.busy} onClick={() => post(review, `/events/${encodeURIComponent(x.eventId)}/verification`, { decision: 'VERIFIED', reasonCode: reason })}>{t('mnVerify')}</button>
-                    <button className="btn small" disabled={review.busy} onClick={() => post(review, `/events/${encodeURIComponent(x.eventId)}/verification`, { decision: 'REJECTED', reasonCode: reason })}>{t('mnReject')}</button></span>
-                    : <StatusBadge key="p" text={t('mnPending')} tone={toneOf('PENDING')} />])} />)}
-          {record_ && v.state === 'APPROVED' && (
+        {record_ && v.state === 'APPROVED' && <Entry title={t('mnRecord')} open={!(v.events ?? []).some((e) => !e.verification)}>
             <Form busy={add.busy} submitLabel={t('mnRecord')} onSubmit={submitEvent}>
               <Field label={t('mnService')}>{(fid) => <select id={fid} value={f.serviceCode} onChange={(e) => setF({ ...f, serviceCode: e.target.value, outcome: OUTCOMES[e.target.value][0] })}>
                 {Object.keys(OUTCOMES).map((k) => <option key={k} value={k}>{code(k)}</option>)}</select>}</Field>
@@ -232,19 +212,50 @@ export function MaternalRecordPage({ id }: { id?: string }) {
               <Field label={t('mnOutcome')}>{(fid) => <select id={fid} value={f.outcome} onChange={(e) => setF({ ...f, outcome: e.target.value })}>
                 {OUTCOMES[f.serviceCode].map((x) => <option key={x} value={x}>{code(x)}</option>)}</select>}</Field>
               <Field label={t('mnTime')}>{(fid) => <input id={fid} type="datetime-local" value={f.eventTime} onChange={(e) => setF({ ...f, eventTime: e.target.value })} required />}</Field>
-            </Form>)}
-          {add.status}
+            </Form>
+        </Entry>}
+        {add.status}
+        {record_ && v.state === 'APPROVED' && <Entry title={t('pgx.mnNewborn')}>
+            <PersonForm title={t('mnRegisterNewborn')} gender="unknown" onDone={(x) => setL((y) => ({ ...y, newbornId: x.personId }))} />
+            <Form busy={link.busy} submitLabel={t('mnLink')} onSubmit={submitLink}>
+              <Field label={t('mnNewborn')}>{(fid) => <input id={fid} value={l.newbornId} onChange={(e) => setL({ ...l, newbornId: e.target.value })} required pattern={UUID_RE} />}</Field>
+              <Field label={t('mnEvidence')}>{(fid) => <input id={fid} value={l.evidenceRef} onChange={(e) => setL({ ...l, evidenceRef: e.target.value })} required pattern={REF} />}</Field>
+            </Form>
+            {link.status}
+          <p className="muted pg-note">{t('mnNewbornNote')}</p>
+        </Entry>}
+        {v.state === 'APPROVED' && <Entry title={t('mnRefer')}>
+            <Form busy={refer.busy} submitLabel={t('mnRefer')} onSubmit={submitReferral}>
+              <Field label={t('mnReason')}>{(fid) => <input id={fid} value={r.reasonCode} onChange={(e) => setR({ ...r, reasonCode: e.target.value })} required pattern={CODE} />}</Field>
+              <Field label={t('mnDestination')}>{(fid) => <input id={fid} value={r.destinationRef} onChange={(e) => setR({ ...r, destinationRef: e.target.value })} required pattern={REF} />}</Field>
+            </Form>
+        </Entry>}
+        {refer.status}
+        <Section title={t('mnEvents')}>
+          {(v.events ?? []).length === 0 ? <p className="muted">{t('mnNoEvents')}</p> : (
+            <Table caption={t('mnEvents')} head={[t('mnService'), t('mnVisit'), t('mnOutcome'), t('mnTime'), t('mnReview')]}
+              rows={[...(v.events ?? [])].sort((x, y) => Number(!!x.verification) - Number(!!y.verification) || (y.eventTime ?? '').localeCompare(x.eventTime ?? '')).map((x) => [code(x.serviceCode), <Clip key="v">{x.visitRef}</Clip>, code(x.outcome), when(x.eventTime, lang),
+                x.verification ? <StatusBadge key="s" text={code(x.verification)} tone={x.verification === 'VERIFIED' ? 'success' : 'danger'} />
+                  : review_ ? <span key="a" className="row-actions">
+                    <button className="btn small" disabled={review.busy} onClick={() => post(review, `/events/${encodeURIComponent(x.eventId)}/verification`, { decision: 'VERIFIED', reasonCode: reason })}>{t('mnVerify')}</button>
+                    <button className="btn small" disabled={review.busy} onClick={() => post(review, `/events/${encodeURIComponent(x.eventId)}/verification`, { decision: 'REJECTED', reasonCode: reason })}>{t('mnReject')}</button></span>
+                    : <StatusBadge key="p" text={t('mnPending')} tone={toneOf('PENDING')} />])} />)}
+        </Section>
+        <Section title={t('mnNewborns')}>
+          {(v.newbornLinks ?? []).length === 0 ? <p className="muted">{t('mnNoNewborns')}</p> : (
+            <Table caption={t('mnNewborns')} head={[t('mnNewborn'), t('mnBirth'), t('mnEvidence'), t('mnReview')]}
+              rows={(v.newbornLinks ?? []).map((x) => [x.newbornName, day(x.newbornBirthDate), <Clip key="e">{x.evidenceRef}</Clip>,
+                x.review ? <StatusBadge key="s" text={code(x.review)} tone={x.review === 'VERIFIED' ? 'success' : 'danger'} />
+                  : review_ ? <span key="a" className="row-actions">
+                    <button className="btn small" disabled={review.busy} onClick={() => post(review, `/newborn-links/${encodeURIComponent(x.linkId)}/review`, { decision: 'VERIFIED', reasonCode: reason })}>{t('mnVerify')}</button>
+                    <button className="btn small" disabled={review.busy} onClick={() => post(review, `/newborn-links/${encodeURIComponent(x.linkId)}/review`, { decision: 'REJECTED', reasonCode: reason })}>{t('mnReject')}</button></span>
+                    : <StatusBadge key="p" text={t('mnPending')} tone={toneOf('PENDING')} />])} />)}
+          {review.status}
         </Section>
         <Section title={t('mnReferrals')}>
           {(v.referrals ?? []).length === 0 ? <p className="muted">{t('mnNoReferrals')}</p> : (
             <Table caption={t('mnReferrals')} head={[t('mnReason'), t('mnDestination'), t('mnTime')]}
-              rows={(v.referrals ?? []).map((x) => [x.reasonCode, x.destinationRef, when(x.occurredAt, lang)])} />)}
-          {v.state === 'APPROVED' && (
-            <Form busy={refer.busy} submitLabel={t('mnRefer')} onSubmit={submitReferral}>
-              <Field label={t('mnReason')}>{(fid) => <input id={fid} value={r.reasonCode} onChange={(e) => setR({ ...r, reasonCode: e.target.value })} required pattern={CODE} />}</Field>
-              <Field label={t('mnDestination')}>{(fid) => <input id={fid} value={r.destinationRef} onChange={(e) => setR({ ...r, destinationRef: e.target.value })} required pattern={REF} />}</Field>
-            </Form>)}
-          {refer.status}
+              rows={(v.referrals ?? []).map((x) => [label(STATE_LABELS, x.reasonCode, lang), place(x.destinationRef), when(x.occurredAt, lang)])} />)}
         </Section>
       </>)}
     </Page>
@@ -256,15 +267,16 @@ export function MaternalReports() {
   const report = useLoad(() => api<MnReport>('GET', `${M}/report`));
   return (
     <Page areaKey="programmesMaternal" kind="reports" title={t('reportsTitle', { area: t('nav.programmesMaternal') })}>
-      <p className="muted">{t('mnRepHelp')}</p>
       <ExportCsv path={`${M}/report/export`} filename="maternal-health-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('mnRepTitle')}>
+          <div className="pg-report-chart"><Bars label={t('mnRepTitle')} bars={cellBars(r.indicators, (c) => t(`mni.${c}` as Key), t('mnRepWithheld'), ['STILLBIRTHS', 'MATERNAL_DEATHS', 'NEONATAL_DEATHS'])} /></div>
           <Table caption={t('mnRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...(r.indicators ?? []).map((c) => [t(`mni.${c.indicator}` as Key), c.suppressed ? t('mnRepWithheld') : String(c.value)]),
             [t('mnRepUnverified'), String(r.unverifiedEvents)], [t('mnRepLinks'), String(r.unverifiedNewbornLinks)], [t('mnRepReferrals'), String(r.referrals)],
             [t('mnRepEddUnknown'), String(r.expectedDeliveryUnknown)],
             [t('mnRepVersion'), r.definitionVersion ?? t('repNoData')], [t('mnRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
+          <p className="muted pg-note">{t('mnRepHelp')}</p>
         </Section>)}</Async>
     </Page>
   );

@@ -196,17 +196,15 @@ public class MonitoringService {
         if (status != null && !status.isBlank()) Check.in(status, STATUSES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
-        return Keyset.filled(cursor, limit, (c, n) -> idsPage(p, periodStart, periodEnd, c, n),
-            v -> (status == null || status.isBlank() || v.status().equals(status))
-                && (q.isEmpty() || v.serviceRef().toLowerCase(Locale.ROOT).contains(q) || v.metricRef().toLowerCase(Locale.ROOT).contains(q) || v.tenantScope().toLowerCase(Locale.ROOT).contains(q)));
+        return idsPage(p, periodStart, periodEnd, status == null || status.isBlank() ? null : status, q, cursor, limit);
     }
 
-    /** One keyset page of incident views in the period (the period runs in SQL). */
-    private Keyset.Page<IncidentView> idsPage(Principal p, LocalDate from, LocalDate to, String cursor, Integer limit) {
+    /** One keyset page of incident views in the period (period, derived status and search run in SQL). */
+    private Keyset.Page<IncidentView> idsPage(Principal p, LocalDate from, LocalDate to, String status, String q, String cursor, Integer limit) {
         if (from != null && to != null && to.isBefore(from)) throw new IllegalArgumentException("Invalid periodEnd");
         Timestamp a = from == null ? Timestamp.from(Instant.EPOCH) : Timestamp.from(from.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
         Timestamp b = to == null ? Timestamp.from(Instant.parse("9999-01-01T00:00:00Z")) : Timestamp.from(to.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
-        return Keyset.ofIds(db, "mon_incident", "incident_id", "created_at", " and created_at>=? and created_at<?", p.scope().tenantId(), new Object[] { a, b }, cursor, limit, i -> view(p, i));
+        return Keyset.ofIds(db, "mon_incident", "incident_id", "created_at", " and created_at>=? and created_at<? and (?::text is null or case when exists(select 1 from mon_event e where e.tenant_id=mon_incident.tenant_id and e.incident_id=mon_incident.incident_id and e.kind='REVIEWED') then 'REVIEWED' when exists(select 1 from mon_event e where e.tenant_id=mon_incident.tenant_id and e.incident_id=mon_incident.incident_id and e.kind='RECOVERED') then 'RECOVERED' when exists(select 1 from mon_event e where e.tenant_id=mon_incident.tenant_id and e.incident_id=mon_incident.incident_id and e.kind='MITIGATED') then 'MITIGATED' when exists(select 1 from mon_event e where e.tenant_id=mon_incident.tenant_id and e.incident_id=mon_incident.incident_id and e.kind='TRIAGED') then 'TRIAGED' else 'DETECTED' end=?) and (?='' or strpos(lower(service_ref),?)>0 or strpos(lower(metric_ref),?)>0 or strpos(lower(tenant_scope),?)>0)", p.scope().tenantId(), new Object[] { a, b, status, status, q, q, q, q }, cursor, limit, i -> view(p, i));
     }
 
     /** SLO burn rate, availability and resource usage. Mean time to recover is null where nothing recovered (missing is never zero); the watermark is null when nothing was recorded. */
@@ -214,22 +212,31 @@ public class MonitoringService {
     public Report report(Principal p, LocalDate periodStart, LocalDate periodEnd) {
         gate.require(p, "MONITORING_REPORT", READ);
         UUID t = p.scope().tenantId();
-        var all = Keyset.all((c, n) -> idsPage(p, periodStart, periodEnd, c, n));
-        long open = all.stream().filter(v -> !Set.of("RECOVERED", "REVIEWED").contains(v.status())).count();
-        Map<String, Long> bySeverity = new TreeMap<>();
-        for (String s : MonitoringRules.SEVERITIES) bySeverity.put(s, all.stream().filter(v -> v.severity().equals(s)).count());
-        var services = all.stream().collect(Collectors.groupingBy(IncidentView::serviceRef, TreeMap::new, Collectors.toList())).entrySet().stream().map(e -> {
-            var l = e.getValue();
-            var rec = l.stream().filter(v -> v.minutesToRecover() != null).mapToLong(IncidentView::minutesToRecover).average();
-            return new ServiceLine(e.getKey(), l.size(), l.stream().filter(v -> !Set.of("RECOVERED", "REVIEWED").contains(v.status())).count(),
-                l.stream().mapToDouble(IncidentView::burnRate).max().orElseThrow(), l.stream().mapToDouble(IncidentView::observedValue).min().orElseThrow(), rec.isPresent() ? rec.getAsDouble() : null);
-        }).toList();
+        if (periodStart != null && periodEnd != null && periodEnd.isBefore(periodStart)) throw new IllegalArgumentException("Invalid periodEnd");
+        Timestamp a = periodStart == null ? Timestamp.from(Instant.EPOCH) : Timestamp.from(periodStart.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+        Timestamp b = periodEnd == null ? Timestamp.from(Instant.parse("9999-01-01T00:00:00Z")) : Timestamp.from(periodEnd.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
+        // Incidents of one service with the same severity and the same measured breach count together; the burn rate is worked out by the same rule as for a single incident.
+        class Line { long n, open, recovered, minutes; double burn = Double.NEGATIVE_INFINITY, low = Double.POSITIVE_INFINITY; }
+        Map<String, Line> lines = new TreeMap<>(); Map<String, Long> bySeverity = new TreeMap<>();
+        for (String s : MonitoringRules.SEVERITIES) bySeverity.put(s, 0L);
+        db.query("select i.service_ref,i.severity,i.slo_target,i.observed_value,count(*),count(*) filter (where r.at is null and v.incident_id is null),count(r.at),coalesce(sum(trunc(extract(epoch from (r.at-i.created_at))/60)),0) from mon_incident i"
+            + " left join (select incident_id,max(occurred_at) as at from mon_event where tenant_id=? and kind='RECOVERED' group by incident_id) r on r.incident_id=i.incident_id"
+            + " left join (select distinct incident_id from mon_event where tenant_id=? and kind='REVIEWED') v on v.incident_id=i.incident_id where i.tenant_id=? and i.created_at>=? and i.created_at<? group by 1,2,3,4",
+            (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                Line l = lines.computeIfAbsent(rs.getString(1), k -> new Line());
+                double target = rs.getBigDecimal(3).doubleValue(), observed = rs.getBigDecimal(4).doubleValue();
+                l.n += rs.getLong(5); l.open += rs.getLong(6); l.recovered += rs.getLong(7); l.minutes += rs.getLong(8);
+                l.burn = Math.max(l.burn, MonitoringRules.burnRate(target, observed)); l.low = Math.min(l.low, observed);
+                bySeverity.merge(rs.getString(2), rs.getLong(5), Long::sum);
+            }, t, t, t, a, b);
+        long all = lines.values().stream().mapToLong(l -> l.n).sum(), open = lines.values().stream().mapToLong(l -> l.open).sum();
+        var services = lines.entrySet().stream().map(e -> { Line l = e.getValue(); return new ServiceLine(e.getKey(), l.n, l.open, l.burn, l.low, l.recovered == 0 ? null : (double) l.minutes / l.recovered); }).toList();
         var rt = Runtime.getRuntime();
         double load = ManagementFactory.getOperatingSystemMXBean().getSystemLoadAverage();
         Resources res = new Resources(rt.totalMemory() - rt.freeMemory(), rt.maxMemory(), rt.availableProcessors(), load < 0 ? null : load,
             ManagementFactory.getRuntimeMXBean().getUptime() / 1000, Instant.now());
         var wm = db.query("select greatest((select max(occurred_at) from mon_event where tenant_id=?),(select max(created_at) from mon_incident where tenant_id=?))", (rs, n) -> rs.getTimestamp(1), t, t);
         Instant watermark = wm.isEmpty() || wm.getFirst() == null ? null : wm.getFirst().toInstant();
-        return new Report(periodStart, periodEnd, all.size(), open, bySeverity, services, res, watermark);
+        return new Report(periodStart, periodEnd, all, open, bySeverity, services, res, watermark);
     }
 }

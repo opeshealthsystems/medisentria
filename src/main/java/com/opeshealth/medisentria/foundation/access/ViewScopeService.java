@@ -49,4 +49,24 @@ public class ViewScopeService {
         var codes = facilities.facilityAreas(p.scope(), refs).stream().collect(Collectors.toMap(FacilityService.AreaFacility::facilityRef, FacilityService.AreaFacility::name));
         return new ViewScope(organisation, false, refs.stream().map(f -> codes.getOrDefault(f, f.toString())).sorted().toList(), List.of());
     }
+
+    public record FacilityName(UUID facilityRef, String name) {}
+
+    /** The published names of the facilities the caller may already read with this capability, so that a page can write a name instead of a reference. */
+    @Transactional(readOnly = true)
+    public List<FacilityName> facilityNames(Principal p, String capability) {
+        Gate.Requirement r = Capabilities.ALL.get(capability);
+        if (r == null) throw new IllegalArgumentException("Invalid capability");
+        gate.requireAuthenticated(p, "ACCESS_SELF");
+        var held = gate.heldScopes(p, r);
+        List<FacilityService.AreaFacility> known;
+        if (held.contains(Gate.TENANT)) known = facilities.activeFacilityAreas(p.scope());
+        else {
+            boolean perFacility = capability.equals("dashboard.facility.read") || Capabilities.FACILITY_SCOPED.contains(capability) || Capabilities.facilityScoped(capability);
+            List<UUID> refs = new ArrayList<>();
+            if (perFacility) for (String s : held) try { refs.add(UUID.fromString(s.substring("facility:".length()))); } catch (IllegalArgumentException ignored) { /* not a facility id: opens nothing */ }
+            known = refs.isEmpty() ? List.of() : facilities.facilityAreas(p.scope(), refs);
+        }
+        return known.stream().map(f -> new FacilityName(f.facilityRef(), f.name())).toList();
+    }
 }

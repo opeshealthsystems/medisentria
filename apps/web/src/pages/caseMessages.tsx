@@ -8,12 +8,16 @@ import type { Key } from '../i18n';
 import { reasonText } from '../codes';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { When } from '../components/SurvBoard';
 import { conditionText } from '../format';
+import { Entry } from '../components/AreaBoard';
+import { who } from '../names';
 
 interface Message { messageId: string; signalId: string; conditionCode: string; kind: string; reasonCode: string; sentBy: string; sentAt: string; outcome: string | null; answerReason: string | null; evidenceRef: string | null; answeredBy: string | null; answeredAt: string | null; sentByMe: boolean }
 interface FollowUp { severity: string | null; severityBy: string | null; severityAt: string | null; messages: Message[] }
 
 const S = '/surveillance';
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
 const REF = '[A-Za-z0-9_.:/#\\-]{1,200}';
 const SEVERITIES = ['MILD', 'MODERATE', 'SEVERE', 'UNKNOWN'];
@@ -39,20 +43,20 @@ export function FollowUpPanel({ signalId, closed }: { signalId: string; closed: 
         const asked = open.find((m) => m.kind === 'CORRECTION_REQUEST');
         const canAnswer = can('surveillance.cases.ingest');
         return (<>
-          <dl className="facts"><dt>{t('cmSeverity')}</dt><dd>{v.severity ? `${t(`cmSev.${v.severity}` as Key)} · ${v.severityBy} · ${when(v.severityAt ?? '', lang)}` : t('cmNotStated')}</dd></dl>
+          <dl className="facts sb-facts"><div><dt>{t('cmSeverity')}</dt><dd>{v.severity ? `${t(`cmSev.${v.severity}` as Key)} · ${who(v.severityBy)} · ${when(v.severityAt ?? '', lang)}` : t('cmNotStated')}</dd></div></dl>
           {!closed && can('surveillance.cases.review') && (<>
             <div className="row-actions">
               <Field label={t('cmSeverity')}>{(fid) => <select id={fid} value={severity} onChange={(e) => setSeverity(e.target.value)}>{SEVERITIES.map((s) => <option key={s} value={s}>{t(`cmSev.${s}` as Key)}</option>)}</select>}</Field>
               <button type="button" className="btn small" disabled={step.busy} onClick={() => post(`signals/${id}/severity`, { severity })}>{t('cmSaveSeverity')}</button>
             </div>
             {!asked && (
-              <Form busy={step.busy} submitLabel={t('cmAsk')} onSubmit={async () => { if (await post(`signals/${id}/correction-requests`, { messageId: key.forContent({ signalId, reason }), reasonCode: reason })) setReason(''); }}>
+              <Entry title={t('sv.askSource')}><Form busy={step.busy} submitLabel={t('cmAsk')} onSubmit={async () => { if (await post(`signals/${id}/correction-requests`, { messageId: key.forContent({ signalId, reason }), reasonCode: reason })) setReason(''); }}>
                 <Field label={t('cmWhy')} hint={t('cmWhyHint')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} required pattern={CODE} />}</Field>
-              </Form>)}
+              </Form></Entry>)}
           </>)}
           {messages.length > 0 && <Table caption={t('cmMessages')} head={[t('cmWhat'), t('sigReason'), t('cmFrom'), t('cmAnswer'), t('actions')]}
-            rows={messages.map((m) => [t(`cmKind.${m.kind}` as Key), reasonText(m.reasonCode, lang), `${m.sentBy} · ${when(m.sentAt, lang)}`,
-              m.outcome ? [t(`cmOut.${m.outcome}` as Key), m.evidenceRef ?? (m.answerReason && reasonText(m.answerReason, lang)), m.answeredBy].filter(Boolean).join(' · ') : <StatusBadge key="w" text={t('cmWaiting')} tone="warning" />,
+            rows={messages.map((m) => [t(`cmKind.${m.kind}` as Key), cap(reasonText(m.reasonCode, lang)), `${who(m.sentBy)} · ${when(m.sentAt, lang)}`,
+              m.outcome ? [t(`cmOut.${m.outcome}` as Key), m.evidenceRef ?? (m.answerReason && reasonText(m.answerReason, lang)), m.answeredBy && who(m.answeredBy)].filter(Boolean).join(' · ') : <StatusBadge key="w" text={t('cmWaiting')} tone="warning" />,
               !m.outcome && m.kind !== 'CORRECTION_REQUEST' && canAnswer && !m.sentByMe ? <button key="s" type="button" className="btn small" disabled={step.busy} onClick={() => post(`case-messages/${encodeURIComponent(m.messageId)}/answer`, { outcome: 'SEEN' })}>{t('cmSeen')}</button> : ''])} />}
           {asked && canAnswer && !asked.sentByMe && (
             <Form busy={step.busy} submitLabel={t('cmSend')} onSubmit={() => post(`case-messages/${encodeURIComponent(asked.messageId)}/answer`, { outcome: answer.outcome, ...(answer.outcome === 'CORRECTED' ? { evidenceRef: answer.evidenceRef } : { reasonCode: answer.reasonCode }) })}>
@@ -71,12 +75,12 @@ export function FollowUpPanel({ signalId, closed }: { signalId: string; closed: 
 /** Messages about cases that nobody has answered yet. */
 export function CaseMessageSection() {
   const { t, lang } = useSession();
-  const list = usePagedList<Message>(`${S}/case-messages`);
+  const list = usePagedList<Message>(`${S}/case-messages`, 10);
   return (
     <Section title={t('cmListTitle')}>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('cmNone')}</p> : (
         <Table paged caption={t('cmListTitle')} head={[t('sigCondition'), t('cmWhat'), t('sigReason'), t('cmFrom'), t('actions')]}
-          rows={rows.map((m) => [conditionText(m.conditionCode, lang), t(`cmKind.${m.kind}` as Key), reasonText(m.reasonCode, lang), when(m.sentAt, lang), <Link key={m.messageId} className="btn small" to={paths.record('surveillanceCases', m.signalId)}>{t('openRecord')}</Link>])} />)}</Async>
+          rows={rows.map((m) => [conditionText(m.conditionCode, lang), t(`cmKind.${m.kind}` as Key), cap(reasonText(m.reasonCode, lang)), <When key="w27" at={m.sentAt} />, <Link key={m.messageId} className="btn small" to={paths.record('surveillanceCases', m.signalId)}>{t('openRecord')}</Link>])} />)}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />
     </Section>
   );

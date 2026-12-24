@@ -207,18 +207,27 @@ public class ColdChainService {
         java.sql.Timestamp mark = db.queryForObject(LINKED + "select max(r.received_at) from cc_reading r join cc_lot l on l.tenant_id=r.tenant_id and l.lot_ref=r.lot_ref where r.tenant_id=? and l.location_ref in (select location_ref from mine)",
             java.sql.Timestamp.class, t, fac, t);
         if (mark == null) return new FacilityFigures(null, 0, 0);
-        var rows = db.query(LINKED + "select (select coalesce(s.state,'REQUESTED') from cc_quarantine_request q left join cc_quarantine_response s on s.tenant_id=q.tenant_id and s.request_id=q.request_id where q.tenant_id=e.tenant_id and q.excursion_id=e.excursion_id order by q.seq desc limit 1),"
-            + " (select d.decision from cc_disposition d where d.tenant_id=e.tenant_id and d.excursion_id=e.excursion_id order by d.seq desc limit 1),"
-            + " exists(select 1 from cc_reconciliation x where x.tenant_id=e.tenant_id and x.excursion_id=e.excursion_id)"
-            + " from cc_excursion e join cc_lot l on l.tenant_id=e.tenant_id and l.lot_id=e.lot_id where e.tenant_id=? and l.location_ref in (select location_ref from mine)",
-            (rs, n) -> new Object[] { rs.getString(1), rs.getString(2), rs.getBoolean(3) }, t, fac, t);
         long open = 0, quarantine = 0;
-        for (Object[] r : rows) {
-            String state = ColdChainRules.state((String) r[0], (String) r[1], (boolean) r[2]);
-            if (!ColdChainRules.RECONCILED.equals(state)) open++;
-            if (ColdChainRules.openQuarantine(state)) quarantine++;
+        for (var g : states(t, LINKED + ", ex as (select e.excursion_id,e.detected_at from cc_excursion e join cc_lot l on l.tenant_id=e.tenant_id and l.lot_id=e.lot_id where e.tenant_id=? and l.location_ref in (select location_ref from mine)),", t, fac, t)) {
+            if (!ColdChainRules.RECONCILED.equals(g.state())) open += g.excursions();
+            if (ColdChainRules.openQuarantine(g.state())) quarantine += g.excursions();
         }
         return new FacilityFigures(mark.toInstant(), open, quarantine);
+    }
+
+    /** Excursions of one state: how many, how many have a final disposition, and the whole minutes from detection to it, added up. */
+    private record StateGroup(String state, long excursions, long dispositioned, long minutes) {}
+    /** The state of every excursion of the CTE "ex" (excursion_id, detected_at), worked out in one pass by the same rule as a single record ({@link ColdChainRules#state}). with: the CTEs up to and including ex; args: their values. */
+    private List<StateGroup> states(UUID t, String with, Object... args) {
+        List<Object> binds = new ArrayList<>(Arrays.asList(args)); binds.addAll(List.of(t, t, t));
+        return db.query(with + " q as (select distinct on (q.excursion_id) q.excursion_id,coalesce(s.state,'REQUESTED') as st from cc_quarantine_request q join ex on ex.excursion_id=q.excursion_id"
+            + " left join cc_quarantine_response s on s.tenant_id=q.tenant_id and s.request_id=q.request_id where q.tenant_id=? order by q.excursion_id,q.seq desc),"
+            + " d as (select d.excursion_id,(array_agg(d.decision order by d.seq desc))[1] as last,(array_agg(d.occurred_at order by d.seq) filter (where d.decision in ('RELEASE','DISCARD')))[1] as done from cc_disposition d join ex on ex.excursion_id=d.excursion_id"
+            + " where d.tenant_id=? group by d.excursion_id),"
+            + " r as (select distinct r.excursion_id from cc_reconciliation r join ex on ex.excursion_id=r.excursion_id where r.tenant_id=?)"
+            + " select q.st,d.last,r.excursion_id is not null,count(*),count(d.done),coalesce(sum(greatest(0,trunc(extract(epoch from (d.done-ex.detected_at))/60))),0)"
+            + " from ex left join q on q.excursion_id=ex.excursion_id left join d on d.excursion_id=ex.excursion_id left join r on r.excursion_id=ex.excursion_id group by 1,2,3",
+            (rs, n) -> new StateGroup(ColdChainRules.state(rs.getString(1), rs.getString(2), rs.getBoolean(3)), rs.getLong(4), rs.getLong(5), rs.getLong(6)), binds.toArray());
     }
 
     // ---- product policies --------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -346,8 +355,10 @@ public class ColdChainService {
 
     /** Sensors whose latest reading is an alert (unknown or uncalibrated). An alert stays open until a later reading from that sensor is trusted. */
     private List<AlertView> alertList(UUID t) {
-        return db.query("select sensor_ref,assessment,observed_at,cnt from (select distinct on (sensor_ref) sensor_ref,assessment,observed_at,(select count(*) from cc_reading y where y.tenant_id=x.tenant_id and y.sensor_ref=x.sensor_ref and y.assessment like 'ALERT_%') cnt from cc_reading x where tenant_id=? order by sensor_ref,observed_at desc,received_at desc) z where assessment like 'ALERT_%' order by observed_at desc",
-            (rs, n) -> new AlertView(rs.getString(1), rs.getString(2), rs.getTimestamp(3).toInstant(), rs.getLong(4)), t);
+        // Only sensors that ever raised an alert can have an open one: their latest reading is read by index, however many readings the others sent.
+        return db.query("select a.sensor_ref,l.assessment,l.observed_at,a.cnt from (select sensor_ref,count(*) as cnt from cc_reading where tenant_id=? and assessment like 'ALERT_%' group by sensor_ref) a"
+            + " cross join lateral (select r.assessment,r.observed_at from cc_reading r where r.tenant_id=? and r.sensor_ref=a.sensor_ref order by r.observed_at desc,r.received_at desc limit 1) l where l.assessment like 'ALERT_%' order by l.observed_at desc",
+            (rs, n) -> new AlertView(rs.getString(1), rs.getString(2), rs.getTimestamp(3).toInstant(), rs.getLong(4)), t, t);
     }
     @Transactional(readOnly = true)
     public List<AlertView> alerts(Principal p) { gate.require(p, "COLDCHAIN_READ", READ); return alertList(p.scope().tenantId()); }
@@ -483,20 +494,19 @@ public class ColdChainService {
     public Report report(Principal p) {
         gate.require(p, "COLDCHAIN_REPORT", READ);
         UUID t = p.scope().tenantId();
-        var ex = db.queryForList("select excursion_id from cc_excursion where tenant_id=?", UUID.class, t).stream().map(i -> excursion(p, i)).toList();
-        long open = ex.stream().filter(e -> !e.state().equals(ColdChainRules.RECONCILED)).count();
-        long awaiting = ex.stream().filter(e -> e.state().equals(ColdChainRules.DETECTED) || e.state().equals(ColdChainRules.QUARANTINE_DECLINED)).count();
-        long openQ = ex.stream().filter(e -> ColdChainRules.openQuarantine(e.state())).count();
-        long rel = ex.stream().filter(e -> e.state().equals(ColdChainRules.RELEASED)).count(), dis = ex.stream().filter(e -> e.state().equals(ColdChainRules.DISCARDED)).count();
-        long retest = ex.stream().filter(e -> e.state().equals(ColdChainRules.RETEST_PENDING)).count(), rec = ex.stream().filter(e -> e.state().equals(ColdChainRules.RECONCILED)).count();
-        var minutes = ex.stream().map(ExcursionView::minutesToDisposition).filter(Objects::nonNull).toList();
-        Long avg = minutes.isEmpty() ? null : Math.round(minutes.stream().mapToLong(Long::longValue).average().orElse(0));
-        long readings = db.queryForObject("select count(*) from cc_reading where tenant_id=?", Long.class, t);
-        long notAssessed = db.queryForObject("select count(*) from cc_reading where tenant_id=? and assessment='NO_APPROVED_POLICY'", Long.class, t);
-        long unknown = db.queryForObject("select count(*) from cc_reading where tenant_id=? and assessment='ALERT_UNKNOWN_SENSOR'", Long.class, t);
-        long uncal = db.queryForObject("select count(*) from cc_reading where tenant_id=? and assessment='ALERT_UNCALIBRATED_SENSOR'", Long.class, t);
-        var sensors = db.queryForList("select sensor_ref from cc_sensor where tenant_id=?", String.class, t).stream().map(s -> sensor(p, s)).toList();
-        return new Report(readings, notAssessed, ex.size(), open, awaiting, openQ, rel, dis, retest, rec, unknown, uncal, alertList(t).size(),
-            sensors.stream().filter(s -> s.freshness().equals("SILENT")).count(), sensors.stream().filter(s -> s.freshness().equals("NO_DATA")).count(), minutes.size(), avg);
+        var groups = states(t, "with ex as (select excursion_id,detected_at from cc_excursion where tenant_id=?),", t);
+        Map<String, Long> by = new HashMap<>();
+        long all = 0, dispositioned = 0, minutes = 0;
+        for (var g : groups) { by.merge(g.state(), g.excursions(), Long::sum); all += g.excursions(); dispositioned += g.dispositioned(); minutes += g.minutes(); }
+        java.util.function.ToLongFunction<String> of = x -> by.getOrDefault(x, 0L);
+        long openQ = by.entrySet().stream().filter(e -> ColdChainRules.openQuarantine(e.getKey())).mapToLong(Map.Entry::getValue).sum();
+        Long avg = dispositioned == 0 ? null : Math.round((double) minutes / dispositioned);
+        Map<String, Long> read = new HashMap<>();
+        db.query("select assessment,count(*) from cc_reading where tenant_id=? group by assessment", (org.springframework.jdbc.core.RowCallbackHandler) rs -> read.put(rs.getString(1), rs.getLong(2)), t);
+        long[] sensors = db.queryForObject("select count(*) filter (where x.last < ?),count(*) filter (where x.last is null) from (select (select max(r.received_at) from cc_reading r where r.tenant_id=s.tenant_id and r.sensor_ref=s.sensor_ref) as last from cc_sensor s where s.tenant_id=?) x",
+            (rs, n) -> new long[] { rs.getLong(1), rs.getLong(2) }, Timestamp.from(Instant.now().minus(ColdChainRules.SILENT_AFTER)), t);
+        return new Report(read.values().stream().mapToLong(Long::longValue).sum(), read.getOrDefault("NO_APPROVED_POLICY", 0L), all, all - of.applyAsLong(ColdChainRules.RECONCILED), of.applyAsLong(ColdChainRules.DETECTED) + of.applyAsLong(ColdChainRules.QUARANTINE_DECLINED),
+            openQ, of.applyAsLong(ColdChainRules.RELEASED), of.applyAsLong(ColdChainRules.DISCARDED), of.applyAsLong(ColdChainRules.RETEST_PENDING), of.applyAsLong(ColdChainRules.RECONCILED),
+            read.getOrDefault("ALERT_UNKNOWN_SENSOR", 0L), read.getOrDefault("ALERT_UNCALIBRATED_SENSOR", 0L), alertList(t).size(), sensors[0], sensors[1], dispositioned, avg);
     }
 }

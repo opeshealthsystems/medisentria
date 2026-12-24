@@ -61,7 +61,7 @@ function Card({ row, whole, folded }: { row: Row; whole?: string; folded?: boole
 const COMPARED = ['NOTIFICATIONS_OVERDUE', 'REPORTS_OVERDUE', 'STOCKOUTS', 'COLD_EXCURSIONS_OPEN', 'QUALITY_ISSUES_OPEN', 'IMM_FIRST_DOSE_COVERAGE'];
 
 /** The places side by side. The bar compares places inside one column only; the number is always written. */
-function Compare({ rows, level }: { rows: Row[]; level: Level }) {
+export function Compare({ rows, level }: { rows: Row[]; level: Level }) {
   const { t, lang } = useSession();
   const keys = COMPARED.filter((k) => rows.some((r) => isNumber(r.figures.find((f) => f.key === k))));
   if (rows.length < 2 || keys.length === 0) return null;
@@ -106,16 +106,10 @@ function AreaDashboard({ areaKey, level, url }: { areaKey: AreaKey; level: Level
   const d = { data: switching ? null : last, error: loaded.error, loading: loaded.loading || (switching && !loaded.error), reload: loaded.reload };
   return (
     <Page areaKey={areaKey} kind="workspace" title={t(`nav.${areaKey}` as Key)} description={t(`desc.${areaKey}` as Key)}>
-      <div className="dash-top">
-        {level !== 'FACILITY' && (last?.areas ?? []).length > 1 && (
-          <div className="dash-picker"><Field label={t('areaPick')}>{(id) => (
-            <select id={id} value={area || (last!.areaCode ?? '')} onChange={(e) => setArea(e.target.value)}>{last!.areas.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}</select>)}</Field></div>
-        )}
-        {d.data && <ul className="dash-meta muted">
-          <li>{t('dashAsOf', { when: when(d.data.generatedAt, lang) })}</li>
-          {level !== 'FACILITY' && <li>{t('areaFacilityCount', { n: String(d.data.facilityCount) })}</li>}
-        </ul>}
-      </div>
+      {level !== 'FACILITY' && (last?.areas ?? []).length > 1 && (
+        <div className="dash-top"><div className="dash-picker"><Field label={t('areaPick')}>{(id) => (
+          <select id={id} value={area || (last!.areaCode ?? '')} onChange={(e) => setArea(e.target.value)}>{last!.areas.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}</select>)}</Field></div></div>
+      )}
       <Async load={d}>{(v) => { const rows = v.rows ?? []; return (<>
         {(v.feeds ?? []).some((f) => f.freshness !== 'FRESH') && <div className="dash-note"><Notice kind="warning" role="status">{t('areaStale')}</Notice></div>}
         {/* A headline is an aggregate. The area views send one; a facility view has none, so it is shown only when the person holds exactly one facility, where that facility is the whole picture. */}
@@ -128,6 +122,7 @@ function AreaDashboard({ areaKey, level, url }: { areaKey: AreaKey; level: Level
           {v.rowsCapped && <p className="muted" role="note">{t('areaCapped')}</p>}
         </Section>
         <Section title={t('dashFeeds')}>
+          <ul className="dash-meta muted"><li>{t('dashAsOf', { when: when(v.generatedAt, lang) })}</li>{level !== 'FACILITY' && <li>{t('areaFacilityCount', { n: String(v.facilityCount) })}</li>}</ul>
           <Feeds feeds={v.feeds ?? []} />
           <div className="dash-note"><Notice kind="info" role="note">{level === 'FACILITY' ? t('areaNoteFacility') : t('areaNoteArea', { n: String(v.smallCellThreshold) })}</Notice></div>
           {v.tracerVaccine && <p className="muted dash-tracer" role="note">{t('areaTracer', { vaccine: v.tracerVaccine, year: String(v.coverageYear ?? new Date(v.generatedAt).getUTCFullYear()) })}</p>}

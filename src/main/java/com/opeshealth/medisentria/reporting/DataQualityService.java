@@ -21,7 +21,7 @@ public class DataQualityService {
     public static final Gate.Requirement CORRECT = Gate.Requirement.of(Set.of("facility_data_officer"), PURPOSE, false);
     public static final Gate.Requirement READ = Gate.Requirement.of(Set.of("data_steward", "facility_data_officer"), PURPOSE, false);
 
-    public record IssueView(UUID issueId, String ruleCode, String sourceRef, String severity, String observed, String state, String owner, String correctionRef, String corrector, Instant createdAt) {}
+    public record IssueView(UUID issueId, String ruleCode, String sourceRef, String severity, String observed, String state, String owner, String correctionRef, String corrector, Instant createdAt, UUID facilityRef, String facilityName, String period) {}
     public record DetectionResult(int newIssues, int alreadyKnown) {}
     public record Report(Map<String, Long> unresolvedByRule, Map<String, Long> unresolvedBySeverity, long resolved, Map<String, Long> detectedByMonth) {}
 
@@ -73,11 +73,15 @@ public class DataQualityService {
     }
 
     private IssueView issue(Principal p, UUID id) {
+        // Which facility and month the finding is about: a report obligation, a licence or a case names its facility; an unknown reference names none.
+        String about = " left join perf_obligation o on o.tenant_id=i.tenant_id and i.rule_code in ('TIMELINESS_REPORT_OVERDUE','COMPLETENESS_REPORT_SHORTENED') and o.obligation_id=case when i.source_ref ~ '^[0-9a-f-]{36}$' then i.source_ref::uuid end"
+            + " left join case_signal c on c.tenant_id=i.tenant_id and i.rule_code='VALIDITY_OUTDATED_DEFINITION' and c.signal_id=case when i.source_ref ~ '^[0-9a-f-]{36}$' then i.source_ref::uuid end"
+            + " left join lateral (select coalesce(o.facility_ref,c.facility_id,case when i.rule_code='VALIDITY_LICENCE_EXPIRED' and i.source_ref ~ '^[0-9a-f-]{36}$' then i.source_ref::uuid end) as ref) f on true";
         var r = db.query("select i.rule_code,i.source_ref,i.severity,i.observed,i.created_at," + STATE + " as st,"
             + "(select e.owner_subject from dq_issue_event e where e.tenant_id=i.tenant_id and e.issue_id=i.issue_id and e.state='ASSIGNED' order by e.seq desc limit 1) as own,"
             + "(select e.correction_ref from dq_issue_event e where e.tenant_id=i.tenant_id and e.issue_id=i.issue_id and e.state='CORRECTED' order by e.seq desc limit 1) as cor,"
-            + "(select e.actor from dq_issue_event e where e.tenant_id=i.tenant_id and e.issue_id=i.issue_id and e.state='CORRECTED' order by e.seq desc limit 1) as corrector from dq_issue i where i.tenant_id=? and i.issue_id=?",
-            (rs, n) -> new IssueView(id, rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString("st"), rs.getString("own"), rs.getString("cor"), rs.getString("corrector"), rs.getTimestamp(5).toInstant()), p.scope().tenantId(), id);
+            + "(select e.actor from dq_issue_event e where e.tenant_id=i.tenant_id and e.issue_id=i.issue_id and e.state='CORRECTED' order by e.seq desc limit 1) as corrector,f.ref,o.period," + PerformanceService.facilityName("i.tenant_id", "f.ref") + " as facility from dq_issue i" + about + " where i.tenant_id=? and i.issue_id=?",
+            (rs, n) -> new IssueView(id, rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString("st"), rs.getString("own"), rs.getString("cor"), rs.getString("corrector"), rs.getTimestamp(5).toInstant(), rs.getObject("ref", UUID.class), rs.getString("facility"), rs.getString("period")), p.scope().tenantId(), id);
         if (r.isEmpty()) throw new FoundationExceptions.Missing();
         return r.getFirst();
     }
@@ -90,9 +94,17 @@ public class DataQualityService {
     public List<IssueView> list(Principal p) { return Keyset.all((c, n) -> listPage(p, c, n)); }
 
     @Transactional(readOnly = true)
-    public Keyset.Page<IssueView> listPage(Principal p, String cursor, Integer limit) {
+    public Keyset.Page<IssueView> listPage(Principal p, String cursor, Integer limit) { return listPage(p, ListFilter.NONE, null, cursor, limit); }
+
+    /** The list narrowed by the day the issue was found, its state, its rule and the observed text; everything runs in SQL. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<IssueView> listPage(Principal p, ListFilter filter, String rule, String cursor, Integer limit) {
         gate.require(p, "DQ_LIST", READ);
-        return Keyset.ofIds(db, "dq_issue", "issue_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> issue(p, i));
+        Keyset.Where w = Keyset.Where.start();
+        if (filter.status() != null) w = w.and(STATE.replace("i.", "dq_issue.") + "=?", filter.status());
+        if (rule != null && !rule.isBlank()) w = w.and("dq_issue.rule_code=?", Check.match(rule, Check.CODE, "rule"));
+        if (filter.search() != null) w = w.and("(position(? in lower(dq_issue.observed))>0 or position(? in lower(dq_issue.source_ref))>0)", filter.search(), filter.search());
+        return Keyset.filteredIds(db, "dq_issue", "issue_id", "created_at", "dq_issue.created_at", p.scope().tenantId(), filter, w, cursor, limit, i -> issue(p, i));
     }
 
     @Transactional
@@ -159,12 +171,14 @@ public class DataQualityService {
     public Report report(Principal p) {
         gate.require(p, "DQ_REPORT", READ);
         Map<String, Long> byRule = new TreeMap<>(), bySev = new TreeMap<>(), trend = new TreeMap<>();
-        long resolved = 0;
-        for (IssueView v : list(p)) {
-            if (v.state().equals("RESOLVED")) resolved++;
-            else { byRule.merge(v.ruleCode(), 1L, Long::sum); bySev.merge(v.severity(), 1L, Long::sum); }
-            trend.merge(v.createdAt().toString().substring(0, 7), 1L, Long::sum);
-        }
-        return new Report(byRule, bySev, resolved, trend);
+        long[] resolved = new long[1];
+        // Counted in the database, never row by row: one row per rule, severity, month and state. Months are cut in UTC, as the time stamps are shown.
+        db.query("select i.rule_code,i.severity,to_char(i.created_at at time zone 'UTC','YYYY-MM'),coalesce(e.state,'OPEN')='RESOLVED',count(*) from dq_issue i"
+            + " left join (select distinct on (issue_id) issue_id,state from dq_issue_event where tenant_id=? order by issue_id,seq desc) e on e.issue_id=i.issue_id where i.tenant_id=? group by 1,2,3,4", rs -> {
+                long n = rs.getLong(5);
+                if (rs.getBoolean(4)) resolved[0] += n; else { byRule.merge(rs.getString(1), n, Long::sum); bySev.merge(rs.getString(2), n, Long::sum); }
+                trend.merge(rs.getString(3), n, Long::sum);
+            }, p.scope().tenantId(), p.scope().tenantId());
+        return new Report(byRule, bySev, resolved[0], trend);
     }
 }

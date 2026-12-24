@@ -91,6 +91,7 @@ export const ROLE_LABELS: Record<string, { en: string; fr: string }> = {
 };
 
 export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
+  support_operations: { en: 'Support operations', fr: 'Assistance' },
   commodity_monitoring: { en: 'Medical commodity monitoring', fr: 'Suivi des produits médicaux' },
   mortality_surveillance: { en: 'Mortality surveillance', fr: 'Surveillance de la mortalité' },
   civil_registration: { en: 'Civil registration', fr: 'État civil' },
@@ -150,6 +151,7 @@ export const PURPOSE_LABELS: Record<string, { en: string; fr: string }> = {
 };
 
 export const STATE_LABELS: Record<string, { en: string; fr: string }> = {
+  ACTIVATED: { en: 'Activated', fr: 'Activée' }, SUPERSEDED: { en: 'Superseded', fr: 'Remplacée' },
   AWAITING_VERIFICATION: { en: 'Awaiting verification', fr: 'En attente de vérification' },
   REFERRAL_OPEN: { en: 'Referral open', fr: 'Référence en cours' }, REFERRAL_CLOSED: { en: 'Referral closed', fr: 'Référence clôturée' },
   WEIGHT: { en: 'Weight', fr: 'Poids' }, LENGTH_HEIGHT: { en: 'Length or height', fr: 'Taille' }, MUAC: { en: 'Mid-upper arm circumference', fr: 'Périmètre brachial' },

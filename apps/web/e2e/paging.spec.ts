@@ -1,3 +1,4 @@
+import { openForms } from './forms';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { AREAS } from '../src/routes';
 
@@ -25,7 +26,7 @@ const CASES: Case[] = [
     row: (i) => ({ grantId: uid(i), subject: `person-${i}@example.test`, role: 'auditor', resourceScope: 'tenant', purpose: 'audit_review', validFrom: '2026-01-01T00:00:00Z', validTo: '2027-01-01T00:00:00Z', requestedBy: 'r', state: 'APPROVED' }) },
   { name: 'cold chain lots', path: '/logistics/cold-chain', api: '/api/v1/logistics/cold-chain/lots', cell: (i) => `LOTREF${i}`,
     row: (i) => ({ lotId: uid(i), lotRef: `LOTREF${i}`, productRef: 'VAC', locationRef: 'store-1', sourceOwner: 'o' }) },
-  { name: 'exchange outbox', path: '/integrations/exchanges', api: '/api/v1/integrations/exchanges/outbound', cell: (i) => `mock:dest${i}`,
+  { name: 'exchange outbox', path: '/integrations/exchanges', api: '/api/v1/integrations/exchanges/outbound', cell: (i) => `Dest${i}`,
     row: (i) => ({ eventId: uid(i), destination: `mock:dest${i}`, purpose: 'p', contractVersion: 'v1', state: 'PENDING', attempts: 0, createdAt: '2026-01-02T11:00:00Z' }) },
   { name: 'developer portal clients', path: '/integrations/developer-portal', api: '/api/v1/integrations/developer-portal/clients', cell: (i) => `CLIENT${i}`,
     row: (i) => ({ clientId: uid(i), name: `CLIENT${i}`, environment: 'SANDBOX', contractVersion: 'v1', certFingerprint: null, rateLimitPerMinute: 60, scopes: ['reports.read'], state: 'ACTIVE', requestedBy: 'p', activeCredentials: 1, conformancePassed: true }) },
@@ -56,6 +57,8 @@ async function boot(page: Page, c: Case, opts: { failSecond?: boolean; lang?: 'f
   });
   await page.route((u) => u.pathname === c.api, (r: Route) => {
     const u = new URL(r.request().url());
+    // The page asks for its own number of rows; what this test proves is which cursor it asks for.
+    u.searchParams.delete('limit');
     urls.push(u.pathname + u.search);
     const from = Number(u.searchParams.get('cursor') ?? 0);
     if (opts.failSecond && from > 0 && !failed) { failed = true; return r.fulfill({ status: 503, json: {} }); }
@@ -90,9 +93,10 @@ for (const c of CASES) {
       await expect(page.getByRole('status').filter({ hasText: 'All 7 entries are shown' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0);
       for (let i = 1; i <= TOTAL; i++) await expect(page.getByText(c.cell(i), { exact: true })).toHaveCount(1);
+      const asked = urls.map((u) => u.replace(/([?&])limit=\d+(&|$)/, (_, a: string, b: string) => (b ? a : ''))); // the page size is the page's own choice
       const base = c.q ? `${c.api}?${c.q}` : c.api, join = c.q ? '&' : '?';
       // the signed-in shell reads the same list once for the bell, so count the bare request once
-      const seen = urls.filter((u, i) => u !== base || urls.indexOf(u) === i);
+      const seen = asked.filter((u, i) => u !== base || asked.indexOf(u) === i);
       expect(seen).toEqual([base, `${base}${join}cursor=3`, `${base}${join}cursor=6`]);
       expect(await rows.count()).toBeGreaterThanOrEqual(TOTAL);
     });
@@ -124,20 +128,23 @@ test('programme registers that page by number: another page is offered while the
     return r.fulfill({ json: [] });
   });
   await page.route((u) => u.pathname === '/api/v1/programmes/hiv/records', (r) => {
-    const n = Number(new URL(r.request().url()).searchParams.get('page') ?? 0);
+    const q = new URL(r.request().url()).searchParams;
+    if (q.get('show') === 'LATE') return r.fulfill({ json: [] }); // the short list of late follow-ups above it
+    expect(q.get('limit')).toBe('15');
+    const n = Number(q.get('page') ?? 0);
     asked.push(String(n));
-    return r.fulfill({ json: n === 0 ? Array.from({ length: 200 }, (_, k) => row(k + 1)) : [row(201), row(202), row(203)] });
+    return r.fulfill({ json: n === 0 ? Array.from({ length: 15 }, (_, k) => row(k + 1)) : [row(16), row(17), row(18)] });
   });
   await page.goto('/sign-in');
   await page.getByLabel(/access token/i).fill(jwt);
   await page.getByRole('button', { name: /continue/i }).click();
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.goto('/programmes/hiv');
-  await expect(page.getByRole('status').filter({ hasText: 'Showing 200 entries' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Showing 15 entries' })).toBeVisible();
   await expect(page.getByText(/most the page loads at once/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Show more' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'All 203 entries are shown' })).toBeVisible();
-  await expect(page.getByText('ENROL203', { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('status').filter({ hasText: 'All 18 entries are shown' })).toBeVisible();
+  await expect(page.getByText('ENROL18', { exact: true })).toHaveCount(1);
   expect(asked).toEqual(['0', '1']);
 });
 
@@ -169,6 +176,7 @@ test('a reload while later pages are open turns Show more off until the first pa
   await page.goto(exch.path);
   await page.getByRole('button', { name: 'Show more' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Showing 6 entries' })).toBeVisible();
+  await openForms(page);
   await page.getByLabel('Purpose', { exact: true }).fill('case_notification');
   await page.getByLabel('Content', { exact: true }).fill('{"case":"syn-1"}');
   await page.getByRole('button', { name: 'Queue message' }).click();

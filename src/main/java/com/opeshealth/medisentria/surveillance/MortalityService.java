@@ -320,6 +320,9 @@ public class MortalityService {
     public static final String EPISODE_FACILITY = "(select s.facility_id from episode_signal_link k join case_signal s on s.tenant_id=k.tenant_id and s.signal_id=k.signal_id where k.tenant_id=e.tenant_id and k.episode_id=e.episode_id and k.action='LINKED'"
         + " and not exists(select 1 from episode_signal_link u where u.tenant_id=k.tenant_id and u.episode_id=k.episode_id and u.signal_id=k.signal_id and u.action='UNLINKED' and u.seq>k.seq) order by k.seq limit 1)";
 
+    /** Narrows a roll-up to the episodes that ever had a signal of these facilities (binds: tenant, facilities), so that {@link #EPISODE_FACILITY} is not worked out for every episode of the country. */
+    public static final String EPISODE_NEAR = "e.episode_id in (select k.episode_id from case_signal s join episode_signal_link k on k.tenant_id=s.tenant_id and k.signal_id=s.signal_id where s.tenant_id=? and s.facility_id=any(?::uuid[]))";
+
     /** Completeness gaps for exactly these facilities. Null counts mean no mortality or episode data exists there (unknown, never zero). */
     public record FacilityFigures(Instant watermark, Long outcomesMissing, Long deathsUncoded) {}
 
@@ -330,13 +333,13 @@ public class MortalityService {
         UUID t = p.scope().tenantId();
         UUID[] fac = (facilities == null ? Set.<UUID>of() : facilities).toArray(UUID[]::new);
         if (fac.length == 0) return new FacilityFigures(null, null, null);
-        Object[] ep = db.queryForObject("select count(*), count(*) filter (where not exists(select 1 from mort_record r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id)), max(e.opened_at) from disease_episode e where e.tenant_id=? and " + EPISODE_FACILITY + " = any(?::uuid[])",
-            (rs, n) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getTimestamp(3) }, t, fac);
+        Object[] ep = db.queryForObject("select count(*), count(*) filter (where not exists(select 1 from mort_record r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id)), max(e.opened_at) from disease_episode e where e.tenant_id=? and " + EPISODE_NEAR + " and " + EPISODE_FACILITY + " = any(?::uuid[])",
+            (rs, n) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getTimestamp(3) }, t, t, fac, fac);
         Object[] rec = db.queryForObject("select count(*), count(*) filter (where cur='DIED' and not coded), max(at) from (select (select o.outcome from mort_outcome o where o.tenant_id=e.tenant_id and o.record_id=r.record_id order by o.seq desc limit 1) cur,"
             + " (select o.occurred_at from mort_outcome o where o.tenant_id=e.tenant_id and o.record_id=r.record_id order by o.seq desc limit 1) at,"
             + " coalesce((select c.certificate_id from mort_certificate c where c.tenant_id=e.tenant_id and c.record_id=r.record_id order by c.seq desc limit 1) = (select k.certificate_id from mort_coding k where k.tenant_id=e.tenant_id and k.record_id=r.record_id order by k.seq desc limit 1), false) coded"
-            + " from mort_record r join disease_episode e on e.tenant_id=r.tenant_id and e.episode_id=r.episode_id where r.tenant_id=? and " + EPISODE_FACILITY + " = any(?::uuid[])) x",
-            (rs, n) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getTimestamp(3) }, t, fac);
+            + " from mort_record r join disease_episode e on e.tenant_id=r.tenant_id and e.episode_id=r.episode_id where r.tenant_id=? and " + EPISODE_NEAR + " and " + EPISODE_FACILITY + " = any(?::uuid[])) x",
+            (rs, n) -> new Object[] { rs.getLong(1), rs.getLong(2), rs.getTimestamp(3) }, t, t, fac, fac);
         long episodes = (long) ep[0], records = (long) rec[0];
         if (episodes == 0 && records == 0) return new FacilityFigures(null, null, null);
         java.sql.Timestamp a = (java.sql.Timestamp) ep[2], b = (java.sql.Timestamp) rec[2];
@@ -348,23 +351,33 @@ public class MortalityService {
     @Transactional
     public Report report(Principal p, Instant from, Instant to) {
         gate.require(p, "MORTALITY_REPORT", REPORT);
+        return com.opeshealth.medisentria.foundation.KeptFigures.read(p, "mortality" + "|" + from + "|" + to, () -> count(p, from, to));
+    }
+    private Report count(Principal p, Instant from, Instant to) {
         UUID t = p.scope().tenantId();
         long episodes = db.queryForObject("select count(*) from disease_episode where tenant_id=?", Long.class, t);
         long received = 0, died = 0, lost = 0, alive = 0, transferred = 0, coded = 0, awaiting = 0, open = 0;
         Map<String, Long> causes = new TreeMap<>();
+        // The current state of every record (its last outcome, certificate and coding), counted in groups by the database: the register can hold far more records than may be read one by one.
+        record Group(String outcome, boolean certificate, boolean coded, String system, String version, String code, long records, Instant at) {}
+        java.sql.Timestamp since = from == null ? null : java.sql.Timestamp.from(from), until = to == null ? null : java.sql.Timestamp.from(to);
+        var groups = db.query("select o.outcome,c.certificate_id is not null,coalesce(d.certificate_id=c.certificate_id,false) as coded,case when d.certificate_id=c.certificate_id then d.system_uri end,case when d.certificate_id=c.certificate_id then d.code_version end,"
+            + "case when d.certificate_id=c.certificate_id then d.underlying_cause_code end,count(*),max(o.occurred_at) from mort_record m"
+            + " join lateral (select x.outcome,x.event_time,x.occurred_at from mort_outcome x where x.tenant_id=m.tenant_id and x.record_id=m.record_id order by x.seq desc limit 1) o on true"
+            + " left join lateral (select x.certificate_id from mort_certificate x where x.tenant_id=m.tenant_id and x.record_id=m.record_id order by x.seq desc limit 1) c on true"
+            + " left join lateral (select x.certificate_id,x.system_uri,x.code_version,x.underlying_cause_code from mort_coding x where x.tenant_id=m.tenant_id and x.record_id=m.record_id order by x.seq desc limit 1) d on true"
+            + " where m.tenant_id=? and (?::timestamptz is null or o.event_time>=?::timestamptz) and (?::timestamptz is null or o.event_time<?::timestamptz) group by 1,2,3,4,5,6",
+            (rs, k) -> new Group(rs.getString(1), rs.getBoolean(2), rs.getBoolean(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getLong(7), rs.getTimestamp(8).toInstant()), t, since, since, until, until);
         Instant watermark = null;
-        for (UUID id : db.queryForList("select record_id from mort_record where tenant_id=?", UUID.class, t)) {
-            State s = state(t, id);
-            OutcomeView o = s.outcome();
-            if ((from != null && o.eventTime().isBefore(from)) || (to != null && !o.eventTime().isBefore(to))) continue;
-            received++;
-            if (watermark == null || o.at().isAfter(watermark)) watermark = o.at();
-            open += s.discrepancies().size();
-            switch (o.outcome()) {
-                case "DIED" -> { died++; if (s.coded()) { coded++; CodingView c = s.coding(); causes.merge(c.systemUri() + "|" + c.codeVersion() + "|" + MortalityRules.category(c.systemUri(), c.underlyingCauseCode()), 1L, Long::sum); } else awaiting++; }
-                case "LOST_TO_FOLLOW_UP" -> lost++;
-                case "TRANSFERRED" -> transferred++;
-                default -> alive++;
+        for (Group g : groups) {
+            received += g.records();
+            if (watermark == null || g.at().isAfter(watermark)) watermark = g.at();
+            open += g.records() * MortalityRules.discrepancies(g.outcome(), g.certificate(), g.coded()).size();
+            switch (g.outcome()) {
+                case "DIED" -> { died += g.records(); if (g.coded()) { coded += g.records(); causes.merge(g.system() + "|" + g.version() + "|" + MortalityRules.category(g.system(), g.code()), g.records(), Long::sum); } else awaiting += g.records(); }
+                case "LOST_TO_FOLLOW_UP" -> lost += g.records();
+                case "TRANSFERRED" -> transferred += g.records();
+                default -> alive += g.records();
             }
         }
         Map<String, Long> raw = new LinkedHashMap<>();

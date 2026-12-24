@@ -159,12 +159,15 @@ public class ExportService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "EXPORT_REPORT", READ);
-        long d = 0, a = 0, s = 0, r = 0, f = 0, rj = 0, sup = 0; Map<String, Long> by = new TreeMap<>();
-        for (ExportView x : list(p)) {
-            if (x.superseded()) { sup++; continue; }
-            by.merge(x.recipientRef(), 1L, Long::sum);
-            switch (x.state()) { case "DRAFT" -> d++; case "APPROVED" -> a++; case "SENT" -> s++; case "RECONCILED" -> r++; case "SEND_FAILED" -> f++; case "REJECTED" -> rj++; default -> { } }
-        }
-        return new Report(d, a, s, r, f, rj, sup, by);
+        Map<String, Long> by = new TreeMap<>(), n = new HashMap<>(); long[] superseded = new long[1];
+        // One grouped statement: a replaced revision is counted as replaced only.
+        db.query("select x.recipient_ref,coalesce(e.state,'DRAFT'),y.supersedes is not null,count(*) from ex_export x"
+            + " left join (select distinct on (export_id) export_id,state from ex_export_event where tenant_id=? order by export_id,seq desc) e on e.export_id=x.export_id"
+            + " left join (select distinct supersedes from ex_export where tenant_id=? and supersedes is not null) y on y.supersedes=x.export_id where x.tenant_id=? group by 1,2,3", rs -> {
+                if (rs.getBoolean(3)) { superseded[0] += rs.getLong(4); return; }
+                by.merge(rs.getString(1), rs.getLong(4), Long::sum); n.merge(rs.getString(2), rs.getLong(4), Long::sum);
+            }, p.scope().tenantId(), p.scope().tenantId(), p.scope().tenantId());
+        java.util.function.ToLongFunction<String> of = s -> n.getOrDefault(s, 0L);
+        return new Report(of.applyAsLong("DRAFT"), of.applyAsLong("APPROVED"), of.applyAsLong("SENT"), of.applyAsLong("RECONCILED"), of.applyAsLong("SEND_FAILED"), of.applyAsLong("REJECTED"), superseded[0], by);
     }
 }

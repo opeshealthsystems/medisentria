@@ -29,6 +29,7 @@ class AccessController {
     }
     @GetMapping("/grants/{grantId}") AccessService.GrantDetail detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID grantId) { return service.detail(Principal.from(jwt), grantId); }
     @GetMapping("/view-scope") ViewScopeService.ViewScope viewScope(@AuthenticationPrincipal Jwt jwt, @RequestParam String capability) { return viewScopes.of(Principal.from(jwt), capability); }
+    @GetMapping("/facility-names") List<ViewScopeService.FacilityName> facilityNames(@AuthenticationPrincipal Jwt jwt, @RequestParam String capability) { return viewScopes.facilityNames(Principal.from(jwt), capability); }
     @org.springframework.beans.factory.annotation.Autowired private ViewScopeService viewScopes;
     @GetMapping("/me") AccessService.MyAccess me(@AuthenticationPrincipal Jwt jwt) { return service.myAccess(Principal.from(jwt)); }
     @GetMapping("/report") AccessService.ExpiryReport report(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String from, @RequestParam(required = false) String to) { return service.report(Principal.from(jwt), new com.opeshealth.medisentria.foundation.ListFilter(from, to, null, null)); }

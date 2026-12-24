@@ -10,8 +10,11 @@ import { parseLines } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { AreaStrip, BarList, Charts, Entry, Facts, MoreRows, useAreaReport } from '../components/AreaBoard';
+import { useAreaNames } from '../components/useAreaNames';
+import { loc } from '../format';
 
-interface Line { areaCode: string; ageBand: string; sex: string; population: number | null; ciLower: number | null; ciUpper: number | null; suppressed: boolean }
+interface Line { areaCode: string; ageBand: string; sex: string; population: number | null; ciLower: number | null; ciUpper: number | null; suppressed: boolean; areaName?: string | null }
 interface Ver { versionId: string; referenceYear: number; kind: string; projection: boolean; source: string; method: string; projectionMethod: string | null; confidenceLevel: number; supersedesVersionId: string | null; supersessionReason: string | null;
   state: string; superseded: boolean; contentHash: string; lineCount: number; proposedBy: string; proposedAt: string; decidedBy: string | null; lines: Line[]; geographyVersionId: string | null }
 interface Lookup { available: boolean; versionId: string | null; referenceYear: number | null; kind: string | null; source: string | null; method: string | null; projectionMethod: string | null; confidenceLevel: number | null; line: Line | null }
@@ -34,7 +37,12 @@ export function PopulationWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const list = usePagedList<Ver>(P);
+  const list = usePagedList<Ver>(P, 25);
+  const report = useAreaReport<Rep>('analyticsPopulation');
+  // The newest approved version in use, by place: the totals of all ages and both sexes, largest first.
+  const newest = (list.data ?? []).filter((x) => x.state === 'APPROVED' && !x.superseded).sort((a, b) => b.referenceYear - a.referenceYear)[0]?.versionId;
+  const current = useLoad(() => (newest ? api<Ver>('GET', `${P}/${newest}`) : Promise.resolve(null)), [newest]).data;
+  const lines = (current?.lines ?? []).filter((l) => l.ageBand === 'all' && l.sex === 'all').sort((a, b) => (b.population ?? 0) - (a.population ?? 0));
   const create = useAction();
   const look = useAction();
   const [found, setFound] = useState<Lookup | null>(null);
@@ -56,6 +64,17 @@ export function PopulationWorkspace() {
   };
   return (
     <Page areaKey="analyticsPopulation" kind="workspace" title={t('nav.analyticsPopulation')} description={t('desc.analyticsPopulation')}>
+      <AreaStrip areaKey="analyticsPopulation" report={report} />
+      <Charts>
+        {current && lines.length > 0 && <BarList title={t('vizPopulationIn', { year: String(current.referenceYear) })} bars={lines.slice(0, 12).map((l) => ({ key: l.areaCode, label: l.areaName ?? l.areaCode, value: l.suppressed ? null : l.population, word: t('popWithheldShort') }))} />}
+        {report.data && !report.error && <BarList title={t('vizCoveredByYear')} max={report.data.totalAreas} bars={Object.entries(report.data.coveredAreasByYear ?? {}).map(([y, n]) => ({ key: y, label: y, value: n, text: `${n} / ${report.data!.totalAreas}` }))} />}
+      </Charts>
+      <Section title={t('popList')}>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('popNone')}</p> : (
+          <Table paged caption={t('popList')} head={[t('popYear'), t('popKind'), t('popSource'), t('popLines'), t('status'), t('actions')]}
+            rows={rows.map((x) => [<strong key="y">{x.referenceYear}</strong>, <Kind key="k" k={x.kind} />, x.source, String(x.lineCount), <State key="s" x={x} />, <Link key={x.versionId} className="btn small" to={paths.record('analyticsPopulation', x.versionId)}>{t('openRecord')}</Link>])} />
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
+      </Section>
       <Section title={t('popLookup')}>
         <p className="muted">{t('popLookupHelp')}</p>
         <Form busy={look.busy} submitLabel={t('popLookupDo')} onSubmit={lookup}>
@@ -78,7 +97,7 @@ export function PopulationWorkspace() {
           </div>) : <Notice kind="info" role="note">{t('popNotAvailable')}</Notice>)}
       </Section>
       {can('analytics.population.propose') && (
-        <Section title={t('popCreate')}>
+        <Entry title={t('popCreate')}>
           <p className="muted">{t('popCreateHelp')}</p>
           <Form busy={create.busy} submitLabel={t('popCreateDo')} onSubmit={submit}>
             <Field label={t('popKind')}>{(id) => <select id={id} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{['ESTIMATE', 'PROJECTION'].map((k) => <option key={k} value={k}>{t(`popkind.${k}` as Key)}</option>)}</select>}</Field>
@@ -91,13 +110,7 @@ export function PopulationWorkspace() {
             {f.supersedesVersionId.trim() !== '' && <Field label={t('popSupersedesReason')}>{(id) => <input id={id} value={f.supersessionReason} maxLength={300} onChange={(e) => setF({ ...f, supersessionReason: e.target.value })} required />}</Field>}
             <Field label={t('popLinesLabel')} hint={t('popLinesHint')}>{(id) => <textarea id={id} rows={6} value={f.lines} onChange={(e) => setF({ ...f, lines: e.target.value })} required />}</Field>
           </Form>{create.status}
-        </Section>)}
-      <Section title={t('popList')}>
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('popNone')}</p> : (
-          <Table paged caption={t('popList')} head={[t('popYear'), t('popKind'), t('popSource'), t('status'), t('actions')]}
-            rows={rows.map((x) => [String(x.referenceYear), <Kind key="k" k={x.kind} />, x.source, <State key="s" x={x} />, <Link key={x.versionId} className="btn small" to={paths.record('analyticsPopulation', x.versionId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
-      </Section>
+        </Entry>)}
     </Page>
   );
 }
@@ -110,6 +123,7 @@ export function PopulationRecordPage({ id }: { id?: string }) {
   const step = useAction();
   const [cur, setCur] = useState<Ver | null>(null);
   const [ref, setRef] = useState('');
+  const num = (n: number | null) => (n === null ? '—' : n.toLocaleString(loc(lang)));
   const v = cur ?? ver.data;
   const run = async (decision: string) => { const r = await step.run(() => api<Ver>('POST', `${base}/decision`, { decision, approvalRef: ref })); if (r) setCur(r); };
   return (
@@ -118,30 +132,23 @@ export function PopulationRecordPage({ id }: { id?: string }) {
       {v && (<>
         <Section title={`${t(`popkind.${v.kind}` as Key)} · ${v.referenceYear}`}>
           {v.projection && <Notice kind="warning" role="note">{t('popProjectionNote', { method: v.projectionMethod ?? '' })}</Notice>}
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><State x={v} /></dd>
-            <dt>{t('popSource')}</dt><dd>{v.source}</dd>
-            <dt>{t('popMethod')}</dt><dd>{v.method}</dd>
-            {v.projectionMethod && <><dt>{t('popProjMethod')}</dt><dd>{v.projectionMethod}</dd></>}
-            <dt>{t('popConfidence')}</dt><dd>{v.confidenceLevel}</dd>
-            {v.supersedesVersionId && <><dt>{t('popCorrects')}</dt><dd><Link to={paths.record('analyticsPopulation', v.supersedesVersionId)}>{t('openRecord')}</Link> · {v.supersessionReason}</dd></>}
-            <dt>{t('popProposedBy')}</dt><dd>{v.proposedBy} · {when(v.proposedAt, lang)}</dd><dt>{t('popGeoVersion')}</dt><dd>{v.geographyVersionId ?? '—'}</dd>
-            {v.decidedBy && <><dt>{t('popDecidedBy')}</dt><dd>{v.decidedBy}</dd></>}
-            <dt>{t('popHash')}</dt><dd><code>{v.contentHash}</code></dd>
-          </dl>
-          <p className="muted">{t('popVersionNote')}</p>
-          {v.state === 'PROPOSED' && can('analytics.population.decide') && (<>
+          <Facts items={[{ label: t('status'), value: <State x={v} /> }, { label: t('popSource'), value: v.source }, { label: t('popConfidence'), value: `${v.confidenceLevel} %` }, { label: t('popProposedBy'), value: `${v.proposedBy} · ${when(v.proposedAt, lang)}` }, v.decidedBy && { label: t('popDecidedBy'), value: v.decidedBy },
+            v.supersedesVersionId && { label: t('popCorrects'), value: <><Link to={paths.record('analyticsPopulation', v.supersedesVersionId)}>{t('openRecord')}</Link> · {v.supersessionReason}</> },
+            { label: t('popMethod'), value: v.method, wide: true }, v.projectionMethod && { label: t('popProjMethod'), value: v.projectionMethod, wide: true }]} />
+          {v.state === 'PROPOSED' && can('analytics.population.decide') && (<div className="next-step">
             <Field label={t('popReference')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
             <div className="row-actions" aria-live="polite">
               <button className="btn small" disabled={!ref || step.busy} onClick={() => run('APPROVE')}>{t('popApprove')}</button>
               <button className="btn small" disabled={!ref || step.busy} onClick={() => run('REJECT')}>{t('reject')}</button>
-            </div></>)}
+            </div></div>)}
           {step.status}
+          <p className="muted">{t('popVersionNote')}</p>
+          <details><summary>{t('vizTechnical')}</summary><p>{t('popHash')}: <code>{v.contentHash}</code></p><p>{t('popGeoVersion')}: <code>{v.geographyVersionId ?? '—'}</code></p></details>
         </Section>
         <Section title={t('popLines')}>
           {(v.lines ?? []).some((l) => l.suppressed) && <Notice kind="info" role="note">{t('popThresholdNote', { n: threshold ?? '…' })}</Notice>}
-          <Table caption={t('popLines')} head={[t('popArea'), t('popBand'), t('popSex'), t('popPopulation'), t('popLower'), t('popUpper')]}
-            rows={(v.lines ?? []).map((l) => [l.areaCode, bandText(t, l.ageBand), sexText(t, l.sex), l.suppressed ? t('popWithheldShort') : String(l.population), l.suppressed ? '—' : String(l.ciLower), l.suppressed ? '—' : String(l.ciUpper)])} />
+          <MoreRows rows={v.lines ?? []}>{(shown) => <Table paged numeric={[3, 4, 5]} caption={t('popLines')} head={[t('popArea'), t('popBand'), t('popSex'), t('popPopulation'), t('popLower'), t('popUpper')]}
+            rows={shown.map((l) => [l.areaName ?? l.areaCode, bandText(t, l.ageBand), sexText(t, l.sex), l.suppressed ? t('popWithheldShort') : num(l.population), l.suppressed ? '—' : num(l.ciLower), l.suppressed ? '—' : num(l.ciUpper)])} />}</MoreRows>
         </Section>
       </>)}
     </Page>
@@ -150,6 +157,7 @@ export function PopulationRecordPage({ id }: { id?: string }) {
 
 export function PopulationReports() {
   const { t } = useSession();
+  const name = useAreaNames();
   const [years, setYears] = useState('5');
   const r = useLoad(() => api<Rep>('GET', `${P}/report?staleYears=${encodeURIComponent(years)}`), [years]);
   return (
@@ -162,7 +170,7 @@ export function PopulationReports() {
           <p className="muted">{t('popThresholdNote', { n: x.smallCountThreshold })}</p>
         </Section>
         <Section title={t('popUncovered')}>
-          {(x.uncoveredAreas ?? []).length === 0 ? <p className="muted">{t('popNoneListed')}</p> : <p>{(x.uncoveredAreas ?? []).join(', ')}</p>}
+          {(x.uncoveredAreas ?? []).length === 0 ? <p className="muted">{t('popNoneListed')}</p> : <p>{(x.uncoveredAreas ?? []).slice(0, 60).map(name).join(', ')}{(x.uncoveredAreas ?? []).length > 60 ? ` … (${x.uncoveredAreas.length})` : ''}</p>}
         </Section>
         <Section title={t('popStale')}>
           <Field label={t('popStaleYears')}>{(id) => <input id={id} type="number" min={1} max={50} value={years} onChange={(e) => setYears(e.target.value)} />}</Field>

@@ -13,8 +13,8 @@ describe('facility review steps', () => {
     expect(afterSubmitTarget(true, 'abc')).toBe('/facilities/records/abc');
   });
   it('builds the queue query with state and cursor', () => {
-    expect(queuePath('', null)).toBe('/facilities/review-queue?limit=50');
-    expect(queuePath('APPROVED', 'x~y')).toBe('/facilities/review-queue?state=APPROVED&cursor=x%7Ey&limit=50');
+    expect(queuePath('', null)).toBe('/facilities/review-queue?limit=10');
+    expect(queuePath('APPROVED', 'x~y')).toBe('/facilities/review-queue?state=APPROVED&cursor=x%7Ey&limit=10');
   });
 });
 

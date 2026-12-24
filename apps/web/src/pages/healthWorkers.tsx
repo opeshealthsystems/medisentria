@@ -3,8 +3,11 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { reasonText } from '../codes';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager, FilterBar } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote, usePlaceNames } from '../components/OpsBoard';
+import { personText, readable, dayText } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
@@ -33,31 +36,36 @@ export function HealthWorkersWorkspace() {
   const key = useRequestKey();
   const [filter, setFilter] = useState({ status: '', search: '' });
   const [applied, setApplied] = useState(filter);
-  const list = usePagedList<Worker>(`${A}/workers?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`);
+  const list = usePagedList<Worker>(`${A}/workers?status=${encodeURIComponent(applied.status)}&search=${encodeURIComponent(applied.search)}`, 15);
+  const place = usePlaceNames('administration.health-workers.read');
   const invite = useAction();
   const [f, setF] = useState({ practitionerRef: '', facilityRef: '', cadreCode: '' });
   const doInvite = async () => { const workerId = key.forContent(f); const v = await invite.run(() => api<Worker>('POST', `${A}/workers`, { workerId, ...f })); if (v) { key.done(); nav(paths.record('healthWorkers', v.workerId)); } };
   return (
     <Page areaKey="healthWorkers" kind="workspace" title={t('nav.healthWorkers')} description={t('desc.healthWorkers')}>
-      <Notice kind="info" role="note">{t('hwNote')}</Notice>
+      <ReportBoard<Rep> areaKey="healthWorkers" charts={(r) => [
+        { title: t('opsWorkersByState'), rows: [{ label: t('hws.INVITED'), value: r.invited, tone: 'wait' }, { label: t('hws.VERIFIED'), value: r.verified }, { label: t('hws.ACTIVE'), value: r.active, tone: 'ok' }, { label: t('hws.REVOKED'), value: r.revoked, tone: 'act' }] },
+        { title: t('opsLicences'), rows: [{ label: t('hwrExpired'), value: r.licenceExpired, tone: 'act' }, { label: t('hwrLicRevoked'), value: r.licenceRevoked, tone: 'act' }, { label: t('hwrExpiring', { n: r.expiringDays }), value: r.licenceExpiringSoon, tone: 'wait' }, { label: t('hwrAsgExpiring', { n: r.expiringDays }), value: r.assignmentsExpiringSoon, tone: 'wait' }] }]} />
+      <Section title={t('hwList')}>
+        <FilterBar onSubmit={(e) => { e.preventDefault(); setApplied(filter); }}>
+          <Field label={t('status')}>{(id) => <select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}><option value="">{t('hwAny')}</option>{['INVITED', 'VERIFIED', 'ACTIVE', 'REVOKED'].map((s) => <option key={s} value={s}>{t(`hws.${s}` as Key)}</option>)}</select>}</Field>
+          <Field label={t('hwSearch')}>{(id) => <input id={id} value={filter.search} maxLength={100} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />}</Field>
+          <div className="row-actions"><button type="submit" className="btn">{t('hwFilterDo')}</button></div>
+        </FilterBar>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('hwNone')}</p> : (
+          <Table paged caption={t('hwList')} head={[t('hwPractitioner'), t('hwFacility'), t('hwCadre'), t('status'), t('hwLicence'), t('actions')]}
+            rows={rows.map((x) => [<span key="p" title={x.practitionerRef}>{readable(x.practitionerRef)}</span>, place(x.facilityRef), t(`opscadre.${x.cadreCode}` as Key).startsWith('opscadre.') ? readable(x.cadreCode) : t(`opscadre.${x.cadreCode}` as Key), <WStatus key="s" s={x.status} />, <LStatus key="l" s={x.licenceStatus} />, <Link key={x.workerId} className="btn small" to={paths.record('healthWorkers', x.workerId)}>{t('openRecord')}</Link>])} />
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
+      </Section>
       {can('administration.health-workers.invite') && (
-        <Section title={t('hwInvite')}>
+        <Entry title={t('hwInvite')}>
           <Form busy={invite.busy} submitLabel={t('hwInviteDo')} onSubmit={doInvite}>
             <Field label={t('hwPractitioner')}>{(id) => <input id={id} value={f.practitionerRef} onChange={(e) => setF({ ...f, practitionerRef: e.target.value })} required pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>
             <Field label={t('hwFacility')}>{(id) => <input id={id} value={f.facilityRef} onChange={(e) => setF({ ...f, facilityRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
             <Field label={t('hwCadre')}>{(id) => <input id={id} value={f.cadreCode} onChange={(e) => setF({ ...f, cadreCode: e.target.value })} required pattern={CODE} />}</Field>
           </Form>{invite.status}
-        </Section>)}
-      <Section title={t('hwList')}>
-        <Form busy={false} submitLabel={t('hwFilterDo')} onSubmit={async () => setApplied(filter)}>
-          <Field label={t('status')}>{(id) => <select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}><option value="">{t('hwAny')}</option>{['INVITED', 'VERIFIED', 'ACTIVE', 'REVOKED'].map((s) => <option key={s} value={s}>{t(`hws.${s}` as Key)}</option>)}</select>}</Field>
-          <Field label={t('hwSearch')}>{(id) => <input id={id} value={filter.search} maxLength={100} onChange={(e) => setFilter({ ...filter, search: e.target.value })} />}</Field>
-        </Form>
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('hwNone')}</p> : (
-          <Table paged caption={t('hwList')} head={[t('hwPractitioner'), t('hwFacility'), t('hwCadre'), t('status'), t('hwLicence'), t('actions')]}
-            rows={rows.map((x) => [x.practitionerRef, x.facilityRef, x.cadreCode, <WStatus key="s" s={x.status} />, <LStatus key="l" s={x.licenceStatus} />, <Link key={x.workerId} className="btn small" to={paths.record('healthWorkers', x.workerId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
-      </Section>
+        </Entry>)}
+      <PageNote>{t('hwNote')}</PageNote>
     </Page>
   );
 }
@@ -65,6 +73,7 @@ export function HealthWorkersWorkspace() {
 export function HealthWorkersRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
   const enc = encodeURIComponent(id ?? '');
+  const place = usePlaceNames('administration.health-workers.read');
   const w = useLoad(() => api<Worker>('GET', `${A}/workers/${enc}`), [id]);
   const step = useAction();
   const [cur, setCur] = useState<Worker | null>(null);
@@ -80,17 +89,17 @@ export function HealthWorkersRecordPage({ id }: { id?: string }) {
     <Page areaKey="healthWorkers" kind="record" title={t('recordTitle', { area: t('nav.healthWorkers') })} recordLabel={v ? v.practitionerRef : undefined}>
       <Async load={w}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.practitionerRef} · ${v.facilityRef}`}>
+        <Section title={`${readable(v.practitionerRef)} · ${place(v.facilityRef)}`}>
           {v.status === 'INVITED' && <Notice kind="warning" role="status">{t('hwInvitedNote')}</Notice>}
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><WStatus s={v.status} /></dd>
-            <dt>{t('hwCadre')}</dt><dd>{v.cadreCode}</dd>
-            <dt>{t('hwLicence')}</dt><dd><LStatus s={v.licenceStatus} />{v.licenceRef ? ` ${v.licenceRef}` : ''}</dd>
-            <dt>{t('hwLicenceExpiry')}</dt><dd>{v.licenceExpiry ?? '—'}</dd>
-            <dt>{t('hwAppointment')}</dt><dd>{v.appointmentRef ?? '—'}</dd>
-            <dt>{t('hwScope')}</dt><dd>{v.scopeRef ?? '—'}</dd>
-            <dt>{t('hwAssignment')}</dt><dd>{v.assignmentStart ? `${v.assignmentStart} – ${v.assignmentEnd}` : '—'}</dd>
-            {v.revokeReason && <><dt>{t('hwRevokeReason')}</dt><dd>{v.revokeReason}</dd></>}
+          <dl className="facts across">
+            <div><dt>{t('status')}</dt><dd><WStatus s={v.status} /></dd></div>
+            <div><dt>{t('hwCadre')}</dt><dd>{t(`opscadre.${v.cadreCode}` as Key).startsWith('opscadre.') ? readable(v.cadreCode) : t(`opscadre.${v.cadreCode}` as Key)}</dd></div>
+            <div><dt>{t('hwLicence')}</dt><dd><LStatus s={v.licenceStatus} />{v.licenceRef ? ` ${v.licenceRef}` : ''}</dd></div>
+            <div><dt>{t('hwLicenceExpiry')}</dt><dd>{dayText(v.licenceExpiry, lang)}</dd></div>
+            <div><dt>{t('hwAppointment')}</dt><dd>{v.appointmentRef ?? '—'}</dd></div>
+            <div><dt>{t('hwScope')}</dt><dd>{readable(v.scopeRef)}</dd></div>
+            <div><dt>{t('hwAssignment')}</dt><dd>{v.assignmentStart ? `${dayText(v.assignmentStart, lang)} – ${dayText(v.assignmentEnd, lang)}` : '—'}</dd></div>
+            {v.revokeReason && <><div><dt>{t('hwRevokeReason')}</dt><dd>{v.revokeReason}</dd></div></>}
           </dl>
           <button className="btn small" onClick={check}>{t('hwCheckAuthority')}</button>
           {auth.length > 0 && (
@@ -125,7 +134,7 @@ export function HealthWorkersRecordPage({ id }: { id?: string }) {
         {step.status}
         <Section title={t('hwTimeline')}>
           <Table caption={t('hwTimeline')} head={[t('what'), t('hwRef'), t('hwBy'), t('hwWhen')]}
-            rows={(v.timeline ?? []).map((e) => [t(`hwe.${e.kind}` as Key), e.ref ?? '—', e.actor, when(e.at, lang)])} />
+            rows={(v.timeline ?? []).map((e) => [t(`hwe.${e.kind}` as Key), e.ref ?? '—', personText(e.actor), when(e.at, lang)])} />
         </Section>
       </>)}
     </Page>

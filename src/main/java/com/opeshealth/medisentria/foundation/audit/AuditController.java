@@ -16,4 +16,5 @@ class AuditController {
     }
     @GetMapping("/verification") AuditService.Verification verify(@AuthenticationPrincipal Jwt jwt) { return review.verify(Principal.from(jwt)); }
     @GetMapping("/coverage") AuditService.Coverage coverage(@AuthenticationPrincipal Jwt jwt) { return review.coverage(Principal.from(jwt)); }
+    @GetMapping("/figures") AuditService.Figures figures(@AuthenticationPrincipal Jwt jwt) { return review.figures(Principal.from(jwt)); }
 }

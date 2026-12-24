@@ -1,34 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertOctagon, Baby, CheckCircle2, ClipboardList, HeartPulse, Inbox, Link2, RefreshCw, Ruler, Stethoscope } from 'lucide-react';
-import { api, apiAll, apiPageBody, pagedPath } from '../api';
+import { Baby, CheckCircle2, ClipboardList, HeartPulse, Inbox, Link2, RefreshCw, Ruler, Stethoscope } from 'lucide-react';
+import { api } from '../api';
 import { useLoad } from '../components/useLoad';
-import { ErrorLine, NotAvailable, Skeleton, StatusPill } from '../components/pattern/kit';
+import { usePagedList } from '../components/usePagedList';
+import { ErrorLine, Skeleton, StatusPill } from '../components/pattern/kit';
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
+import { shortRef } from '../format';
+import { NextWork } from './nextWork';
 import { HomeFigure, KpiStrip, num, type HomeKpi, calendarDate } from './homeParts';
 import { About } from '../components/ui';
 
 /** Shapes of the existing server replies (see pages/childHealth.tsx, pages/maternal.tsx, pages/surveillance.tsx). The server limits every list to the facilities this person is granted. */
 interface Referral { referralId: string; referralRef: string; assignee: string; dueOn: string; outcome: string | null; overdue: boolean }
 interface Child { childId: string; familyName: string; givenName: string; referrals?: Referral[] }
-interface ChildPage { items?: Child[]; unverifiedMeasurements?: number; openReferrals?: number; partial?: boolean }
+interface ChildPage { items?: Child[]; unverifiedMeasurements?: number; openReferrals?: number }
 
-/** Child records are keyset-paged by the server. The follow-up queue must see every record, so follow the cursor; if a safety cap is reached, say so instead of presenting a partial queue as complete. */
-const CHILD_PAGE_CAP = 25;
-async function loadAllChildren(): Promise<ChildPage> {
-  const path = '/programmes/child-health/records';
-  const first = await apiPageBody<ChildPage>(path);
-  const head = first.body ?? {};
-  const items: Child[] = [...(Array.isArray(head.items) ? head.items : [])];
-  let next = first.next;
-  for (let i = 1; next && i < CHILD_PAGE_CAP; i++) {
-    const page = await apiPageBody<ChildPage>(pagedPath(path, next));
-    if (Array.isArray(page.body?.items)) items.push(...page.body!.items!);
-    next = page.next;
-  }
-  return { ...head, items, partial: Boolean(next) };
-}
+const CHILDREN = '/programmes/child-health/records';
+const unwrapChildren = (body: unknown): { items: Child[]; head: ChildPage } => { const b = (body ?? {}) as ChildPage; return { items: Array.isArray(b.items) ? b.items : [], head: b }; };
 interface MaternalReport { unverifiedEvents?: number; unverifiedNewbornLinks?: number }
 interface Signal { signalId: string; state: string }
 
@@ -41,9 +31,12 @@ export function MyClinic() {
   const canMaternal = can('programmes.maternal-health.report.read');
   const canCases = can('surveillance.cases.read');
 
-  const child = useLoad<ChildPage | null>(() => (canChild ? loadAllChildren() : Promise.resolve(null)), [canChild]);
+  const child = usePagedList<Child, ChildPage>(canChild ? `${CHILDREN}?status=REFERRAL_OPEN` : null, 50, undefined, unwrapChildren);
   const maternal = useLoad<MaternalReport | null>(() => (canMaternal ? api<MaternalReport>('GET', '/programmes/maternal-health/report') : Promise.resolve(null)), [canMaternal]);
-  const signals = useLoad<Signal[] | null>(() => (canCases ? apiAll<Signal>('/surveillance/signals') : Promise.resolve(null)), [canCases]);
+  // The report counts the waiting signals; without it the newest page is counted, with a plus sign when there are more.
+  const canCount = can('surveillance.overview.read');
+  const cases = useLoad<{ signalsPendingClassification?: number } | null>(() => (canCount ? api('GET', '/surveillance/report') : Promise.resolve(null)), [canCount]);
+  const signals = usePagedList<Signal>(canCases && !canCount ? '/surveillance/signals?state=CANDIDATE' : null);
   const [filter, setFilter] = useState<Filter>('all');
   useEffect(() => { document.title = `${t('nav.myClinic')} · ${t('appName')}`; }, [t]);
 
@@ -54,26 +47,27 @@ export function MyClinic() {
   const toCases = ok('surveillanceCases') ? paths.area('surveillanceCases') : undefined;
   const si = { size: 20, 'aria-hidden': true, focusable: false } as const;
 
-  const open = useMemo(() => (Array.isArray(child.data?.items) ? child.data!.items! : []).flatMap((c) => (c.referrals ?? []).filter((r) => r.outcome === null).map((r) => ({ c, r })))
+  const open = useMemo(() => (child.data ?? []).flatMap((c) => (c.referrals ?? []).filter((r) => r.outcome === null).map((r) => ({ c, r })))
     .sort((a, b) => a.r.dueOn.localeCompare(b.r.dueOn)), [child.data]);
   const rows = filter === 'overdue' ? open.filter((x) => x.r.overdue) : open;
-  const waiting = Array.isArray(signals.data) ? signals.data.filter((s) => s.state === 'CANDIDATE').length : undefined;
+  const waiting = (signals.data ?? []).filter((s) => s.state === 'CANDIDATE').length;
+  const totals = child.error ? undefined : child.head;
   const fig = (v: unknown, l: { loading: boolean; error: string | null }) => <HomeFigure value={num(v)} loading={l.loading} error={!!l.error} na={NA} />;
 
   const kpis: HomeKpi[] = [];
   if (canChild) {
-    kpis.push({ key: 'ref', icon: <Baby {...si} />, tone: 'warning', label: t('mclKpiReferrals'), value: fig(child.data?.openReferrals, child), to: toChild });
-    kpis.push({ key: 'meas', icon: <Ruler {...si} />, tone: 'info', label: t('mclKpiMeasurements'), value: fig(child.data?.unverifiedMeasurements, child), to: toChild });
+    kpis.push({ key: 'ref', icon: <Baby {...si} />, tone: 'warning', label: t('mclKpiReferrals'), value: fig(totals?.openReferrals, child), to: toChild });
+    kpis.push({ key: 'meas', icon: <Ruler {...si} />, tone: 'info', label: t('mclKpiMeasurements'), value: fig(totals?.unverifiedMeasurements, child), to: toChild });
   }
   if (canMaternal) {
     kpis.push({ key: 'ev', icon: <HeartPulse {...si} />, tone: 'info', label: t('mclKpiVisits'), value: fig(maternal.data?.unverifiedEvents, maternal), to: toMaternal });
     kpis.push({ key: 'nb', icon: <Link2 {...si} />, tone: 'neutral', label: t('mclKpiNewborn'), value: fig(maternal.data?.unverifiedNewbornLinks, maternal), to: toMaternal });
   }
-  if (canCases) kpis.push({ key: 'sig', icon: <Inbox {...si} />, tone: 'warning', label: t('mclKpiSignals'), value: fig(waiting, signals), to: toCases });
+  if (canCases) kpis.push({ key: 'sig', icon: <Inbox {...si} />, tone: 'warning', label: t('mclKpiSignals'), value: canCount ? fig(cases.data?.signalsPendingClassification, cases) : <>{fig(waiting, signals)}{signals.hasMore ? '+' : ''}</>, to: toCases });
 
-  const reload = () => { child.reload(); maternal.reload(); signals.reload(); };
+  const reload = () => { child.reload(); maternal.reload(); cases.reload(); signals.reload(); };
   const attention: { key: string; label: string; n: number; to?: string }[] = [];
-  const unverified = num(child.data?.unverifiedMeasurements);
+  const unverified = num(totals?.unverifiedMeasurements);
   if (unverified) attention.push({ key: 'm', label: t('mclAttMeasurements'), n: unverified, to: toChild });
   const mv = num(maternal.data?.unverifiedEvents);
   if (mv) attention.push({ key: 'v', label: t('mclAttVisits'), n: mv, to: toMaternal });
@@ -90,7 +84,7 @@ export function MyClinic() {
         {toChild && <Link className="mc-btn mc-btn--navy" to={toChild}><Baby size={20} aria-hidden="true" focusable="false" />{t('mclActChild')}</Link>}
         {toMaternal && <Link className="mc-btn" to={toMaternal}><HeartPulse size={20} aria-hidden="true" focusable="false" />{t('mclActMaternal')}</Link>}
         {toCases && <Link className="mc-btn" to={toCases}><ClipboardList size={20} aria-hidden="true" focusable="false" />{t('mclActCases')}</Link>}
-         <button type="button" className="mc-btn" onClick={reload}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button></div>
+        <button type="button" className="mc-btn mw-icon-btn" onClick={reload} aria-label={t('mwRefresh')} title={t('mwRefresh')}><RefreshCw size={20} aria-hidden="true" focusable="false" /></button></div>
       </header>
 
       {kpis.length > 0 && <KpiStrip kpis={kpis} label={t('mclFigures')} />}
@@ -108,7 +102,6 @@ export function MyClinic() {
                   </button>
                 ))}
               </div>
-              {child.data?.partial && <p className="mc-small mc-muted" role="note">{t('mclPartial', { n: String(child.data.items?.length ?? 0) })}</p>}
               {child.error ? <ErrorLine text={t('mwError')} retryLabel={t('retry')} onRetry={child.reload} />
                 : child.loading ? <div aria-busy="true"><span className="sr-only" role="status">{t('mwLoading')}</span>{[0, 1, 2].map((i) => <Skeleton key={i} h={56} />)}</div>
                 : rows.length === 0 ? (
@@ -117,10 +110,10 @@ export function MyClinic() {
                   <table className="mw-table">
                     <caption className="sr-only">{t('mclCaption')}</caption>
                     <thead><tr><th scope="col">{t('mclColChild')}</th><th scope="col">{t('mclColReferral')}</th><th scope="col">{t('mclColDue')}</th><th scope="col">{t('mwColStatus')}</th><th scope="col">{t('mwColAction')}</th></tr></thead>
-                    <tbody>{rows.slice(0, 25).map(({ c, r }) => (
+                    <tbody>{rows.map(({ c, r }) => (
                       <tr key={r.referralId} className={r.overdue ? 'is-urgent' : undefined}>
                         <td data-label={t('mclColChild')}><strong>{c.givenName} {c.familyName}</strong></td>
-                        <td data-label={t('mclColReferral')} className="mw-mono">{r.referralRef}</td>
+                        <td data-label={t('mclColReferral')} className="mw-mono" title={r.referralRef}>{shortRef(r.referralRef)}</td>
                         <td data-label={t('mclColDue')}>{calendarDate(r.dueOn, lang)}</td>
                         <td data-label={t('mwColStatus')}><StatusPill tone={r.overdue ? 'danger' : 'info'}>{r.overdue ? t('mclOverdue') : t('mclOpen')}</StatusPill></td>
                         <td data-label={t('mwColAction')}><Link className="mc-btn mc-btn--navy" to={paths.record('programmesChildHealth', c.childId)}>{t('mclOpenRecord')}</Link></td>
@@ -128,6 +121,9 @@ export function MyClinic() {
                     ))}</tbody>
                   </table>
                 )}
+              {child.hasMore && !child.error && <div className="pager"><p className="mc-small mc-muted" role="note">{t('mclPartial', { n: String(child.data?.length ?? 0) })}</p>
+                {child.moreError && <ErrorLine text={child.moreError} retryLabel={t('retry')} onRetry={child.loadMore} />}
+                <button type="button" className="mc-btn" disabled={child.loadingMore} onClick={child.loadMore}>{child.loadingMore ? t('loading') : t('cmdMore')}</button></div>}
             </>
           )}
         </section>
@@ -144,10 +140,7 @@ export function MyClinic() {
                 ))}</ul>
               )}
           </section>
-          <section className="mc-card" aria-labelledby="mcl-n-h">
-            <div className="mc-card-head"><h2 id="mcl-n-h" className="mc-h2"><AlertOctagon size={20} aria-hidden="true" focusable="false" /> {t('mclCoverage')}</h2></div>
-            <p><NotAvailable>{t('mclCoverageNA')}</NotAvailable></p>
-          </section>
+          {canCount && <NextWork narrow />}
         </div>
       </div>
     </div>

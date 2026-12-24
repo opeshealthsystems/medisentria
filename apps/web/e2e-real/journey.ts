@@ -1,3 +1,5 @@
+import { unfold } from '../e2e/unfold';
+export { unfold };
 import { expect, type Browser, type Page } from '@playwright/test';
 
 // Shared helpers for the journey files. Real browser -> real API -> real PostgreSQL; synthetic users only.
@@ -25,8 +27,19 @@ export async function asUser(browser: Browser, user: string, to: string): Promis
 }
 
 export const field = (page: Page, label: string) => page.getByLabel(label, { exact: true });
-export const fill = async (page: Page, values: Record<string, string>) => { for (const [label, value] of Object.entries(values)) await field(page, label).fill(value); };
-export const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+/** Data-entry forms wait folded below the lists: opens every one on the page. */
+export async function openForms(page: Page) {
+  await page.locator('.entry-toggle').first().waitFor();
+  await page.locator('.entry-toggle[aria-expanded="false"]').evaluateAll((all) => all.forEach((b) => (b as HTMLElement).click()));
+}
+export const fill = async (page: Page, values: Record<string, string>) => {
+  const first = field(page, Object.keys(values)[0]).first();
+  await first.waitFor({ state: 'attached' });
+  if (!(await first.isVisible())) await openForms(page);
+  for (const [label, value] of Object.entries(values)) await field(page, label).fill(value);
+};
+/** Presses an action button. The heading of a folded form may carry the same words, so only real action buttons count. */
+export const press = (page: Page, name: string) => page.locator('button.btn').and(page.getByRole('button', { name, exact: true })).click();
 export const RECORD = /\/records\/[^/]+$/;
 export const path = (page: Page) => new URL(page.url()).pathname;
 
@@ -44,6 +57,7 @@ export async function opensCleanly(page: Page, to: string) {
 /** A surveillance reporting rule: proposed by one person, approved by another. */
 export async function approvedRule(browser: Browser, code: string) {
   const proposer = await asUser(browser, 'policy.synthetic', '/surveillance/cases');
+  await unfold(proposer, 'New reporting rule');
   await field(proposer, 'Condition code covered').fill(code);
   await field(proposer, 'Legal basis').fill('Public health act (synthetic)');
   await proposer.getByLabel('Case definition (classification criteria)').fill('Synthetic case definition: confirmed by laboratory result.');
@@ -58,6 +72,7 @@ export async function approvedRule(browser: Browser, code: string) {
 /** Reported by the officer, classified confirmed by the district, linked to an episode. */
 export async function confirmedEpisode(browser: Browser, code: string, link: string) {
   const officer = await asUser(browser, 'officer.synthetic', '/surveillance/cases');
+  await unfold(officer, 'Report a case');
   await field(officer, 'Evidence reference').fill(`evidence:${link}`);
   await field(officer, 'Person link (reference only)').fill(link);
   await field(officer, 'Condition code').fill(code);
@@ -77,12 +92,13 @@ export async function confirmedEpisode(browser: Browser, code: string, link: str
 export async function packInForce(browser: Browser, programme: string, code: string) {
   await approvedRule(browser, code);
   const steward = await asUser(browser, 'progsteward.synthetic', '/reports/programme-definitions');
+  await unfold(steward, 'Draft a programme pack');
   await field(steward, 'Version label').fill(`${programme}-${RUN}`);
   await field(steward, 'Case policy').selectOption({ label: `${code} (ICD-10-WHO 2019)` });
   await field(steward, 'Task workflow').selectOption({ label: 'pack-seed-flow v1' });
   await field(steward, 'Report policy reference').fill(`report-policy:${programme}`);
   await field(steward, 'Sample cases').fill(`f1, Same condition, ICD-10-WHO, 2019, ${code}, 1, yes, yes\nf2, Other condition, ICD-10-WHO, 2019, ZZ9, , no,`);
-  await steward.getByLabel('Programme', { exact: true }).first().fill(programme);
+  await steward.getByLabel('Programme', { exact: true }).last().fill(programme);
   await press(steward, 'Save the draft');
   await expect(steward).toHaveURL(RECORD);
   await press(steward, 'Run the sample cases');

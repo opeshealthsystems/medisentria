@@ -199,6 +199,17 @@ class CommodityIntegrationTest extends FoundationTestBase {
         assertEquals(10L, rep.medianDaysOfStock(), "median over all 5,100 positions, not the first 5,000 (which would give 55)");
     }
 
+    @Test void daysOfStockNamesTheLowestCountedPositionOfEachProductAndNothingUnknown() {
+        Ctx c = ctx();
+        bulk(c.tenant(), "DAYS-1", "store-a", 1, 300, "100", "1", "null"); bulk(c.tenant(), "DAYS-1", "store-b", 301, 301, "7", "1", "null");
+        bulk(c.tenant(), "DAYS-2", "store-a", 1, 10, "3", "1", "null");
+        bulk(c.tenant(), "DAYS-3", "store-a", 1, 5, "50", null, "null"); // no daily use: days unknown, so not listed rather than zero
+        assertEquals(java.util.List.of(new ProductDays("DAYS-2", "store-a", 3), new ProductDays("DAYS-1", "store-b", 7)), svc.daysOfStock(c.as(c.reviewer())));
+        assertTrue(svc.daysOfStock(ctxReviewer()).isEmpty(), "another tenant sees none of it");
+        assertThrows(FoundationExceptions.Denied.class, () -> svc.daysOfStock(principal(c.tenant(), subject("nobody"))));
+    }
+    private Principal ctxReviewer() { Ctx o = ctx(); return o.as(o.reviewer()); }
+
     @Test void fefoPicksTheEarliestExpiringLotsBeforeTheLotLimit() { // MS-27 review: order before LIMIT 200
         Ctx c = ctx();
         // 250 lots inserted so that later-inserted lots expire earlier; the earliest-expiring lot is inserted last. L-EARLY plus the 199 earliest bulk lots (L00250..L00052) fill the 200.

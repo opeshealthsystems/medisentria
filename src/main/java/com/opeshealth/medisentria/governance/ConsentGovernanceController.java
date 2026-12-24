@@ -26,7 +26,8 @@ class ConsentGovernanceController {
     @PostMapping("/policies") PolicyView register(@AuthenticationPrincipal Jwt jwt, @RequestBody RegisterBody b) {
         return service.register(Principal.from(jwt), b.policyId(), b.policyRef(), b.version(), b.purposeCode(), b.controllerRef(), b.legalBasis(), b.statutoryRef(), b.statutoryRequired(), b.scopeRef(), b.recipientRef(), b.retentionPolicy());
     }
-    @GetMapping("/policies") ResponseEntity<List<PolicyView>> policies(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String cursor, @RequestParam(required = false) Integer limit) { return service.policiesPage(Principal.from(jwt), cursor, limit).response(); }
+    @GetMapping("/policies") ResponseEntity<List<PolicyView>> policies(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String status, @RequestParam(required = false) String search, @RequestParam(required = false) String cursor,
+        @RequestParam(required = false) Integer limit) { return service.policiesPage(Principal.from(jwt), status, search, cursor, limit).response(); }
     @GetMapping("/policies/{id}") PolicyView detail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) { return service.detail(Principal.from(jwt), id); }
     @PostMapping("/policies/{id}/state") PolicyView transition(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody TransitionBody b) { return service.transition(Principal.from(jwt), id, b.state(), b.approvalRef()); }
     @PostMapping("/policies/{id}/consents") PolicyView consent(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody ConsentBody b) { return service.recordConsent(Principal.from(jwt), id, b.consentId(), b.subjectRef(), b.evidenceKind(), b.sourceRef()); }

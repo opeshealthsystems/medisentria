@@ -390,16 +390,17 @@ public class PharmacovigilanceService {
     public Report report(Principal p) {
         gate.require(p, "PV_REPORT", READ);
         UUID t = p.scope().tenantId();
-        var all = db.queryForList("select report_id from pv_report where tenant_id=?", UUID.class, t).stream().map(i -> view(p, i)).toList();
-        Map<String, Long> grid = new TreeMap<>();
-        for (ReportView v : all) grid.merge(v.reportType() + "|" + v.status(), 1L, Long::sum);
-        List<Row> rows = grid.entrySet().stream().map(e -> new Row(e.getKey().split("\\|")[0], e.getKey().split("\\|")[1], e.getValue())).toList();
-        var measured = all.stream().filter(v -> v.assessedAt() != null).map(v -> Duration.between(v.createdAt(), v.assessedAt()).toMillis() / 3600000.0).toList();
-        var evals = db.queryForList("select evaluation_id from pv_evaluation where tenant_id=?", UUID.class, t).stream().map(i -> evaluation(p, i)).toList();
-        long signals = evals.stream().filter(e -> e.outcome().equals("SIGNAL_FOR_REVIEW")).count();
-        return new Report(all.size(), all.stream().filter(v -> v.reportType().equals("ADR")).count(), all.stream().filter(v -> v.reportType().equals("QUALITY")).count(), all.stream().filter(v -> v.seriousness().equals("SERIOUS")).count(),
-            all.stream().filter(v -> v.assessedAt() == null).count(), all.stream().filter(v -> v.assessedAt() == null && v.urgentCare()).count(), measured.size(),
-            measured.isEmpty() ? null : Math.round(measured.stream().mapToDouble(Double::doubleValue).average().getAsDouble() * 100) / 100.0, signals, evals.stream().filter(e -> e.review() != null).count(),
-            evals.stream().filter(e -> "INVESTIGATE".equals(e.review())).count(), evals.stream().filter(e -> "DISMISS".equals(e.review())).count(), evals.stream().filter(e -> e.submission() != null).count(), rows);
+        // Counted by the database: the registers can hold far more records than may be read one by one.
+        String from = " from pv_report r left join pv_triage g on g.tenant_id=r.tenant_id and g.report_id=r.report_id left join pv_assessment a on a.tenant_id=r.tenant_id and a.report_id=r.report_id where r.tenant_id=?";
+        List<Row> rows = db.query("select report_type,stage,count(*) from (select r.report_type," + STAGE + " as stage" + from + ") x group by 1,2 order by report_type collate \"C\",stage collate \"C\"", (rs, n) -> new Row(rs.getString(1), rs.getString(2), rs.getLong(3)), t);
+        long[] e = db.queryForObject("select count(*) filter (where e.outcome='SIGNAL_FOR_REVIEW'),count(v.evaluation_id),count(*) filter (where v.decision='INVESTIGATE'),count(*) filter (where v.decision='DISMISS'),"
+            + "count(*) filter (where exists(select 1 from pv_submission s where s.tenant_id=e.tenant_id and s.evaluation_id=e.evaluation_id)) from pv_evaluation e left join pv_signal_review v on v.tenant_id=e.tenant_id and v.evaluation_id=e.evaluation_id where e.tenant_id=?",
+            (rs, n) -> new long[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5) }, t);
+        return db.queryForObject("select count(*),count(*) filter (where r.report_type='ADR'),count(*) filter (where r.report_type='QUALITY'),count(*) filter (where r.seriousness='SERIOUS'),count(*) filter (where a.report_id is null),"
+            + "count(*) filter (where a.report_id is null and (r.seriousness='SERIOUS' or g.urgency='URGENT')),count(a.report_id),avg(extract(epoch from (a.occurred_at-r.created_at))/3600.0)" + from,
+            (rs, n) -> new Report(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6), rs.getLong(7), rs.getLong(7) == 0 ? null : Math.round(rs.getDouble(8) * 100) / 100.0, e[0], e[1], e[2], e[3], e[4], rows), t);
     }
+    /** The stage of one report (alias r), as view() derives it from the same events (g = triage, a = assessment). */
+    private static final String STAGE = "case when exists(select 1 from pv_outcome x where x.tenant_id=r.tenant_id and x.report_id=r.report_id) then 'OUTCOME_RECORDED' when a.report_id is not null then 'ASSESSED'"
+        + " when exists(select 1 from pv_assignment x where x.tenant_id=r.tenant_id and x.report_id=r.report_id) then 'ASSIGNED' when g.report_id is not null then 'TRIAGED' else 'SUBMITTED' end";
 }

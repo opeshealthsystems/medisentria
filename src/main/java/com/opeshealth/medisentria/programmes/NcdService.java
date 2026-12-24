@@ -76,12 +76,10 @@ public class NcdService {
         List<Eligible> out = new ArrayList<>();
         for (PackService.PackView pack : activePacks(p))
         // Confirmation is derived by the episode engine, so it is checked batch by batch until enough are found; none is lost behind a cap.
-        for (UUID id : ProgrammePaging.collect(db, "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+        for (var e : ProgrammePaging.confirmed(db, p.scope().tenantId(), "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
             + " and not exists (select 1 from ncd_enrolment r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc, e.episode_id limit ? offset ?",
-            List.of(p.scope().tenantId(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode()),
-            id -> "CONFIRMED".equals(episodes.episodeFor(p, id).effectiveClassification()), ProgrammePaging.PAGE)) {
-            var e = episodes.episodeFor(p, id);
-            out.add(new Eligible(id, e.patientLink(), e.conditionCode()));
+            List.of(p.scope().tenantId(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode()))) {
+            out.add(new Eligible(e.episodeId(), e.patientLink(), e.conditionCode()));
         }
         audit.record(p, "NCD_COHORT", "ncd_cohort", PROGRAMME_REF, PURPOSE_NAME, "LISTED");
         return out;
@@ -225,40 +223,57 @@ public class NcdService {
 
     /** One page. Facility scope and the officer-or-assigned rule are SQL predicates applied before the limit, so a visible record is never cut off. */
     @Transactional
-    public List<RecordView> list(Principal p, int page) {
+    public List<RecordView> list(Principal p, int page) { return list(p, page, null, null, null); }
+
+    /** The same list narrowed for work (see {@link ProgrammePaging#narrowed}) and in smaller pages; both apply in SQL before the limit. */
+    @Transactional
+    public List<RecordView> list(Principal p, int page, String show, String search, Integer limit) {
         Set<String> scopes = gate.requireScopes(p, "NCD_LIST", READ);
         Object[] sa = ProgrammePaging.scopeArgs(scopes), oa = ProgrammePaging.scopeArgs(gate.heldScopes(p, OFFICER));
-        String fac = ProgrammePaging.placed(PROGRAMME_REF);
+        String fac = ProgrammePaging.placed(PROGRAMME_REF), w = ProgrammePaging.show(show), like = ProgrammePaging.like(search);
+        int size = ProgrammePaging.size(limit);
         List<RecordView> out = db.queryForList("select r.record_id from ncd_enrolment r where r.tenant_id=? and (? or " + fac + " = any(?))"
             + " and ((? or " + fac + " = any(?)) or r.created_by=?"
             + " or (select f.assignee from ncd_follow_up f where f.tenant_id=r.tenant_id and f.record_id=r.record_id order by f.seq desc limit 1)=?)"
+            + ProgrammePaging.narrowed("ncd_monitoring", "ncd_monitoring_review", "monitoring_id", "ncd_follow_up", "v.decision='VERIFIED' and m.kind='MONITORING_VISIT' and m.result_code='ATTENDED' and m.occurred_on>=f.occurred_at")
             + " order by r.created_at desc, r.record_id limit ? offset ?",
-            UUID.class, p.scope().tenantId(), sa[0], sa[1], oa[0], oa[1], p.actor(), p.actor(), ProgrammePaging.PAGE, ProgrammePaging.offset(page)).stream()
+            UUID.class, p.scope().tenantId(), sa[0], sa[1], oa[0], oa[1], p.actor(), p.actor(), w, w, w, w, w, like, like, size, ProgrammePaging.offset(page, size)).stream()
             .map(id -> record(p, id)).toList();
         audit.record(p, "NCD_LIST", "ncd_enrolment", PROGRAMME_REF, PURPOSE_NAME, "LISTED");
         return out;
     }
 
+    /** A generated identifier in the order Java compares it (two signed halves), so a tie between two checks at the same moment is broken the same way everywhere. */
+    private static String half(int from) { return "('x'||substr(replace(m.monitoring_id::text,'-','')," + from + ",16))::bit(64)::bigint desc"; }
+    /**
+     * One row for each condition with every figure of the report (binds: tenant, today, tenant three times, then the facility scope). Entries awaiting verification count for every record in scope, the rest only for
+     * active ones (confirmed, no verified outcome). A follow-up is done once a verified attended visit took place on or after its assignment. {@link #record} and {@link #followUps} say the same for one record:
+     * keep in step, the comparison test checks both.
+     */
+    private static final String FIGURES = "with ms as (select m.record_id,count(*) filter (where v.decision is null) as unverified,bool_or(v.decision='VERIFIED' and m.kind='OUTCOME') as ended,"
+        + "(array_agg(m.result_code order by m.occurred_on desc," + half(1) + "," + half(17) + ") filter (where v.decision='VERIFIED' and m.kind in ('BLOOD_PRESSURE_CONTROL','GLYCAEMIC_CONTROL')))[1] as control,"
+        + "max(m.occurred_on) filter (where v.decision='VERIFIED' and m.kind='MONITORING_VISIT' and m.result_code='ATTENDED') as visited"
+        + " from ncd_monitoring m left join ncd_monitoring_review v on v.tenant_id=m.tenant_id and v.monitoring_id=m.monitoring_id where m.tenant_id=? group by m.record_id),"
+        + " fu as (select f.record_id,count(*) filter (where ms.visited>=f.occurred_at) as attended,count(*) filter (where f.due_on<?::date and (ms.visited is null or ms.visited<f.occurred_at)) as overdue"
+        + " from ncd_follow_up f left join ms on ms.record_id=f.record_id where f.tenant_id=? group by f.record_id)"
+        + " select c.condition_code,count(*) filter (where c.active),count(*) filter (where c.active and c.control='CONTROLLED'),coalesce(sum(c.attended) filter (where c.active),0),coalesce(sum(c.overdue) filter (where c.active),0),coalesce(sum(c.unverified),0)"
+        + " from (select e.condition_code,(coalesce(x.effective='CONFIRMED',false) and not coalesce(ms.ended,false)) as active,ms.control,ms.unverified,fu.attended,fu.overdue"
+        + " from " + EpisodeService.states("select tenant_id,episode_id from ncd_enrolment where tenant_id=?") + " x join ncd_enrolment r on r.tenant_id=x.tenant_id and r.episode_id=x.episode_id"
+        + " join disease_episode e on e.tenant_id=r.tenant_id and e.episode_id=r.episode_id left join ms on ms.record_id=r.record_id left join fu on fu.record_id=r.record_id"
+        + " where r.tenant_id=? and (? or " + ProgrammePaging.placed(PROGRAMME_REF) + " = any(?))) c group by c.condition_code";
+
     @Transactional
     public Report report(Principal p) {
         Set<String> scopes = gate.requireScopes(p, "NCD_REPORT", REPORT);
-        long activeCohort = 0, controlled = 0, due = 0, attended = 0, unverified = 0, overdue = 0;
+        long[] n = new long[5]; // active, controlled at the latest verified check, follow-ups attended, follow-ups overdue, entries awaiting verification
         Map<String, Long> byCondition = new TreeMap<>();
         UUID t = p.scope().tenantId();
-        for (UUID id : db.queryForList("select record_id from ncd_enrolment where tenant_id=?", UUID.class, t)) {
-            RecordView v = record(p, id);
-            if (!Gate.covers(scopes, v.facilityRef())) continue; // facility-scoped callers see only their facilities
-            for (MonitoringView m : v.monitoring()) if (m.verification() == null) unverified++;
-            if (!v.active()) continue;
-            activeCohort++;
-            byCondition.merge(episodes.episodeFor(p, v.episodeId()).conditionCode(), 1L, Long::sum);
-            // Latest by clinical date (occurred_on), not by entry order; ties broken by monitoring id so the choice is deterministic.
-            MonitoringView lastControl = latestVerifiedControl(v.monitoring());
-            if (lastControl != null && "CONTROLLED".equals(lastControl.resultCode())) controlled++;
-            for (FollowUpView f : followUps(p, id)) {
-                if (f.done()) { due++; attended++; } else if (f.overdue()) { due++; overdue++; }
-            }
-        }
+        Object[] sa = ProgrammePaging.scopeArgs(scopes);
+        com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> { db.query(FIGURES, rs -> {
+            for (int i = 0; i < n.length; i++) n[i] += rs.getLong(i + 2);
+            if (rs.getLong(2) > 0) byCondition.merge(rs.getString(1), rs.getLong(2), Long::sum);
+        }, t, java.sql.Date.valueOf(LocalDate.now()), t, t, t, sa[0], sa[1]); return true; });
+        long activeCohort = n[0], controlled = n[1], attended = n[2], overdue = n[3], due = attended + overdue, unverified = n[4];
         Instant watermark = db.queryForObject("select greatest((select max(created_at) from ncd_enrolment where tenant_id=?),(select max(recorded_at) from ncd_monitoring where tenant_id=?),(select max(occurred_at) from ncd_follow_up where tenant_id=?))",
             (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), t, t, t);
         for (PackService.PackView k : activePacks(p)) byCondition.putIfAbsent(k.diseaseCode(), 0L);

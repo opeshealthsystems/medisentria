@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Banner, ErrorLine, NotAvailable, Skeleton, StatusPill, type Tone } from '../components/pattern/kit';
 import { useSession } from '../session';
+import './homes.css';
 import { loc } from '../format';
 import { About } from '../components/ui';
 
@@ -25,7 +26,7 @@ export function KpiGrid({ kpis, label }: { kpis: Kpi[]; label: string }) {
   if (kpis.length === 0) return null;
   return (
     <section className="mw-gap" aria-label={label}>
-      <ul className="mw-kpis">{kpis.map((k) => {
+      <ul className={`mw-kpis${kpis.length > 5 ? ' mw-kpis--tight' : ''}`}>{kpis.map((k) => {
         const body = (
           <>
             <span className={`mw-dot mw-dot--${k.tone}`} aria-hidden="true">{k.icon}</span>
@@ -40,7 +41,7 @@ export function KpiGrid({ kpis, label }: { kpis: Kpi[]; label: string }) {
 }
 
 export interface Row { key: string; label: string; value: ReactNode }
-export interface Section { key: string; title: string; show: boolean; state: LoadState; rows: Row[]; to?: string; toLabel: string; empty?: string }
+export interface Section { chart?: ReactNode; key: string; title: string; show: boolean; state: LoadState; rows: Row[]; to?: string; toLabel: string; empty?: string }
 
 export function SectionCard({ s }: { s: Section }) {
   const { t } = useSession();
@@ -52,6 +53,7 @@ export function SectionCard({ s }: { s: Section }) {
         : s.state.loading ? <Skeleton h={80} />
         : s.rows.length === 0 ? <p className="mc-muted">{s.empty ?? t('hmEmpty')}</p>
         : <dl className="hm-rows">{s.rows.map((r) => <div key={r.key}><dt className="mc-small mc-muted">{r.label}</dt><dd>{r.value}</dd></div>)}</dl>}
+      {!s.state.error && !s.state.loading && s.chart}
     </section>
   );
 }
@@ -87,7 +89,7 @@ export function HomeFrame({ title, lead, anyAllowed, partial, onRefresh, updated
         <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{title}</h1><About text={lead} /></div>
         <div className="mw-tools">
           <span className="mc-small mc-muted" role="status">{busy ? t('mwRefreshing') : time ? t('mwUpdated', { time }) : ''}</span>
-          <button type="button" className="mc-btn" disabled={busy} onClick={() => { setBusy(true); onRefresh(); window.setTimeout(() => setBusy(false), 1500); }}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button>
+          <button type="button" className="mc-btn mw-icon-btn" aria-label={t('mwRefresh')} title={t('mwRefresh')} disabled={busy} onClick={() => { setBusy(true); onRefresh(); window.setTimeout(() => setBusy(false), 1500); }}><RefreshCw size={20} aria-hidden="true" focusable="false" /></button>
         </div>
       </header>
       {!anyAllowed ? <div className="mc-card"><p className="mc-muted">{t('mwForbidden')}</p></div> : (

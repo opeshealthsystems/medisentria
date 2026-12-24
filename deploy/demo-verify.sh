@@ -4,6 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [ ! -e demo-data ] || { echo "deploy/demo-data exists: stop, a demonstration is installed here" >&2; exit 1; }
 export HTTP_PORT=18082 HTTPS_PORT=18444
+# A hundredth of the large data: the same statements and pages as on the server, loaded in seconds.
+export DEMO_DATA=large DEMO_SCALE=1 DEMO_FIGURES_KEEP_SECONDS=0
 url=https://localhost:18444; jar="$(mktemp)"
 trap 'code=$?; [ $code = 0 ] || docker compose -p medisentria-demo logs --no-color --tail 60 || true; ./demo.sh reset >/dev/null 2>&1 || true; rm -f "$jar"' EXIT
 ./demo.sh start "$url"

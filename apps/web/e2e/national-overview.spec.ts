@@ -19,9 +19,9 @@ test('officer sees scope, indicators, reporting, outbreaks, emergencies and prog
   await expect(page.locator('.mw-kpi', { hasText: 'Outbreak responses open' })).toContainText('2');
   await expect(page.locator('.mw-kpi', { hasText: 'Escalations waiting for a decision' })).toContainText('2');
   await expect(page.getByText('Withheld (small count)')).toBeVisible();                   // a withheld figure is a word, never 0
-  await expect(page.getByText('Reporting completeness as a percentage is not published')).toBeVisible();
+  await expect(page.getByText('Reporting completeness as a percentage')).toHaveCount(0);  // no box that can never be filled
   await expect(page.getByRole('heading', { name: 'Programme areas' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open' }).first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Programme areas' }).getByRole('link').first()).toBeVisible();
   const body = await page.locator('main, body').first().innerText();
   expect(body).not.toMatch(/\b(CORE|MS|MF)[-_ ]?\d|nv[A-Z][A-Za-z]+|nav\.nationalOverview/);
 });

@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Notice, Section, Table } from '../components/ui';
+import { MoreRows } from '../components/AreaBoard';
+import { Async, Field, Section, Table } from '../components/ui';
 import { useLoad } from '../components/useLoad';
 import { isoMonth, oneOf, registerCode, useUrlFilters, writeFilters } from '../hooks/useUrlFilters';
 import { useSession } from '../session';
@@ -68,7 +69,6 @@ export function DashboardExplore() {
               {path.map((a, i) => <li key={a.code}>{i === path.length - 1 ? <span aria-current="location">{a.name}</span> : <Link to={toArea(a.code)}>{a.name}</Link>}</li>)}
             </ol></nav>
           )}
-          <Notice kind="info" role="note">{x.smallCellThreshold > 1 ? t('dashx.note', { n: String(x.smallCellThreshold) }) : t('dashx.noteExact')}</Notice>
           <h3>{t('dashx.trends')}</h3>
           <div className="trend-grid">{measures.map((m) => <Trend key={m.key} trend={m.trend ?? []} name={label(m.key)} />)}</div>
           <p className="muted trend-key"><i className="trend-gap" aria-hidden="true" />{t('dashx.withheldMark')}</p>
@@ -77,14 +77,14 @@ export function DashboardExplore() {
               rows={months12.map((p, i) => [monthName(p.month, lang), ...measures.map((m) => cellText(m.trend[i]))])} />
           </details>
           <h3>{t('dashx.places')}</h3>
-          <div className="place-table"><Table caption={t('dashx.places')} head={[t('dashx.place'), ...measures.map((m) => label(m.key))]} numeric={measures.map((_, i) => i + 1)}
+          <div className="place-table"><MoreRows key={query} rows={rows} step={15}>{(shown) => <Table paged caption={t('dashx.places')} head={[t('dashx.place'), ...measures.map((m) => label(m.key))]} numeric={measures.map((_, i) => i + 1)}
             rows={[
               [<strong key="t">{x.area?.name ?? t('dashx.nation')} · {t('dashx.total')}</strong>, ...measures.map((m) => cellText(m.total))],
-              ...rows.map((r) => [
+              ...shown.map((r) => [
                 r.kind === 'AREA' && r.code ? <Link key={r.code} to={toArea(r.code)} aria-label={t('dashx.openPlace', { name: r.name ?? r.code })}>{r.name}<ChevronRight size={16} aria-hidden="true" focusable="false" /></Link> : (r.name ?? t('dashx.unplaced')),
-                ...(r.cells ?? []).map(cellText)])]} /></div>
+                ...(r.cells ?? []).map(cellText)])]} />}</MoreRows></div>
           {!x.rows?.some((r) => r.kind !== 'UNPLACED') && <p className="muted">{x.rowLevel === 'FACILITY' ? t('dashx.noFacilities') : t('dashx.noPlaces')}</p>}
-          <p className="muted">{t('dashx.monthNote')}</p>
+          <p className="muted" role="note">{x.smallCellThreshold > 1 ? t('dashx.note', { n: String(x.smallCellThreshold) }) : t('dashx.noteExact')} {t('dashx.monthNote')}</p>
         </>);
       }}</Async>
     </Section>

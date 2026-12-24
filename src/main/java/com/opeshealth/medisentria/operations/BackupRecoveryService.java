@@ -186,28 +186,35 @@ public class BackupRecoveryService {
         if (status != null && !status.isBlank()) Check.in(status, STATES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 200) throw new IllegalArgumentException("Invalid search");
-        // The period runs in SQL; the derived status and the search run over the built view, so the page is filled (Keyset.filled).
-        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "br_backup", "backup_id", "created_at", " and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz)",
-                p.scope().tenantId(), new Object[] { tsOrNull(from), tsOrNull(from), tsOrNull(to), tsOrNull(to) }, c, n, i -> view(p, i)),
-            v -> (status == null || status.isBlank() || v.status().equals(status))
-                && (q.isEmpty() || v.backupRef().toLowerCase(Locale.ROOT).contains(q) || v.serviceRef().toLowerCase(Locale.ROOT).contains(q)));
+        // The period, the derived status and the search all run in SQL before the page cut.
+        String st = status == null || status.isBlank() ? null : status;
+        return Keyset.ofIds(db, "br_backup", "backup_id", "created_at", " and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz) and (?::text is null or coalesce((select e.state from br_event e where e.tenant_id=br_backup.tenant_id and e.backup_id=br_backup.backup_id order by e.seq desc limit 1),'SCHEDULED')=?) and (?='' or strpos(lower(backup_ref),?)>0 or strpos(lower(service_ref),?)>0)",
+            p.scope().tenantId(), new Object[] { tsOrNull(from), tsOrNull(from), tsOrNull(to), tsOrNull(to), st, st, q, q, q }, cursor, limit, i -> view(p, i));
     }
     private static Timestamp tsOrNull(Instant i) { return i == null ? null : Timestamp.from(i); }
 
-    private static Double mean(List<Double> xs) { return xs.isEmpty() ? null : Math.round(xs.stream().mapToDouble(Double::doubleValue).average().getAsDouble() * 100) / 100.0; }
+    private static Double mean(double sum, double count) { return count == 0 ? null : Math.round(sum / count * 100) / 100.0; }
 
     /** RPO, RTO and restore success. Success rate, RPO and RTO are null (not zero) when nothing has been measured. */
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "BACKUP_REPORT", READ);
-        var all = db.queryForList("select backup_id from br_backup where tenant_id=?", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i)).toList();
-        java.util.function.Function<String, Long> n = s -> all.stream().filter(v -> v.status().equals(s)).count();
-        long passed = n.apply("PASSED"), failed = n.apply("FAILED");
+        UUID t = p.scope().tenantId();
+        // One row per backup, read in a single pass: its latest state, its last restore and its latest event.
+        Map<String, Long> n = new HashMap<>(); double[] rpo = new double[2], rto = { 0, 0, Double.NEGATIVE_INFINITY }; Instant[] mark = new Instant[1];
+        db.query("select l.state,b.watermark,b.created_at,r.started_at,r.completed_at,l.occurred_at from br_backup b left join (select distinct on (backup_id) backup_id,state,max(occurred_at) over (partition by backup_id) as occurred_at from br_event where tenant_id=? order by backup_id,seq desc) l on l.backup_id=b.backup_id"
+            + " left join (select distinct on (backup_id) backup_id,started_at,completed_at from br_event where tenant_id=? and state='RESTORED' order by backup_id,seq desc) r on r.backup_id=b.backup_id where b.tenant_id=?", (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                n.merge(rs.getString(1) == null ? "SCHEDULED" : rs.getString(1), 1L, Long::sum);
+                Instant created = ts(rs.getTimestamp(3)), last = ts(rs.getTimestamp(6));
+                Double lost = minutes(ts(rs.getTimestamp(2)), created), took = minutes(ts(rs.getTimestamp(4)), ts(rs.getTimestamp(5)));
+                if (lost != null) { rpo[0] += lost; rpo[1]++; }
+                if (took != null) { rto[0] += took; rto[1]++; rto[2] = Math.max(rto[2], took); }
+                for (Instant at : new Instant[] { created, last }) if (at != null && (mark[0] == null || at.isAfter(mark[0]))) mark[0] = at;
+            }, t, t, t);
+        java.util.function.ToLongFunction<String> of = x -> n.getOrDefault(x, 0L);
+        long passed = of.applyAsLong("PASSED"), failed = of.applyAsLong("FAILED");
         Double rate = passed + failed == 0 ? null : Math.round(passed * 10000.0 / (passed + failed)) / 100.0;
-        var rto = all.stream().map(BackupView::rtoMinutes).filter(Objects::nonNull).toList();
-        Instant watermark = all.stream().flatMap(v -> java.util.stream.Stream.concat(java.util.stream.Stream.of(v.createdAt()), v.timeline().stream().map(Event::at))).max(Comparator.naturalOrder()).orElse(null);
-        return new Report(all.size(), n.apply("SCHEDULED"), n.apply("VALIDATED"), n.apply("QUARANTINED"), n.apply("RESTORED"), passed, failed, rate,
-            mean(all.stream().map(BackupView::rpoMinutes).filter(Objects::nonNull).toList()), mean(rto), rto.stream().max(Comparator.naturalOrder()).orElse(null),
-            n.apply("QUARANTINED") + failed, watermark);
+        return new Report(n.values().stream().mapToLong(Long::longValue).sum(), of.applyAsLong("SCHEDULED"), of.applyAsLong("VALIDATED"), of.applyAsLong("QUARANTINED"), of.applyAsLong("RESTORED"), passed, failed, rate,
+            mean(rpo[0], rpo[1]), mean(rto[0], rto[1]), rto[1] == 0 ? null : rto[2], of.applyAsLong("QUARANTINED") + failed, mark[0]);
     }
 }

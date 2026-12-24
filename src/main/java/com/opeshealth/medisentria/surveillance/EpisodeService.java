@@ -44,12 +44,15 @@ public class EpisodeService {
      * but no longer classifies); corrected = the latest correction; effective = corrected, otherwise derived (null when there is neither); started = the earliest date among all linked
      * signals, symptom onset where recorded, otherwise the report date on the country's clock; facility_id = the facility of the earliest linked signal.
      */
-    public static String states(String episodes) {
+    public static String states(String episodes) { return states(episodes, " left join lateral (select e.state,e.classification from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1) v on true"); }
+    /** The same for a whole register: the latest entry of every signal is read in one pass (the row-level rule keeps it to the organisation). */
+    public static String allStates(String episodes) { return states(episodes, " left join (select distinct on (e.tenant_id,e.signal_id) e.tenant_id,e.signal_id,e.state,e.classification from case_signal_event e order by e.tenant_id,e.signal_id,e.seq desc) v on v.tenant_id=s.tenant_id and v.signal_id=s.signal_id"); }
+    private static String states(String episodes, String latest) {
         return "(with pick as materialized (" + episodes + ") select p.tenant_id,p.episode_id,d.derived,c.classification as corrected,c.reason_code as correction_reason,coalesce(c.classification,d.derived) as effective,d.started,d.facility_id from pick p"
             + " left join (select l.tenant_id,l.episode_id,case max(case v.classification when 'CONFIRMED' then 3 when 'PROBABLE' then 2 when 'SUSPECTED' then 1 end) filter (where v.state='CLASSIFIED') when 3 then 'CONFIRMED' when 2 then 'PROBABLE' when 1 then 'SUSPECTED' end as derived,"
             + "min(coalesce(s.onset_date,(s.event_time at time zone current_setting('TimeZone'))::date)) as started,(array_agg(s.facility_id order by s.event_time,s.signal_id))[1] as facility_id"
             + " from pick q join episode_signal_link l on l.tenant_id=q.tenant_id and l.episode_id=q.episode_id and l.action='LINKED' join case_signal s on s.tenant_id=l.tenant_id and s.signal_id=l.signal_id"
-            + " left join lateral (select e.state,e.classification from case_signal_event e where e.tenant_id=s.tenant_id and e.signal_id=s.signal_id order by e.seq desc limit 1) v on true"
+            + latest
             + " where not exists (select 1 from episode_signal_link u where u.tenant_id=l.tenant_id and u.signal_id=l.signal_id and u.seq>l.seq) group by l.tenant_id,l.episode_id) d on d.tenant_id=p.tenant_id and d.episode_id=p.episode_id"
             + " left join (select distinct on (k.tenant_id,k.episode_id) k.tenant_id,k.episode_id,k.classification,k.reason_code from pick q join episode_correction k on k.tenant_id=q.tenant_id and k.episode_id=q.episode_id"
             + " order by k.tenant_id,k.episode_id,k.seq desc) c on c.tenant_id=p.tenant_id and c.episode_id=p.episode_id)";
@@ -154,13 +157,15 @@ public class EpisodeService {
     @Transactional(readOnly = true)
     public EpisodeReport report(Principal p, com.opeshealth.medisentria.foundation.ListFilter period) {
         gate.require(p, "EPISODE_REPORT", SurveillanceService.READ);
-        Map<String, Long> by = new TreeMap<>();
-        long[] n = new long[2];
-        com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> { db.query("select x.effective,count(*),count(x.corrected) from " + states("select tenant_id,episode_id from disease_episode where tenant_id=?" + com.opeshealth.medisentria.foundation.ListFilter.period("opened_at")) + " x group by 1", rs -> {
-            if (rs.getString(1) == null) n[0] = rs.getLong(2); else by.put(rs.getString(1), rs.getLong(2));
-            n[1] += rs.getLong(3);
-        }, period.binds(p.scope().tenantId())); return null; });
-        return new EpisodeReport(by, n[0], n[1]);
+        return com.opeshealth.medisentria.foundation.KeptFigures.read(p, "episodes|" + java.util.Arrays.toString(period.periodBinds()), () -> {
+            Map<String, Long> by = new TreeMap<>();
+            long[] n = new long[2];
+            com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> { db.query("select x.effective,count(*),count(x.corrected) from " + allStates("select tenant_id,episode_id from disease_episode where tenant_id=?" + com.opeshealth.medisentria.foundation.ListFilter.period("opened_at")) + " x group by 1", rs -> {
+                if (rs.getString(1) == null) n[0] = rs.getLong(2); else by.put(rs.getString(1), rs.getLong(2));
+                n[1] += rs.getLong(3);
+            }, period.binds(p.scope().tenantId())); return null; });
+            return new EpisodeReport(by, n[0], n[1]);
+        });
     }
 
     private UUID open(Principal p, UUID id, SignalView s) {

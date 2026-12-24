@@ -6,8 +6,11 @@ import { ListFilters, useListFilters } from '../components/ListFilters';
 import { DataExport } from '../components/DataExport';
 import type { Key } from '../i18n';
 import { ACCOUNT_STATUSES, accountRecordId, accountsPath, parseRecordId, periodQuery, periodValid } from './accountSecurityQuery';
-import { Async, Field, Form, Pager, Section, Table, useAction, when } from '../components/ui';
+import { Async, Field, Form, Pager, Section, StatusBadge, Table, useAction, when } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, barsOf } from '../components/OpsBoard';
+import { personText } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { eventText, reasonText } from '../codes';
@@ -21,7 +24,7 @@ interface AccountDetail { account: Account; timeline: Ev[] }
 interface Report { revocationsAndSuspensions: Ev[]; deniedByReason: Record<string, number>; registeredSessions: number }
 
 export function AccountSecurityWorkspace() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const [refresh, setRefresh] = useState(0);
   const bump = (r: unknown) => { if (r !== undefined) setRefresh((n) => n + 1); };
   const invite = useAction(); const mfa = useAction(); const end = useAction(); const susp = useAction();
@@ -30,49 +33,50 @@ export function AccountSecurityWorkspace() {
   const [sub, setSub] = useState('');
   return (
     <Page areaKey="accountSecurity" kind="workspace" title={t('nav.accountSecurity')} description={t('desc.accountSecurity')}>
+      <ReportBoard<Report> areaKey="accountSecurity" charts={(r) => [{ title: t('opsDeniedByReason'), empty: t('opsNoRefusals'), rows: barsOf(r.deniedByReason, (k) => reasonText(k, lang), () => 'act') }]} />
+      {can('account-security.read') && <AccountRegister refresh={refresh} />}
+      {can('account-security.read') && <SecurityEvents refresh={refresh} />}
       {can('account-security.invite') && (
-        <Section title={t('invite')}>
+        <Entry title={t('opsNewInvite')}>
           <Form busy={invite.busy} submitLabel={t('invite')} onSubmit={async () => { bump(await invite.run(() => api('POST', '/identity/invitations', { subject: inv.subject, invitationRef: inv.ref }))); }}>
             <Field label={t('grantSubject')}>{(id) => <input id={id} value={inv.subject} onChange={(e) => setInv({ ...inv, subject: e.target.value })} required />}</Field>
             <Field label={t('inviteRef')}>{(id) => <input id={id} value={inv.ref} onChange={(e) => setInv({ ...inv, ref: e.target.value })} required />}</Field>
           </Form>{invite.status}
-        </Section>
+        </Entry>
       )}
-      <Section title={t('enrol')}>
+      <Entry title={t('opsEnrol')}>
         <button className="btn primary" disabled={mfa.busy} onClick={() => mfa.run(() => api('POST', '/identity/mfa-enrollments'))}>{t('enrol')}</button>{mfa.status}
-      </Section>
+      </Entry>
       {can('account-security.contain') && <>
-        <Section title={t('endSession')}>
+        <Entry title={t('opsEndSession')}>
           <Form busy={end.busy} confirm submitLabel={t('endSession')} onSubmit={async () => { bump(await end.run(() => api('POST', '/identity/revocations', rev))); }}>
             <Field label={t('kind')}>{(id) => <select id={id} value={rev.kind} onChange={(e) => setRev({ ...rev, kind: e.target.value })}>
               <option value="SESSION">{t('kindSession')}</option><option value="DEVICE">{t('kindDevice')}</option><option value="SUBJECT">{t('kindSubject')}</option></select>}</Field>
             <Field label={t('target')}>{(id) => <input id={id} value={rev.target} onChange={(e) => setRev({ ...rev, target: e.target.value })} required />}</Field>
           </Form>{end.status}
-        </Section>
-        <Section title={t('suspend')}>
+        </Entry>
+        <Entry title={t('opsSuspend')}>
           <Field label={t('grantSubject')}>{(id) => <input id={id} value={sub} onChange={(e) => setSub(e.target.value)} />}</Field>
           <div className="row-actions">
             <ConfirmButton label={t('suspend')} disabled={!sub || susp.busy} onConfirm={async () => { bump(await susp.run(() => api('POST', '/identity/suspensions', { subject: sub, suspended: true }))); }} />
             <button className="btn" disabled={!sub || susp.busy} onClick={async () => { bump(await susp.run(() => api('POST', '/identity/suspensions', { subject: sub, suspended: false }))); }}>{t('reactivate')}</button>
           </div>{susp.status}
-        </Section>
+        </Entry>
       </>}
-      {can('account-security.read') && <AccountRegister refresh={refresh} />}
-      {can('account-security.read') && <SecurityEvents refresh={refresh} />}
     </Page>
   );
 }
 
 function SecurityEvents({ refresh }: { refresh: number }) {
   const { t, lang } = useSession();
-  const events = usePagedList<Report['revocationsAndSuspensions'][number]>('/identity/report/events');
+  const events = usePagedList<Report['revocationsAndSuspensions'][number]>('/identity/report/events', 10);
   const reload = events.reload;
   useEffect(() => { if (refresh > 0) reload(); }, [refresh]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Section title={t('securityEvents')}>
       <Async load={events}>{(rows) => (
         <Table paged caption={t('securityEvents')} head={[t('when'), t('who'), t('what'), t('actions')]}
-          rows={rows.map((e) => [when(e.occurredAt, lang), e.subject ?? '', eventText(e.eventType, lang),
+          rows={rows.map((e) => [when(e.occurredAt, lang), e.subject ? personText(e.subject) : '', eventText(e.eventType, lang),
             <Link key={e.seq} className="btn small" to={paths.record('accountSecurity', e.seq)}>{t('openRecord')}</Link>])} />
       )}</Async>
       <Pager list={events} count={events.data?.length ?? 0} />
@@ -93,7 +97,7 @@ function AccountRegister({ refresh }: { refresh: number }) {
       <ListFilters filters={filters} statusText={(x) => t(`acctStatus_${x}` as Key)} searchLabel={t('acctSearch')} dateHint={t('lfDateLastEvent')} />
       <Async load={page}>{(r) => <>
         <Table caption={t('acctRegister')} head={[t('grantSubject'), t('status'), t('acctMfa'), t('acctSessionExpiry'), t('acctLastEvent'), t('actions')]}
-          rows={(r.items ?? []).map((a) => [a.subject, t(`acctStatus_${a.status}` as Key), t(`acctMfa_${a.mfaStatus}` as Key), when(a.sessionExpiry ?? undefined, lang), when(a.lastEventAt, lang),
+          rows={(r.items ?? []).map((a) => [<span key="p" title={a.subject}>{personText(a.subject)}</span>, <StatusBadge key="s" text={t(`acctStatus_${a.status}` as Key)} tone={a.status === 'ACTIVE' ? 'success' : a.status === 'SUSPENDED' ? 'danger' : 'info'} />, t(`acctMfa_${a.mfaStatus}` as Key), when(a.sessionExpiry ?? undefined, lang), when(a.lastEventAt, lang),
             <Link key={a.subject} className="btn small" to={paths.record('accountSecurity', accountRecordId(a.subject))}>{t('openRecord')}</Link>])} />
         <div className="row-actions">
           {cursor && <button className="btn small" onClick={() => setCursor(null)}>{t('acctFirstPage')}</button>}
@@ -119,9 +123,9 @@ function EventRecord({ id }: { id: string }) {
   return (
     <Page areaKey="accountSecurity" kind="record" title={t('recordTitle', { area: t('nav.accountSecurity') })} recordLabel={`#${e.seq}`}>
       <Section title={eventText(e.eventType, lang)}>
-        <dl className="facts">
-          <dt>{t('eventNo')}</dt><dd>{e.seq}</dd><dt>{t('what')}</dt><dd>{eventText(e.eventType, lang)}</dd><dt>{t('who')}</dt><dd>{e.subject ? <Link to={paths.record('accountSecurity', accountRecordId(e.subject))}>{e.subject}</Link> : '–'}</dd>
-          <dt>{t('requestedBy')}</dt><dd>{e.actor}</dd><dt>{t('when')}</dt><dd>{when(e.occurredAt, lang)}</dd>
+        <dl className="facts across">
+          <div><dt>{t('eventNo')}</dt><dd>{e.seq}</dd></div><div><dt>{t('what')}</dt><dd>{eventText(e.eventType, lang)}</dd></div><div><dt>{t('who')}</dt><dd>{e.subject ? <Link to={paths.record('accountSecurity', accountRecordId(e.subject))}>{e.subject}</Link> : '–'}</dd></div>
+          <div><dt>{t('requestedBy')}</dt><dd>{e.actor}</dd></div><div><dt>{t('when')}</dt><dd>{when(e.occurredAt, lang)}</dd></div>
         </dl>
       </Section>
     </Page>
@@ -138,12 +142,12 @@ function AccountRecord({ id }: { id?: string }) {
       {!d && !detail.error && <p className="muted" role="status">{t('loading')}</p>}
       {d && <>
         <Section title={d.account?.subject}>
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd>{t(`acctStatus_${d.account?.status}` as Key)}</dd>
-            <dt>{t('acctMfa')}</dt><dd>{t(`acctMfa_${d.account?.mfaStatus}` as Key)}</dd>
-            <dt>{t('acctSessionExpiry')}</dt><dd>{when(d.account?.sessionExpiry ?? undefined, lang) || '–'}</dd>
-            <dt>{t('acctDevice')}</dt><dd>{d.account?.deviceRef ?? '–'}</dd>
-            <dt>{t('acctLastEvent')}</dt><dd>{when(d.account?.lastEventAt, lang)}</dd>
+          <dl className="facts across">
+            <div><dt>{t('status')}</dt><dd>{t(`acctStatus_${d.account?.status}` as Key)}</dd></div>
+            <div><dt>{t('acctMfa')}</dt><dd>{t(`acctMfa_${d.account?.mfaStatus}` as Key)}</dd></div>
+            <div><dt>{t('acctSessionExpiry')}</dt><dd>{when(d.account?.sessionExpiry ?? undefined, lang) || '–'}</dd></div>
+            <div><dt>{t('acctDevice')}</dt><dd>{d.account?.deviceRef ?? '–'}</dd></div>
+            <div><dt>{t('acctLastEvent')}</dt><dd>{when(d.account?.lastEventAt, lang)}</dd></div>
           </dl>
         </Section>
         <Section title={t('acctTimeline')}>

@@ -342,8 +342,8 @@ public class ContactTracingService {
         gate.require(p, "CONTACT_ASSIGNED_LIST", OUTCOME);
         var after = Keyset.after(cursor);
         int size = Keyset.size(limit);
-        var rows = db.query(COLUMNS + "join ct_set s on s.tenant_id=c.tenant_id and s.incident_id=c.incident_id where c.tenant_id=? and " + ASSIGNEE + "=? and not " + EXPIRED + " and " + Keyset.seek("c.created_at", "c.contact_id")
-            + Keyset.order("c.created_at", "c.contact_id") + "limit ?", Keyset.keyed(ContactTracingService::map, "created_at", "contact_id"), Keyset.binds(after, size, p.scope().tenantId(), p.actor()));
+        var rows = db.query(COLUMNS + "join ct_set s on s.tenant_id=c.tenant_id and s.incident_id=c.incident_id where c.tenant_id=? and c.contact_id in (select x.contact_id from ct_assignment x where x.tenant_id=? and x.assignee=?) and " + ASSIGNEE + "=? and not " + EXPIRED + " and " + Keyset.seek("c.created_at", "c.contact_id")
+            + Keyset.order("c.created_at", "c.contact_id") + "limit ?", Keyset.keyed(ContactTracingService::map, "created_at", "contact_id"), Keyset.binds(after, size, p.scope().tenantId(), p.scope().tenantId(), p.actor(), p.actor())); // the first two find this person's contacts by index before the latest assignment is checked
         return Keyset.page(rows, size);
     }
 

@@ -2,13 +2,16 @@ import './pageWidgets.css';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, Pager } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Pager } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
+import { AreaStrip, Entry, Facts, MoreRows } from '../components/AreaBoard';
+import type { Lang } from '../i18n';
+import { conditionText, dayRange, dayText, loc, refText } from '../format';
 import { today as localToday } from '../format';
 
 interface Cell { areaCode: string; areaName: string; numerator: number | null; denominator: number | null; denominatorRef: string | null; ratePer100k: number | null; reportingFacilities: number; status: string }
@@ -20,6 +23,7 @@ interface Rep { geographies: Geo[]; snapshotsByState: Record<string, number>; ce
 const P = '/analytics/maps';
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const tone = (s: string) => (s === 'APPROVED' || s === 'EXPORTED' ? 'success' : s === 'REJECTED' ? 'danger' : 'neutral') as 'success' | 'danger' | 'neutral';
+const num = (n: number | null, lang: string) => (n === null ? '—' : n.toLocaleString(loc(lang)));
 const cellTone = (s: string) => (s === 'OK' ? 'success' : s === 'SUPPRESSED' ? 'warning' : 'neutral') as 'success' | 'warning' | 'neutral';
 
 /** Colour bands are relative to the highest shown rate in this snapshot; the tile always states its value in words. */
@@ -30,8 +34,8 @@ function band(c: Cell, max: number): string {
 }
 
 function CellText({ c }: { c: Cell }) {
-  const { t } = useSession();
-  if (c.status === 'OK') return <>{t('mapRateValue', { n: String(c.ratePer100k) })}</>;
+  const { t, lang } = useSession();
+  if (c.status === 'OK') return <>{t('mapRateValue', { n: num(c.ratePer100k, lang) })}</>;
   return <>{t(`mapcell.${c.status}` as Key)}</>;
 }
 
@@ -41,7 +45,6 @@ function AreaTiles({ cells }: { cells: Cell[] }) {
   const max = Math.max(0, ...cells.map((c) => (c.status === 'OK' && c.ratePer100k !== null ? c.ratePer100k : 0)));
   return (
     <>
-      <p className="muted">{t('mapTilesHelp')}</p>
       <ul className="map-legend" aria-hidden="true">
         <li><i className="band-low" />{t('mapLegendLow')}</li>
         <li><i className="band-high" />{t('mapLegendHigh')}</li>
@@ -49,21 +52,27 @@ function AreaTiles({ cells }: { cells: Cell[] }) {
       </ul>
       <ul className="map-tiles" aria-label={t('mapTiles')}>
         {cells.map((c) => (
-          <li key={c.areaCode} className={`map-tile ${band(c, max)}`}><strong>{c.areaName}</strong><span>{c.areaCode}</span><br /><CellText c={c} /></li>
+          <li key={c.areaCode} className={`map-tile ${band(c, max)}`}><strong>{c.areaName}</strong><CellText c={c} /></li>
         ))}
       </ul>
+      <p className="muted">{t('mapTilesHelp')}</p>
     </>
   );
 }
+/** Which disease, by what areas and for what days. */
+const title = (x: Snap, t: ReturnType<typeof useSession>['t'], lang: Lang) => [x.conditionCode && conditionText(x.conditionCode, lang), t(`maplevel.${x.level}` as Key), dayRange(x.periodStart, x.periodEnd, lang)].filter(Boolean).join(' · ');
 
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`mapstate.${s}` as Key)} tone={tone(s)} />; }
 
 export function MapsWorkspace() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const list = usePagedList<Snap>(P);
-  const rep = useLoad(() => api<Rep>('GET', `${P}/report`));
+  const list = usePagedList<Snap>(P, 25);
+  // The newest map a second person approved, else the newest one; its areas come with the record itself.
+  const pick = ((list.data ?? []).find((x) => x.state !== 'DRAFT' && x.state !== 'REJECTED') ?? list.data?.[0])?.snapshotId;
+  const map = useLoad(() => (pick ? api<Snap>('GET', `${P}/${pick}`) : Promise.resolve(null)), [pick]).data;
+  const rep = useLoad(() => (can('analytics.maps.report.read') || can('analytics.maps.create') ? api<Rep>('GET', `${P}/report`) : Promise.resolve(null)));
   const create = useAction();
   const today = localToday();
   const [f, setF] = useState({ geographyVersionId: '', level: 'DISTRICT', indicatorRef: 'CASE_SIGNALS_CLASSIFIED', conditionCode: '', periodStart: today.slice(0, 4) + '-01-01', periodEnd: today });
@@ -75,14 +84,23 @@ export function MapsWorkspace() {
   };
   return (
     <Page areaKey="analyticsMaps" kind="workspace" title={t('nav.analyticsMaps')} description={t('desc.analyticsMaps')}>
+      <AreaStrip areaKey="analyticsMaps" report={rep} />
+      {map && <Section title={`${t('vizNewestMap')}: ${title(map, t, lang)}`}><AreaTiles cells={map.cells ?? []} /><p className="row-actions"><Link className="btn small" to={paths.record('analyticsMaps', map.snapshotId)}>{t('openRecord')}</Link></p></Section>}
+      <Section title={t('mapList')}>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('mapNone')}</p> : (
+          <Table paged caption={t('mapList')} head={[t('mwColCondition'), t('mapLevel'), t('mapPeriod'), t('mapGeographyUsed'), t('status'), t('actions')]}
+            rows={rows.map((x) => [<strong key="c">{x.conditionCode ? conditionText(x.conditionCode, lang) : t('filterAll')}</strong>, t(`maplevel.${x.level}` as Key), dayRange(x.periodStart, x.periodEnd, lang), `${refText(x.geographyAuthorityRef)} · ${dayText(x.geographyEffectiveFrom, lang)}`, <State key="s" s={x.state} />,
+              <Link key={x.snapshotId} className="btn small" to={paths.record('analyticsMaps', x.snapshotId)}>{t('openRecord')}</Link>])} />
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
+      </Section>
       {can('analytics.maps.create') && (
-        <Section title={t('mapCreate')}>
+        <Entry title={t('mapCreate')}>
           <p className="muted">{t('mapCreateHelp')}</p>
           <Form busy={create.busy} submitLabel={t('mapCreateDo')} onSubmit={submit}>
             <Field label={t('mapGeography')} hint={t('mapGeographyHint')}>{(id) => (
               <select id={id} value={f.geographyVersionId} onChange={(e) => setF({ ...f, geographyVersionId: e.target.value })}>
                 <option value="">{t('mapGeographyLatest')}</option>
-                {(rep.data?.geographies ?? []).map((g) => <option key={g.versionId} value={g.versionId}>{`${g.authorityRef} · ${g.effectiveFrom}`}</option>)}
+                {(rep.data?.geographies ?? []).map((g) => <option key={g.versionId} value={g.versionId}>{`${refText(g.authorityRef)} · ${dayText(g.effectiveFrom, lang)}`}</option>)}
               </select>)}</Field>
             {(rep.loading || rep.error) && <Async load={rep}>{() => null}</Async>}
             <Field label={t('mapLevel')}>{(id) => <select id={id} value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}>{['REGION', 'DISTRICT', 'HEALTH_AREA'].map((l) => <option key={l} value={l}>{t(`maplevel.${l}` as Key)}</option>)}</select>}</Field>
@@ -91,14 +109,7 @@ export function MapsWorkspace() {
             <Field label={t('mapPeriodStart')}>{(id) => <input id={id} type="date" value={f.periodStart} onChange={(e) => setF({ ...f, periodStart: e.target.value })} required />}</Field>
             <Field label={t('mapPeriodEnd')}>{(id) => <input id={id} type="date" value={f.periodEnd} onChange={(e) => setF({ ...f, periodEnd: e.target.value })} required />}</Field>
           </Form>{create.status}
-        </Section>)}
-      <Section title={t('mapList')}>
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('mapNone')}</p> : (
-          <Table paged caption={t('mapList')} head={[t('mapLevel'), t('mapPeriod'), t('mapGeographyUsed'), t('status'), t('actions')]}
-            rows={rows.map((x) => [t(`maplevel.${x.level}` as Key), `${x.periodStart} – ${x.periodEnd}`, `${x.geographyAuthorityRef} · ${x.geographyEffectiveFrom}`, <State key="s" s={x.state} />,
-              <Link key={x.snapshotId} className="btn small" to={paths.record('analyticsMaps', x.snapshotId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
-      </Section>
+        </Entry>)}
     </Page>
   );
 }
@@ -115,39 +126,30 @@ export function MapsRecordPage({ id }: { id?: string }) {
   const decide = async (decision: string) => { const r = await step.run(() => api<Snap>('POST', `${base}/decision`, { decision, approvalRef: ref })); if (r) setCur(r); };
   const release = async () => { const r = await step.run(() => api<Snap>('POST', `${base}/export`, { recipientRef: recipient })); if (r) setCur(r); };
   return (
-    <Page areaKey="analyticsMaps" kind="record" title={t('recordTitle', { area: t('nav.analyticsMaps') })} recordLabel={v ? `${t(`maplevel.${v.level}` as Key)} ${v.periodStart}` : undefined}>
+    <Page areaKey="analyticsMaps" kind="record" title={t('recordTitle', { area: t('nav.analyticsMaps') })} recordLabel={v ? `${t(`maplevel.${v.level}` as Key)} ${dayText(v.periodStart, lang)}` : undefined}>
       <Async load={snap}>{() => null}</Async>
       {v && (<>
-        <Section title={`${t(`maplevel.${v.level}` as Key)} · ${v.periodStart} – ${v.periodEnd}`}>
-          <Notice kind="info" role="note">{t('mapNoPins')}</Notice>
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><State s={v.state} /></dd>
-            <dt>{t('mapIndicator')}</dt><dd>{t(`mapind.${v.indicatorRef}` as Key)}{v.conditionCode ? ` · ${v.conditionCode}` : ''}</dd>
-            <dt>{t('mapGeographyUsed')}</dt><dd>{v.geographyAuthorityRef} · {v.geographyEffectiveFrom} · <code>{v.geographyVersionId}</code></dd>
-            <dt>{t('mapPopulationYear')}</dt><dd>{v.populationYear}</dd>
-            <dt>{t('mapFreshness')}</dt><dd>{t(`mapfresh.${v.freshness}` as Key)}{v.sourceWatermark ? ` · ${when(v.sourceWatermark, lang)}` : ''}</dd>
-            <dt>{t('mapUnmapped')}</dt><dd>{v.unmappedSignals}</dd>
-            <dt>{t('mapPreparedBy')}</dt><dd>{v.createdBy}</dd>
-            {v.decidedBy && <><dt>{t('mapDecidedBy')}</dt><dd>{v.decidedBy}</dd></>}
-            <dt>{t('mapHash')}</dt><dd><code>{v.contentHash}</code></dd>
-          </dl>
-          <p className="muted">{t('mapThresholdNote', { n: v.smallCountThreshold })}</p>
-          {v.state === 'DRAFT' && can('analytics.maps.decide') && (<>
+        <Section title={title(v, t, lang)}>
+          <Facts items={[{ label: t('status'), value: <State s={v.state} /> }, { label: t('mapIndicator'), value: t(`mapind.${v.indicatorRef}` as Key) }, { label: t('mapGeographyUsed'), value: `${refText(v.geographyAuthorityRef)} · ${dayText(v.geographyEffectiveFrom, lang)}` }, { label: t('mapPopulationYear'), value: v.populationYear },
+            { label: t('mapFreshness'), value: `${t(`mapfresh.${v.freshness}` as Key)}${v.sourceWatermark ? ` · ${when(v.sourceWatermark, lang)}` : ''}` }, { label: t('mapUnmapped'), value: v.unmappedSignals }, { label: t('mapPreparedBy'), value: v.createdBy }, v.decidedBy && { label: t('mapDecidedBy'), value: v.decidedBy }]} />
+          {v.state === 'DRAFT' && can('analytics.maps.decide') && (<div className="next-step">
             <Field label={t('mapReference')}>{(fid) => <input id={fid} value={ref} onChange={(e) => setRef(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
             <div className="row-actions" aria-live="polite">
               <button className="btn small" disabled={!ref || step.busy} onClick={() => decide('APPROVE')}>{t('mapApprove')}</button>
               <button className="btn small" disabled={!ref || step.busy} onClick={() => decide('REJECT')}>{t('reject')}</button>
-            </div></>)}
-          {v.state === 'APPROVED' && can('analytics.maps.export') && (<>
+            </div></div>)}
+          {v.state === 'APPROVED' && can('analytics.maps.export') && (<div className="next-step">
             <Field label={t('mapRecipient')} hint={t('mapRecipientHint')}>{(fid) => <input id={fid} value={recipient} onChange={(e) => setRecipient(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
-            <div className="row-actions" aria-live="polite"><button className="btn small" disabled={!recipient || step.busy} onClick={release}>{t('mapRelease')}</button></div></>)}
+            <div className="row-actions" aria-live="polite"><button className="btn small" disabled={!recipient || step.busy} onClick={release}>{t('mapRelease')}</button></div></div>)}
           {step.status}
         </Section>
         <Section title={t('mapTiles')}><AreaTiles cells={v.cells ?? []} /></Section>
         <Section title={t('mapRates')}>
-          <Table caption={t('mapRates')} head={[t('mapArea'), t('mapCases'), t('mapPopulation'), t('mapRate'), t('mapFacilities'), t('status')]}
-            rows={(v.cells ?? []).map((c) => [`${c.areaName} (${c.areaCode})`, c.numerator === null ? '—' : String(c.numerator), c.denominator === null ? '—' : String(c.denominator), c.ratePer100k === null ? '—' : String(c.ratePer100k), String(c.reportingFacilities),
-              <StatusBadge key="b" text={t(`mapcell.${c.status}` as Key)} tone={cellTone(c.status)} />])} />
+          <MoreRows rows={v.cells ?? []}>{(shown) => <Table paged numeric={[1, 2, 3, 4]} caption={t('mapRates')} head={[t('mapArea'), t('mapCases'), t('mapPopulation'), t('mapRate'), t('mapFacilities'), t('status')]}
+            rows={shown.map((c) => [<strong key="a">{c.areaName}</strong>, num(c.numerator, lang), num(c.denominator, lang), num(c.ratePer100k, lang), String(c.reportingFacilities),
+              <StatusBadge key="b" text={t(`mapcell.${c.status}` as Key)} tone={cellTone(c.status)} />])} />}</MoreRows>
+          <p className="muted">{t('mapThresholdNote', { n: v.smallCountThreshold })} {t('mapNoPins')}</p>
+          <details><summary>{t('vizTechnical')}</summary><p>{t('mapHash')}: <code>{v.contentHash}</code></p><p>{t('mapGeographyUsed')}: <code>{v.geographyVersionId}</code></p></details>
         </Section>
       </>)}
     </Page>

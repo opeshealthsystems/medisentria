@@ -186,12 +186,11 @@ public class OutbreakService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "OUTBREAK_REPORT", READ);
-        long signals = 0, inc = 0, reviewed = 0, inv = 0, dis = 0; var all = Keyset.all((c, n) -> Keyset.ofIds(db, "od_evaluation", "evaluation_id", "", p.scope().tenantId(), new Object[0], c, n, i -> evaluation(p, i)));
-        for (EvaluationView e : all) {
-            if (e.outcome().equals("THRESHOLD_EXCEEDED")) signals++; if (e.outcome().equals("INCONCLUSIVE_LOW_COMPLETENESS")) inc++;
-            if (e.review() != null) { reviewed++; if (e.review().equals("INVESTIGATE")) inv++; else dis++; }
-        }
-        Double hours = db.queryForObject("select avg(extract(epoch from (r.occurred_at - e.created_at))/3600.0) from od_review r join od_evaluation e on e.tenant_id=r.tenant_id and e.evaluation_id=r.evaluation_id where r.tenant_id=?", Double.class, p.scope().tenantId());
-        return new Report(all.size(), signals, inc, reviewed, inv, dis, hours == null ? 0 : Math.round(hours * 100) / 100.0, reviewed == 0 ? 0 : Math.round(10000.0 * dis / reviewed) / 100.0);
+        // Counted by the database: the register can hold far more checks than may be read one by one.
+        return db.queryForObject("select count(*),count(*) filter (where e.outcome='THRESHOLD_EXCEEDED'),count(*) filter (where e.outcome='INCONCLUSIVE_LOW_COMPLETENESS'),count(r.evaluation_id),count(*) filter (where r.decision='INVESTIGATE'),"
+            + "count(*) filter (where r.decision<>'INVESTIGATE'),avg(extract(epoch from (r.occurred_at - e.created_at))/3600.0) from od_evaluation e left join od_review r on r.tenant_id=e.tenant_id and r.evaluation_id=e.evaluation_id where e.tenant_id=?", (rs, n) -> {
+                long reviewed = rs.getLong(4), dis = rs.getLong(6); double hours = rs.getDouble(7);
+                return new Report(rs.getLong(1), rs.getLong(2), rs.getLong(3), reviewed, rs.getLong(5), dis, Math.round(hours * 100) / 100.0, reviewed == 0 ? 0 : Math.round(10000.0 * dis / reviewed) / 100.0);
+            }, p.scope().tenantId());
     }
 }

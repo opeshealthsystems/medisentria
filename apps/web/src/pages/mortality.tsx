@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Notice, Section, StatusBadge, Table, useAction, useRequestKey, when, Pager } from '../components/ui';
+import { FilterBar, Async, EmptyState, Field, Form, Notice, Section, StatusBadge, Table, useAction, useRequestKey, when, Pager } from '../components/ui';
+import { Entry } from '../components/AreaBoard';
+import { BarChart, Clip, drawable, Foot, ReportTop, Side, Step, type Chart, When } from '../components/SurvBoard';
+import { who } from '../names';
 import { usePagedList } from '../components/usePagedList';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
@@ -9,6 +12,7 @@ import { paths } from '../routes';
 import { useSession } from '../session';
 import { ExportCsv } from '../components/ExportCsv';
 import { conditionText } from '../format';
+import type { Lang } from '../i18n';
 
 interface OutcomeView { outcomeId: string; outcome: string; eventTime: string; evidenceKind: string; evidenceRef: string; sourceVersion: number; supersedes: string | null; reasonCode: string | null; actor: string; at: string }
 interface LineView { section: string; lineNo: number; text: string; intervalValue: number | null; intervalUnit: string | null }
@@ -28,6 +32,8 @@ const OUTCOMES = ['DISCHARGED_ALIVE', 'TRANSFERRED', 'DIED', 'LOST_TO_FOLLOW_UP'
 const KINDS = ['FACILITY_DISCHARGE_RECORD', 'FACILITY_DEATH_RECORD', 'MEDICAL_CERTIFICATE', 'CIVIL_REGISTRATION_RECEIPT', 'FOLLOW_UP_ATTEMPT_LOG'];
 const tone = (s: string) => (s === 'REVIEWED' ? 'success' : s === 'CODED' ? 'info' : s === 'OUTCOME_RECORDED' ? 'neutral' : 'warning') as 'success' | 'info' | 'neutral' | 'warning';
 function Stage({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`mos.${s}` as Key)} tone={tone(s)} />; }
+
+const STEP: Record<string, string> = { AWAITING_CERTIFICATE: 'CERTIFY', AWAITING_CODING: 'CODE', CODED: 'CHECK' };
 
 function OutcomeFields({ f, set }: { f: { outcome: string; eventTime: string; evidenceKind: string; evidenceRef: string; sourceVersion: string }; set: (n: typeof f) => void }) {
   const { t } = useSession();
@@ -67,25 +73,37 @@ export function MortalityWorkspace() {
   const { t, lang, can } = useSession();
   const nav = useNavigate();
   const [status, setStatus] = useState('');
-  const list = usePagedList<Summary>(`${V}/records${status ? `?status=${status}` : ''}`);
+  const list = usePagedList<Summary>(`${V}/records${status ? `?status=${status}` : ''}`, 15);
   return (
     <Page areaKey="surveillanceMortality" kind="workspace" title={t('nav.surveillanceMortality')} description={t('desc.surveillanceMortality')}>
-      <Notice kind="info" role="note">{t('moNote')}</Notice>
-      {can('surveillance.mortality.receive') && <Section title={t('moReceiveTitle')}><ReceiveForm onDone={(id) => nav(paths.record('surveillanceMortality', id))} /></Section>}
+      <ReportTop<Rep> areaKey="surveillanceMortality" charts={(r) => deathCharts(r, t, lang)} />
       <Section title={t('moRecords')}>
-        <Field label={t('moFilter')}>{(id) => (
+        <FilterBar><Field label={t('moFilter')}>{(id) => (
           <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">{t('moAll')}</option>
             {['OUTCOME_RECORDED', 'AWAITING_CERTIFICATE', 'AWAITING_CODING', 'CODED', 'REVIEWED'].map((s) => <option key={s} value={s}>{t(`mos.${s}` as Key)}</option>)}
-          </select>)}</Field>
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('moNone')}</p> : (
-          <Table paged caption={t('moRecords')} head={[t('moRef'), t('moOutcome'), t('moEventTime'), t('moStage'), t('moExceptions'), t('actions')]}
-            rows={rows.map((x) => [x.recordRef, t(`moo.${x.outcome}` as Key), when(x.eventTime, lang), <Stage key="s" s={x.status} />, String((x.discrepancies ?? []).length),
+          </select>)}</Field></FilterBar>
+        <Async load={list}>{(rows) => rows.length === 0 ? <EmptyState title={t('sv.emptyMort')}>{t('sv.emptyMortText')}</EmptyState> : (
+          <Table paged caption={t('moRecords')} head={[t('moRef'), t('moOutcome'), t('moEventTime'), t('moStage'), t('moExceptions'), t('sv.next'), t('actions')]} numeric={[4]}
+            rows={rows.map((x) => [x.recordRef, t(`moo.${x.outcome}` as Key), <When key="w15" at={x.eventTime} />, <Stage key="s" s={x.status} />, String((x.discrepancies ?? []).length), <Step key="n" of={STEP[x.status]} />,
               <Link key={x.recordId} className="btn small" to={paths.record('surveillanceMortality', x.recordId)}>{t('openRecord')}</Link>])} />)}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
+      {can('surveillance.mortality.receive') && <Entry title={t('moReceiveTitle')}><ReceiveForm onDone={(id) => nav(paths.record('surveillanceMortality', id))} /></Entry>}
+      <Foot>{t('moNote')}</Foot>
     </Page>
   );
 }
+
+/** Outcomes and causes. A withheld or unknown count stays a word. */
+const causeText = (code: string, lang: Lang) => { const exact = conditionText(code, lang); return exact === code ? conditionText(`${code}.9`, lang).replace('.9)', ')').replace(/\.9$/, '') : exact; };
+const deathCharts = (r: Rep, t: ReturnType<typeof useSession>['t'], lang: Lang): Chart[] => {
+  const at = (key: string) => (r.figures ?? []).find((f) => f.key === key);
+  const bar = (key: string, tone?: 'act' | 'wait' | 'ok') => { const f = at(key); return { label: t(`mofig.${key}` as Key), value: f?.status === 'OK' ? f.value : null, text: f && f.status !== 'OK' ? t(`mofs.${f.status}` as Key) : undefined, tone }; };
+  return [
+    { title: t('sv.deaths'), bars: [bar('MORTALITY_DISCHARGED_ALIVE', 'ok'), bar('MORTALITY_DEATHS', 'act'), bar('MORTALITY_DEATHS_AWAITING_CODING', 'wait'), bar('MORTALITY_TRANSFERRED'), bar('MORTALITY_LOST_TO_FOLLOW_UP', 'wait')] },
+    { title: t('sv.causes'), bars: (r.byCause ?? []).map((c) => ({ label: causeText(c.category, lang), value: c.suppressed ? null : c.deaths, text: c.suppressed ? t('mofs.SUPPRESSED') : undefined })) },
+  ];
+};
 
 function CertifyForm({ rid, cur, onDone }: { rid: string; cur: CertView | undefined; onDone: (r: RecordView) => void }) {
   const { t } = useSession();
@@ -175,14 +193,13 @@ export function MortalityRecordPage({ id }: { id?: string }) {
     <Page areaKey="surveillanceMortality" kind="record" title={t('recordTitle', { area: t('nav.surveillanceMortality') })} recordLabel={v?.recordRef}>
       <Async load={rec}>{() => null}</Async>
       {v && (<>
-        <Notice kind="info" role="note">{t('moNote')}</Notice>
         <Section title={v.recordRef}>
-          <dl className="facts">
-            <dt>{t('moStage')}</dt><dd><Stage s={v.status} /></dd>
-            <dt>{t('moOutcome')}</dt><dd>{t(`moo.${v.outcome}` as Key)}</dd>
-            <dt>{t('moEventTime')}</dt><dd>{when(v.eventTime, lang)}</dd>
-            <dt>{t('moPerson')}</dt><dd>{v.patientLink}</dd>
-            <dt>{t('moCondition')}</dt><dd>{conditionText(v.conditionCode, lang)}</dd>
+          <dl className="facts sb-facts">
+            <div><dt>{t('moStage')}</dt><dd><Stage s={v.status} /></dd></div>
+            <div><dt>{t('moOutcome')}</dt><dd>{t(`moo.${v.outcome}` as Key)}</dd></div>
+            <div><dt>{t('moEventTime')}</dt><dd>{when(v.eventTime, lang)}</dd></div>
+            <div><dt>{t('moPerson')}</dt><dd>{v.patientLink}</dd></div>
+            <div><dt>{t('moCondition')}</dt><dd>{conditionText(v.conditionCode, lang)}</dd></div>
           </dl>
           {v.outcome === 'LOST_TO_FOLLOW_UP' && <p className="muted">{t('moLostNote')}</p>}
           {v.causeRestricted && <Notice kind="info" role="note">{t('moRestricted')}</Notice>}
@@ -190,16 +207,7 @@ export function MortalityRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('moExceptions')}>
           {(v.discrepancies ?? []).length === 0 ? <p className="muted">{t('moNoExceptions')}</p> : <ul>{(v.discrepancies ?? []).map((d) => <li key={d}>{t(`mod.${d}` as Key)}</li>)}</ul>}
-          {v.latestReview && <p className="muted">{t('moLastReview', { finding: t(`mof.${v.latestReview?.finding}` as Key), who: v.latestReview?.actor })}</p>}
-        </Section>
-        <Section title={t('moOutcomeHistory')}>
-          <Table caption={t('moOutcomeHistory')} head={[t('moOutcome'), t('moEventTime'), t('moEvidenceKind'), t('moEvidenceRef'), t('moSourceVersion'), t('moReason')]}
-            rows={(v.outcomes ?? []).map((x) => [t(`moo.${x.outcome}` as Key), when(x.eventTime, lang), t(`mok.${x.evidenceKind}` as Key), x.evidenceRef, String(x.sourceVersion), x.reasonCode ?? '—'])} />
-          {can('surveillance.mortality.receive') && (
-            <Form busy={step.busy} submitLabel={t('moCorrectDo')} onSubmit={correct}>
-              <OutcomeFields f={o} set={setO} />
-              <Field label={t('moReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
-            </Form>)}
+          {v.latestReview && <p className="muted">{t('moLastReview', { finding: t(`mof.${v.latestReview?.finding}` as Key), who: who(v.latestReview?.actor) })}</p>}
         </Section>
         <Section title={t('moCertificate')}>
           {(v.certificates ?? []).length === 0 ? <p className="muted">{t('moNoCertificate')}</p> : (v.certificates ?? []).map((c) => (
@@ -209,13 +217,13 @@ export function MortalityRecordPage({ id }: { id?: string }) {
                 rows={(c.lines ?? []).map((l) => [t(`mos2.${l.section}` as Key), String(l.lineNo), l.text, l.intervalValue === null ? '—' : `${l.intervalValue} ${t(`mou.${l.intervalUnit}` as Key)}`])} />}
               {c.manner && <p className="muted">{t(`mom.${c.manner}` as Key)} · {t(`mop.${c.pregnancy}` as Key)} · {t(`moa.${c.autopsy}` as Key)}</p>}
             </div>))}
-          {can('surveillance.mortality.certify') && v.outcome === 'DIED' && <CertifyForm rid={rid} cur={cert} onDone={setCur} />}
+          {can('surveillance.mortality.certify') && v.outcome === 'DIED' && <Entry open={!cert} title={t(cert ? 'sv.newCertificate' : 'sv.certify')}><CertifyForm rid={rid} cur={cert} onDone={setCur} /></Entry>}
         </Section>
         <Section title={t('moCoding')}>
           {(v.codings ?? []).length === 0 ? <p className="muted">{t('moNoCoding')}</p> : (
             <Table caption={t('moCoding')} head={[t('moSystem'), t('moVersion'), t('moUnderlying'), t('moContributing'), t('moCurrent')]}
-              rows={(v.codings ?? []).map((c) => [c.systemUri, `${c.codeVersion} (${c.edition})`, c.underlyingCauseCode ? `${c.underlyingCauseCode}${c.causeDisplay ? ` ${c.causeDisplay}` : ''}` : '—', (c.contributing ?? []).join(', ') || '—', c.current ? t('moCurrent') : t('moSuperseded')])} />)}
-          {can('surveillance.mortality.code') && cert && <CodeForm rid={rid} cert={cert} cur={coding} onDone={setCur} />}
+              rows={(v.codings ?? []).map((c) => [<Clip key="u">{c.systemUri}</Clip>, `${c.codeVersion} (${c.edition})`, c.underlyingCauseCode ? `${c.underlyingCauseCode}${c.causeDisplay ? ` ${c.causeDisplay}` : ''}` : '—', (c.contributing ?? []).join(', ') || '—', c.current ? t('moCurrent') : t('moSuperseded')])} />)}
+          {can('surveillance.mortality.code') && cert && <Entry open={!coding} title={t(coding ? 'sv.newCoding' : 'sv.code')}><CodeForm rid={rid} cert={cert} cur={coding} onDone={setCur} /></Entry>}
         </Section>
         {can('surveillance.mortality.review') && (
           <Section title={t('moReview')}>
@@ -225,6 +233,16 @@ export function MortalityRecordPage({ id }: { id?: string }) {
               {rvAct.status}
             </Form>
           </Section>)}
+        <Section title={t('moOutcomeHistory')}>
+          <Table caption={t('moOutcomeHistory')} head={[t('moOutcome'), t('moEventTime'), t('moEvidenceKind'), t('moEvidenceRef'), t('moSourceVersion'), t('moReason')]}
+            rows={(v.outcomes ?? []).map((x) => [t(`moo.${x.outcome}` as Key), <When key="w16" at={x.eventTime} />, t(`mok.${x.evidenceKind}` as Key), x.evidenceRef, String(x.sourceVersion), x.reasonCode ?? '—'])} />
+          {can('surveillance.mortality.receive') && (
+            <Entry title={t('sv.correctOutcome')}><Form busy={step.busy} submitLabel={t('moCorrectDo')} onSubmit={correct}>
+              <OutcomeFields f={o} set={setO} />
+              <Field label={t('moReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
+            </Form></Entry>)}
+        </Section>
+        <Foot>{t('moNote')}</Foot>
       </>)}
     </Page>
   );
@@ -235,9 +253,9 @@ export function MortalityReports() {
   const r = useLoad(() => api<Rep>('GET', `${V}/report`));
   return (
     <Page areaKey="surveillanceMortality" kind="reports" title={t('reportsTitle', { area: t('nav.surveillanceMortality') })}>
-      <ExportCsv path={`${V}/report/export`} filename="mortality-report.csv" />
       <Async load={r}>{(x) => (<>
-        <Section title={t('moRepSummary')}>
+        <Side>{deathCharts(x, t, lang).filter(drawable).map((c) => <BarChart key={c.title} chart={c} />)}</Side>
+        <Side><Section title={t('moRepSummary')}>
           <p className="muted">{t('moRepFresh', { fresh: t(`mofr.${x.freshness}` as Key), when: x.sourceWatermark ? when(x.sourceWatermark, lang) : '—' })} · {x.definitionVersion}</p>
           <Table caption={t('moRepSummary')} head={[t('sumItem'), t('sumCount')]} numeric={[1]}
             rows={[...(x.figures ?? []).map((f) => [t(`mofig.${f.key}` as Key), f.status === 'OK' ? String(f.value) : t(`mofs.${f.status}` as Key)]),
@@ -247,10 +265,11 @@ export function MortalityReports() {
         <Section title={t('moRepByCause')}>
           {(x.byCause ?? []).length === 0 ? <p className="muted">{t('moNone')}</p> : (
             <Table caption={t('moRepByCause')} head={[t('moSystem'), t('moVersion'), t('moCategory'), t('moRepDeaths')]}
-              rows={(x.byCause ?? []).map((c) => [c.systemUri, c.codeVersion, c.category, c.suppressed ? t('mofs.SUPPRESSED') : String(c.deaths)])} />)}
-        </Section>
+              rows={(x.byCause ?? []).map((c) => [<Clip key="u">{c.systemUri}</Clip>, c.codeVersion, c.category, c.suppressed ? t('mofs.SUPPRESSED') : String(c.deaths)])} />)}
+        </Section></Side>
         {(x.figures ?? []).some((f) => f.status === 'SUPPRESSED') && <Notice kind="info">{t('moRepSuppressed')}</Notice>}
       </>)}</Async>
+      <Entry title={t('sv.export')}><ExportCsv path={`${V}/report/export`} filename="mortality-report.csv" /></Entry>
     </Page>
   );
 }

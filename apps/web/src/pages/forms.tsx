@@ -3,6 +3,9 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, barsOf } from '../components/OpsBoard';
+import { personText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
@@ -34,7 +37,7 @@ function parseFields(text: string): Omit<FieldDef, never>[] {
 export function FormsWorkspace() {
   const { t, can } = useSession();
   const key = useRequestKey();
-  const forms = usePagedList<FormDef>(`${F}/definitions`);
+  const forms = usePagedList<FormDef>(`${F}/definitions`, 15);
   const propose = useAction(); const decide = useAction();
   const [df, setDf] = useState({ formKey: '', version: '1', fields: '' });
   const [approval, setApproval] = useState('');
@@ -42,20 +45,14 @@ export function FormsWorkspace() {
   const doDecide = async (id: string, decision: string) => { const v = await decide.run(() => api<FormDef>('POST', `${F}/definitions/${id}/decision`, { decision, approvalRef: approval })); if (v) forms.reload(); };
   return (
     <Page areaKey="forms" kind="workspace" title={t('nav.forms')} description={t('desc.forms')}>
-      {can('administration.forms.design') && (
-        <Section title={t('fmDesign')}>
-          <p className="muted">{t('fmDesignHelp')}</p>
-          <Form busy={propose.busy} submitLabel={t('fmProposeDo')} onSubmit={doPropose}>
-            <Field label={t('fmKey')}>{(id) => <input id={id} value={df.formKey} onChange={(e) => setDf({ ...df, formKey: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
-            <Field label={t('fmVersion')}>{(id) => <input id={id} type="number" min={1} value={df.version} onChange={(e) => setDf({ ...df, version: e.target.value })} required />}</Field>
-            <Field label={t('fmFields')}>{(id) => <textarea id={id} rows={6} value={df.fields} onChange={(e) => setDf({ ...df, fields: e.target.value })} required />}</Field>
-          </Form>{propose.status}
-        </Section>)}
+      <ReportBoard<Rep> areaKey="forms" charts={(r) => [
+        { title: t('fmByState'), empty: t('fmNone'), rows: barsOf(r.formsByState, (k) => t(`fms.${k}` as Key), (k) => (k === 'APPROVED' ? 'ok' : k === 'PROPOSED' ? 'wait' : undefined)) },
+        { title: t('fmUse'), empty: t('opsNoAnswers'), rows: barsOf(r.responsesByVersion, readable) }]} />
       <Section title={t('fmForms')}>
         {can('administration.forms.decide') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
         <Async load={forms}>{(rows) => rows.length === 0 ? <p className="muted">{t('fmNone')}</p> : (
           <Table caption={t('fmForms')} head={[t('fmKey'), t('fmResponses'), t('status'), t('actions')]}
-            rows={rows.map((d) => [`${d.formKey} v${d.version}`, String(d.responses), <StatusBadge key="s" text={t(`fms.${d.state}` as Key)} tone={tone(d.state)} />,
+            rows={rows.map((d) => [`${readable(d.formKey)} v${d.version}`, String(d.responses), <StatusBadge key="s" text={t(`fms.${d.state}` as Key)} tone={tone(d.state)} />,
               <span key="a" className="row-actions"><Link className="btn small" to={paths.record('forms', d.formId)}>{t('openRecord')}</Link>
                 {d.state === 'PROPOSED' && can('administration.forms.decide') && (<><button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(d.formId, 'APPROVE')}>{t('fmPublish')}</button>
                   <button className="btn small" disabled={!approval || decide.busy} onClick={() => doDecide(d.formId, 'REJECT')}>{t('reject')}</button></>)}
@@ -63,6 +60,15 @@ export function FormsWorkspace() {
         )}</Async>
         <Pager list={forms} count={forms.data?.length ?? 0} />{decide.status}
       </Section>
+      {can('administration.forms.design') && (
+        <Entry title={t('fmDesign')}>
+          <p className="muted">{t('fmDesignHelp')}</p>
+          <Form busy={propose.busy} submitLabel={t('fmProposeDo')} onSubmit={doPropose}>
+            <Field label={t('fmKey')}>{(id) => <input id={id} value={df.formKey} onChange={(e) => setDf({ ...df, formKey: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
+            <Field label={t('fmVersion')}>{(id) => <input id={id} type="number" min={1} value={df.version} onChange={(e) => setDf({ ...df, version: e.target.value })} required />}</Field>
+            <Field label={t('fmFields')}>{(id) => <textarea id={id} rows={6} value={df.fields} onChange={(e) => setDf({ ...df, fields: e.target.value })} required />}</Field>
+          </Form>{propose.status}
+        </Entry>)}
     </Page>
   );
 }
@@ -76,7 +82,7 @@ function visible(f: FieldDef, answers: Record<string, string>, all: FieldDef[]):
 export function FormsRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
   const form = useLoad(() => api<FormDef>('GET', `${F}/definitions/${encodeURIComponent(id ?? '')}`), [id]);
-  const resps = usePagedList<Resp>(`${F}/definitions/${encodeURIComponent(id ?? '')}/responses`);
+  const resps = usePagedList<Resp>(`${F}/definitions/${encodeURIComponent(id ?? '')}/responses`, 15);
   const submit = useAction();
   const key = useRequestKey();
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -92,10 +98,10 @@ export function FormsRecordPage({ id }: { id?: string }) {
     <Page areaKey="forms" kind="record" title={t('recordTitle', { area: t('nav.forms') })} recordLabel={v ? `${v.formKey} v${v.version}` : undefined}>
       <Async load={form}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.formKey} v${v.version}`}>
-          <dl className="facts"><dt>{t('status')}</dt><dd><StatusBadge text={t(`fms.${v.state}` as Key)} tone={tone(v.state)} /></dd><dt>{t('fmResponses')}</dt><dd>{v.responses}</dd></dl>
-          <Table caption={t('fmFields')} head={[t('fmFieldId'), t('fmType'), t('fmRequired'), t('fmLabel'), t('fmBranch')]}
-            rows={(v.fields ?? []).map((f) => [f.id, t(`fmt.${f.type}` as Key), f.required ? t('fmYes') : t('fmNo'), label(f), f.showIfField ? `${f.showIfField} = ${f.showIfValue}` : '—'])} />
+        <Section title={`${readable(v.formKey)} v${v.version}`}>
+          <dl className="facts across"><div><dt>{t('status')}</dt><dd><StatusBadge text={t(`fms.${v.state}` as Key)} tone={tone(v.state)} /></dd></div><div><dt>{t('fmResponses')}</dt><dd>{v.responses}</dd></div></dl>
+          <Table caption={t('fmFields')} head={[t('fmLabel'), t('fmType'), t('fmRequired'), t('fmFieldId'), t('fmBranch')]}
+            rows={(v.fields ?? []).map((f) => [label(f), t(`fmt.${f.type}` as Key), f.required ? t('fmYes') : t('fmNo'), f.id, f.showIfField ? `${f.showIfField} = ${f.showIfValue}` : '—'])} />
         </Section>
         {v.state === 'RETIRED' && <Notice kind="warning" role="status">{t('fmRetiredNote')}</Notice>}
         {v.state === 'APPROVED' && can('administration.forms.submit') && (
@@ -112,7 +118,7 @@ export function FormsRecordPage({ id }: { id?: string }) {
         {can('administration.forms.read') && (
           <Section title={t('fmResponses')}>
             <Async load={resps}>{(rows) => rows.length === 0 ? <p className="muted">{t('fmNone')}</p> : (
-              <Table caption={t('fmResponses')} head={[t('fmVersionUsed'), t('fmBy'), t('ntWhen')]} rows={rows.map((r) => [`v${r.version}`, r.submittedBy, when(r.createdAt, lang)])} paged />)}</Async>
+              <Table caption={t('fmResponses')} head={[t('fmVersionUsed'), t('fmBy'), t('ntWhen')]} rows={rows.map((r) => [`v${r.version}`, personText(r.submittedBy), when(r.createdAt, lang)])} paged />)}</Async>
             <Pager list={resps} count={resps.data?.length ?? 0} />
           </Section>)}
       </>)}

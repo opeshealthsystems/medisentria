@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, AlertOctagon, ArrowRight, Bell, CheckCircle2, ClipboardList, FileText, FlaskConical, Inbox, MoreHorizontal, Printer, RefreshCw, Siren, Stethoscope, Timer } from 'lucide-react';
-import { api, apiAll } from '../api';
+import { api } from '../api';
 import { useLoad } from '../components/useLoad';
+import { usePagedList } from '../components/usePagedList';
 import { usePattern } from '../components/pattern/PatternShell';
 import { Banner, ErrorLine, NotAvailable, Skeleton, StatusPill, type Tone } from '../components/pattern/kit';
 import { dictionaries, type Key } from '../i18n';
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
-import { conditionText, loc } from '../format';
+import { conditionText, loc, shortRef } from '../format';
+import { NextWork } from './nextWork';
 import { About } from '../components/ui';
 
 /** Shapes of the existing server replies (see pages/surveillance.tsx). Every call is limited by the server to the facilities this person is granted. */
@@ -17,7 +19,9 @@ interface Report { signalsPendingClassification: number; quarantined: number; cl
 interface LabResult { resultId: string; effective: boolean; episodeId: string | null }
 interface Incident { incidentId: string; status: string }
 
-const LIST_CAP = 200;            // the server returns the newest 200
+const PAGE = 25;
+/** The signal states each group is read by; the server filters, so a group is found however long the register is. */
+const STATE_OF: Record<Group, string> = { waiting: 'CANDIDATE', setAside: 'QUARANTINED', review: 'CLASSIFIED', escalated: 'CLASSIFIED', done: 'CLASSIFIED' };
 const AUTO_REFRESH_MS = 60_000;
 export type Group = 'waiting' | 'review' | 'setAside' | 'escalated' | 'done';
 const GROUPS: Group[] = ['waiting', 'review', 'setAside', 'escalated', 'done'];
@@ -42,10 +46,10 @@ export function toneOfSignal(s: Pick<Signal, 'state' | 'notificationState'>, ove
 const dict = (lang: 'en' | 'fr', key: string, fallback: string): string => ((dictionaries[lang] as Record<string, string>)[key] ?? fallback);
 const chipKey = (g: Group) => `mwChip${g[0].toUpperCase()}${g.slice(1)}` as Key;
 
-function Figure({ value, loading, error, na }: { value: number | undefined; loading: boolean; error: boolean; na: string }) {
+function Figure({ value, loading, error, na, more }: { more?: boolean; value: number | undefined; loading: boolean; error: boolean; na: string }) {
   if (error) return <NotAvailable>{na}</NotAvailable>;
   if (loading || value === undefined) return <Skeleton w={64} h={32} />;
-  return <>{value}</>;
+  return <>{value}{more ? '+' : ''}</>;
 }
 
 export function MyWork() {
@@ -58,9 +62,13 @@ export function MyWork() {
   const canOutbreaks = can('surveillance.outbreaks.read');
 
   const report = useLoad<Report | null>(() => (canOverview ? api<Report>('GET', '/surveillance/report') : Promise.resolve(null)), [canOverview]);
-  const signals = useLoad<Signal[] | null>(() => (canCases ? api<Signal[]>('GET', '/surveillance/signals') : Promise.resolve(null)), [canCases]);
-  const lab = useLoad<LabResult[] | null>(() => (canLab ? apiAll<LabResult>('/surveillance/laboratory/results') : Promise.resolve(null)), [canLab]);
-  const outbreaks = useLoad<Incident[] | null>(() => (canOutbreaks ? apiAll<Incident>('/surveillance/outbreaks/incidents') : Promise.resolve(null)), [canOutbreaks]);
+  // Three short lists, never the whole register: what waits, what is set aside, and the newest classified ones. "Show more" reads on.
+  const waiting = usePagedList<Signal>(canCases ? '/surveillance/signals?state=CANDIDATE' : null, PAGE);
+  const setAside = usePagedList<Signal>(canCases ? '/surveillance/signals?state=QUARANTINED' : null, PAGE);
+  const classified = usePagedList<Signal>(canCases ? '/surveillance/signals?state=CLASSIFIED' : null, 100);
+  const listOf = (g: Group) => (g === 'waiting' ? waiting : g === 'setAside' ? setAside : classified);
+  const lab = usePagedList<LabResult>(canLab ? '/surveillance/laboratory/results' : null);
+  const outbreaks = usePagedList<Incident>(canOutbreaks ? '/surveillance/outbreaks/incidents' : null);
 
   const [group, setGroup] = useState<Group>('waiting');
   const [menu, setMenu] = useState<string | null>(null);
@@ -68,37 +76,43 @@ export function MyWork() {
   const [busy, setBusy] = useState(false);
   const chipRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  // Without the report's overdue figure, the alert is counted from the list itself, so every page is read, not only the one the shell holds.
-  const countFromList = canNotif && notifications.more && (!canOverview || !!report.error);
-  const whole = useLoad<NonNullable<typeof notifications.data> | null>(() => (countFromList ? apiAll('/surveillance/notifications') : Promise.resolve(null)), [countFromList, notifications.data]);
-  const notes = whole.data ?? notifications.data;
-  const partialNotes = notifications.more && !whole.data;
+  // Without the report's overdue figure the alert counts the notifications at hand and says "at least" when there are more.
+  const notes = notifications.data;
+  const partialNotes = notifications.more;
 
   useEffect(() => { document.title = `${t('nav.myWork')} · ${t('appName')}`; }, [t]);
 
   // Refresh re-runs every load; a response that arrives after a newer request is ignored by useLoad, so nothing stale is shown.
-  const refreshAll = useCallback(() => { setBusy(true); report.reload(); signals.reload(); lab.reload(); outbreaks.reload(); notifications.reload(); }, [report, signals, lab, outbreaks, notifications]);
+  const refreshAll = useCallback(() => { setBusy(true); report.reload(); waiting.reload(); setAside.reload(); classified.reload(); lab.reload(); outbreaks.reload(); notifications.reload(); }, [report, waiting, setAside, classified, lab, outbreaks, notifications]);
   const refreshRef = useRef(refreshAll); refreshRef.current = refreshAll;
   useEffect(() => {
     const id = window.setInterval(() => { if (!document.hidden) refreshRef.current(); }, AUTO_REFRESH_MS);
     return () => window.clearInterval(id);
   }, []);
   // "Updated" is when fresh data last arrived from the server, never the page-load time.
-  useEffect(() => { if (report.data || signals.data || notifications.data) { setUpdated(new Date()); setBusy(false); } }, [report.data, signals.data, notifications.data]);
-  useEffect(() => { if (report.error || signals.error) setBusy(false); }, [report.error, signals.error]);
+  useEffect(() => { if (report.data || waiting.data?.length || notifications.data) { setUpdated(new Date()); setBusy(false); } }, [report.data, waiting.data, notifications.data]);
+  useEffect(() => { if (report.error || waiting.error) setBusy(false); }, [report.error, waiting.error]);
 
   const overdueBySignal = useMemo(() => new Map((notes ?? []).filter((n) => n.overdue).map((n) => [n.signalId, n])), [notes]);
   const notificationOf = useMemo(() => new Map((notes ?? []).map((n) => [n.signalId, n])), [notes]);
-  const sorted = useMemo(() => [...(signals.data ?? [])].sort((a, b) => Date.parse(b.ingestedAt) - Date.parse(a.ingestedAt)), [signals.data]);
-  const counts = useMemo(() => { const c: Record<Group, number> = { waiting: 0, review: 0, setAside: 0, escalated: 0, done: 0 }; for (const s of sorted) { const g = groupOf(s); if (g) c[g]++; } return c; }, [sorted]);
-  const rows = sorted.filter((s) => groupOf(s) === group);
-  const nextWaiting = sorted.filter((s) => groupOf(s) === 'waiting').sort((a, b) => Date.parse(a.eventTime) - Date.parse(b.eventTime))[0];
+  const inGroup = (g: Group) => [...(listOf(g).data ?? [])].filter((x) => x.state === STATE_OF[g] && groupOf(x) === g).sort((a, b) => Date.parse(b.ingestedAt) - Date.parse(a.ingestedAt));
+  /** Exact when the whole list is at hand or the report counts it; otherwise what was seen so far, with a plus sign. */
+  const countOf = (g: Group): string | undefined => {
+    const list = listOf(g);
+    if (!list.data) return undefined;
+    if (!list.hasMore) return String(inGroup(g).length);
+    const known = { waiting: report.data?.signalsPendingClassification, setAside: report.data?.quarantined, escalated: report.data?.notificationsEscalated }[g as 'waiting'];
+    return known !== undefined && known >= inGroup(g).length ? String(known) : inGroup(g).length ? `${inGroup(g).length}+` : '';
+  };
+  const signals = listOf(group);
+  const rows = inGroup(group);
+  const nextWaiting = inGroup('waiting').sort((a, b) => Date.parse(a.eventTime) - Date.parse(b.eventTime))[0];
 
   const r = report.data;
   const overdue = r?.notificationsOverdue ?? (notes ?? []).filter((n) => n.overdue).length;
-  const labUnlinked = lab.data ? lab.data.filter((x) => x.effective && !x.episodeId).length : undefined;
-  const openOutbreaks = outbreaks.data ? outbreaks.data.filter((i) => i.status !== 'CLOSED' && i.status !== 'RULED_OUT').length : undefined;
-  const partial = [canOverview && report.error, canCases && signals.error, canNotif && notifications.error, canLab && lab.error, canOutbreaks && outbreaks.error].some(Boolean);
+  const labUnlinked = canLab && lab.data ? lab.data.filter((x) => x.effective && !x.episodeId).length : undefined;
+  const openOutbreaks = canOutbreaks && outbreaks.data ? outbreaks.data.filter((i) => i.status !== 'CLOSED' && i.status !== 'RULED_OUT').length : undefined;
+  const partial = [canOverview && report.error, canCases && (waiting.error || setAside.error || classified.error), canNotif && notifications.error, canLab && lab.error, canOutbreaks && outbreaks.error].some(Boolean);
   const NA = t('mwNA');
   const time = updated ? updated.toLocaleTimeString(loc(lang), { hour: '2-digit', minute: '2-digit' }) : null;
   const dateText = new Date().toLocaleDateString(loc(lang), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -110,7 +124,7 @@ export function MyWork() {
   const si = { size: 20, 'aria-hidden': true, focusable: false } as const;
 
   const kpis: { key: string; icon: ReactNode; tone: Tone; label: string; value: ReactNode; to?: string }[] = [];
-  const fig = (v: number | undefined, l: { loading: boolean; error: string | null }) => <Figure value={v} loading={l.loading} error={!!l.error} na={NA} />;
+  const fig = (v: number | undefined, l: { loading: boolean; error: string | null; hasMore?: boolean }) => <Figure value={v} more={l.hasMore} loading={l.loading} error={!!l.error} na={NA} />;
   if (canOverview) {
     kpis.push({ key: 'waiting', icon: ic(<Inbox {...si} />), tone: 'warning', label: t('mwKpiWaiting'), value: fig(r?.signalsPendingClassification, report), to: toCases });
     kpis.push({ key: 'overdue', icon: ic(<AlertOctagon {...si} />), tone: 'danger', label: t('mwKpiOverdue'), value: fig(r?.notificationsOverdue, report), to: toNotif });
@@ -121,13 +135,13 @@ export function MyWork() {
   if (canOutbreaks) kpis.push({ key: 'outbreaks', icon: ic(<Siren {...si} />), tone: 'info', label: t('mwKpiOutbreaks'), value: fig(openOutbreaks, outbreaks), to: ok('surveillanceOutbreaks') ? paths.area('surveillanceOutbreaks') : undefined });
   if (canLab) kpis.push({ key: 'lab', icon: ic(<FlaskConical {...si} />), tone: 'neutral', label: t('mwKpiLab'), value: fig(labUnlinked, lab), to: ok('surveillanceLaboratory') ? paths.area('surveillanceLaboratory') : undefined });
 
-  const attention: { key: string; tone: Tone; label: string; n: number; to?: string }[] = [];
+  const attention: { key: string; tone: Tone; label: string; n: number | string; to?: string }[] = [];
   if (r) {
     if (r.notificationsOverdue > 0) attention.push({ key: 'o', tone: 'danger', label: t('mwAttOverdue'), n: r.notificationsOverdue, to: toNotif });
     if (r.notificationsEscalated > 0) attention.push({ key: 'e', tone: 'danger', label: t('mwAttEscalated'), n: r.notificationsEscalated, to: toNotif });
     if (r.quarantined > 0) attention.push({ key: 'q', tone: 'warning', label: t('mwAttSetAside'), n: r.quarantined, to: toCases });
   }
-  if (labUnlinked && labUnlinked > 0) attention.push({ key: 'l', tone: 'warning', label: t('mwAttLab'), n: labUnlinked, to: ok('surveillanceLaboratory') ? paths.area('surveillanceLaboratory') : undefined });
+  if (labUnlinked && labUnlinked > 0) attention.push({ key: 'l', tone: 'warning', label: t('mwAttLab'), n: lab.hasMore ? `${labUnlinked}+` : labUnlinked, to: ok('surveillanceLaboratory') ? paths.area('surveillanceLaboratory') : undefined });
 
   const onChipKey = (e: KeyboardEvent, i: number) => {
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return;
@@ -151,10 +165,8 @@ export function MyWork() {
           : null)}
         {toCases && <Link className="mc-btn" to={toCases}><ClipboardList size={20} aria-hidden="true" focusable="false" />{t('mwActionRegister')}</Link>}
         {canReports && <Link className="mc-btn" to={paths.reports('surveillanceCases')}><FileText size={20} aria-hidden="true" focusable="false" />{t('mwActionReport')}</Link>}
-         
-          <span className="mc-small mc-muted" role="status">{busy ? t('mwRefreshing') : time ? `${t('mwUpdated', { time })} · ${t('mwAuto')}` : ''}</span>
-          <button type="button" className="mc-btn" onClick={refreshAll} disabled={busy}><RefreshCw size={16} aria-hidden="true" focusable="false" />{t('mwRefresh')}</button>
-          <button type="button" className="mc-btn" onClick={() => window.print()}><Printer size={16} aria-hidden="true" focusable="false" />{t('mwPrint')}</button>
+          <button type="button" className="mc-btn mw-icon-btn" onClick={() => window.print()} aria-label={t('mwPrint')} title={t('mwPrint')}><Printer size={20} aria-hidden="true" focusable="false" /></button>
+          <button type="button" className="mc-btn mw-icon-btn" onClick={refreshAll} disabled={busy} aria-label={t('mwRefresh')} title={t('mwAuto')}><RefreshCw size={20} aria-hidden="true" focusable="false" /></button>
         </div>
       </header>
 
@@ -170,7 +182,7 @@ export function MyWork() {
 
       {kpis.length > 0 && (
         <section className="mw-gap" aria-label={t('mwBasis')}>
-          <ul className="mw-kpis">{kpis.map((k) => {
+          <ul className={`mw-kpis${kpis.length > 5 ? ' mw-kpis--tight' : ''}`}>{kpis.map((k) => {
             const body = (
               <>
                 <span className={`mw-dot mw-dot--${k.tone}`} aria-hidden="true">{k.icon}</span>
@@ -180,7 +192,7 @@ export function MyWork() {
             );
             return <li key={k.key}>{k.to ? <Link className="mc-card mw-kpi mw-kpi--link" to={k.to}>{body}</Link> : <div className="mc-card mw-kpi">{body}</div>}</li>;
           })}</ul>
-          <p className="mc-small mc-muted mw-basis">{t('mwBasis')}{time ? ` · ${t('mwUpdated', { time })}` : ''}</p>
+          <p className="mc-small mc-muted mw-basis" role="status">{busy ? t('mwRefreshing') : t('mwBasis')}{!busy && time ? ` · ${t('mwUpdated', { time })}` : ''}</p>
         </section>
       )}
 
@@ -194,7 +206,7 @@ export function MyWork() {
                 {GROUPS.map((g, i) => (
                   <button key={g} ref={(el) => { chipRefs.current[i] = el; }} type="button" role="tab" id={`mw-tab-${g}`} aria-selected={group === g} aria-controls="mw-panel" tabIndex={group === g ? 0 : -1}
                     className="mw-chip" onClick={() => setGroup(g)} onKeyDown={(e) => onChipKey(e, i)}>
-                    {t(chipKey(g))} <span className="mw-chip-n">{signals.data ? counts[g] : NA}</span>
+                    {t(chipKey(g))} <span className="mw-chip-n">{listOf(g).error ? NA : countOf(g) ?? NA}</span>
                   </button>
                 ))}
               </div>
@@ -207,14 +219,13 @@ export function MyWork() {
                   ) : (
                     <table className="mw-table">
                       <caption className="sr-only">{t('mwCaption')}</caption>
-                      <thead><tr><th scope="col">{t('mwColCondition')}</th><th scope="col">{t('mwColReported')}</th><th scope="col">{t('mwColSource')}</th><th scope="col">{t('mwColStatus')}</th><th scope="col">{t('mwColAction')}</th></tr></thead>
-                      <tbody>{rows.slice(0, 25).map((s) => {
+                      <thead><tr><th scope="col">{t('mwColCondition')}</th><th scope="col">{t('mwColReported')}</th><th scope="col">{t('mwColStatus')}</th><th scope="col">{t('mwColAction')}</th></tr></thead>
+                      <tbody>{rows.map((s) => {
                         const od = overdueBySignal.has(s.signalId); const nt = notificationOf.get(s.signalId);
                         return (
                           <tr key={s.signalId} className={od || s.notificationState === 'ESCALATED' ? 'is-urgent' : undefined}>
-                            <td data-label={t('mwColCondition')}><strong>{conditionText(s.conditionCode, lang)}</strong></td>
+                            <td data-label={t('mwColCondition')}><div className="mw-what"><strong>{conditionText(s.conditionCode, lang)}</strong><span className="mw-ref" title={s.evidenceRef}>{shortRef(s.evidenceRef)}</span></div></td>
                             <td data-label={t('mwColReported')}>{new Date(s.eventTime).toLocaleString(loc(lang), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
-                            <td data-label={t('mwColSource')} className="mw-mono">{s.evidenceRef}</td>
                             <td data-label={t('mwColStatus')}><StatusPill tone={toneOfSignal(s, od)}>{pillText(s, od)}</StatusPill></td>
                             <td data-label={t('mwColAction')}><div className="mw-act">
                               <Link className="mc-btn mc-btn--navy" to={paths.record('surveillanceCases', s.signalId)}>{action(s)}</Link>
@@ -237,7 +248,9 @@ export function MyWork() {
                       })}</tbody>
                     </table>
                   )}
-                {signals.data && signals.data.length >= LIST_CAP && <p className="mc-small mc-muted">{t('mwCutOff', { n: LIST_CAP })}</p>}
+                {signals.hasMore && <div className="pager">{group !== 'waiting' && group !== 'setAside' && <p className="mc-small mc-muted">{t('mwCutOff', { n: signals.data?.length ?? 0 })}</p>}
+                  {signals.moreError && <ErrorLine text={signals.moreError} retryLabel={t('retry')} onRetry={signals.loadMore} />}
+                  <button type="button" className="mc-btn" disabled={signals.loadingMore} onClick={signals.loadMore}>{signals.loadingMore ? t('loading') : t('cmdMore')}</button></div>}
               </div>
             </>
           )}
@@ -254,18 +267,7 @@ export function MyWork() {
                 ))}</ul>
               )}
           </section>
-          <section className="mc-card" aria-labelledby="mw-rep-h">
-            <div className="mc-card-head"><h2 id="mw-rep-h" className="mc-h2">{t('mwReporting')}</h2></div>
-            <p><NotAvailable>{t('mwReportingNA')}</NotAvailable></p>
-          </section>
-          <section className="mc-card" aria-labelledby="mw-rec-h">
-            <div className="mc-card-head"><h2 id="mw-rec-h" className="mc-h2">{t('mwRecent')}</h2></div>
-            {!canCases ? <p className="mc-muted">{t('mwForbidden')}</p> : signals.error ? <p><NotAvailable>{NA}</NotAvailable></p> : signals.loading ? <Skeleton h={80} /> : sorted.length === 0 ? <p className="mc-muted">{t('mwRecentNone')}</p> : (
-              <ol className="mw-timeline">{sorted.slice(0, 5).map((s) => (
-                <li key={s.signalId}><span className="mw-tl-dot" aria-hidden="true" /><div><span>{t('mwRecentItem', { code: conditionText(s.conditionCode, lang) })}</span><span className="mc-small mc-muted">{new Date(s.ingestedAt).toLocaleString(loc(lang), { dateStyle: 'medium', timeStyle: 'short' })}</span></div></li>
-              ))}</ol>
-            )}
-          </section>
+          {canOverview && <NextWork narrow />}
         </div>
       </div>
 
@@ -275,7 +277,7 @@ export function MyWork() {
         <p>{dateText} · {t('mwScopeLine')}{time ? ` · ${t('mwUpdated', { time })}` : ''}</p>
         <table><tbody>
           {kpis.map((k) => <tr key={k.key}><th scope="row">{k.label}</th><td>{k.value}</td></tr>)}
-          {GROUPS.map((g) => <tr key={g}><th scope="row">{t(chipKey(g))}</th><td>{signals.data ? counts[g] : NA}</td></tr>)}
+          {GROUPS.map((g) => <tr key={g}><th scope="row">{t(chipKey(g))}</th><td>{countOf(g) ?? NA}</td></tr>)}
         </tbody></table>
         <p className="mc-print-mark">{t('mwPrintWatermark')}</p>
       </section>

@@ -286,6 +286,10 @@ public class AreaDashboardService {
         if (options.isEmpty()) throw gate.reject(p, action, "geography_unit", String.join(",", held), "area_dashboard", "AREA_NOT_IN_FORCE");
         AreaOption chosen = requested == null || requested.isBlank() ? options.getFirst() : options.stream().filter(o -> o.code().equals(requested)).findFirst()
             .orElseThrow(() -> gate.reject(p, action, "geography_unit", requested, "area_dashboard", "AREA_NOT_IN_FORCE"));
+        // The rights were checked above; the figures depend on the area and, for the list to choose from, on the areas held.
+        return KeptFigures.read(p, "area|" + level + "|" + chosen.code() + "|" + new TreeSet<>(held), () -> areaFigures(p, level, tree, options, chosen));
+    }
+    private View areaFigures(Principal p, String level, Tree tree, List<AreaOption> options, AreaOption chosen) {
         Instant now = Instant.now();
         java.time.Duration staleAfter = Settings.feedStaleAfter(db, p.scope().tenantId());
         int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());

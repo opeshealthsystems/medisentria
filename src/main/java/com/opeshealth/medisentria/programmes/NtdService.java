@@ -176,12 +176,10 @@ public class NtdService {
         gate.require(p, "NTD_ELIGIBLE", REGISTER);
         ProgrammeView v = programme(p, programmeId);
         List<Eligible> out = new ArrayList<>();
-        for (UUID id : ProgrammePaging.collect(db, "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+        for (var e : ProgrammePaging.confirmed(db, p.scope().tenantId(), "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
             + " and not exists (select 1 from ntd_case c join ntd_cohort h on h.tenant_id=c.tenant_id and h.cohort_id=c.cohort_id where c.tenant_id=e.tenant_id and c.episode_id=e.episode_id and h.programme_id=?)"
-            + " order by e.opened_at desc, e.episode_id limit ? offset ?", List.of(p.scope().tenantId(), v.codeSystem(), v.codeVersion(), v.conditionCode(), programmeId),
-            id -> "CONFIRMED".equals(episodes.episodeFor(p, id).effectiveClassification()), ProgrammePaging.PAGE)) {
-            var e = episodes.episodeFor(p, id);
-            out.add(new Eligible(id, e.conditionCode(), e.patientLink()));
+            + " order by e.opened_at desc, e.episode_id limit ? offset ?", List.of(p.scope().tenantId(), v.codeSystem(), v.codeVersion(), v.conditionCode(), programmeId))) {
+            out.add(new Eligible(e.episodeId(), e.conditionCode(), e.patientLink()));
         }
         return out;
     }
@@ -251,10 +249,11 @@ public class NtdService {
     @Transactional(readOnly = true)
     public List<ProgrammeView> list(Principal p) { return list(p, 0); }
 
+    /** One page of programmes with their cohorts and coverage. The cases and events of a cohort are read with the programme itself ({@link #detail}): a list never carries whole registers. */
     @Transactional(readOnly = true)
     public List<ProgrammeView> list(Principal p, int page) {
         Set<String> scopes = gate.requireScopes(p, "NTD_LIST", READ);
-        return db.queryForList("select programme_id from ntd_programme where tenant_id=? order by created_at desc, programme_id limit ? offset ?", UUID.class, p.scope().tenantId(), ProgrammePaging.PAGE, ProgrammePaging.offset(page)).stream().map(id -> filtered(programme(p, id), scopes)).toList();
+        return db.queryForList("select programme_id from ntd_programme where tenant_id=? order by created_at desc, programme_id limit ? offset ?", UUID.class, p.scope().tenantId(), ProgrammePaging.PAGE, ProgrammePaging.offset(page)).stream().map(id -> filtered(programme(p, id, false), scopes)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -263,11 +262,12 @@ public class NtdService {
         UUID t = p.scope().tenantId();
         List<ProgrammeRow> rows = new ArrayList<>();
         for (UUID id : db.queryForList("select programme_id from ntd_programme where tenant_id=? order by created_at", UUID.class, t)) {
-            ProgrammeView v = filtered(programme(p, id), scopes);
+            ProgrammeView v = filtered(programme(p, id, false), scopes);
+            Map<UUID, long[]> counts = counts(p, id);
             long confirmed = 0, notConfirmed = 0, cohorts = 0, noDenominator = 0, treated = 0, unverified = 0, rejected = 0, above = 0; Long denominator = null; long treatedWithDenominator = 0;
             for (CohortView c : v.cohorts()) {
-                for (CaseView k : c.cases()) { if (k.stillConfirmed()) confirmed++; else notConfirmed++; }
-                for (EventView e : c.events()) { if (e.review() == null) unverified++; else if (e.review().equals("REJECTED")) rejected++; }
+                long[] n = counts.getOrDefault(c.cohortId(), new long[4]);
+                confirmed += n[0]; notConfirmed += n[1]; unverified += n[2]; rejected += n[3];
                 if (!c.kind().equals("INTERVENTION")) continue;
                 cohorts++;
                 treated += c.verifiedTreated();
@@ -283,7 +283,26 @@ public class NtdService {
         return new Report(rows, mark == null ? 0 : mark);
     }
 
-    private ProgrammeView programme(Principal p, UUID id) {
+    /** For each cohort of a programme: cases still confirmed and no longer confirmed (from the shared episode engine), events awaiting review and rejected. */
+    private Map<UUID, long[]> counts(Principal p, UUID programmeId) {
+        UUID t = p.scope().tenantId();
+        return com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> {
+            Map<UUID, long[]> out = new HashMap<>();
+            db.query("select k.cohort_id,count(*) filter (where x.effective='CONFIRMED'),count(*) filter (where x.effective is distinct from 'CONFIRMED') from ntd_case k join ntd_cohort h on h.tenant_id=k.tenant_id and h.cohort_id=k.cohort_id"
+                + " join " + EpisodeService.states("select distinct a.tenant_id,a.episode_id from ntd_case a join ntd_cohort b on b.tenant_id=a.tenant_id and b.cohort_id=a.cohort_id where a.tenant_id=? and b.programme_id=?")
+                + " x on x.tenant_id=k.tenant_id and x.episode_id=k.episode_id where k.tenant_id=? and h.programme_id=? group by k.cohort_id", rs -> {
+                long[] n = out.computeIfAbsent(rs.getObject(1, UUID.class), k -> new long[4]); n[0] = rs.getLong(2); n[1] = rs.getLong(3); }, t, programmeId, t, programmeId);
+            db.query("select e.cohort_id,count(*) filter (where r.decision is null),count(*) filter (where r.decision='REJECTED') from ntd_event e join ntd_cohort h on h.tenant_id=e.tenant_id and h.cohort_id=e.cohort_id"
+                + " left join ntd_event_review r on r.tenant_id=e.tenant_id and r.event_id=e.event_id where e.tenant_id=? and h.programme_id=? group by e.cohort_id", rs -> {
+                long[] n = out.computeIfAbsent(rs.getObject(1, UUID.class), k -> new long[4]); n[2] = rs.getLong(2); n[3] = rs.getLong(3); }, t, programmeId);
+            return out;
+        });
+    }
+
+    private ProgrammeView programme(Principal p, UUID id) { return programme(p, id, true); }
+
+    /** full: with the cases and events of every cohort; without them the counts and the coverage are the same. */
+    private ProgrammeView programme(Principal p, UUID id, boolean full) {
         UUID t = p.scope().tenantId();
         var head = db.query("select pack_id,indicator_version,activated_by from ntd_programme where tenant_id=? and programme_id=?",
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3) }, t, id);
@@ -293,25 +312,37 @@ public class NtdService {
         List<CohortView> cohorts = new ArrayList<>();
         var cohortRows = db.query("select cohort_id,kind,cohort_ref,area_code,age_band,sex,reference_year,registered_by from ntd_cohort where tenant_id=? and programme_id=? order by created_at,cohort_id",
             (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getObject(7), rs.getString(8) }, t, id);
+        Map<UUID, List<CaseView>> casesOf = new HashMap<>();
+        Map<UUID, List<EventView>> eventsOf = new HashMap<>();
+        Map<UUID, Long> treatedOf = new HashMap<>();
+        Map<UUID, String> placedAt = new HashMap<>();
+        String mine = " join ntd_cohort h on h.tenant_id=k.tenant_id and h.cohort_id=k.cohort_id";
+        db.query("select k.cohort_id,sum(k.people_count) from ntd_event k" + mine + " join ntd_event_review r on r.tenant_id=k.tenant_id and r.event_id=k.event_id and r.decision='VERIFIED' where k.tenant_id=? and h.programme_id=? and k.kind='TREATED' group by k.cohort_id",
+            rs -> { treatedOf.put(rs.getObject(1, UUID.class), rs.getLong(2)); }, t, id);
+        db.query("select distinct on (f.record_id) f.record_id,f.facility_ref from programme_record_facility f join ntd_cohort h on h.tenant_id=f.tenant_id and h.cohort_id=f.record_id where f.tenant_id=? and f.programme='ntd' and h.programme_id=? order by f.record_id,f.seq desc",
+            rs -> { placedAt.put(rs.getObject(1, UUID.class), rs.getString(2)); }, t, id);
+        if (full) {
+            db.query("select k.cohort_id,k.case_id,k.episode_id,e.patient_link,x.effective,k.linked_by from ntd_case k" + mine + " join disease_episode e on e.tenant_id=k.tenant_id and e.episode_id=k.episode_id join "
+                + EpisodeService.states("select distinct a.tenant_id,a.episode_id from ntd_case a join ntd_cohort b on b.tenant_id=a.tenant_id and b.cohort_id=a.cohort_id where a.tenant_id=? and b.programme_id=?")
+                + " x on x.tenant_id=k.tenant_id and x.episode_id=k.episode_id where k.tenant_id=? and h.programme_id=? order by k.created_at,k.case_id", rs -> {
+                casesOf.computeIfAbsent(rs.getObject(1, UUID.class), k -> new ArrayList<>()).add(new CaseView(rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getString(4), rs.getString(5), "CONFIRMED".equals(rs.getString(5)), rs.getString(6))); }, t, id, t, id);
+            db.query("select k.cohort_id,k.event_id,k.kind,k.people_count,k.event_ref,k.occurred_on,k.recorded_by,r.decision,r.reviewer,r.reason_code from ntd_event k" + mine
+                + " left join ntd_event_review r on r.tenant_id=k.tenant_id and r.event_id=k.event_id where k.tenant_id=? and h.programme_id=? order by k.seq", rs -> {
+                eventsOf.computeIfAbsent(rs.getObject(1, UUID.class), k -> new ArrayList<>()).add(new EventView(rs.getObject(2, UUID.class), rs.getString(3), rs.getInt(4), rs.getString(5), rs.getObject(6, LocalDate.class), rs.getString(7), rs.getString(8), rs.getString(9), rs.getString(10))); }, t, id);
+        }
+        Map<List<Object>, Optional<PopulationService.Denominator>> denominators = new HashMap<>();
         for (Object[] c : cohortRows) {
             UUID cid = (UUID) c[0];
-            List<CaseView> cases = new ArrayList<>();
-            for (Object[] k : db.query("select case_id,episode_id,linked_by from ntd_case where tenant_id=? and cohort_id=? order by created_at,case_id",
-                (rs, i) -> new Object[] { rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3) }, t, cid)) {
-                var e = episodes.episodeFor(p, (UUID) k[1]);
-                cases.add(new CaseView((UUID) k[0], (UUID) k[1], e.patientLink(), e.effectiveClassification(), "CONFIRMED".equals(e.effectiveClassification()), (String) k[2]));
-            }
-            List<EventView> events = db.query("select e.event_id,e.kind,e.people_count,e.event_ref,e.occurred_on,e.recorded_by,r.decision,r.reviewer,r.reason_code from ntd_event e"
-                + " left join ntd_event_review r on r.tenant_id=e.tenant_id and r.event_id=e.event_id where e.tenant_id=? and e.cohort_id=? order by e.seq",
-                (rs, i) -> new EventView(rs.getObject(1, UUID.class), rs.getString(2), rs.getInt(3), rs.getString(4), rs.getObject(5, LocalDate.class), rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9)), t, cid);
-            long verifiedTreated = events.stream().filter(e -> e.kind().equals("TREATED") && "VERIFIED".equals(e.review())).mapToLong(EventView::peopleCount).sum();
+            List<CaseView> cases = casesOf.getOrDefault(cid, List.of());
+            List<EventView> events = eventsOf.getOrDefault(cid, List.of());
+            long verifiedTreated = treatedOf.getOrDefault(cid, 0L);
             Long denominator = null; UUID denominatorVersion = null;
             if (c[1].equals("INTERVENTION")) {
-                var d = population.approvedDenominator(p.scope(), (String) c[3], (String) c[4], (String) c[5], (Integer) c[6]);
+                var d = denominators.computeIfAbsent(Arrays.asList(c[3], c[4], c[5], c[6]), k -> Optional.ofNullable(population.approvedDenominator(p.scope(), (String) c[3], (String) c[4], (String) c[5], (Integer) c[6]))).orElse(null);
                 if (d != null) { denominator = d.population(); denominatorVersion = d.versionId(); }
             }
             cohorts.add(new CohortView(cid, (String) c[1], (String) c[2], (String) c[3], (String) c[4], (String) c[5], (Integer) c[6], (String) c[7], cases, events,
-                denominator, denominatorVersion, verifiedTreated, percent(verifiedTreated, denominator), facilities.current(p, "ntd", cid)));
+                denominator, denominatorVersion, verifiedTreated, percent(verifiedTreated, denominator), placedAt.get(cid)));
         }
         String status = inForce(pack) ? "ACTIVE" : "PACK_NOT_IN_FORCE";
         return new ProgrammeView(id, packId, pack.programmeRef(), pack.versionLabel(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode(), (String) head.getFirst()[1], status,

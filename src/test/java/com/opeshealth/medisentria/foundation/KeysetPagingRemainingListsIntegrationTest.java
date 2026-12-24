@@ -112,6 +112,18 @@ class KeysetPagingRemainingListsIntegrationTest extends FoundationTestBase {
 
     // ---- filtered pages (derived status / search applied after rows are built) -----------------------------------------------------------------------------------------
 
+    @Test void aStatusFilterFindsTheOneOldRecordBehindManyNewerOnes() {
+        UUID t = UUID.randomUUID(), rare = UUID.randomUUID();
+        String sre = subject("sre");
+        grant(t, sre, "sre", "system_monitoring");
+        adminSql("insert into mon_incident(tenant_id,incident_id,service_ref,tenant_scope,severity,metric_ref,slo_target,observed_value,detected_by,created_at)"
+            + " select ?, case when g=450 then ?::uuid else gen_random_uuid() end, 'service:syn', 'tenant', 'SEV3', 'metric:availability', 0.999, 0.5, 'fixture', now() - (g || ' minutes')::interval from generate_series(1,450) g", t, rare);
+        var p = principal(t, sre);
+        monitoring.triage(p, rare, "MULTI_TENANT", 3, sre);
+        var found = monitoring.incidentsPage(p, "TRIAGED", null, null, null, null, 25);
+        assertEquals(java.util.List.of(rare), found.items().stream().map(MonitoringService.IncidentView::incidentId).toList()); assertNull(found.nextCursor(), "one page holds the whole answer");
+        assertEquals(449, monitoring.incidents(p, "DETECTED", null, null, null).size());
+    }
     @Test void healthWorkerSearchFindsOldMatchesBehindManyNewerRowsAndNothingRepeats() {
         UUID t = UUID.randomUUID();
         String adm = subject("fa");

@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Pager, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, toneOf, useAction, useRequestKey, when } from '../components/ui';
+import { AreaStrip, Entry } from '../components/AreaBoard';
+import { Bars, CareList, cellBars, Clip, DueSoon, Facts, NextStep, Person, useAreaReport, useDay, type CareRow } from '../components/Programme';
 import { Page } from '../components/Page';
 import { ReportExport } from '../components/ReportExport';
 import { FacilityPicker } from '../components/FacilityPicker';
 import { useLoad } from '../components/useLoad';
-import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import type { Key } from '../i18n';
@@ -40,7 +41,9 @@ export function NcdWorkspace() {
   const [ref, setRef] = useState('');
   const [plan, setPlan] = useState('');
   const [facility, setFacility] = useState('');
-  const records = usePagedList<NcdRecord>(`${N}/records`, undefined, 200);
+  const report = useAreaReport<NcdReport>('programmesNcd');
+  const care = (r: NcdRecord): CareRow => { const m = [...(r.monitoring ?? [])].sort((x, y) => (x.occurredOn ?? '').localeCompare(y.occurredOn ?? '')).at(-1); return { id: r.recordId, ref: r.enrolmentRef, confirmed: r.stillConfirmed,
+    outcome: r.latestOutcome ? t(k(r.latestOutcome)) : null, last: m ? `${t(k(m.kind))}: ${t(k(m.resultCode))}` : null, lastOn: m?.occurredOn ?? null, follow: r.followUp, toCheck: (r.monitoring ?? []).filter((x) => !x.verification).length }; };
   const cohort = useLoad(() => api<Eligible[]>('GET', `${N}/cohort`));
   const submit = async () => {
     const recordId = key.forContent({ pick, ref, plan, facility });
@@ -49,11 +52,21 @@ export function NcdWorkspace() {
   };
   return (
     <Page areaKey="programmesNcd" kind="workspace" title={t('nav.programmesNcd')} description={t('desc.programmesNcd')}>
+      <AreaStrip areaKey="programmesNcd" />
+      <div className="pg-cols">
+        {report && <Section title={t('ncdRepTitle')}><Bars label={t('ncdRepTitle')} bars={cellBars(report.cells, (c) => t(`ncdc.${c}` as Key), t('ncdRepWithheld'), ['FOLLOW_UP_OVERDUE'])} /></Section>}
+        {report && (report.activeByCondition ?? []).length > 0 && <Section title={t('ncdRepByCondition')}><Bars label={t('ncdRepByCondition')} bars={cellBars((report.activeByCondition ?? []).filter((c) => c.suppressed || c.value), (c) => conditionName(c, lang), t('ncdRepWithheld'))} /></Section>}
+        <DueSoon areaKey="programmesNcd" url={`${N}/records`} of={care} />
+      </div>
+      <CareList areaKey="programmesNcd" url={`${N}/records`} of={care} title={t('ncdList')} refLabel={t('ncdEnrolRef')} emptyTitle={t('pgx.noPeople')} emptyText={t('pgx.noPeopleSay')} />
       <Section title={t('ncdCohort')}>
-        <p className="muted">{t('ncdCohortHelp')}</p>
-        <Async load={cohort}>{(rows) => rows.length === 0 ? <p className="muted">{t('ncdNoCohort')}</p> : (<>
-          <Table caption={t('ncdCohort')} head={[t('ncdEpisodeId'), t('ncdRepCondition'), t('ncdStill')]} rows={rows.map((e) => [e.patientLink, conditionName(e.conditionCode, lang), t('ncdYes')])} />
-          {can(`${NS}.enrol`) && (
+        <Async load={cohort}>{(rows) => rows.length === 0 ? <p className="muted">{t('ncdNoCohort')}</p> : (
+          <Table paged caption={t('ncdCohort')} head={[t('ncdEpisodeId'), t('ncdRepCondition'), t('ncdStill')]} rows={rows.slice(0, 25).map((e) => [e.patientLink, conditionName(e.conditionCode, lang), t('ncdYes')])} />)}</Async>
+        <p className="muted pg-note">{t('ncdCohortHelp')}</p>
+      </Section>
+      {can(`${NS}.enrol`) && (cohort.data ?? []).length > 0 && (
+        <Entry title={t('ncdEnrol')}>
+          <Async load={cohort}>{(rows) => (
             <Form busy={enrol.busy} submitLabel={t('ncdEnrol')} onSubmit={submit}>
               <Field label={t('ncdEpisodeId')}>{(id) => (
                 <select id={id} value={pick} onChange={(e) => setPick(e.target.value)} required>
@@ -63,25 +76,17 @@ export function NcdWorkspace() {
               <Field label={t('ncdEnrolRef')}>{(id) => <input id={id} value={ref} onChange={(e) => setRef(e.target.value)} required pattern={REF} />}</Field>
               <Field label={t('ncdCarePlan')}>{(id) => <input id={id} value={plan} onChange={(e) => setPlan(e.target.value)} required pattern={REF} />}</Field>
               <FacilityPicker base={N} value={facility} onChange={setFacility} />
-            </Form>)}
-        </>)}</Async>
-        {enrol.status}
-      </Section>
-      <Section title={t('ncdList')}>
-        <Async load={records}>{(rows) => (
-          <Table paged caption={t('ncdList')} head={[t('ncdEnrolRef'), t('ncdActive'), t('ncdOutcome'), t('ncdFollowUp'), t('actions')]}
-            rows={rows.map((r) => [r.enrolmentRef, r.active ? t('ncdYes') : t('ncdNo'), r.latestOutcome ? t(k(r.latestOutcome)) : t('ncdNoOutcome'),
-              r.followUp ? t(r.followUp?.done ? 'ncdFollowDone' : r.followUp?.overdue ? 'ncdFollowOverdue' : 'ncdFollowOpen') : '—',
-              <Link key={r.recordId} className="btn small" to={paths.record('programmesNcd', r.recordId)}>{t('openRecord')}</Link>])} />
-        )}</Async>
-        <Pager list={records} count={records.data?.length ?? 0} />
-      </Section>
+            </Form>
+          )}</Async>
+        </Entry>)}
+      {enrol.status}
     </Page>
   );
 }
 
 export function NcdRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
+  const day = useDay();
   const rid = encodeURIComponent(id ?? '');
   const rec = useLoad(() => api<NcdRecord>('GET', `${N}/records/${rid}`), [id]);
   const add = useAction();
@@ -94,6 +99,7 @@ export function NcdRecordPage({ id }: { id?: string }) {
   const [reason, setReason] = useState('SOURCE_CHECKED');
   const [a, setA] = useState({ assignee: '', dueOn: '', reasonCode: 'ROUTINE_REVIEW' });
   const v = current ?? rec.data;
+  const waiting = (v?.monitoring ?? []).filter((m) => !m.verification).length;
   const submitEntry = async () => {
     const monitoringId = addKey.forContent(f);
     const x = await add.run(() => api<NcdRecord>('POST', `${N}/records/${rid}/monitoring`, { ...f, monitoringId, occurredOn: new Date(f.occurredOn).toISOString() }));
@@ -113,27 +119,12 @@ export function NcdRecordPage({ id }: { id?: string }) {
       <Async load={rec}>{() => null}</Async>
       {v && (<>
         <Section title={v.enrolmentRef}>
-          <dl className="facts">
-            <dt>{t('ncdCarePlan')}</dt><dd>{v.carePlanRef}</dd>
-            <dt>{t('ncdStill')}</dt><dd>{v.stillConfirmed ? t('ncdYes') : t('ncdNo')}</dd>
-            <dt>{t('ncdActive')}</dt><dd>{v.active ? t('ncdYes') : t('ncdNo')}</dd>
-            <dt>{t('ncdPack')}</dt><dd>{v.policyVersion}</dd>
-            <dt>{t('ncdOutcome')}</dt><dd>{v.latestOutcome ? t(k(v.latestOutcome)) : t('ncdNoOutcome')}</dd>
-          </dl>
+          <Facts items={[[t('ncdActive'), v.active ? t('ncdYes') : t('ncdNo')], [t('ncdStill'), v.stillConfirmed ? t('ncdYes') : t('ncdNo')], [t('ncdOutcome'), v.latestOutcome ? t(k(v.latestOutcome)) : t('ncdNoOutcome')],
+            [t('ncdFollowUp'), v.followUp ? <StatusBadge text={t(v.followUp.done ? 'ncdFollowDone' : v.followUp.overdue ? 'ncdFollowOverdue' : 'ncdFollowOpen')} tone={v.followUp.done ? 'success' : v.followUp.overdue ? 'danger' : 'info'} /> : t('ncdNoFollowUp')],
+            v.followUp && [t('ncdDue'), day(v.followUp.dueOn)], v.followUp && [t('ncdAssignee'), <Person key="p">{v.followUp.assignee}</Person>], [t('ncdCarePlan'), <Clip key="c">{v.carePlanRef}</Clip>], [t('ncdPack'), <Clip key="k">{v.policyVersion}</Clip>]]} />
+          <NextStep>{waiting > 0 ? t('pgx.doCheck', { n: waiting }) : v.latestOutcome ? t('pgx.doNothing') : !v.stillConfirmed ? t('pgx.doReview') : v.followUp?.overdue && !v.followUp.done ? t('pgx.doSee') : v.followUp && !v.followUp.done ? t('pgx.doVisit') : t('pgx.doPlan')}</NextStep>
         </Section>
-        <Section title={t('ncdMonitoring')}>
-          <p className="muted">{t('ncdNoClinical')}</p>
-          {can(`${NS}.verify`) && <Field label={t('ncdVerifyReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>}
-          {(v.monitoring ?? []).length === 0 ? <p className="muted">{t('ncdNoMonitoring')}</p> : (
-            <Table caption={t('ncdMonitoring')} head={[t('ncdKind'), t('ncdSource'), t('ncdResult'), t('ncdDate'), t('ncdVerification')]}
-              rows={(v.monitoring ?? []).map((m) => [t(k(m.kind)), m.sourceEvidence, t(k(m.resultCode)), when(m.occurredOn, lang),
-                m.verification ? <StatusBadge key="s" text={t(k(m.verification))} tone={m.verification === 'VERIFIED' ? 'success' : 'danger'} />
-                  : can(`${NS}.verify`)
-                    ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(m.monitoringId, 'VERIFIED')}>{t('ncdVerify')}</button>
-                      <button className="btn small" disabled={verify.busy} onClick={() => decide(m.monitoringId, 'REJECTED')}>{t('ncdReject')}</button></span>
-                    : <StatusBadge key="p" text={t('ncdPending')} tone={toneOf('PENDING')} />])} />)}
-          {verify.status}
-          {can(`${NS}.monitoring`) && v.latestOutcome === null && (
+        {can(`${NS}.monitoring`) && v.latestOutcome === null && <Entry title={t('ncdAdd')} open={waiting === 0}>
             <Form busy={add.busy} submitLabel={t('ncdAdd')} onSubmit={submitEntry}>
               <Field label={t('ncdKind')}>{(fid) => <select id={fid} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, resultCode: RESULTS[e.target.value][0] })}>
                 {Object.keys(RESULTS).map((x) => <option key={x} value={x}>{t(k(x))}</option>)}</select>}</Field>
@@ -141,23 +132,29 @@ export function NcdRecordPage({ id }: { id?: string }) {
               <Field label={t('ncdResult')}>{(fid) => <select id={fid} value={f.resultCode} onChange={(e) => setF({ ...f, resultCode: e.target.value })}>
                 {RESULTS[f.kind].map((x) => <option key={x} value={x}>{t(k(x))}</option>)}</select>}</Field>
               <Field label={t('ncdDate')}>{(fid) => <input id={fid} type="datetime-local" value={f.occurredOn} onChange={(e) => setF({ ...f, occurredOn: e.target.value })} required />}</Field>
-            </Form>)}
+            </Form>
           {add.status}
-        </Section>
-        <Section title={t('ncdFollowUp')}>
-          {v.followUp ? (
-            <dl className="facts">
-              <dt>{t('ncdAssignee')}</dt><dd>{v.followUp?.assignee}</dd>
-              <dt>{t('ncdDue')}</dt><dd>{v.followUp?.dueOn}</dd>
-              <dt>{t('status')}</dt><dd>{t(v.followUp?.done ? 'ncdFollowDone' : v.followUp?.overdue ? 'ncdFollowOverdue' : 'ncdFollowOpen')}</dd>
-            </dl>) : <p className="muted">{t('ncdNoFollowUp')}</p>}
-          {can(`${NS}.follow-up.assign`) && v.latestOutcome === null && (
+        </Entry>}
+        {can(`${NS}.follow-up.assign`) && v.latestOutcome === null && <Entry title={t('ncdAssign')}>
             <Form busy={assign.busy} submitLabel={t('ncdAssign')} onSubmit={submitAssign}>
               <Field label={t('ncdAssignee')}>{(fid) => <input id={fid} value={a.assignee} onChange={(e) => setA({ ...a, assignee: e.target.value })} required />}</Field>
               <Field label={t('ncdDue')}>{(fid) => <input id={fid} type="date" value={a.dueOn} onChange={(e) => setA({ ...a, dueOn: e.target.value })} required />}</Field>
               <Field label={t('sigReason')}>{(fid) => <input id={fid} value={a.reasonCode} onChange={(e) => setA({ ...a, reasonCode: e.target.value })} required pattern={CODE} />}</Field>
-            </Form>)}
+            </Form>
           {assign.status}
+        </Entry>}
+        <Section title={t('ncdMonitoring')}>
+          {can(`${NS}.verify`) && waiting > 0 && <div className="pg-reason"><Field label={t('ncdVerifyReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field></div>}
+          {(v.monitoring ?? []).length === 0 ? <p className="muted">{t('ncdNoMonitoring')}</p> : (
+            <Table caption={t('ncdMonitoring')} head={[t('ncdKind'), t('ncdSource'), t('ncdResult'), t('ncdDate'), t('ncdVerification')]}
+              rows={[...(v.monitoring ?? [])].sort((x, y) => Number(!!x.verification) - Number(!!y.verification) || (y.occurredOn ?? '').localeCompare(x.occurredOn ?? '')).map((m) => [t(k(m.kind)), <Clip key="e">{m.sourceEvidence}</Clip>, t(k(m.resultCode)), when(m.occurredOn, lang),
+                m.verification ? <StatusBadge key="s" text={t(k(m.verification))} tone={m.verification === 'VERIFIED' ? 'success' : 'danger'} />
+                  : can(`${NS}.verify`)
+                    ? <span key="a" className="row-actions"><button className="btn small" disabled={verify.busy} onClick={() => decide(m.monitoringId, 'VERIFIED')}>{t('ncdVerify')}</button>
+                      <button className="btn small" disabled={verify.busy} onClick={() => decide(m.monitoringId, 'REJECTED')}>{t('ncdReject')}</button></span>
+                    : <StatusBadge key="p" text={t('ncdPending')} tone={toneOf('PENDING')} />])} />)}
+          {verify.status}
+          <p className="muted pg-note">{t('ncdNoClinical')}</p>
         </Section>
       </>)}
     </Page>
@@ -169,10 +166,10 @@ export function NcdReports() {
   const report = useLoad(() => api<NcdReport>('GET', `${N}/report`));
   return (
     <Page areaKey="programmesNcd" kind="reports" title={t('reportsTitle', { area: t('nav.programmesNcd') })}>
-      <p className="muted">{t('ncdRepHelp')}</p>
       <ReportExport path={`${N}/report/export`} filename="noncommunicable-diseases-report.csv" />
       <Async load={report}>{(r) => (
         <Section title={t('ncdRepTitle')}>
+          <div className="pg-report-chart"><Bars label={t('ncdRepTitle')} bars={cellBars(r.cells, (c) => t(`ncdc.${c}` as Key), t('ncdRepWithheld'), ['FOLLOW_UP_OVERDUE'])} /></div>
           <Table caption={t('ncdRepTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[
             ...(r.cells ?? []).map((c) => [t(`ncdc.${c.indicator}` as Key), c.suppressed ? t('ncdRepWithheld') : String(c.value)]),
             [t('ncdRepAdherence'), r.followUpAdherencePercent ? `${r.followUpAdherencePercent} %` : t('repNoData')],
@@ -180,6 +177,7 @@ export function NcdReports() {
             [t('ncdRepVersion'), r.definitionVersion ?? t('repNoData')], [t('ncdRepWatermark'), r.sourceWatermark ? when(r.sourceWatermark, lang) : t('repNoData')]]} />
           <Table caption={t('ncdRepByCondition')} head={[t('ncdRepCondition'), t('sumCount')]} numeric={[1]}
             rows={(r.activeByCondition ?? []).map((c) => [conditionName(c.indicator, lang), c.suppressed ? t('ncdRepWithheld') : String(c.value)])} />
+          <p className="muted pg-note">{t('ncdRepHelp')}</p>
         </Section>)}</Async>
     </Page>
   );

@@ -103,12 +103,10 @@ public class TuberculosisService {
         if (pack == null) return List.of();
         List<Eligible> out = new ArrayList<>();
         // Confirmation is derived by the episode engine, so it is checked batch by batch until enough are found; none is lost behind a cap.
-        for (UUID id : ProgrammePaging.collect(db, "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
+        for (var e : ProgrammePaging.confirmed(db, p.scope().tenantId(), "select e.episode_id from disease_episode e where e.tenant_id=? and e.code_system=? and e.code_version=? and e.condition_code=?"
             + " and not exists (select 1 from tb_enrolment r where r.tenant_id=e.tenant_id and r.episode_id=e.episode_id) order by e.opened_at desc, e.episode_id limit ? offset ?",
-            List.of(p.scope().tenantId(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode()),
-            id -> "CONFIRMED".equals(episodes.episodeFor(p, id).effectiveClassification()), ProgrammePaging.PAGE)) {
-            var e = episodes.episodeFor(p, id);
-            out.add(new Eligible(id, e.patientLink(), e.conditionCode()));
+            List.of(p.scope().tenantId(), pack.codeSystem(), pack.codeVersion(), pack.diseaseCode()))) {
+            out.add(new Eligible(e.episodeId(), e.patientLink(), e.conditionCode()));
         }
         return out;
     }
@@ -253,49 +251,64 @@ public class TuberculosisService {
 
     /** One page of records visible to the caller (holding facility, or receiving side of a pending transfer), filtered in SQL before the limit. */
     @Transactional
-    public List<RecordView> list(Principal p, int page) {
+    public List<RecordView> list(Principal p, int page) { return list(p, page, null, null, null); }
+
+    /** The same list narrowed for work (see {@link ProgrammePaging#narrowed}) and in smaller pages; both apply in SQL before the limit. */
+    @Transactional
+    public List<RecordView> list(Principal p, int page, String show, String search, Integer limit) {
         Set<String> scopes = gate.requireScopes(p, "TB_LIST", READ);
         Object[] sa = ProgrammePaging.scopeArgs(scopes);
+        String w = ProgrammePaging.show(show), like = ProgrammePaging.like(search);
+        int size = ProgrammePaging.size(limit);
         return db.queryForList("select r.record_id from tb_enrolment r where r.tenant_id=? and (? or coalesce((select t.to_facility from tb_transfer t join tb_transfer_acknowledgement a on a.tenant_id=t.tenant_id and a.transfer_id=t.transfer_id and a.decision='ACCEPTED'"
             + " where t.tenant_id=r.tenant_id and t.record_id=r.record_id order by t.seq desc limit 1), r.facility_ref) = any(?)"
             + " or (select t.to_facility from tb_transfer t where t.tenant_id=r.tenant_id and t.record_id=r.record_id"
-            + " and not exists (select 1 from tb_transfer_acknowledgement a where a.tenant_id=t.tenant_id and a.transfer_id=t.transfer_id) order by t.seq desc limit 1) = any(?)) order by r.created_at desc, r.record_id limit ? offset ?",
-            UUID.class, p.scope().tenantId(), sa[0], sa[1], sa[1], ProgrammePaging.PAGE, ProgrammePaging.offset(page)).stream().map(id -> record(p, id)).toList();
+            + " and not exists (select 1 from tb_transfer_acknowledgement a where a.tenant_id=t.tenant_id and a.transfer_id=t.transfer_id) order by t.seq desc limit 1) = any(?))"
+            + ProgrammePaging.narrowed("tb_milestone", "tb_milestone_verification", "milestone_id", "tb_follow_up", "m.kind='FOLLOW_UP_VISIT' and m.recorded_at>=f.occurred_at") + " order by r.created_at desc, r.record_id limit ? offset ?",
+            UUID.class, p.scope().tenantId(), sa[0], sa[1], sa[1], w, w, w, w, w, like, like, size, ProgrammePaging.offset(page, size)).stream().map(id -> record(p, id)).toList();
     }
+
+    /**
+     * One row for each holding facility with every figure of the report (binds: tenant three times, today, tenant twice, then the facility scope). Holding = the last accepted transfer, otherwise the enrolling
+     * facility; the latest verified outcome and the latest follow-up win by entry order. {@link #record} says the same for one record: keep in step, the comparison test checks both.
+     */
+    private static final String FIGURES = "with ms as (select m.record_id,count(*) filter (where v.decision is null) as unverified,coalesce(bool_or(v.decision='VERIFIED' and m.kind='DIAGNOSTIC_TEST' and m.result_code='POSITIVE'),false) as positive,"
+        + "coalesce(bool_or(v.decision='VERIFIED' and m.kind='TREATMENT_START'),false) as started,(array_agg(m.result_code order by m.seq desc) filter (where v.decision='VERIFIED' and m.kind='OUTCOME'))[1] as outcome,max(m.recorded_at) filter (where m.kind='FOLLOW_UP_VISIT') as visited"
+        + " from tb_milestone m left join tb_milestone_verification v on v.tenant_id=m.tenant_id and v.milestone_id=m.milestone_id where m.tenant_id=? group by m.record_id),"
+        + " fu as (select distinct on (f.record_id) f.record_id,f.due_on,f.occurred_at from tb_follow_up f where f.tenant_id=? order by f.record_id,f.seq desc),"
+        + " tr as (select t.record_id,(array_agg(t.to_facility order by t.seq desc) filter (where a.decision='ACCEPTED'))[1] as holding,bool_or(a.decision is null) as pending"
+        + " from tb_transfer t left join tb_transfer_acknowledgement a on a.tenant_id=t.tenant_id and a.transfer_id=t.transfer_id where t.tenant_id=? group by t.record_id)"
+        + " select c.holding,count(*),count(*) filter (where c.positive),count(*) filter (where c.started),count(*) filter (where c.pending),coalesce(sum(c.unverified),0),count(*) filter (where c.late),"
+        + "count(*) filter (where c.outcome='CURED'),count(*) filter (where c.outcome='TREATMENT_COMPLETED'),count(*) filter (where c.outcome='TREATMENT_FAILED'),count(*) filter (where c.outcome='DIED'),"
+        + "count(*) filter (where c.outcome='LOST_TO_FOLLOW_UP'),count(*) filter (where c.outcome='NOT_EVALUATED')"
+        + " from (select coalesce(tr.holding,r.facility_ref) as holding,tr.pending,ms.positive,ms.started,ms.outcome,ms.unverified,(fu.due_on<?::date and (ms.visited is null or ms.visited<fu.occurred_at)) as late"
+        + " from " + EpisodeService.states("select tenant_id,episode_id from tb_enrolment where tenant_id=?") + " x join tb_enrolment r on r.tenant_id=x.tenant_id and r.episode_id=x.episode_id"
+        + " left join ms on ms.record_id=r.record_id left join fu on fu.record_id=r.record_id left join tr on tr.record_id=r.record_id where r.tenant_id=? and x.effective='CONFIRMED') c"
+        + " where (? or c.holding = any(?)) group by c.holding";
 
     /** Approved outcome and follow-up indicators. Each record counts once, at the facility holding it; verified evidence only. Audited, so not read-only. */
     @Transactional
     public Report report(Principal p) {
         Set<String> scopes = gate.requireScopes(p, "TB_REPORT", REPORT);
-        long enrolled = 0, bacConfirmed = 0, started = 0, pending = 0, unverified = 0, overdue = 0;
+        long[] n = new long[6];
+        List<String> kinds = List.of("CURED", "TREATMENT_COMPLETED", "TREATMENT_FAILED", "DIED", "LOST_TO_FOLLOW_UP", "NOT_EVALUATED");
         Map<String, Long> outcomes = new LinkedHashMap<>();
-        for (String o : List.of("CURED", "TREATMENT_COMPLETED", "TREATMENT_FAILED", "DIED", "LOST_TO_FOLLOW_UP", "NOT_EVALUATED")) outcomes.put(o, 0L);
+        for (String o : kinds) outcomes.put(o, 0L);
         Map<String, Long> byFacility = new TreeMap<>();
-        for (UUID id : db.queryForList("select record_id from tb_enrolment where tenant_id=?", UUID.class, p.scope().tenantId())) {
-            RecordView v = record(p, id);
-            if (!Gate.covers(scopes, v.holdingFacility())) continue; // facility-scoped callers count only records their facilities hold
-            if (!v.stillConfirmed()) continue; // counts follow the shared episode engine
-            enrolled++;
-            byFacility.merge(v.holdingFacility(), 1L, Long::sum);
-            if (v.pendingTransfer() != null) pending++;
-            boolean bac = false, st = false;
-            for (MilestoneView m : v.milestones()) {
-                if (m.verification() == null) { unverified++; continue; }
-                if (!m.verification().equals("VERIFIED")) continue;
-                if (m.kind().equals("DIAGNOSTIC_TEST") && m.resultCode().equals("POSITIVE")) bac = true;
-                if (m.kind().equals("TREATMENT_START")) st = true;
-            }
-            if (bac) bacConfirmed++;
-            if (st) started++;
-            if (v.outcome() != null) outcomes.merge(v.outcome(), 1L, Long::sum);
-            if (v.followUp() != null && v.followUp().overdue()) overdue++;
-        }
+        Object[] sa = ProgrammePaging.scopeArgs(scopes);
+        UUID t = p.scope().tenantId();
+        com.opeshealth.medisentria.foundation.WholeTable.read(db, () -> { db.query(FIGURES, rs -> {
+            for (int i = 0; i < n.length; i++) n[i] += rs.getLong(i + 2);
+            for (int i = 0; i < kinds.size(); i++) outcomes.merge(kinds.get(i), rs.getLong(i + 8), Long::sum);
+            byFacility.merge(rs.getString(1), rs.getLong(2), Long::sum);
+        }, t, t, t, java.sql.Date.valueOf(LocalDate.now()), t, t, sa[0], sa[1]); return true; });
+        long enrolled = n[0], bacConfirmed = n[1], started = n[2], pending = n[3], unverified = n[4], overdue = n[5];
         Instant watermark = db.queryForObject("select greatest((select max(created_at) from tb_enrolment where tenant_id=?),(select max(recorded_at) from tb_milestone where tenant_id=?),(select max(occurred_at) from tb_transfer_acknowledgement where tenant_id=?))",
             (rs, i) -> rs.getTimestamp(1) == null ? null : rs.getTimestamp(1).toInstant(), p.scope().tenantId(), p.scope().tenantId(), p.scope().tenantId());
         PackService.PackView pack = packs.activePackFor(p, PROGRAMME_REF, LocalDate.now());
         int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
         List<Cell> cells = new ArrayList<>(List.of(cell("ENROLLED_CONFIRMED", enrolled, threshold), cell("BACTERIOLOGICALLY_CONFIRMED", bacConfirmed, threshold), cell("TREATMENT_STARTED", started, threshold)));
-        outcomes.forEach((k, n) -> cells.add(cell("OUTCOME_" + k, n, threshold)));
+        outcomes.forEach((k, count) -> cells.add(cell("OUTCOME_" + k, count, threshold)));
         long success = outcomes.get("CURED") + outcomes.get("TREATMENT_COMPLETED"), evaluated = outcomes.values().stream().mapToLong(Long::longValue).sum();
         boolean anySmall = cells.stream().anyMatch(Cell::suppressed);
         String pct = anySmall || evaluated < threshold ? null : String.format(Locale.ROOT, "%.1f", 100.0 * success / evaluated);

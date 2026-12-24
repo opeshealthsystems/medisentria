@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { Async, Field, Notice, Pager, Section, StatusBadge, Table, useAction, when } from '../components/ui';
+import { Async, Field, FilterBar, Notice, Pager, Section, StatusBadge, Table, useAction, when } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import { reasonText } from '../codes';
 import { label, STATE_LABELS } from '../labels';
 import { useSession } from '../session';
+import { conditionText, refText } from '../format';
+import { Clip, When } from '../components/SurvBoard';
 
 interface Intake { intakeId: string; sender: string; notificationReference: string | null; codeSystem: string | null; codeVersion: string | null; conditionCode: string | null; facilityOfficialCode: string | null; eventTime: string | null;
   classification: string | null; deadline: string | null; legalBasis: string | null; facilityVerified: boolean; state: string; problems: string[]; correctable: boolean; receiptRef: string | null; receivedAt: string; decisionReason: string | null }
@@ -18,19 +20,19 @@ export function NotificationIntake() {
   const { t, lang } = useSession();
   const [state, setState] = useState('HELD');
   const [open, setOpen] = useState<Intake | null>(null);
-  const list = usePagedList<Intake>(`${I}${state ? `?state=${state}` : ''}`);
+  const list = usePagedList<Intake>(`${I}${state ? `?state=${state}` : ''}`, 10);
   return (
     <Section title={t('niTitle')}>
-      <p className="muted">{t('niHelp')}</p>
-      <Field label={t('niShow')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setOpen(null); }}><option value="">{t('filterAll')}</option>{STATES.map((s) => <option key={s} value={s}>{t(`nis.${s}` as Key)}</option>)}</select>}</Field>
+      <FilterBar><Field label={t('niShow')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setOpen(null); }}><option value="">{t('filterAll')}</option>{STATES.map((s) => <option key={s} value={s}>{t(`nis.${s}` as Key)}</option>)}</select>}</Field></FilterBar>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('niNone')}</p> : (
         <Table paged caption={t('niTitle')} head={[t('niReference'), t('sigCondition'), t('niFacility'), t('niReceived'), t('status'), t('niProblems'), t('actions')]}
-          rows={rows.map((i) => [i.notificationReference ?? '—', i.conditionCode ?? '—', <span key="f">{i.facilityOfficialCode ?? '—'}{!i.facilityVerified && i.facilityOfficialCode && !i.problems.includes('FACILITY_UNKNOWN') && <> <StatusBadge text={t('niUnverified')} tone="warning" /></>}</span>, when(i.receivedAt, lang),
+          rows={rows.map((i) => [<Clip key="r">{i.notificationReference}</Clip>, conditionText(i.conditionCode, lang), <span key="f">{i.facilityOfficialCode ?? '—'}{!i.facilityVerified && i.facilityOfficialCode && !i.problems.includes('FACILITY_UNKNOWN') && <> <StatusBadge text={t('niUnverified')} tone="warning" /></>}</span>, <When key="w28" at={i.receivedAt} />,
             <StatusBadge key="s" text={t(`nis.${i.state}` as Key)} tone={i.state === 'ACCEPTED' ? 'success' : i.state === 'HELD' ? 'warning' : 'danger'} />,
             i.problems.map((x) => reasonText(x, lang)).join('; ') || '—',
-            i.state === 'HELD' ? <button key="a" type="button" className="btn small" onClick={() => setOpen(i)}>{t('niReview')}</button> : i.receiptRef ?? ''])} />)}</Async>
+            i.state === 'HELD' ? <button key="a" type="button" className="btn small" onClick={() => setOpen(i)}>{t('niReview')}</button> : <Clip key="p">{i.receiptRef}</Clip>])} />)}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />
       {open && <Review key={open.intakeId} item={open} onDone={() => { setOpen(null); list.reload(); }} />}
+      <p className="muted">{t('niHelp')}</p>
     </Section>
   );
 }
@@ -47,15 +49,15 @@ function Review({ item, onDone }: { item: Intake; onDone: () => void }) {
   return (
     <div role="group" aria-label={t('niReviewing')}>
       <h3>{t('niReviewing')}</h3>
-      <dl className="facts">
-        <dt>{t('niReference')}</dt><dd>{item.notificationReference ?? '—'}</dd>
-        <dt>{t('sigCondition')}</dt><dd>{`${item.conditionCode ?? '—'} (${item.codeSystem ?? '—'} ${item.codeVersion ?? '—'})`}</dd>
-        <dt>{t('niFacility')}</dt><dd>{item.facilityOfficialCode ?? '—'}</dd>
-        <dt>{t('sigEventTime')}</dt><dd>{item.eventTime ? when(item.eventTime, lang) : '—'}</dd>
-        <dt>{t('sigClassification')}</dt><dd>{item.classification ? label(STATE_LABELS, item.classification, lang) : '—'}</dd>
-        <dt>{t('notDeadline')}</dt><dd>{item.deadline ? when(item.deadline, lang) : '—'}</dd>
-        <dt>{t('polLegal')}</dt><dd>{item.legalBasis ?? '—'}</dd>
-        <dt>{t('niProblems')}</dt><dd><ul>{item.problems.map((x) => <li key={x}>{reasonText(x, lang)}</li>)}</ul></dd>
+      <dl className="facts sb-facts">
+        <div><dt>{t('niReference')}</dt><dd>{item.notificationReference ?? '—'}</dd></div>
+        <div><dt>{t('sigCondition')}</dt><dd title={`${item.codeSystem ?? ''} ${item.codeVersion ?? ''}`.trim() || undefined}>{conditionText(item.conditionCode, lang)}</dd></div>
+        <div><dt>{t('niFacility')}</dt><dd>{item.facilityOfficialCode ?? '—'}</dd></div>
+        <div><dt>{t('sigEventTime')}</dt><dd>{item.eventTime ? when(item.eventTime, lang) : '—'}</dd></div>
+        <div><dt>{t('sigClassification')}</dt><dd>{item.classification ? label(STATE_LABELS, item.classification, lang) : '—'}</dd></div>
+        <div><dt>{t('notDeadline')}</dt><dd>{item.deadline ? when(item.deadline, lang) : '—'}</dd></div>
+        <div><dt>{t('polLegal')}</dt><dd>{refText(item.legalBasis) || '—'}</dd></div>
+        <div><dt>{t('niProblems')}</dt><dd><ul>{item.problems.map((x) => <li key={x}>{reasonText(x, lang)}</li>)}</ul></dd></div>
       </dl>
       {!item.correctable && <Notice kind="warning">{t('niInvalid')}</Notice>}
       <div className="row-actions">

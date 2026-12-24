@@ -221,15 +221,11 @@ public class IndicatorService {
     public Report report(Principal p) {
         gate.require(p, "INDICATOR_REPORT", READ);
         UUID t = p.scope().tenantId();
-        long d = 0, pub = 0, ret = 0, rej = 0; Map<String, Long> by = new TreeMap<>();
-        for (UUID id : db.queryForList("select indicator_id from ni_indicator where tenant_id=?", UUID.class, t)) {
-            Row r = row(t, id);
-            by.merge(r.key(), 1L, Long::sum);
-            switch (r.state()) { case "DRAFT" -> d++; case "PUBLISHED" -> pub++; case "RETIRED" -> ret++; case "REJECTED" -> rej++; default -> { } }
-        }
+        Map<String, Long> by = new TreeMap<>(), n = new HashMap<>();
+        db.query("select i.indicator_key," + STATE + ",count(*) from ni_indicator i where i.tenant_id=? group by 1,2", rs -> { by.merge(rs.getString(1), rs.getLong(3), Long::sum); n.merge(rs.getString(2), rs.getLong(3), Long::sum); }, t);
         long snaps = db.queryForObject("select count(*) from ni_snapshot where tenant_id=?", Long.class, t);
         long und = db.queryForObject("select count(*) from ni_snapshot where tenant_id=? and status='UNDEFINED'", Long.class, t);
         long sup = db.queryForObject("select count(*) from ni_snapshot where tenant_id=? and status='SUPPRESSED'", Long.class, t);
-        return new Report(d, pub, ret, rej, snaps, und, sup, by);
+        return new Report(n.getOrDefault("DRAFT", 0L), n.getOrDefault("PUBLISHED", 0L), n.getOrDefault("RETIRED", 0L), n.getOrDefault("REJECTED", 0L), snaps, und, sup, by);
     }
 }

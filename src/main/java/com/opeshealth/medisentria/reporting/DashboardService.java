@@ -50,9 +50,10 @@ public class DashboardService {
     private List<FeedView> feeds(Principal p, Instant now) {
         return indicators.watermarks(p).entrySet().stream().map(e -> new FeedView(e.getKey(), e.getValue(), Disclosure.freshness(e.getValue(), now, Settings.feedStaleAfter(db, p.scope().tenantId())))).toList();
     }
-    private List<FigureView> figures(Principal p, List<FeedView> feeds, int threshold) {
+    private List<FigureView> figures(Principal p, List<FeedView> feeds, int threshold) { return figures(indicators.current(p), feeds, threshold); }
+    private static List<FigureView> figures(Map<String, Long> current, List<FeedView> feeds, int threshold) {
         Map<String, String> fresh = new HashMap<>(); feeds.forEach(f -> fresh.put(f.source(), f.freshness()));
-        return Disclosure.apply(indicators.current(p), threshold).stream().map(f -> new FigureView(f.key(), f.value(), f.status(), source(f.key()), fresh.get(source(f.key())))).toList();
+        return Disclosure.apply(current, threshold).stream().map(f -> new FigureView(f.key(), f.value(), f.status(), source(f.key()), fresh.get(source(f.key())))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -61,7 +62,8 @@ public class DashboardService {
         Instant now = Instant.now();
         List<FeedView> feeds = feeds(p, now);
         int threshold = Settings.smallCountThreshold(db, p.scope().tenantId());
-        return new Dashboard(figures(p, feeds, threshold), feeds, threshold, now);
+        var counted = KeptFigures.at(p, "national", () -> indicators.current(p));
+        return new Dashboard(figures(counted.value(), feeds, threshold), feeds, threshold, counted.at());
     }
 
     @Transactional
@@ -139,7 +141,10 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public Keyset.Page<SnapshotView> listPage(Principal p, ListFilter filter, String cursor, Integer limit) {
         gate.require(p, "DASHBOARD_SNAPSHOT_LIST", READ);
-        return Keyset.filteredIds(db, "dash_snapshot", "snapshot_id", "created_at", "created_at", p.scope().tenantId(), filter, cursor, limit, id -> snapshot(p, id), v -> filter.keep(v.state(), v.definitionVersion(), v.recipientRef(), v.selection() == null ? null : v.selection().programme(), v.selection() == null ? null : v.selection().areaName()));
+        Keyset.Where w = Keyset.Where.start();
+        if (filter.status() != null) w = w.and(STATE.replace("s.", "dash_snapshot.") + "=?", filter.status());
+        if (filter.search() != null) w = w.and("position(? in lower(concat_ws(chr(10),dash_snapshot.definition_version,dash_snapshot.recipient_ref,dash_snapshot.programme,dash_snapshot.area_name)))>0", filter.search());
+        return Keyset.filteredIds(db, "dash_snapshot", "snapshot_id", "created_at", "dash_snapshot.created_at", p.scope().tenantId(), filter, w, cursor, limit, id -> snapshot(p, id));
     }
 
     @Transactional

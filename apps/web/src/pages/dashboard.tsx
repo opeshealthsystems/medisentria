@@ -10,7 +10,8 @@ import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
-import { loc } from '../format';
+import { Entry, Facts } from '../components/AreaBoard';
+import { loc, monthText, recipientText } from '../format';
 import { SOURCE_ICON } from './areaFigures';
 import { DashboardExplore } from './dashboardExplore';
 
@@ -25,8 +26,8 @@ type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const fTone = (f: string) => (f === 'FRESH' ? 'success' : f === 'STALE' ? 'warning' : 'danger') as 'success' | 'warning' | 'danger';
 function Fresh({ f }: { f: string }) { const { t } = useSession(); return <StatusBadge text={t(`dashf.${f}` as Key)} tone={fTone(f)} />; }
 function FigureCell({ f }: { f: Figure }) {
-  const { t } = useSession();
-  if (f.status === 'OK') return <>{String(f.value)}</>;
+  const { t, lang } = useSession();
+  if (f.status === 'OK') return <>{(f.value ?? 0).toLocaleString(loc(lang))}</>;
   return <span className="muted">{t(`dashs.${f.status}` as Key)}</span>; // never a zero for something missing or withheld
 }
 function Feeds({ feeds }: { feeds: Feed[] }) {
@@ -48,7 +49,7 @@ function Figures({ figures }: { figures: Figure[] }) {
 function FigureTiles({ figures }: { figures: Figure[] }) {
   const { t, lang } = useSession();
   return (
-    <ul className="dash-headline" aria-label={t('dashFigures')}>
+    <ul className="dash-headline dash-headline--five" aria-label={t('dashFigures')}>
       {figures.map((f) => {
         const ok = f.status === 'OK' && f.value !== null;
         const act = f.key === 'SURVEILLANCE_NOTIFICATIONS_OVERDUE';
@@ -59,7 +60,7 @@ function FigureTiles({ figures }: { figures: Figure[] }) {
   );
 }
 
-/** What every aggregate on this page covers: scope, period, freshness and completeness (missing is never shown as zero). */
+/** What every aggregate on this page covers: scope, period and freshness. */
 function MetaStrip({ d }: { d: Dash }) {
   const { t, lang } = useSession();
   const allFresh = (d.feeds ?? []).every((f) => f.freshness === 'FRESH');
@@ -68,7 +69,6 @@ function MetaStrip({ d }: { d: Dash }) {
       <div><dt>{t('dashMetaScope')}</dt><dd>{t('dashMetaScopeValue', { n: String(d.smallCellThreshold) })}</dd></div>
       <div><dt>{t('dashMetaPeriod')}</dt><dd>{t('dashMetaPeriodValue')} · {when(d.generatedAt, lang)}</dd></div>
       <div><dt>{t('dashMetaFresh')}</dt><dd>{allFresh ? t('dashMetaFreshAll') : t('dashMetaFreshSome')}</dd></div>
-      <div><dt>{t('dashMetaComplete')}</dt><dd>{t('dashMetaCompleteValue')}</dd></div>
     </dl>
   );
 }
@@ -99,7 +99,7 @@ export function DashboardWorkspace() {
 }
 
 export function DashboardRecordPage({ id }: { id?: string }) {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const s = useLoad(() => api<Snapshot>('GET', `${D}/snapshots/${encodeURIComponent(id ?? '')}`), [id]);
   const step = useAction();
   const [cur, setCur] = useState<Snapshot | null>(null);
@@ -109,21 +109,16 @@ export function DashboardRecordPage({ id }: { id?: string }) {
   const base = `${D}/snapshots/${encodeURIComponent(id ?? '')}`;
   const run = async (path: string, body: unknown) => { const r = await step.run(() => api<Snapshot>('POST', `${base}/${path}`, body)); if (r) setCur(r); };
   return (
-    <Page areaKey="dashboard" kind="record" title={t('recordTitle', { area: t('nav.dashboard') })} recordLabel={v ? `${v.definitionVersion} · ${v.recipientRef}` : undefined}>
+    <Page areaKey="dashboard" kind="record" title={t('recordTitle', { area: t('nav.dashboard') })} recordLabel={v ? `${v.definitionVersion} · ${recipientText(v.recipientRef, lang)}` : undefined}>
       <Async load={s}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.definitionVersion} · ${v.recipientRef}`}>
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><StatusBadge text={t(`dashst.${v.state}` as Key)} tone={v.state === 'APPROVED' ? 'success' : v.state === 'REJECTED' ? 'danger' : 'info'} /></dd>
-            <dt>{t('dashThreshold')}</dt><dd>{v.smallCellThreshold}</dd><dt>{t('dashExports')}</dt><dd>{v.exports}</dd>
-            <dt>{t('dashMetaPeriod')}</dt><dd>{v.selection ? `${v.selection.from} – ${v.selection.to}` : t('repAllDates')}</dd>
-            <dt>{t('dashx.programme')}</dt><dd>{v.selection?.programme ? t(`dashsrc.${v.selection.programme}` as Key) : t('filterAll')}</dd>
-            <dt>{t('dashx.place')}</dt><dd>{v.selection?.areaName ?? t('dashx.nation')}</dd>
-            {v.indicatorVersion && <><dt>{t('dashIndicatorVersion')}</dt><dd>{v.indicatorVersion}</dd></>}
-          </dl>
+        <Section title={`${v.definitionVersion} · ${recipientText(v.recipientRef, lang)}`}>
+          <Facts items={[{ label: t('status'), value: <StatusBadge text={t(`dashst.${v.state}` as Key)} tone={v.state === 'APPROVED' ? 'success' : v.state === 'REJECTED' ? 'danger' : 'info'} /> }, { label: t('dashRecipient'), value: recipientText(v.recipientRef, lang) },
+            { label: t('dashMetaPeriod'), value: v.selection ? `${monthText(v.selection.from, lang)} – ${monthText(v.selection.to, lang)}` : t('repAllDates') }, { label: t('dashx.programme'), value: v.selection?.programme ? t(`dashsrc.${v.selection.programme}` as Key) : t('filterAll') }, { label: t('dashx.place'), value: v.selection?.areaName ?? t('dashx.nation') },
+            { label: t('dashThreshold'), value: v.smallCellThreshold }, { label: t('dashExports'), value: v.exports }, v.indicatorVersion && { label: t('dashIndicatorVersion'), value: v.indicatorVersion }]} />
           {v.hasStaleOrSilentFeed && <Notice kind="warning" role="status">{t('dashStaleWarning')}</Notice>}
           {v.state === 'DRAFT' && can('dashboard.snapshot.review') && (
-            <div className="row-actions">
+            <div className="next-step">
               <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
               {v.hasStaleOrSilentFeed && <label><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> {t('dashAcknowledge')}</label>}
               <button className="btn small" disabled={!approval || step.busy} onClick={() => run('decision', { decision: 'APPROVE', approvalRef: approval, acknowledgeLimits: ack })}>{t('approve')}</button>
@@ -141,10 +136,10 @@ export function DashboardRecordPage({ id }: { id?: string }) {
 }
 
 export function DashboardReports() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const nav = useNavigate();
   const filters = useListFilters(SNAPSHOT_STATES);
-  const list = usePagedList<Snapshot>(`${D}/snapshots${filters.query}`);
+  const list = usePagedList<Snapshot>(`${D}/snapshots${filters.query}`, 25);
   const gen = useAction();
   const key = useRequestKey();
   const [f, setF] = useState({ definitionVersion: 'v1', recipientRef: '', from: '', to: '', programme: '', area: '' });
@@ -156,8 +151,15 @@ export function DashboardReports() {
   };
   return (
     <Page areaKey="dashboard" kind="reports" title={t('reportsTitle', { area: t('nav.dashboard') })}>
+      <Section title={t('dashSnapshots')}>
+        <ListFilters filters={filters} statusText={(s) => t(`dashst.${s}` as Key)} searchLabel={t('lfSearchSnapshot')} dateHint={t('lfDatePrepared')} />
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'dashNone')}</p> : (
+          <Table paged caption={t('dashSnapshots')} head={[t('dashDefinition'), t('dashMetaPeriod'), t('dashRecipient'), t('status'), t('dashExports'), t('actions')]}
+            rows={rows.map((r) => [r.definitionVersion, r.selection ? [`${monthText(r.selection.from, lang)} – ${monthText(r.selection.to, lang)}`, r.selection.programme && t(`dashsrc.${r.selection.programme}` as Key), r.selection.areaName].filter(Boolean).join(' · ') : t('repAllDates'), recipientText(r.recipientRef, lang), <StatusBadge key="s" text={t(`dashst.${r.state}` as Key)} tone={r.state === 'APPROVED' ? 'success' : r.state === 'REJECTED' ? 'danger' : 'info'} />, String(r.exports), <Link key={r.snapshotId} className="btn small" to={paths.record('dashboard', r.snapshotId)}>{t('openRecord')}</Link>])} />
+        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
+      </Section>
       {can('dashboard.snapshot.generate') && (
-        <Section title={t('dashGenerate')}>
+        <Entry title={t('dashGenerate')}>
           <p className="muted">{t('dashGenerateHelp')}</p>
           <Form busy={gen.busy} submitLabel={t('dashGenerateDo')} onSubmit={submit}>
             <Field label={t('dashDefinition')}>{(id) => <input id={id} value={f.definitionVersion} onChange={(e) => setF({ ...f, definitionVersion: e.target.value })} required pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,59}" />}</Field>
@@ -167,14 +169,7 @@ export function DashboardReports() {
             <Field label={t('dashx.programme')}>{(id) => <select id={id} value={f.programme} onChange={(e) => setF({ ...f, programme: e.target.value })}><option value="">{t('filterAll')}</option>{['SURVEILLANCE', 'MALARIA', 'IMMUNISATION'].map((x) => <option key={x} value={x}>{t(`dashsrc.${x}` as Key)}</option>)}</select>}</Field>
             <Field label={t('dashx.region')}>{(id) => <select id={id} value={f.area} onChange={(e) => setF({ ...f, area: e.target.value })}><option value="">{t('dashx.nation')}</option>{(regions.data?.regions ?? []).map((x) => <option key={x.code} value={x.code}>{x.name}</option>)}</select>}</Field>
           </Form>{gen.status}
-        </Section>)}
-      <Section title={t('dashSnapshots')}>
-        <ListFilters filters={filters} statusText={(s) => t(`dashst.${s}` as Key)} searchLabel={t('lfSearchSnapshot')} dateHint={t('lfDatePrepared')} />
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'dashNone')}</p> : (
-          <Table paged caption={t('dashSnapshots')} head={[t('dashDefinition'), t('dashMetaPeriod'), t('dashRecipient'), t('status'), t('dashExports'), t('actions')]}
-            rows={rows.map((r) => [r.definitionVersion, r.selection ? [`${r.selection.from} – ${r.selection.to}`, r.selection.programme && t(`dashsrc.${r.selection.programme}` as Key), r.selection.areaName].filter(Boolean).join(' · ') : t('repAllDates'), r.recipientRef, t(`dashst.${r.state}` as Key), String(r.exports), <Link key={r.snapshotId} className="btn small" to={paths.record('dashboard', r.snapshotId)}>{t('openRecord')}</Link>])} />
-        )}</Async><Pager list={list} count={list.data?.length ?? 0} />
-      </Section>
+        </Entry>)}
     </Page>
   );
 }

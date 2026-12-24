@@ -192,23 +192,33 @@ public class ConsentGovernanceService {
     public List<PolicyView> policies(Principal p) { return Keyset.all((c, n) -> policiesPage(p, c, n)); }
 
     @Transactional(readOnly = true)
-    public Keyset.Page<PolicyView> policiesPage(Principal p, String cursor, Integer limit) {
+    public Keyset.Page<PolicyView> policiesPage(Principal p, String cursor, Integer limit) { return policiesPage(p, null, null, cursor, limit); }
+
+    /** The status and the search run in SQL over the whole register, so a rare match is found at once and never hidden behind a page cut. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<PolicyView> policiesPage(Principal p, String status, String search, String cursor, Integer limit) {
         gate.require(p, "CONSENT_POLICY_LIST", READ);
-        return Keyset.ofIds(db, "ig_policy", "policy_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> view(p, i));
+        String st = status == null || status.isBlank() ? null : status, q = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+        if (st != null) Check.in(st, Set.of("DRAFT", "ACTIVE", "SUSPENDED", "RETIRED"), "status");
+        if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
+        return Keyset.ofIds(db, "ig_policy", "policy_id", "created_at", " and (?::text is null or coalesce((select e.state from ig_policy_state e where e.tenant_id=ig_policy.tenant_id and e.policy_id=ig_policy.policy_id order by e.seq desc limit 1),'DRAFT')=?) and (?='' or strpos(lower(policy_ref),?)>0 or strpos(lower(purpose_code),?)>0 or strpos(lower(controller_ref),?)>0)", p.scope().tenantId(), new Object[] { st, st, q, q, q, q }, cursor, limit, i -> view(p, i));
     }
 
     /** Policy inventory and rights cases. */
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "CONSENT_POLICY_REPORT", READ);
-        var all = db.queryForList("select policy_id from ig_policy where tenant_id=?", UUID.class, p.scope().tenantId()).stream().map(i -> view(p, i)).toList();
-        java.util.function.Function<String, Long> st = s -> all.stream().filter(v -> v.status().equals(s)).count();
-        long consents = all.stream().mapToLong(v -> v.consents().size()).sum(), withdrawn = all.stream().mapToLong(v -> v.consents().stream().filter(ConsentView::withdrawn).count()).sum();
-        long pending = all.stream().mapToLong(v -> v.notices().stream().filter(n -> !n.acknowledged()).count()).sum();
-        var cases = all.stream().flatMap(v -> v.rightsCases().stream()).toList();
-        long decided = cases.stream().filter(k -> k.outcome() != null).count();
-        long erasureRestricted = cases.stream().filter(k -> k.caseType().equals("ERASURE") && k.outcome() != null && !k.outcome().equals("FULFILLED")).count();
-        return new Report(all.size(), st.apply("DRAFT"), st.apply("ACTIVE"), st.apply("SUSPENDED"), st.apply("RETIRED"), consents, withdrawn, pending, cases.size() - decided, decided, erasureRestricted);
+        UUID t = p.scope().tenantId();
+        Map<String, Long> st = new HashMap<>();
+        db.query("select coalesce(l.state,'DRAFT'),count(*) from ig_policy g left join (select distinct on (policy_id) policy_id,state from ig_policy_state where tenant_id=? order by policy_id,seq desc) l on l.policy_id=g.policy_id where g.tenant_id=? group by 1",
+            (org.springframework.jdbc.core.RowCallbackHandler) rs -> st.put(rs.getString(1), rs.getLong(2)), t, t);
+        long[] n = db.queryForObject("select (select count(*) from ig_consent where tenant_id=?),(select count(*) from ig_withdrawal where tenant_id=?),"
+            + "(select count(*) from ig_notice n where n.tenant_id=? and not exists(select 1 from ig_notice_ack a where a.tenant_id=n.tenant_id and a.notice_id=n.notice_id)),"
+            + "(select count(*) from ig_rights_case where tenant_id=?),(select count(*) from ig_rights_decision where tenant_id=?),"
+            + "(select count(*) from ig_rights_case k join ig_rights_decision d on d.tenant_id=k.tenant_id and d.case_id=k.case_id where k.tenant_id=? and k.case_type='ERASURE' and d.outcome<>'FULFILLED')",
+            (rs, i) -> new long[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6) }, t, t, t, t, t, t);
+        return new Report(st.values().stream().mapToLong(Long::longValue).sum(), st.getOrDefault("DRAFT", 0L), st.getOrDefault("ACTIVE", 0L), st.getOrDefault("SUSPENDED", 0L), st.getOrDefault("RETIRED", 0L),
+            n[0], n[1], n[2], n[3] - n[4], n[4], n[5]);
     }
 
     /**

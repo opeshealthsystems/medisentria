@@ -67,7 +67,7 @@ public class MalariaReportService {
         boolean ageSex = Settings.value(db, t, Setting.MALARIA_AGE_SEX) == 1;
         Instant at = Instant.now(), mark = malaria.watermark(p);
 
-        var data = malaria.slices(p, from, to, days);
+        var data = KeptFigures.read(p, "malaria|" + from + to + days, () -> malaria.slices(p, from, to, days));
         places.place(p.scope(), facilities, data.reporting());
         List<Slice> mine = data.slices().stream().filter(s -> places.counts(s.facility())).toList();
         boolean any = mark != null && (places.area == null || !Collections.disjoint(data.reporting(), places.inside));
@@ -98,7 +98,7 @@ public class MalariaReportService {
 
         List<Group> ages = List.of(), sexes = List.of();
         if (ageSex) {
-            var people = malaria.peopleSlices(p, from, to, days, places.area == null ? null : places.inside);
+            var people = KeptFigures.read(p, "malaria-people|" + from + to + days + (places.area == null ? "" : places.area), () -> malaria.peopleSlices(p, from, to, days, places.area == null ? null : places.inside));
             ages = groups(MalariaService.AGE_GROUPS, people.byAge(), any, threshold);
             sexes = groups(MalariaService.SEXES, people.bySex(), any, threshold);
         }

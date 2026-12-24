@@ -2,7 +2,10 @@ import { ConfirmButton } from '../components/ConfirmButton';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, authFetch, getToken } from '../api';
-import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Pager, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice, FilterBar } from '../components/ui';
+import { Entry } from '../components/AreaBoard';
+import { ReportBoard, PageNote, Mono, barsOf } from '../components/OpsBoard';
+import { dayText, readable } from './opsText';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { usePagedList } from '../components/usePagedList';
@@ -20,11 +23,11 @@ function State({ d }: { d: Doc }) { const { t } = useSession(); return <span><St
 const toBase64 = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] ?? ''); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
 
 export function DocumentsWorkspace() {
-  const { t, can } = useSession();
+  const { t, lang, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
   const [subject, setSubject] = useState('');
-  const list = usePagedList<Doc>(`${D}${subject ? `?subjectRef=${encodeURIComponent(subject)}` : ''}`);
+  const list = usePagedList<Doc>(`${D}${subject ? `?subjectRef=${encodeURIComponent(subject)}` : ''}`, 15);
   const up = useAction();
   const [f, setF] = useState({ subjectRef: '', classification: 'RESTRICTED', contentType: 'application/pdf', retentionUntil: '' });
   const [file, setFile] = useState<File | null>(null);
@@ -37,9 +40,19 @@ export function DocumentsWorkspace() {
   };
   return (
     <Page areaKey="documents" kind="workspace" title={t('nav.documents')} description={t('desc.documents')}>
-      <Notice kind="info" role="note">{t('docTestScanner')}</Notice>
+      <ReportBoard<Rep> areaKey="documents" charts={(r) => [
+        { title: t('opsDocsByState'), empty: t('docNone'), rows: barsOf(r.byState, (k) => t(`docs.${k}` as Key), (k) => (k === 'CLEAN' ? 'ok' : k === 'INFECTED' ? 'act' : k === 'QUARANTINED' ? 'wait' : undefined)) },
+        { title: t('opsRetention'), rows: [{ label: t('docHeldPast'), value: r.heldPastRetention, tone: 'wait' }, { label: t('docExpired'), value: r.retentionExpiredNotDisposed, tone: 'act' }] }]} />
+      <Section title={t('docList')}>
+        <FilterBar><Field label={t('docFilter')}>{(id) => <input id={id} type="search" value={subject} onChange={(e) => setSubject(e.target.value)} />}</Field></FilterBar>
+        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('docNone')}</p> : (
+          <Table caption={t('docList')} head={[t('docSubject'), t('docClass'), t('docUploaded'), t('docRetention'), t('status'), t('actions')]}
+            rows={rows.map((d) => [<span key="r" title={d.subjectRef}>{readable(d.subjectRef)}</span>, t(`docc.${d.classification}` as Key), when(d.createdAt, lang), dayText(d.retentionUntil, lang), <State key="s" d={d} />, <Link key={d.docId} className="btn small" to={paths.record('documents', d.docId)}>{t('openRecord')}</Link>])} paged />
+        )}</Async>
+        <Pager list={list} count={list.data?.length ?? 0} />
+      </Section>
       {can('documents.upload') && (
-        <Section title={t('docUpload')}>
+        <Entry title={t('docUpload')}>
           <p className="muted">{t('docUploadHelp')}</p>
           <Form busy={up.busy} submitLabel={t('docUploadDo')} onSubmit={submit}>
             <Field label={t('docSubject')}>{(id) => <input id={id} value={f.subjectRef} onChange={(e) => setF({ ...f, subjectRef: e.target.value })} required pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
@@ -48,15 +61,8 @@ export function DocumentsWorkspace() {
             <Field label={t('docRetention')}>{(id) => <input id={id} type="date" value={f.retentionUntil} onChange={(e) => setF({ ...f, retentionUntil: e.target.value })} required />}</Field>
             <Field label={t('docFile')}>{(id) => <input id={id} type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required />}</Field>
           </Form>{up.status}
-        </Section>)}
-      <Section title={t('docList')}>
-        <Field label={t('docFilter')}>{(id) => <input id={id} value={subject} onChange={(e) => setSubject(e.target.value)} />}</Field>
-        <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('docNone')}</p> : (
-          <Table caption={t('docList')} head={[t('docSubject'), t('docClass'), t('docRetention'), t('status'), t('actions')]}
-            rows={rows.map((d) => [d.subjectRef, t(`docc.${d.classification}` as Key), d.retentionUntil, <State key="s" d={d} />, <Link key={d.docId} className="btn small" to={paths.record('documents', d.docId)}>{t('openRecord')}</Link>])} paged />
-        )}</Async>
-        <Pager list={list} count={list.data?.length ?? 0} />
-      </Section>
+        </Entry>)}
+      <PageNote>{t('docTestScanner')}</PageNote>
     </Page>
   );
 }
@@ -79,10 +85,10 @@ export function DocumentsRecordPage({ id }: { id?: string }) {
     <Page areaKey="documents" kind="record" title={t('recordTitle', { area: t('nav.documents') })} recordLabel={v?.subjectRef}>
       <Async load={doc}>{() => null}</Async>
       {v && (
-        <Section title={v.subjectRef}>
-          <dl className="facts">
-            <dt>{t('status')}</dt><dd><State d={v} /></dd><dt>{t('docClass')}</dt><dd>{t(`docc.${v.classification}` as Key)}</dd><dt>{t('docType')}</dt><dd>{v.contentType}</dd>
-            <dt>{t('docRetention')}</dt><dd>{v.retentionUntil}</dd><dt>{t('docSize')}</dt><dd>{v.sizeBytes} B</dd><dt>{t('docHash')}</dt><dd><code>{v.sha256}</code></dd><dt>{t('docUploaded')}</dt><dd>{when(v.createdAt, lang)}</dd>
+        <Section title={readable(v.subjectRef)}>
+          <dl className="facts across">
+            <div><dt>{t('status')}</dt><dd><State d={v} /></dd></div><div><dt>{t('docClass')}</dt><dd>{t(`docc.${v.classification}` as Key)}</dd></div><div><dt>{t('docType')}</dt><dd>{v.contentType}</dd></div>
+            <div><dt>{t('docRetention')}</dt><dd>{dayText(v.retentionUntil, lang)}</dd></div><div><dt>{t('docSize')}</dt><dd>{v.sizeBytes >= 1024 ? `${Math.round(v.sizeBytes / 1024)} KB` : `${v.sizeBytes} B`}</dd></div><div><dt>{t('docHash')}</dt><dd><Mono>{v.sha256 ?? '—'}</Mono></dd></div><div><dt>{t('docUploaded')}</dt><dd>{when(v.createdAt, lang)}</dd></div>
           </dl>
           {v.state === 'QUARANTINED' && <Notice kind="warning" role="status">{t('docQuarantineNote')}</Notice>}
           {v.state === 'INFECTED' && <Notice kind="danger" role="alert">{t('docInfectedNote')}</Notice>}

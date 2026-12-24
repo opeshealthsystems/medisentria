@@ -65,20 +65,24 @@ public class SurveillanceWorkService {
     @Transactional(readOnly = true)
     public Sources sources(Principal p) {
         UUID[] fac = scope(p, "SURVEILLANCE_SOURCES");
+        return fac == null ? com.opeshealth.medisentria.foundation.KeptFigures.read(p, "sources", () -> sources(p, null)) : sources(p, fac);
+    }
+    private Sources sources(Principal p, UUID[] fac) {
         long[] totals = new long[4];
         List<Gap> gaps = new ArrayList<>();
         Map<UUID, String> names = names(p.scope().tenantId());
         // The window totals are computed before the row limit, so the counts stay true when the list is cut.
         db.query("select y.*,count(*) over () as active,count(*) filter (where last is null) over () as never,count(*) filter (where late>0) over () as overdue,count(*) filter (where last is null or late>0) over () as gap from ("
             + "select f.facility_ref," + CODE.formatted("f", "facility_ref") + " as code,"
-            + "(select max(c.ingested_at) from case_signal c where c.tenant_id=f.tenant_id and c.facility_id=f.facility_ref) as last,"
+            + "i.last,"
             + "(select count(*) from perf_obligation o where o.tenant_id=f.tenant_id and o.facility_ref=f.facility_ref and o.due_at<clock_timestamp() and " + OWED + ") as late"
-            + " from (select distinct s.tenant_id,s.facility_ref from facility_submission s where s.tenant_id=?" + in("s.facility_ref") + "and " + PerformanceService.FAC_ACTIVE + ") f) y"
+            + " from (select distinct s.tenant_id,s.facility_ref from facility_submission s where s.tenant_id=?" + in("s.facility_ref") + "and " + PerformanceService.FAC_ACTIVE + ") f"
+            + " left join (select c.facility_id,max(c.ingested_at) as last from case_signal c where c.tenant_id=? and (?::uuid[] is null or c.facility_id = any(?::uuid[])) group by c.facility_id) i on i.facility_id=f.facility_ref) y"
             + " order by (last is null or late>0) desc,last is null desc,late desc,code limit " + MAX_GAPS, rs -> {
                 totals[0] = rs.getLong("active"); totals[1] = rs.getLong("never"); totals[2] = rs.getLong("overdue"); totals[3] = rs.getLong("gap");
                 java.sql.Timestamp last = rs.getTimestamp("last"); long late = rs.getLong("late");
                 if (last == null || late > 0) gaps.add(new Gap(rs.getObject("facility_ref", UUID.class), rs.getString("code"), names.get(rs.getObject("facility_ref", UUID.class)), last == null ? null : last.toInstant(), late));
-            }, p.scope().tenantId(), fac, fac);
+            }, p.scope().tenantId(), fac, fac, p.scope().tenantId(), fac, fac);
         return new Sources(Instant.now(), totals[0], totals[1], totals[2], totals[3], gaps);
     }
 }

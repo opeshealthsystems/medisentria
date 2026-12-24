@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, Notice } from '../components/ui';
+import { Async, Field, Form, Section, StatusBadge, Table, useAction, useRequestKey, when, EmptyState, FilterBar } from '../components/ui';
+import { AreaStrip, Entry } from '../components/AreaBoard';
+import { Bars, Clip, Facts, NextStep, Person, Two, useAreaReport, useDay } from '../components/Programme';
 import { Page } from '../components/Page';
 import { useLoad } from '../components/useLoad';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { codeText, loc } from '../format';
 import { ReportExport } from '../components/ReportExport';
 
 interface Rec { recordId: string; sourceNamespace: string; sourcePatientRef: string; identifierIssuer: string; identifierValue: string; familyName: string; givenName: string; birthDate: string; gender: string; linkId: string; linkVersion: number; status: string; nationalLinked: boolean; registeredBy: string; createdAt: string }
@@ -26,10 +29,13 @@ function St({ s }: { s: string }) { const { t } = useSession(); return <StatusBa
 const CODE = '[A-Za-z0-9][A-Za-z0-9_.\\-]{0,59}';
 const name = (r: Rec | undefined) => (r ? `${r.familyName}, ${r.givenName}` : '—');
 
+/** The next allowed step for a source record. */
+const nextStep = (x: Rec): Key => (x.status === 'REVIEW' ? 'pgx.piCompare' : 'pgx.nothing');
 function RecTable({ rows, caption }: { rows: Rec[]; caption: string }) {
   const { t } = useSession();
-  return <Table caption={caption} head={[t('piName'), t('piBirth'), t('piSource'), t('piIdentifier'), t('status'), t('actions')]}
-    rows={rows.map((x) => [name(x), x.birthDate, `${x.sourceNamespace} · ${x.sourcePatientRef}`, `${x.identifierIssuer} · ${x.identifierValue}`, <St key="s" s={x.status} />,
+  const day = useDay();
+  return <Table paged caption={caption} head={[t('piName'), t('piBirth'), t('piGender'), t('piSource'), t('piIdentifier'), t('status'), t('pgx.next'), t('actions')]}
+    rows={rows.map((x) => [<strong key="n">{name(x)}</strong>, day(x.birthDate), t(`pig.${x.gender}` as Key), <Two key="o" main={codeText(x.sourceNamespace)} sub={x.sourcePatientRef} />, <Two key="i" main={x.identifierValue} sub={codeText(x.identifierIssuer)} />, <St key="s" s={x.status} />, t(nextStep(x)),
       <Link key={x.recordId} className="btn small" to={paths.record('identityPatients', x.recordId)}>{t('openRecord')}</Link>])} />;
 }
 
@@ -42,6 +48,7 @@ export function PatientIdentityWorkspace() {
   const cursor = cursors[cursors.length - 1] ?? '';
   const q = new URLSearchParams(Object.entries({ ...filter, cursor }).filter(([, v]) => v)).toString();
   const list = useLoad(() => api<PageOf>('GET', `${A}/records${q ? `?${q}` : ''}`), [q]);
+  const report = useAreaReport<Rep>('identityPatients');
   const [sf, setSf] = useState({ identifierIssuer: '', identifierValue: '' });
   const [found, setFound] = useState<Rec[] | null>(null);
   const search = useAction(); const register = useAction();
@@ -51,16 +58,33 @@ export function PatientIdentityWorkspace() {
   const set = (k: keyof typeof rf) => (e: { target: { value: string } }) => setRf({ ...rf, [k]: e.target.value });
   return (
     <Page areaKey="identityPatients" kind="workspace" title={t('nav.identityPatients')} description={t('desc.identityPatients')}>
-      <Notice kind="info" role="note">{t('piNote')}</Notice>
-      <Section title={t('piSearch')}>
+      <AreaStrip areaKey="identityPatients" />
+      {report && (report.byNamespace ?? []).length > 0 && <div className="pg-cols">
+        <Section title={t('pgx.piQuality')}><Bars label={t('pgx.piQuality')} bars={[{ name: t('piRepLinked'), value: report.linkedRecords }, { name: t('piRepUnmatched'), value: report.unmatchedSources }, { name: t('piRepOpen'), value: report.openCandidates, act: true }, { name: t('piRepDismissed'), value: report.dismissedCandidates }]} /></Section>
+        <Section title={t('piBySource')}><Bars label={t('piBySource')} bars={report.byNamespace.slice(0, 8).map((n) => ({ name: codeText(n.sourceNamespace), value: n.records, text: `${n.records.toLocaleString(loc(lang))} (${t('piRepUnmatched').toLowerCase()}: ${n.unmatched.toLocaleString(loc(lang))})` }))} /></Section>
+      </div>}
+      <Section title={t('piRecords')}>
+        <FilterBar>
+          <Field label={t('status')}>{(id) => <select id={id} value={filter.status} onChange={(e) => { setCursors([]); setFilter({ ...filter, status: e.target.value }); }}><option value="">{t('piAll')}</option>{['REVIEW', 'LINKED', 'UNMATCHED'].map((s) => <option key={s} value={s}>{t(`pis.${s}` as Key)}</option>)}</select>}</Field>
+          <Field label={t('piFrom')}>{(id) => <input id={id} type="date" value={filter.periodStart} onChange={(e) => { setCursors([]); setFilter({ ...filter, periodStart: e.target.value }); }} />}</Field>
+          <Field label={t('piTo')}>{(id) => <input id={id} type="date" value={filter.periodEnd} onChange={(e) => { setCursors([]); setFilter({ ...filter, periodEnd: e.target.value }); }} />}</Field>
+        </FilterBar>
+        <Async load={list}>{(p) => (<>
+          {(p.items ?? []).length === 0 ? (q ? <p className="muted">{t('filterNoMatch')}</p> : <EmptyState title={t('pgx.piNone')}>{t('pgx.piNoneSay')}</EmptyState>) : <RecTable rows={p.items} caption={t('piRecords')} />}
+          <div className="row-actions">
+            {cursors.length > 0 && <button className="btn small" onClick={() => setCursors(cursors.slice(0, -1))}>{t('piPrev')}</button>}
+            {p.nextCursor && <button className="btn small" onClick={() => setCursors([...cursors, p.nextCursor as string])}>{t('piNext')}</button>}
+          </div>
+          <p className="muted pg-note">{t('piFreshness', { when: when(p.asOf, lang), open: p.openCandidates })} {t('piNote')}</p></>)}</Async>
+      </Section>
+      <Entry title={t('piSearch')}>
         <Form busy={search.busy} submitLabel={t('piSearchDo')} onSubmit={doSearch}>
           <Field label={t('piIssuer')}>{(id) => <input id={id} value={sf.identifierIssuer} onChange={(e) => setSf({ ...sf, identifierIssuer: e.target.value })} required pattern={CODE} />}</Field>
           <Field label={t('piValue')}>{(id) => <input id={id} value={sf.identifierValue} onChange={(e) => setSf({ ...sf, identifierValue: e.target.value })} required pattern="[A-Za-z0-9_.:\-]{1,255}" />}</Field>
         </Form>{search.status}
         {found && (found.length === 0 ? <p className="muted">{t('piNoMatch')}</p> : <RecTable rows={found} caption={t('piSearchResults')} />)}
-      </Section>
-      {can('identity.patients.register') && (
-        <Section title={t('piRegister')}>
+      </Entry>
+      {can('identity.patients.register') && <Entry title={t('piRegister')}>
           <Form busy={register.busy} submitLabel={t('piRegisterDo')} onSubmit={doRegister}>
             <Field label={t('piNamespace')}>{(id) => <input id={id} value={rf.sourceNamespace} onChange={set('sourceNamespace')} required pattern="[a-z0-9][a-z0-9_.:\-]{1,79}" />}</Field>
             <Field label={t('piSourceRef')}>{(id) => <input id={id} value={rf.sourcePatientRef} onChange={set('sourcePatientRef')} required />}</Field>
@@ -72,21 +96,7 @@ export function PatientIdentityWorkspace() {
             <Field label={t('piGender')}>{(id) => <select id={id} value={rf.gender} onChange={set('gender')}>{['female', 'male', 'other', 'unknown'].map((g) => <option key={g} value={g}>{t(`pig.${g}` as Key)}</option>)}</select>}</Field>
             <Field label={t('piPhone')}>{(id) => <input id={id} value={rf.phone} onChange={set('phone')} pattern="[0-9+ ]{6,20}" />}</Field>
           </Form>{register.status}
-        </Section>)}
-      <Section title={t('piRecords')}>
-        <div className="row-actions">
-          <Field label={t('status')}>{(id) => <select id={id} value={filter.status} onChange={(e) => { setCursors([]); setFilter({ ...filter, status: e.target.value }); }}><option value="">{t('piAll')}</option>{['REVIEW', 'LINKED', 'UNMATCHED'].map((s) => <option key={s} value={s}>{t(`pis.${s}` as Key)}</option>)}</select>}</Field>
-          <Field label={t('piFrom')}>{(id) => <input id={id} type="date" value={filter.periodStart} onChange={(e) => { setCursors([]); setFilter({ ...filter, periodStart: e.target.value }); }} />}</Field>
-          <Field label={t('piTo')}>{(id) => <input id={id} type="date" value={filter.periodEnd} onChange={(e) => { setCursors([]); setFilter({ ...filter, periodEnd: e.target.value }); }} />}</Field>
-        </div>
-        <Async load={list}>{(p) => (<>
-          <p className="muted">{t('piFreshness', { when: when(p.asOf, lang), open: p.openCandidates })}</p>
-          {(p.items ?? []).length === 0 ? <p className="muted">{t('piNone')}</p> : <RecTable rows={p.items} caption={t('piRecords')} />}
-          <div className="row-actions">
-            {cursors.length > 0 && <button className="btn small" onClick={() => setCursors(cursors.slice(0, -1))}>{t('piPrev')}</button>}
-            {p.nextCursor && <button className="btn small" onClick={() => setCursors([...cursors, p.nextCursor as string])}>{t('piNext')}</button>}
-          </div></>)}</Async>
-      </Section>
+      </Entry>}
     </Page>
   );
 }
@@ -95,6 +105,7 @@ export function PatientIdentityRecordPage({ id }: { id?: string }) {
   const { t, lang, can } = useSession();
   const d = useLoad(() => api<Detail>('GET', `${A}/records/${encodeURIComponent(id ?? '')}`), [id]);
   const key = useRequestKey();
+  const day = useDay();
   const act = useAction();
   const [reason, setReason] = useState('');
   const [evidence, setEvidence] = useState('');
@@ -112,50 +123,49 @@ export function PatientIdentityRecordPage({ id }: { id?: string }) {
         if (!r) return <p className="muted" role="status">{t('none')}</p>;
         return (<>
           <Section title={name(r)}>
-            <dl className="facts">
-              <dt>{t('status')}</dt><dd><St s={r.status} /></dd><dt>{t('piBirth')}</dt><dd>{r.birthDate}</dd><dt>{t('piGender')}</dt><dd>{t(`pig.${r.gender}` as Key)}</dd>
-              <dt>{t('piSource')}</dt><dd>{r.sourceNamespace} · {r.sourcePatientRef}</dd><dt>{t('piIdentifier')}</dt><dd>{r.identifierIssuer} · {r.identifierValue}</dd>
-              <dt>{t('piVersion')}</dt><dd>{r.linkVersion}</dd><dt>{t('piNational')}</dt><dd>{r.nationalLinked ? t('piYes') : t('piNo')}</dd>
-              <dt>{t('piRegistered')}</dt><dd>{when(r.createdAt, lang)}</dd><dt>{t('piAsOf')}</dt><dd>{when(x.asOf, lang)}</dd>
-            </dl>
+            <Facts items={[[t('status'), <St key="s" s={r.status} />], [t('piBirth'), day(r.birthDate)], [t('piGender'), t(`pig.${r.gender}` as Key)], [t('piSource'), <Two key="o" main={codeText(r.sourceNamespace)} sub={r.sourcePatientRef} />], [t('piIdentifier'), <Two key="i" main={r.identifierValue} sub={codeText(r.identifierIssuer)} />],
+              [t('piNational'), r.nationalLinked ? t('piYes') : t('piNo')], [t('piVersion'), String(r.linkVersion)], [t('piRegistered'), when(r.createdAt, lang)], [t('piAsOf'), when(x.asOf, lang)]]} />
+            <NextStep>{t((x.changes ?? []).some((c) => c.state === 'PROPOSED') ? 'pgx.piDecide' : (x.candidates ?? []).some((c) => c.state === 'OPEN') ? 'pgx.piCompare' : 'pgx.nothing')}</NextStep>
           </Section>
           {(can('identity.patients.review') || can('identity.patients.decide')) && (
             <Section title={t('piDecisionInputs')}>
+              <div className="pg-two">
               <Field label={t('piReason')}>{(fid) => <input id={fid} value={reason} onChange={(e) => setReason(e.target.value)} pattern={CODE} />}</Field>
               <Field label={t('piEvidence')}>{(fid) => <input id={fid} value={evidence} onChange={(e) => setEvidence(e.target.value)} />}</Field>
+              </div>
             </Section>)}
-          <Section title={t('piMembers')}>
-            <Table caption={t('piMembers')} head={[t('piName'), t('piSource'), t('piIdentifier'), t('actions')]}
-              rows={(x.linkMembers ?? []).map((m) => [name(m), `${m.sourceNamespace} · ${m.sourcePatientRef}`, `${m.identifierIssuer} · ${m.identifierValue}`,
-                (x.linkMembers ?? []).length > 1 && can('identity.patients.review') ? <button key="u" className="btn small" disabled={!reason || !evidence || act.busy} onClick={() => unmerge(m)}>{t('piUnmerge')}</button> : ''])} />
-          </Section>
+          {(x.changes ?? []).length > 0 && <Section title={t('piChanges')}>
+            {(
+              <Table caption={t('piChanges')} head={[t('piKind'), t('piReason'), t('piEvidence'), t('piProposedBy'), t('status'), t('actions')]}
+                rows={(x.changes ?? []).map((c) => [t(`pik.${c.kind}` as Key), codeText(c.reasonCode), <Clip key="e">{c.evidenceRef}</Clip>, <Person key="p">{c.proposedBy}</Person>, <St key="s" s={c.state} />,
+                  c.state === 'PROPOSED' && can('identity.patients.decide') ? <span key="a" className="row-actions">
+                    <button className="btn small" disabled={!reason || act.busy} onClick={() => decide(c, 'APPROVED')}>{t('approve')}</button>
+                    <button className="btn small" disabled={!reason || act.busy} onClick={() => decide(c, 'REJECTED')}>{t('reject')}</button></span> : ''])} />)}
+          </Section>}
           <Section title={t('piCandidates')}>
             {(x.candidates ?? []).length === 0 ? <p className="muted">{t('piNoCandidates')}</p> : (
               <Table caption={t('piCandidates')} head={[t('piOther'), t('piScore'), t('piClass'), t('piEvidenceCol'), t('status'), t('actions')]}
                 rows={(x.candidates ?? []).map((k) => { const other = k.recordA === r.recordId ? k.recordB : k.recordA; return [
-                  <Link key="o" to={paths.record('identityPatients', other)}>{t('openRecord')}</Link>, k.score.toFixed(3), t(`pic.${k.classification}` as Key), k.matchEvidence, <St key="s" s={k.state} />,
+                  <Link key="o" to={paths.record('identityPatients', other)}>{t('openRecord')}</Link>, `${Math.round(k.score * 100)} %`, t(`pic.${k.classification}` as Key), <Clip key="m">{k.matchEvidence}</Clip>, <St key="s" s={k.state} />,
                   k.state === 'OPEN' && can('identity.patients.review') ? <span key="a" className="row-actions">
                     <button className="btn small" disabled={!reason || !evidence || act.busy} onClick={async () => { const o = await api<Detail>('GET', `${A}/records/${other}`); await merge(k, r, o.record.linkVersion); }}>{t('piMerge')}</button>
                     <button className="btn small" disabled={!reason || act.busy} onClick={() => dismiss(k)}>{t('piDismiss')}</button></span> : '']; })} />)}
           </Section>
-          <Section title={t('piChanges')}>
-            {(x.changes ?? []).length === 0 ? <p className="muted">{t('piNone')}</p> : (
-              <Table caption={t('piChanges')} head={[t('piKind'), t('piReason'), t('piEvidence'), t('piProposedBy'), t('status'), t('actions')]}
-                rows={(x.changes ?? []).map((c) => [t(`pik.${c.kind}` as Key), c.reasonCode, c.evidenceRef, c.proposedBy, <St key="s" s={c.state} />,
-                  c.state === 'PROPOSED' && can('identity.patients.decide') ? <span key="a" className="row-actions">
-                    <button className="btn small" disabled={!reason || act.busy} onClick={() => decide(c, 'APPROVED')}>{t('approve')}</button>
-                    <button className="btn small" disabled={!reason || act.busy} onClick={() => decide(c, 'REJECTED')}>{t('reject')}</button></span> : ''])} />)}
+          <Section title={t('piMembers')}>
+            <Table caption={t('piMembers')} head={[t('piName'), t('piSource'), t('piIdentifier'), t('actions')]}
+              rows={(x.linkMembers ?? []).map((m) => [name(m), <Two key="o" main={codeText(m.sourceNamespace)} sub={m.sourcePatientRef} />, <Two key="i" main={m.identifierValue} sub={codeText(m.identifierIssuer)} />,
+                (x.linkMembers ?? []).length > 1 && can('identity.patients.review') ? <button key="u" className="btn small" disabled={!reason || !evidence || act.busy} onClick={() => unmerge(m)}>{t('piUnmerge')}</button> : ''])} />
           </Section>
-          <Section title={t('piCorrections')}>
-            {(x.corrections ?? []).length === 0 ? <p className="muted">{t('piNone')}</p> : (
+          {(x.corrections ?? []).length > 0 && <Section title={t('piCorrections')}>
+            {(
               <Table caption={t('piCorrections')} head={[t('piRegistered'), t('status')]} rows={(x.corrections ?? []).map((c) => [when(c.createdAt, lang), t('piNotSent')])} />)}
-          </Section>
+          </Section>}
           {can('identity.patients.decide') && !r.nationalLinked && (
-            <Section title={t('piNationalLink')}>
+            <Entry title={t('piNationalLink')}>
               <p className="muted">{t('piNationalNote')}</p>
               <Field label={t('piPseudonym')}>{(fid) => <input id={fid} value={psn} onChange={(e) => setPsn(e.target.value)} pattern="psn:[A-Za-z0-9_.\-]{8,116}" />}</Field>
               <button className="btn small" disabled={!psn || act.busy} onClick={() => national(r)}>{t('piNationalDo')}</button>
-            </Section>)}
+            </Entry>)}
           {act.status}
         </>);
       }}</Async>
@@ -176,7 +186,8 @@ export function PatientIdentityReports() {
     <Page areaKey="identityPatients" kind="reports" title={t('reportsTitle', { area: t('nav.identityPatients') })}>
       <Async load={r}>{(x) => (<>
         <Section title={t('piReportTitle')}>
-          <p className="muted">{t('piFreshness', { when: when(x.asOf, lang), open: x.openCandidates })}</p>
+          <p className="muted pg-note">{t('piFreshness', { when: when(x.asOf, lang), open: x.openCandidates })}</p>
+          <div className="pg-report-chart"><Bars label={t('piReportTitle')} bars={[{ name: t('piRepLinked'), value: x.linkedRecords }, { name: t('piRepUnmatched'), value: x.unmatchedSources }, { name: t('piRepOpen'), value: x.openCandidates, act: true }, { name: t('piRepDismissed'), value: x.dismissedCandidates }]} /></div>
           <Table caption={t('piReportTitle')} head={[t('sumItem'), t('sumCount')]} numeric={[1]} rows={[[t('piRepRecords'), String(x.sourceRecords)], [t('piRepLinks'), String(x.links)], [t('piRepLinked'), String(x.linkedRecords)], [t('piRepUnmatched'), String(x.unmatchedSources)],
             [t('piRepOpen'), String(x.openCandidates)], [t('pic.AUTO_MATCH'), String(x.openAutoMatch)], [t('pic.PROBABLE_REVIEW'), String(x.openProbable)], [t('pic.IDENTIFIER_ONLY'), String(x.openIdentifierOnly)],
             [t('piRepDismissed'), String(x.dismissedCandidates)], [t('piRepMerges'), String(x.mergesApproved)], [t('piRepUnmerges'), String(x.unmergesApproved)], [t('piRepRejected'), String(x.changesRejected)],
@@ -188,12 +199,13 @@ export function PatientIdentityReports() {
         </Section></>)}</Async>
       <Section title={t('piPermits')}>
         <Async load={permits}>{(rows) => rows.length === 0 ? <p className="muted">{t('piNone')}</p> : <Table caption={t('piPermits')} head={[t('piNamespace'), t('piPermitRef'), t('piRegistered')]} rows={rows.map((p) => [p.sourceNamespace, p.permitRef, when(p.createdAt, lang)])} />}</Async>
-        {can('identity.patients.permit') && (
+      </Section>
+      {can('identity.patients.permit') && <Entry title={t('piPermitDo')}>
           <Form busy={act.busy} submitLabel={t('piPermitDo')} onSubmit={doPermit}>
             <Field label={t('piNamespace')}>{(id) => <input id={id} value={pf.sourceNamespace} onChange={(e) => setPf({ ...pf, sourceNamespace: e.target.value })} required pattern="[a-z0-9][a-z0-9_.:\-]{1,79}" />}</Field>
             <Field label={t('piPermitRef')}>{(id) => <input id={id} value={pf.permitRef} onChange={(e) => setPf({ ...pf, permitRef: e.target.value })} required />}</Field>
-          </Form>)}{act.status}
-      </Section>
+          </Form>{act.status}
+      </Entry>}
       {r.data && <ReportExport path={`${A}/report/export`} filename="identity-patients-report.csv" />}
     </Page>
   );

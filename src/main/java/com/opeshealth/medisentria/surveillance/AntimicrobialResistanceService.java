@@ -277,19 +277,23 @@ public class AntimicrobialResistanceService {
     @Transactional
     public Report report(Principal p, String period) {
         gate.require(p, "AMR_REPORT", READ);
+        return com.opeshealth.medisentria.foundation.KeptFigures.read(p, "resistance" + "|" + period, () -> count(p, period));
+    }
+    private Report count(Principal p, String period) {
         String per = period == null || period.isBlank() ? YearMonth.now().toString() : Check.match(period, PERIOD, "period");
         UUID t = p.scope().tenantId();
-        List<ObservationView> all = db.query(SELECT + "where o.tenant_id=? and o.period=?", MAP, t, per).stream().map(r -> view(p, r, false)).toList();
-        long q = all.stream().filter(o -> o.state().equals("QUARANTINED")).count(), pend = all.stream().filter(o -> o.state().equals("RECEIVED")).count();
-        long val = all.stream().filter(o -> o.state().equals("VALIDATED")).count(), rej = all.stream().filter(o -> o.state().equals("REJECTED")).count();
-        long dup = all.stream().filter(ObservationView::duplicate).count(), counted = all.stream().filter(ObservationView::counted).count();
-        long den = all.size() - rej;
+        // Counted by the database in one statement: a month can hold far more results than may be read one by one. The states are the ones view() derives.
+        long[] n = db.queryForObject("select count(*),count(*) filter (where st is null and q is not null),count(*) filter (where st is null and q is null),count(*) filter (where st='VALIDATED'),count(*) filter (where st='REJECTED'),"
+            + "count(*) filter (where st='VALIDATED' and eff and dup),count(*) filter (where st='VALIDATED' and eff and not dup) from (select e.state as st,o.quarantine_reason as q,case when e.state='VALIDATED' then " + labEffective("o") + " end as eff,"
+            + "case when e.state='VALIDATED' then " + DUP + " end as dup from amr_observation o left join amr_observation_event e on e.tenant_id=o.tenant_id and e.observation_id=o.observation_id where o.tenant_id=? and o.period=?) x",
+            (rs, i) -> new long[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6), rs.getLong(7) }, t, per);
+        long q = n[1], pend = n[2], val = n[3], rej = n[4], dup = n[5], counted = n[6], den = n[0] - rej;
         BigDecimal pct = den == 0 ? null : BigDecimal.valueOf(100L * val).divide(BigDecimal.valueOf(den), 1, RoundingMode.HALF_UP);
         List<AggregateView> approved = new ArrayList<>(); long awaiting = 0;
         for (UUID id : db.queryForList("select aggregate_id from amr_aggregate where tenant_id=? and period=? order by created_at desc", UUID.class, t, per)) {
             AggregateView a = aggregate(p, id, true);
             if (a.state().equals("APPROVED")) approved.add(a); else if (a.state().equals("SUBMITTED")) awaiting++;
         }
-        return new Report(per, new Completeness(all.size(), q, pend, val, rej, dup, counted, pct), approved, awaiting, NOTE);
+        return new Report(per, new Completeness(n[0], q, pend, val, rej, dup, counted, pct), approved, awaiting, NOTE);
     }
 }

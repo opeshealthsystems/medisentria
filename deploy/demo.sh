@@ -57,14 +57,24 @@ access() { # yes or no; the web server alone starts again
 }
 
 # The first data quality check, run by an invented data steward through the normal address, so its record and its result are real. Once only; the demonstration works without it.
+signin() { # a token for one of the invented people
+  local port url base key verifier challenge grant; port="$(of HTTPS_PORT)"; url="$(of DEMO_URL)"; base="https://localhost:$port"; key="$(link)"; key="${key##*/}"
+  verifier="$(openssl rand -hex 32)"; challenge="$(printf %s "$verifier" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
+  grant="$(curl -sk -H "Cookie: demo_access=$key" -o /dev/null -w '%{redirect_url}' --data-urlencode "user=$1" --data-urlencode "redirect_uri=$url/auth/callback" --data-urlencode "code_challenge=$challenge" "$base/synthetic/authorize" | sed -n 's/.*[?&]code=\([^&]*\).*/\1/p')"
+  curl -sk -H "Cookie: demo_access=$key" -d grant_type=authorization_code -d client_id=medisentria-web --data-urlencode "code=$grant" --data-urlencode "redirect_uri=$url/auth/callback" -d "code_verifier=$verifier" "$base/synthetic/token" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'
+}
+ask() { local token="$1" path="$2" key; shift 2; key="$(link)"; curl -sk -m 300 -H "Cookie: demo_access=${key##*/}" -H "Authorization: Bearer $token" -o /dev/null -w '%{http_code}' "$@" "https://localhost:$(of HTTPS_PORT)/api/v1/$path"; }
 first_check() {
   [ ! -e "$data/checked" ] || return 0
-  local port url base key verifier challenge grant token code; port="$(of HTTPS_PORT)"; url="$(of DEMO_URL)"; base="https://localhost:$port"; key="$(link)"; key="${key##*/}"
-  verifier="$(openssl rand -hex 32)"; challenge="$(printf %s "$verifier" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')"
-  grant="$(curl -sk -H "Cookie: demo_access=$key" -o /dev/null -w '%{redirect_url}' --data-urlencode user=dqsteward.synthetic --data-urlencode "redirect_uri=$url/auth/callback" --data-urlencode "code_challenge=$challenge" "$base/synthetic/authorize" | sed -n 's/.*[?&]code=\([^&]*\).*/\1/p')"
-  token="$(curl -sk -H "Cookie: demo_access=$key" -d grant_type=authorization_code -d client_id=medisentria-web --data-urlencode "code=$grant" --data-urlencode "redirect_uri=$url/auth/callback" -d "code_verifier=$verifier" "$base/synthetic/token" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')"
-  code="$(curl -sk -H "Cookie: demo_access=$key" -H "Authorization: Bearer $token" -X POST -o /dev/null -w '%{http_code}' "$base/api/v1/reports/data-quality/detections")"
+  local code; code="$(ask "$(signin dqsteward.synthetic)" reports/data-quality/detections -X POST)"
   case "$code" in 2*) touch "$data/checked" ;; *) echo "WARNING: the first data quality check did not run ($code); those figures stay empty until somebody runs it" >&2 ;; esac
+}
+# The national totals are counted now, so that the first visitor does not wait for them.
+count_ahead() {
+  local who page token pages
+  [ "${DEMO_FIGURES_KEEP_SECONDS:-1}" != 0 ] || return 0
+  pages="dashboard/figures dashboard/explore dashboard/region dashboard/district surveillance/episode-report surveillance/sources $(grep -oE "path: '/[^']+'" ../apps/web/src/pages/homeCards.ts | sed "s/path: '.\(.*\)'/\1/" | tr '\n' ' ')"
+  for who in grace.ekani samuel.ondoa esther.nkeng ruth.manga; do token="$(signin "$who")"; for page in $pages; do ask "$token" "$page" >/dev/null || true; sleep 0.1; done; done # gently: visitors share the limit on requests
 }
 
 start() {
@@ -114,6 +124,7 @@ EOF
         if renew; then schedule; else echo "WARNING: no certificate was obtained: does the address point to this server and is port 80 open? Run 'deploy/demo.sh renew' afterwards" >&2; fi
       fi
       first_check
+      count_ahead
       echo "Demonstration is running. Access link (share only with people you invite):"; link; return
     fi
     sleep 2

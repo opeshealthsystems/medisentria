@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Async, Field, Form, Notice, Pager, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
+import { Async, Field, FilterBar, Form, Notice, Pager, Section, StatusBadge, Table, useAction, useRequestKey, when } from '../components/ui';
 import { usePagedList } from '../components/usePagedList';
 import type { Key } from '../i18n';
 import { label, STATE_LABELS } from '../labels';
 import { paths } from '../routes';
 import { useSession } from '../session';
+import { When } from '../components/SurvBoard';
 import { conditionText } from '../format';
+import { Entry } from '../components/AreaBoard';
+import { codeText } from '../names';
 
 interface Alert { alertId: string; kind: string; districtCode: string; districtName: string; signalId: string; signalRef: string; sector: string; signalType: string; observedAt: string; humanSignalId: string | null; humanSignalRef: string | null;
   conditionCode: string | null; humanCases: { value: number | null; status: string } | null; windowDays: number; createdAt: string; state: string; reasonCode: string | null }
@@ -23,7 +26,7 @@ const tone = (s: string) => (s === 'OPEN' ? 'danger' : s === 'INVESTIGATING' ? '
 export function OneHealthAlerts() {
   const { t, lang, can } = useSession();
   const [state, setState] = useState('OPEN');
-  const list = usePagedList<Alert>(`${V}/alerts?state=${state}`);
+  const list = usePagedList<Alert>(`${V}/alerts?state=${state}`, 10);
   const step = useAction();
   const [open, setOpen] = useState<Alert | null>(null);
   const [f, setF] = useState({ decision: 'INVESTIGATE', reasonCode: '' });
@@ -34,11 +37,10 @@ export function OneHealthAlerts() {
     : <>{t('ohaCases', { condition: conditionText(a.conditionCode, lang) })} {a.humanCases?.status === 'OK' ? t('ohaAbout', { n: String(a.humanCases.value) }) : t('ohaFew')}</>);
   return (
     <Section title={t('ohaTitle')}>
-      <p className="muted">{t('ohaHelp')}</p>
-      <Field label={t('ohaShow')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setOpen(null); }}>{STATES.map((s) => <option key={s} value={s}>{t(`ohas.${s}` as Key)}</option>)}</select>}</Field>
+      <FilterBar><Field label={t('ohaShow')}>{(id) => <select id={id} value={state} onChange={(e) => { setState(e.target.value); setOpen(null); }}>{STATES.map((s) => <option key={s} value={s}>{t(`ohas.${s}` as Key)}</option>)}</select>}</Field></FilterBar>
       <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('ohaNone')}</p> : (
         <Table paged caption={t('ohaTitle')} head={[t('ohaDistrict'), t('ohaWarning'), t('ohaPeople'), t('ohaRaised'), t('status'), t('actions')]}
-          rows={rows.map((a) => [`${a.districtName} (${a.districtCode})`, <span key="w">{t(`ohsec.${a.sector}` as Key)}: {a.signalType} {signal(a.signalId, a.signalRef)}, {when(a.observedAt, lang)}</span>, <span key="p">{people(a)}</span>, when(a.createdAt, lang),
+          rows={rows.map((a) => [<span key="d" title={a.districtCode}>{a.districtName}</span>, <span key="w">{t(`ohsec.${a.sector}` as Key)}: {codeText(a.signalType, lang)} {signal(a.signalId, a.signalRef)}, {when(a.observedAt, lang)}</span>, <span key="p">{people(a)}</span>, <When key="w21" at={a.createdAt} />,
             <StatusBadge key="s" text={t(`ohas.${a.state}` as Key)} tone={tone(a.state)} />,
             can('surveillance.one-health.alerts.decide') && a.state !== 'CLOSED' ? <button key="a" type="button" className="btn small" onClick={() => pick(a)}>{t('ohaHandle')}</button> : a.reasonCode ?? ''])} />)}</Async>
       <Pager list={list} count={list.data?.length ?? 0} />
@@ -52,6 +54,7 @@ export function OneHealthAlerts() {
           </Form>
         </div>)}
       {step.status}
+      <p className="muted">{t('ohaHelp')}</p>
     </Section>
   );
 }
@@ -69,10 +72,20 @@ export function OneHealthRules() {
   const act = async (id: string, decision: string) => { const r = await decide.run(() => api<Rule>('POST', `${V}/alert-rules/${encodeURIComponent(id)}/decision`, { decision, approvalRef: approval })); if (r) list.reload(); };
   const mayDecide = can('surveillance.cases.policies.decide');
   return (
+    <>
     <Section title={t('ohrTitle')}>
+      {mayDecide && (list.data ?? []).some((r) => r.state === 'PROPOSED' || r.state === 'APPROVED') && <Field label={t('ohrApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
+      <Async load={list}>{(rows) => (
+        <Table paged caption={t('ohrTitle')} head={[t('ohrType'), t('ohrCondition'), t('ohrDays'), t('ohrCases'), t('status'), t('actions')]}
+          rows={rows.map((r) => [`${t(`ohsec.${r.sector}` as Key)}: ${codeText(r.signalType, lang)}`, <span key="c" title={`${r.codeSystem} ${r.codeVersion}`}>{conditionText(r.conditionCode, lang)}</span>, String(r.windowDays), String(r.minCases), r.state === 'ENDED' ? t('lnkEnded') : label(STATE_LABELS, r.state, lang),
+            mayDecide && r.state === 'PROPOSED' ? <span key="a" className="row-actions"><button type="button" className="btn small" disabled={!approval || decide.busy} onClick={() => act(r.ruleId, 'APPROVE')}>{t('ohrApprove')}</button>
+              <button type="button" className="btn small" disabled={!approval || decide.busy} onClick={() => act(r.ruleId, 'REJECT')}>{t('ohrReject')}</button></span>
+              : mayDecide && r.state === 'APPROVED' ? <button key="e" type="button" className="btn small" disabled={!approval || decide.busy} onClick={() => act(r.ruleId, 'END')}>{t('ohrEnd')}</button> : ''])} />)}</Async>
+      <Pager list={list} count={list.data?.length ?? 0} />
+      {decide.status}
       <p className="muted">{t('ohrHelp')}</p>
-      {can('surveillance.cases.policies.propose') && (
-        <Form busy={propose.busy} submitLabel={t('ohrPropose')} onSubmit={submit}>
+    </Section>
+    {can('surveillance.cases.policies.propose') && <Entry title={t('sv.newAlertRule')}><Form busy={propose.busy} submitLabel={t('ohrPropose')} onSubmit={submit}>
           <Field label={t('ohrSector')}>{(id) => <select id={id} value={f.sector} onChange={set('sector')}>{['ANIMAL', 'PLANT', 'ENVIRONMENT'].map((s) => <option key={s} value={s}>{t(`ohsec.${s}` as Key)}</option>)}</select>}</Field>
           <Field label={t('ohrType')}>{(id) => <input id={id} value={f.signalType} onChange={set('signalType')} required pattern={CODE} placeholder="LIVESTOCK_DIE_OFF" />}</Field>
           <Field label={t('ohrCondition')}>{(id) => <input id={id} value={f.conditionCode} onChange={set('conditionCode')} required />}</Field>
@@ -81,17 +94,7 @@ export function OneHealthRules() {
           <Field label={t('ohrDays')}>{(id) => <input id={id} type="number" min={1} max={60} value={f.windowDays} onChange={set('windowDays')} required />}</Field>
           <Field label={t('ohrCases')}>{(id) => <input id={id} type="number" min={1} max={1000} value={f.minCases} onChange={set('minCases')} required />}</Field>
           <Field label={t('ohrBasis')}>{(id) => <input id={id} value={f.basisRef} onChange={set('basisRef')} required pattern={REF} />}</Field>
-        </Form>)}
-      {propose.status}
-      {mayDecide && <Field label={t('ohrApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
-      <Async load={list}>{(rows) => (
-        <Table paged caption={t('ohrTitle')} head={[t('ohrType'), t('ohrCondition'), t('ohrDays'), t('ohrCases'), t('status'), t('actions')]}
-          rows={rows.map((r) => [`${t(`ohsec.${r.sector}` as Key)}: ${r.signalType}`, `${r.conditionCode} (${r.codeSystem} ${r.codeVersion})`, String(r.windowDays), String(r.minCases), r.state === 'ENDED' ? t('lnkEnded') : label(STATE_LABELS, r.state, lang),
-            mayDecide && r.state === 'PROPOSED' ? <span key="a" className="row-actions"><button type="button" className="btn small" disabled={!approval || decide.busy} onClick={() => act(r.ruleId, 'APPROVE')}>{t('ohrApprove')}</button>
-              <button type="button" className="btn small" disabled={!approval || decide.busy} onClick={() => act(r.ruleId, 'REJECT')}>{t('ohrReject')}</button></span>
-              : mayDecide && r.state === 'APPROVED' ? <button key="e" type="button" className="btn small" disabled={!approval || decide.busy} onClick={() => act(r.ruleId, 'END')}>{t('ohrEnd')}</button> : ''])} />)}</Async>
-      <Pager list={list} count={list.data?.length ?? 0} />
-      {decide.status}
-    </Section>
+        </Form>{propose.status}</Entry>}
+    </>
   );
 }

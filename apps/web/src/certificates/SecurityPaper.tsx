@@ -47,7 +47,7 @@ function squares(code: string): Shape[] {
 }
 /** The four watermark squares of one vaccine: emblem, DNA, germ, letters. */
 export function UvSquares({ code, lang }: { code: string; lang: string }) {
-  return <svg className="cert-uv" role="img" aria-label={`${certText(lang, 'c.squares')}: ${name(code, lang)}`} viewBox="0 0 460 120"><rect width="460" height="120" fill={NIGHT} />{squares(code).map((shape, i) => <Square key={i} x={10 + i * 113.33} y={10} size={100} shape={shape} />)}</svg>;
+  return <svg className="cert-uv" role="img" aria-label={`${certText(lang, 'c.squares')}${lang === 'fr' ? ' : ' : ': '}${name(code, lang)}`} viewBox="0 0 460 120"><rect width="460" height="120" fill={NIGHT} />{squares(code).map((shape, i) => <Square key={i} x={10 + i * 113.33} y={10} size={100} shape={shape} />)}</svg>;
 }
 
 /** The whole page under a UV lamp. The seal and the squares sit where they are on the certificate. */
@@ -56,7 +56,7 @@ export function UvPreview({ code, lang }: { code: string; lang: string }) {
   const threads = Array.from({ length: 90 }, (_, i) => { const x = (i * 271) % 1100, y = (i * 173) % 780, a = i * 1.7; return { x, y, d: `M${x} ${y}l${(26 * Math.cos(a)).toFixed(1)} ${(26 * Math.sin(a)).toFixed(1)}` }; })
     .filter(({ x, y }) => x > 30 && y > 30 && !(x < 190) && !(x > 240 && x < 840 && y > 100 && y < 560) && !(y > 520)).map((q) => q.d); // clear of the pictures
   return (
-    <div className="cert-uvpage" role="img" aria-label={`${certText(lang, 'c.uv')}: ${name(code, lang)}`}>
+    <div className="cert-uvpage" role="img" aria-label={`${certText(lang, 'c.uv')}${lang === 'fr' ? ' : ' : ': '}${name(code, lang)}`}>
       <svg className="cert-uv" aria-hidden="true" focusable="false" viewBox={`0 0 ${A4.w} ${A4.h}`}>
         <rect width={A4.w} height={A4.h} fill={NIGHT} /><g fill="none" stroke={GREEN} strokeWidth="1.1"><g transform="translate(53 53)"><path d={s.sides} /><path d={s.rungs} opacity=".6" /></g><path d={threads.filter((_, i) => i % 2).join('')} strokeWidth="2" /></g>
         <path d={threads.filter((_, i) => !(i % 2)).join('')} stroke={RED} strokeWidth="2" />

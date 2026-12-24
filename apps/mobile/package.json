@@ -1,0 +1,35 @@
+{
+  "name": "medisentria-mobile",
+  "private": true,
+  "version": "0.1.0",
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --experimental-strip-types src/*.test.ts",
+    "web": "expo export --platform web",
+    "e2e": "node ../web/node_modules/@playwright/test/cli.js test -c e2e/playwright.config.mjs"
+  },
+  "dependencies": {
+    "@expo-google-fonts/inter": "^0.4.3",
+    "@expo-google-fonts/jetbrains-mono": "^0.4.1",
+    "@expo-google-fonts/newsreader": "^0.4.1",
+    "@types/react": "~19.3.0",
+    "expo": "^58.1.5",
+    "expo-build-properties": "~58.0.12",
+    "expo-crypto": "~58.0.9",
+    "expo-font": "~58.0.12",
+    "expo-secure-store": "~58.0.4",
+    "expo-splash-screen": "~58.0.16",
+    "expo-sqlite": "~58.0.20",
+    "expo-status-bar": "~58.0.6",
+    "lucide-react-native": "^1.96.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-svg": "15.16.0",
+    "react-native-web": "^0.21.4",
+    "typescript": "~6.0.3"
+  }
+}

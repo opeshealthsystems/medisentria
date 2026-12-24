@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { api, ApiError, decodeSubject, getToken, onSessionExpired, setToken } from './api';
 import { endProviderSession, oidcConfigured } from './oidc';
 import { SIGN_IN_PATH } from './routes';
+import { getConfig } from './runtimeConfig';
+import { addressLang } from './seo/address';
 import { clearUnsaved } from './hooks/unsavedRegistry';
 import { translate, type Key, type Lang } from './i18n';
 import { DEFAULT_PROFILE, loadProfile, type CountryProfile } from './profile';
@@ -25,7 +27,8 @@ export const useSession = (): Session => {
 };
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(() => (localStorage.getItem('medisentria.lang') === 'fr' ? 'fr' : 'en'));
+  // On the public website the address decides the language; everywhere else it is the person's own choice.
+  const [lang, setLangState] = useState<Lang>(() => (getConfig().demoUrl ? addressLang(window.location.pathname) : localStorage.getItem('medisentria.lang') === 'fr' ? 'fr' : 'en'));
   const [token, setTokenState] = useState<string | null>(getToken());
   const [roles, setRoles] = useState<string[]>([]);
   const [capabilities, setCapabilities] = useState<string[]>([]);

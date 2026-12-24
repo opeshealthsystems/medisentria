@@ -9,6 +9,7 @@ import { activeArea, LAST_ROUTE_KEY, matchPath, paths, sidebar, type AreaDef } f
 import { useSession } from '../../session';
 import { label, ROLE_LABELS } from '../../labels';
 import type { Key } from '../../i18n';
+import { PoweredBy } from '../PoweredBy';
 import { Icon } from '../icons';
 import { SealMark } from './Seal';
 import './pattern.css';
@@ -232,6 +233,7 @@ export function PatternShell() {
         {!online && <div className="mc-banner mc-banner--warning" role="status" style={{ marginBottom: 16 }}>{t('mwOffline')}</div>}
         <UnsavedChangesGuard />
         <Ctx.Provider value={ctx}><PageBoundary key={location.pathname} title={t('pageCrashedTitle')} message={t('pageCrashed')} retry={t('retry')}><Outlet context={ctx} /></PageBoundary></Ctx.Provider>
+        <footer className="mc-foot"><PoweredBy /></footer>
       </main>
     </div>
   );

@@ -42,7 +42,7 @@ const W = {
 export type Word = keyof typeof W;
 export const words = (lang: Lang) => (k: Word, v: Record<string, string | number> = {}): string => Object.entries(v).reduce((s, [a, b]) => s.replace(`{${a}}`, String(b)), W[k][lang === 'fr' ? 1 : 0] as string);
 
-const V: Record<string, [string, string]> = { YF: ['Yellow fever', 'Fièvre jaune'], OCV: ['Cholera', 'Choléra'], PENTA: ['Five-in-one vaccine', 'Vaccin 5 en 1'], BCG: ['Tuberculosis (BCG)', 'Tuberculose (BCG)'], OPV: ['Polio', 'Polio'], IPV: ['Polio (injection)', 'Polio (injection)'], MR: ['Measles and rubella', 'Rougeole et rubéole'], MEASLES: ['Measles', 'Rougeole'], ROTA: ['Rotavirus', 'Rotavirus'], PCV: ['Pneumonia', 'Pneumonie'], HPV: ['HPV', 'HPV'], MENA: ['Meningitis', 'Méningite'], HEPB: ['Hepatitis B', 'Hépatite B'], TD: ['Tetanus and diphtheria', 'Tétanos et diphtérie'] };
+const V: Record<string, [string, string]> = { YF: ['Yellow fever', 'Fièvre jaune'], OCV: ['Cholera', 'Choléra'], PENTA: ['Five-in-one vaccine', 'Vaccin 5 en 1'], BCG: ['Tuberculosis (BCG)', 'Tuberculose (BCG)'], OPV: ['Polio', 'Polio'], IPV: ['Polio (injection)', 'Polio (injection)'], MR: ['Measles and rubella', 'Rougeole et rubéole'], MEASLES: ['Measles', 'Rougeole'], ROTA: ['Rotavirus', 'Rotavirus'], PCV: ['Pneumococcal disease', 'Pneumocoque'], HPV: ['HPV', 'HPV'], MENA: ['Meningitis', 'Méningite'], HEPB: ['Hepatitis B', 'Hépatite B'], TD: ['Tetanus and diphtheria', 'Tétanos et diphtérie'] };
 export const vaccine = (code: string, lang: Lang) => V[code]?.[lang === 'fr' ? 1 : 0] ?? code;
 /** Diseases by their international code, with general advice. */
 const C: Record<string, { n: [string, string]; tips: [string, string][] }> = {

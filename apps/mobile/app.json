@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "MEDISENTRIA Demo",
+    "slug": "medisentria",
+    "version": "0.1.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "platforms": ["android", "ios", "web"],
+    "ios": { "bundleIdentifier": "com.opeshealth.medisentria.demo", "supportsTablet": true },
+    "android": {
+      "package": "com.opeshealth.medisentria.demo",
+      "versionCode": 1,
+      "allowBackup": false,
+      "permissions": ["android.permission.INTERNET"],
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.VIBRATE", "android.permission.USE_BIOMETRIC", "android.permission.USE_FINGERPRINT"],
+      "adaptiveIcon": { "foregroundImage": "./assets/icon-foreground.png", "backgroundImage": "./assets/icon-background.png", "monochromeImage": "./assets/icon-monochrome.png", "backgroundColor": "#08202B" }
+    },
+    "plugins": [
+      ["expo-sqlite", { "useSQLCipher": true }],
+      ["expo-secure-store", { "configureAndroidBackup": true }],
+      ["expo-splash-screen", { "image": "./assets/splash.png", "imageWidth": 160, "backgroundColor": "#08202B" }],
+      ["expo-build-properties", { "android": { "enableMinifyInReleaseBuilds": true, "enableShrinkResourcesInReleaseBuilds": true, "usesCleartextTraffic": false } }]
+    ]
+  }
+}

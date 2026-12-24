@@ -85,6 +85,12 @@ for (const motion of ['no-preference', 'reduce'] as const) {
   });
 }
 
+test('an installation does not offer the demonstration app', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.locator('a[href$=".apk"], a[href$="#mobile-app"], #mobile-app')).toHaveCount(0);
+});
+
 test('keyboard: skip link is first, Sign in is reachable by Tab, and focus is visible', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Skip to main content' }).waitFor();
@@ -124,7 +130,7 @@ test('an ended session returns to sign-in with a plain session-ended message', a
 test('the sign-in page links back to the public site and to request access', async ({ page }) => {
   await page.goto('/sign-in');
   await expect(page.locator('main').getByRole('link', { name: /home|accueil/i }).first()).toBeVisible();
-  await expect(page.getByRole('link', { name: /request access|demander l.acc[eè]s/i }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /request access|demander un acc[eè]s/i }).first()).toBeVisible();
 });
 
 test('test-only token box is labelled as test only', async ({ page }) => {

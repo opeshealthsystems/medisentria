@@ -9,6 +9,9 @@ import { Landing as PublicLanding } from './pages/Landing';
 import { About } from './pages/About';
 import { WhatWeMonitor } from './pages/WhatWeMonitor';
 import { WhoItIsFor } from './pages/WhoItIsFor';
+import { ForCountries } from './pages/ForCountries';
+import { Licensing } from './pages/Licensing';
+import { Platform } from './pages/Platform';
 import { RequestAccess } from './pages/RequestAccess';
 import { RETURN_KEY } from './oidc';
 import { canonicalRedirect } from './redirects';
@@ -245,6 +248,9 @@ export function App() {
       <Route path={PUBLIC_PATHS.monitor} element={<WhatWeMonitor />} />
       <Route path={PUBLIC_PATHS.audience} element={<WhoItIsFor />} />
       <Route path={PUBLIC_PATHS.access} element={<RequestAccess />} />
+      <Route path={PUBLIC_PATHS.countries} element={<ForCountries />} />
+      <Route path={PUBLIC_PATHS.licensing} element={<Licensing />} />
+      <Route path={PUBLIC_PATHS.platform} element={<Platform />} />
       <Route path={PUBLIC_PATHS.certificates} element={<VaccineCertificates />} />
       <Route path={PUBLIC_PATHS.verify} element={<DemoOr><VerifyCertificate /></DemoOr>} />
       <Route path={`${CITIZEN_PATH}/*`} element={<DemoOr><Suspense fallback={null}><CitizenApp /></Suspense></DemoOr>} />

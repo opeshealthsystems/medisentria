@@ -6,11 +6,11 @@ import { SIGN_IN_PATH } from '../routes';
 import { usePub } from './PublicShell';
 
 /** The public pages' way in: sign-in, or on a website that only presents the platform (demoUrl set) the demonstration. */
-export function SignInLink({ className, arrow = false, children }: { className?: string; arrow?: boolean; children: ReactNode }): ReactElement {
+export function SignInLink({ className, arrow = false, demoLabel, children }: { className?: string; arrow?: boolean; /** Shorter wording for the demonstration, where space is tight. */ demoLabel?: string; children: ReactNode }): ReactElement {
   const p = usePub();
   const { demoUrl } = getConfig();
   const icon = arrow && <ArrowRight size={18} aria-hidden="true" focusable="false" />;
-  if (demoUrl) return <a className={className} href={demoUrl}>{p('pub.tryDemo')}{icon}</a>;
+  if (demoUrl) return <a className={className} href={demoUrl}>{demoLabel ?? p('pub.tryDemo')}{icon}</a>;
   return <Link className={className} to={SIGN_IN_PATH}>{children}{icon}</Link>;
 }
 

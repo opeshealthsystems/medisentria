@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { appendFileSync, mkdirSync } from 'node:fs';
+import { openForms } from './forms';
 
 // Browser-level evidence for rendering, routing, navigation and workflow wiring. The API is stubbed at the network layer,
 // so these tests do NOT prove authorisation or persistence: server permissions are proven by the Java integration tests in CI.
@@ -326,6 +327,7 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     await signIn(page);
     await sidebar(page).getByRole('link', { name: 'Team access' }).click();
     await expect(page).toHaveURL(/\/team-access$/);
+    await openForms(page);
     await page.getByLabel('Person (account ID)').fill('new.user');
     await page.getByLabel('Starts').fill('2026-01-01T00:00');
     await page.getByLabel('Ends').fill('2026-02-01T00:00');
@@ -349,6 +351,7 @@ test.describe('workflows (stubbed API: wiring only)', () => {
     });
     await signIn(page);
     await page.goto('/facilities');
+    await openForms(page);
     await page.getByLabel('Official facility code').fill('FAC-DEMO-1');
     await page.getByLabel('Licence reference').fill('LIC-1');
     await page.getByLabel('Licence expires').fill('2027-01-01');
@@ -655,6 +658,7 @@ test.describe('review findings', () => {
     } });
     await signIn(page);
     await page.goto('/team-access');
+    await openForms(page);
     await page.getByLabel('Person (account ID)').fill('new.user');
     await page.getByLabel('Starts').fill('2026-01-01T00:00');
     await page.getByLabel('Ends').fill('2026-02-01T00:00');
@@ -681,6 +685,7 @@ test.describe('review findings', () => {
       expect(dupes, p).toEqual([]);
     }
     await page.goto('/account-security');
+    await openForms(page);
     for (const label of ['Person (account ID)']) {
       const inputs = page.getByLabel(label);
       await expect(inputs.first()).toBeVisible(); // wait for the forms to load before counting them
@@ -1760,6 +1765,7 @@ test.describe('documents pages (stubbed API; real-API evidence is in the real-st
     await stub(page, ['documents.read', 'documents.report.read', 'documents.upload'], handlers);
     await signIn(page, '/sign-in');
     await page.goto('/documents');
+    await openForms(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Documents' })).toBeVisible();
     await expect(page.getByText('The scanner here is a test scanner').first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Upload to quarantine' })).toBeVisible();
@@ -1794,6 +1800,7 @@ test.describe('developer portal pages (stubbed API; real-API evidence is in the 
       '/api/v1/integrations/developer-portal/clients/[0-9a-f-]{36}$': (r: Route) => r.fulfill({ json: { ...client, facilityCode: 'SYN-001', facilityActive: false } }) });
     await signIn(page, '/sign-in');
     await page.goto('/integrations/developer-portal');
+    await openForms(page);
     await page.getByLabel('Client name').fill('Hospital system');
     await page.getByLabel('Health facility it sends for').fill('SYN-001');
     await page.getByLabel('sandbox.read').check();
@@ -1805,6 +1812,7 @@ test.describe('developer portal pages (stubbed API; real-API evidence is in the 
     await stub(page, ['integrations.developer-portal.read', 'integrations.developer-portal.report.read', 'integrations.developer-portal.register', 'integrations.developer-portal.decide'], handlers);
     await signIn(page, '/sign-in');
     await page.goto('/integrations/developer-portal');
+    await openForms(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Developer portal' })).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'sandbox.read' })).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'report.read' })).toHaveCount(0);
@@ -2699,7 +2707,7 @@ test.describe('languages and calendar pages (stubbed API; real-API evidence is i
     await signIn(page, '/sign-in');
     await page.goto('/administration/languages');
     await expect(page.getByRole('heading', { level: 1, name: 'Languages and calendar' })).toBeVisible();
-    await expect(page.getByRole('row', { name: /policy:cm-ui/ })).toBeVisible();
+    await expect(page.getByRole('row', { name: /Cm ui/ })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Draft a release' })).toHaveCount(0);
     await page.goto(`/administration/languages/records/${ID}`);
     await expect(page.getByText('Labels missing a language: nav.home')).toBeVisible();
@@ -2853,7 +2861,7 @@ test.describe('organisation tenancy pages (stubbed API; real-API evidence is in 
     await signIn(page, '/sign-in');
     await page.goto('/administration/organisations');
     await expect(page.getByRole('heading', { level: 1, name: 'Organisations' })).toBeVisible();
-    await expect(page.getByRole('row', { name: /org:stub-district/ }).getByText('Verified')).toBeVisible();
+    await expect(page.getByRole('row', { name: /Stub district/ }).getByText('Verified')).toBeVisible();
     await page.goto(`/administration/organisations/records/${ID}`);
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Record verification' })).toHaveCount(0);
@@ -3594,6 +3602,7 @@ test.describe('import centre (stubbed API; backend evidence is in ImportIntegrat
     await stub(page, ['administration.imports.read', 'administration.imports.upload'], handlers(batch));
     await signIn(page, '/sign-in');
     await page.goto('/imports');
+    await openForms(page);
     await expect(page.getByRole('heading', { level: 1, name: 'Imports' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Administrative areas' }).first()).toBeVisible();
     const dl = page.waitForEvent('download');
@@ -3749,7 +3758,7 @@ test.describe('filter bars on registry workspaces (stubbed API)', () => {
     await expect(releases).toContainText('2.77');
     await page.getByLabel('Status').selectOption('ACTIVE');
     await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
-    await expect.poll(() => seen.at(-1)).toBe('?status=ACTIVE');
+    await expect.poll(() => seen.at(-1)).toBe('?status=ACTIVE&limit=25');
     expect(new URL(page.url()).search).toBe('?status=ACTIVE');
     await page.reload();
     await expect(page.getByLabel('Status')).toHaveValue('ACTIVE');

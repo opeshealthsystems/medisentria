@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { RECORD, RUN, SHOTS, asUser, day, field, fill, localStamp, opensCleanly, path, press, closeAll } from './journey';
+import { RECORD, RUN, SHOTS, asUser, day, field, fill, localStamp, opensCleanly, openForms, path, press, closeAll } from './journey';
 
 // Administration and operations screens the earlier journeys never opened. Every record is created through the UI.
 const upper = RUN.toUpperCase();
@@ -141,7 +141,8 @@ test('consent: a privacy officer registers a purpose and a different reviewer ac
 test('account security: invite a person, open their record, suspend and reactivate', async ({ browser }) => {
   const person = `joiner-${RUN}.synthetic`;
   const admin = await asUser(browser, 'admin.synthetic', '/account-security');
-  const invite = admin.getByRole('region', { name: 'Invite a person' });
+  await openForms(admin);
+  const invite = admin.getByRole('region', { name: 'New invitation' });
   await invite.getByLabel('Person (account ID)', { exact: true }).fill(person);
   await invite.getByLabel('Invitation reference', { exact: true }).fill(`invite:${RUN}`);
   await invite.getByRole('button', { name: 'Invite a person' }).click();
@@ -158,6 +159,7 @@ test('settings: one administrator proposes a change, cannot approve it, and a se
   await expect(admin.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   const card = admin.locator('section.card').filter({ has: admin.getByRole('button', { name: 'Propose change' }) }).first();
   const title = await card.getByRole('heading', { level: 2 }).innerText();
+  await card.getByText('Change this value').click();
   const input = card.getByLabel('New value', { exact: true });
   const max = Number(await input.getAttribute('max'));
   await input.fill(String(max));
@@ -175,6 +177,7 @@ test('settings: one administrator proposes a change, cannot approve it, and a se
 
 test('imports: an officer uploads a file and a different person approves it', async ({ browser }) => {
   const officer = await asUser(browser, 'registrar.synthetic', '/imports');
+  await openForms(officer);
   await field(officer, 'Data set').selectOption('facilities');
   await officer.getByLabel('CSV file', { exact: true }).setInputFiles({ name: `facilities-${RUN}.csv`, mimeType: 'text/csv',
     buffer: Buffer.from(`official_code,licence_ref,licence_expiry,geography_code,representative_ref\nSYN-IMP-${upper},licence:imp,2031-12-31,SYN-POP-D1,rep:imp\n`) });

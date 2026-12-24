@@ -1,3 +1,4 @@
+import { openForms } from './forms';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import { AREAS } from '../src/routes';
 
@@ -25,7 +26,7 @@ const CASES: Case[] = [
     row: (i) => ({ grantId: uid(i), subject: `person-${i}@example.test`, role: 'auditor', resourceScope: 'tenant', purpose: 'audit_review', validFrom: '2026-01-01T00:00:00Z', validTo: '2027-01-01T00:00:00Z', requestedBy: 'r', state: 'APPROVED' }) },
   { name: 'cold chain lots', path: '/logistics/cold-chain', api: '/api/v1/logistics/cold-chain/lots', cell: (i) => `LOTREF${i}`,
     row: (i) => ({ lotId: uid(i), lotRef: `LOTREF${i}`, productRef: 'VAC', locationRef: 'store-1', sourceOwner: 'o' }) },
-  { name: 'exchange outbox', path: '/integrations/exchanges', api: '/api/v1/integrations/exchanges/outbound', cell: (i) => `mock:dest${i}`,
+  { name: 'exchange outbox', path: '/integrations/exchanges', api: '/api/v1/integrations/exchanges/outbound', cell: (i) => `Dest${i}`,
     row: (i) => ({ eventId: uid(i), destination: `mock:dest${i}`, purpose: 'p', contractVersion: 'v1', state: 'PENDING', attempts: 0, createdAt: '2026-01-02T11:00:00Z' }) },
   { name: 'developer portal clients', path: '/integrations/developer-portal', api: '/api/v1/integrations/developer-portal/clients', cell: (i) => `CLIENT${i}`,
     row: (i) => ({ clientId: uid(i), name: `CLIENT${i}`, environment: 'SANDBOX', contractVersion: 'v1', certFingerprint: null, rateLimitPerMinute: 60, scopes: ['reports.read'], state: 'ACTIVE', requestedBy: 'p', activeCredentials: 1, conformancePassed: true }) },
@@ -56,6 +57,8 @@ async function boot(page: Page, c: Case, opts: { failSecond?: boolean; lang?: 'f
   });
   await page.route((u) => u.pathname === c.api, (r: Route) => {
     const u = new URL(r.request().url());
+    // The page asks for its own number of rows; what this test proves is which cursor it asks for.
+    u.searchParams.delete('limit');
     urls.push(u.pathname + u.search);
     const from = Number(u.searchParams.get('cursor') ?? 0);
     if (opts.failSecond && from > 0 && !failed) { failed = true; return r.fulfill({ status: 503, json: {} }); }
@@ -169,6 +172,7 @@ test('a reload while later pages are open turns Show more off until the first pa
   await page.goto(exch.path);
   await page.getByRole('button', { name: 'Show more' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Showing 6 entries' })).toBeVisible();
+  await openForms(page);
   await page.getByLabel('Purpose', { exact: true }).fill('case_notification');
   await page.getByLabel('Content', { exact: true }).fill('{"case":"syn-1"}');
   await page.getByRole('button', { name: 'Queue message' }).click();

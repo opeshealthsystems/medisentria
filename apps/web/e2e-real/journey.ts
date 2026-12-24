@@ -25,7 +25,17 @@ export async function asUser(browser: Browser, user: string, to: string): Promis
 }
 
 export const field = (page: Page, label: string) => page.getByLabel(label, { exact: true });
-export const fill = async (page: Page, values: Record<string, string>) => { for (const [label, value] of Object.entries(values)) await field(page, label).fill(value); };
+/** Data-entry forms wait folded below the lists: opens every one on the page. */
+export async function openForms(page: Page) {
+  await page.locator('.entry-toggle').first().waitFor();
+  await page.locator('.entry-toggle[aria-expanded="false"]').evaluateAll((all) => all.forEach((b) => (b as HTMLElement).click()));
+}
+export const fill = async (page: Page, values: Record<string, string>) => {
+  const first = field(page, Object.keys(values)[0]).first();
+  await first.waitFor({ state: 'attached' });
+  if (!(await first.isVisible())) await openForms(page);
+  for (const [label, value] of Object.entries(values)) await field(page, label).fill(value);
+};
 export const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 export const RECORD = /\/records\/[^/]+$/;
 export const path = (page: Page) => new URL(page.url()).pathname;

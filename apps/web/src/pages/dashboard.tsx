@@ -49,7 +49,7 @@ function Figures({ figures }: { figures: Figure[] }) {
 function FigureTiles({ figures }: { figures: Figure[] }) {
   const { t, lang } = useSession();
   return (
-    <ul className="dash-headline" aria-label={t('dashFigures')}>
+    <ul className="dash-headline dash-headline--five" aria-label={t('dashFigures')}>
       {figures.map((f) => {
         const ok = f.status === 'OK' && f.value !== null;
         const act = f.key === 'SURVEILLANCE_NOTIFICATIONS_OVERDUE';
@@ -60,7 +60,7 @@ function FigureTiles({ figures }: { figures: Figure[] }) {
   );
 }
 
-/** What every aggregate on this page covers: scope, period, freshness and completeness (missing is never shown as zero). */
+/** What every aggregate on this page covers: scope, period and freshness. */
 function MetaStrip({ d }: { d: Dash }) {
   const { t, lang } = useSession();
   const allFresh = (d.feeds ?? []).every((f) => f.freshness === 'FRESH');
@@ -69,7 +69,6 @@ function MetaStrip({ d }: { d: Dash }) {
       <div><dt>{t('dashMetaScope')}</dt><dd>{t('dashMetaScopeValue', { n: String(d.smallCellThreshold) })}</dd></div>
       <div><dt>{t('dashMetaPeriod')}</dt><dd>{t('dashMetaPeriodValue')} · {when(d.generatedAt, lang)}</dd></div>
       <div><dt>{t('dashMetaFresh')}</dt><dd>{allFresh ? t('dashMetaFreshAll') : t('dashMetaFreshSome')}</dd></div>
-      <div><dt>{t('dashMetaComplete')}</dt><dd>{t('dashMetaCompleteValue')}</dd></div>
     </dl>
   );
 }

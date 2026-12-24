@@ -35,8 +35,8 @@ const P = '/reports/programme-definitions';
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const sTone = (s: string) => (s === 'ACTIVE' ? 'success' : s === 'RETIRED' ? 'neutral' : s === 'DRAFT' ? 'info' : 'warning') as 'success' | 'neutral' | 'info' | 'warning';
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`pks.${s}` as Key)} tone={sTone(s)} />; }
-/** "yellow-fever" as "Yellow fever". */
-const programme = (ref: string) => (/^[a-z][a-z-]*$/.test(ref) ? ref[0].toUpperCase() + ref.slice(1).replaceAll('-', ' ') : ref);
+/** "yellow-fever" as "Yellow fever", "hiv" as "HIV". */
+const programme = (ref: string) => (/^[a-z][a-z-]*$/.test(ref) ? ref.length <= 3 ? ref.toUpperCase() : ref[0].toUpperCase() + ref.slice(1).replaceAll('-', ' ') : ref);
 const yn = (v: boolean | null, t: (k: Key) => string) => (v === null ? '—' : v ? t('pkYes') : t('pkNo'));
 
 const STEPS = ['DRAFT', 'FIXTURES_PASSED', 'CLINICALLY_SIGNED', 'AUTHORITY_APPROVED', 'ACTIVE', 'RETIRED'] as const;

@@ -1,4 +1,4 @@
--- Invented reports and analyses for the demonstration, loaded after demo-boards.sql: monthly facility reports, data-quality issues, indicators, official reports, exports, maps, forecasts,
+-- Invented reports and analyses for the demonstration, loaded beside demo-boards.sql, in any order: monthly facility reports, data-quality issues, indicators, official reports, exports, maps, forecasts,
 -- studies, programme definitions and dashboard snapshots. No real place, person or event. Two-person rules still hold: what "demo" prepared, "demo-checker" decided.
 \set ON_ERROR_STOP on
 
@@ -142,13 +142,23 @@ end $$;
 do $$
 declare t uuid := '11111111-1111-4111-8111-111111111111'; geo uuid := '44444444-4444-4444-8444-444444444441'; pop uuid; s uuid; q int; from_day date; to_day date; lvl text; auth text; eff date; v uuid; y int := extract(year from now())::int; a record;
 begin
-  select version_id into pop from pop_version where tenant_id=t and source='Invented demonstration estimate';
+  for q in 1..3 loop -- the two years before, and next year as a projection that waits for a decision
+    v := gen_random_uuid();
+    insert into pop_version(tenant_id,version_id,reference_year,kind,source,method,projection_method,confidence_level,content_hash,line_count,created_by,created_at) values (t,v,case when q = 3 then y + 1 else y - q end,case when q = 3 then 'PROJECTION' else 'ESTIMATE' end,
+      case when q = 3 then 'Invented projection' else 'Invented estimate ' || (y - q) end,'Invented counts for the demonstration',case when q = 3 then 'Growth of 2.6 percent a year, invented' end,95,repeat('d',63) || q,10,'demo',now() - make_interval(days => 400 - q * 100));
+    if q = 1 then pop := v; end if; -- last year's estimate is the population the maps divide by
+    for a in select area_code,band as age_band,people as population from (values ('SYN-DASH-R1','all',61200),('SYN-DASH-R2','all',24600),('SYN-DASH-D1','all',38900),('SYN-DASH-D2','all',22300),('SYN-DASH-D3','all',24600),('SYN-DASH-R1','0-4',1040),('SYN-DASH-R2','0-4',335),('SYN-DASH-D1','0-4',690),('SYN-DASH-D2','0-4',350),('SYN-DASH-D3','0-4',335)) as p(area_code,band,people) loop
+      insert into pop_line(tenant_id,version_id,area_code,age_band,sex,population,ci_lower,ci_upper) values (t,v,a.area_code,a.age_band,'all',round(a.population * power(1.026,case when q = 3 then 1 else -q end)),round(a.population * 0.9),round(a.population * 1.1));
+    end loop;
+    insert into pop_version_geography(tenant_id,version_id,geography_version_id) values (t,v,geo);
+    if q < 3 then insert into pop_event(tenant_id,version_id,state,approval_ref,actor) values (t,v,'APPROVED','demo:approval','demo-checker'); end if;
+  end loop;
   select authority_ref,effective_from into auth,eff from geography_version where tenant_id=t and version_id=geo;
   for q in 0..3 loop
     foreach lvl in array array['DISTRICT','REGION'] loop
       s := gen_random_uuid(); from_day := (date_trunc('month', now()) - make_interval(months => 3 * q + 3))::date; to_day := (from_day + interval '3 months')::date - 1;
       insert into map_snapshot(tenant_id,snapshot_id,geography_version_id,geography_authority_ref,geography_effective_from,area_level,indicator_ref,condition_code,period_start,period_end,population_year,small_count_threshold,definition_hash,unmapped_signals,source_watermark,created_by,created_at)
-        values (t,s,geo,auth,eff,lvl,'CASE_SIGNALS_CLASSIFIED','B50',from_day,to_day,y,5,repeat('b',64),0,least(to_day + interval '20 hours',now()),'demo',now() - make_interval(days => q * 90 + 2,hours => case when lvl = 'REGION' then 3 else 1 end));
+        values (t,s,geo,auth,eff,lvl,'CASE_SIGNALS_CLASSIFIED','B50',from_day,to_day,y - 1,5,repeat('b',64),0,least(to_day + interval '20 hours',now()),'demo',now() - make_interval(days => q * 90 + 2,hours => case when lvl = 'REGION' then 3 else 1 end));
       insert into map_cell(tenant_id,snapshot_id,area_code,area_name,numerator,denominator,denominator_ref,rate_per_100k,reporting_facilities,status)
         select t,s,z.code,z.name,case when z.n >= 5 then z.n end,z.people,case when z.people is not null then pop end,case when z.n >= 5 and z.people is not null then round(z.n * 100000.0 / z.people,2) end,z.centres,
           case when z.n is null then 'NOT_AVAILABLE' when z.n < 5 then 'SUPPRESSED' when z.people is null then 'UNDEFINED' else 'OK' end
@@ -163,16 +173,6 @@ begin
       if q > 0 or lvl = 'REGION' then insert into map_event(tenant_id,snapshot_id,state,reference,actor) values (t,s,'APPROVED','demo:approval','demo-checker'); end if;
       if q > 1 then insert into map_event(tenant_id,snapshot_id,state,reference,actor) values (t,s,'EXPORTED','demo:health-authority','demo'); end if;
     end loop;
-  end loop;
-  for q in 1..3 loop -- the two years before, and next year as a projection that waits for a decision
-    v := gen_random_uuid();
-    insert into pop_version(tenant_id,version_id,reference_year,kind,source,method,projection_method,confidence_level,content_hash,line_count,created_by,created_at) values (t,v,case when q = 3 then y + 1 else y - q end,case when q = 3 then 'PROJECTION' else 'ESTIMATE' end,
-      case when q = 3 then 'Invented projection' else 'Invented estimate ' || (y - q) end,'Invented counts for the demonstration',case when q = 3 then 'Growth of 2.6 percent a year, invented' end,95,repeat('d',63) || q,10,'demo',now() - make_interval(days => 400 - q * 100));
-    for a in select area_code,age_band,population from pop_line where tenant_id=t and version_id=pop loop
-      insert into pop_line(tenant_id,version_id,area_code,age_band,sex,population,ci_lower,ci_upper) values (t,v,a.area_code,a.age_band,'all',round(a.population * power(1.026,case when q = 3 then 1 else -q end)),round(a.population * 0.9),round(a.population * 1.1));
-    end loop;
-    insert into pop_version_geography(tenant_id,version_id,geography_version_id) values (t,v,geo);
-    if q < 3 then insert into pop_event(tenant_id,version_id,state,approval_ref,actor) values (t,v,'APPROVED','demo:approval','demo-checker'); end if;
   end loop;
 end $$;
 

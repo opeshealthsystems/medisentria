@@ -88,7 +88,7 @@ export function MapsWorkspace() {
       {map && <Section title={`${t('vizNewestMap')}: ${title(map, t, lang)}`}><AreaTiles cells={map.cells ?? []} /><p className="row-actions"><Link className="btn small" to={paths.record('analyticsMaps', map.snapshotId)}>{t('openRecord')}</Link></p></Section>}
       <Section title={t('mapList')}>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t('mapNone')}</p> : (
-          <Table paged caption={t('mapList')} head={[t('mapCondition'), t('mapLevel'), t('mapPeriod'), t('mapGeographyUsed'), t('status'), t('actions')]}
+          <Table paged caption={t('mapList')} head={[t('mwColCondition'), t('mapLevel'), t('mapPeriod'), t('mapGeographyUsed'), t('status'), t('actions')]}
             rows={rows.map((x) => [<strong key="c">{x.conditionCode ? conditionText(x.conditionCode, lang) : t('filterAll')}</strong>, t(`maplevel.${x.level}` as Key), dayRange(x.periodStart, x.periodEnd, lang), `${refText(x.geographyAuthorityRef)} · ${dayText(x.geographyEffectiveFrom, lang)}`, <State key="s" s={x.state} />,
               <Link key={x.snapshotId} className="btn small" to={paths.record('analyticsMaps', x.snapshotId)}>{t('openRecord')}</Link>])} />
         )}</Async><Pager list={list} count={list.data?.length ?? 0} />

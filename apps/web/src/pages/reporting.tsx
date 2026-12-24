@@ -12,7 +12,7 @@ import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
 import { AreaStrip, BarList, Charts, Entry, Facts, useAreaReport, type Bar } from '../components/AreaBoard';
-import { loc, monthText, recipientText, refText } from '../format';
+import { dateText, loc, monthText, recipientText, refText } from '../format';
 
 interface Element { indicatorKey: string; elementRef: string }
 interface Mapping { mappingId: string; versionLabel: string; recipientRef: string; state: string; proposedBy: string; elements: Element[] }
@@ -33,9 +33,10 @@ const isTest = (recipientRef?: string | null) => (recipientRef ?? '').startsWith
 const stateTone = (s: string) => (['ACCEPTED', 'APPROVED', 'VALIDATED'].includes(s) ? 'success' : ['VALIDATION_FAILED', 'SEND_FAILED', 'RECONCILIATION_ERROR', 'REJECTED'].includes(s) ? 'danger' : s === 'OUTCOME_UNKNOWN' ? 'warning' : ['SENT', 'PROPOSED'].includes(s) ? 'info' : toneOf(s));
 type Key = Parameters<ReturnType<typeof useSession>['t']>[0];
 const REPORT_STATES = ['DRAFT', 'VALIDATED', 'VALIDATION_FAILED', 'APPROVED', 'SEND_FAILED', 'SENT', 'OUTCOME_UNKNOWN', 'ACCEPTED', 'RECONCILIATION_ERROR'];
-function State({ state }: { state: string }) {
+/** report: the state of a report; a mapping or a code is only proposed, approved or rejected. */
+function State({ state, register = false }: { state: string; register?: boolean }) {
   const { t, lang } = useSession();
-  return <StatusBadge text={REPORT_STATES.includes(state) ? t(`grs.${state}` as Key) : label(STATE_LABELS, state, lang)} tone={stateTone(state)} />;
+  return <StatusBadge text={!register && REPORT_STATES.includes(state) ? t(`grs.${state}` as Key) : label(STATE_LABELS, state, lang)} tone={stateTone(state)} />;
 }
 
 const unitText = (ref: string, t: ReturnType<typeof useSession>['t']) => (ref === 'orgunit:national' ? t('grWhole') : refText(ref));
@@ -74,7 +75,7 @@ export function ReportsWorkspace() {
         <ListFilters filters={filters} statusLabel={t('grState')} statusText={(s) => t(`grs.${s}` as Key)} searchLabel={t('lfSearchReport')} dateHint={t('lfDatePrepared')} />
         <Async load={reports}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'grNone')}</p> : (
           <Table paged caption={t('grList')} head={[t('grPeriod'), t('grOrgUnit'), t('grRecipient'), t('grDue'), t('grVersionN'), t('grState'), t('actions')]}
-            rows={rows.map((r) => [<strong key="p">{monthText(r.period, lang)}</strong>, unitText(r.orgUnitRef, t), recipientText(r.recipientRef, lang), when(r.dueAt, lang), String(r.version), <span key="s" className="row-actions"><State state={r.state} />{r.partial && <StatusBadge text={t('grPartial')} tone="warning" />}</span>, <Link key={r.reportId} className="btn small" to={paths.record('reportsFacility', r.reportId)}>{t('openRecord')}</Link>])} />
+            rows={rows.map((r) => [<strong key="p">{monthText(r.period, lang)}</strong>, unitText(r.orgUnitRef, t), recipientText(r.recipientRef, lang), <span key="d" className="nowrap" title={when(r.dueAt, lang)}>{dateText(r.dueAt, lang)}</span>, String(r.version), <span key="s" className="row-actions"><State state={r.state} />{r.partial && <StatusBadge text={t('grPartial')} tone="warning" />}</span>, <Link key={r.reportId} className="btn small" to={paths.record('reportsFacility', r.reportId)}>{t('openRecord')}</Link>])} />
         )}</Async><Pager list={reports} count={reports.data?.length ?? 0} />
       </Section>
       {can('reports.facility.prepare') && (
@@ -118,7 +119,7 @@ function OrgUnitSection({ routes }: { routes: RouteInfo[] }) {
       {act.status}
       <Async load={units}>{(rows) => (
         <Table paged caption={t('grOuTitle')} head={[t('grOuKind'), t('grRecipient'), t('grOuExternal'), t('grVersionN'), t('status'), t('actions')]}
-          rows={rows.map((u) => [sourceText(u, t('grWhole')), recipientText(u.recipientRef, lang), u.externalOrgUnit, String(u.version), u.inForce ? <StatusBadge key="s" text={t('grOuInForce')} tone="success" /> : <State key="s" state={u.state} />,
+          rows={rows.map((u) => [sourceText(u, t('grWhole')), recipientText(u.recipientRef, lang), u.externalOrgUnit, String(u.version), u.inForce ? <StatusBadge key="s" text={t('grOuInForce')} tone="success" /> : <State key="s" state={u.state} register />,
             u.state === 'PROPOSED' && review ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || act.busy} onClick={() => decide(u.mapId, 'APPROVE')}>{t('approve')}</button>
               <button className="btn small" disabled={!approval || act.busy} onClick={() => decide(u.mapId, 'REJECT')}>{t('reject')}</button></span> : ''])} />
       )}</Async><Pager list={units} count={units.data?.length ?? 0} />
@@ -157,7 +158,7 @@ function MappingSection({ mappings, routes }: { mappings: PagedList<Mapping>; ro
       {can('reports.facility.mappings.decide') && (mappings.data ?? []).some((m) => m.state === 'PROPOSED') && <Field label={t('grantApproval')}>{(id) => <input id={id} value={approval} onChange={(e) => setApproval(e.target.value)} />}</Field>}
       <Async load={mappings}>{(rows) => (
         <Table paged caption={t('grMappings')} head={[t('grVersion'), t('grRecipient'), t('grLines'), t('status'), t('actions')]}
-          rows={rows.map((m) => [m.versionLabel, recipientText(m.recipientRef, lang), String((m.elements ?? []).length), <State key="s" state={m.state} />,
+          rows={rows.map((m) => [m.versionLabel, recipientText(m.recipientRef, lang), String((m.elements ?? []).length), <State key="s" state={m.state} register />,
             m.state === 'PROPOSED' && can('reports.facility.mappings.decide')
               ? <span key="a" className="row-actions"><button className="btn small" disabled={!approval || decide.busy} onClick={() => act(m.mappingId, 'APPROVE')}>{t('approve')}</button>
                 <button className="btn small" disabled={!approval || decide.busy} onClick={() => act(m.mappingId, 'REJECT')}>{t('reject')}</button></span> : ''])} />

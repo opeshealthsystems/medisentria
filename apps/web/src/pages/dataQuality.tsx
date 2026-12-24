@@ -12,7 +12,7 @@ import { ListFilters, useListFilters } from '../components/ListFilters';
 import { oneOf } from '../hooks/useUrlFilters';
 import { AreaStrip, BarList, Charts, Facts, useAreaReport } from '../components/AreaBoard';
 import { Trend, type TrendPoint } from '../components/Trend';
-import { dayText, monthText } from '../format';
+import { dateText, dayText, monthText } from '../format';
 
 interface Issue { issueId: string; ruleCode: string; sourceRef: string; severity: string; observed: string; state: string; owner: string | null; correctionRef: string | null; corrector: string | null; createdAt: string; facilityRef?: string | null; facilityName?: string | null; period?: string | null }
 interface Rep { unresolvedByRule: Record<string, number>; unresolvedBySeverity: Record<string, number>; resolved: number; detectedByMonth: Record<string, number> }
@@ -48,7 +48,7 @@ const RULE_FILTER = { rule: oneOf(RULES) };
 export function QualityWorkspace() {
   const { t, lang, can } = useSession();
   const filters = useListFilters(ISSUE_STATES, RULE_FILTER);
-  const list = usePagedList<Issue>(`${Q}/issues${filters.query}`, 25);
+  const list = usePagedList<Issue>(`${Q}/issues${filters.query}`, 15);
   const report = useAreaReport<Rep>('reportsDataQuality');
   const detect = useAction();
   const [found, setFound] = useState<string | null>(null);
@@ -64,8 +64,8 @@ export function QualityWorkspace() {
           <Field label={t('dqRule')}>{(id) => <select id={id} value={filters.v.rule ?? ''} onChange={(e) => filters.set({ rule: e.target.value })}><option value="">{t('filterAll')}</option>{RULES.map((r) => <option key={r} value={r}>{t(`dqr.${r}` as Key)}</option>)}</select>}</Field>
         </ListFilters>
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'dqNone')}</p> : (
-          <Table paged caption={t('dqIssues')} head={[t('dqRule'), t('perfFacility'), t('dqObserved'), t('dqSeverity'), t('dqDetected'), t('status'), t('actions')]}
-            rows={rows.map((i) => [<strong key="r">{t(`dqr.${i.ruleCode}` as Key)}</strong>, about(i, lang), seen(i, t, lang), <StatusBadge key="v" text={t(`dqv.${i.severity}` as Key)} tone={i.severity === 'HIGH' ? 'danger' : 'warning'} />, when(i.createdAt, lang), <State key="s" s={i.state} />, <Link key={i.issueId} className="btn small" to={paths.record('reportsDataQuality', i.issueId)}>{t('openRecord')}</Link>])} />
+          <Table paged caption={t('dqIssues')} head={[t('dqRule'), t('perfFacility'), t('perfPeriod'), t('dqObserved'), t('dqSeverity'), t('dqDetected'), t('status'), t('actions')]}
+            rows={rows.map((i) => [<strong key="r">{t(`dqr.${i.ruleCode}` as Key)}</strong>, i.facilityName ?? '—', <span key="m" className="nowrap">{i.period ? monthText(i.period, lang) : '—'}</span>, <span key="o" className="nowrap">{seen(i, t, lang)}</span>, <StatusBadge key="v" text={t(`dqv.${i.severity}` as Key)} tone={i.severity === 'HIGH' ? 'danger' : 'warning'} />, <span key="d" className="nowrap" title={when(i.createdAt, lang)}>{dateText(i.createdAt, lang)}</span>, <State key="s" s={i.state} />, <Link key={i.issueId} className="btn small" to={paths.record('reportsDataQuality', i.issueId)}>{t('openRecord')}</Link>])} />
         )}</Async><Pager list={list} count={list.data?.length ?? 0} />
         <p className="muted">{t('dqNote')}</p>
       </Section>

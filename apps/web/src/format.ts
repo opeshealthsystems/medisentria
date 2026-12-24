@@ -50,3 +50,5 @@ export const monthText = (month: string | null | undefined, lang: string): strin
 /** A calendar day without a time zone: the same day everywhere. */
 export const dayText = (day: string | null | undefined, lang: string): string => (day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T00:00:00Z`).toLocaleDateString(loc(lang), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : day || '—');
 export const dayRange = (from: string, to: string, lang: string): string => `${dayText(from, lang)} – ${dayText(to, lang)}`;
+/** The day of a moment, in the reader's own time zone: for lists, where the hour matters less than a line that stays whole. */
+export const dateText = (iso: string | null | undefined, lang: string): string => (iso ? new Date(iso).toLocaleDateString(loc(lang), { day: 'numeric', month: 'short', year: 'numeric' }) : '—');

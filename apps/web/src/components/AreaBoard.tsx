@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ChevronDown, Plus } from 'lucide-react';
+import { ChartColumn, ChevronDown, CircleAlert, CircleCheck, Clock, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { loc } from '../format';
@@ -11,6 +11,7 @@ import { KpiCard } from './ui';
 import { useLoad } from './useLoad';
 import '../pages/dashboards.css';
 
+const ICON = { danger: CircleAlert, warning: Clock, info: ChartColumn, success: CircleCheck, neutral: ChartColumn } as const;
 const TONE = { act: 'danger', wait: 'warning', plain: 'info' } as const;
 
 /** The area's own report, asked for only with its report permission; null data without it. One load serves the figures and the charts of a page. */
@@ -36,7 +37,9 @@ function Strip({ areaKey, report }: { areaKey: AreaKey; report: { data: unknown;
       {source.figures.map((x) => {
         const n = readFigure(report.data, x.at);
         const weight = x.weight ?? 'plain';
-        return <li key={x.at}><KpiCard label={t(x.label as Key)} value={n === null ? '' : `${n.toLocaleString(loc(lang))}${x.percent ? ' %' : ''}`} unavailable={n === null ? t('areas.NO_DATA') : undefined} tone={n === null ? 'neutral' : weight === 'plain' ? 'info' : n > 0 ? TONE[weight] : 'success'} /></li>;
+        const tone = n === null ? 'neutral' : weight === 'plain' ? 'info' : n > 0 ? TONE[weight] : 'success';
+        const Ic = ICON[tone];
+        return <li key={x.at}><KpiCard label={t(x.label as Key)} value={n === null ? '' : `${n.toLocaleString(loc(lang))}${x.percent ? ' %' : ''}`} unavailable={n === null ? t('areas.NO_DATA') : undefined} tone={tone} icon={<Ic size={20} aria-hidden="true" focusable="false" />} /></li>;
       })}
     </ul>
   );

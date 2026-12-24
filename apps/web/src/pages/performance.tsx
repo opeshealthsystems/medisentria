@@ -13,7 +13,7 @@ import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
 import { AreaStrip, Charts, Entry, Facts, MoreRows, useAreaReport } from '../components/AreaBoard';
 import { Trend, type TrendPoint } from '../components/Trend';
-import { loc, monthText, refText } from '../format';
+import { dateText, loc, monthText, refText } from '../format';
 
 interface Rule { ruleId: string; firstPeriod: string; expectedCount: number; dueDays: number; basisRef: string; proposedBy: string; state: string; decidedBy: string | null }
 interface Opening { period: string; created: number; alreadyThere: number; dueAt: string }
@@ -27,7 +27,9 @@ interface Row { facilityRef: string; officialCode: string | null; expected: numb
 interface Report { period: string; rows: Row[]; facilitiesNoReport: number; excludedIneligible: number; overallCompletenessPercent: string | null }
 
 const P = '/reports/performance';
-const PAGE = 25;
+const PAGE = 15;
+/** "Mar 26": the column heads of a year of months must fit side by side. */
+const shortMonth = (m: string, lang: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(loc(lang), { month: 'short', year: '2-digit', timeZone: 'UTC' });
 const facilityOf = (o: { facilityName?: string | null; officialCode: string | null }) => o.facilityName ?? o.officialCode ?? '—';
 /** The month before this one: the newest month whose reports can be expected. */
 const lastMonth = () => { const d = new Date(); return new Date(Date.UTC(d.getFullYear(), d.getMonth() - 1, 1)).toISOString().slice(0, 7); };
@@ -54,7 +56,7 @@ function PerformanceBoard({ o }: { o: Overview }) {
         <Section title={t('vizByFacility')}>
           <div className="heat" tabIndex={0} role="region" aria-label={t('vizByFacility')}>
             <table><caption className="sr-only">{t('vizByFacility')}</caption>
-              <thead><tr><th scope="col">{t('perfFacility')}</th><th scope="col">{t('perfCompleteness')}</th>{months.map((m) => <th key={m} scope="col">{monthText(m, lang)}</th>)}</tr></thead>
+              <thead><tr><th scope="col">{t('perfFacility')}</th><th scope="col">{t('perfCompleteness')}</th>{months.map((m) => <th key={m} scope="col" title={monthText(m, lang)}>{shortMonth(m, lang)}</th>)}</tr></thead>
               <tbody>{places.map((p) => <tr key={p.facilityRef}><th scope="row">{p.facilityName ?? p.officialCode ?? '—'}</th><td>{p.completenessPercent === null ? '—' : `${Number(p.completenessPercent).toLocaleString(loc(lang))} %`}</td>
                 {months.map((m) => { const c = p.months.find((x) => x.month === m); return <td key={m} className={!c ? undefined : !c.due ? undefined : c.received >= c.expected ? 'full' : c.received === 0 ? 'none' : 'part'}>{c ? `${c.received} / ${c.expected}` : '—'}</td>; })}</tr>)}</tbody>
             </table>
@@ -89,7 +91,7 @@ export function PerformanceWorkspace() {
         <ListFilters filters={filters} statusText={(s) => t(`perfs.${s}` as Key)} searchLabel={t('vizFacilityOrMonth')} dateHint={t('lfDateDue')} />
         <Async load={list}>{(rows) => rows.length === 0 ? <p className="muted">{t(filters.active ? 'filterNoMatch' : 'perfNone')}</p> : (
           <Table paged caption={t('perfList')} head={[t('perfFacility'), t('perfPeriod'), t('perfReceived'), t('perfDue'), t('status'), t('actions')]}
-            rows={rows.map((o) => [<strong key="f">{facilityOf(o)}</strong>, monthText(o.period, lang), `${(o.receipts ?? []).length} / ${o.expected}`, when(o.dueAt, lang), <span key="s"><Status s={o.status} /> {o.unusual && <StatusBadge text={t('perfUnusual')} tone="warning" />}</span>, <Link key={o.obligationId} className="btn small" to={paths.record('reportsFacilityPerformance', o.obligationId)}>{t('openRecord')}</Link>])} />
+            rows={rows.map((o) => [<strong key="f">{facilityOf(o)}</strong>, <span key="m" className="nowrap">{monthText(o.period, lang)}</span>, `${(o.receipts ?? []).length} / ${o.expected}`, <span key="d" className="nowrap" title={when(o.dueAt, lang)}>{dateText(o.dueAt, lang)}</span>, <span key="s"><Status s={o.status} /> {o.unusual && <StatusBadge text={t('perfUnusual')} tone="warning" />}</span>, <Link key={o.obligationId} className="btn small" to={paths.record('reportsFacilityPerformance', o.obligationId)}>{t('openRecord')}</Link>])} />
         )}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
       {canRegister && (

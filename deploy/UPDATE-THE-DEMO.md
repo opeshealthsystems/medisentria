@@ -29,4 +29,12 @@ The demonstration already runs. This replaces the application and the invented d
 
 If something fails: `docker compose -p medisentria-demo logs --tail 80 app migrate seed` shows why. Never use this for a real installation, and never enter information about a real person.
 
-The logo, seals, icons and colours are in [`branding/`](../branding/README.md).
+The logo, seals, icons and colours are in [`branding/`](../branding/README.md). They are already built into the site: updating the site installs them, nothing is copied by hand and no other logo or colour is put in their place. To prove the running site has them, from the folder of the demonstration:
+
+```
+for f in favicon.svg seal.svg seal-light.svg app-icon-512.png apple-touch-icon.png og-image.png; do
+  curl -fsS "$(deploy/demo.sh link | grep -o 'https://[^ ]*' | head -1 | sed 's,/*$,,')/$f" | cmp - "apps/web/public/$f" && echo "$f is the agreed one"
+done
+```
+
+Six lines must appear. If one is missing, the site still runs an older version, or something in front of it (a cache, another web server) answers in its place.

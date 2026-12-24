@@ -51,7 +51,8 @@ Check: the link opens the site without a browser warning; the address *without* 
 | Stop, keeping what was entered / start | `deploy/demo.sh stop` / `deploy/demo.sh start` |
 | Replace a leaked link, or start afresh (deletes everything entered) | `deploy/demo.sh reset`, then the first start command |
 | Try the certificate again | `deploy/demo.sh renew` |
-| Update | `git pull && rm -rf build/deploy apps/web/dist && deploy/demo.sh start` |
+| Update, keeping what visitors entered | `git pull && rm -rf build/deploy apps/web/dist && deploy/demo.sh start` |
+| Update and load the newest invented data and accounts (same address, link and certificate) | `git pull && rm -rf build/deploy apps/web/dist && deploy/demo.sh refresh` |
 
 The certificate renews by itself twice a day when due. More: [demonstration.md](demonstration.md).
 

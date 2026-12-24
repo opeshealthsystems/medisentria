@@ -3,6 +3,12 @@ import type { Lang } from './i18n';
 /** Dates and numbers follow the country's usage: day before month in both languages (never the United States order). */
 export const loc = (lang: string): string => (lang === 'fr' ? 'fr-FR' : 'en-GB');
 
+/** The date on the user's own calendar (or that many days from it), as yyyy-mm-dd. The international date would still be yesterday during the first hour of a day in Cameroon. */
+export function today(days = 0): string {
+  const d = new Date(); d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 const CONDITIONS: Record<string, [string, string]> = {
   A00: ['Cholera', 'Choléra'], A01: ['Typhoid fever', 'Fièvre typhoïde'], A15: ['Tuberculosis', 'Tuberculose'], A16: ['Tuberculosis', 'Tuberculose'], A20: ['Plague', 'Peste'], A22: ['Anthrax', 'Charbon'],
   A33: ['Neonatal tetanus', 'Tétanos néonatal'], A35: ['Tetanus', 'Tétanos'], A36: ['Diphtheria', 'Diphtérie'], A37: ['Whooping cough', 'Coqueluche'], A39: ['Meningococcal disease', 'Infection à méningocoque'],

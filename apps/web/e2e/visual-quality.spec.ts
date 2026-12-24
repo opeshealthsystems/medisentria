@@ -30,7 +30,7 @@ async function audit(page: Page) {
         const s = getComputedStyle(el);
         if (s.fill !== 'none' && s.fill !== 'rgba(0, 0, 0, 0)') out.filledStroke.push(`${who(el)} fill ${s.fill}`);
         const fg = rgb(s.stroke === 'none' || s.stroke.startsWith('url') ? s.color : s.stroke) ?? rgb(s.color);
-        if (fg) { const bg = bgOf(el); const a = lum(fg), b = lum(bg); const cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); if (cr < 3) out.lowContrast.push(`${who(el)} icon ${cr.toFixed(2)}:1`); }
+        if (fg) { const bg = bgOf(el); const a = lum(fg), b = lum(bg); const cr = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); if (cr < 3) out.lowContrast.push(`${who(el)} ${el.getAttribute("class")} in ${el.parentElement ? who(el.parentElement) : ""} icon ${cr.toFixed(2)}:1`); }
       }
     }
     for (const el of document.querySelectorAll('img')) {

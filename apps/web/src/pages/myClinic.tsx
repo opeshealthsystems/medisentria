@@ -7,6 +7,7 @@ import { ErrorLine, NotAvailable, Skeleton, StatusPill } from '../components/pat
 import { allowed, area, paths } from '../routes';
 import { useSession } from '../session';
 import { HomeFigure, KpiStrip, num, type HomeKpi, calendarDate } from './homeParts';
+import { About } from '../components/ui';
 
 /** Shapes of the existing server replies (see pages/childHealth.tsx, pages/maternal.tsx, pages/surveillance.tsx). The server limits every list to the facilities this person is granted. */
 interface Referral { referralId: string; referralRef: string; assignee: string; dueOn: string; outcome: string | null; overdue: boolean }
@@ -84,7 +85,7 @@ export function MyClinic() {
   return (
     <div className="mw">
       <header className="mw-head">
-        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myClinic')}</h1><p className="mc-muted mw-lead" title={t('desc.myClinic')}>{t('desc.myClinic')}</p></div>
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.myClinic')}</h1><About text={t('desc.myClinic')} /></div>
         <div className="mw-tools">
         {toChild && <Link className="mc-btn mc-btn--navy" to={toChild}><Baby size={20} aria-hidden="true" focusable="false" />{t('mclActChild')}</Link>}
         {toMaternal && <Link className="mc-btn" to={toMaternal}><HeartPulse size={20} aria-hidden="true" focusable="false" />{t('mclActMaternal')}</Link>}

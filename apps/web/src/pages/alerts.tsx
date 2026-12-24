@@ -10,7 +10,7 @@ import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
-import { conditionText } from '../format';
+import { conditionText, today as localToday } from '../format';
 
 interface Threshold { thresholdId: string; conditionCode: string; windowDays: number; minCases: number; minCompletenessPercent: number; versionLabel: string; state: string; proposedBy: string }
 interface Evaluation { evaluationId: string; thresholdId: string; conditionCode: string; asOf: string; windowStart: string; caseCount: number; completenessPercent: number | null; outcome: string; review: string | null; reviewReason: string | null; note: string; createdAt: string }
@@ -31,7 +31,7 @@ export function AlertsWorkspace() {
   const propose = useAction(); const decide = useAction(); const evalA = useAction();
   const [tf, setTf] = useState({ conditionCode: '', windowDays: '14', minCases: '3', minCompletenessPercent: '80', versionLabel: '' });
   const [approval, setApproval] = useState('');
-  const [ef, setEf] = useState({ thresholdId: '', asOf: new Date().toISOString().slice(0, 10) });
+  const [ef, setEf] = useState({ thresholdId: '', asOf: localToday() });
   const doPropose = async () => { const thresholdId = key.forContent(tf); const v = await propose.run(() => api<Threshold>('POST', `${A}/thresholds`, { thresholdId, ...tf, windowDays: Number(tf.windowDays), minCases: Number(tf.minCases), minCompletenessPercent: Number(tf.minCompletenessPercent) })); if (v) { key.done(); ths.reload(); } };
   const doDecide = async (id: string, decision: string) => { const v = await decide.run(() => api<Threshold>('POST', `${A}/thresholds/${id}/decision`, { decision, approvalRef: approval })); if (v) ths.reload(); };
   const doEval = async () => { const evaluationId = key.forContent(ef); const v = await evalA.run(() => api<Evaluation>('POST', `${A}/evaluations`, { evaluationId, ...ef })); if (v) { key.done(); nav(paths.record('surveillanceAlerts', v.evaluationId)); } };
@@ -122,8 +122,8 @@ export function AlertsReports() {
 interface Curve { conditionCode: string; from: string; to: string; days: { onsetDate: string; cases: number }[]; casesWithoutOnset: number }
 function EpiCurveSection() {
   const { t } = useSession();
-  const today = new Date().toISOString().slice(0, 10);
-  const [f, setF] = useState({ conditionCode: '', from: new Date(Date.now() - 27 * 86400000).toISOString().slice(0, 10), to: today });
+  const today = localToday();
+  const [f, setF] = useState({ conditionCode: '', from: localToday(-27), to: today });
   const [curve, setCurve] = useState<Curve | null>(null);
   const load = useAction();
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });

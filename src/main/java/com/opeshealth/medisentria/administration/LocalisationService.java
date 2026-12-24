@@ -178,9 +178,8 @@ public class LocalisationService {
         if (status != null && !status.isBlank()) Check.in(status, Set.of("DRAFT", "SUBMITTED", "APPROVED", "RETURNED", "ACTIVE"), "status");
         UUID t = p.scope().tenantId();
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
-        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "loc_release", "release_id", "created_at", "", t, new Object[0], c, n, i -> view(t, i)),
-            v -> (status == null || status.isBlank() || v.status().equals(status))
-                && (q.isEmpty() || v.policyRef().toLowerCase(Locale.ROOT).contains(q) || v.version().toLowerCase(Locale.ROOT).contains(q)));
+        String st = status == null || status.isBlank() ? null : status;
+        return Keyset.ofIds(db, "loc_release", "release_id", "created_at", " and (?::text is null or coalesce((select e.state from loc_release_event e where e.tenant_id=loc_release.tenant_id and e.release_id=loc_release.release_id order by e.seq desc limit 1),'DRAFT')=?) and (?='' or strpos(lower(policy_ref),?)>0 or strpos(lower(version),?)>0)", t, new Object[] { st, st, q, q, q }, cursor, limit, i -> view(t, i));
     }
 
     @Transactional(readOnly = true)

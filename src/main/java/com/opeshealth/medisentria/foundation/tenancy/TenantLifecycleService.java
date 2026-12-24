@@ -248,9 +248,8 @@ public class TenantLifecycleService {
         if (status != null && !status.isBlank()) Check.in(status, STATES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 200) throw new IllegalArgumentException("Invalid search");
-        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "tl_request", "request_id", "created_at", "", p.scope().tenantId(), new Object[0], c, n, i -> view(p, i)),
-            v -> (status == null || status.isBlank() || v.status().equals(status))
-                && (q.isEmpty() || v.organisationRef().toLowerCase(Locale.ROOT).contains(q) || v.registrationRef().toLowerCase(Locale.ROOT).contains(q)));
+        String st = status == null || status.isBlank() ? null : status;
+        return Keyset.ofIds(db, "tl_request", "request_id", "created_at", " and (?::text is null or coalesce((select e.state from tl_event e where e.tenant_id=tl_request.tenant_id and e.request_id=tl_request.request_id and e.state<>'AMENDED' order by e.seq desc limit 1),'REQUESTED')=?) and (?='' or strpos(lower(organisation_ref),?)>0 or strpos(lower(registration_ref),?)>0)", p.scope().tenantId(), new Object[] { st, st, q, q, q }, cursor, limit, i -> view(p, i));
     }
 
     /** Onboarding pipeline and tenant health. The mean time to activation is null (not zero) when no tenancy has been activated. */

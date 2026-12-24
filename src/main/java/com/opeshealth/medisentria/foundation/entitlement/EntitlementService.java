@@ -285,10 +285,8 @@ public class EntitlementService {
         if (status != null && !status.isBlank()) Check.in(status, STATUSES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
-        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "sub_entitlement", "entitlement_id", "created_at", "", p.scope().tenantId(), new Object[0], c, n, i -> view(p, i)),
-            v -> (status == null || status.isBlank() || v.status().equals(status))
-                && (q.isEmpty() || v.orgRef().toLowerCase(Locale.ROOT).contains(q) || v.planRef().toLowerCase(Locale.ROOT).contains(q)
-                    || (v.sponsorRef() != null && v.sponsorRef().toLowerCase(Locale.ROOT).contains(q)) || (v.contractRef() != null && v.contractRef().toLowerCase(Locale.ROOT).contains(q))));
+        String st = status == null || status.isBlank() ? null : status;
+        return Keyset.ofIds(db, "sub_entitlement", "entitlement_id", "created_at", " and (?::text is null or case when exists(select 1 from sub_event e where e.tenant_id=sub_entitlement.tenant_id and e.entitlement_id=sub_entitlement.entitlement_id and e.kind='EXPIRED') then 'EXPIRED' when exists(select 1 from sub_event e where e.tenant_id=sub_entitlement.tenant_id and e.entitlement_id=sub_entitlement.entitlement_id and e.kind='ACTIVATED') then 'ACTIVE' when exists(select 1 from sub_event e where e.tenant_id=sub_entitlement.tenant_id and e.entitlement_id=sub_entitlement.entitlement_id and e.kind='APPROVED') then 'APPROVED' else 'SELECTED' end=?) and (?='' or strpos(lower(org_ref),?)>0 or strpos(lower(plan_ref),?)>0 or strpos(lower(coalesce(sponsor_ref,'')),?)>0 or strpos(lower(coalesce((select e.contract_ref from sub_event e where e.tenant_id=sub_entitlement.tenant_id and e.entitlement_id=sub_entitlement.entitlement_id and e.kind='RENEWED' and e.contract_ref is not null order by e.seq desc limit 1),contract_ref,'')),?)>0)", p.scope().tenantId(), new Object[] { st, st, q, q, q, q, q }, cursor, limit, i -> view(p, i));
     }
 
     /** Active tenants and sponsored seats. Counts entitlements whose validity overlaps the period (default: today). Missing is never zero: no events means no watermark. */

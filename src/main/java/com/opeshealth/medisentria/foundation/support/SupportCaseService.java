@@ -244,12 +244,12 @@ public class SupportCaseService {
         if (status != null && !status.isBlank()) Check.in(status, STATES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 200) throw new IllegalArgumentException("Invalid search");
-        // Stored-column predicates run in SQL before the page cut; the derived status is filtered after each row is built, so the page is filled (Keyset.filled).
+        // Every filter, the derived status included, runs in SQL before the page cut.
         String like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "sc_case", "case_id", "created_at",
-                " and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz) and (?='' or lower(ticket_ref) like ? or lower(summary) like ?)",
-                p.scope().tenantId(), new Object[] { ts(from), ts(from), ts(to), ts(to), q, like, like }, c, n, i -> view(p, i)),
-            v -> status == null || status.isBlank() || v.status().equals(status));
+        String st = status == null || status.isBlank() ? null : status;
+        return Keyset.ofIds(db, "sc_case", "case_id", "created_at",
+            " and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz) and (?='' or lower(ticket_ref) like ? or lower(summary) like ?) and (?::text is null or coalesce((select e.event_type from sc_event e where e.tenant_id=sc_case.tenant_id and e.case_id=sc_case.case_id and e.event_type in ('CLASSIFIED','RESOLVED') order by e.seq desc limit 1),'OPENED')=?)",
+            p.scope().tenantId(), new Object[] { ts(from), ts(from), ts(to), ts(to), q, like, like, st, st }, cursor, limit, i -> view(p, i));
     }
 
     private static java.sql.Timestamp ts(Instant i) { return i == null ? null : java.sql.Timestamp.from(i); }

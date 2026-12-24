@@ -186,11 +186,10 @@ public class BackupRecoveryService {
         if (status != null && !status.isBlank()) Check.in(status, STATES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 200) throw new IllegalArgumentException("Invalid search");
-        // The period runs in SQL; the derived status and the search run over the built view, so the page is filled (Keyset.filled).
-        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "br_backup", "backup_id", "created_at", " and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz)",
-                p.scope().tenantId(), new Object[] { tsOrNull(from), tsOrNull(from), tsOrNull(to), tsOrNull(to) }, c, n, i -> view(p, i)),
-            v -> (status == null || status.isBlank() || v.status().equals(status))
-                && (q.isEmpty() || v.backupRef().toLowerCase(Locale.ROOT).contains(q) || v.serviceRef().toLowerCase(Locale.ROOT).contains(q)));
+        // The period, the derived status and the search all run in SQL before the page cut.
+        String st = status == null || status.isBlank() ? null : status;
+        return Keyset.ofIds(db, "br_backup", "backup_id", "created_at", " and (?::timestamptz is null or created_at>=?::timestamptz) and (?::timestamptz is null or created_at<?::timestamptz) and (?::text is null or coalesce((select e.state from br_event e where e.tenant_id=br_backup.tenant_id and e.backup_id=br_backup.backup_id order by e.seq desc limit 1),'SCHEDULED')=?) and (?='' or strpos(lower(backup_ref),?)>0 or strpos(lower(service_ref),?)>0)",
+            p.scope().tenantId(), new Object[] { tsOrNull(from), tsOrNull(from), tsOrNull(to), tsOrNull(to), st, st, q, q, q }, cursor, limit, i -> view(p, i));
     }
     private static Timestamp tsOrNull(Instant i) { return i == null ? null : Timestamp.from(i); }
 

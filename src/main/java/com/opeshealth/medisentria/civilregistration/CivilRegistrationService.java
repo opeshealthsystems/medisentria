@@ -265,13 +265,12 @@ public class CivilRegistrationService {
     public Keyset.Page<Summary> noticesPage(Principal p, String state, String cursor, Integer limit) {
         UUID[] fac = facilityArray(gate.requireScoped(p, "CIVIL_LIST", READ));
         UUID t = p.scope().tenantId();
-        // The facility predicate runs in SQL; the state is derived per notice, so the page is filled after the state filter (Keyset.filled):
-        // an older matching notice is never hidden behind newer non-matching ones.
-        boolean filtered = state != null && !state.isBlank();
-        var pg = Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "civil_notice", "notice_id", "created_at", " and (?::uuid[] is null or facility_ref = any(?::uuid[]))", t, new Object[] { fac, fac }, c, n, id -> {
+        // The facility and the derived state both run in SQL before the page cut: an older matching notice is never hidden behind newer non-matching ones.
+        String st = state == null || state.isBlank() ? null : state;
+        var pg = Keyset.ofIds(db, "civil_notice", "notice_id", "created_at", " and (?::uuid[] is null or facility_ref = any(?::uuid[])) and (?::text is null or coalesce((select e.state from civil_notice_event e where e.tenant_id=civil_notice.tenant_id and e.notice_id=civil_notice.notice_id order by e.seq desc limit 1),'PREPARED')=?)", t, new Object[] { fac, fac, st, st }, cursor, limit, id -> {
             NoticeView v = view(p, id);
             return new Summary(id, v.noticeRef(), v.eventType(), v.eventDate(), v.state(), v.supersededBy() != null, v.createdAt());
-        }), s -> !filtered || s.state().equals(state));
+        });
         audit.record(p, "CIVIL_LIST", "civil_notice", "list", PURPOSE_NAME, "LISTED");
         return pg;
     }

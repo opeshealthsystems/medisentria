@@ -31,10 +31,12 @@ export function ConsentWorkspace() {
   const { t, can } = useSession();
   const nav = useNavigate();
   const key = useRequestKey();
-  const list = usePagedList<Policy>(`${R}/policies`);
   const create = useAction();
   const [status, setStatus] = useState('');
   const [search, setSearch] = useState('');
+  const [asked, setAsked] = useState('');
+  const qs = new URLSearchParams({ ...(status ? { status } : {}), ...(asked ? { search: asked } : {}) }).toString();
+  const list = usePagedList<Policy>(`${R}/policies${qs ? `?${qs}` : ''}`, 15);
   const [f, setF] = useState({ policyRef: '', version: '1', purposeCode: '', controllerRef: '', legalBasis: 'STATUTE', statutoryRef: '', statutoryRequired: false, scopeRef: '', recipientRef: '', retentionPolicy: '' });
   const submit = async () => {
     const body = { ...f, version: Number(f.version), statutoryRef: f.statutoryRef || null };
@@ -48,15 +50,15 @@ export function ConsentWorkspace() {
         { title: t('opsPoliciesByState'), rows: [{ label: t('igstate.DRAFT'), value: r.draft, tone: 'wait' }, { label: t('igstate.ACTIVE'), value: r.active, tone: 'ok' }, { label: t('igstate.SUSPENDED'), value: r.suspended, tone: 'act' }, { label: t('igstate.RETIRED'), value: r.retired }] },
         { title: t('opsPeople'), rows: [{ label: t('igRepConsents'), value: r.consents }, { label: t('igRepWithdrawn'), value: r.withdrawn, tone: 'wait' }, { label: t('igRepRightsOpen'), value: r.rightsOpen, tone: 'act' }, { label: t('igRepRightsDecided'), value: r.rightsDecided, tone: 'ok' }] }]} />
       <Section title={t('igList')}>
-        <FilterBar>
+        <FilterBar onSubmit={(e) => { e.preventDefault(); setAsked(search.trim()); }}>
           <Field label={t('status')}>{(id) => <select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">{t('igAny')}</option>{['DRAFT', 'ACTIVE', 'SUSPENDED', 'RETIRED'].map((s) => <option key={s} value={s}>{t(`igstate.${s}` as Key)}</option>)}</select>}</Field>
-          <Field label={t('igSearch')}>{(id) => <input id={id} value={search} onChange={(e) => setSearch(e.target.value)} />}</Field>
+          <Field label={t('igSearch')}>{(id) => <input id={id} type="search" value={search} maxLength={100} onChange={(e) => { setSearch(e.target.value); if (e.target.value === '') setAsked(''); }} />}</Field>
+          <div className="row-actions"><button type="submit" className="btn">{t('lfSearchDo')}</button></div>
         </FilterBar>
         <Async load={list}>{(rows) => {
-          const shown = rows.filter((x) => (!status || x.status === status) && (!search || `${x.policyRef} ${x.purposeCode} ${x.controllerRef}`.toLowerCase().includes(search.toLowerCase())));
-          return shown.length === 0 ? <p className="muted">{t('igNone')}</p> : (
+          return rows.length === 0 ? <p className="muted">{t('igNone')}</p> : (
             <Table paged caption={t('igList')} head={[t('igPolicyRef'), t('igVersion'), t('igPurpose'), t('igBasis'), t('status'), t('actions')]}
-              rows={shown.map((x) => [readable(x.policyRef), String(x.version), readable(x.purposeCode), t(`igbasis.${x.legalBasis}` as Key), <State key="s" s={x.status} />, <Link key={x.policyId} className="btn small" to={paths.record('governanceConsent', x.policyId)}>{t('openRecord')}</Link>])} />);
+              rows={rows.map((x) => [readable(x.policyRef), String(x.version), readable(x.purposeCode), t(`igbasis.${x.legalBasis}` as Key), <State key="s" s={x.status} />, <Link key={x.policyId} className="btn small" to={paths.record('governanceConsent', x.policyId)}>{t('openRecord')}</Link>])} />);
         }}</Async><Pager list={list} count={list.data?.length ?? 0} />
       </Section>
       {can('governance.consent.register') && (

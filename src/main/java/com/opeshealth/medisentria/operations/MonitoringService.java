@@ -196,17 +196,15 @@ public class MonitoringService {
         if (status != null && !status.isBlank()) Check.in(status, STATUSES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
-        return Keyset.filled(cursor, limit, (c, n) -> idsPage(p, periodStart, periodEnd, c, n),
-            v -> (status == null || status.isBlank() || v.status().equals(status))
-                && (q.isEmpty() || v.serviceRef().toLowerCase(Locale.ROOT).contains(q) || v.metricRef().toLowerCase(Locale.ROOT).contains(q) || v.tenantScope().toLowerCase(Locale.ROOT).contains(q)));
+        return idsPage(p, periodStart, periodEnd, status == null || status.isBlank() ? null : status, q, cursor, limit);
     }
 
-    /** One keyset page of incident views in the period (the period runs in SQL). */
-    private Keyset.Page<IncidentView> idsPage(Principal p, LocalDate from, LocalDate to, String cursor, Integer limit) {
+    /** One keyset page of incident views in the period (period, derived status and search run in SQL). */
+    private Keyset.Page<IncidentView> idsPage(Principal p, LocalDate from, LocalDate to, String status, String q, String cursor, Integer limit) {
         if (from != null && to != null && to.isBefore(from)) throw new IllegalArgumentException("Invalid periodEnd");
         Timestamp a = from == null ? Timestamp.from(Instant.EPOCH) : Timestamp.from(from.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
         Timestamp b = to == null ? Timestamp.from(Instant.parse("9999-01-01T00:00:00Z")) : Timestamp.from(to.plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant());
-        return Keyset.ofIds(db, "mon_incident", "incident_id", "created_at", " and created_at>=? and created_at<?", p.scope().tenantId(), new Object[] { a, b }, cursor, limit, i -> view(p, i));
+        return Keyset.ofIds(db, "mon_incident", "incident_id", "created_at", " and created_at>=? and created_at<? and (?::text is null or case when exists(select 1 from mon_event e where e.tenant_id=mon_incident.tenant_id and e.incident_id=mon_incident.incident_id and e.kind='REVIEWED') then 'REVIEWED' when exists(select 1 from mon_event e where e.tenant_id=mon_incident.tenant_id and e.incident_id=mon_incident.incident_id and e.kind='RECOVERED') then 'RECOVERED' when exists(select 1 from mon_event e where e.tenant_id=mon_incident.tenant_id and e.incident_id=mon_incident.incident_id and e.kind='MITIGATED') then 'MITIGATED' when exists(select 1 from mon_event e where e.tenant_id=mon_incident.tenant_id and e.incident_id=mon_incident.incident_id and e.kind='TRIAGED') then 'TRIAGED' else 'DETECTED' end=?) and (?='' or strpos(lower(service_ref),?)>0 or strpos(lower(metric_ref),?)>0 or strpos(lower(tenant_scope),?)>0)", p.scope().tenantId(), new Object[] { a, b, status, status, q, q, q, q }, cursor, limit, i -> view(p, i));
     }
 
     /** SLO burn rate, availability and resource usage. Mean time to recover is null where nothing recovered (missing is never zero); the watermark is null when nothing was recorded. */

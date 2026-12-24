@@ -172,16 +172,15 @@ public class HealthWorkerService {
     @Transactional(readOnly = true)
     public List<WorkerView> workers(Principal p, String status, String search) { return Keyset.all((c, n) -> workersPage(p, status, search, c, n)); }
 
-    /** The status is derived per worker and the search runs over the built view, so a page is filled from raw pages (see Keyset.filled). */
+    /** The status and the search run in SQL over the whole register, so a rare match is found at once and never hidden behind a page cut. */
     @Transactional(readOnly = true)
     public Keyset.Page<WorkerView> workersPage(Principal p, String status, String search, String cursor, Integer limit) {
         gate.require(p, "HEALTH_WORKER_LIST", READ);
         if (status != null && !status.isBlank()) Check.in(status, STATUSES, "status");
         String q = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
-        return Keyset.filled(cursor, limit, (c, n) -> Keyset.ofIds(db, "hw_worker", "worker_id", "created_at", "", p.scope().tenantId(), new Object[0], c, n, i -> view(p, i)),
-            v -> (status == null || status.isBlank() || v.status().equals(status))
-                && (q.isEmpty() || v.practitionerRef().toLowerCase(Locale.ROOT).contains(q) || v.facilityRef().toLowerCase(Locale.ROOT).contains(q) || v.cadreCode().toLowerCase(Locale.ROOT).contains(q)));
+        String st = status == null || status.isBlank() ? null : status;
+        return Keyset.ofIds(db, "hw_worker", "worker_id", "created_at", " and (?::text is null or case when exists(select 1 from hw_event e where e.tenant_id=hw_worker.tenant_id and e.worker_id=hw_worker.worker_id and e.kind='REVOKED') then 'REVOKED' when exists(select 1 from hw_event e where e.tenant_id=hw_worker.tenant_id and e.worker_id=hw_worker.worker_id and e.kind='SCOPE_GRANTED') then 'ACTIVE' when exists(select 1 from hw_event e where e.tenant_id=hw_worker.tenant_id and e.worker_id=hw_worker.worker_id and e.kind='VERIFIED') then 'VERIFIED' else 'INVITED' end=?) and (?='' or strpos(lower(practitioner_ref),?)>0 or strpos(lower(facility_ref),?)>0 or strpos(lower(cadre_code),?)>0)", p.scope().tenantId(), new Object[] { st, st, q, q, q, q }, cursor, limit, i -> view(p, i));
     }
 
     /** Credential exceptions and expiring assignments. The source watermark is the latest recorded event (null when nothing has been recorded: missing is never zero). */

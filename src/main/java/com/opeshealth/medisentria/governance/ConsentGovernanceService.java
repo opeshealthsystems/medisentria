@@ -192,9 +192,16 @@ public class ConsentGovernanceService {
     public List<PolicyView> policies(Principal p) { return Keyset.all((c, n) -> policiesPage(p, c, n)); }
 
     @Transactional(readOnly = true)
-    public Keyset.Page<PolicyView> policiesPage(Principal p, String cursor, Integer limit) {
+    public Keyset.Page<PolicyView> policiesPage(Principal p, String cursor, Integer limit) { return policiesPage(p, null, null, cursor, limit); }
+
+    /** The status and the search run in SQL over the whole register, so a rare match is found at once and never hidden behind a page cut. */
+    @Transactional(readOnly = true)
+    public Keyset.Page<PolicyView> policiesPage(Principal p, String status, String search, String cursor, Integer limit) {
         gate.require(p, "CONSENT_POLICY_LIST", READ);
-        return Keyset.ofIds(db, "ig_policy", "policy_id", "created_at", "", p.scope().tenantId(), new Object[0], cursor, limit, i -> view(p, i));
+        String st = status == null || status.isBlank() ? null : status, q = search == null ? "" : search.trim().toLowerCase(java.util.Locale.ROOT);
+        if (st != null) Check.in(st, Set.of("DRAFT", "ACTIVE", "SUSPENDED", "RETIRED"), "status");
+        if (q.length() > 100) throw new IllegalArgumentException("Invalid search");
+        return Keyset.ofIds(db, "ig_policy", "policy_id", "created_at", " and (?::text is null or coalesce((select e.state from ig_policy_state e where e.tenant_id=ig_policy.tenant_id and e.policy_id=ig_policy.policy_id order by e.seq desc limit 1),'DRAFT')=?) and (?='' or strpos(lower(policy_ref),?)>0 or strpos(lower(purpose_code),?)>0 or strpos(lower(controller_ref),?)>0)", p.scope().tenantId(), new Object[] { st, st, q, q, q, q }, cursor, limit, i -> view(p, i));
     }
 
     /** Policy inventory and rights cases. */

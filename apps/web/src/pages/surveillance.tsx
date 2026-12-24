@@ -20,7 +20,7 @@ import { CaseMessageSection, FollowUpPanel } from './caseMessages';
 import { CorrectionPanel, CorrectionSection } from './notificationCorrections';
 import { reasonText } from '../codes';
 import { NotificationIntake } from './notificationIntake';
-import { conditionText, loc, refText } from '../format';
+import { conditionText, loc, refText, today } from '../format';
 import { Trend, type TrendPoint } from '../components/Trend';
 
 interface Signal { signalId: string; evidenceRef: string; sourceVersion: string; patientLink: string; codeSystem: string; codeVersion: string; conditionCode: string; eventTime: string;
@@ -96,7 +96,7 @@ export function CasesWorkspace() {
             <Field label={t('sigCodeVersion')}>{(id) => <input id={id} value={f.codeVersion} onChange={set('codeVersion')} required />}</Field>
             <Field label={t('sigCondition')}>{(id) => <input id={id} value={f.conditionCode} onChange={set('conditionCode')} required />}</Field>
             <Field label={t('sigEventTime')}>{(id) => <input id={id} type="datetime-local" value={f.eventTime} onChange={set('eventTime')} required />}</Field>
-            <Field label={t('sigOnset')}>{(id) => <input id={id} type="date" max={new Date().toISOString().slice(0, 10)} value={f.onsetDate} onChange={set('onsetDate')} />}</Field>
+            <Field label={t('sigOnset')}>{(id) => <input id={id} type="date" max={today()} value={f.onsetDate} onChange={set('onsetDate')} />}</Field>
           </Form>
           {ingest.status}
         </Entry>

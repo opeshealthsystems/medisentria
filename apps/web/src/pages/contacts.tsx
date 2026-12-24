@@ -12,7 +12,7 @@ import { usePagedList } from '../components/usePagedList';
 import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
-import { conditionText, loc } from '../format';
+import { conditionText, loc, today } from '../format';
 
 interface Contact {
   contactId: string; incidentId: string; personLink: string; exposureDate: string; exposureKind: string; purposeRef: string; assignee: string | null; outcome: string | null; outcomeAt: string | null;
@@ -44,7 +44,7 @@ function RecordForm({ onDone }: { onDone: (id: string) => void }) {
   const key = useRequestKey();
   const incs = usePagedList<Incident>('/surveillance/outbreaks/incidents');
   const rec = useAction();
-  const [f, setF] = useState({ incidentId: '', personLink: '', exposureDate: new Date().toISOString().slice(0, 10), exposureKind: 'HOUSEHOLD', purposeRef: '', retentionUntil: '' });
+  const [f, setF] = useState({ incidentId: '', personLink: '', exposureDate: today(), exposureKind: 'HOUSEHOLD', purposeRef: '', retentionUntil: '' });
   const go = async () => {
     const contactId = key.forContent(f); const { incidentId, retentionUntil, ...rest } = f;
     const v = await rec.run(() => api<Contact>('POST', `${C}/incidents/${encodeURIComponent(incidentId)}/contacts`, { contactId, ...rest, retentionUntil: retentionUntil || null }));

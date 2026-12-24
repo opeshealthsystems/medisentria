@@ -118,7 +118,7 @@ export function DashboardRecordPage({ id }: { id?: string }) {
             { label: t('dashThreshold'), value: v.smallCellThreshold }, { label: t('dashExports'), value: v.exports }, v.indicatorVersion && { label: t('dashIndicatorVersion'), value: v.indicatorVersion }]} />
           {v.hasStaleOrSilentFeed && <Notice kind="warning" role="status">{t('dashStaleWarning')}</Notice>}
           {v.state === 'DRAFT' && can('dashboard.snapshot.review') && (
-            <div className="row-actions">
+            <div className="next-step">
               <Field label={t('grantApproval')}>{(fid) => <input id={fid} value={approval} onChange={(e) => setApproval(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>
               {v.hasStaleOrSilentFeed && <label><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> {t('dashAcknowledge')}</label>}
               <button className="btn small" disabled={!approval || step.busy} onClick={() => run('decision', { decision: 'APPROVE', approvalRef: approval, acknowledgeLimits: ack })}>{t('approve')}</button>

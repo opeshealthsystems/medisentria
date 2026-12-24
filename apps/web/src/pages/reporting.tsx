@@ -253,7 +253,7 @@ export function ReportsRecordPage({ id }: { id?: string }) {
         </Section>
         <ReviewSection v={v} base={base} onChange={setCurrent} />
         <Section title={t('grValues')}>
-          <Table caption={t('grValues')} head={[t('what'), t('grElement'), t('grValue')]} rows={(Array.isArray(v.values) ? v.values : []).map((x) => [t(`gri.${x.indicatorKey}` as Key), x.elementRef, x.value === null ? t('grMissing') : `${x.value.toLocaleString(loc(lang))}${v.withheld?.includes(x.indicatorKey) ? ` (${t('grWithheldFig')})` : ''}`])} />
+          <Table caption={t('grValues')} head={[t('dashFigure'), t('grElement'), t('grValue')]} rows={(Array.isArray(v.values) ? v.values : []).map((x) => [t(`gri.${x.indicatorKey}` as Key), x.elementRef, x.value === null ? t('grMissing') : `${x.value.toLocaleString(loc(lang))}${v.withheld?.includes(x.indicatorKey) ? ` (${t('grWithheldFig')})` : ''}`])} />
         </Section>
         <Section title={t('grAttempts')}>
           {(v.attempts ?? []).length === 0 ? <p className="muted">{t('grNone')}</p> : (

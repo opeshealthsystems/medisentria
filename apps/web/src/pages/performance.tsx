@@ -181,7 +181,7 @@ export function PerformanceRecordPage({ id }: { id?: string }) {
   };
   const base = `${P}/obligations/${encodeURIComponent(id ?? '')}`;
   return (
-    <Page areaKey="reportsFacilityPerformance" kind="record" title={t('recordTitle', { area: t('nav.reportsFacilityPerformance') })} recordLabel={v ? `${facilityOf(v)} ${v.period}` : undefined}>
+    <Page areaKey="reportsFacilityPerformance" kind="record" title={t('recordTitle', { area: t('nav.reportsFacilityPerformance') })} recordLabel={v ? `${facilityOf(v)} · ${monthText(v.period, lang)}` : undefined}>
       <Async load={o}>{() => null}</Async>
       {v && (<>
         <Section title={`${facilityOf(v)} · ${monthText(v.period, lang)}`}>
@@ -209,7 +209,7 @@ export function PerformanceRecordPage({ id }: { id?: string }) {
         <Section title={t('perfTasks')}>
           {(v.tasks ?? []).length === 0 ? <p className="muted">{t('perfNone')}</p> : (
             <Table caption={t('perfTasks')} head={[t('perfReason'), t('perfAssignee'), t('status'), t('actions')]}
-              rows={(v.tasks ?? []).map((x) => [t(`perfr.${x.reasonCode}` as Key), x.assignedTo, <span key="s"><Status s={x.state} />{x.explanation && ` ${t('perfExplained')}: ${reasonText(x.explanation, lang)}`}</span>,
+              rows={(v.tasks ?? []).map((x) => [REASONS.includes(x.reasonCode) ? t(`perfr.${x.reasonCode}` as Key) : reasonText(x.reasonCode, lang), x.assignedTo, <span key="s"><Status s={x.state} />{x.explanation && ` ${t('perfExplained')}: ${reasonText(x.explanation, lang)}`}</span>,
                 <span key="a" className="row-actions">
                   {['OPEN', 'REOPENED'].includes(x.state) && can('reports.facility-performance.complete') && (<>
                     <input aria-label={t('perfEvidence')} value={evidence} onChange={(e) => setEvidence(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />

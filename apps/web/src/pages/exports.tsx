@@ -75,12 +75,12 @@ export function ExportsRecordPage({ id }: { id?: string }) {
   const base = `${E}/${encodeURIComponent(id ?? '')}`;
   const run = async (path: string, body: unknown) => { const r = await step.run(() => api<Exp>('POST', `${base}/${path}`, body)); if (r) { setCur(r); key.done(); } };
   return (
-    <Page areaKey="reportsExports" kind="record" title={t('recordTitle', { area: t('nav.reportsExports') })} recordLabel={v ? `${v.period} r${v.revision}` : undefined}>
+    <Page areaKey="reportsExports" kind="record" title={t('recordTitle', { area: t('nav.reportsExports') })} recordLabel={v ? `${monthText(v.period, lang)} · ${t('expRev')} ${v.revision}` : undefined}>
       <Async load={exp}>{() => null}</Async>
       {v && (<>
-        <Section title={`${v.period} · ${v.recipientRef} · r${v.revision}`}>
+        <Section title={`${monthText(v.period, lang)} · ${recipientText(v.recipientRef, lang)} · ${t('expRev')} ${v.revision}`}>
           <Notice kind="info" role="note">{t('expTestRoute')}</Notice>
-          <Facts items={[{ label: t('status'), value: <State x={v} /> }, { label: t('expRecipient'), value: recipientText(v.recipientRef, lang) }, { label: t('expRev'), value: v.revision }, { label: t('expAttempts'), value: v.attempts }, { label: t('expHash'), value: <code>{v.definitionHash}</code>, wide: true }]} />
+          <Facts items={[{ label: t('status'), value: <State x={v} /> }, { label: t('expRecipient'), value: recipientText(v.recipientRef, lang) }, { label: t('expRev'), value: v.revision }, { label: t('expAttempts'), value: v.attempts }]} />
           {v.state === 'SENT' && <Notice kind="info" role="status">{t('expSentNote')}</Notice>}
           {!v.superseded && ((v.state === 'DRAFT' && can('reports.exports.decide')) || (['APPROVED', 'SEND_FAILED', 'SENT'].includes(v.state) && can('reports.exports.send'))) && <div className="next-step">
           {['DRAFT', 'SENT'].includes(v.state) && <Field label={t('expReference')}>{(fid) => <input id={fid} value={text} onChange={(e) => setText(e.target.value)} pattern="[A-Za-z0-9_.:/#\-]{1,200}" />}</Field>}
@@ -93,9 +93,10 @@ export function ExportsRecordPage({ id }: { id?: string }) {
           </div>
           </div>}
           {step.status}
+          <details><summary>{t('vizTechnical')}</summary><p>{t('expHash')}: <code>{v.definitionHash}</code></p></details>
         </Section>
         <Section title={t('expFigures')}>
-          <Table caption={t('expFigures')} head={[t('what'), t('dashValue'), t('dashFreshness')]}
+          <Table caption={t('expFigures')} head={[t('dashFigure'), t('dashValue'), t('dashFreshness')]}
             rows={(v.figures ?? []).map((f) => [t(`gri.${f.key}` as Key), f.status === 'OK' ? (f.value ?? 0).toLocaleString(loc(lang)) : t(`dashs.${f.status}` as Key), t(`dashf.${f.freshness}` as Key)])} />
           <p className="muted">{t('expFeedsAt', { when: (v.feeds ?? []).map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ') })}</p>
         </Section>

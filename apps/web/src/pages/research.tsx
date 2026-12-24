@@ -201,8 +201,9 @@ export function ResearchRecordPage({ id }: { id?: string }) {
             {out.state === 'SENT' && <Notice kind="info" role="status">{t('resSentNote')}</Notice>}
             {(out.figures ?? []).some((x) => x.status === 'SUPPRESSED') && <Notice kind="info" role="note">{t('resSuppressedNote', { n: threshold ?? '…' })}</Notice>}
             {(out.figures ?? []).some((x) => x.status === 'NOT_CONFIGURED') && <Notice kind="info" role="note">{t('resMissingNote')}</Notice>}
-            <Table caption={t('resFigures')} head={[t('what'), t('dashValue')]} rows={(out.figures ?? []).map((x) => [t(`gri.${x.variable}` as Key), x.status === 'OK' ? String(x.value) : t(`dashs.${x.status}` as Key)])} />
+            <Table caption={t('resFigures')} head={[t('dashFigure'), t('dashValue')]} rows={(out.figures ?? []).map((x) => [t(`gri.${x.variable}` as Key), x.status === 'OK' ? String(x.value) : t(`dashs.${x.status}` as Key)])} />
             <p className="muted">{t('resFeedsAt', { when: (out.feeds ?? []).map((x) => `${t(`dashsrc.${x.source}` as Key)}: ${x.lastReceived ? when(x.lastReceived, lang) : t('dashNever')}`).join('; ') })}</p>
+            {((out.state === 'DRAFT' && can('analytics.research.decide')) || (['APPROVED', 'SEND_FAILED', 'SENT'].includes(out.state) && can('analytics.research.release'))) && <div className="next-step">
             <Field label={t('resReference')}>{(fid) => <input id={fid} value={ref} onChange={(ev) => setRef(ev.target.value)} pattern={REF} />}</Field>
             <div className="row-actions" aria-live="polite">
               {out.state === 'DRAFT' && can('analytics.research.decide') && (<>
@@ -211,6 +212,7 @@ export function ResearchRecordPage({ id }: { id?: string }) {
               {['APPROVED', 'SEND_FAILED'].includes(out.state) && can('analytics.research.release') && <button className="btn small" disabled={outAct.busy} onClick={() => act('dispatch', { attemptId: key.forContent({ id: out.outputId, n: out.attempts }) })}>{t('resSend')}</button>}
               {out.state === 'SENT' && can('analytics.research.release') && <button className="btn small" disabled={!ref || outAct.busy} onClick={() => act('reconciliation', { receiptRef: ref })}>{t('resReconcile')}</button>}
             </div>
+            </div>}
           </Section>)}
       </>)}
     </Page>

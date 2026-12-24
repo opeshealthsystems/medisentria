@@ -124,7 +124,7 @@ export function PacksRecordPage({ id }: { id?: string }) {
   const go = async (path: string, body: unknown) => { const r = await step.run(() => api<Pack>('POST', `${base}/${path}`, body)); if (r) { key.done(); setCur(r); } };
   const run = () => go('fixture-runs', { runId: key.forContent({ id, n: (v?.history ?? []).length ?? 0, runs: v?.run?.runId ?? '' }) });
   return (
-    <Page areaKey="reportsProgrammeDefinitions" kind="record" title={t('recordTitle', { area: t('nav.reportsProgrammeDefinitions') })} recordLabel={v ? `${v.programmeRef} ${v.versionLabel}` : undefined}>
+    <Page areaKey="reportsProgrammeDefinitions" kind="record" title={t('recordTitle', { area: t('nav.reportsProgrammeDefinitions') })} recordLabel={v ? `${programme(v.programmeRef)} ${v.versionLabel}` : undefined}>
       <Async load={pk}>{() => null}</Async>
       {v && (<>
         <Section title={`${programme(v.programmeRef)} · ${v.versionLabel}`}>
@@ -133,7 +133,7 @@ export function PacksRecordPage({ id }: { id?: string }) {
           <Facts items={[{ label: t('status'), value: <State s={v.state} /> }, { label: t('pkEnv'), value: t(`pke.${v.environment}` as Key) }, { label: t('pkPolicy'), value: `${conditionText(v.diseaseCode, lang)} · ${v.notifyWithinHours} h` }, { label: t('pkWorkflow'), value: `${v.workflowKey} v${v.workflowVersion}` },
             { label: t('pkForm'), value: v.formKey ? `${v.formKey} v${v.formVersion}` : '—' }, { label: t('pkValueSet'), value: v.valueSetSystem ? `${v.valueSetSystem} ${v.valueSetVersion}` : '—' }, { label: t('pkReportPolicy'), value: refText(v.reportPolicyRef) }, { label: t('pkInForceFrom'), value: dayText(v.effectiveFrom, lang) }, { label: t('pkInForceUntil'), value: dayText(v.effectiveTo, lang) },
             { label: t('pkAuthor'), value: v.authoredBy }, { label: t('pkClinical'), value: v.clinicalSigner ?? '—' }, { label: t('pkAuthority'), value: v.authorityApprover ?? '—' }, { label: t('grantApproval'), value: v.approvalRef ?? '—' }]} />
-          <div className="row-actions" aria-live="polite">
+          <div className="next-step" aria-live="polite">
             {v.state === 'DRAFT' && can('reports.programme-definitions.fixtures') && <button className="btn small" disabled={step.busy} onClick={run}>{t('pkRunDo')}</button>}
             {['FIXTURES_PASSED', 'CLINICALLY_SIGNED', 'AUTHORITY_APPROVED', 'ACTIVE'].includes(v.state) && (
               (v.state === 'FIXTURES_PASSED' && can('reports.programme-definitions.sign')) || (v.state === 'CLINICALLY_SIGNED' && can('reports.programme-definitions.approve'))
@@ -152,7 +152,7 @@ export function PacksRecordPage({ id }: { id?: string }) {
         </Section>
         <Section title={t('pkSamples')}>
           <Table caption={t('pkSamples')} head={[t('pkLabel'), t('pkCondition'), t('pkHours'), t('pkExpectMatch'), t('pkExpectOnTime'), t('pkResult')]}
-            rows={(v.fixtures ?? []).map((x) => [x.label, `${x.conditionCode} (${x.codeSystem} ${x.codeVersion})`, x.hoursToNotify === null ? '—' : String(x.hoursToNotify), yn(x.expectMatch, t), yn(x.expectOnTime, t),
+            rows={(v.fixtures ?? []).map((x) => [x.label, conditionText(x.conditionCode, lang), x.hoursToNotify === null ? '—' : String(x.hoursToNotify), yn(x.expectMatch, t), yn(x.expectOnTime, t),
               x.passed === null ? '—' : <StatusBadge key="r" text={x.passed ? t('pkPass') : t('pkFail')} tone={x.passed ? 'success' : 'danger'} />])} />
         </Section>
         <Section title={t('pkHistory')}>

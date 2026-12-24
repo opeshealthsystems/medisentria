@@ -277,6 +277,9 @@ public class AntimicrobialResistanceService {
     @Transactional
     public Report report(Principal p, String period) {
         gate.require(p, "AMR_REPORT", READ);
+        return com.opeshealth.medisentria.foundation.KeptFigures.read(p, "resistance" + "|" + period, () -> count(p, period));
+    }
+    private Report count(Principal p, String period) {
         String per = period == null || period.isBlank() ? YearMonth.now().toString() : Check.match(period, PERIOD, "period");
         UUID t = p.scope().tenantId();
         // Counted by the database in one statement: a month can hold far more results than may be read one by one. The states are the ones view() derives.

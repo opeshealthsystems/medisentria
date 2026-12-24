@@ -351,6 +351,9 @@ public class MortalityService {
     @Transactional
     public Report report(Principal p, Instant from, Instant to) {
         gate.require(p, "MORTALITY_REPORT", REPORT);
+        return com.opeshealth.medisentria.foundation.KeptFigures.read(p, "mortality" + "|" + from + "|" + to, () -> count(p, from, to));
+    }
+    private Report count(Principal p, Instant from, Instant to) {
         UUID t = p.scope().tenantId();
         long episodes = db.queryForObject("select count(*) from disease_episode where tenant_id=?", Long.class, t);
         long received = 0, died = 0, lost = 0, alive = 0, transferred = 0, coded = 0, awaiting = 0, open = 0;

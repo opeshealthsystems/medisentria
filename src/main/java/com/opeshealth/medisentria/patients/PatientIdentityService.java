@@ -64,7 +64,8 @@ public class PatientIdentityService {
 
     // Current link of a record: latest membership event.
     private static String cur(String alias) { return "(select m.link_id from mpi_membership m where m.tenant_id=" + alias + ".tenant_id and m.record_id=" + alias + ".record_id order by m.seq desc limit 1)"; }
-    private static final String MEMBERS = "(select count(*) from mpi_record r2 where r2.tenant_id=r.tenant_id and " + cur("r2") + "=" + cur("r") + ")";
+    /** The records whose latest membership is the link of this record, found through the link and never by reading every record. */
+    private static final String MEMBERS = "(select count(*) from mpi_membership m2 where m2.tenant_id=r.tenant_id and m2.link_id=" + cur("r") + " and not exists(select 1 from mpi_membership m3 where m3.tenant_id=m2.tenant_id and m3.record_id=m2.record_id and m3.seq>m2.seq))";
     private static final String VERSION_OF = "1+(select count(*) from mpi_change c join mpi_change_decision d on d.tenant_id=c.tenant_id and d.change_id=c.change_id and d.decision='APPROVED' where c.tenant_id=? and (c.target_link=? or c.other_link=?))";
     private static final String OPEN_CANDIDATE = "not exists(select 1 from mpi_candidate_review v where v.tenant_id=k.tenant_id and v.candidate_id=k.candidate_id)"
         + " and not exists(select 1 from mpi_change c join mpi_change_decision d on d.tenant_id=c.tenant_id and d.change_id=c.change_id and d.decision='APPROVED' where c.tenant_id=k.tenant_id and c.candidate_id=k.candidate_id)"
@@ -427,6 +428,9 @@ public class PatientIdentityService {
     @Transactional(readOnly = true)
     public Report report(Principal p) {
         gate.require(p, "MPI_REPORT", READ);
+        return com.opeshealth.medisentria.foundation.KeptFigures.read(p, "patients", () -> count(p));
+    }
+    private Report count(Principal p) {
         UUID t = p.scope().tenantId();
         long[] r = db.queryForObject("select count(*),count(distinct link),count(*) filter (where st='LINKED'),count(*) filter (where st='UNMATCHED') from (select " + cur("r") + " as link," + STATUS + " as st from mpi_record r where r.tenant_id=?) x",
             (rs, n) -> new long[] { rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getLong(4) }, t);

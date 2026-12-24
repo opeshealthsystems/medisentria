@@ -220,6 +220,9 @@ public class LaboratoryService {
     @Transactional(readOnly = true)
     public Report report(Principal p, String period) {
         gate.require(p, "LAB_REPORT", READ);
+        return com.opeshealth.medisentria.foundation.KeptFigures.read(p, "laboratory" + "|" + period, () -> count(p, period));
+    }
+    private Report count(Principal p, String period) {
         String per = period == null || period.isBlank() ? YearMonth.now().toString() : Check.match(period, PERIOD, "period");
         UUID t = p.scope().tenantId();
         Map<String, long[]> by = new TreeMap<>(); // positive, negative, indeterminate, pending, corrected

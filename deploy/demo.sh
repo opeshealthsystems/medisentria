@@ -71,8 +71,9 @@ first_check() {
 }
 # The national totals are counted now, so that the first visitor does not wait for them.
 count_ahead() {
-  local token page; token="$(signin samuel.ondoa)"; for page in dashboard/region dashboard/district; do ask "$token" "$page" >/dev/null || true; done
-  token="$(signin grace.ekani)"; for page in dashboard/figures dashboard/explore surveillance/report surveillance/episode-report surveillance/sources programmes/malaria/report/explore programmes/immunisation/report; do ask "$token" "$page" >/dev/null || true; done
+  local who page token pages
+  pages="dashboard/figures dashboard/explore dashboard/region dashboard/district surveillance/episode-report surveillance/sources $(grep -oE "path: '/[^']+'" ../apps/web/src/pages/homeCards.ts | sed "s/path: '.\(.*\)'/\1/" | tr '\n' ' ')"
+  for who in grace.ekani samuel.ondoa esther.nkeng ruth.manga; do token="$(signin "$who")"; for page in $pages; do ask "$token" "$page" >/dev/null || true; done; done
 }
 
 start() {

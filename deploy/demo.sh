@@ -70,7 +70,10 @@ first_check() {
   case "$code" in 2*) touch "$data/checked" ;; *) echo "WARNING: the first data quality check did not run ($code); those figures stay empty until somebody runs it" >&2 ;; esac
 }
 # The national totals are counted now, so that the first visitor does not wait for them.
-count_ahead() { local token page; token="$(signin grace.ekani)"; for page in dashboard/figures dashboard/explore surveillance/report surveillance/episode-report surveillance/sources programmes/malaria/report/explore programmes/immunisation/report; do ask "$token" "$page" >/dev/null || true; done; }
+count_ahead() {
+  local token page; token="$(signin samuel.ondoa)"; for page in dashboard/region dashboard/district; do ask "$token" "$page" >/dev/null || true; done
+  token="$(signin grace.ekani)"; for page in dashboard/figures dashboard/explore surveillance/report surveillance/episode-report surveillance/sources programmes/malaria/report/explore programmes/immunisation/report; do ask "$token" "$page" >/dev/null || true; done
+}
 
 start() {
   local url="${1:-}"

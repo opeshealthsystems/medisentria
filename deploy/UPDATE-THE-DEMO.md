@@ -1,6 +1,8 @@
 # For the deployment session: update demo.medisentria.com
 
-The demonstration already runs. This replaces the application and the invented data, and keeps the address, the access link, the certificate and the ports. Everything visitors entered is deleted (it is invented data). Allow about 15 minutes; the site is down for a few of them.
+The demonstration already runs. This replaces the application and the invented data, and keeps the address, the access link, the certificate and the ports. Everything visitors entered is deleted (it is invented data). Allow about 45 minutes, most of it loading the invented data: about 5 GB, with every module busy. The site is down during the loading.
+
+**Disk:** `df -h /` must show at least 15 GB free, better 25; with less, a small set of data is loaded instead and the output says so. To choose the small set yourself: `DEMO_DATA=small deploy/demo.sh refresh`.
 
 1. **Look first.** On the server, in the folder the demonstration runs from (normally `/opt/medisentria`):
    ```

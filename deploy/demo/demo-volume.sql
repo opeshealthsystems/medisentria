@@ -1,5 +1,5 @@
 -- The large invented data set of the demonstration: about 120 facilities in ten invented regions and three years of activity. No real place, person or event.
--- Loaded after demo-boards*.sql when DEMO_DATA=large. :scale is a percentage: 100 is about 5 GB on disk. Every statement works on whole sets, so it stays quick.
+-- Loaded after demo-boards*.sql when DEMO_DATA=large. :scale is a percentage: 100 is about 3.4 GB on disk, 150 about 5 GB. Every statement works on whole sets, so it stays quick.
 \set ON_ERROR_STOP on
 \if :{?scale}
 \else

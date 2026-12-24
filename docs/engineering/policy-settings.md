@@ -24,7 +24,7 @@ Approval is refused if the value is out of range or the value in force changed s
 | Longest device enrolment (days) | 366 | 1 to 366 |
 | Longest access grant (days) | 366 | 1 to 366 |
 
-Deployment only (operator, stricter only; a bad value stops start-up): `MEDISENTRIA_STEP_UP_WINDOW_SECONDS` (60 to 900), `MEDISENTRIA_SUPPORT_MAX_ACCESS_MINUTES` (15 to 480).
+Deployment only (operator, stricter only; a bad value stops start-up): `MEDISENTRIA_STEP_UP_WINDOW_SECONDS` (60 to 900), `MEDISENTRIA_SUPPORT_MAX_ACCESS_MINUTES` (15 to 480). `MEDISENTRIA_FIGURES_KEEP_SECONDS` (0 to 86400, default 0) keeps the totals on dashboards and report pages for that long instead of counting whole registers for every visitor; snapshots, exports and official reports always count. Set it when an organisation has hundreds of thousands of records; 300 is a reasonable start. A kept national figure shows the time it was counted.
 
 ## Effects worth knowing
 - A support target applies to cases opened after its approval.

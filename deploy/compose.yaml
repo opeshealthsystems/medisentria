@@ -3,6 +3,8 @@ name: medisentria
 services:
   db:
     image: postgres:18
+    # Docker gives 64 MB of shared memory, too little for PostgreSQL to count large registers with several workers.
+    shm_size: 512mb
     environment:
       POSTGRES_DB: medisentria
       POSTGRES_USER: postgres

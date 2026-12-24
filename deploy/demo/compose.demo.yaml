@@ -1,11 +1,13 @@
 # Demonstration overlay: invented data and a test sign-in page. Used only by deploy/demo.sh; never add it to a real installation.
 services:
+  db:
+    # Room for whole-country totals over the large invented data.
+    command: ["postgres", "-c", "shared_buffers=512MB", "-c", "work_mem=64MB", "-c", "maintenance_work_mem=512MB", "-c", "max_wal_size=8GB"]
+    shm_size: 1gb
   seed:
     image: postgres:18
-    environment: { PGPASSWORD: "${DB_ADMIN_PASSWORD:?}" }
-    entrypoint: ["bash", "-ceu"]
-    # A restart keeps what visitors entered: the invented data is loaded only into an empty system.
-    command: ['p="psql -h db -U postgres -d medisentria"; if [ "$$($$p -Atc "select count(*) from access_grant")" = 0 ]; then sed -f /demo/names.sed /seed.sql > /tmp/seed.sql; more=""; for f in /demo/demo-boards-*.sql; do [ ! -f $$f ] || more="$$more -f $$f"; done; $$p -q -v ON_ERROR_STOP=1 --single-transaction -f /tmp/seed.sql -f /demo/demo-data.sql -f /demo/demo-boards.sql $$more > /dev/null; fi']
+    environment: { PGPASSWORD: "${DB_ADMIN_PASSWORD:?}", DEMO_DATA: "${DEMO_DATA:-large}", DEMO_SCALE: "${DEMO_SCALE:-150}" }
+    entrypoint: ["bash", "/demo/seed.sh"]
     volumes: ["../dev/seed/synthetic-tenant.sql:/seed.sql:ro", "./demo:/demo:ro"]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -20,6 +22,8 @@ services:
   app:
     # Test certificates: every one says it is not valid for travel (docs/release/vaccination-certificates.md).
     environment:
+      # Totals of the large data are counted once every six hours, not for every visitor.
+      MEDISENTRIA_FIGURES_KEEP_SECONDS: "${DEMO_FIGURES_KEEP_SECONDS:-21600}"
       APP_CERTIFICATES_TENANT_ID: 11111111-1111-4111-8111-111111111111
       APP_CERTIFICATES_SIGNING_KEY_FILE: /run/certificates/signing.pem
       APP_CERTIFICATES_PUBLIC_KEY_FILE: /run/certificates/public.pem

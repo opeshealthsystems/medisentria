@@ -111,7 +111,7 @@ export function VerifyCertificate() {
             <form className="ck__row" onSubmit={(e) => { e.preventDefault(); void byNumber(number.trim().toUpperCase()); }}><div><label htmlFor="ck-number">{t('v.type')}</label><input id="ck-number" type="text" value={number} onChange={(e) => setNumber(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-describedby="ck-number-hint" /><p id="ck-number-hint" className="p-small p-muted">{t('v.typeHint')}</p></div><button type="submit" className="p-btn p-btn--ghost">{t('v.check')}</button></form>
           </div>
         </>)}
-        {trust?.configured && listTime && <p className="p-small p-muted" role={old ? 'status' : undefined}>{t('v.listAt')} {listTime.toLocaleString(loc(lang) === 'fr' ? 'fr-FR' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.{old && <> <b>{t('v.old')}</b></>}</p>}
+        {trust?.configured && listTime && <p className="p-small p-muted" role={old ? 'status' : undefined}>{t('v.listAt')} {listTime.toLocaleString(loc(lang), { dateStyle: 'medium', timeStyle: 'short' })}.{old && <> <b>{t('v.old')}</b></>}</p>}
         {asked && trust && !trust.configured && <p className="p-muted">{t('v.off')}</p>}
       </div>
     </PublicShell>

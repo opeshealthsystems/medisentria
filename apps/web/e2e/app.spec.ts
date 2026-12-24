@@ -1038,6 +1038,7 @@ test.describe('surveillance pages (stubbed API; real-API evidence is in the real
     await expect(page.getByLabel('Status').locator('option', { hasText: 'Refused or not delivered' })).toHaveCount(1);
     now = { ...draft, sendingConfigured: false };
     await page.reload();
+    await page.getByLabel('About this page').click();
     await expect(page.getByText('This system does not transmit them.')).toBeVisible();
     await expect(page.getByLabel('Status').locator('option', { hasText: 'Refused or not delivered' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Send waiting messages now' })).toHaveCount(0);
@@ -1946,6 +1947,16 @@ test.describe('programme definition pages (stubbed API; real-API evidence is in 
     await page.goto('/reports/programme-definitions/reports');
     await expect(page.getByRole('heading', { name: 'Active packs' })).toBeVisible();
     expect(new URL(page.url()).pathname).not.toMatch(CODE);
+  });
+  test.describe('just after midnight in Cameroon', () => {
+    test.use({ timezoneId: 'Africa/Douala' });
+    test('a date field offers the user’s own day, not the international one', async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2026-12-23T23:30:00Z'));
+      await stub(page, ['reports.programme-definitions.read'], handlers);
+      await signIn(page, '/sign-in');
+      await page.goto('/reports/programme-definitions');
+      await expect(page.locator('input[type=date]').first()).toHaveValue('2026-12-24');
+    });
   });
   test('French labels', async ({ page }) => {
     await stub(page, ['reports.programme-definitions.read'], handlers);
@@ -3519,7 +3530,7 @@ test.describe('one health surveillance pages (stubbed API; real-API evidence is 
     await signIn(page, '/sign-in');
     await page.goto('/surveillance/one-health');
     const table = page.getByRole('table', { name: 'Automatic alerts: people and animals' });
-    await expect(table).toContainText('Synthetic district one'); await expect(table).toContainText('Reported cases of A22: a small number');
+    await expect(table).toContainText('Synthetic district one'); await expect(table).toContainText('Reported cases of Anthrax (A22): a small number');
     await page.getByRole('button', { name: 'Handle alert' }).click();
     await expect(page.getByText('This is not proof that one caused the other.')).toBeVisible();
     await page.getByLabel('Reason for the alert decision').fill('JOINT_VISIT');

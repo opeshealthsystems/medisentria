@@ -32,7 +32,7 @@ export function Germ({ k, ink, size }: { k: GermKey; ink: string; size: number }
 function LiveSeal({ c, lang }: { c: CertificateData; lang: string }) {
   const [now, setNow] = useState(() => new Date()), d = design(c.diseaseCode);
   useEffect(() => { const h = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(h); }, []);
-  return <><CertificateSeal ink={d.ink} paper={d.paper} lang={lang} number={c.number} fingerprint={c.fingerprint} live /><p className="cert-live"><span>{certText(lang, 'liveNow')}</span><b className="cert-num">{now.toLocaleTimeString(loc(lang) === 'fr' ? 'fr-FR' : 'en-GB')}</b></p></>;
+  return <><CertificateSeal ink={d.ink} paper={d.paper} lang={lang} number={c.number} fingerprint={c.fingerprint} live /><p className="cert-live"><span>{certText(lang, 'liveNow')}</span><b className="cert-num">{now.toLocaleTimeString(loc(lang))}</b></p></>;
 }
 
 const TINY = 'MEDISENTRIA TEST CERTIFICATE NOT VALID FOR TRAVEL ';

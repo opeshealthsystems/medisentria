@@ -11,7 +11,7 @@ import { paths } from '../routes';
 import { useSession } from '../session';
 import { ReportExport } from '../components/ReportExport';
 import { AreaStrip, BarList, Charts, Entry, Facts, useAreaReport } from '../components/AreaBoard';
-import { conditionText, dayText, refText } from '../format';
+import { conditionText, dayText, refText, today } from '../format';
 
 interface Fixture { fixtureId: string; label: string; codeSystem: string; codeVersion: string; conditionCode: string; hoursToNotify: number | null; expectMatch: boolean; expectOnTime: boolean | null; passed: boolean | null }
 interface RunSummary { runId: string; total: number; failed: number; passed: boolean; at: string }
@@ -37,7 +37,6 @@ const sTone = (s: string) => (s === 'ACTIVE' ? 'success' : s === 'RETIRED' ? 'ne
 function State({ s }: { s: string }) { const { t } = useSession(); return <StatusBadge text={t(`pks.${s}` as Key)} tone={sTone(s)} />; }
 /** "yellow-fever" as "Yellow fever". */
 const programme = (ref: string) => (/^[a-z][a-z-]*$/.test(ref) ? ref[0].toUpperCase() + ref.slice(1).replaceAll('-', ' ') : ref);
-const today = () => new Date().toISOString().slice(0, 10);
 const yn = (v: boolean | null, t: (k: Key) => string) => (v === null ? '—' : v ? t('pkYes') : t('pkNo'));
 
 const STEPS = ['DRAFT', 'FIXTURES_PASSED', 'CLINICALLY_SIGNED', 'AUTHORITY_APPROVED', 'ACTIVE', 'RETIRED'] as const;

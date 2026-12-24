@@ -12,6 +12,7 @@ import { loc } from '../format';
 import { AreaTrends, type Row as FullRow } from './areaFigures';
 import { Compare } from './dashboards';
 import { GroupPanel, NationalSnapshot } from './areaRows';
+import { About } from '../components/ui';
 
 /** Shapes of the existing server replies: /dashboard/region (pages/dashboards.tsx), the outbreak report and the emergency report. */
 interface Figure { key: string; value: number | null; status: string; source: string; freshness: string }
@@ -97,7 +98,7 @@ export function NationalOverview() {
   return (
     <div className="mw">
       <header className="mw-head">
-        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.nationalOverview')}</h1><p className="mc-muted mw-lead" title={t('desc.nationalOverview')}>{t('desc.nationalOverview')}</p></div>
+        <div><h1 id="page-title" tabIndex={-1} className="mc-h1">{t('nav.nationalOverview')}</h1><About text={t('desc.nationalOverview')} /></div>
         <div className="mw-tools">
           {canDash && lastAreas.length > 1 && <div className="hm-picker"><label htmlFor="nv-area">{t('areaPick')}</label>
             <select id="nv-area" value={areaPick || (asObject<View>(dash.data?.body)?.areaCode ?? '')} onChange={(e) => setAreaPick(e.target.value)}>{lastAreas.map((a) => <option key={a.code} value={a.code}>{a.name}</option>)}</select></div>}

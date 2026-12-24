@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { api, apiPage } from '../api';
+import { today } from '../format';
 import { useSession } from '../session';
 import { useLoad } from './useLoad';
 
@@ -11,7 +12,7 @@ export function useAreaNames(): (code: string) => string {
   const { can } = useSession();
   const register = can('administrative-areas.read'), maps = !register && can('analytics.maps.read');
   const load = useLoad<Named[]>(async () => {
-    if (register) return api<Named[]>('GET', `/geography/units?asOf=${new Date().toISOString().slice(0, 10)}`);
+    if (register) return api<Named[]>('GET', `/geography/units?asOf=${today()}`);
     if (!maps) return [];
     const newest = (await apiPage<MapSnapshot>('/analytics/maps?limit=10')).items;
     const ids = ['REGION', 'DISTRICT', 'HEALTH_AREA'].map((l) => newest.find((x) => x.level === l)?.snapshotId).filter((x) => x !== undefined);

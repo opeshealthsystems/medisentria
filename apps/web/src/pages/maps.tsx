@@ -12,6 +12,7 @@ import { ReportExport } from '../components/ReportExport';
 import { AreaStrip, Entry, Facts, MoreRows } from '../components/AreaBoard';
 import type { Lang } from '../i18n';
 import { conditionText, dayRange, dayText, loc, refText } from '../format';
+import { today as localToday } from '../format';
 
 interface Cell { areaCode: string; areaName: string; numerator: number | null; denominator: number | null; denominatorRef: string | null; ratePer100k: number | null; reportingFacilities: number; status: string }
 interface Snap { snapshotId: string; geographyVersionId: string; geographyAuthorityRef: string; geographyEffectiveFrom: string; level: string; indicatorRef: string; conditionCode: string | null; periodStart: string; periodEnd: string;
@@ -73,7 +74,7 @@ export function MapsWorkspace() {
   const map = useLoad(() => (pick ? api<Snap>('GET', `${P}/${pick}`) : Promise.resolve(null)), [pick]).data;
   const rep = useLoad(() => (can('analytics.maps.report.read') || can('analytics.maps.create') ? api<Rep>('GET', `${P}/report`) : Promise.resolve(null)));
   const create = useAction();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localToday();
   const [f, setF] = useState({ geographyVersionId: '', level: 'DISTRICT', indicatorRef: 'CASE_SIGNALS_CLASSIFIED', conditionCode: '', periodStart: today.slice(0, 4) + '-01-01', periodEnd: today });
   const submit = async () => {
     const body = { geographyVersionId: f.geographyVersionId || null, level: f.level, indicatorRef: f.indicatorRef, conditionCode: f.conditionCode.trim() || null, periodStart: f.periodStart, periodEnd: f.periodEnd };

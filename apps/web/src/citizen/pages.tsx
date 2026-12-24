@@ -13,6 +13,7 @@ import { BASE, dueNow, get, isKeeping, keep, list, post, soon, useCitizen, type 
 import { Button, Choices, Fact, Field, Group, Icon, LinkButton, Loaded, Note, Row, Say, Screen, Sheet, Switch, useWords } from './kit';
 import { install, installed } from './install';
 import { act, age, clock, day, disease, job, vaccine, weekday, type Word } from './words';
+import { today } from '../format';
 
 /** Sends something once: says so while it is under way, keeps the words on screen when it fails. */
 export function useSend() {
@@ -23,7 +24,6 @@ export function useSend() {
 /** One request keeps one number, so sending it again after a lost connection never makes a second one. */
 const useOnce = () => { const r = useRef(uuid()); return { id: r.current, next: () => { r.current = uuid(); } }; };
 const full = (c: Card) => `${c.givenName} ${c.familyName}`;
-const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
 function useState4() { const w = useWords(), { lang } = useSession(); return (c: Certificate) => (c.state === 'CANCELLED' ? w('sCancelled') : c.state === 'EXPIRED' ? w('sOld') : c.state === 'NOT_YET_VALID' ? w('sFrom', { d: day(c.validFrom, lang) }) : c.validTo ? w('until', { d: day(c.validTo, lang) }) : w('life')); }
 /** A certificate as a card in its own colours. */

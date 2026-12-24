@@ -30,6 +30,8 @@ const navLink = async (page: Page, name: NavLabel) => {
   await expect(link).toBeVisible();
   return link;
 };
+/** Following a link closes the Platform drop-down. The address changes just before the new page is drawn, so wait for this before using the menu again. */
+const menuClosed = (page: Page) => expect(pageNav(page).getByRole('button', { name: /^(Platform|Plateforme)$/ })).toHaveAttribute('aria-expanded', 'false');
 const WIDTHS = [360, 390, 768, 1024, 1280, 1440];
 const CODE = /\b(CORE|MS|MF)[-_ ]?\d+|\b[MS]\d{2}\b/;
 const jwt = `x.${Buffer.from(JSON.stringify({ sub: 'tester' })).toString('base64url')}.y`;
@@ -118,6 +120,7 @@ test('header nav reaches every public page and marks the current one', async ({ 
   for (const { path, nav: l } of PAGES.filter((p) => p.nav)) {
     await (await navLink(page, label(l!, 'en'))).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await menuClosed(page);
     await expect(await navLink(page, label(l!, 'en'))).toHaveAttribute('aria-current', 'page');
     for (const other of PAGES.filter((p) => p.nav && p.path !== path)) await expect(await navLink(page, label(other.nav!, 'en'))).not.toHaveAttribute('aria-current', 'page');
   }
@@ -190,6 +193,7 @@ test('language choice switches the page, nav and persists across public pages', 
   await navLink(page, 'Ce que nous surveillons');
   await (await navLink(page, 'Ce que nous surveillons')).click();
   await expect(page).toHaveURL(/\/what-we-monitor$/);
+  await menuClosed(page);
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('fr');
   await (await navLink(page, 'Publics concernés')).click();
   await pageNav(page).getByRole('link', { name: /demander un acc[eè]s/i }).click();

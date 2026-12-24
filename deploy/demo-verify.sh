@@ -10,6 +10,7 @@ trap 'code=$?; [ $code = 0 ] || docker compose -p medisentria-demo logs --no-col
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected $3, got $2"; exit 1; fi; }
 code() { curl -sk -o /dev/null -w '%{http_code}' "$@"; }
 for path in / /sign-in /config.js /synthetic/jwks /api/v1/public/profile /enter/wrong; do check "closed without the link: $path" "$(code "$url$path")" 403; done
+for path in /my-health.webmanifest /app-icon-192.png /app-icon-512.png /apple-touch-icon.png /favicon.svg; do check "a phone can fetch the app icon: $path" "$(code "$url$path")" 200; done
 check "the link opens it" "$(code -c "$jar" "$(./demo.sh link)")" 302
 check "sign-in page is served" "$(code -b "$jar" "$url/sign-in")" 200
 check "every page says it is a demonstration" "$(curl -sk -b "$jar" "$url/sign-in" | grep -c 'Demonstration only')" 1
